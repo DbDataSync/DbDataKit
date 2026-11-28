@@ -34,7 +34,9 @@ is always known and the table is created by the same deploy that creates the pro
 column, when the query's columns differ from the model, and refuses a seed with no table in the model. **A seed query does not read `seed` or `scale`**: one that does is refused, naming the file. A demo project deployed to try or test the
 product makes its generated rows through a sample deployment (SAMPLEDATA, "Sample deployments"), which loads the version's `samples/` and takes
 `seed` and `scale` when deploying (answer from the owner, 2026-11-28: "Yes, record it as a sample deployment", replacing the earlier answer "I think
-we should allow them but warn. They would be useful for sample projects that can be deployed and used for testing the product"). **Open questions:** whether Build, Store and Sync projects all have seeds from the start; whether a sample query may read a seed table, so test
+we should allow them but warn. They would be useful for sample projects that can be deployed and used for testing the product"). **Build and store projects have seeds, sync projects do not** (answer from the owner, 2026-11-28: "That seems reasonable"): a sync
+project's tables are filled by its replication, which owns their rows, so a seed owning the whole table would fight it; reference data a replication
+needs comes from its source system or from a build or store project. **Open questions:** whether a sample query may read a seed table, so test
 data joins to the real reference rows.
 
 ## Needs from other subjects

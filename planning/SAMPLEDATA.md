@@ -56,8 +56,10 @@ seeds as usual, SEEDS), with the `seed` and `scale` of that deployment (answer f
 The sample queries are published with the version for it; a normal deployment ignores them. **Why:** a demo project of the suite, or a project under
 test, is deployed and run end to end on generated data, and `seed` and `scale` belong to that deployment rather than to any file. Example: deploy
 version 12 of a demo build project to `test` with sample data, seed 7, scale 10; its sources hold the generated rows, its models build on them, and
-its `ref.country` seed holds the real 250 rows. **Open questions:** how a channel shows that it holds sample data, so nobody reads it as real; whether
-a sample deployment may replace a channel's real data, or only fill a channel that has none.
+its `ref.country` seed holds the real 250 rows. **Open questions:** how a channel shows that it holds sample data, so nobody reads it as real. **A sample deployment may replace a
+channel's real data** (answer from the owner, 2026-11-28: "yes you can overwrite a target with sample data with a very clear warning and extra
+confirmation"): the deployment says plainly that the channel's real rows in those tables will be replaced by generated ones, and asks for a second,
+explicit confirmation before it runs, in every channel, `prod` included.
 
 ### A generic sample data builder from structure and hints
 
