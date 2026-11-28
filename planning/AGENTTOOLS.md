@@ -64,15 +64,6 @@ keep that model from being a rework (R1 to R8).
 - CLI-1: the list of commands gives the order of the areas of AGENTTOOLS-7 to AGENTTOOLS-9.
 - AGENTS-4 builds on AGENTTOOLS-10; AUTHORING's tasks for the build-helper and for agents authoring through MCP moved into AGENTTOOLS-8.
 
-## Proposed decisions
-
-### AGENTTOOLS-P6: what a refusal for a missing role tells the caller (default, awaiting the owner)
-
-Ana holds `viewer` on the console and asks her agent to add a note; `note add` needs `author`. Today an operation answers every adapter with
-`'note add' needs the role 'author', and ana holds viewer here. Nothing ran.` A server's management API answers the same case with a bare 403 and
-keeps the reason for its log. Option A: name the role needed and the roles held, as now (R8: every decision is explained; Ana knows whom to ask).
-Option B: say only that it was refused and log the rest, as the management API does. Recommendation: A, for a person's own roles on the server they
-are signed in to; a security review of the wording comes with AGENTTOOLS-2's audit.
 
 ## Requirements for the permissions model
 

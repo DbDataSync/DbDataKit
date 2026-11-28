@@ -56,6 +56,9 @@ Every adapter gives the same sentence for a refusal. Example, a person who holds
 'note add' needs the role 'author', and ana holds viewer here. Nothing ran.
 ```
 
+The sentence names the role the operation needs and the roles the caller holds on this server, so the person knows which role to ask
+an administrator for. It shows only the caller's own roles, which they can already see in their account.
+
 The person is shown one line before an agent's step runs, the same in every adapter:
 
 ```
