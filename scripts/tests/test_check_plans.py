@@ -158,8 +158,10 @@ class CheckPlans(unittest.TestCase):
         self.assertTrue(any("planning/PARKED.md: names ALPHABETA-9, which is not a task" in p for p in found), found)
 
     def test_the_repository_is_consistent(self):
+        # Run as the workflow step runs the check (--history-optional): CI checks out a shallow clone, where a plan's merged task cannot be
+        # found in the history. On a full clone the option changes nothing; CheckPlanFiles proves the history check on a repository of its own.
         root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-        self.assertEqual([], check.problems(root))
+        self.assertEqual([], check.problems(root, history_optional=True))
 
 
 if __name__ == "__main__":
