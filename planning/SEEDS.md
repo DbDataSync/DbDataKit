@@ -27,9 +27,12 @@ version includes it; deploying the version to a channel runs each seed query and
 `prod` loads that row, and a model that joins to `ref.country` reads the same rows in every channel. **The seed owns the whole table** (answer from
 the owner, 2026-11-28: "Yes, the seed owns the whole table"): a deploy makes the target table match the seed exactly, inserting new rows, updating
 changed ones by key and deleting rows no longer in the seed; the project is the one source of truth for a seed table, and a table people also edit in
-the target is Store data, not a seed. The match by key needs the table's key. **Open questions:** whether the `seed` and `scale` variables mean anything for real rows or a
-seed query simply ignores them; whether a seed table's structure comes from the project's model (a Build source, a Store entity, a sync target) or
-from the query's columns; whether Build, Store and Sync projects all have seeds from the start; whether a sample query may read a seed table, so test
+the target is Store data, not a seed. **The structure comes from the model** (answer from the owner,
+2026-11-28: "Yes, structure comes from the model"): a seed only supplies rows; its table's columns, types and key are the project's model (a build
+project's source with its declared columns and grain, a store project's entity, a sync project's replication target table), so the key of the match
+is always known and the table is created by the same deploy that creates the project's other tables. A deploy fails, naming the table and the
+column, when the query's columns differ from the model, and refuses a seed with no table in the model. **Open questions:** whether the `seed` and `scale` variables mean anything for real rows or a
+seed query simply ignores them; whether Build, Store and Sync projects all have seeds from the start; whether a sample query may read a seed table, so test
 data joins to the real reference rows.
 
 ## Needs from other subjects
