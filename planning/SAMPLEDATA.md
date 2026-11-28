@@ -94,8 +94,10 @@ table's rows, and one shape means one reader, one writer and one grid editor tha
   version of the build model format with a clean break.
 - API answers that return rows, such as Sync's preview, already send `{"columns": [...], "rows": [[...]]}`.
 
-A row cannot leave a column out (it writes `null`). **Open questions:** whether a table may have both a query (`.sql`) and fixed rows in its table
-file, and which wins.
+A row cannot leave a column out (it writes `null`). **A table has a query or rows, never both** (answer from the owner, 2026-11-28: "Yes, record it
+that way"): a table with both `<table>.sql` and `rows:` in `<table>.yaml` is refused, naming the two files. A seed is one or the other. A sample's
+fixed rows may come with `hints:`: the fixed rows load first, then the generator adds the rest at the run's or the deployment's `scale`, keeping keys
+unique, so a few hand-written edge cases sit beside generated volume.
 
 ### A generic sample data builder from structure and hints
 
