@@ -54,8 +54,8 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 Plans in priority order. A plan groups the tasks that reach one outcome (`planning/ROLES.md`, "Plans"); `python3 -I scripts/plan_status.py <NAME>` prints where each task stands.
 
 1. [AGENTDEV](plans/AGENTDEV.md): a development instance in a cloud session, and agents working on the suite over MCP as a person
-2. [SYNCDONE](plans/SYNCDONE.md): Sync's remaining work for long-term consistency (lower priority, not urgent)
-3. [SEEDSANDSAMPLES](plans/SEEDSANDSAMPLES.md): sample data and seeds in one table file format, edited in a grid, deployed with a version
+2. [SEEDSANDSAMPLES](plans/SEEDSANDSAMPLES.md): sample data and seeds in one table file format, edited in a grid, deployed with a version
+3. [SYNCDONE](plans/SYNCDONE.md): Sync's remaining work for long-term consistency (lower priority, not urgent)
 
 ## Parked
 
