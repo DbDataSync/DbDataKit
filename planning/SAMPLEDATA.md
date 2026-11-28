@@ -56,8 +56,10 @@ starting `samples/<schema>/<table>.yaml` the author then edits.
 ### From sample source data to unit tests
 
 **What.** A model test built from sample source data: run the transforms on the sample, review the output, keep it as the expected rows. **Why:** it is
-what makes sample source data more valuable than sample output. **Open questions:** how a kept expected output is refreshed when a transform changes on
-purpose; whether this is a Workspace screen (the build project's Designer) and a command, or only a command.
+what makes sample source data more valuable than sample output. **A changed output fails with a diff and is
+accepted in one step** (answer from the owner, 2026-11-28: "Yes, fail with a diff and accept in one step"): when a transform changes, the test fails
+and shows the kept rows against the new output; the author accepts the new output with Accept in the build project's Designer or `--accept` on the
+command, and nothing is refreshed silently.
 
 ### Sample data in place of real data
 
