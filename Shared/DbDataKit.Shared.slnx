@@ -42,6 +42,7 @@
     <Project Path="src/DbDataKit.Hosting.Children/DbDataKit.Hosting.Children.csproj" />
     <Project Path="src/DbDataKit.Hosting.Cli/DbDataKit.Hosting.Cli.csproj" />
     <Project Path="src/DbDataKit.Cli/DbDataKit.Cli.csproj" />
+    <Project Path="src/DbDataKit.Operations/DbDataKit.Operations.csproj" />
     <Project Path="src/DbDataKit.Hosting.Local/DbDataKit.Hosting.Local.csproj" />
     <Project Path="src/DbDataKit.Hosting.Startup/DbDataKit.Hosting.Startup.csproj" />
     <Project Path="src/DbDataKit.Hosting.Systemd/DbDataKit.Hosting.Systemd.csproj" />
@@ -181,6 +182,7 @@
     <Project Path="tests/DbDataKit.Hosting.Children.Tests/DbDataKit.Hosting.Children.Tests.csproj" />
     <Project Path="tests/DbDataKit.Hosting.Cli.Tests/DbDataKit.Hosting.Cli.Tests.csproj" />
     <Project Path="tests/DbDataKit.Cli.Tests/DbDataKit.Cli.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Operations.Tests/DbDataKit.Operations.Tests.csproj" />
     <Project Path="tests/DbDataKit.Hosting.Local.Tests/DbDataKit.Hosting.Local.Tests.csproj" />
     <Project Path="tests/DbDataKit.Hosting.Startup.TestChild/DbDataKit.Hosting.Startup.TestChild.csproj" />
     <Project Path="tests/DbDataKit.Hosting.Startup.Tests/DbDataKit.Hosting.Startup.Tests.csproj" />

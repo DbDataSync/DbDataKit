@@ -65,7 +65,7 @@ ranked lower in `planning/README.md`. When a task is finished, its row leaves th
 leaves each "Depends on" cell and each line under "Needs from other subjects" that names it, in any subject file. A line that still says something
 another task relies on is rewritten to name what now exists (a library, a command, a page) instead of the task; a line with nothing left goes.
 `scripts/check_plans.py` refuses a reference to a task that no longer exists. A task that adds an adapter says `Adapter removed by <SLUG>-<n>.` in its What cell, naming the task of the same subject that removes it.
-`scripts/check_plans.py` fails when that task is in another subject or doesn't exist, and when a new row mentions an adapter without the marker.
+`scripts/check_plans.py` fails when that task is in another subject or doesn't exist, and when a new row mentions an adapter without the marker. The removal task's row names the adapter it removes as `the adapter of <SLUG>-<n>`, so it still passes once the adding task has merged and its row and marker have left the subject.
 
 **Review dates.** Every product doc, README and planning subject file carries the date of its last full review, `<!-- reviewed: YYYY-MM-DD -->` on the
 line under its title (the skill `product-docs`, "The review date"). A session sets it when the owner approves a review of the whole file: checked
