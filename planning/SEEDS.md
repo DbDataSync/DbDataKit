@@ -1,0 +1,40 @@
+# SEEDS: reference data kept in a project and deployed with its version
+
+## Goal
+
+Real rows that every channel needs (country codes, units of measure, a status list, a mapping table) are kept in a project under version control,
+published with its version and loaded by the Runner into the target when the version is deployed, the same in every channel, `prod` included. They are
+not sample data (SAMPLEDATA): sample data is made up for authoring and testing and is never published. The two are built the same way (answer from the
+owner, 2026-11-28: "Yes to the reference data subject, but I'd like to make sure it doesn't change designs significantly from the sample data, since
+implementation overlaps considerably. We should also call it seeds for consistency"): the same query format, the same layout and the same shared runner,
+so a seed differs from a sample only in where it lives and that it is published and deployed.
+
+## What exists today
+
+- Nothing deploys rows with a project. Build's `seeds/` folder today holds sample queries; it becomes SAMPLEDATA's `samples/` folder as a clean break
+  with no message (answer from the owner, 2026-11-28: "Clean break, there are no real projects yet"), and `seeds/` then means reference data.
+- SAMPLEDATA's format and layout, which seeds share: one DuckDB query per table at `<folder>/<schema>/<table>.sql`, the variables `seed` and `scale`,
+  the macros `rnd` and `pick` in `<folder>/macros.sql`, data files of any format DuckDB reads under `<folder>/files/`, a query reading them by a
+  relative path; the runner moves to `Shared/` (SAMPLEDATA).
+
+## Open designs
+
+### Seeds, deployed with the project
+
+**What.** A project has a `seeds/` folder in SAMPLEDATA's layout: `seeds/<schema>/<table>.sql`, `seeds/macros.sql`, `seeds/files/`. Publishing a
+version includes it; deploying the version to a channel runs each seed query and loads its rows into the target table. Example: a build project keeps
+`seeds/ref/country.sql` as `select * from read_csv('seeds/files/country.csv')` (250 rows); publishing version 12 with a new row and deploying it to
+`prod` loads that row, and a model that joins to `ref.country` reads the same rows in every channel. **Open questions:** how a load treats rows that
+are in the target but no longer in the project (deleted, kept, or refused); whether the `seed` and `scale` variables mean anything for real rows or a
+seed query simply ignores them; whether a seed table's structure comes from the project's model (a Build source, a Store entity, a sync target) or
+from the query's columns; whether Build, Store and Sync projects all have seeds from the start; whether a sample query may read a seed table, so test
+data joins to the real reference rows.
+
+## Needs from other subjects
+
+- SAMPLEDATA: the shared runner, format and layout in `Shared/` (its move of Build's seeds and generator).
+
+## Shared areas touched
+
+- The shared sample runner (SAMPLEDATA), the publishing of a project's version (PUBLISHING), the Runner's deployment of a version (RUNNER), Build's
+  `DESIGN.md` 15.6.

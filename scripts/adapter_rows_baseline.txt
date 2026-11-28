@@ -1,0 +1,7 @@
+# Task rows whose What cell said "adapter" without `Adapter removed by <SLUG>-<n>.` when scripts/check_plans.py began to check adapters, one
+# `planning/<SLUG>.md: <SLUG>-<n>` per line. Some add an adapter with no removal task written yet, some are removal tasks or use the word for
+# something else. The list only shrinks: when a row gets its marker, is finished or no longer says "adapter", the check warns and the line is deleted.
+planning/AGENTTOOLS.md: AGENTTOOLS-1
+planning/AGENTTOOLS.md: AGENTTOOLS-2
+planning/CLI.md: CLI-9
+planning/CODECLEANUP.md: CODECLEANUP-1
