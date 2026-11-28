@@ -21,10 +21,12 @@ offers the running instance's MCP endpoints to the session through a development
 - `scripts/dev-instance.sh start|stop|status [service ...]` and `restart <service ...>` run the four services as processes from that build output
   (`dotnet <program>.dll server run`, each in a process group of its own, its output in `.dev/run/<service>.log`), on the data folders `.dev/server`,
   `.dev/gateway`, `.dev/runner` and `.dev/workspace` (the folder names of `SuiteServices`, so the logs and startup-failure files go to `.dev/logs`),
-  with SQLite state and the port each service takes from its block and pins. `start` prepares first, starts the console, then the others; a service
+  with SQLite state and the port each service takes from its block and pins. `start` prepares first (a failed prepare starts nothing), starts the console, then the others; a service
   that has not joined this console gets a token from `dbdatakit setup invite <service>` and runs its own `pair` command, then joins at its start.
   `start` waits for each service's `health check` and for its join request to be used, and prints the startup-failure file of a service that stops;
-  with nothing to do it prints nothing. `restart workspace` prepares and restarts the Workspace alone; `stop` ends each process group, Workspace
+  with nothing to do it prints nothing. A service that already runs an older build than the one prepared keeps running, and `start` prints the
+  command that serves the new one ("runner runs an older build than the one prepared; scripts/dev-instance.sh restart runner serves the new
+  one"). `restart workspace` prepares and restarts the Workspace alone; `stop` ends each process group, Workspace
   first. `status` shows each service's process and pinned address (the Gateway's public listener). Checked in a cloud session (2026-11-28, other
   builds running): the four started in 12 s once built and `dbdatakit instance list --repo .dev/server` listed the Gateway, Runner and Workspace as
   ready; `restart workspace` after a change to its code rebuilt it (253 s on the busy machine) and served the new build, the other three kept their
@@ -58,18 +60,6 @@ offers the running instance's MCP endpoints to the session through a development
 | CLOUDDEV-8 | `pair --no-restart`: each service's `pair` command takes `--no-restart`, which writes the join request without restarting an installed service of the same program (a systemd unit or a Windows service), and `dev-instance.sh start` passes it, so a development instance never touches an installed suite | none | S | a test shows `pair --no-restart` writes the join request and restarts nothing, and the script's tests show `start` passes the flag, in CI |
 
 ## Proposed decisions
-
-### CLOUDDEV-P7: `start` builds first, and leaves a running service on its older build (default, awaiting the owner)
-
-`start` runs `prepare` for the services it starts, so after a `git pull` one command rebuilds what changed and runs it; with nothing to build it
-prints nothing, and a failed prepare starts nothing. A service that already runs is left alone even when its build is newer: `start` prints "runner
-runs an older build than the one prepared; scripts/dev-instance.sh restart runner serves the new one".
-
-- (a) As built.
-- (b) `start` also restarts a running service whose build is newer than its process.
-- (c) `start` does not build; a missing build is an error naming `prepare`.
-
-Recommendation: (a): a restart stays something the person or agent asks for, and `start` stays safe to run twice.
 
 ### CLOUDDEV-P8: how the script knows a service joined (default, awaiting the owner)
 
