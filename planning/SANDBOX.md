@@ -337,7 +337,7 @@ administrator's trust, and runs keep using 1.4.0. A Sync replication shows "Prov
   Windows 11 and Linux; the hostile-job tests (a job that tries to reach the network, the disk and the protocol's other calls from inside the sandbox).
 - **By hand or on a schedule against a real account:** systems a container can't stand in for (SMB with Kerberos, Entra ID, cloud storage).
 
-Which jobs run when is set by CIPLAN.
+Which jobs run when is set by CI.
 
 ## Open designs
 
@@ -438,4 +438,4 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
   kinds and the plugin manifest; load contexts and the connection host; one vocabulary of approval.
 - **Other plans touched** (reviewed in conversation): WORKSPACEISOLATION (its outbound list, -10, -14, -15; a script's Test), CLI-8, TRUSTZONES (OS outbound rules,
   -14), RUNNER (limits, accounts), PLUGINS, PUBLISHING-3, KNOWLEDGE (-18, -20), APPHOSTING-7, MASTERDATA (extraction), SAMPLEDATA, DATAQUALITY,
-  CHANNELS (-3, -7), SYNCAUTHORING, ERRORDETAILS, INSTALLER (labels, Bubblewrap, Windows Server note, testenv), CIPLAN (new).
+  CHANNELS (-3, -7), SYNCAUTHORING, ERRORDETAILS, INSTALLER (labels, Bubblewrap, Windows Server note, testenv), CI.
