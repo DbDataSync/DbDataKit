@@ -31,7 +31,10 @@ of city names and a pattern for account numbers, deterministic for a given seed.
 macros; reading a CSV file is a `read_csv` in a seed query. **Every project kind keeps them the same way** (answer from the owner, 2026-11-28: "Yes to the
 seeds layout"): a `seeds/` folder at the project root, one query per table at `seeds/<schema>/<table>.sql`, the macros in `seeds/macros.sql`; in a
 store project the table is the entity's table (`seeds/mdm/customer.sql`), in a sync project a source table of a replication
-(`seeds/sales/orders.sql`). **Open questions:** how attached files are kept and versioned with the project; whether a published sample set is a channel's (`dev`, `test`) or the model's.
+(`seeds/sales/orders.sql`). **Attached files are project files** (answer from the owner, 2026-11-28: "Agreed, but I don't want to specify csv. there's no reason it couldn't be
+JSON, parquet or any other format DuckDB supports"): a data file of any format DuckDB reads (CSV, JSON, Parquet and the rest) is kept under
+`seeds/files/` and versioned in git with the project like any other file; a seed query reads it by a relative path (`read_parquet('seeds/files/products.parquet')`),
+a sample run reads only files inside `seeds/`, and a file over a set size (10 MB) gets a warning, not a refusal. **Open questions:** whether a published sample set is a channel's (`dev`, `test`) or the model's.
 
 ### A generic sample data builder from structure and hints
 
