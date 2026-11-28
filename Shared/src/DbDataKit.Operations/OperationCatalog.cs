@@ -1,0 +1,57 @@
+using System.Text.RegularExpressions;
+using DbDataKit.Cli;
+
+namespace DbDataKit.Operations;
+
+/// <summary>
+/// The operations a service offers. It refuses to be made, naming the operation, when one breaks the rules every adapter relies on: a noun and a verb of lower-case words, a summary, a role, the traits
+/// its effect class implies, rule kinds that are not the generic ones, an output that is a JSON object, and a name no other operation has.
+/// </summary>
+public sealed partial class OperationCatalog
+{
+    private readonly Operation[] _operations;
+
+    public OperationCatalog(IEnumerable<Operation> operations)
+    {
+        _operations = [.. operations];
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var tools = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var operation in _operations)
+        {
+            if (Problem(operation) is { } problem) throw new ArgumentException(problem);
+            if (!names.Add(operation.Name)) throw new ArgumentException($"Two operations are named '{operation.Name}'.");
+            if (!tools.Add(operation.ToolName)) throw new ArgumentException($"Two operations have the tool name '{operation.ToolName}'.");
+        }
+    }
+
+    public IReadOnlyList<Operation> Operations => _operations;
+
+    /// <summary>The operation of this name (<c>note add</c>) or tool name (<c>note_add</c>), or null.</summary>
+    public Operation? Find(string name) => _operations.FirstOrDefault(o => o.Name == name || o.ToolName == name);
+
+    /// <summary>What breaks the rules in one operation, as one sentence naming it; null when nothing does.</summary>
+    public static string? Problem(Operation operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        if (!Word().IsMatch(operation.Noun) || !Word().IsMatch(operation.Verb))
+            return $"The operation '{operation.Name}' needs a noun and a verb of lower-case letters, digits and hyphens.";
+        if (string.IsNullOrWhiteSpace(operation.Summary)) return $"The operation '{operation.Name}' has no summary (the help line and the tool's description).";
+        if (string.IsNullOrWhiteSpace(operation.Role)) return $"The operation '{operation.Name}' names no role, so nothing would allow it.";
+        var implied = TraitTable.For(operation.Effect) & TraitTable.Changing;
+        if ((operation.Traits & implied) != implied)
+            return $"The operation '{operation.Name}' declares traits ({string.Join(", ", operation.Traits.Names())}) that leave out what its effect class implies ({string.Join(", ", implied.Names())}); an operation may add traits, never drop one.";
+        if (operation.RuleKinds.FirstOrDefault(k => OperationRules.Generic.Contains(k) || !Word().IsMatch(k)) is { } kind)
+            return $"The operation '{operation.Name}' lists the rule kind '{kind}': a kind it accepts is a lower-case word that is not one of the generic kinds ({string.Join(", ", OperationRules.Generic)}).";
+        if (operation.RuleKinds.Distinct(StringComparer.Ordinal).Count() != operation.RuleKinds.Count) return $"The operation '{operation.Name}' lists a rule kind twice.";
+        System.Text.Json.Nodes.JsonObject output;
+        try { output = operation.OutputSchema; }
+        catch (ArgumentException ex) { return ex.Message; }
+        if (output["type"]?.ToString() != "object") return $"The output of the operation '{operation.Name}' is not a JSON object; an output is an object so a later stage can shape its fields.";
+        try { _ = operation.InputSchema; }
+        catch (ArgumentException ex) { return $"The input of the operation '{operation.Name}': {ex.Message}"; }
+        return null;
+    }
+
+    [GeneratedRegex("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")]
+    private static partial Regex Word();
+}

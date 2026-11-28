@@ -1,0 +1,136 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using DbDataKit.Cli;
+
+namespace DbDataKit.Operations;
+
+/// <summary>
+/// One thing a person or an agent can do: a stable name (a noun and a verb, <c>note add</c>), a summary, a typed input and the JSON Schema of it, a closed JSON Schema of its output, the effect class and traits
+/// that say what it may touch, the role it needs by name and the rule kinds it accepts beyond the generic ones. The web endpoint, the MCP tool, the agent tool and the command-line verb are all generated from it,
+/// and every one of them runs it through <see cref="OperationPipeline"/>, the one place that decides whether a caller may.
+/// </summary>
+public abstract class Operation
+{
+    private JsonObject? _input;
+    private JsonObject? _output;
+    private Json.Schema.JsonSchema? _inputValidator;
+
+    private protected Operation(string noun, string verb, string summary, EffectClass effect, Type inputType, Type outputType)
+    {
+        Noun = noun;
+        Verb = verb;
+        Summary = summary;
+        Effect = effect;
+        InputType = inputType;
+        OutputType = outputType;
+        Traits = TraitTable.For(effect);
+        Role = OperationRoles.For(effect);
+    }
+
+    /// <summary>The thing it acts on, as the command line's noun (<c>note</c>).</summary>
+    public string Noun { get; }
+
+    /// <summary>What it does, as the command line's verb (<c>add</c>).</summary>
+    public string Verb { get; }
+
+    /// <summary>The stable name: the noun and the verb (<c>note add</c>), the command a person types after the program's name.</summary>
+    public string Name => $"{Noun} {Verb}";
+
+    /// <summary>The name as one token (<c>note_add</c>): the MCP tool's and the agent tool's name, the same form the commands' tools have.</summary>
+    public string ToolName => $"{Noun}_{Verb}".Replace('-', '_');
+
+    /// <summary>One line a person reads in the help and an agent reads as the tool's description.</summary>
+    public string Summary { get; }
+
+    /// <summary>What it may touch, as a person reads it in the help (the command's effect class).</summary>
+    public EffectClass Effect { get; }
+
+    /// <summary>What it does, as flags. Defaults to what <see cref="Effect"/> maps to; an operation may add traits, never drop a changing one its effect class implies (<see cref="OperationCatalog"/> refuses it).</summary>
+    public Traits Traits { get; init; }
+
+    /// <summary>The role a caller must hold, by name (<c>viewer</c>). Defaults to the role the effect class needs (<see cref="OperationRoles.For"/>); only the decision point compares it.</summary>
+    public string Role { get; init; }
+
+    /// <summary>The kinds of rule it accepts beyond the generic ones (<see cref="OperationRules.Generic"/>), by name. Empty: only allow, refuse and ask apply to it.</summary>
+    public IReadOnlyList<string> RuleKinds { get; init; } = [];
+
+    /// <summary>
+    /// The JSON Schema of its output written by hand (with <see cref="DataSchemas"/>), for an output whose type cannot say its shape (a <see cref="JsonObject"/>). Null: the schema is made from the output type.
+    /// </summary>
+    public string? DataSchema { get; init; }
+
+    public Type InputType { get; }
+
+    public Type OutputType { get; }
+
+    /// <summary>The JSON Schema of the input, made from the input type: closed, its property names in snake_case, required where the type requires them.</summary>
+    public JsonObject InputSchema => (JsonObject)(_input ??= OperationJson.SchemaOf(InputType)).DeepClone();
+
+    /// <summary>The JSON Schema of the output: <see cref="DataSchema"/> when given, else made from the output type, closed.</summary>
+    public JsonObject OutputSchema => (JsonObject)(_output ??= DataSchema is { } text ? ParseSchema(text) : OperationJson.SchemaOf(OutputType)).DeepClone();
+
+    /// <summary>The handler as written, for the audit that reads what it calls (<see cref="OperationSurface.Audit"/>).</summary>
+    public abstract Delegate Handler { get; }
+
+    /// <summary>What is wrong with an input, one message each in words the caller can act on; empty when it fits the input schema.</summary>
+    public IReadOnlyList<string> CheckInput(JsonNode? input)
+    {
+        _inputValidator ??= Json.Schema.JsonSchema.FromText(InputSchema.ToJsonString());
+        var result = _inputValidator.Evaluate(input ?? new JsonObject(), new Json.Schema.EvaluationOptions { OutputFormat = Json.Schema.OutputFormat.List });
+        if (result.IsValid) return [];
+        var messages = new List<string>();
+        foreach (var detail in result.Details ?? [])
+            if (detail.Errors is { Count: > 0 } errors)
+                foreach (var (keyword, message) in errors)
+                    messages.Add($"{(detail.InstanceLocation.ToString() is { Length: > 0 } at ? at : "the input")}: {keyword}: {message}");
+        return messages.Count > 0 ? messages : ["the input does not fit the operation's schema"];
+    }
+
+    /// <summary>The text a person reads on the command line for an output; null when the operation gave none and the output is printed as JSON.</summary>
+    internal abstract string? TextOf(object output);
+
+    /// <summary>Reads an input already checked against the schema into the input type; throws <see cref="JsonException"/> or <see cref="OperationInputException"/> when the type cannot take it.</summary>
+    internal abstract object ReadInput(JsonObject input);
+
+    /// <summary>Runs the handler on an input <see cref="ReadInput"/> made.</summary>
+    internal abstract Task<object> RunAsync(OperationCaller caller, object input, CancellationToken cancellation);
+
+    private JsonObject ParseSchema(string text)
+    {
+        try { return JsonNode.Parse(text) as JsonObject ?? throw new ArgumentException($"The data schema of '{Name}' is not a JSON object."); }
+        catch (JsonException ex) { throw new ArgumentException($"The data schema of '{Name}' is not JSON: {ex.Message}", ex); }
+    }
+}
+
+/// <summary>An operation whose input is a <typeparamref name="TInput"/> and whose output is a <typeparamref name="TOutput"/>.</summary>
+/// <param name="noun">The thing it acts on (<c>note</c>).</param>
+/// <param name="verb">What it does (<c>add</c>).</param>
+/// <param name="summary">One line for the help and the tool's description.</param>
+/// <param name="effect">What it may touch; the traits and the role default from it.</param>
+/// <param name="handler">Does the work for the caller. It never checks a role: the decision point did before it was called.</param>
+public sealed class Operation<TInput, TOutput>(string noun, string verb, string summary, EffectClass effect, Func<OperationCaller, TInput, CancellationToken, Task<TOutput>> handler)
+    : Operation(noun, verb, summary, effect, typeof(TInput), typeof(TOutput))
+    where TOutput : class
+{
+    /// <summary>The text a person reads on the command line. Null prints the output as JSON.</summary>
+    public Func<TOutput, string>? Text { get; init; }
+
+    public override Delegate Handler => handler;
+
+    internal override string? TextOf(object output) => Text?.Invoke((TOutput)output);
+
+    internal override object ReadInput(JsonObject input) =>
+        input.Deserialize<TInput>(OperationJson.Options) ?? throw new OperationInputException($"The input of '{Name}' is empty.");
+
+    internal override async Task<object> RunAsync(OperationCaller caller, object input, CancellationToken cancellation) =>
+        await handler(caller, (TInput)input, cancellation).ConfigureAwait(false);
+}
+
+/// <summary>An input the schema let through and the input type still could not take (a value out of range of its type): the caller is told, as for an input that breaks the schema.</summary>
+public sealed class OperationInputException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>
+/// Thrown by a handler when it ran and the answer is no, or it could not do what was asked (the note is not there, the server did not answer): the caller is told the message and the call counts as failed, as a
+/// command that exits with 1. Any other exception is a fault and goes on to the adapter's host.
+/// </summary>
+public sealed class OperationFailedException(string message, Exception? inner = null) : Exception(message, inner);

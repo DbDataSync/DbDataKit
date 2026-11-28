@@ -1,0 +1,112 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Json.Schema;
+
+namespace DbDataKit.Operations.Tests;
+
+/// <summary>One operation served by the command line, the web endpoint, the MCP tool and the agent tool gives the same result, the same refusal and the same approval prompt through each.</summary>
+public sealed class FourAdaptersTests
+{
+    private static readonly JsonObject AddInput = new() { ["title"] = "Q3 plan", ["priority"] = 2, ["tags"] = new JsonArray("finance", "draft") };
+    private static readonly string[] AddArgs = ["--title", "Q3 plan", "--priority", "2", "--tags", "finance", "--tags", "draft"];
+
+    private static OperationCaller Agent(params string[] roles) => OperationCaller.Of("ana", roles, OperationConnection.McpClient, "claude-desktop");
+
+    private static async Task<List<(Answer Answer, Notes Notes, RecordingApprover Approver)>> EachAsync(string operation, JsonObject input, string[] args, OperationCaller caller, Func<RecordingApprover> approver, Action<Notes>? seed = null)
+    {
+        var answers = new List<(Answer, Notes, RecordingApprover)>();
+        foreach (var adapter in Adapters.Names)
+        {
+            var notes = new Notes();
+            seed?.Invoke(notes);
+            var asks = approver();
+            answers.Add((await Adapters.CallAsync(adapter, notes, operation, input, args, caller, asks), notes, asks));
+        }
+        return answers;
+    }
+
+    [Fact]
+    public async Task An_agents_step_gives_the_same_output_and_asks_the_same_prompt_through_every_adapter()
+    {
+        var answers = await EachAsync("note add", AddInput, AddArgs, Agent("viewer", "author"), () => new RecordingApprover(true));
+
+        Assert.All(answers, a => Assert.Null(a.Answer.Error));
+        var expected = """{"id":"n1","title":"Q3 plan","priority":2,"tags":["finance","draft"],"pinned":false,"added_by":"ana"}""";
+        Assert.All(answers, a => Assert.Equal(expected, a.Answer.Output!.ToJsonString()));
+        Assert.All(answers, a => Assert.Single(a.Notes.All));
+
+        var prompts = answers.Select(a => Assert.Single(a.Approver.Asked)).ToList();
+        Assert.All(prompts, p => Assert.Equal("""note add {"title":"Q3 plan","priority":2,"tags":["finance","draft"]}  [reads-definitions, writes-definitions]""", p.Preview));
+        Assert.All(prompts, p => Assert.Equal(("ana", "claude-desktop"), (p.Person, p.Via)));
+    }
+
+    [Fact]
+    public async Task A_missing_role_is_refused_with_the_same_sentence_through_every_adapter_and_nothing_runs()
+    {
+        var answers = await EachAsync("note add", AddInput, AddArgs, Agent("viewer"), () => new RecordingApprover());
+
+        Assert.All(answers, a => Assert.Equal("'note add' needs the role 'author', and ana holds viewer here. Nothing ran.", a.Answer.Error));
+        Assert.All(answers, a => Assert.Empty(a.Notes.All));
+        Assert.All(answers, a => Assert.Empty(a.Approver.Asked));
+        Assert.Equal(["exit 1", "403", "isError", "isError"], answers.Select(a => a.Answer.Code));
+    }
+
+    [Fact]
+    public async Task A_read_gives_the_same_output_through_every_adapter_and_asks_nothing()
+    {
+        var answers = await EachAsync("note list", new JsonObject { ["prefix"] = "Q" }, ["--prefix", "Q"], Agent("viewer"), () => new RecordingApprover(),
+            notes => { notes.All.Add(new Note("n1", "Q3 plan", 1, [], false, "bo")); notes.All.Add(new Note("n2", "Budget", 0, [], true, "bo")); });
+
+        var expected = """{"notes":[{"id":"n1","title":"Q3 plan","priority":1,"tags":[],"pinned":false,"added_by":"bo"}]}""";
+        Assert.All(answers, a => Assert.Equal(expected, a.Answer.Output!.ToJsonString()));
+        Assert.All(answers, a => Assert.Empty(a.Approver.Asked));
+    }
+
+    [Fact]
+    public async Task A_step_the_person_does_not_approve_changes_nothing_through_every_adapter()
+    {
+        var answers = await EachAsync("note add", AddInput, AddArgs, Agent("author"), () => new RecordingApprover(false));
+
+        Assert.All(answers, a => Assert.Equal("ana did not approve 'note add' (not now). Nothing ran and nothing changed.", a.Answer.Error));
+        Assert.All(answers, a => Assert.Empty(a.Notes.All));
+    }
+
+    [Fact]
+    public async Task An_input_that_breaks_the_schema_is_refused_with_the_same_sentence_by_the_three_adapters_that_take_json()
+    {
+        var input = new JsonObject { ["title"] = "Q3 plan", ["colour"] = "red" };
+        var answers = new List<Answer>();
+        foreach (var adapter in new[] { "web", "mcp" })
+            answers.Add(await Adapters.CallAsync(adapter, new Notes(), "note add", input, [], Agent("author"), new RecordingApprover()));
+        Assert.All(answers, a => Assert.StartsWith("The input of 'note add' does not fit its schema:", a.Error));
+        Assert.Single(answers.Select(a => a.Error).Distinct());
+        Assert.Equal("400", answers[0].Code);
+
+        // the agent tool is refused the same input by the agent runtime before it is called, from the same schema
+        var tool = DbDataKit.Agents.OperationTools.From(new Notes().Operations, new OperationPipeline(), Agent("author"), null, new OperationSession()).Single(t => t.Name == "note_add");
+        Assert.NotEmpty(tool.Validate(input));
+    }
+
+    [Fact]
+    public async Task A_failure_the_handler_reports_reads_the_same_through_every_adapter()
+    {
+        var answers = await EachAsync("note remove", new JsonObject { ["id"] = "n9" }, ["--id", "n9"], OperationCaller.Of("ana", ["author"], OperationConnection.Web), () => new RecordingApprover());
+
+        Assert.All(answers, a => Assert.Equal("There is no note 'n9'.", a.Answer.Error));
+        Assert.Equal(["exit 1", "422", "isError", "isError"], answers.Select(a => a.Answer.Code));
+    }
+
+    [Fact]
+    public async Task The_output_of_every_adapter_fits_the_operations_closed_output_schema()
+    {
+        var notes = new Notes();
+        var schema = JsonSchema.FromText(notes.Add.OutputSchema.ToJsonString());
+        foreach (var (answer, _, _) in await EachAsync("note add", AddInput, AddArgs, Agent("author"), () => new RecordingApprover(true)))
+        {
+            using var document = JsonDocument.Parse(answer.Output!.ToJsonString());
+            Assert.True(schema.Evaluate(document.RootElement).IsValid, answer.Adapter);
+        }
+        using var extra = JsonDocument.Parse("""{"id":"n1","title":"t","priority":0,"tags":[],"pinned":false,"added_by":"ana","colour":"red"}""");
+        Assert.False(schema.Evaluate(extra.RootElement).IsValid);
+    }
+}

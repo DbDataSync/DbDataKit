@@ -1,0 +1,25 @@
+using System.Text.Json.Nodes;
+using DbDataKit.Operations;
+
+namespace DbDataKit.Agents;
+
+/// <summary>
+/// Operations as an agent's tools: each tool has the operation's tool name, summary, traits and input schema, and a call goes through <see cref="OperationPipeline"/> as the person the agent acts for. The
+/// pipeline asks the person about a step as the operation's traits say (with the approver given), so a run that uses these tools is given no <see cref="AgentRunOptions.Gate"/> for them:
+/// the same step would be asked about twice.
+/// </summary>
+public static class OperationTools
+{
+    /// <param name="operations">The operations offered.</param>
+    /// <param name="pipeline">The path every call goes through.</param>
+    /// <param name="caller">The person the agent acts for, with <see cref="OperationConnection.EmbeddedAgent"/> and the model provider it runs on.</param>
+    /// <param name="approver">Asks the person (the chat's prompt); null for an unattended run, where a step that needs a person is refused.</param>
+    /// <param name="session">The conversation, for steps approved once.</param>
+    public static IReadOnlyList<AgentTool> From(IEnumerable<Operation> operations, OperationPipeline pipeline, OperationCaller caller, IOperationApprover? approver, OperationSession session) =>
+        [.. operations.Select(operation => new AgentTool(operation.ToolName, $"{operation.Summary} [{DbDataKit.Cli.EffectClasses.Describe(operation.Effect)}]", operation.Traits, operation.InputSchema, $"operation {operation.Name}",
+            async (arguments, cancellation) =>
+            {
+                var result = await pipeline.InvokeAsync(operation, caller, arguments, approver, session, cancellation).ConfigureAwait(false);
+                return result.Error is { } error ? new ToolOutcome(error.Message, true) : new ToolOutcome(result.Output!.ToJsonString(), false);
+            }))];
+}

@@ -126,7 +126,7 @@ stage and is designed after the first.
 
 - CLI: the list of commands ("The commands" in planning/CLI.md), and whether one program runs every role (its open design "One program for every service, or one per
   service"); its removal of the three command-line tools and its task host in the runtime packages (CLI-4) are steps toward the runtime part of a plugin.
-- AGENTTOOLS: the operation (AGENTTOOLS-1), the agent contract of the SDK.
+- AGENTTOOLS: the operation (`Shared/src/DbDataKit.Operations`), the agent contract of the SDK.
 - INSTALLER: the install, the service registration and the startup failure file, for one program with a role, if CLI makes one program.
 - CLOUDDEV: the development instance, four processes of the one program, if CLI makes one program.
 
