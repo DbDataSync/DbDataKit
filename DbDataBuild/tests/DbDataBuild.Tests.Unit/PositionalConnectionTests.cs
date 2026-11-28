@@ -36,7 +36,7 @@ public class PositionalConnectionTests
         { new[] { "connection", "refresh" } },
         { new[] { "connection", "monitor" } },
         { new[] { "connection", "compare", "staging.orders" } },
-        { new[] { "connection", "seed" } },
+        { new[] { "connection", "sample-data" } },
         { new[] { "connection", "publish" } },
         { new[] { "project", "import" } },
         { new[] { "ui", "terminal" } },

@@ -7,7 +7,6 @@ DbDataBuild/src/DbDataBuild.Execution/ReadSession.cs: 1
 DbDataBuild/src/DbDataBuild.Execution/Transfer.cs: 1
 DbDataBuild/src/DbDataBuild.Lowering/PlanLowerer.cs: 1
 DbDataBuild/src/DbDataBuild.Sample/SampleRun.cs: 2
-DbDataBuild/src/DbDataBuild.Sample/SeedRun.cs: 2
 DbDataBuild/src/DbDataBuild.Targets.DuckDb/QueryDescriber.cs: 2
 DbDataBuild/tests/DbDataBuild.Tests.Conformance/Engines.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Conformance/InProcessFlightSqlServer.cs: 1

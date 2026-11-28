@@ -71,7 +71,7 @@ internal static class TuiCommand
         {
             "project compile" or "project update" => "!--check",
             "project model update" or "project import" => "--write",
-            "connection init" or "connection seed" or "connection key-map repair" => "--apply",
+            "connection init" or "connection sample-data" or "connection key-map repair" => "--apply",
             "connection deploy" => "--apply-plan|--yes|--ack",
             "connection refresh" => "!--dry-run",
             _ => null,

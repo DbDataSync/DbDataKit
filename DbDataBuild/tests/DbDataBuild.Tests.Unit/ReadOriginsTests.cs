@@ -286,7 +286,7 @@ public class ReadOriginsTests
         var config = Path.Combine(dir, "dbdatabuild.yml");
         TestFiles.WriteAllText(config, File.ReadAllText(config) + "connections:\n  shop: { engine: readonly postgres }\n");
         string? Env(string v) => v == "DBDATAKIT_BUILD_SHOP_READ" ? "Host=127.0.0.1;Port=1;Username=x;Password=x;Timeout=1" : null;
-        foreach (var command in new[] { new[] { "connection", "deploy", "shop", "--write-plan" }, ["connection", "refresh", "shop"], ["connection", "seed", "shop"], ["connection", "init", "shop"], ["connection", "publish", "shop"] })
+        foreach (var command in new[] { new[] { "connection", "deploy", "shop", "--write-plan" }, ["connection", "refresh", "shop"], ["connection", "sample-data", "shop"], ["connection", "init", "shop"], ["connection", "publish", "shop"] })
         {
             var r = Cli([.. command, "--project", dir], Env);
             Assert.NotEqual(0, r.Exit);

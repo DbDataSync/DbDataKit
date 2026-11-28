@@ -16,8 +16,8 @@ in a space, so the compile reports DDB-236 for it unless the columns are `trimme
 
 ```
 dbdatabuild project compile                  # check config, models; write rendered/<connection>/ for sqlserver and postgres (not store_east/store_west: nothing is built there)
-dbdatabuild project seed                     # generate the rows of the mapped models into .dbdatabuild/seed.duckdb
-dbdatabuild project sample marts.daily_sales # run the report on generated sample data (a copy is not seeded: the rows of warehouse.orders are made up for the sample)
+dbdatabuild project sample-data                     # generate the rows of the mapped models into .dbdatabuild/sample-data.duckdb
+dbdatabuild project sample marts.daily_sales # run the report on generated sample data (a copy has no sample query: the rows of warehouse.orders are made up for the sample)
 dbdatabuild project tests run                # the model test gives warehouse.orders rows of two stores with the same order number
 ```
 
@@ -53,12 +53,12 @@ export DBDATAKIT_BUILD_STORE_EAST_READ='Host=127.0.0.1;Username=...;Password=...
 export DBDATAKIT_BUILD_STORE_WEST_READ='Host=127.0.0.1;Username=...;Password=...;Database=stores_west'                                   # a `readonly` connection has no _WRITE login
 ```
 
-1. **Seed the two shops, each with its own seed** (the seeds generate one table, `pos.orders`; a different `--seed` gives different rows). The shops are `readonly postgres` in `dbdatabuild.yml`: the tool never writes to a connection that says so, and `connection seed` refuses one (DDB-455), because real shop systems exist already. To make demo shops, say `engine: postgres` for the two lines while you seed, then put `readonly` back:
+1. **Fill the two shops with sample data, each with its own seed** (the sample queries generate one table, `pos.orders`; a different `--seed` gives different rows). The shops are `readonly postgres` in `dbdatabuild.yml`: the tool never writes to a connection that says so, and `connection sample-data` refuses one (DDB-455), because real shop systems exist already. To make demo shops, say `engine: postgres` for the two lines while you fill them, then put `readonly` back:
 
    ```
    sed -i 's/engine: readonly postgres/engine: postgres/' dbdatabuild.yml
-   dbdatabuild connection seed store_east --seed 1 --apply     # pos.orders  60 row(s)   (needs DBDATAKIT_BUILD_STORE_EAST_WRITE)
-   dbdatabuild connection seed store_west --seed 2 --apply     # pos.orders  60 row(s)   (needs DBDATAKIT_BUILD_STORE_WEST_WRITE)
+   dbdatabuild connection sample-data store_east --seed 1 --apply     # pos.orders  60 row(s)   (needs DBDATAKIT_BUILD_STORE_EAST_WRITE)
+   dbdatabuild connection sample-data store_west --seed 2 --apply     # pos.orders  60 row(s)   (needs DBDATAKIT_BUILD_STORE_WEST_WRITE)
    sed -i 's/engine: postgres, parameters/engine: readonly postgres, parameters/' dbdatabuild.yml
    ```
 
@@ -123,7 +123,7 @@ document and, after `dbdatabuild connection publish sqlserver`, in the tracking 
 
 ## Notes
 
-- The shop systems are `readonly`: the tool reads them (a copy, `connection inspect`, `compare`) and never writes. Their read logins need `SELECT` on `pos.orders`; seeding demo shops needs a write login for a moment, with `readonly` taken out (step 1).
-- `connection seed` writes every seeded mapped model of the project to the connection it is given, so seed each shop on its own connection as above (only `pos.orders` has a seed).
+- The shop systems are `readonly`: the tool reads them (a copy, `connection inspect`, `compare`) and never writes. Their read logins need `SELECT` on `pos.orders`; filling demo shops needs a write login for a moment, with `readonly` taken out (step 1).
+- `connection sample-data` writes every mapped model that has a sample query of the project to the connection it is given, so fill each shop on its own connection as above (only `pos.orders` has a sample query).
 - The compile notes DDB-224 for `ux_orders_store_order`: the copy's load key is `store_id` alone (it replaces a shop's rows), which cannot be unique, so no index can make the engine enforce it; the unique index on `(store_id, order_id)` is the table's real key and leads with the load key so each load finds its rows.
 - The copy is incremental, which a deploy runs too (it reads from the newest value as well); rows deleted at a shop stay in the warehouse; a copy with no `watermark` would replace a shop's rows in full each run (DESIGN.md 6.5.2).
