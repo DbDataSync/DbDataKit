@@ -28,7 +28,10 @@ read files attached to the model (a CSV or Parquet file kept with the project). 
 product codes, the shape of an address) better than any generator. Example: a Store model `customer` has a query that makes 1,000 customers from a list
 of city names and a pattern for account numbers, deterministic for a given seed. **The format is Build's seed format as it is** (answer from the owner,
 2026-11-28: "Yes, keep Build's seed format as the shared one"): one DuckDB query file per table, the `seed` and `scale` variables, the `rnd` and `pick`
-macros; reading a CSV file is a `read_csv` in a seed query. **Open questions:** how attached files are kept and versioned with the project; whether a published sample set is a channel's (`dev`, `test`) or the model's.
+macros; reading a CSV file is a `read_csv` in a seed query. **Every project kind keeps them the same way** (answer from the owner, 2026-11-28: "Yes to the
+seeds layout"): a `seeds/` folder at the project root, one query per table at `seeds/<schema>/<table>.sql`, the macros in `seeds/macros.sql`; in a
+store project the table is the entity's table (`seeds/mdm/customer.sql`), in a sync project a source table of a replication
+(`seeds/sales/orders.sql`). **Open questions:** how attached files are kept and versioned with the project; whether a published sample set is a channel's (`dev`, `test`) or the model's.
 
 ### A generic sample data builder from structure and hints
 
