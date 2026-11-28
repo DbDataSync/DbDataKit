@@ -216,3 +216,5 @@ claude/gifted-wozniak-8lddde
 claude/keen-davinci-rqddww
 # --- group 27: planning/connections (2026-11-28), contained in main at 2276588b2 (git rev-list <branch> --not main is empty); no pull request deletes it
 planning/connections
+# --- group 28: planning/sampledata (2026-11-28), contained in main at a0591802f (git rev-list <branch> --not main is empty); no pull request deletes it
+planning/sampledata
