@@ -22,7 +22,7 @@ so a seed differs from a sample only in where it lives and that it is published 
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SEEDS-1 | The seed loader, in the shared library of SAMPLEDATA-1: runs a project's `seeds/` queries, checks their columns against the model, refuses a query that reads `seed` or `scale` and a seed with no table in the model (each naming the file), and makes the target table match by key (insert, update, delete). | SAMPLEDATA-1 | M | its tests pass on DuckDB, SQL Server and PostgreSQL, in CI |
+| SEEDS-1 | The seed loader, in the shared library `DbDataKit.SampleData`: runs a project's `seeds/` queries, checks their columns against the model, refuses a query that reads `seed` or `scale` and a seed with no table in the model (each naming the file), and makes the target table match by key (insert, update, delete). | none | M | its tests pass on DuckDB, SQL Server and PostgreSQL, in CI |
 | SEEDS-2 | Build projects: publishing a version includes `seeds/`, and deploying it on a Runner loads them with the loader of SEEDS-1. | SEEDS-1 | M | a test deploys a version, then a second one with a row added, one changed and one removed, and the target matches each time, in CI |
 | SEEDS-3 | Store projects: the same for a store project's entities. | SEEDS-1 | M | the same test as SEEDS-2 on a store project, in CI |
 | SEEDS-4 | An editor screen: a Seeds tab in the build and store project Designers lists each seed with its table and rows, runs a seed to preview what a deploy would load, and shows the deploy's planned inserts, updates and deletes against a channel. | SEEDS-2, SEEDS-3 | M | a browser story adds a seed, previews it and sees the planned changes, in CI |
