@@ -196,7 +196,9 @@ Remove:
 
 - `semantic describe|query|explain|members` [person, tests]: the Gateway's `semantic` verbs are the same client (see CLI-P3).
 - `ui mcp` [CI `dbdatabuild-ci.yml` (the web page in a browser), Build's MCP scripts, person, tests]: AGENTTOOLS-13.
-- `ui terminal`, `project agent-kit`, `help code|matrix|dialects` [person, tests]: see CLI-P2.
+- `ui terminal`, `project agent-kit`, `help code|matrix|dialects` [person, tests]: removed once CLI-15 has made the references pages of Build's docs,
+  so no reference is lost (answer from the owner, 2026-11-28: "Option 1 and 2 both have their merit. As long as we don't lose the references it's fine
+  either way").
 
 ### Programs outside the list
 
@@ -225,7 +227,7 @@ The Gateway's `semantic` verbs (4) go with AGENTTOOLS-10.
 | CLI-8 | Building and testing an integration project: the Workspace compiles a csx or compiled integration in process with the shared package build library, which runs none of the author's code; Test starts the project's test task as a run on a Runner in a non-production channel and shows its result in the Workspace, until SANDBOX step 2 runs it in the Workspace's sandbox; `IntegrationProjectKind` starts no `dbdatarunner` and no `dotnet` that runs the author's code; the in-process NuGet restore takes the Workspace's outbound gate's handler (`OutboundGate.CreateHttpHandler("nuget.restore")`), so it follows the Workspace's outbound list | none | M | the Workspace's integration tests pass with no `dbdatarunner` on the machine; a test script that writes a file leaves no file on the Workspace and its run is in the Runner's record for the `dev` channel |
 | CLI-4 | The runtime packages carry a task host the Runner loads by its task protocol, not a command-line program; Build's Runner jobs leave `DbDataBuild.Cli` | CLI-2 | L | a Runner runs a Build refresh, a Sync replication and a Store deploy from the new packages; a package with the old program is refused naming the new one |
 | CLI-5 | Each verb the list marks operation is removed from its program, with no message naming its replacement, once AGENTTOOLS-7, -8 or -9 has built that operation for its area; "The commands" gives AGENTTOOLS the order of the areas | AGENTTOOLS-7, AGENTTOOLS-8, AGENTTOOLS-9 | S | per area: the verb is answered as an unknown verb, its docs and tests are gone, and the operation's test passes |
-| CLI-6 | Remove `dbdatabuild`, `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove; their packaging in `dist/` (MSI, Scoop, install scripts), their docs and tests | CLI-2, CLI-3, CLI-4, CLI-5, CLI-11, CLI-12, CLI-13, CLI-14 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
+| CLI-6 | Remove `dbdatabuild`, `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove; their packaging in `dist/` (MSI, Scoop, install scripts), their docs and tests | CLI-2, CLI-3, CLI-4, CLI-5, CLI-11, CLI-12, CLI-13, CLI-14, CLI-15 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
 | CLI-7 | Docs: the "Planned architecture changes" section of `docs/architecture.md` thinned as each task lands and what is built described in its place; the products' READMEs | each task | S | `check_doc_inputs.py` passes; the section lists only what is still to come |
 | CLI-9 | Retire the offline verb `project publish --to gateway --out` and the per-publish adopt confirmation (adapter first: the slot bindings' tests have run) | PUBLISHING-2 | S | the verb and `adopt` are answered as unknown verbs; `gateway-publish/1` leaves `docs/formats.json` and `docs/ui-editors.md`; the Workspace's publish tests pass unchanged |
 | CLI-10 | DbDataBuild calls the engine in `Shared/src/DbDataKit.*` directly and the adapter of CLI-2 is deleted. | CLI-2 | S | Build's tests pass with the adapter gone, in CI |
@@ -233,6 +235,7 @@ The Gateway's `semantic` verbs (4) go with AGENTTOOLS-10.
 | CLI-12 | Build: the Workspace calls in process the offline project verbs CLI-2 does not move: `project model create`, `project model update` and `project update` (offline, or from the catalog cache as `project import` does), `project tests run` and `tests list`, `project show loads`, `semantic`, `refresh` and `plan`, `dashboard new` and `validate`, `report new` and `validate`, and the sample data run (`project seed`) through SAMPLEDATA's library `DbDataKit.SampleData`; AGENTTOOLS-8 then offers them as operations | CLI-2 | M | the Workspace's build-kind tests run each with no `dbdatabuild` on the machine |
 | CLI-13 | Build: a Runner task for each connection verb that has none: `connection inspect`, `monitor`, `check` and `key-map show` as view tasks of the build package (beside `status` and `compare`); `connection init` (with `--upgrade`), `connection publish` and `key-map repair` as tasks of the operations package (beside `apply_plan`, `ack` and `seed`), each started by a person and recorded under their name | none | M | Build's conformance tests run each task on a Runner in the `dev` channel and the run's result holds what the verb prints; the verbs' own tests pass unchanged |
 | CLI-14 | Sync: the Workspace calls in process the verbs of a sync project that CLI-3 does not move: `library install`, `sync`, `list` and `uninstall`, `driver install`, `list` and `uninstall`, and `lineage graph`, `impact` and `provenance`; `library validate`, which opens a connection with a login, becomes a task of the set on a Runner (as `script-test` is); the row "Sync connections, drivers, libraries" of `docs/ui-editors.md` names the screen | CLI-3 | M | the Workspace's sync-kind tests install a library and a driver and read the lineage with no `dbdatasync` on the machine; a test runs `library validate` as a task on a Runner in `dev` |
+| CLI-15 | Build's references become docs pages before `dbdatabuild` goes: the diagnostic codes, the support matrix and the dialect reference that `help code`, `help matrix` and `help dialects` print are generated from the same catalog into pages of Build's docs, and the Workspace links each diagnostic it shows to its page | none | S | a test generates the pages and finds one per diagnostic code, the matrix and each dialect; a browser story opens a diagnostic's link from a build project, in CI |
 
 ## Needs from other subjects
 
@@ -246,22 +249,6 @@ The Gateway's `semantic` verbs (4) go with AGENTTOOLS-10.
   and `connection seed` follow the owner's answer there.
 
 ## Proposed decisions
-
-### CLI-P2: Build's reference and local-agent commands (default, awaiting the owner)
-
-**Scenario.** A person sees the diagnostic `DDB-302` on the Workspace's build project and wants the long explanation that `dbdatabuild help code
-DDB-302` prints today; a person who drove a project from `dbdatabuild ui terminal`, or set up a coding agent with `dbdatabuild project agent-kit
---write`, has neither once `dbdatabuild` is removed.
-
-**Options.**
-1. Remove all five: the diagnostic codes, the support matrix and the dialect reference become pages of Build's docs (generated from the catalog
-   as `help` reads it), which the Workspace links from each diagnostic; the terminal and the agent kit go, as the console's agent and MCP endpoint
-   do their work.
-2. Keep `help code`, `help matrix` and `help dialects` as operations of the Workspace (AGENTTOOLS-8), and remove the other two.
-3. Keep all five on a smaller `dbdatabuild` for people who work in their own git checkout.
-
-**Recommendation.** Option 1: Build stopped being a command line in a person's own workspace when it joined the suite, and docs pages reach a
-person and an agent alike.
 
 ### CLI-P3: clients of a running Gateway (default, awaiting the owner)
 
