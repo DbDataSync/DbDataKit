@@ -123,6 +123,9 @@ The Runner reads the structure as Ana, with production's read login, and the cat
 - **Where**: in the console (administrators and authors) and in the Gateway (end users).
 - **How they connect**: an outside agent over MCP, or the agent built into the product, which uses a model provider's API.
 - **As whom**: always the person who connected it, with that person's roles.
+- **Operations**: an operation is one thing a person or an agent can do in a service, such as adding a note. A developer writes it once with the
+  library `DbDataKit.Operations`, which offers it as a web endpoint, an MCP tool, a tool of the built-in agent and a command-line verb. All four run
+  the same code, check the person's role in the same place and give the same answer when the role is missing. No service offers an operation yet.
 
 ## Command lines
 
@@ -145,8 +148,8 @@ Each service's program only runs and configures its service. Everything else is 
 - **Planned.** DDL (creating, altering or dropping tables) runs as a Runner task that a person starts from the console. The control service starts it
   on the Runner after the person approves the exact statements. Today the Runner accepts these tasks only when the Workspace service starts them; that
   goes away.
-- **Planned.** Agents in the console over MCP and built in, as the person. Today only the Gateway has an MCP endpoint, and the built-in agent in the
-  console reads with the control service's own authority.
+- **In progress.** Agents in the console over MCP and built in, as the person. The console's screens and tools are moving to operations (see Agents,
+  above). Today only the Gateway has an MCP endpoint, and the built-in agent in the console reads with the control service's own authority.
 - **Planned.** `dbdatabuild`, `dbdatasync` and `dbdatastore` are removed; the Workspace and Runner services call Build, Sync and the Store as
   libraries.
 - **Planned.** `ui mcp` is removed from every program.

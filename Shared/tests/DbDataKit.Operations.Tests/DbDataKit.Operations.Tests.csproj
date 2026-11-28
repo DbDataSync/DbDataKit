@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <PackageReference Include="JsonSchema.Net" />
+    <Using Include="Xunit" />
+    <!-- the four adapters: the command line and MCP (Operations), the web endpoint (Web), the agent tool (Agents) -->
+    <ProjectReference Include="..\..\src\DbDataKit.Operations\DbDataKit.Operations.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Web\DbDataKit.Web.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Agents\DbDataKit.Agents.csproj" />
+  </ItemGroup>
+</Project>

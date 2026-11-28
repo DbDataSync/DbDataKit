@@ -32,3 +32,10 @@ A noun that exists in several command lines is built once and means the same thi
 ## MCP
 
 `McpServer` (what `ui mcp` runs) serves the Model Context Protocol over standard input and output for any router: each offered verb is a tool, a call runs it in process with `--format json`, and the result is its document. Verbs that run for ever or ask questions on a terminal (`McpOptions.Always`: `ui`, `server run`, `server setup`) are never offered; without `AllowWrites` only verbs that read are.
+
+## Verbs made from operations
+
+A verb can be made from an operation (`DbDataKit.Operations`, `OperationVerbs`): it takes the operation's name, summary, effect class, traits and
+output schema, and its options are the operation's input properties. The same operation is also a web endpoint, an MCP tool and a tool of the
+built-in agent, and each call goes through one role check. A verb that only a command line needs, such as `server run` or `service install`, stays a
+plain verb.
