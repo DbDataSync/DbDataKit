@@ -23,6 +23,10 @@ offers the running instance's MCP endpoints to the session through a development
   `.dev/gateway`, `.dev/runner` and `.dev/workspace` (the folder names of `SuiteServices`, so the logs and startup-failure files go to `.dev/logs`),
   with SQLite state and the port each service takes from its block and pins. `start` prepares first (a failed prepare starts nothing), starts the console, then the others; a service
   that has not joined this console gets a token from `dbdatakit setup invite <service>` and runs its own `pair` command, then joins at its start.
+  The script records a finished join in `.dev/run/<service>.joined` (the checksum of the console's certificate file at the join) and does not ask
+  the console: a service joins again when that file is missing, when its settings file is gone, or when the console's certificate changed
+  (`rm -rf .dev/server` makes a new console); a service removed on the console's Servers page is not joined again by `start`, and deleting its
+  `.joined` file joins it again.
   `start` waits for each service's `health check` and for its join request to be used, and prints the startup-failure file of a service that stops;
   with nothing to do it prints nothing. A service that already runs an older build than the one prepared keeps running, and `start` prints the
   command that serves the new one ("runner runs an older build than the one prepared; scripts/dev-instance.sh restart runner serves the new
@@ -60,18 +64,6 @@ offers the running instance's MCP endpoints to the session through a development
 | CLOUDDEV-8 | `pair --no-restart`: each service's `pair` command takes `--no-restart`, which writes the join request without restarting an installed service of the same program (a systemd unit or a Windows service), and `dev-instance.sh start` passes it, so a development instance never touches an installed suite | none | S | a test shows `pair --no-restart` writes the join request and restarts nothing, and the script's tests show `start` passes the flag, in CI |
 
 ## Proposed decisions
-
-### CLOUDDEV-P8: how the script knows a service joined (default, awaiting the owner)
-
-The script records a join in `.dev/run/<service>.joined`: the checksum of the console's certificate file at the join. A service joins again when the
-record is missing, when its settings file is gone (its folder was removed), or when the console's certificate changed (`rm -rf .dev/server`
-makes a new console, and the next `start` joins the three to it with new tokens). It does not ask the console, so a server removed on the console's
-Servers page is not joined again by `start`.
-
-- (a) As built.
-- (b) Ask the console at each `start` (`dbdatakit instance list --offline`), about a second more per start, and join any service it does not list.
-
-Recommendation: (a), with `rm .dev/run/<service>.joined` as the way to join one again.
 
 ### CLOUDDEV-P9: how long start and stop wait (default, awaiting the owner)
 
