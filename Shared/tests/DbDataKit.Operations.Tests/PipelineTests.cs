@@ -1,0 +1,298 @@
+using System.Text.Json.Nodes;
+using DbDataKit.Agents;
+using DbDataKit.Cli;
+
+namespace DbDataKit.Operations.Tests;
+
+/// <summary>A rule that refuses an agent's read of data in <c>prod</c> through one model provider: what the agent data rules will set, as a test writes it.</summary>
+public sealed class RefuseReadsInProd(string via) : IOperationRuleStage
+{
+    public List<OperationCaller> Asked { get; } = [];
+
+    public ValueTask<OperationRuleDecision> DecideAsync(Operation operation, OperationCaller caller, JsonObject input, CancellationToken cancellation)
+    {
+        Asked.Add(caller);
+        return ValueTask.FromResult(caller.Via == via && caller.Channel == "prod" && operation.Traits.HasFlag(Traits.ReadsData)
+            ? OperationRuleDecision.Refuse($"the rule 'reads-data: refuse' of the model provider '{via}', set on the channel prod")
+            : OperationRuleDecision.Allow);
+    }
+}
+
+/// <summary>A rule stage that gives one answer to every call.</summary>
+public sealed class Always(OperationRuleDecision decision) : IOperationRuleStage
+{
+    public ValueTask<OperationRuleDecision> DecideAsync(Operation operation, OperationCaller caller, JsonObject input, CancellationToken cancellation) => ValueTask.FromResult(decision);
+}
+
+/// <summary>A result stage that replaces every <c>title</c> in the output with dots: what masking one field will look like.</summary>
+public sealed class MaskTitles : IOperationResultStage
+{
+    public ValueTask<JsonObject> ShapeAsync(Operation operation, OperationCaller caller, JsonObject output, CancellationToken cancellation)
+    {
+        Mask(output);
+        return ValueTask.FromResult(output);
+
+        static void Mask(JsonNode? node)
+        {
+            if (node is JsonObject item)
+            {
+                if (item.ContainsKey("title")) item["title"] = "•••";
+                foreach (var (_, child) in item) Mask(child);
+            }
+            else if (node is JsonArray list) foreach (var child in list) Mask(child);
+        }
+    }
+}
+
+/// <summary>A result stage that adds a property the output schema does not have.</summary>
+public sealed class AddsAProperty : IOperationResultStage
+{
+    public ValueTask<JsonObject> ShapeAsync(Operation operation, OperationCaller caller, JsonObject output, CancellationToken cancellation)
+    {
+        output["colour"] = "red";
+        return ValueTask.FromResult(output);
+    }
+}
+
+public sealed class PipelineTests
+{
+    private static readonly string[] People = ["cli", "web"];
+    private static readonly string[] Agents = ["mcp", "agent"];
+
+    private static void Seed(Notes notes) => notes.All.Add(new Note("n1", "Q3 plan", 1, [], false, "bo"));
+
+    private static OperationCaller Person(string adapter) => OperationCaller.Of("ana", ["viewer"], adapter == "cli" ? OperationConnection.CommandLine : OperationConnection.Web,
+        groups: ["finance"], scope: OperationScope.Project("sales"));
+
+    private static OperationCaller AgentOf(string adapter) => OperationCaller.Of("ana", ["viewer"], adapter == "mcp" ? OperationConnection.McpClient : OperationConnection.EmbeddedAgent, "cloud-model",
+        groups: ["finance"], scope: OperationScope.Project("sales"));
+
+    [Fact]
+    public async Task The_same_read_by_a_person_and_by_an_agent_is_audited_with_the_whole_caller_and_only_the_agents_call_is_narrowed_by_the_rules()
+    {
+        foreach (var (personAdapter, agentAdapter) in People.Zip(Agents))
+        {
+            var audit = new OperationAuditLog();
+            var rules = new RefuseReadsInProd("cloud-model");
+            var pipeline = new OperationPipeline(new OperationPipelineOptions { Rules = [rules], Audit = audit });
+            var input = new JsonObject { ["channel"] = "prod" };
+            string[] args = ["--channel", "prod"];
+
+            var notes = new Notes();
+            Seed(notes);
+            var person = await Adapters.CallAsync(personAdapter, notes, "note search", input, args, Person(personAdapter), null, pipeline);
+            var agent = await Adapters.CallAsync(agentAdapter, notes, "note search", input, args, AgentOf(agentAdapter), null, pipeline);
+
+            Assert.Null(person.Error);
+            Assert.Equal("Q3 plan", (string?)person.Output!["notes"]![0]!["title"]);
+            Assert.Equal("'note search' is refused for ana's agent by the rule 'reads-data: refuse' of the model provider 'cloud-model', set on the channel prod. Nothing ran.", agent.Error);
+            Assert.Single(rules.Asked);
+            Assert.True(rules.Asked[0].IsAgent);
+
+            var entries = audit.Entries;
+            Assert.Equal(2, entries.Count);
+            Assert.Equal([OperationAuditOutcomes.Ran, OperationErrorKinds.Rule], entries.Select(e => e.Outcome));
+            Assert.All(entries, e => Assert.Equal("note search", e.Operation));
+            Assert.Equal($"ana (roles viewer; groups finance) on project 'sales' in prod, {(personAdapter == "cli" ? "on the command line" : "on the web")}", entries[0].Caller.Describe());
+            Assert.Equal(agentAdapter == "mcp"
+                ? "ana (roles viewer; groups finance) on project 'sales' in prod, through the MCP client 'cloud-model'"
+                : "ana (roles viewer; groups finance) on project 'sales' in prod, through the built-in agent on the model provider 'cloud-model'", entries[1].Caller.Describe());
+            Assert.Null(entries[0].Rule);
+            Assert.Equal("the rule 'reads-data: refuse' of the model provider 'cloud-model', set on the channel prod", entries[1].Rule);
+            Assert.Equal(agent.Error, entries[1].Message);
+        }
+    }
+
+    [Fact]
+    public async Task The_agents_read_in_another_channel_runs()
+    {
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Rules = [new RefuseReadsInProd("cloud-model")] });
+        foreach (var adapter in Agents)
+        {
+            var notes = new Notes();
+            Seed(notes);
+            var answer = await Adapters.CallAsync(adapter, notes, "note search", new JsonObject { ["channel"] = "dev" }, [], AgentOf(adapter), null, pipeline);
+            Assert.Null(answer.Error);
+            Assert.Single(answer.Output!["notes"]!.AsArray());
+        }
+    }
+
+    [Fact]
+    public async Task A_result_stage_that_changes_one_field_of_the_closed_output_is_applied_by_every_adapter()
+    {
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Results = [new MaskTitles()] });
+        foreach (var adapter in Adapters.Names)
+        {
+            var notes = new Notes();
+            Seed(notes);
+            var caller = Agents.Contains(adapter) ? AgentOf(adapter) : Person(adapter);
+            var answer = await Adapters.CallAsync(adapter, notes, "note list", new JsonObject(), [], caller, null, pipeline);
+            Assert.Equal("""{"notes":[{"id":"n1","title":"•••","priority":1,"tags":[],"pinned":false,"added_by":"bo"}]}""", answer.Output!.ToJsonString(OperationJson.Options));
+        }
+    }
+
+    [Fact]
+    public async Task The_command_lines_text_is_made_from_the_shaped_output()
+    {
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Results = [new MaskTitles()] });
+        using var output = new StringWriter();
+        var exit = await Adapters.Router(new Notes(), OperationCaller.Of("ana", ["author"], OperationConnection.CommandLine), null, pipeline)
+            .RunAsync(["note", "add", "--title", "Q3 plan"], new CliContext(output, TextWriter.Null, TextReader.Null));
+
+        Assert.Equal(0, exit);
+        Assert.Equal("Added n1: •••", output.ToString().Trim());
+    }
+
+    [Fact]
+    public async Task A_result_stage_that_opens_the_closed_output_is_a_fault_and_is_audited()
+    {
+        var audit = new OperationAuditLog();
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Results = [new AddsAProperty()], Audit = audit });
+
+        var fault = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            pipeline.InvokeAsync(new Notes().List, OperationCaller.Of("ana", ["viewer"], OperationConnection.Web), null));
+
+        Assert.Contains("AddsAProperty", fault.Message);
+        Assert.Contains("does not fit its schema", fault.Message);
+        Assert.Equal(OperationAuditOutcomes.Fault, Assert.Single(audit.Entries).Outcome);
+    }
+
+    [Fact]
+    public async Task A_person_never_reaches_the_rule_stage()
+    {
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Rules = [new Always(OperationRuleDecision.Refuse("the rule 'refuse' set for everyone"))] });
+        foreach (var connection in new[] { OperationConnection.Web, OperationConnection.CommandLine })
+            Assert.True((await pipeline.InvokeAsync(new Notes().Search, OperationCaller.Of("ana", ["viewer"], connection), new JsonObject { ["channel"] = "prod" })).Ok);
+    }
+
+    [Fact]
+    public async Task A_role_refusal_comes_before_the_rules_and_is_audited()
+    {
+        var audit = new OperationAuditLog();
+        var rules = new RefuseReadsInProd("cloud-model");
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Rules = [rules], Audit = audit });
+
+        var result = await pipeline.InvokeAsync(new Notes().Search, OperationCaller.Of("ana", [], OperationConnection.McpClient, "cloud-model"), new JsonObject { ["channel"] = "prod" });
+
+        Assert.Equal(OperationErrorKinds.Role, result.Error!.Kind);
+        Assert.Empty(rules.Asked);
+        var entry = Assert.Single(audit.Entries);
+        Assert.Equal((OperationErrorKinds.Role, result.Error.Message), (entry.Outcome, entry.Message));
+    }
+
+    [Fact]
+    public async Task A_rule_that_asks_makes_even_a_read_wait_for_the_person_every_time_and_the_prompt_names_the_rule_and_the_channel()
+    {
+        var audit = new OperationAuditLog();
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Rules = [new Always(OperationRuleDecision.Ask("the rule 'reads-data: ask' of the MCP client 'desk'"))], Audit = audit });
+        var approver = new RecordingApprover(true, false);
+        var session = new OperationSession();
+        var agent = OperationCaller.Of("ana", ["viewer"], OperationConnection.McpClient, "desk");
+
+        Assert.True((await pipeline.InvokeAsync(new Notes().Search, agent, new JsonObject { ["channel"] = "prod" }, approver, session)).Ok);
+        Assert.Equal(OperationErrorKinds.NotApproved, (await pipeline.InvokeAsync(new Notes().Search, agent, new JsonObject { ["channel"] = "prod" }, approver, session)).Error!.Kind);
+
+        Assert.All(approver.Asked, p => Assert.Equal(("prod", "the rule 'reads-data: ask' of the MCP client 'desk'"), (p.Channel, p.Rule)));
+        Assert.Equal([OperationApprovals.Approved, OperationApprovals.Denied], audit.Entries.Select(e => e.Approval));
+    }
+
+    [Fact]
+    public async Task Refuse_wins_over_ask_and_ask_over_allow_whatever_the_order_of_the_stages()
+    {
+        var refuse = new Always(OperationRuleDecision.Refuse("the rule 'refuse' of the channel prod"));
+        var ask = new Always(OperationRuleDecision.Ask("the rule 'ask' of the model provider 'm'"));
+        var allow = new Always(OperationRuleDecision.Allow);
+        var agent = OperationCaller.Of("ana", ["viewer"], OperationConnection.EmbeddedAgent, "m");
+
+        foreach (var stages in new IOperationRuleStage[][] { [ask, refuse, allow], [allow, refuse, ask] })
+        {
+            var result = await new OperationPipeline(new OperationPipelineOptions { Rules = stages }).InvokeAsync(new Notes().List, agent, null, new RecordingApprover());
+            Assert.Equal("'note list' is refused for ana's agent by the rule 'refuse' of the channel prod. Nothing ran.", result.Error!.Message);
+        }
+        var asked = new RecordingApprover(true);
+        Assert.True((await new OperationPipeline(new OperationPipelineOptions { Rules = [allow, ask] }).InvokeAsync(new Notes().List, agent, null, asked)).Ok);
+        Assert.Equal("the rule 'ask' of the model provider 'm'", Assert.Single(asked.Asked).Rule);
+    }
+
+    [Fact]
+    public async Task A_rule_stage_that_refuses_without_naming_the_rule_or_answers_another_kind_is_a_fault()
+    {
+        var agent = OperationCaller.Of("ana", ["viewer"], OperationConnection.EmbeddedAgent, "m");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new OperationPipeline(new OperationPipelineOptions { Rules = [new Always(new OperationRuleDecision(OperationRules.Refuse))] }).InvokeAsync(new Notes().List, agent, null));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => new OperationPipeline(new OperationPipelineOptions { Rules = [new Always(new OperationRuleDecision("mask", "the rule 'mask'"))] }).InvokeAsync(new Notes().List, agent, null));
+    }
+
+    [Fact]
+    public async Task The_channel_the_input_names_is_the_callers_channel_for_the_rules_and_the_audit()
+    {
+        var audit = new OperationAuditLog();
+        var rules = new RefuseReadsInProd("m");
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Rules = [rules], Audit = audit });
+
+        await pipeline.InvokeAsync(new Notes().Search, OperationCaller.Of("ana", ["viewer"], OperationConnection.EmbeddedAgent, "m", channel: "dev"), new JsonObject { ["channel"] = "prod" });
+
+        Assert.Equal("prod", Assert.Single(rules.Asked).Channel);
+        Assert.Equal("prod", Assert.Single(audit.Entries).Caller.Channel);
+    }
+
+    [Fact]
+    public void The_catalog_refuses_a_channel_input_the_input_does_not_have()
+    {
+        var bad = new Operation<NoteListInput, NoteList>("note", "find", "Finds notes", EffectClass.TargetReadOnly, (_, _, _) => Task.FromResult(new NoteList([]))) { ChannelInput = "channel" };
+        Assert.Equal("The operation 'note find' says its input names the channel in 'channel', and its input has no text property of that name.", OperationCatalog.Problem(bad));
+        Assert.Null(OperationCatalog.Problem(new Notes().Search));
+    }
+
+    [Fact]
+    public async Task A_step_approved_once_is_audited_as_approved_earlier()
+    {
+        var audit = new OperationAuditLog();
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Audit = audit });
+        var session = new OperationSession();
+        var agent = OperationCaller.Of("ana", ["author"], OperationConnection.McpClient, "desk");
+        var notes = new Notes();
+
+        await pipeline.InvokeAsync(notes.Add, agent, new JsonObject { ["title"] = "one" }, new RecordingApprover(true), session);
+        await pipeline.InvokeAsync(notes.Add, agent, new JsonObject { ["title"] = "two" }, new RecordingApprover(), session);
+        await pipeline.InvokeAsync(notes.Add, OperationCaller.Of("ana", ["author"], OperationConnection.Web), new JsonObject { ["title"] = "three" });
+
+        Assert.Equal([OperationApprovals.Approved, OperationApprovals.Earlier, null], audit.Entries.Select(e => e.Approval));
+        Assert.Equal(3, notes.All.Count);
+    }
+
+    [Fact]
+    public async Task The_install_policys_minimum_and_the_agent_definitions_setting_reach_the_pipeline_through_the_same_resolver_as_the_other_tools()
+    {
+        var policy = new PromptingPolicy(new Dictionary<Traits, Prompting> { [Traits.ReadsData] = Prompting.Ask }, new Dictionary<string, Prompting>());
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Prompting = OperationPrompting.From(policy, new Dictionary<string, Prompting> { ["note_list"] = Prompting.Ask }) });
+        var notes = new Notes();
+
+        // the policy's minimum for reading data asks about a read of data, through an MCP client and the built-in agent alike
+        foreach (var connection in new[] { OperationConnection.McpClient, OperationConnection.EmbeddedAgent })
+        {
+            var approver = new RecordingApprover(true);
+            Assert.True((await pipeline.InvokeAsync(notes.Search, OperationCaller.Of("ana", ["viewer"], connection, "m"), new JsonObject { ["channel"] = "dev" }, approver)).Ok);
+            Assert.Single(approver.Asked);
+        }
+
+        // the agent definition's setting is the built-in agent's; an MCP client has none
+        var mcp = new RecordingApprover();
+        Assert.True((await pipeline.InvokeAsync(notes.List, OperationCaller.Of("ana", ["viewer"], OperationConnection.McpClient, "m"), null, mcp)).Ok);
+        Assert.Empty(mcp.Asked);
+        var embedded = new RecordingApprover(true);
+        Assert.True((await pipeline.InvokeAsync(notes.List, OperationCaller.Of("ana", ["viewer"], OperationConnection.EmbeddedAgent, "m"), null, embedded)).Ok);
+        Assert.Single(embedded.Asked);
+
+        // the same resolver, the same answer: an operation's tool is asked about as an agent tool of the same name and traits would be
+        var tool = OperationTools.From([notes.Search], new OperationPipeline(), OperationCaller.Of("ana", ["viewer"], OperationConnection.EmbeddedAgent, "m"), null, new OperationSession()).Single();
+        Assert.Equal(PromptingResolver.Resolve(tool, policy, null), OperationPrompting.From(policy)(notes.Search, OperationCaller.Of("ana", ["viewer"], OperationConnection.McpClient, "m")));
+    }
+
+    [Fact]
+    public void A_caller_describes_itself_whole_in_one_line()
+    {
+        Assert.Equal("ana (roles none) on this server, on the web", OperationCaller.Of("ana", [], OperationConnection.Web).Describe());
+        Assert.Equal("bo (roles admin, viewer; groups ops, sales) on app 'orders' in dev, through the built-in agent on the model provider 'local-llm'",
+            OperationCaller.Of("bo", ["viewer", "admin"], OperationConnection.EmbeddedAgent, "local-llm", ["sales", "ops"], OperationScope.App("orders"), "dev").Describe());
+    }
+}
