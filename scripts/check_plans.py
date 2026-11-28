@@ -23,8 +23,11 @@
   adapters   a task row that adds an adapter says `Adapter removed by <SLUG>-<n>.` in its What cell (CLAUDE.md, "Adapter first, delete second").
              The named task is a task row of the same subject or is merged (as for a plan's ids, with the same --history-optional handling);
              a task of another subject fails, and so does a task that is neither. A task row whose What cell says "adapter" without the marker
-             fails too, unless a marker names that task (it is the removal task) or scripts/adapter_rows_baseline.txt lists it (the rows that
-             were there when this check was added; the list only shrinks, and a line whose row is gone or now passes is a warning to delete it)
+             fails too, unless a marker names that task (it is the removal task), its What cell names the adapter it removes as
+             `the adapter of <SLUG>-<n>` ("the adapter of" in any letter case, the id as written; it passes whether or not that task is still a
+             row, since the adding task's row and its marker leave the subject when it merges, but the id must be a task row of a subject or
+             merged, as for a marker), or scripts/adapter_rows_baseline.txt lists it (the rows that were there when this check was added; the
+             list only shrinks, and a line whose row is gone or now passes is a warning to delete it)
 
 Work-in-progress notes under planning/wip/ are not read here; scripts/check_no_wip.py refuses them on main.
 
@@ -65,6 +68,8 @@ PLANS = "plans"
 HISTORY_OPTIONAL = "--history-optional"
 SKIP_DIRS = {".git", "node_modules", "bin", "obj", ".claude", "wip"}
 ADAPTER_MARKER = re.compile(r"\bAdapter removed by ([A-Z][A-Z0-9]*-\d+)\b")
+# A removal row names the adapter it deletes: "the adapter of SAMPLEDATA-1", "Remove the adapter of AGENTTOOLS-3".
+ADAPTER_OF = re.compile(r"\b(?i:the adapter of) ([A-Z][A-Z0-9]*-\d+)\b")
 ADAPTER_WORD = re.compile(r"\badapters?\b", re.I)
 ADAPTER_BASELINE = "scripts/adapter_rows_baseline.txt"
 
@@ -274,8 +279,8 @@ def task_rows(planning, subjects):
 
 
 def without_adapter_markers(text):
-    """The text with the adapter markers of its task rows taken out."""
-    return "\n".join(ADAPTER_MARKER.sub("", line) if TASK_ROW.match(line + "\n") else line for line in text.split("\n"))
+    """The text with the adapter markers of its task rows, and their `the adapter of <SLUG>-<n>`, taken out."""
+    return "\n".join(ADAPTER_OF.sub("", ADAPTER_MARKER.sub("", line)) if TASK_ROW.match(line + "\n") else line for line in text.split("\n"))
 
 
 def adapter_baseline(root):
@@ -297,8 +302,9 @@ def adapter_baseline(root):
 
 def adapter_problems(root, planning, subjects, tasks, history_optional, warnings, merged):
     """The problems of the adapter markers in task rows (a removal task that is in another subject, or neither a task row of the same subject nor
-    merged) and of task rows whose What cell says "adapter" without a marker and outside the baseline. A baseline line whose row is gone, has a
-    marker or no longer says "adapter" is a warning to delete the line."""
+    merged), of `the adapter of <SLUG>-<n>` naming a task that is neither a task row nor merged, and of task rows whose What cell says "adapter"
+    without a marker or a `the adapter of` and outside the baseline. A baseline line whose row is gone, has a marker, names the adapter it removes
+    or no longer says "adapter" is a warning to delete the line."""
     out = []
     rows = list(task_rows(planning, subjects))
     removal = {ident for _, _, cells in rows if len(cells) > 1 for ident in ADAPTER_MARKER.findall(cells[1])}
@@ -318,15 +324,23 @@ def adapter_problems(root, planning, subjects, tasks, history_optional, warnings
                 message = (f"planning/{name}: {ident} names {target} as the task that removes its adapter, which is neither a task of {slug} "
                            f"nor merged (no commit subject starts with '{target}:')")
                 not_merged(message, merged, history_optional, out, warnings)
-        if not named and ident not in removal and ADAPTER_WORD.search(what):
+        # A removal row names the adapter it removes; the adding task's row (and its marker) may be gone because that task merged.
+        removes = ADAPTER_OF.findall(what)
+        for target in removes:
+            if target in tasks or merged(target):
+                continue
+            message = (f"planning/{name}: {ident} removes the adapter of {target}, which is neither a task of a subject nor merged "
+                       f"(no commit subject starts with '{target}:')")
+            not_merged(message, merged, history_optional, out, warnings)
+        if not named and not removes and ident not in removal and ADAPTER_WORD.search(what):
             unmarked.add((f"planning/{name}", ident))
     baseline = adapter_baseline(root)
     for rel, ident in sorted(unmarked - set(baseline)):
         out.append(f"{rel}: {ident} says 'adapter' in its What cell but names no removal task; add `Adapter removed by <SLUG>-<n>.` naming a "
                    f"task of the same subject (CLAUDE.md, 'Adapter first, delete second')")
     for rel, ident in sorted(set(baseline) - unmarked):
-        warnings.append(f"{ADAPTER_BASELINE}:{baseline[(rel, ident)]}: {rel}: {ident} no longer needs its line (the row is gone, has the marker "
-                        f"or no longer says 'adapter'); delete the line")
+        warnings.append(f"{ADAPTER_BASELINE}:{baseline[(rel, ident)]}: {rel}: {ident} no longer needs its line (the row is gone, has the marker, "
+                        f"names the adapter it removes or no longer says 'adapter'); delete the line")
     return out
 
 
