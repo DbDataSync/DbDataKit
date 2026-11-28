@@ -3,7 +3,7 @@
 #
 # Usage: scripts/dev-instance.sh prepare [console|workspace|runner|gateway ...]
 #   prepare   installs the web packages and builds what the instance runs: the console's web app and the four services (only the services named, when
-#             some are; the console includes its web app). Each step runs through scripts/build-slot.sh, so it waits for a free slot when other builds
+#             some are; the console includes its web app, the Gateway the DuckDB engine its build copies, from scripts/fetch-duckdb.sh). Each step runs through scripts/build-slot.sh, so it waits for a free slot when other builds
 #             run, and is skipped when it finished after the last change to its inputs. Prints nothing when nothing needs doing.
 #
 # A step's inputs are the files git sees under its paths (tracked, or untracked and not ignored), so outputs such as bin, obj, node_modules and dist
@@ -87,6 +87,11 @@ EOF
       env DBDATAKIT_BUILD_POOL=node "$SLOT" "$ROOT/scripts/web-install.sh"
     step web-console Shared/web/console/dist/index.html "Shared/web" -- \
       in_web env DBDATAKIT_BUILD_POOL=node "$SLOT" npm run build -w @dbdatakit/console
+  fi
+  if [ "$1" = gateway ]; then
+    # The Gateway's build copies the DuckDB engine of duckdb.pin into its output and stops when it is missing. A download, not a build: it does not
+    # take a build slot.
+    step duckdb .duckdb "duckdb.pin" -- "$ROOT/scripts/fetch-duckdb.sh"
   fi
   # A service's project references reach only its own product's src and Shared/src; the root files are the build settings and the pins that
   # libraries embed.

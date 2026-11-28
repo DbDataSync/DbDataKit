@@ -31,6 +31,11 @@ set -e
 echo "web-install" >> "$FAKE_LOG"
 mkdir -p "$(dirname "$0")/../Shared/web/node_modules"
 """
+FAKE_FETCH_DUCKDB = """#!/usr/bin/env bash
+set -e
+echo "fetch-duckdb" >> "$FAKE_LOG"
+mkdir -p "$(dirname "$0")/../.duckdb/linux-x64"
+"""
 FAKE_NPM = """#!/usr/bin/env bash
 set -e
 echo "npm $* in $(basename "$PWD")" >> "$FAKE_LOG"
@@ -65,10 +70,11 @@ class Prepare(unittest.TestCase):
         write(self.repo / "scripts" / "dev-instance.sh", SCRIPT.read_text(encoding="utf-8"), executable=True)
         write(self.repo / "scripts" / "build-slot.sh", FAKE_SLOT, executable=True)
         write(self.repo / "scripts" / "web-install.sh", FAKE_WEB_INSTALL, executable=True)
+        write(self.repo / "scripts" / "fetch-duckdb.sh", FAKE_FETCH_DUCKDB, executable=True)
         write(bin_dir / "npm", FAKE_NPM, executable=True)
         write(bin_dir / "dotnet", FAKE_DOTNET, executable=True)
-        write(self.repo / ".gitignore", "bin/\nobj/\nnode_modules/\ndist/\n.dev/\n")
-        for name in ("Directory.Build.props", "Directory.Packages.props", "global.json", "chromium.pin"):
+        write(self.repo / ".gitignore", "bin/\nobj/\nnode_modules/\ndist/\n.dev/\n.duckdb/\n")
+        for name in ("Directory.Build.props", "Directory.Packages.props", "global.json", "chromium.pin", "duckdb.pin"):
             write(self.repo / name, name + "\n")
         write(self.repo / "Shared" / "web" / "package.json", "{}\n")
         write(self.repo / "Shared" / "web" / "package-lock.json", "{}\n")
@@ -106,6 +112,7 @@ class Prepare(unittest.TestCase):
         self.assertIn("web-install", ran)
         self.assertTrue(any(line.startswith("npm run build -w @dbdatakit/console in web") for line in ran), ran)
         self.assertEqual(["dbdatagateway", "dbdatakit", "dbdatarunner", "dbdataworkspace"], self.built(ran))
+        self.assertLess(ran.index("fetch-duckdb"), next(i for i, line in enumerate(ran) if line.startswith("dotnet build dbdatagateway")))
         slots = [line for line in ran if line.startswith("slot ")]
         self.assertEqual(["slot pool=node web-install.sh", "slot pool=node npm"] + ["slot pool= dotnet"] * 4, slots)
         for line in ran:
@@ -125,6 +132,16 @@ class Prepare(unittest.TestCase):
         self.assertEqual(["dbdatagateway", "dbdatakit", "dbdatarunner", "dbdataworkspace"], self.built(ran))
         self.assertNotIn("web-install", ran)
         self.assertFalse(any(line.startswith("npm") for line in ran), ran)
+
+    def test_a_changed_duckdb_pin_fetches_the_engine_and_rebuilds_every_service(self):
+        """duckdb.pin is one of the root pins libraries embed, so the four builds see it too."""
+        self.prepare()
+        self.touch("duckdb.pin")
+        _, ran = self.prepare()
+        self.assertIn("fetch-duckdb", ran)
+        self.assertEqual(["dbdatagateway", "dbdatakit", "dbdatarunner", "dbdataworkspace"], self.built(ran))
+        _, ran = self.prepare("workspace")
+        self.assertEqual([], ran)
 
     def test_a_changed_product_file_rebuilds_that_service_only(self):
         self.prepare()
