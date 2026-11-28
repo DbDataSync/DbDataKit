@@ -30,7 +30,7 @@ today. Each is marked:
 
 - **keep:** it runs or configures the service on its machine: the process, its registration, folder, state database, certificate, own secret
   store, pairing and joining, health, recovery, and the first steps of an install before anyone can sign in;
-- **operation:** a person or an agent does it in a running service, so it becomes an operation (AGENTTOOLS-1) or is already a screen; the
+- **operation:** a person or an agent does it in a running service, so it becomes an operation (`Shared/src/DbDataKit.Operations`) or is already a screen; the
   replacement is named;
 - **remove:** nothing replaces it.
 
