@@ -58,7 +58,7 @@ offers the running instance's MCP endpoints to the session through a development
 
 ## Proposed decisions
 
-### CLOUDDEV-P5: pairing a development service restarts an installed service of the same program (default, awaiting the owner)
+### CLOUDDEV-P6: pairing a development service restarts an installed service of the same program (default, awaiting the owner)
 
 `start` joins a service the way an install does, with the product's own `pair` command, and `pair` restarts the service registered on the machine for
 that program (a systemd unit or a Windows service). On a developer's machine that has the suite installed, the first `start` of the development
@@ -71,7 +71,7 @@ and nothing of theirs changes, but they are interrupted. In a cloud session no s
 
 Recommendation: (b), a small flag that keeps one writer of the join request.
 
-### CLOUDDEV-P6: `start` builds first, and leaves a running service on its older build (default, awaiting the owner)
+### CLOUDDEV-P7: `start` builds first, and leaves a running service on its older build (default, awaiting the owner)
 
 `start` runs `prepare` for the services it starts, so after a `git pull` one command rebuilds what changed and runs it; with nothing to build it
 prints nothing, and a failed prepare starts nothing. A service that already runs is left alone even when its build is newer: `start` prints "runner
@@ -83,7 +83,7 @@ runs an older build than the one prepared; scripts/dev-instance.sh restart runne
 
 Recommendation: (a): a restart stays something the person or agent asks for, and `start` stays safe to run twice.
 
-### CLOUDDEV-P7: how the script knows a service joined (default, awaiting the owner)
+### CLOUDDEV-P8: how the script knows a service joined (default, awaiting the owner)
 
 The script records a join in `.dev/run/<service>.joined`: the checksum of the console's certificate file at the join. A service joins again when the
 record is missing, when its settings file is gone (its folder was removed), or when the console's certificate changed (`rm -rf .dev/server`
@@ -95,7 +95,7 @@ Servers page is not joined again by `start`.
 
 Recommendation: (a), with `rm .dev/run/<service>.joined` as the way to join one again.
 
-### CLOUDDEV-P8: how long start and stop wait (default, awaiting the owner)
+### CLOUDDEV-P9: how long start and stop wait (default, awaiting the owner)
 
 A service has 180 s to answer its health check and use its join request (`DBDATAKIT_DEV_START_SECONDS` changes it); after that `start` says which
 of the two it is still waiting for and leaves the process running. `stop` sends SIGTERM to the service's process group, waits 30 s, then kills it.
