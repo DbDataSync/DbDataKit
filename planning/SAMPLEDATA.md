@@ -36,25 +36,6 @@ sync definition. The same sample data stands in for real data where an agent or 
 | SAMPLEDATA-7 | The grid editor, built from Store's grid: `GridView` and the cell parsing of `fields.ts` move from `@dbdatakit/store-ui` into a shared web package `@dbdatakit/data-grid`, which gains editable cells, paste from Excel and a check of each cell against its type; it edits table files (columns from the model or from `columns:`), the Seeds tab (SEEDS-4) and the sample views use it, Store's UI uses it through an adapter and gets paste in its entity grid, and `docs/ui-editors.md` has its row. Adapter removed by SAMPLEDATA-8. | SAMPLEDATA-6 | M | a browser story pastes three rows from a spreadsheet into a table file, sees a bad date flagged, fixes it and saves, and Store's UI tests pass unchanged, in CI |
 | SAMPLEDATA-8 | `@dbdatakit/store-ui` calls `@dbdatakit/data-grid` directly and the adapter of SAMPLEDATA-7 is deleted. | SAMPLEDATA-7 | S | Store's UI tests pass with the adapter gone, in CI |
 
-## Proposed decisions
-
-### SAMPLEDATA-P1: the names of Build's sample data commands (default, awaiting the owner)
-
-**Scenario.** An author of a build project wants the sample queries of `samples/` in a DuckDB file to look at, then on a sandbox SQL Server.
-Today (the default taken when `seeds/` became `samples/`) they run `dbdatabuild project sample-data`, which writes `.dbdatabuild/sample-data.duckdb`,
-then `dbdatabuild connection sample-data sandbox --apply`; a person who asks a Runner for it starts the operations package's task `sample_data`. The
-JSON document of `project sample-data` lists each table's `sample_file` and the `declared_models_without_a_sample`. The old names (`project seed`,
-`connection seed`, the task `seed`) are gone with no message, as the folder is.
-
-**Options.**
-1. Keep `sample-data` for both commands and `sample_data` for the task (the default): one noun for the files and for the commands that run them,
-   and clearly apart from `project sample`, which runs models.
-2. `project samples` and `connection samples`: shorter, but one letter away from `project sample`, which does something else.
-3. A group of its own, `project sample-data run` and `connection sample-data load`: room for more verbs (a later "infer hints from a profile"
-   command), at the cost of a longer name for the one thing people do today.
-
-**Recommendation.** Option 1; a later command that writes hints can be `project sample-data hints` without renaming these.
-
 ## Open designs
 
 ### Sample data by query, per model
