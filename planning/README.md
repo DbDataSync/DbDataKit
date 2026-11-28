@@ -48,6 +48,13 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 38 | [BUILD](BUILD.md) | Build's remaining work as a Workspace project and a Runner package, starting with its tracking | queued | unassigned |
 | 39 | [LINEAGE](LINEAGE.md) | Lineage the suite cannot see on its own: declared entries, OpenLineage export, tracing a value back | queued | unassigned |
 
+## Plans
+
+Plans in priority order. A plan groups the tasks that reach one outcome (`planning/ROLES.md`, "Plans"); `python3 -I scripts/plan_status.py <NAME>` prints where each task stands.
+
+1. [AGENTDEV](plans/AGENTDEV.md): a development instance in a cloud session, and agents working on the suite over MCP as a person
+2. [SYNCDONE](plans/SYNCDONE.md): Sync's remaining work for long-term consistency (lower priority, not urgent)
+
 ## Parked
 
 Work that is not scheduled is in [PARKED.md](PARKED.md), each item with its whole design.
