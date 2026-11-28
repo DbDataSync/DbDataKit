@@ -139,7 +139,7 @@ How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the se
 - A task that deletes code lists the tasks and documents it voids and updates them in the same pull request.
 - Machine resources, build slots and backups for a session with several workers: `docs/agent-workflow.md` (and the skill `agent-batches`).
 - **Done means its test passes:** a task's "Done when" is a test run in CI, or it says what is checked by hand and why.
-- **Adapter first, delete second:** a task that replaces code keeps the old tests passing unchanged; deleting the old code is its own task, or the last step when the tests already pass.
+- **Adapter first, delete second:** a task that replaces code keeps the old tests passing unchanged; deleting the old code is its own task, or the last step when the tests already pass. A task that adds an adapter names, in its row, the task that removes it; that removal task is written into the same subject at the same time, and `scripts/check_plans.py` fails when an adapter task names no removal task that exists or is merged.
 - A clean break is allowed, but never a silent one: a changed file format fails with a message naming the file, and a test says so.
 - **Formats are listed and frozen** (plan 24a UC02): `docs/formats.json` has each definition and file format with its current and previous version and whether it is open or frozen.
   `scripts/check_formats.py` fails when the code declares another version than the file says (a bump needs its entry) and when a file of a frozen format changed (its sha256 is recorded).
