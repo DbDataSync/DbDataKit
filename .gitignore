@@ -13,3 +13,6 @@ __pycache__/
 .fonts/
 .duckdb-archives/
 .native-archives/
+
+# The development instance (scripts/dev-instance.sh): stamps, data folders and logs
+.dev/
