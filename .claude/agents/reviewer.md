@@ -59,6 +59,8 @@ One pull request at a time across the whole repository.
 - Shared files (`docs/ci-lessons.md`, `docs/formats.json`, `docs/ui-editors.md`, `docs/ui-coverage.md`, `docs/release-notes-pending.md`,
   `Directory.Packages.props`, `DbDataKit.slnx`, the check baselines under `scripts/`) only gained entries; no one else's entry rewritten; release notes
   never cut.
+- A new format, library, shared component or screen names the existing ones it overlaps (`docs/formats.json`, `Shared/src`, `Shared/web`, the
+  subjects in `planning/`) and reuses or extends them, or says why it differs; a near-duplicate with no reason is sent back.
 - `planning/README.md` changed only for order, status and assignment, and only on the owner's word.
 - Code comments added by the change cite no plan, task id, proposal or subject (`docs/code-comments.md`).
 
