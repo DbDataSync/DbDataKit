@@ -30,8 +30,10 @@ offers the running instance's MCP endpoints to the session through a development
 - At the start or resume of a cloud session, the `SessionStart` hook (`scripts/session-start.sh`) starts `dev-instance.sh prepare` detached and returns
   at once (0.04 s in a cloud session, 2026-11-28); prepare's output goes to `.dev/prepare.log`, between a start line and an end line with its exit code.
   It always exits 0, also when prepare fails or is missing. One background prepare runs at a time per checkout (`.dev/session-start.lock`): a second
-  start while one runs leaves it and its log alone. It does nothing outside a cloud session; `DBDATAKIT_DEV_PREPARE_ON_START=1` runs it on any machine,
-  `0` never (CLOUDDEV-P5). Its tests are `scripts/tests/test_session_start.py`.
+  start while one runs leaves it and its log alone. The hook builds in every cloud session (the harness sets `CLAUDE_CODE_REMOTE=true` there), at start
+  and at resume, not after `/clear` or a compaction. On a developer's machine it builds only when `DBDATAKIT_DEV_PREPARE_ON_START=1`;
+  `DBDATAKIT_DEV_PREPARE_ON_START=0` turns it off everywhere, for example in a cloud environment used only for planning. Its tests are
+  `scripts/tests/test_session_start.py`.
 
 ## Tasks
 
@@ -47,26 +49,6 @@ offers the running instance's MCP endpoints to the session through a development
 
 - AGENTTOOLS-5: the console's MCP endpoint, the forwarder's second target.
 - AGENTTOOLS-14: the goldens of MCP tools of every product, which CLOUDDEV-5's tool list is generated from (the console's golden exists today).
-
-## Proposed decisions
-
-### CLOUDDEV-P5: when the session-start hook builds (default, awaiting the owner)
-
-The hook starts a full prepare (about 12 minutes of builds and some gigabytes of `bin`, `obj` and `node_modules` on a fresh checkout) at the start and
-resume of every cloud session of this repository, also a session that only plans or reviews; on a developer's machine it does nothing.
-
-Example: the owner opens a cloud session to talk about planning. The hook starts prepare at once; the builds take the build slots for the first minutes
-(another worker's build in that container waits for a slot), and the disk holds the four services' builds afterwards. A developer who opens Claude Code
-on a laptop gets no build unless they set `DBDATAKIT_DEV_PREPARE_ON_START=1`.
-
-Options:
-- A (the default built): cloud sessions only, told apart by `CLAUDE_CODE_REMOTE=true`, which the harness sets; `DBDATAKIT_DEV_PREPARE_ON_START=1`
-  turns it on on any machine, `0` turns it off (for example in a cloud environment's variables for planning-only sessions). It runs at `startup` and
-  `resume`, not after `/clear` or a compaction.
-- B: as A, and also on a developer's machine by default (the Goal says "on a developer's machine the same way"), with `0` to turn it off.
-- C: off everywhere unless `DBDATAKIT_DEV_PREPARE_ON_START=1`, set in the cloud environment that is used for development work.
-
-Recommendation: A. A laptop build started by opening Claude Code is a surprise, and a cloud session that does not want it sets one variable.
 
 ## Shared areas touched
 
