@@ -46,8 +46,9 @@ a test run in a `test` channel) is decided with "Sample data in place of real da
 **What.** A builder that makes rows matching a structure (columns and types, keys, uniqueness constraints, references between tables) from hints per
 column: example values or a value list, a pattern, a range, a distribution, a cardinality (how many distinct values, how many children per parent),
 the share of NULLs. **Why:** a model with no query still gets data that respects its keys and references, so transforms and tests run on it. Example:
-`orders.customer_id` references `customers`, 1 to 20 orders per customer, `status` from three values with 80% `shipped`. **Open questions:** where the
-hints are written (in the model's column definitions, or a sample file beside it); it extends Build's `SampleGenerator` once that is in `Shared/`; how uniqueness across a composite key and references are kept at scale; whether hints can be inferred from a real table's
+`orders.customer_id` references `customers`, 1 to 20 orders per customer, `status` from three values with 80% `shipped`. **The hints are a file beside the sample
+queries** (answer from the owner, 2026-11-28: "Yes, put the hints in a yaml beside the queries"): `samples/<schema>/<table>.yaml`, so the model formats
+do not change and everything about sample data stays in `samples/`. **Open questions:** it extends Build's `SampleGenerator` once that is in `Shared/`; how uniqueness across a composite key and references are kept at scale; whether hints can be inferred from a real table's
 profile (counts and distincts, never values) read once from a non-production channel.
 
 ### From sample source data to unit tests
