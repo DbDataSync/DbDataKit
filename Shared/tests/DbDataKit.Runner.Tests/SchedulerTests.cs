@@ -434,9 +434,15 @@ public sealed class SchedulerTests
         var scheduler = h.NewScheduler(runner);
         var task = new TaskRef(Package, Channel, "preflight");
         using var stop = new CancellationTokenSource();
+        // ticks a millisecond apart (about 15 ms on Windows), far more often than a loop does, so a tick still falls inside the call often; never back to back, which on SQLite's
+        // file locks (Windows) kept the run's own writes from getting the database for longer than the wait below
         var ticking = Task.Run(async () =>
         {
-            while (!stop.IsCancellationRequested) await scheduler.TickAsync();
+            while (!stop.IsCancellationRequested)
+            {
+                await scheduler.TickAsync();
+                await Task.Delay(1);
+            }
         });
         try
         {
