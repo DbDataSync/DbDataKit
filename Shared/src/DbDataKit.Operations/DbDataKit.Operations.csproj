@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The operation: one thing a person or an agent can do in the suite, with a stable name, a typed input and its schema, a closed output schema, its effect class and traits, the role it needs and the rule kinds it accepts. One decision point checks every call; the command-line verb and the MCP tool are generated from it.</Description>
+    <IsPackable>true</IsPackable>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <PackageReference Include="JsonSchema.Net" />
+    <ProjectReference Include="..\DbDataKit.Cli\DbDataKit.Cli.csproj" />
+  </ItemGroup>
+</Project>
