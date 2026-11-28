@@ -29,6 +29,8 @@ that started you gave you the subject, the task ids and what the owner said. You
   `Design: docs/<path>.md#<anchor>` (`docs/code-comments.md`).
 - Before adding anything that refuses, warns or asks for a confirmation, read `docs/security.md`, "When a safety rule is worth adding". `prod` is a
   channel like any other: never leave it out of a feature or refuse it; warn instead.
+- Before adding a format, a library, a shared component or a screen, look for what already does part of it (`docs/formats.json`, `Shared/src`,
+  `Shared/web`, the subjects in `planning/`), reuse or extend it where it fits, and name each overlap in your report with what you did about it.
 - Any text you write into product docs (`docs/`, READMEs) follows the skill `product-docs` (`.claude/skills/product-docs/SKILL.md`); check each
   sentence with its list before you commit.
 

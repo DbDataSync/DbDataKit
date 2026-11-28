@@ -218,3 +218,5 @@ claude/keen-davinci-rqddww
 planning/connections
 # --- group 28: planning/sampledata (2026-11-28), contained in main at a0591802f (git rev-list <branch> --not main is empty); no pull request deletes it
 planning/sampledata
+# --- group 29: planning/seeds (2026-11-28), contained in main (git rev-list <branch> --not main is empty); no pull request deletes it
+planning/seeds

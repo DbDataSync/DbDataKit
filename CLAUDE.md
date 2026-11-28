@@ -102,6 +102,7 @@ How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the se
 - **A new request starts in `planning/`, not in the code** ([planning/ROLES.md](planning/ROLES.md), "A new request"): find the subjects that cover it in
   `planning/README.md` and read them, check the product docs they name, say what exists, what overlaps and what contradicts, and work the plan out
   with the owner before any change. Ask what the owner means when the request could mean more than one thing; do not offer to build first.
+- **Look for overlaps first:** Before designing a format, a library or a screen, look for what already does part of it: `docs/formats.json`, `Shared/src`, `Shared/web` and the subjects in `planning/`. The subject names each overlap it found and says whether it reuses it, extends it or differs on purpose, and why.
 - Open work is a **subject** in `planning/` (`planning/README.md` is the only index; the owner sets its order, status and assignment). A worker builds one
   subject's tasks on `backup/<slug>-<n>` (`backup/installer-3`), edits only its subject file and the code and docs its tasks need, starts each commit
   message with the task id (`INSTALLER-3: ...`), merges `main` into its branch when `main` moves, and reports defaults and questions without deciding them.
