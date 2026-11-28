@@ -11,8 +11,8 @@ using DbDataBuild.Targets.Ddl;
 namespace DbDataBuild.Cli;
 
 /// <summary>
-/// `dbdatabuild connection seed` (effect: target writes; DESIGN.md 15.6). Runs the project's seeds in DuckDB, then creates each seeded table (a mapped model) on a target and fills it. It is how a sandbox database gets the
-/// data of a template (or of any project that keeps the rows of its mapped models as DuckDB queries). Without `--apply` it prints what it would do and connects to nothing. It writes only the tables the mapped models describe, and
+/// `dbdatabuild connection sample-data` (effect: target writes; DESIGN.md 15.6). Runs the project's sample queries in DuckDB, then creates each sample table (a mapped model) on a target and fills it. It is how a sandbox
+/// database gets the data of a template (or of any project that keeps the rows of its mapped models as DuckDB queries in `samples/`). Without `--apply` it prints what it would do and connects to nothing. It writes only the tables the mapped models describe, and
 /// stops at the first table that already exists unless `--replace` says to drop and recreate it, so it cannot touch a table the project does not name. Rows travel as bound parameters in batches through the mutation gate;
 /// the statement log has the statements and the number of values, not the values.
 /// </summary>
@@ -48,7 +48,7 @@ internal static class LoadSeedsCommand
 
         var ctx = ProjectContext.Load(root);
         var seeds = SeedLoader.Load(root);
-        if (seeds.Seeds.Count == 0) { error.WriteLine($"The project has no seeds: put a DuckDB query per mapped model in {SeedLoader.Directory}/<schema name>/<table>.sql."); return CliApp.ExitUsage; }
+        if (seeds.Seeds.Count == 0) { error.WriteLine($"The project has no sample queries: put a DuckDB query per mapped model in {SeedLoader.Directory}/<schema name>/<table>.sql."); return CliApp.ExitUsage; }
 
         var ddl = TargetRegistry.Get(engine).CreateDdl(config.ForConnection(target));
         SeededData data;
@@ -91,7 +91,7 @@ internal static class LoadSeedsCommand
                 }
                 output.WriteLine();
                 output.WriteLine($"Nothing was executed. Run `{ProductInfo.Cli} {spec.Name} {target} --apply` with the write login configured to create and fill these tables{(replace ? "" : " (it stops at a table that already exists; --replace drops and recreates)")}.");
-                output.Next($"connection seed {target} --apply");
+                output.Next($"connection sample-data {target} --apply");
                 return CliApp.ExitOk;
             }
 

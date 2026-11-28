@@ -16,7 +16,7 @@ const WorkspaceModule = lazy(() => Promise.all([import('@dbdatakit/workspace'), 
 
 /** The servers plan 33 SC23 deleted, with where their work went: a console that still lists one says so instead of "no screens yet". */
 export const removedProducts: Record<string, string> = {
-  dbdatabuild: 'The Build server was deleted (plan 33 SC23): a project is authored in a build project of the Workspace and published from there to a Runner and a Gateway; its refresh plans run on the Runner, and a plan is applied, a change acknowledged or seeds loaded as the manual Runner tasks apply_plan, ack and seed, with the logins bound on the Runner.',
+  dbdatabuild: 'The Build server was deleted (plan 33 SC23): a project is authored in a build project of the Workspace and published from there to a Runner and a Gateway; its refresh plans run on the Runner, and a plan is applied, a change acknowledged or sample data loaded as the manual Runner tasks apply_plan, ack and sample_data, with the logins bound on the Runner.',
   dbdatasync: 'The Sync server was deleted (plan 33 SC23): a replication is authored in a sync project of the Workspace and published from there to a Runner, which runs it (run now, pause and resume, bulk loads, verifications and the provision task are Runner tasks), with the logins bound on the Runner.',
   dbdatastore: 'The Store server was deleted (plan 33 SC23): a model is authored in a store project of the Workspace, its tables are deployed from the Deploy tab there as Runner tasks, its rows are written on the Rows tab against a Gateway, and change requests are decided on the Approvals page.',
 }

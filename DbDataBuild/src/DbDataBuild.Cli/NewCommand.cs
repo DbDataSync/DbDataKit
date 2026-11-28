@@ -4,7 +4,7 @@ namespace DbDataBuild.Cli;
 
 /// <summary>
 /// `dbdatabuild project create` (effect: repo files only; DESIGN.md 15.7). Without a template name it lists the project templates built into the executable. With one it writes that project into a directory (default: a
-/// directory named after the template): models, mapped models, seeds that generate their rows, tests and a README, ready to `validate`, `seed`, `sample` and `test` with nothing else installed. It never overwrites a file.
+/// directory named after the template): models, mapped models, sample queries that generate their rows, tests and a README, ready to `validate`, `sample-data`, `sample` and `test` with nothing else installed. It never overwrites a file.
 /// </summary>
 internal static class NewCommand
 {
@@ -40,7 +40,7 @@ internal static class NewCommand
         output.WriteLine();
         output.WriteLine($"Wrote {found.Files.Count} file(s) of the `{found.Name}` project to {target}.");
         output.WriteLine("Read README.md in it first. The commands below take --project (or run them from inside the directory).");
-        output.Next($"project compile --project {target}", $"project seed --project {target}", $"project tests run --project {target}");
+        output.Next($"project compile --project {target}", $"project sample-data --project {target}", $"project tests run --project {target}");
         return CliApp.ExitOk;
     }
 

@@ -2,13 +2,13 @@
 
 A larger project to explore what dbdatabuild does with real-looking transforms. Twelve source tables (`shop.*` for the
 operational system, `ref.*` for lookups, `finance.budgets`), a staging layer, and a star schema with facts, dimensions,
-aggregates and a report. The data is made up by SQL in `seeds/` (about 300 customers and 2,000 order lines by default), so every command below
+aggregates and a report. The data is made up by SQL in `samples/` (about 300 customers and 2,000 order lines by default), so every command below
 runs on your own machine.
 
 ```
 dbdatabuild project compile                         # check config, models, see how each query lowers, and write the load scripts (rendered/) to read and commit
 dbdatabuild project show graph --columns                # what reads what, and where each column comes from
-dbdatabuild project seed --scale 1000              # generate the rows of the mapped models into .dbdatabuild/seed.duckdb
+dbdatabuild project sample-data --scale 1000              # generate the rows of the mapped models into .dbdatabuild/sample-data.duckdb
 dbdatabuild project sample marts.fct_sales_lines   # run a model on that data and look at the rows
 dbdatabuild project tests run                           # metadata rules and model tests
 ```
@@ -48,7 +48,7 @@ Try breaking one: change `ELSE order_discount_cents - ...` in `fct_sales_lines.s
 
 ## Running the cycle on a database
 
-The source tables are what `seeds/` generates; `connection seed` puts them in an empty SQL Server (or PostgreSQL) database you do not mind filling. What follows is the whole cycle, every output below
+The source tables are what `samples/` generates; `connection sample-data` puts them in an empty SQL Server (or PostgreSQL) database you do not mind filling. What follows is the whole cycle, every output below
 is from a run of these commands against SQL Server 2022 (ids, times and hashes differ in yours). Two things first:
 
 - **Create the database case-sensitive**: `CREATE DATABASE retail COLLATE Latin1_General_100_CS_AS`. The project's string profile says text compares case-sensitively. In a database created with the server's
@@ -74,7 +74,7 @@ OK: 23 model(s) valid. 0 warning(s), 35 note(s).
 Next: dbdatabuild connection init sqlserver --apply
 ```
 
-**3. Seed and initialize.** `connection seed --apply` creates the twelve tables of the mapped models and fills them (`Loaded 12 table(s), 4632 row(s).`; it stops at a table that exists, `--replace` recreates it).
+**3. Load sample data and initialize.** `connection sample-data --apply` creates the twelve tables of the mapped models and fills them (`Loaded 12 table(s), 4632 row(s).`; it stops at a table that exists, `--replace` recreates it).
 `connection init --apply` creates the tracking tables (`Applied 14 statements. The tracking tables are ready.`). `inspect` now says `Nothing in the way.`
 
 **4. Status.** `connection status sqlserver` compares the database with the compiled project and says what a deploy would do:

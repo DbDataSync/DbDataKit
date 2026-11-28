@@ -6,7 +6,7 @@ using DbDataKit.Runner;
 namespace DbDataBuild.Tests.Unit;
 
 /// <summary>
-/// Plan 28c E21, the part that needs no runner and no engine: the person-driven writes (apply a plan, acknowledge a block, seed) as the manual-only tasks of a package of their own, the command line each task runs, the refusal of inputs
+/// Plan 28c E21, the part that needs no runner and no engine: the person-driven writes (apply a plan, acknowledge a block, load sample data) as the manual-only tasks of a package of their own, the command line each task runs, the refusal of inputs
 /// that are not what a command should be given, and who a run is for (the console starts such a task on the Runner; the Build server's route that did was deleted, plan 33 SC23). The real runner and a real engine are
 /// in the conformance project (<c>BuildOperationsOnRunnerTests</c>).
 /// </summary>
@@ -38,7 +38,7 @@ public sealed class BuildOperationsTests : IDisposable
     public void The_operations_package_has_three_manual_only_tasks_the_used_connections_as_slots_and_the_sources_but_no_plan_and_no_compiled_file()
     {
         var built = Built();
-        Assert.Equal(["apply_plan", "ack", "seed"], built.Manifest.Tasks.Select(t => t.Name));
+        Assert.Equal(["apply_plan", "ack", "sample_data"], built.Manifest.Tasks.Select(t => t.Name));
         Assert.All(built.Manifest.Tasks, t =>
         {
             Assert.False(t.Schedule.HasSchedule);                                    // nothing starts it but a person
@@ -85,7 +85,7 @@ public sealed class BuildOperationsTests : IDisposable
             BuildOperations.Arguments(BuildOperations.Ack, Inputs(("connection", "wh"), ("kind", "drift"), ("name", "marts.fct"), ("reason", "it was me")), "/p", null, dryRun: false));
 
         var seed = BuildOperations.Arguments(BuildOperations.Seed, Inputs(("connection", "wh"), ("seed", "7"), ("scale", "100"), ("replace", "true")), "/p", null, dryRun: false);
-        Assert.Equal(["connection", "seed", "wh", "--seed", "7", "--scale", "100", "--replace", "--apply", "--project", "/p", "--format", "json"], seed);
+        Assert.Equal(["connection", "sample-data", "wh", "--seed", "7", "--scale", "100", "--replace", "--apply", "--project", "/p", "--format", "json"], seed);
         Assert.DoesNotContain("--apply", BuildOperations.Arguments(BuildOperations.Seed, Inputs(("connection", "wh")), "/p", null, dryRun: true));
     }
 
@@ -97,7 +97,7 @@ public sealed class BuildOperationsTests : IDisposable
     [InlineData("ack", "connection=wh;kind=nothing;name=a;reason=r")]
     [InlineData("ack", "connection=wh;kind=drift;name=--x;reason=r")]
     [InlineData("ack", "connection=wh;kind=drift;name=a;reason= ")]
-    [InlineData("seed", "connection=wh;seed=many")]
+    [InlineData("sample_data", "connection=wh;seed=many")]
     [InlineData("deploy", "connection=wh")]
     public void An_input_that_is_an_option_or_a_path_or_not_the_kind_of_thing_asked_for_is_refused_before_anything_runs(string task, string pairs)
     {

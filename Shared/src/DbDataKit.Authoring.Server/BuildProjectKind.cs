@@ -13,7 +13,7 @@ public sealed class BuildTool(string? executable = null, TimeSpan? timeout = nul
 }
 
 /// <summary>
-/// The <c>build</c> kind (plan 33 SC20c): a Build project, the models, seeds, tests and connections of <c>dbdatabuild</c>, authored as files in a git workspace. A new project starts as Build's own <c>starter</c> template (made by
+/// The <c>build</c> kind (plan 33 SC20c): a Build project, the models, sample queries, tests and connections of <c>dbdatabuild</c>, authored as files in a git workspace. A new project starts as Build's own <c>starter</c> template (made by
 /// <c>dbdatabuild project create</c>, so there is one source of the template), and a draft is checked by <c>dbdatabuild project show metadata</c>, which loads and validates the whole project offline and writes nothing; its diagnostics
 /// (<c>DDB-</c> codes with file and line) are the ones Build's own screens show. It is checked, not built: what it produces is published (SC20d, SC20e).
 /// </summary>
@@ -21,7 +21,7 @@ public sealed partial class BuildProjectKind(BuildTool tool) : IProjectKind, IDr
 {
     public string Name => "build";
     public string Title => "Build project";
-    public string Description => "Models, seeds, tests and connections of dbdatabuild: tables and views built from DuckDB-dialect SQL. Checked with Build's own validators; published to a Runner as a package and to a Gateway as models.";
+    public string Description => "Models, sample queries, tests and connections of dbdatabuild: tables and views built from DuckDB-dialect SQL. Checked with Build's own validators; published to a Runner as a package and to a Gateway as models.";
     public bool Buildable => false;
     public string? GitIgnore => null;       // the template carries its own .gitignore
 

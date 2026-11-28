@@ -24,7 +24,7 @@ public static class ProcessKinds
     public const string Replication = "replication";
     /// <summary>A scheduled refresh plan of Build.</summary>
     public const string Plan = "plan";
-    /// <summary>A flow a person starts (Build's deploy --apply, ack and seeds).</summary>
+    /// <summary>A flow a person starts (Build's deploy --apply, ack and sample data).</summary>
     public const string Flow = "flow";
     /// <summary>A runner instance that has a version of a package that uses the connection ready or active.</summary>
     public const string Runner = "runner";

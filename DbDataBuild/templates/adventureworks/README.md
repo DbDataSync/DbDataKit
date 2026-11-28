@@ -1,13 +1,13 @@
 # adventureworks: a bicycle maker
 
 A project after the shape of the AdventureWorks sample database (products and their price history, bills of materials, work orders, sales in several currencies, purchasing,
-people), with every row made up by SQL in `seeds/`: nothing is copied from the original data. Twenty-three source tables in five schemas
+people), with every row made up by SQL in `samples/`: nothing is copied from the original data. Twenty-three source tables in five schemas
 (`production`, `sales`, `purchasing`, `humanresources`), a staging layer of views, and a warehouse of dimensions, facts, aggregates and reports.
 
 ```
 dbdatabuild project compile                         # check config, models, see how each query lowers, and write the load scripts (rendered/) to read and commit
 dbdatabuild project show graph --columns                # what reads what, and where each column comes from
-dbdatabuild project seed --scale 800               # generate the rows of the mapped models (the scale is the number of customers; four orders each)
+dbdatabuild project sample-data --scale 800               # generate the rows of the mapped models (the scale is the number of customers; four orders each)
 dbdatabuild project sample marts.fct_bom_explosion # run a model on that data and look at the rows
 dbdatabuild project tests run                           # metadata rules and model tests
 ```
@@ -45,14 +45,14 @@ quintiles, the year-on-year comparison, the on-time flags.
 
 ## Running the cycle on a database
 
-`connection seed` puts the tables of the mapped models in an empty database you do not mind filling; the logins are environment variables (`DBDATAKIT_BUILD_SQLSERVER_READ` and `DBDATAKIT_BUILD_SQLSERVER_WRITE`, or `..._POSTGRES_...`).
+`connection sample-data` puts the tables of the mapped models in an empty database you do not mind filling; the logins are environment variables (`DBDATAKIT_BUILD_SQLSERVER_READ` and `DBDATAKIT_BUILD_SQLSERVER_WRITE`, or `..._POSTGRES_...`).
 Create a SQL Server database case-sensitive (`CREATE DATABASE adventureworks COLLATE Latin1_General_100_CS_AS`) to match the project's string profile; with the server default `connection status` reports DDB-310 for a view column made of literals.
 The numbers below are from a run against SQL Server 2022 (the same cycle ran on PostgreSQL 17 with the profile in the comment at the top of `dbdatabuild.yml`: same counts, with `postgres` as the connection); ids and times differ in yours.
 
 ```
 dbdatabuild project compile                                   # offline; writes rendered/, including rendered/sqlserver/loads.yml and refresh/default.yml
 dbdatabuild connection inspect sqlserver         # can the tool use it? (before init: "tracking ... not there yet"; after: "Nothing in the way.")
-dbdatabuild connection seed sqlserver --apply    # 23 table(s), 19531 row(s)
+dbdatabuild connection sample-data sqlserver --apply    # 23 table(s), 19531 row(s)
 dbdatabuild connection init sqlserver --apply    # the tracking tables (14 statements)
 dbdatabuild connection status sqlserver          # Structure  pending: a deploy would run 50 step(s) (0 risky, 0 destructive) and 24 load(s)
 dbdatabuild connection deploy sqlserver --write-plan --accept-inferred    # Plan <id>: 74 step(s) (50 ddl, 24 load, ...); read plans/sqlserver/<id>.plan.md

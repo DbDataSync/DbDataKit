@@ -6,6 +6,10 @@
     <ProjectReference Include="..\DbDataBuild.Targets.DuckDb\DbDataBuild.Targets.DuckDb.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <DbDataKitReference Include="SampleData" />   <!-- the sample queries, their runner and the type-driven generator -->
+  </ItemGroup>
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
