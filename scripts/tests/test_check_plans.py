@@ -157,6 +157,53 @@ class CheckPlans(unittest.TestCase):
         found = self.problems({"planning/PARKED.md": "# Parked\n\nIt was ALPHABETA-9.\n"})
         self.assertTrue(any("planning/PARKED.md: names ALPHABETA-9, which is not a task" in p for p in found), found)
 
+    def with_rows(self, *rows, baseline=None):
+        """The problems with ALPHABETA's task rows replaced by rows of (id number, What cell, Depends on)."""
+        text = subject("ALPHABETA", [], [1]).replace("| --- | --- | --- | --- | --- |\n", "| --- | --- | --- | --- | --- |\n" + "".join(
+            f"| ALPHABETA-{n} | {what} | {dep} | S | a test |\n" for n, what, dep in rows), 1)
+        changes = {"planning/ALPHABETA.md": text}
+        if baseline is not None:
+            changes["scripts/adapter_rows_baseline.txt"] = baseline
+        warnings = []
+        found = check.problems(tree({**GOOD, **changes}), False, warnings)
+        return found, warnings
+
+    def test_an_adapter_marker_naming_a_task_of_the_subject_passes(self):
+        found, warnings = self.with_rows((1, "Move it to a library; Build uses it through an adapter. Adapter removed by ALPHABETA-2.", "none"),
+                                         (2, "Build calls the library directly and the adapter is deleted.", "ALPHABETA-1"))
+        self.assertEqual(([], []), (found, warnings))
+
+    def test_an_adapter_marker_naming_a_missing_task_fails_naming_the_file_and_both_ids(self):
+        found, _ = self.with_rows((1, "Use it through an adapter. Adapter removed by ALPHABETA-9.", "none"), (2, "what", "ALPHABETA-1"))
+        self.assertEqual(1, len(found), found)
+        self.assertTrue(found[0].startswith("planning/ALPHABETA.md: ALPHABETA-1 names ALPHABETA-9 as the task that removes its adapter, which is "
+                                            "neither a task of ALPHABETA nor merged"), found)
+
+    def test_an_adapter_marker_naming_a_task_of_another_subject_fails(self):
+        found, _ = self.with_rows((1, "Use it through an adapter. Adapter removed by GAMMADELTA-1.", "none"), (2, "what", "ALPHABETA-1"))
+        self.assertEqual(["planning/ALPHABETA.md: ALPHABETA-1 names GAMMADELTA-1 as the task that removes its adapter, but GAMMADELTA-1 is in "
+                          "another subject; the removal task is a task of ALPHABETA"], found)
+
+    def test_a_row_that_says_adapter_without_the_marker_fails(self):
+        for what in ("Move it; Build uses it through an adapter.", "Delete the old path (adapter first: the new one runs)."):
+            found, _ = self.with_rows((1, what, "none"), (2, "what", "ALPHABETA-1"))
+            self.assertEqual(1, len(found), found)
+            self.assertTrue(found[0].startswith("planning/ALPHABETA.md: ALPHABETA-1 says 'adapter' in its What cell but names no removal task"), found)
+        # the word in another cell is not read
+        self.assertEqual(([], []), self.with_rows((1, "what", "none"), (2, "what", "ALPHABETA-1 (its adapter)")))
+
+    def test_a_baselined_row_passes_and_a_stale_baseline_line_is_a_warning(self):
+        baseline = "# rows\nplanning/ALPHABETA.md: ALPHABETA-1\n"
+        self.assertEqual(([], []), self.with_rows((1, "Build uses it through an adapter.", "none"), (2, "what", "ALPHABETA-1"), baseline=baseline))
+        found, warnings = self.with_rows((1, "what", "none"), (2, "what", "ALPHABETA-1"), baseline=baseline)
+        self.assertEqual([], found)
+        self.assertEqual(1, len(warnings), warnings)
+        self.assertIn("scripts/adapter_rows_baseline.txt:2: planning/ALPHABETA.md: ALPHABETA-1 no longer needs its line", warnings[0])
+        # a new row next to the baselined one still fails
+        found, _ = self.with_rows((1, "Build uses it through an adapter.", "none"), (2, "Another adapter.", "ALPHABETA-1"), baseline=baseline)
+        self.assertEqual(1, len(found), found)
+        self.assertIn("ALPHABETA-2 says 'adapter'", found[0])
+
     def test_the_repository_is_consistent(self):
         # Run as the workflow step runs the check (--history-optional): CI checks out a shallow clone, where a plan's merged task cannot be
         # found in the history. On a full clone the option changes nothing; CheckPlanFiles proves the history check on a repository of its own.
@@ -229,3 +276,19 @@ class CheckPlanFiles(PlanRepo, unittest.TestCase):
             with open(os.path.join(self.work, rel), encoding="utf-8") as f:
                 files[rel] = f.read()
         self.assertEqual(([], []), self.found(tree(files)))
+
+    def test_an_adapter_marker_naming_a_merged_task_passes(self):
+        # ALPHABETA-1 has left the subject and a commit subject starts with `ALPHABETA-1:`; ALPHABETA-8 is neither a row nor merged.
+        path = os.path.join(self.work, "planning", "ALPHABETA.md")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.replace("| ALPHABETA-2 | what |", "| ALPHABETA-2 | Through an adapter. Adapter removed by ALPHABETA-1. |"))
+        self.commit("Planning: the adapter of ALPHABETA-2")
+        self.assertEqual(([], []), self.found())
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.replace("| ALPHABETA-2 | what |", "| ALPHABETA-2 | Through an adapter. Adapter removed by ALPHABETA-8. |"))
+        self.commit("Planning: the adapter of ALPHABETA-2, removed by a task that does not exist")
+        found, _ = self.found()
+        self.assertEqual(1, len(found), found)
+        self.assertIn("ALPHABETA-2 names ALPHABETA-8 as the task that removes its adapter, which is neither a task of ALPHABETA nor merged", found[0])
