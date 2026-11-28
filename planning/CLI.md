@@ -35,8 +35,11 @@ today. Each is marked:
 - **remove:** nothing replaces it.
 
 Callers are in brackets: *person* (a doc tells a person to run it, or a screen prints it), *Workspace* (`BuildTool`, `SyncTool`, `RunnerTool`),
-*Runner* (a task of a runtime package runs it in process), *install* (install scripts, MSI, Dockerfiles), *CI*, *tests*. Where a verb is marked
-operation, CLI-5 makes it answer with the sentence naming its replacement; CLI-6 removes the verbs marked remove and the three programs.
+*Runner* (a task of a runtime package runs it in process), *install* (install scripts, MSI, Dockerfiles), *CI*, *tests*. A verb marked
+operation leaves its program once its operation is built (CLI-5), and the program then knows it no more than any other unknown verb: no sentence
+naming where it went (answer from the owner, 2026-11-28: "Yes to P1, but I'd like to remove any specific compatibility messages. We're trying to
+reduce legacy designs and confusion"). A person or a script reaches operations through the console: its screens, its MCP endpoint, its agent. CLI-6
+removes the verbs marked remove and the three programs.
 
 Totals: keep 154, operation 141, remove 23, of 318.
 
@@ -221,12 +224,12 @@ The Gateway's `semantic` verbs (4) go with AGENTTOOLS-10.
 | CLI-3 | The same for Sync: the Workspace calls Sync in process for everything it starts `dbdatasync` for today, check and package, and also the script list and the provisioning plan; `SyncTool` is replaced | none | M | the Workspace's sync-kind tests, including the script list and the provisioning plan, pass with no `dbdatasync` on the machine |
 | CLI-8 | Building and testing an integration project: the Workspace compiles a csx or compiled integration in process with the shared package build library, which runs none of the author's code; Test starts the project's test task as a run on a Runner in a non-production channel and shows its result in the Workspace, until SANDBOX step 2 runs it in the Workspace's sandbox; `IntegrationProjectKind` starts no `dbdatarunner` and no `dotnet` that runs the author's code; the in-process NuGet restore takes the Workspace's outbound gate's handler (`OutboundGate.CreateHttpHandler("nuget.restore")`), so it follows the Workspace's outbound list | none | M | the Workspace's integration tests pass with no `dbdatarunner` on the machine; a test script that writes a file leaves no file on the Workspace and its run is in the Runner's record for the `dev` channel |
 | CLI-4 | The runtime packages carry a task host the Runner loads by its task protocol, not a command-line program; Build's Runner jobs leave `DbDataBuild.Cli` | CLI-2 | L | a Runner runs a Build refresh, a Sync replication and a Store deploy from the new packages; a package with the old program is refused naming the new one |
-| CLI-5 | Each verb the list marks operation answers with the sentence naming the operation or screen that replaced it, once AGENTTOOLS-7, -8 or -9 has built that operation for its area; "The commands" gives AGENTTOOLS the order of the areas | AGENTTOOLS-7, AGENTTOOLS-8, AGENTTOOLS-9 | S | per area: the verb answers its sentence (`RemovedCommands`) and the operation's test passes |
-| CLI-6 | Remove `dbdatabuild`, `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove; their packaging in `dist/` (MSI, Scoop, install scripts), their docs and tests | CLI-2, CLI-3, CLI-4, CLI-5, CLI-11, CLI-12, CLI-13, CLI-14 | M | `dist/` builds no package for the three; the service programs' removed verbs answer with their sentence (`RemovedCommands`); CI green |
+| CLI-5 | Each verb the list marks operation is removed from its program, with no message naming its replacement, once AGENTTOOLS-7, -8 or -9 has built that operation for its area; "The commands" gives AGENTTOOLS the order of the areas | AGENTTOOLS-7, AGENTTOOLS-8, AGENTTOOLS-9 | S | per area: the verb is answered as an unknown verb, its docs and tests are gone, and the operation's test passes |
+| CLI-6 | Remove `dbdatabuild`, `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove; their packaging in `dist/` (MSI, Scoop, install scripts), their docs and tests | CLI-2, CLI-3, CLI-4, CLI-5, CLI-11, CLI-12, CLI-13, CLI-14 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
 | CLI-7 | Docs: the "Planned architecture changes" section of `docs/architecture.md` thinned as each task lands and what is built described in its place; the products' READMEs | each task | S | `check_doc_inputs.py` passes; the section lists only what is still to come |
-| CLI-9 | Retire the offline verb `project publish --to gateway --out` and the per-publish adopt confirmation (adapter first: the slot bindings' tests have run) | PUBLISHING-2 | S | the verb and `adopt` answer their sentence; `gateway-publish/1` leaves `docs/formats.json` and `docs/ui-editors.md`; the Workspace's publish tests pass unchanged |
+| CLI-9 | Retire the offline verb `project publish --to gateway --out` and the per-publish adopt confirmation (adapter first: the slot bindings' tests have run) | PUBLISHING-2 | S | the verb and `adopt` are answered as unknown verbs; `gateway-publish/1` leaves `docs/formats.json` and `docs/ui-editors.md`; the Workspace's publish tests pass unchanged |
 | CLI-10 | DbDataBuild calls the engine in `Shared/src/DbDataKit.*` directly and the adapter of CLI-2 is deleted. | CLI-2 | S | Build's tests pass with the adapter gone, in CI |
-| CLI-11 | Gateway: `datasource adopt` and `apps store-pair`, `apps store-list` and `apps store-remove` leave the program and answer with their sentence (`RemovedCommands`): `datasource adopt` names the Workspace's publish (the Build server it handed a data source to was deleted), the `apps store-*` verbs keep the sentence they print today; their tests and docs updated | none | S | the Gateway's `RemovedCommands` test: each answers naming where its feature went and exits with the usage code; `DbDataGateway.Tests` pass |
+| CLI-11 | Gateway: `datasource adopt` and `apps store-pair`, `apps store-list` and `apps store-remove` are removed with their sentences (`RemovedCommands`), so they are answered as unknown verbs; their tests and docs updated | none | S | each is answered as an unknown verb, and `DbDataGateway.Tests` pass |
 | CLI-12 | Build: the Workspace calls in process the offline project verbs CLI-2 does not move: `project model create`, `project model update` and `project update` (offline, or from the catalog cache as `project import` does), `project tests run` and `tests list`, `project show loads`, `semantic`, `refresh` and `plan`, `dashboard new` and `validate`, `report new` and `validate`, and the sample data run (`project seed`) through SAMPLEDATA's library `DbDataKit.SampleData`; AGENTTOOLS-8 then offers them as operations | CLI-2 | M | the Workspace's build-kind tests run each with no `dbdatabuild` on the machine |
 | CLI-13 | Build: a Runner task for each connection verb that has none: `connection inspect`, `monitor`, `check` and `key-map show` as view tasks of the build package (beside `status` and `compare`); `connection init` (with `--upgrade`), `connection publish` and `key-map repair` as tasks of the operations package (beside `apply_plan`, `ack` and `seed`), each started by a person and recorded under their name | none | M | Build's conformance tests run each task on a Runner in the `dev` channel and the run's result holds what the verb prints; the verbs' own tests pass unchanged |
 | CLI-14 | Sync: the Workspace calls in process the verbs of a sync project that CLI-3 does not move: `library install`, `sync`, `list` and `uninstall`, `driver install`, `list` and `uninstall`, and `lineage graph`, `impact` and `provenance`; `library validate`, which opens a connection with a login, becomes a task of the set on a Runner (as `script-test` is); the row "Sync connections, drivers, libraries" of `docs/ui-editors.md` names the screen | CLI-3 | M | the Workspace's sync-kind tests install a library and a driver and read the lineage with no `dbdatasync` on the machine; a test runs `library validate` as a task on a Runner in `dev` |
@@ -243,22 +246,6 @@ The Gateway's `semantic` verbs (4) go with AGENTTOOLS-10.
   and `connection seed` follow the owner's answer there.
 
 ## Proposed decisions
-
-### CLI-P1: a verb marked operation leaves its program (default, awaiting the owner)
-
-**Scenario.** An administrator types `dbdatarunner tasks pause nightly-refresh` on the Runner's machine after AGENTTOOLS-9 has built the operation
-`tasks pause`. AGENTTOOLS-1 makes every operation a command-line verb too, so the verb could stay and call the running Runner through its local API
-(INSTALLER-7), or leave the program and answer: "'dbdatarunner tasks pause' is gone: pause a task on the Runner's Tasks screen in the console, or
-ask the console's agent".
-
-**Options.**
-1. The verb leaves and answers with its sentence (CLI-5); a person or a script reaches operations through the console: its screens, its MCP endpoint,
-   its agent. The programs keep only what "The commands" marks keep.
-2. The verb stays as the operation's command-line adapter on the program of the service it acts on, calling the running service.
-3. The operations' command-line adapters move to one client program that signs in to the console (a fourth way to reach the same operations).
-
-**Recommendation.** Option 1: it is what the goal asks (each program keeps only the commands that run and configure its service), the operation is
-still one implementation, and the two verbs that scripts need today, `user invite` and `instance add`, are marked keep.
 
 ### CLI-P2: Build's reference and local-agent commands (default, awaiting the owner)
 
