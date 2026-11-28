@@ -2,9 +2,11 @@
 # The development instance: the four services of the suite (the console, the Workspace, the Runner, the Gateway) built and run from this checkout.
 #
 # Usage: scripts/dev-instance.sh prepare [console|workspace|runner|gateway ...]
-#   prepare   installs the web packages and builds what the instance runs: the console's web app and the four services (only the services named, when
-#             some are; the console includes its web app, the Gateway the DuckDB engine its build copies, from scripts/fetch-duckdb.sh). Each step runs through scripts/build-slot.sh, so it waits for a free slot when other builds
-#             run, and is skipped when it finished after the last change to its inputs. Prints nothing when nothing needs doing.
+#   prepare   installs the web packages and builds what the instance runs: the four services, or the ones named. The console brings its web app
+#             (Shared/web/console/dist), the Gateway the DuckDB engine its build copies (scripts/fetch-duckdb.sh). Each build runs through
+#             scripts/build-slot.sh, so it waits for a free slot when other builds run. A step is skipped when it finished after the last change to its
+#             inputs, and a prepare with nothing to do prints nothing. A failed step ends its service's steps; the other services are still built,
+#             and the exit code is 1.
 #
 # A step's inputs are the files git sees under its paths (tracked, or untracked and not ignored), so outputs such as bin, obj, node_modules and dist
 # never count. A step is up to date when its output exists, no input changed after the step started, and the list of inputs is the one it saw then (a
@@ -71,7 +73,7 @@ step() { # name output "pathspec..." -- command...
     rc=$?
     rm -f "$stamp.new"
     echo "dev-instance: $name failed (exit $rc)" >&2
-    exit "$rc"
+    return "$rc"
   fi
 }
 
@@ -84,14 +86,14 @@ $(service "$1")
 EOF
   if [ "$1" = console ]; then
     step web-install Shared/web/node_modules "Shared/web/package.json Shared/web/package-lock.json Shared/web/*/package.json" -- \
-      env DBDATAKIT_BUILD_POOL=node "$SLOT" "$ROOT/scripts/web-install.sh"
+      env DBDATAKIT_BUILD_POOL=node "$SLOT" "$ROOT/scripts/web-install.sh" || return
     step web-console Shared/web/console/dist/index.html "Shared/web" -- \
-      in_web env DBDATAKIT_BUILD_POOL=node "$SLOT" npm run build -w @dbdatakit/console
+      in_web env DBDATAKIT_BUILD_POOL=node "$SLOT" npm run build -w @dbdatakit/console || return
   fi
   if [ "$1" = gateway ]; then
     # The Gateway's build copies the DuckDB engine of duckdb.pin into its output and stops when it is missing. A download, not a build: it does not
     # take a build slot.
-    step duckdb .duckdb "duckdb.pin" -- "$ROOT/scripts/fetch-duckdb.sh"
+    step duckdb .duckdb "duckdb.pin" -- "$ROOT/scripts/fetch-duckdb.sh" || return
   fi
   # A service's project references reach only its own product's src and Shared/src; the root files are the build settings and the pins that
   # libraries embed.
@@ -102,7 +104,7 @@ EOF
 }
 
 prepare() {
-  local s lock
+  local s lock failed
   [ $# -gt 0 ] || set -- console workspace runner gateway
   for s in "$@"; do service "$s" >/dev/null || usage; done
   mkdir -p "$ROOT/.dev"
@@ -113,7 +115,13 @@ prepare() {
     echo "dev-instance: waiting for another prepare of this checkout"
     flock 9
   fi
-  for s in "$@"; do prepare_service "$s"; done
+  # A failed step ends its service's steps; the other services are still built, and the exit code says something failed.
+  failed=""
+  for s in "$@"; do prepare_service "$s" || failed="$failed $s"; done
+  if [ -n "$failed" ]; then
+    echo "dev-instance: prepare failed for:$failed" >&2
+    exit 1
+  fi
 }
 
 [ $# -gt 0 ] || usage

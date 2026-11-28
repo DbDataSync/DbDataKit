@@ -196,14 +196,16 @@ class Prepare(unittest.TestCase):
         self.assertIn("web-install", ran)
         self.assertEqual(["dbdatakit"], self.built(ran))
 
-    def test_a_failed_step_stops_with_its_exit_code_and_runs_again_next_time(self):
+    def test_a_failed_step_ends_its_service_the_others_build_and_it_runs_again_next_time(self):
         result, ran = self.prepare(env={**self.env, "FAKE_FAIL_NPM": "1"})
-        self.assertEqual(3, result.returncode)
+        self.assertEqual(1, result.returncode)
         self.assertIn("web-console failed (exit 3)", result.stderr)
-        self.assertEqual([], self.built(ran), "nothing after the failed step runs")
+        self.assertIn("prepare failed for: console", result.stderr)
+        self.assertEqual(["dbdatagateway", "dbdatarunner", "dbdataworkspace"], self.built(ran), "the console's server is not built after its web app failed")
         _, ran = self.prepare()
         self.assertEqual(1, len([line for line in ran if line.startswith("npm ")]), ran)
         self.assertNotIn("web-install", ran)
+        self.assertEqual(["dbdatakit"], self.built(ran))
 
     def test_an_unknown_service_or_command_prints_the_usage(self):
         for args in (["prepare", "store"], ["build"], []):
