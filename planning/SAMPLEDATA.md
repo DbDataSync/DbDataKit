@@ -27,6 +27,7 @@ sync definition. The same sample data stands in for real data where an agent or 
 | SAMPLEDATA-2 | DbDataBuild calls `DbDataKit.SampleData` directly and the adapter of SAMPLEDATA-1 is deleted. | SAMPLEDATA-1 | S | Build's sample and seed tests pass with the adapter gone, in CI |
 | SAMPLEDATA-3 | A store project has sample data per entity, from its queries in `samples/` or from the generator: a Sample command and a Sample button in the store project's Designer that shows the rows. | SAMPLEDATA-1 | M | A browser story runs Sample on a two-entity model and sees the same rows on two runs with the same seed, in CI |
 | SAMPLEDATA-4 | A sync project has sample data per source table, and a replication runs on it with no live system: sample source tables in, target rows out. | SAMPLEDATA-1 | M | A test runs a replication on sample data and checks the target rows, in CI |
+| SAMPLEDATA-5 | Sample deployments: deploying a version can choose "with sample data", a seed number and a scale; it loads the version's `samples/` into the source tables and the seeds as usual, and when the tables already hold rows it warns plainly and asks for a second confirmation, in every channel. | SAMPLEDATA-1, SEEDS-2 | M | a test deploys a demo build project with sample data, and a browser story sees the warning and the second confirmation, in CI |
 
 ## Open designs
 
