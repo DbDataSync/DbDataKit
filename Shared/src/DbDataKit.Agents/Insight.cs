@@ -3,7 +3,7 @@ using DbDataKit.Cli;
 namespace DbDataKit.Agents;
 
 /// <summary>
-/// What one tool will ask, and from which layer (plan 27a AG30). <see cref="Effective"/> is what <see cref="PromptingResolver.Resolve"/> gives, the same function the runtime's gate uses, so the screen cannot say something the run does not do.
+/// What one tool will ask, and from which layer (plan 27a AG30). <see cref="Effective"/> is what <see cref="PromptingResolver.Resolve(AgentTool, PromptingPolicy, Prompting?)"/> gives, the same function the runtime's gate uses, so the screen cannot say something the run does not do.
 /// <see cref="Layer"/> names the layer that sets it (<c>install policy: tool</c>, <c>install policy: minimum for writes-data</c>, <c>agent</c>, <c>tool's own default</c>, <c>traits</c>); <see cref="Warning"/> is set when the agent's own setting is below what a higher layer needs, so it has no effect.
 /// </summary>
 public sealed record ToolPromptingRow(string Tool, string Source, IReadOnlyList<string> Traits, Prompting Own, string OwnFrom, Prompting? PolicyForTool, Prompting? PolicyMinimum, string? PolicyMinimumTrait, Prompting? Agent,

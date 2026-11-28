@@ -19,21 +19,79 @@ public enum OperationConnection
 }
 
 /// <summary>
-/// Who calls an operation. An agent acts as the person who connected it: <paramref name="Person"/> and <paramref name="Roles"/> are that person's, and <paramref name="Via"/> names the model provider or
-/// MCP client it runs through. The adapter that received the call makes the caller; only the decision point reads the roles.
+/// Who calls an operation, whole: the person, their roles and groups by name, where the call acts (the scope and the channel), how it came, and for an agent the model provider or MCP client it runs
+/// through. An agent acts as the person who connected it: <paramref name="Person"/>, <paramref name="Roles"/> and <see cref="Groups"/> are that person's, and <paramref name="Via"/> names what the agent runs
+/// through. The adapter that received the call makes the caller; the decision point and the audit get all of it, so a condition added later reads what is already there. Only the decision point reads the roles.
 /// </summary>
 /// <param name="Person">The person's account name.</param>
 /// <param name="Roles">The roles the person holds where the operation runs, by name, with what each implies already added (an admin also holds <c>operator</c> and <c>viewer</c>).</param>
 /// <param name="Connection">How the call came.</param>
-/// <param name="Via">The model provider or MCP client an agent runs through; null for a person's own call.</param>
+/// <param name="Via">The model provider (an embedded agent) or the MCP client (an outside agent) the agent runs through; null for a person's own call.</param>
 public sealed record OperationCaller(string Person, IReadOnlySet<string> Roles, OperationConnection Connection, string? Via = null)
 {
-    /// <summary>True when an agent makes the call for the person: the steps its traits say to ask about wait for the person.</summary>
+    private static readonly IReadOnlySet<string> NoGroups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The groups the person is in, by name (compared without regard to case). The rules of a later stage may name a group; the role check does not read them.</summary>
+    public IReadOnlySet<string> Groups { get; init; } = NoGroups;
+
+    /// <summary>What the call acts in: the server it reached, or a project or an app on it.</summary>
+    public OperationScope Scope { get; init; } = OperationScope.Server;
+
+    /// <summary>
+    /// The channel the call acts in (<c>dev</c>, <c>prod</c>), or null when the operation has none (the console's users). The adapter sets it when its endpoint serves one channel; an operation whose input
+    /// names the channel (<see cref="Operation.ChannelInput"/>) sets it from the input before the rules are read.
+    /// </summary>
+    public string? Channel { get; init; }
+
+    /// <summary>True when an agent makes the call for the person: the agent data rules apply, and the steps its traits say to ask about wait for the person.</summary>
     public bool IsAgent => Connection is OperationConnection.McpClient or OperationConnection.EmbeddedAgent;
 
-    /// <summary>A caller with these role names (compared without regard to case).</summary>
-    public static OperationCaller Of(string person, IEnumerable<string> roles, OperationConnection connection, string? via = null) =>
-        new(person, new HashSet<string>(roles, StringComparer.OrdinalIgnoreCase), connection, via);
+    /// <summary>
+    /// The caller in one line, as the audit and a log name it: <c>ana (roles author, viewer; groups finance) on project 'sales' in prod, through the MCP client 'claude-desktop'</c>.
+    /// </summary>
+    public string Describe()
+    {
+        var text = new System.Text.StringBuilder(Person);
+        text.Append(" (roles ").Append(Roles.Count == 0 ? "none" : string.Join(", ", Roles.Order(StringComparer.Ordinal)));
+        if (Groups.Count > 0) text.Append("; groups ").Append(string.Join(", ", Groups.Order(StringComparer.Ordinal)));
+        text.Append(") on ").Append(Scope);
+        if (Channel is not null) text.Append(" in ").Append(Channel);
+        text.Append(Connection switch
+        {
+            OperationConnection.Web => ", on the web",
+            OperationConnection.CommandLine => ", on the command line",
+            OperationConnection.McpClient => Via is null ? ", through an MCP client" : $", through the MCP client '{Via}'",
+            _ => Via is null ? ", through the built-in agent" : $", through the built-in agent on the model provider '{Via}'",
+        });
+        return text.ToString();
+    }
+
+    /// <summary>A caller with these role and group names (compared without regard to case).</summary>
+    public static OperationCaller Of(string person, IEnumerable<string> roles, OperationConnection connection, string? via = null, IEnumerable<string>? groups = null, OperationScope? scope = null, string? channel = null) =>
+        new(person, new HashSet<string>(roles, StringComparer.OrdinalIgnoreCase), connection, via)
+        {
+            Groups = groups is null ? NoGroups : new HashSet<string>(groups, StringComparer.OrdinalIgnoreCase),
+            Scope = scope ?? OperationScope.Server,
+            Channel = channel,
+        };
+}
+
+/// <summary>
+/// What a call acts in: the server it reached (<see cref="Server"/>), or a project or an app on it, by name. A kind is a name, as a role is, so a scope of another kind later is one more name.
+/// </summary>
+/// <param name="Kind"><c>server</c>, <c>project</c> or <c>app</c>.</param>
+/// <param name="Name">The project's or app's name; null for the server itself.</param>
+public sealed record OperationScope(string Kind, string? Name)
+{
+    /// <summary>The server the call reached.</summary>
+    public static readonly OperationScope Server = new("server", null);
+
+    public static OperationScope Project(string name) => new("project", name);
+
+    public static OperationScope App(string name) => new("app", name);
+
+    /// <summary><c>this server</c>, or <c>project 'sales'</c>.</summary>
+    public override string ToString() => Name is null ? $"this {Kind}" : $"{Kind} '{Name}'";
 }
 
 /// <summary>

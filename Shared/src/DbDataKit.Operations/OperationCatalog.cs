@@ -5,7 +5,7 @@ namespace DbDataKit.Operations;
 
 /// <summary>
 /// The operations a service offers. It refuses to be made, naming the operation, when one breaks the rules every adapter relies on: a noun and a verb of lower-case words, a summary, a role, the traits
-/// its effect class implies, rule kinds that are not the generic ones, an output that is a JSON object, and a name no other operation has.
+/// its effect class implies, rule kinds that are not the generic ones, a channel input the input has, an output that is a JSON object, and a name no other operation has.
 /// </summary>
 public sealed partial class OperationCatalog
 {
@@ -47,10 +47,20 @@ public sealed partial class OperationCatalog
         try { output = operation.OutputSchema; }
         catch (ArgumentException ex) { return ex.Message; }
         if (output["type"]?.ToString() != "object") return $"The output of the operation '{operation.Name}' is not a JSON object; an output is an object so a later stage can shape its fields.";
-        try { _ = operation.InputSchema; }
+        System.Text.Json.Nodes.JsonObject input;
+        try { input = operation.InputSchema; }
         catch (ArgumentException ex) { return $"The input of the operation '{operation.Name}': {ex.Message}"; }
+        if (operation.ChannelInput is { } channel && !IsText(input["properties"]?[channel]))
+            return $"The operation '{operation.Name}' says its input names the channel in '{channel}', and its input has no text property of that name.";
         return null;
     }
+
+    private static bool IsText(System.Text.Json.Nodes.JsonNode? schema) => schema?["type"] switch
+    {
+        System.Text.Json.Nodes.JsonValue one => one.ToString() == "string",
+        System.Text.Json.Nodes.JsonArray many => many.Any(t => t?.ToString() == "string"),
+        _ => false,
+    };
 
     [GeneratedRegex("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")]
     private static partial Regex Word();
