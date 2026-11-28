@@ -45,10 +45,19 @@ message (answer from the owner, 2026-11-28: "Clean break, there are no real proj
 JSON, parquet or any other format DuckDB supports"): a data file of any format DuckDB reads (CSV, JSON, Parquet and the rest) is kept under
 `samples/files/` and versioned in git with the project like any other file; a sample query reads it by a relative path
 (`read_parquet('samples/files/products.parquet')`), a sample run reads only files inside `samples/`, and a file over a set size (10 MB) gets a
-warning, not a refusal. **Sample data is for authoring and testing only** (answer from the owner, 2026-11-28: "Yes, split them that way"): it runs
-transforms, builds model tests and fills a sandbox database in the Workspace and on the command line, and is not published with a version. Real rows
-deployed with a project are reference data, the subject SEEDS, built the same way. Whether a Runner ever needs a project's sample data (an agent's sample rows in a channel,
-a test run in a `test` channel) is decided with "Sample data in place of real data", below.
+warning, not a refusal. **Sample data is for authoring and testing** (answer from the owner, 2026-11-28: "Yes, split them that way"): it runs
+transforms, builds model tests and fills a sandbox database in the Workspace and on the command line, and a normal deployment never loads it. Real rows
+deployed with a project are reference data, the subject SEEDS, built the same way. The one deployment that loads it is a sample deployment, below.
+
+### Sample deployments
+
+**What.** A deployment chosen when deploying a version, which loads the version's `samples/` into its source tables in place of real data (and its
+seeds as usual, SEEDS), with the `seed` and `scale` of that deployment (answer from the owner, 2026-11-28: "Yes, record it as a sample deployment").
+The sample queries are published with the version for it; a normal deployment ignores them. **Why:** a demo project of the suite, or a project under
+test, is deployed and run end to end on generated data, and `seed` and `scale` belong to that deployment rather than to any file. Example: deploy
+version 12 of a demo build project to `test` with sample data, seed 7, scale 10; its sources hold the generated rows, its models build on them, and
+its `ref.country` seed holds the real 250 rows. **Open questions:** how a channel shows that it holds sample data, so nobody reads it as real; whether
+a sample deployment may replace a channel's real data, or only fill a channel that has none.
 
 ### A generic sample data builder from structure and hints
 
@@ -73,8 +82,8 @@ command, and nothing is refreshed silently.
 ### Sample data in place of real data
 
 **What.** The result treatment AGENTTOOLS's permissions model names: an agent in a channel, through a model provider, gets sample rows instead of real
-ones for an operation that reads data. **Open questions:** whether the Runner gets a project's sample queries for this (published with the version,
-the same in every channel, a channel choosing only the seed number and scale), or the substitute is generated per call from the model's structure; how a person sees that an answer was sample data.
+ones for an operation that reads data. **Open questions:** whether the substitute is drawn from the version's published sample queries (as a sample deployment runs them)
+or generated per call from the model's structure; how a person sees that an answer was sample data.
 
 ## Needs from other subjects
 

@@ -31,11 +31,10 @@ the target is Store data, not a seed. **The structure comes from the model** (an
 2026-11-28: "Yes, structure comes from the model"): a seed only supplies rows; its table's columns, types and key are the project's model (a build
 project's source with its declared columns and grain, a store project's entity, a sync project's replication target table), so the key of the match
 is always known and the table is created by the same deploy that creates the project's other tables. A deploy fails, naming the table and the
-column, when the query's columns differ from the model, and refuses a seed with no table in the model. **A seed query may read `seed` and `scale`, with a warning** (answer from
-the owner, 2026-11-28: "I think we should allow them but warn. They would be useful for sample projects that can be deployed and used for testing the
-product"): a published sample project (a demo of the suite, deployed to try or test the product) can make generated rows at deploy time; the warning,
-naming the file, says the table's rows then vary with those values rather than being the same reference rows everywhere. **Open questions:** where a
-deploy takes the values of `seed` and `scale` from; whether Build, Store and Sync projects all have seeds from the start; whether a sample query may read a seed table, so test
+column, when the query's columns differ from the model, and refuses a seed with no table in the model. **A seed query does not read `seed` or `scale`**: one that does is refused, naming the file. A demo project deployed to try or test the
+product makes its generated rows through a sample deployment (SAMPLEDATA, "Sample deployments"), which loads the version's `samples/` and takes
+`seed` and `scale` when deploying (answer from the owner, 2026-11-28: "Yes, record it as a sample deployment", replacing the earlier answer "I think
+we should allow them but warn. They would be useful for sample projects that can be deployed and used for testing the product"). **Open questions:** whether Build, Store and Sync projects all have seeds from the start; whether a sample query may read a seed table, so test
 data joins to the real reference rows.
 
 ## Needs from other subjects
