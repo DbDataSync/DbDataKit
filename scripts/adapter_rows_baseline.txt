@@ -3,8 +3,5 @@
 # something else. The list only shrinks: when a row gets its marker, is finished or no longer says "adapter", the check warns and the line is deleted.
 planning/AGENTTOOLS.md: AGENTTOOLS-1
 planning/AGENTTOOLS.md: AGENTTOOLS-2
-planning/AGENTTOOLS.md: AGENTTOOLS-3
-planning/AGENTTOOLS.md: AGENTTOOLS-13
-planning/CLI.md: CLI-2
 planning/CLI.md: CLI-9
 planning/CODECLEANUP.md: CODECLEANUP-1
