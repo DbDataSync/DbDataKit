@@ -24,8 +24,10 @@ so a seed differs from a sample only in where it lives and that it is published 
 **What.** A project has a `seeds/` folder in SAMPLEDATA's layout: `seeds/<schema>/<table>.sql`, `seeds/macros.sql`, `seeds/files/`. Publishing a
 version includes it; deploying the version to a channel runs each seed query and loads its rows into the target table. Example: a build project keeps
 `seeds/ref/country.sql` as `select * from read_csv('seeds/files/country.csv')` (250 rows); publishing version 12 with a new row and deploying it to
-`prod` loads that row, and a model that joins to `ref.country` reads the same rows in every channel. **Open questions:** how a load treats rows that
-are in the target but no longer in the project (deleted, kept, or refused); whether the `seed` and `scale` variables mean anything for real rows or a
+`prod` loads that row, and a model that joins to `ref.country` reads the same rows in every channel. **The seed owns the whole table** (answer from
+the owner, 2026-11-28: "Yes, the seed owns the whole table"): a deploy makes the target table match the seed exactly, inserting new rows, updating
+changed ones by key and deleting rows no longer in the seed; the project is the one source of truth for a seed table, and a table people also edit in
+the target is Store data, not a seed. The match by key needs the table's key. **Open questions:** whether the `seed` and `scale` variables mean anything for real rows or a
 seed query simply ignores them; whether a seed table's structure comes from the project's model (a Build source, a Store entity, a sync target) or
 from the query's columns; whether Build, Store and Sync projects all have seeds from the start; whether a sample query may read a seed table, so test
 data joins to the real reference rows.
