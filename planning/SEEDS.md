@@ -14,7 +14,8 @@ so a seed differs from a sample only in where it lives and that it is published 
 - Nothing deploys rows with a project. Build's `seeds/` folder today holds sample queries; it becomes SAMPLEDATA's `samples/` folder as a clean break
   with no message (answer from the owner, 2026-11-28: "Clean break, there are no real projects yet"), and `seeds/` then means reference data.
 - SAMPLEDATA's format and layout, which seeds share: one DuckDB query per table at `<folder>/<schema>/<table>.sql`, the variables `seed` and `scale`,
-  the macros `rnd` and `pick` in `<folder>/macros.sql`, data files of any format DuckDB reads under `<folder>/files/`, a query reading them by a
+  the macros `rnd` and `pick` in `<folder>/macros.sql`, or a table's rows in the table file
+`<folder>/<schema>/<table>.yaml` (SAMPLEDATA, "The table file"), data files of any format DuckDB reads under `<folder>/files/`, a query reading them by a
   relative path; the runner moves to `Shared/` (SAMPLEDATA).
 
 ## Tasks

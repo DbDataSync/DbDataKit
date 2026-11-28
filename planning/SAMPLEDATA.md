@@ -62,14 +62,49 @@ channel's real data** (answer from the owner, 2026-11-28: "yes you can overwrite
 confirmation"): the deployment says plainly that the channel's real rows in those tables will be replaced by generated ones, and asks for a second,
 explicit confirmation before it runs, in every channel, `prod` included.
 
+### The table file: one YAML shape for a table's rows
+
+**What.** One file format for a table's rows wherever the suite keeps them (answer from the owner, 2026-11-28: "I agree to simplifying to one yaml
+file format, I'd like to consider the array version instead of the object rows", then "Yes, the array version looks right"; it replaces a separate JSON
+rows format). `columns` names the columns once and each row is a list in that order; values are read as text and cast to the column's type, with
+Build's rules for NULL today (a plain `null`, `~` or empty value is NULL, the quoted text `"null"` is the string; a value that does not cast fails
+naming its line). JSON is YAML, so the same block comes as JSON from an API or a paste. **Why:** seeds, samples, test rows and ad hoc tables are all a
+table's rows, and one shape means one reader, one writer and one grid editor that takes a paste from Excel or values typed by hand. **Where it is used:**
+
+- A seed, `seeds/ref/country.yaml`, types from the model:
+  ```yaml
+  columns: [code, name]
+  rows:
+    - [US, United States]
+    - [CA, Canada]
+  ```
+- A sample, `samples/sales/orders.yaml`, with fixed rows and the generator's hints:
+  ```yaml
+  columns: [order_id, customer_id, status]
+  rows:
+    - [1, 10, shipped]
+    - [2, 10, cancelled]
+  hints:
+    customer_id: {references: sales.customers, per_parent: [1, 20]}
+    status: {values: [shipped, open, cancelled], weights: [80, 15, 5]}
+  ```
+- A table with no model (the semantic ad hoc table, `docs/semantic/combine.md`): `columns` carries the types,
+  `- {name: territory, type: string}`.
+- Build's model tests: each `given` table and the `expect` block are the same block (`columns`, `rows`, and `ordered: true` for `expect`), a new
+  version of the build model format with a clean break.
+- API answers that return rows, such as Sync's preview, already send `{"columns": [...], "rows": [[...]]}`.
+
+A row cannot leave a column out (it writes `null`). **Open questions:** whether a table may have both a query (`.sql`) and fixed rows in its table
+file, and which wins.
+
 ### A generic sample data builder from structure and hints
 
 **What.** A builder that makes rows matching a structure (columns and types, keys, uniqueness constraints, references between tables) from hints per
 column: example values or a value list, a pattern, a range, a distribution, a cardinality (how many distinct values, how many children per parent),
 the share of NULLs. **Why:** a model with no query still gets data that respects its keys and references, so transforms and tests run on it. Example:
 `orders.customer_id` references `customers`, 1 to 20 orders per customer, `status` from three values with 80% `shipped`. **The hints are a file beside the sample
-queries** (answer from the owner, 2026-11-28: "Yes, put the hints in a yaml beside the queries"): `samples/<schema>/<table>.yaml`, so the model formats
-do not change and everything about sample data stays in `samples/`. **Open questions:** it extends Build's `SampleGenerator` once that is in `Shared/`; how uniqueness across a composite key and references are kept at scale; **Hints can be inferred from a real table's profile**, a later
+queries** (answer from the owner, 2026-11-28: "Yes, put the hints in a yaml beside the queries"): `samples/<schema>/<table>.yaml`, under `hints:` in the table file
+(below), so the model formats do not change and everything about sample data stays in `samples/`. **Open questions:** it extends Build's `SampleGenerator` once that is in `Shared/`; how uniqueness across a composite key and references are kept at scale; **Hints can be inferred from a real table's profile**, a later
 task (answer from the owner, 2026-11-28: "Yes, a later task, and fix the prod wording"): a command reads a table's profile (row count, distinct values
 per column, the share of NULLs, children per parent; counts only, never values) from any channel the person can read, `prod` included, and writes a
 starting `samples/<schema>/<table>.yaml` the author then edits.
