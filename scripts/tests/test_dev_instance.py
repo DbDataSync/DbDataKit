@@ -1,7 +1,9 @@
-"""scripts/dev-instance.sh prepare, run in a small copy of the repository's layout with fake builds: each step runs once, then only when an input changed."""
+"""scripts/dev-instance.sh, run in a small copy of the repository's layout with fake builds and fake servers: prepare runs each step once, then only
+when an input changed; start, stop, status and restart run the four services as processes, joined to the console the way an install joins them."""
 import os
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import tempfile
@@ -59,8 +61,11 @@ def write(path: Path, text: str, executable: bool = False) -> None:
         path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
-@unittest.skipUnless(shutil.which("bash") and shutil.which("git") and shutil.which("flock"), "bash, git and flock are needed")
-class Prepare(unittest.TestCase):
+class Checkout(unittest.TestCase):
+    """A small copy of the repository's layout with the script, fake tools and a git repository."""
+
+    FAKE_DOTNET = FAKE_DOTNET
+
     def setUp(self):
         self.work = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.work, True)
@@ -72,7 +77,7 @@ class Prepare(unittest.TestCase):
         write(self.repo / "scripts" / "web-install.sh", FAKE_WEB_INSTALL, executable=True)
         write(self.repo / "scripts" / "fetch-duckdb.sh", FAKE_FETCH_DUCKDB, executable=True)
         write(bin_dir / "npm", FAKE_NPM, executable=True)
-        write(bin_dir / "dotnet", FAKE_DOTNET, executable=True)
+        write(bin_dir / "dotnet", self.FAKE_DOTNET, executable=True)
         write(self.repo / ".gitignore", "bin/\nobj/\nnode_modules/\ndist/\n.dev/\n.duckdb/\n")
         for name in ("Directory.Build.props", "Directory.Packages.props", "global.json", "chromium.pin", "duckdb.pin"):
             write(self.repo / name, name + "\n")
@@ -90,6 +95,9 @@ class Prepare(unittest.TestCase):
         run_git(self.repo, "add", "-A")
         self.env = clean_env({"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_LOG": str(self.log)})
 
+
+@unittest.skipUnless(shutil.which("bash") and shutil.which("git") and shutil.which("flock"), "bash, git and flock are needed")
+class Prepare(Checkout):
     def prepare(self, *args, env=None):
         """Runs prepare; the result and the steps it ran (the lines of the fake log), and empties the log."""
         result = subprocess.run(["bash", str(self.repo / "scripts" / "dev-instance.sh"), "prepare", *args], capture_output=True, text=True,
@@ -213,6 +221,244 @@ class Prepare(unittest.TestCase):
                 result = subprocess.run(["bash", str(self.repo / "scripts" / "dev-instance.sh"), *args], capture_output=True, text=True, env=self.env)
                 self.assertEqual(2, result.returncode)
                 self.assertIn("usage: scripts/dev-instance.sh prepare", result.stderr)
+
+
+# The servers' fake: `dotnet <program>.dll server run|health check|setup invite|pair`, as the real programs answer them, and `dotnet build` as above.
+FAKE_SERVERS = r'''#!/usr/bin/env bash
+set -e
+if [ "$1" = build ]; then
+  project="$2"
+  name="$(sed -n 's:.*<AssemblyName>\(.*\)</AssemblyName>.*:\1:p' "$project")"
+  echo "dotnet build $name" >> "$FAKE_LOG"
+  mkdir -p "$(dirname "$project")/bin/Debug/net10.0"
+  echo built > "$(dirname "$project")/bin/Debug/net10.0/$name.dll"
+  exit 0
+fi
+program="$(basename "$1" .dll)"
+shift
+repo=""
+prev=""
+for a in "$@"; do
+  [ "$prev" = --repo ] && repo="$a"
+  case "$a" in --Gateway:DataDirectory=*) repo="${a#--Gateway:DataDirectory=}" ;; esac
+  prev="$a"
+done
+case "$program" in
+  dbdatakit) settings="$repo/settings.yaml"; port=7800 ;;
+  dbdatagateway) settings="$repo/config/server.yaml"; port=7821 ;;
+  dbdatarunner) settings="$repo/server.yaml"; port=7840 ;;
+  dbdataworkspace) settings="$repo/server.yaml"; port=7860 ;;
+esac
+case "$1 $2" in
+  "server run")
+    echo "run $program $*" >> "$FAKE_LOG"
+    if [ "${FAKE_FAIL_START:-}" = "$program" ]; then
+      mkdir -p "$repo/../logs/$program"
+      echo "The start failed at the ports step: port $port is held by another program." > "$repo/../logs/$program/startup-failure-$program.txt"
+      echo "failed" >&2
+      exit 1
+    fi
+    [ "$program" = dbdatakit ] && [ ! -f "$repo/tls.pfx" ] && head -c 32 /dev/urandom > "$repo/tls.pfx"
+    mkdir -p "$(dirname "$settings")"
+    # the address a first start pins, written as each server writes it
+    if ! grep -q '^listen:' "$settings" 2>/dev/null; then
+      case "$program" in
+        dbdatakit) echo "listen: [https://localhost:$port]" >> "$settings" ;;
+        dbdatagateway) printf 'public:\n  listen: "https://0.0.0.0:7820"\nlisten: "https://0.0.0.0:%s"\nmanagement:\n  listen: "https://127.0.0.1:7822"\n' "$port" >> "$settings" ;;
+        *) echo "listen: https://127.0.0.1:$port" >> "$settings" ;;
+      esac
+    fi
+    # the join is the last step of a start: the server answers its health check a moment before it has joined
+    if [ -f "$repo/join-request.yaml" ]; then
+      sleep 0.7
+      echo "joined $program $(sed -n 's/^token: //p' "$repo/join-request.yaml")" >> "$FAKE_LOG"
+      rm "$repo/join-request.yaml"
+    fi
+    trap 'exit 0' TERM
+    while :; do sleep 0.1; done
+    ;;
+  "health check")
+    grep -q '^listen:' "$settings"
+    ;;
+  "setup invite")
+    echo "invite $3" >> "$FAKE_LOG"
+    [ -f "$repo/tls.pfx" ] || { echo "The console in $repo has no certificate yet." >&2; exit 1; }
+    echo "Run this on the $3's machine, as an administrator, before 2026-11-28 10:00:00Z. It works once:"
+    echo "    dbdata$3 pair --host https://localhost:7800 --token token-for-$3 --console-thumbprint sha256:0123"
+    echo "The command names https://localhost:7800, which only a server on this machine reaches."
+    ;;
+  "pair --host")
+    echo "pair $program $*" >> "$FAKE_LOG"
+    mkdir -p "$repo"
+    printf 'schema: join-request/1\ntoken: %s\n' "$5" > "$repo/join-request.yaml"
+    echo "No $program service is registered on this machine. Start the server to join: $program server run --repo $repo"
+    ;;
+  *) echo "fake dotnet: $program $*" >&2; exit 64 ;;
+esac
+'''
+
+
+@unittest.skipUnless(shutil.which("bash") and shutil.which("git") and shutil.which("flock") and shutil.which("setsid"), "bash, git, flock and setsid are needed")
+class Lifecycle(Checkout):
+    """start, stop, status and restart, with fake servers that join, answer their health check and run until they are stopped."""
+
+    FAKE_DOTNET = FAKE_SERVERS
+
+    def setUp(self):
+        super().setUp()
+        self.addCleanup(self.kill_all)
+
+    def kill_all(self):
+        for pid_file in (self.repo / ".dev" / "run").glob("*.pid"):
+            try:
+                os.killpg(int(pid_file.read_text()), signal.SIGKILL)
+            except (ProcessLookupError, ValueError):
+                pass
+
+    def run_script(self, *args, env=None):
+        """Runs the script; the result and the fake log's lines, and empties the log."""
+        result = subprocess.run(["bash", str(self.repo / "scripts" / "dev-instance.sh"), *args], capture_output=True, text=True,
+                                env=env or self.env, timeout=120)
+        ran = self.log.read_text(encoding="utf-8").splitlines() if self.log.exists() else []
+        self.log.unlink(missing_ok=True)
+        return result, ran
+
+    def pids(self):
+        return {p.stem: int(p.read_text()) for p in (self.repo / ".dev" / "run").glob("*.pid")}
+
+    @staticmethod
+    def alive(pid):
+        try:
+            os.kill(pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+
+    def test_start_runs_the_four_joins_the_three_to_the_console_and_a_second_start_does_nothing(self):
+        result, ran = self.run_script("start")
+        self.assertEqual(0, result.returncode, result.stderr)
+        runs = [line.split()[1] for line in ran if line.startswith("run ")]
+        self.assertEqual(["dbdatakit", "dbdatagateway", "dbdatarunner", "dbdataworkspace"], runs, "the console first, then the start order")
+        self.assertEqual(["invite gateway", "invite runner", "invite workspace"], [line for line in ran if line.startswith("invite ")])
+        self.assertEqual(["joined dbdatagateway token-for-gateway", "joined dbdatarunner token-for-runner", "joined dbdataworkspace token-for-workspace"],
+                         [line for line in ran if line.startswith("joined ")])
+        for line in ran:
+            if line.startswith("run "):
+                with self.subTest(line):
+                    folder = {"dbdatakit": "server", "dbdatagateway": "gateway", "dbdatarunner": "runner", "dbdataworkspace": "workspace"}[line.split()[1]]
+                    option = "--Gateway:DataDirectory=" if folder == "gateway" else "--repo "
+                    self.assertIn(f"server run {option}{self.repo / '.dev' / folder}", line, "the Gateway's server run takes its folder as a setting")
+                    self.assertEqual(line.startswith("run dbdatakit "), "--web-root" in line, "the console serves the web app prepare built")
+        self.assertIn("console is on https://localhost:7800", result.stdout)
+        self.assertEqual(4, len([p for p in self.pids().values() if self.alive(p)]))
+
+        status, _ = self.run_script("status")
+        self.assertEqual(0, status.returncode)
+        self.assertRegex(status.stdout, r"workspace\s+running, process \d+, https://127.0.0.1:7860\n")
+        self.assertRegex(status.stdout, r"console\s+running, process \d+, https://localhost:7800\n", "the first address of a list")
+        self.assertRegex(status.stdout, r"gateway\s+running, process \d+, https://0.0.0.0:7820\n", "the Gateway's public listener, unquoted")
+
+        pids = self.pids()
+        result, ran = self.run_script("start")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("", result.stdout + result.stderr, "a start with nothing to do prints nothing")
+        self.assertEqual([], ran)
+        self.assertEqual(pids, self.pids())
+
+    def test_stop_leaves_no_process_and_a_new_start_does_not_join_again(self):
+        self.run_script("start")
+        pids = self.pids()
+        result, _ = self.run_script("stop")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([], [s for s, p in pids.items() if self.alive(p)])
+        self.assertEqual({}, self.pids())
+        status, _ = self.run_script("status")
+        self.assertEqual(1, status.returncode)
+        self.assertEqual(4, status.stdout.count("stopped"))
+        result, _ = self.run_script("stop")
+        self.assertEqual("", result.stdout + result.stderr, "a stop with nothing to do prints nothing")
+
+        result, ran = self.run_script("start")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(4, len([line for line in ran if line.startswith("run ")]))
+        self.assertEqual([], [line for line in ran if line.startswith(("invite ", "pair ", "joined "))])
+
+    def test_a_service_that_has_not_joined_brings_the_console(self):
+        result, ran = self.run_script("start", "workspace")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(["dbdatakit", "dbdataworkspace"], [line.split()[1] for line in ran if line.startswith("run ")])
+        self.assertEqual(["dbdatakit", "dbdataworkspace"], self.built(ran))
+        self.run_script("stop", "console")
+        result, ran = self.run_script("start", "workspace")
+        self.assertEqual("", result.stdout + result.stderr, "the Workspace runs, joined")
+        self.run_script("stop", "workspace")
+        result, ran = self.run_script("start", "workspace")
+        self.assertEqual(["dbdataworkspace"], [line.split()[1] for line in ran if line.startswith("run ")], "a joined service starts without the console")
+
+    def built(self, ran):
+        return sorted(line.split()[2] for line in ran if line.startswith("dotnet build "))
+
+    def test_a_failed_start_prints_the_startup_failure_file_and_the_others_start(self):
+        result, ran = self.run_script("start", env={**self.env, "FAKE_FAIL_START": "dbdatarunner"})
+        self.assertEqual(1, result.returncode)
+        self.assertIn("runner did not start", result.stderr)
+        self.assertIn("startup-failure-dbdatarunner.txt", result.stderr)
+        self.assertIn("The start failed at the ports step: port 7840 is held by another program.", result.stderr)
+        self.assertIn("start failed for: runner", result.stderr)
+        self.assertEqual(["dbdatakit", "dbdatagateway", "dbdatarunner", "dbdataworkspace"], [line.split()[1] for line in ran if line.startswith("run ")])
+        status, _ = self.run_script("status")
+        self.assertRegex(status.stdout, r"runner\s+stopped")
+        self.assertRegex(status.stdout, r"workspace\s+running")
+
+        result, ran = self.run_script("start")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(["dbdatarunner"], [line.split()[1] for line in ran if line.startswith("run ")])
+        self.assertEqual(["invite runner"], [line for line in ran if line.startswith("invite ")], "the runner's join request was not used: a new token")
+
+    def test_a_console_that_fails_starts_nothing_else(self):
+        result, ran = self.run_script("start", env={**self.env, "FAKE_FAIL_START": "dbdatakit"})
+        self.assertEqual(1, result.returncode)
+        self.assertIn("startup-failure-dbdatakit.txt", result.stderr)
+        self.assertEqual(["dbdatakit"], [line.split()[1] for line in ran if line.startswith("run ")])
+
+    def test_restart_rebuilds_and_restarts_that_service_alone(self):
+        self.run_script("start")
+        pids = self.pids()
+        time.sleep(0.01)
+        os.utime(self.repo / "DbDataWorkspace/src/DbDataWorkspace.Server/Program.cs", None)
+        result, ran = self.run_script("restart", "workspace")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(["dbdataworkspace"], self.built(ran))
+        self.assertEqual(["dbdataworkspace"], [line.split()[1] for line in ran if line.startswith("run ")])
+        self.assertFalse(self.alive(pids["workspace"]))
+        after = self.pids()
+        self.assertNotEqual(pids["workspace"], after["workspace"])
+        self.assertEqual({s: p for s, p in pids.items() if s != "workspace"}, {s: p for s, p in after.items() if s != "workspace"})
+
+    def test_a_running_service_with_a_newer_build_is_named(self):
+        self.run_script("start")
+        time.sleep(0.01)
+        os.utime(self.repo / "DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatarunner.dll", (time.time() + 5, time.time() + 5))
+        result, ran = self.run_script("start")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("runner runs an older build than the one prepared; scripts/dev-instance.sh restart runner serves the new one", result.stdout)
+        self.assertEqual([], [line for line in ran if line.startswith("run ")])
+
+    def test_a_new_console_folder_joins_the_services_again(self):
+        self.run_script("start")
+        self.run_script("stop")
+        shutil.rmtree(self.repo / ".dev" / "server")
+        result, ran = self.run_script("start")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(["invite gateway", "invite runner", "invite workspace"], [line for line in ran if line.startswith("invite ")])
+
+    def test_an_unknown_service_or_a_restart_of_nothing_prints_the_usage(self):
+        for args in (["start", "store"], ["stop", "build"], ["status", "x"], ["restart"], ["restart", "store"]):
+            with self.subTest(args):
+                result, ran = self.run_script(*args)
+                self.assertEqual(2, result.returncode)
+                self.assertIn("usage: scripts/dev-instance.sh", result.stderr)
+                self.assertEqual([], ran)
 
 
 class TheServicesMatchTheRepository(unittest.TestCase):
