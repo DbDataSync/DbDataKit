@@ -36,8 +36,9 @@ product makes its generated rows through a sample deployment (SAMPLEDATA, "Sampl
 `seed` and `scale` when deploying (answer from the owner, 2026-11-28: "Yes, record it as a sample deployment", replacing the earlier answer "I think
 we should allow them but warn. They would be useful for sample projects that can be deployed and used for testing the product"). **Build and store projects have seeds, sync projects do not** (answer from the owner, 2026-11-28: "That seems reasonable"): a sync
 project's tables are filled by its replication, which owns their rows, so a seed owning the whole table would fight it; reference data a replication
-needs comes from its source system or from a build or store project. **Open questions:** whether a sample query may read a seed table, so test
-data joins to the real reference rows.
+needs comes from its source system or from a build or store project. **A sample query may read a seed table** (answer from the owner, 2026-11-28:
+"Yes, sample queries can read seed tables"): the sample runner loads the seeds first, then the samples, so generated orders pick real country codes
+from `ref.country` and never fail a join on a code that does not exist.
 
 ## Needs from other subjects
 
