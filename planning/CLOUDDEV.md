@@ -55,21 +55,9 @@ offers the running instance's MCP endpoints to the session through a development
 | CLOUDDEV-4 | The preview: `start` prints the console's address for the session to report as a preview port, and the console's public address is set to what the preview opens | CLOUDDEV-3 | S | by hand: the console's page in the preview of the Claude app, as the development administrator |
 | CLOUDDEV-5 | The development MCP forwarder: a Python script (standard library only) in `.mcp.json`, a stdio MCP server that forwards each request to the dev instance's MCP endpoints (the Gateway's `mcp`, the console's from AGENTTOOLS-5) with `.dev/token`, trusting only the instance's own certificates and no other address. It answers `initialize` and `tools/list` from a committed list of the instance's tools (generated from the products' goldens of MCP tools, kept current by a repository check), so the session sees the tools from the start; a call while no instance answers returns a tool error "the development instance is not running; run `scripts/dev-instance.sh start`"; it does not start the instance itself | CLOUDDEV-3, AGENTTOOLS-5 | M | a test in `scripts/tests` drives the forwarder over stdio: `tools/list` with no instance matches the committed list; a call with no instance returns the not-running error; against a fake endpoint a call is forwarded and answered; the check fails when a golden changes and the list does not |
 | CLOUDDEV-7 | Docs: `docs/cloud-dev.md` (the loop, the instance, the preview, the forwarder, what to do when a step fails) and a pointer from `CLAUDE.md` | CLOUDDEV-5 | S | `check_doc_inputs.py` passes |
+| CLOUDDEV-8 | `pair --no-restart`: each service's `pair` command takes `--no-restart`, which writes the join request without restarting an installed service of the same program (a systemd unit or a Windows service), and `dev-instance.sh start` passes it, so a development instance never touches an installed suite | none | S | a test shows `pair --no-restart` writes the join request and restarts nothing, and the script's tests show `start` passes the flag, in CI |
 
 ## Proposed decisions
-
-### CLOUDDEV-P6: pairing a development service restarts an installed service of the same program (default, awaiting the owner)
-
-`start` joins a service the way an install does, with the product's own `pair` command, and `pair` restarts the service registered on the machine for
-that program (a systemd unit or a Windows service). On a developer's machine that has the suite installed, the first `start` of the development
-instance therefore restarts the installed `dbdatarunner` (and the others) while it pairs the development Runner; the installed services come back
-and nothing of theirs changes, but they are interrupted. In a cloud session no service is installed, so nothing happens there.
-
-- (a) Keep it: `pair` as it is (the default taken).
-- (b) `pair --no-restart`: the command writes the join request and restarts nothing; `dev-instance.sh` passes it.
-- (c) The script writes `join-request.yaml` itself and does not run `pair` (a second writer of the format).
-
-Recommendation: (b), a small flag that keeps one writer of the join request.
 
 ### CLOUDDEV-P7: `start` builds first, and leaves a running service on its older build (default, awaiting the owner)
 
