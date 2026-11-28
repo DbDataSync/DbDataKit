@@ -31,25 +31,15 @@ of city names and a pattern for account numbers, deterministic for a given seed.
 macros; reading a CSV file is a `read_csv` in a seed query. **Every project kind keeps them the same way** (answer from the owner, 2026-11-28: "Yes to the
 seeds layout", then the folder renamed by "Yes, split them that way", below): a `samples/` folder at the project root, one query per table at
 `samples/<schema>/<table>.sql`, the macros in `samples/macros.sql`; in a store project the table is the entity's table (`samples/mdm/customer.sql`),
-in a sync project a source table of a replication (`samples/sales/orders.sql`). Build's `seeds/` folder becomes `samples/`, and a project that still
-has `seeds/` fails with a message naming the folder and the new name. **Attached files are project files** (answer from the owner, 2026-11-28: "Agreed, but I don't want to specify csv. there's no reason it couldn't be
+in a sync project a source table of a replication (`samples/sales/orders.sql`). Build's `seeds/` folder becomes `samples/` as a clean break with no
+message (answer from the owner, 2026-11-28: "Clean break, there are no real projects yet"); `seeds/` then means reference data (SEEDS). **Attached files are project files** (answer from the owner, 2026-11-28: "Agreed, but I don't want to specify csv. there's no reason it couldn't be
 JSON, parquet or any other format DuckDB supports"): a data file of any format DuckDB reads (CSV, JSON, Parquet and the rest) is kept under
 `samples/files/` and versioned in git with the project like any other file; a sample query reads it by a relative path
 (`read_parquet('samples/files/products.parquet')`), a sample run reads only files inside `samples/`, and a file over a set size (10 MB) gets a
 warning, not a refusal. **Sample data is for authoring and testing only** (answer from the owner, 2026-11-28: "Yes, split them that way"): it runs
 transforms, builds model tests and fills a sandbox database in the Workspace and on the command line, and is not published with a version. Real rows
-deployed with a project are reference data, the next design. Whether a Runner ever needs a project's sample data (an agent's sample rows in a channel,
+deployed with a project are reference data, the subject SEEDS, built the same way. Whether a Runner ever needs a project's sample data (an agent's sample rows in a channel,
 a test run in a `test` channel) is decided with "Sample data in place of real data", below.
-
-### Reference data, deployed with the project
-
-**What.** Real rows kept in a project and published with its version, which the Runner loads into the target when the version is deployed: country
-codes, units of measure, a status list, a mapping table. They are not sample data: they are the same in every channel, including `prod`. **Why:**
-small, slowly changing tables that every environment needs belong under version control beside the models that read them, not typed by hand into each
-database. Example: a build project keeps `country` (250 rows) as reference data; publishing version 12 with a new row and deploying it to `prod`
-loads that row, and a model that joins to `country` reads the same rows in every channel. **Open questions:** where the rows are kept (a folder of
-data files, or a query as for sample data); how a load treats rows that are in the target but no longer in the project (deleted, kept, or refused);
-whether reference data belongs to Build, Store and Sync projects alike or to one kind; whether it stays in this subject or becomes its own.
 
 ### A generic sample data builder from structure and hints
 
@@ -78,5 +68,5 @@ the same in every channel, a channel choosing only the seed number and scale), o
 
 ## Shared areas touched
 
-Build's seeds and `SampleGenerator` (moved to `Shared/`, the folder renamed `samples/`), the Runner's deployment (reference data), the Store's and Build's model formats (`docs/formats.json`) if hints
+Build's seeds and `SampleGenerator` (moved to `Shared/`, the folder renamed `samples/`), the Store's and Build's model formats (`docs/formats.json`) if hints
 are written there, the Workspace's project Designers.
