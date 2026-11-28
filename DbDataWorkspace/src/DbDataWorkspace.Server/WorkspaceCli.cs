@@ -175,7 +175,7 @@ public static class WorkspaceCli
                     settingsExit = DbDataKit.State.Cli.StateExit.Settings;
                     throw;
                 }
-                settings = new WorkspaceSettings(directory, listen.Address) { ListenAll = listen.Addresses, State = state, StateSources = sources, SkipFolderPermissionsCheck = skip.IsOn, Outbound = outbound };
+                settings = new WorkspaceSettings(directory, listen.Address) { ListenAll = listen.Addresses, State = state, StateSources = sources, SkipFolderPermissionsCheck = skip.IsOn, Outbound = outbound, Variables = environment };
                 step.CheckFolderPermissions(settings.Directory, skip, settingsFile);
                 Directory.CreateDirectory(settings.Directory);
             })
