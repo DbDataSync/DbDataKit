@@ -27,11 +27,12 @@ offers the running instance's MCP endpoints to the session through a development
   the console: a service joins again when that file is missing, when its settings file is gone, or when the console's certificate changed
   (`rm -rf .dev/server` makes a new console); a service removed on the console's Servers page is not joined again by `start`, and deleting its
   `.joined` file joins it again.
-  `start` waits for each service's `health check` and for its join request to be used, and prints the startup-failure file of a service that stops;
+  `start` waits up to 180 s for each service's `health check` and for its join request to be used (`DBDATAKIT_DEV_START_SECONDS` changes it);
+  after that it says which of the two it is still waiting for and leaves the process running. It prints the startup-failure file of a service that stops;
   with nothing to do it prints nothing. A service that already runs an older build than the one prepared keeps running, and `start` prints the
   command that serves the new one ("runner runs an older build than the one prepared; scripts/dev-instance.sh restart runner serves the new
   one"). `restart workspace` prepares and restarts the Workspace alone; `stop` ends each process group, Workspace
-  first. `status` shows each service's process and pinned address (the Gateway's public listener). Checked in a cloud session (2026-11-28, other
+  first: SIGTERM, then a kill after 30 s, and it says when it had to kill one (a Workspace that hangs at shutdown). `status` shows each service's process and pinned address (the Gateway's public listener). Checked in a cloud session (2026-11-28, other
   builds running): the four started in 12 s once built and `dbdatakit instance list --repo .dev/server` listed the Gateway, Runner and Workspace as
   ready; `restart workspace` after a change to its code rebuilt it (253 s on the busy machine) and served the new build, the other three kept their
   processes; a Runner whose pinned port was held printed its startup-failure file; `stop` left no process and no port of 7800 to 7899 open. The
@@ -62,19 +63,6 @@ offers the running instance's MCP endpoints to the session through a development
 | CLOUDDEV-5 | The development MCP forwarder: a Python script (standard library only) in `.mcp.json`, a stdio MCP server that forwards each request to the dev instance's MCP endpoints (the Gateway's `mcp`, the console's from AGENTTOOLS-5) with `.dev/token`, trusting only the instance's own certificates and no other address. It answers `initialize` and `tools/list` from a committed list of the instance's tools (generated from the products' goldens of MCP tools, kept current by a repository check), so the session sees the tools from the start; a call while no instance answers returns a tool error "the development instance is not running; run `scripts/dev-instance.sh start`"; it does not start the instance itself | CLOUDDEV-3, AGENTTOOLS-5 | M | a test in `scripts/tests` drives the forwarder over stdio: `tools/list` with no instance matches the committed list; a call with no instance returns the not-running error; against a fake endpoint a call is forwarded and answered; the check fails when a golden changes and the list does not |
 | CLOUDDEV-7 | Docs: `docs/cloud-dev.md` (the loop, the instance, the preview, the forwarder, what to do when a step fails) and a pointer from `CLAUDE.md` | CLOUDDEV-5 | S | `check_doc_inputs.py` passes |
 | CLOUDDEV-8 | `pair --no-restart`: each service's `pair` command takes `--no-restart`, which writes the join request without restarting an installed service of the same program (a systemd unit or a Windows service), and `dev-instance.sh start` passes it, so a development instance never touches an installed suite | none | S | a test shows `pair --no-restart` writes the join request and restarts nothing, and the script's tests show `start` passes the flag, in CI |
-
-## Proposed decisions
-
-### CLOUDDEV-P9: how long start and stop wait (default, awaiting the owner)
-
-A service has 180 s to answer its health check and use its join request (`DBDATAKIT_DEV_START_SECONDS` changes it); after that `start` says which
-of the two it is still waiting for and leaves the process running. `stop` sends SIGTERM to the service's process group, waits 30 s, then kills it.
-Example: a Workspace that hangs at shutdown is killed after 30 s and `stop` says so.
-
-- (a) As built.
-- (b) Other times, or no kill after the wait.
-
-Recommendation: (a).
 
 ## Needs from other subjects
 
