@@ -220,3 +220,6 @@ planning/connections
 planning/sampledata
 # --- group 29: planning/seeds (2026-11-28), contained in main (git rev-list <branch> --not main is empty); no pull request deletes it
 planning/seeds
+# --- group 30: planning/sandbox-rule and the worker branch it merged, backup/cli-1 (2026-11-28), both contained in main at 045f4d4c6 (git rev-list <branch> --not main is empty); no pull request deletes them
+planning/sandbox-rule
+backup/cli-1
