@@ -199,10 +199,16 @@ pid_of() { # service -> the process of its running server; fails when there is n
   echo "$pid"
 }
 
-address_of() { # service -> the address its settings file pins (the first of a list), or nothing
-  local file; file="$(settings_of "$1")"
+address_of() { # service -> the address its settings file pins (the first of a list), or nothing; for the Gateway its public listener's
+  local file key=listen; file="$(settings_of "$1")"
   [ -f "$file" ] || return 0
-  sed -n 's/^listen:[[:space:]]*\[\{0,1\}[[:space:]]*\([^],[:space:]]*\).*/\1/p' "$file" | head -n 1
+  [ "$1" = gateway ] && key=public.listen
+  awk -v key="$key" '
+    /^[^[:space:]#]/ { section = $1; sub(/:.*/, "", section) }
+    { line = $0; sub(/^[[:space:]]+/, "", line) }
+    line ~ /^listen:/ && ((key == "listen" && $0 ~ /^listen:/) || (key == section ".listen" && $0 ~ /^[[:space:]]/)) {
+      sub(/^listen:[[:space:]]*/, "", line); gsub(/[]["'"'"']/, "", line); sub(/^[[:space:]]+/, "", line); sub(/[,[:space:]].*/, "", line); print line; exit
+    }' "$file"
 }
 
 # The console's certificate as a checksum. A service joined a console with that certificate; when the console's folder is made again (a new
@@ -228,16 +234,22 @@ report_failure() { # service: why its start failed, from its startup-failure fil
   fi
 }
 
-wait_ready() { # service pid: waits until the service answers its health check; fails when its process ends first
-  local s=$1 pid=$2 until=$(( SECONDS + START_SECONDS ))
+wait_ready() { # service pid: waits until the service answers its health check and has used its join request; fails when its process ends first
+  local s=$1 pid=$2 until=$(( SECONDS + START_SECONDS )) request
+  request="$(folder_of "$s")/join-request.yaml"
   while [ "$SECONDS" -lt "$until" ]; do
     if ! kill -0 "$pid" 2>/dev/null; then report_failure "$s"; return 1; fi
     # A first start writes its address to the settings file once it listens; before that `health check` asks the service's default port, where
-    # another instance on this machine may answer.
-    if [ -n "$(address_of "$s")" ] && run_program "$s" health check --repo "$(folder_of "$s")" >/dev/null 2>&1; then return 0; fi
+    # another instance on this machine may answer. The join is the last step of a start, after the listeners answer: the service deletes its
+    # join request once it joined.
+    if [ -n "$(address_of "$s")" ] && [ ! -f "$request" ] && run_program "$s" health check --repo "$(folder_of "$s")" >/dev/null 2>&1; then return 0; fi
     sleep 0.5
   done
-  echo "dev-instance: $s did not answer its health check within $START_SECONDS s (DBDATAKIT_DEV_START_SECONDS); it still runs as process $pid, its output is in $RUN/$s.log" >&2
+  if [ -f "$request" ]; then
+    echo "dev-instance: $s has not joined the console within $START_SECONDS s (DBDATAKIT_DEV_START_SECONDS): its join request is still in $(folder_of "$s"); it still runs as process $pid, its output is in $RUN/$s.log" >&2
+  else
+    echo "dev-instance: $s did not answer its health check within $START_SECONDS s (DBDATAKIT_DEV_START_SECONDS); it still runs as process $pid, its output is in $RUN/$s.log" >&2
+  fi
   return 1
 }
 
@@ -264,6 +276,15 @@ pair() { # service: a single-use token from the console and the service's own pa
   fi
 }
 
+run_args() { # service -> the arguments of its `server run`
+  case "$1" in
+    console) echo "server run --repo $(folder_of console) --web-root $ROOT/Shared/web/console/dist" ;;
+    # the Gateway's server run takes its data folder as a setting; --repo is what its other commands take
+    gateway) echo "server run --Gateway:DataDirectory=$(folder_of gateway)" ;;
+    *) echo "server run --repo $(folder_of "$1")" ;;
+  esac
+}
+
 start_service() { # service: starts it unless it runs, and waits until it answers
   local s=$1 pid mark="" args
   if pid="$(pid_of "$s")"; then
@@ -277,8 +298,7 @@ start_service() { # service: starts it unless it runs, and waits until it answer
     pair "$s" || return 1
   fi
   mkdir -p -m 700 "$(folder_of "$s")"
-  args="server run --repo $(folder_of "$s")"
-  [ "$s" = console ] && args="$args --web-root $ROOT/Shared/web/console/dist"
+  args="$(run_args "$s")"
   echo "dev-instance: starting $s"
   # The server runs in a process group of its own, so stop also ends what it started (a Runner's tasks, a Workspace's builds); it does not keep the
   # prepare lock's descriptor.
@@ -291,14 +311,7 @@ start_service() { # service: starts it unless it runs, and waits until it answer
   pid=$!
   echo "$pid" > "$RUN/$s.pid"
   wait_ready "$s" "$pid" || return 1
-  if [ -n "$mark" ]; then
-    # the service deletes its join request once it joined
-    if [ -f "$(folder_of "$s")/join-request.yaml" ]; then
-      echo "dev-instance: $s answers, and its join request is still in $(folder_of "$s"): it has not joined the console" >&2
-      return 1
-    fi
-    echo "$mark" > "$RUN/$s.joined"
-  fi
+  [ -z "$mark" ] || echo "$mark" > "$RUN/$s.joined"
   echo "dev-instance: $s is on $(address_of "$s")"
 }
 

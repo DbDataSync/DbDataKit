@@ -238,7 +238,11 @@ program="$(basename "$1" .dll)"
 shift
 repo=""
 prev=""
-for a in "$@"; do [ "$prev" = --repo ] && repo="$a"; prev="$a"; done
+for a in "$@"; do
+  [ "$prev" = --repo ] && repo="$a"
+  case "$a" in --Gateway:DataDirectory=*) repo="${a#--Gateway:DataDirectory=}" ;; esac
+  prev="$a"
+done
 case "$program" in
   dbdatakit) settings="$repo/settings.yaml"; port=7800 ;;
   dbdatagateway) settings="$repo/config/server.yaml"; port=7821 ;;
@@ -254,13 +258,22 @@ case "$1 $2" in
       echo "failed" >&2
       exit 1
     fi
+    [ "$program" = dbdatakit ] && [ ! -f "$repo/tls.pfx" ] && head -c 32 /dev/urandom > "$repo/tls.pfx"
+    mkdir -p "$(dirname "$settings")"
+    # the address a first start pins, written as each server writes it
+    if ! grep -q '^listen:' "$settings" 2>/dev/null; then
+      case "$program" in
+        dbdatakit) echo "listen: [https://localhost:$port]" >> "$settings" ;;
+        dbdatagateway) printf 'public:\n  listen: "https://0.0.0.0:7820"\nlisten: "https://0.0.0.0:%s"\nmanagement:\n  listen: "https://127.0.0.1:7822"\n' "$port" >> "$settings" ;;
+        *) echo "listen: https://127.0.0.1:$port" >> "$settings" ;;
+      esac
+    fi
+    # the join is the last step of a start: the server answers its health check a moment before it has joined
     if [ -f "$repo/join-request.yaml" ]; then
+      sleep 0.7
       echo "joined $program $(sed -n 's/^token: //p' "$repo/join-request.yaml")" >> "$FAKE_LOG"
       rm "$repo/join-request.yaml"
     fi
-    [ "$program" = dbdatakit ] && [ ! -f "$repo/tls.pfx" ] && head -c 32 /dev/urandom > "$repo/tls.pfx"
-    mkdir -p "$(dirname "$settings")"
-    grep -q '^listen:' "$settings" 2>/dev/null || echo "listen: https://127.0.0.1:$port" >> "$settings"
     trap 'exit 0' TERM
     while :; do sleep 0.1; done
     ;;
@@ -333,14 +346,17 @@ class Lifecycle(Checkout):
             if line.startswith("run "):
                 with self.subTest(line):
                     folder = {"dbdatakit": "server", "dbdatagateway": "gateway", "dbdatarunner": "runner", "dbdataworkspace": "workspace"}[line.split()[1]]
-                    self.assertIn(f"server run --repo {self.repo / '.dev' / folder}", line)
+                    option = "--Gateway:DataDirectory=" if folder == "gateway" else "--repo "
+                    self.assertIn(f"server run {option}{self.repo / '.dev' / folder}", line, "the Gateway's server run takes its folder as a setting")
                     self.assertEqual(line.startswith("run dbdatakit "), "--web-root" in line, "the console serves the web app prepare built")
-        self.assertIn("console is on https://127.0.0.1:7800", result.stdout)
+        self.assertIn("console is on https://localhost:7800", result.stdout)
         self.assertEqual(4, len([p for p in self.pids().values() if self.alive(p)]))
 
         status, _ = self.run_script("status")
         self.assertEqual(0, status.returncode)
-        self.assertRegex(status.stdout, r"workspace\s+running, process \d+, https://127.0.0.1:7860")
+        self.assertRegex(status.stdout, r"workspace\s+running, process \d+, https://127.0.0.1:7860\n")
+        self.assertRegex(status.stdout, r"console\s+running, process \d+, https://localhost:7800\n", "the first address of a list")
+        self.assertRegex(status.stdout, r"gateway\s+running, process \d+, https://0.0.0.0:7820\n", "the Gateway's public listener, unquoted")
 
         pids = self.pids()
         result, ran = self.run_script("start")
