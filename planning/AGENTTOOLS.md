@@ -19,10 +19,15 @@ keep that model from being a rework (R1 to R8).
 ## What exists today
 
 - **The operation** (`Shared/src/DbDataKit.Operations`, its README): `Operation<TInput, TOutput>` with a noun and a verb, a summary, schemas made
-  from the types (the output closed), the effect class and traits, the role by name and the rule kinds it accepts. `OperationPipeline` is the one
-  path: the role by name, the input, an agent's approval by traits, the handler. Four adapters: `OperationVerbs` (command line), `OperationMcp`
-  (MCP messages, no transport), `OperationEndpoints` (`DbDataKit.Web`) and `OperationTools` (`DbDataKit.Agents`). `OperationSurface.Audit` fails an
-  operation whose handler checks a role itself. No product has operations yet.
+  from the types (the output closed), the effect class and traits, the role by name, the rule kinds it accepts and the input property that names the
+  channel. `OperationPipeline` is the one path: the role by name, the input, the agent data rules (`IOperationRuleStage`, an agent's call only: allow,
+  refuse or ask, the strictest winning, a refusal naming the rule), an agent's approval (the prompting of a host; `OperationPrompting.From` in
+  `DbDataKit.Agents` brings the install policy's minimums through `PromptingResolver`), the handler, the result stages (`IOperationResultStage`, the
+  output checked against its closed schema) and the audit (`IOperationAudit`, one entry per call with the whole caller, never the input or output).
+  `OperationCaller` holds the person, their roles and groups by name, the scope (server, project or app), the channel, how they connected and the
+  model provider or MCP client. Four adapters: `OperationVerbs` (command line), `OperationMcp` (MCP messages, no transport), `OperationEndpoints`
+  (`DbDataKit.Web`) and `OperationTools` (`DbDataKit.Agents`). `OperationSurface.Audit` fails an operation whose handler checks a role itself. No
+  product has operations yet, and no rule stage is written (AGENTTOOLS-3).
 - **The command surface** (`Shared/src/DbDataKit.Cli`): a `Noun`/`Verb` per command with a spec, a JSON Schema for its output, an effect class and
   traits. `ui mcp` (stdio) and the embedded agent's tools (`CommandTools.From`) are generated from it. These are command-line verbs, run in process.
 - **Web controllers do not use the command surface.** They call host services (`KnowledgeController` → `ConsoleKnowledge`, `BacklogController` →
@@ -45,8 +50,7 @@ keep that model from being a rework (R1 to R8).
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| AGENTTOOLS-2 | The caller and the pipeline every adapter goes through, meeting R1, R2, R6 (below): the caller (the person, their roles and groups by name, the scope, the channel, how they connected, the model provider or MCP client), then the decision point (the role check, the agent data rules of AGENTTOOLS-3, the approval gate `PromptingResolver`), the handler, the result stage, the audit; it extends `OperationCaller` and `OperationPipeline` (`Shared/src/DbDataKit.Operations`), which today check the role by name, the input and an agent's approval by traits | none | M | the same operation called by a person and by an agent is audited with the whole caller for both, and only the agent's call is narrowed by the data rules; a test result stage that changes one field of a closed output schema is applied by every adapter |
-| AGENTTOOLS-3 | Agent data rules, the first version: one setting on a channel, a model provider definition and an MCP client, `allow` or `refuse`, for the operations whose traits say they read data; combined with the strictest winning; one stage of the pipeline that only narrows what the person may already do, meeting R5, R7, R8 (below), so the permissions model (Open designs) replaces where the stage reads its rules, not the operations or the adapters; replaces `data-rules: cloud-providers` with an adapter that reads the old form. Masking and sample data wait for that model Adapter removed by AGENTTOOLS-15. | AGENTTOOLS-2 | S | an agent's read in `prod` through a refusing provider is refused naming the rule and where it was set; in `dev` it runs; a person's own call is never affected; the old policy form still reads |
+| AGENTTOOLS-3 | Agent data rules, the first version: one setting on a channel, a model provider definition and an MCP client, `allow` or `refuse`, for the operations whose traits say they read data; combined with the strictest winning; one stage of the pipeline that only narrows what the person may already do, meeting R5, R7, R8 (below), so the permissions model (Open designs) replaces where the stage reads its rules, not the operations or the adapters; replaces `data-rules: cloud-providers` with an adapter that reads the old form. Masking and sample data wait for that model Adapter removed by AGENTTOOLS-15. | none | S | an agent's read in `prod` through a refusing provider is refused naming the rule and where it was set; in `dev` it runs; a person's own call is never affected; the old policy form still reads |
 | AGENTTOOLS-4 | MCP clients as model provider definitions of an external kind: registered by a person (name, owner, the data rules it carries), issued a token as the person; the console's outside-agent token becomes one of them Adapter removed by AGENTTOOLS-13. | AGENTTOOLS-3 | M | a registered client signs in with its token as its person; revoking it ends its calls; the old token keeps working through an adapter |
 | AGENTTOOLS-5 | The console's MCP endpoint over streamable HTTP (`POST /mcp`, as the Gateway's module), signed in with a registered MCP client's token: the console's operations for the person, through the relay to the Workspace, Runner and Gateway with the person's roles there | AGENTTOOLS-4 | M | an MCP test lists the tools, reads as the person, and a change waits for the person's approval and runs once |
 | AGENTTOOLS-6 | The console's embedded agent on operations as the person, replacing the console-authority tools (no console-authority kind is kept; existing agent definitions keep working with the person's reach); the same tools as AGENTTOOLS-5 | AGENTTOOLS-5 | M | `ConsoleAgentsTests`: the chat offers the same tools as the MCP endpoint for the same person; a viewer's agent cannot change anything |
@@ -66,6 +70,19 @@ keep that model from being a rework (R1 to R8).
   operation that replaces each command.
 - AGENTS-4 builds on AGENTTOOLS-10; AUTHORING's tasks for the build-helper and for agents authoring through MCP moved into AGENTTOOLS-8.
 
+
+## Proposed decisions
+
+### AGENTTOOLS-P7: what the audit of an operation records of its input (default, awaiting the owner)
+
+Ana's agent removes the note `n7` through the console's MCP endpoint, and a week later an administrator asks which note it removed. Today each call's
+audit entry names the operation (`note remove`), Ana with her roles and groups, the project, the channel, the MCP client, the outcome, the rule that
+decided and whether Ana approved, and never the input or the output, so the entry cannot say `n7`. The management API's audit is the same, plus one
+target per command. Option A: never the input, as built (no secret or row of data in the audit; the administrator finds `n7` in what the operation
+changed, a commit or a history table). Option B: the operation names one input property as its target (`TargetInput = "id"`), and the entry records
+that value only, as the management API records its target. Option C: the whole input, with the properties an operation marks as secret left out.
+Recommendation: B, added when the first product's operations are written (AGENTTOOLS-7), because a target answers "which one" without copying data,
+and an operation names its target in one line.
 
 ## Requirements for the permissions model
 

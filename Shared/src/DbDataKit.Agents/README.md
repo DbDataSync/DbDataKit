@@ -14,6 +14,8 @@ On `Microsoft.Extensions.AI` (`IChatClient`). The model is asked; each tool call
 
 Three settings (ask, ask once per conversation, do not ask) and three layers: the tool's own default (the one its author declared, else the one its traits give: reads do not ask, writes of definitions ask once, the rest ask), the install policy (a minimum per trait and a setting for a tool by name) and the agent definition's setting. **The strictest applies.** The person sees `ApprovalPrompt.Preview` (the command, its arguments and its traits); only the approver's answer counts, so nothing in a model message or a tool result can stand for an approval. Every ask, approval and denial is an event naming the person, the agent and its version. An unattended run (no approver) runs only *do not ask*; the rest go to an `IProposalSink`.
 
+An operation's tool (`OperationTools.From`) is asked about by `OperationPipeline`, which runs the operation. `OperationPrompting.From(policy, agentSettings)` gives that pipeline the same three layers through `PromptingResolver`, so an install policy's minimum applies to an operation whether an MCP client or the built-in agent calls it. A run whose tools are operations has no `AgentRunOptions.Gate` for them: the person would be asked twice.
+
 ## Limits and cost (`RunLimits`)
 
 Per conversation, person and install on turns, tool calls, tokens and cost (`ModelPrice.CostOf`: the provider's reported usage times the price). A limit that is reached stops the run with a sentence that says which; administrators are told once when a scope passes the threshold (`ILimitNotifier`); `Commit` adds a finished run to the `IUsageLedger`.

@@ -40,15 +40,42 @@ A handler that ran and has to say no throws `OperationFailedException` with the 
 
 1. The role: the role the operation names has to be one of the caller's role names. Only this step compares roles. A role is a name, so
    a role `support-analyst` works the same way as `viewer`.
-2. The input: it has to fit the input schema and the input type.
-3. The approval: when an agent makes the call, the person is asked as the operation's traits say. Reading never asks. Writing definitions
-   asks once per conversation or MCP session. Writing data, changing structure, deleting, sending something outside the suite and elevated
-   steps ask every time. A person's own call is not asked about.
-4. The handler.
+2. The input: it has to fit the input schema and the input type. When the operation names the input property that holds the channel
+   (`ChannelInput = "channel"`), the caller's channel becomes the one the input names.
+3. The agent data rules, when an agent makes the call: each rule stage answers allow, refuse or ask, and the strictest answer wins. A refusal
+   names the rule and where it was set. A person's own call never reaches this step.
+4. The approval, when an agent makes the call: the person is asked as the operation's traits, the host's prompting and the rules say. Reading
+   never asks. Writing definitions asks once per conversation or MCP session. Writing data, changing structure, deleting, sending something
+   outside the suite and elevated steps ask every time. A rule that answers ask makes the step ask every time.
+5. The handler.
+6. The result stages, in order, for every caller. Each gets the output as JSON and returns the output to give. The output still has to fit the
+   operation's closed output schema; a stage that adds a property is a fault.
+7. The record: one audit entry per call, refused, run or failed.
 
-The caller (`OperationCaller`) is made by the adapter: the person's account name, the person's role names with what each role implies (an
-`admin` is also `operator` and `viewer`), how the call came (web, command line, MCP client, embedded agent) and, for an agent, the model provider
-or MCP client it runs through. An agent always acts as the person who connected it.
+The caller (`OperationCaller`) is made by the adapter. It holds the person's account name, their role names with what each role implies (an
+`admin` is also `operator` and `viewer`), their group names, the scope (the server, or a project or an app on it), the channel, how the call came
+(web, command line, MCP client, embedded agent) and, for an agent, the model provider or MCP client it runs through. An agent always acts as the
+person who connected it. `Describe()` gives the caller in one line:
+
+```
+ana (roles author, viewer; groups finance) on project 'sales' in prod, through the MCP client 'claude-desktop'
+```
+
+A host gives the pipeline what it needs with `OperationPipelineOptions`:
+
+```csharp
+var pipeline = new OperationPipeline(new OperationPipelineOptions
+{
+    Prompting = OperationPrompting.From(policy.Prompting),   // DbDataKit.Agents: the install policy's minimums, as for the agent's other tools
+    Rules = [agentDataRules],                                // IOperationRuleStage
+    Results = [],                                            // IOperationResultStage
+    Audit = audit,                                           // IOperationAudit
+});
+```
+
+`OperationPrompting.From` (in `DbDataKit.Agents`) works out the setting with `PromptingResolver`, the same three layers as the agent's other
+tools: the operation's traits, the install policy's minimum per trait and its setting for the tool by name, and the agent definition's setting for the
+tool. The agent definition's setting is read for the built-in agent's calls only; an MCP client has no agent definition.
 
 Every adapter gives the same sentence for a refusal. Example, a person who holds only `viewer` asks an agent to add a note:
 
@@ -65,12 +92,33 @@ The person is shown one line before an agent's step runs, the same in every adap
 note add {"title":"Q3 plan","priority":2}  [reads-definitions, writes-definitions]
 ```
 
+The prompt (`OperationApprovalPrompt`) also carries the channel the step acts in and, when a rule is why the person is asked, the rule in words.
+
+An agent data rule's refusal reads the same way. Example, Ana's agent on the model provider `cloud-model` searches the notes of `prod`:
+
+```
+'note search' is refused for ana's agent by the rule 'reads-data: refuse' of the model provider 'cloud-model', set on the channel prod. Nothing ran.
+```
+
+The rule stage writes the words after "by". A stage that refuses or asks without them is a fault, so a refusal always says which rule made it.
+
+### The record of every call
+
+The pipeline gives the host's audit (`IOperationAudit`) one `OperationAuditEntry` per call: the time, the operation, the whole caller, how the call ended
+(`ran`, `fault`, or the kind of refusal: `role`, `input`, `rule`, `not-approved`, `no-approver`, `failed`), the sentence the caller read, the agent
+data rule that refused or asked, and whether the person approved (`approved`, `denied`, `approved-earlier`). The entry never holds the input or the
+output, so a secret or a row of data is never written to the audit. A host writes the entries to its own audit store; `OperationAuditLog` keeps
+them in memory.
+
+When the handler or a result stage throws anything other than `OperationFailedException`, the call is recorded as a `fault` with the exception's
+type, and the exception goes on to the adapter's host unchanged. The record leaves out the exception's message, because it may hold a value.
+
 ## The four adapters
 
 | Adapter | Where | How a call answers |
 | --- | --- | --- |
 | Command-line verb | `OperationVerbs.Verb` or `OperationVerbs.Noun`, added to a product's router | the output's text (or the output as JSON), exit 0; a refusal on standard error, exit 2 for the input, 1 otherwise; `--format json` puts the output in `data` |
-| Web endpoint | `MapOperations(prefix, ...)` or `MapOperation(pattern, ...)` in `DbDataKit.Web` | 200 and the output; `{ error, kind }` with 400 for the input, 403 for the role or the approval, 422 when the handler failed, 401 with no caller |
+| Web endpoint | `MapOperations(prefix, ...)` or `MapOperation(pattern, ...)` in `DbDataKit.Web` | 200 and the output; `{ error, kind }` with 400 for the input, 403 for the role, a rule or the approval, 422 when the handler failed, 401 with no caller |
 | MCP tool | `OperationMcp.HandleAsync`, whatever carries the JSON-RPC messages | `structuredContent` and the output as text; a refusal as a text with `isError` |
 | Agent tool | `OperationTools.From` in `DbDataKit.Agents` | the output as JSON text; a refusal as an error the model reads |
 
@@ -85,7 +133,7 @@ A run of the built-in agent that uses operation tools has no `AgentRunOptions.Ga
 list empty. It reports:
 
 - what `OperationCatalog` refuses: a name that is not a lower-case noun and verb, a missing summary or role, a dropped trait, a generic rule kind
-  listed as the operation's own, two operations with one name;
+  listed as the operation's own, a channel input the input does not have, two operations with one name;
 - an output schema with an open part (`/properties/extra/additionalProperties`);
 - a handler that checks a role itself. The audit reads the code of the handler and of the methods of its assembly that it calls, and reports a read
   of `OperationCaller.Roles`, a call to `ServerRoles`, `ManagementAuthorization` or `IsInRole`, and any use of `ServerRole`.
