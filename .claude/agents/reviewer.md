@@ -61,6 +61,8 @@ One pull request at a time across the whole repository.
   never cut.
 - A new format, library, shared component or screen names the existing ones it overlaps (`docs/formats.json`, `Shared/src`, `Shared/web`, the
   subjects in `planning/`) and reuses or extends them, or says why it differs; a near-duplicate with no reason is sent back.
+- New code that runs author code or reaches an outside system for it follows CLAUDE.md's "Sandboxing principles for new code"; isolation built
+  for one feature alone, or an author's code handed an address and a login, is sent back.
 - `planning/README.md` changed only for order, status and assignment, and only on the owner's word.
 - Code comments added by the change cite no plan, task id, proposal or subject (`docs/code-comments.md`).
 

@@ -62,7 +62,8 @@ keep that model from being a rework (R1 to R8).
 
 ## Needs from other subjects
 
-- CLI-1: the list of commands gives the order of the areas of AGENTTOOLS-7 to AGENTTOOLS-9.
+- CLI: the order of the areas of AGENTTOOLS-7 to AGENTTOOLS-9 is the last part of "The commands" in planning/CLI.md, which also names the
+  operation that replaces each command.
 - AGENTS-4 builds on AGENTTOOLS-10; AUTHORING's tasks for the build-helper and for agents authoring through MCP moved into AGENTTOOLS-8.
 
 
