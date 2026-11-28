@@ -26,8 +26,9 @@ sync definition. The same sample data stands in for real data where an agent or 
 **What.** A sample data query per Store entity model or per Build model (its sources first), in DuckDB, as Build's seeds are today; later, a query may
 read files attached to the model (a CSV or Parquet file kept with the project). **Why:** an author knows what realistic data looks like (a few real
 product codes, the shape of an address) better than any generator. Example: a Store model `customer` has a query that makes 1,000 customers from a list
-of city names and a pattern for account numbers, deterministic for a given seed. **Open questions:** whether Build's seed format (a file per table, the
-`seed` and `scale` variables, the macros) becomes the shared format as it is or changes on the way to `Shared/`; how attached files are kept and versioned with the project; whether a published sample set is a channel's (`dev`, `test`) or the model's.
+of city names and a pattern for account numbers, deterministic for a given seed. **The format is Build's seed format as it is** (answer from the owner,
+2026-11-28: "Yes, keep Build's seed format as the shared one"): one DuckDB query file per table, the `seed` and `scale` variables, the `rnd` and `pick`
+macros; reading a CSV file is a `read_csv` in a seed query. **Open questions:** how attached files are kept and versioned with the project; whether a published sample set is a channel's (`dev`, `test`) or the model's.
 
 ### A generic sample data builder from structure and hints
 
