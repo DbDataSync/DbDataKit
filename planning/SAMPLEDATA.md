@@ -19,6 +19,15 @@ sync definition. The same sample data stands in for real data where an agent or 
   format and macros, and `SampleGenerator` become a shared library (`Shared/src/DbDataKit.*`, adapter first in DbDataBuild), so Store and Sync models
   use the same ones.
 
+## Tasks
+
+| Task | What | Depends on | Size | Done when |
+| --- | --- | --- | --- | --- |
+| SAMPLEDATA-1 | Build's sample runner, its format and macros, and `SampleGenerator` move to a shared library `Shared/src/DbDataKit.SampleData` (tests in `Shared/tests/DbDataKit.SampleData.Tests`); DbDataBuild uses it through an adapter, and Build's `seeds/` folder becomes `samples/` as a clean break with no message. Adapter removed by SAMPLEDATA-2. | none | M | Build's sample and seed tests pass with only the folder name changed, and the new library's tests pass, in CI |
+| SAMPLEDATA-2 | DbDataBuild calls `DbDataKit.SampleData` directly and the adapter of SAMPLEDATA-1 is deleted. | SAMPLEDATA-1 | S | Build's sample and seed tests pass with the adapter gone, in CI |
+| SAMPLEDATA-3 | A store project has sample data per entity, from its queries in `samples/` or from the generator: a Sample command and a Sample button in the store project's Designer that shows the rows. | SAMPLEDATA-1 | M | A browser story runs Sample on a two-entity model and sees the same rows on two runs with the same seed, in CI |
+| SAMPLEDATA-4 | A sync project has sample data per source table, and a replication runs on it with no live system: sample source tables in, target rows out. | SAMPLEDATA-1 | M | A test runs a replication on sample data and checks the target rows, in CI |
+
 ## Open designs
 
 ### Sample data by query, per model
