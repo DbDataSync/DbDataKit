@@ -20,6 +20,11 @@
              row in the index and its ids are not task rows. A plan has the shape plan_status.py reads, holds no task rows or proposed decisions of
              its own, and every id it lists is a task row of a subject or is merged: a commit subject on the checked-out history (HEAD) starts with
              `<ID>:` or `<ID> `. An id that is neither fails, naming the plan and the id
+  adapters   a task row that adds an adapter says `Adapter removed by <SLUG>-<n>.` in its What cell (CLAUDE.md, "Adapter first, delete second").
+             The named task is a task row of the same subject or is merged (as for a plan's ids, with the same --history-optional handling);
+             a task of another subject fails, and so does a task that is neither. A task row whose What cell says "adapter" without the marker
+             fails too, unless a marker names that task (it is the removal task) or scripts/adapter_rows_baseline.txt lists it (the rows that
+             were there when this check was added; the list only shrinks, and a line whose row is gone or now passes is a warning to delete it)
 
 Work-in-progress notes under planning/wip/ are not read here; scripts/check_no_wip.py refuses them on main.
 
@@ -59,6 +64,9 @@ NOT_SUBJECTS = {"README.md", "ROLES.md", "PARKED.md"}
 PLANS = "plans"
 HISTORY_OPTIONAL = "--history-optional"
 SKIP_DIRS = {".git", "node_modules", "bin", "obj", ".claude", "wip"}
+ADAPTER_MARKER = re.compile(r"\bAdapter removed by ([A-Z][A-Z0-9]*-\d+)\b")
+ADAPTER_WORD = re.compile(r"\badapters?\b", re.I)
+ADAPTER_BASELINE = "scripts/adapter_rows_baseline.txt"
 
 
 def read(path):
@@ -155,7 +163,8 @@ def problems(root, history_optional=False, warnings=None):
             out.append(f"planning/README.md: does not list the subject planning/{name}")
 
     for name in sorted(n for n in os.listdir(planning) if n.endswith(".md")):
-        text = read(os.path.join(planning, name))
+        # The task an adapter marker names may be merged, so the adapter check, not this one, decides whether it exists.
+        text = without_adapter_markers(read(os.path.join(planning, name)))
         for prefix, p, number in ID.findall(text):
             if not is_id_prefix(prefix, slugs):
                 continue
@@ -164,7 +173,10 @@ def problems(root, history_optional=False, warnings=None):
             if ident not in known:
                 out.append(f"planning/{name}: names {ident}, which is not a {'proposed decision' if p else 'task'} of any subject")
 
-    out.extend(plan_problems(root, tasks, history_optional, warnings if warnings is not None else []))
+    warnings = warnings if warnings is not None else []
+    merged = MergedIds(root)
+    out.extend(plan_problems(root, tasks, history_optional, warnings, merged))
+    out.extend(adapter_problems(root, planning, subjects, tasks, history_optional, warnings, merged))
 
     deps = task_dependencies(planning, subjects)
     out.extend(cycle_problems(deps))
@@ -193,15 +205,45 @@ def old_plans_link_is_a_plan(root, path, target):
     return resolved.startswith(f"planning/{PLANS}/")
 
 
-def plan_problems(root, tasks, history_optional, warnings):
+class MergedIds:
+    """Whether a task id is merged: a commit subject on the checked-out history (HEAD) starts with `<ID>:` or `<ID> `. The history is read once,
+    on the first question; shallow is true when it is missing or shallow, so an id it does not name may still be merged."""
+
+    def __init__(self, root):
+        self.root = root
+        self.history = False
+        self.shallow = None
+
+    def __call__(self, ident):
+        import plan_status  # it imports this module; imported here so that neither import runs before the other is complete
+
+        if self.history is False:
+            self.history = plan_status.commit_subjects(self.root, "HEAD")
+            self.shallow = self.history is None or plan_status.is_shallow(self.root)
+        return self.history is not None and plan_status.named_by(ident, self.history)
+
+
+def not_merged(message, merged, history_optional, out, warnings):
+    """Records an id that is neither a task row nor named by the history: a problem, or a warning when the history is missing or shallow and
+    history_optional is set."""
+    if merged.shallow and history_optional:
+        warnings.append(message + " - the git history is missing or shallow, so this is a warning")
+    elif merged.shallow:
+        out.append(message + f"; the git history is missing or shallow: run on a full clone, or pass {HISTORY_OPTIONAL}")
+    else:
+        out.append(message)
+
+
+def plan_problems(root, tasks, history_optional, warnings, merged=None):
     """The problems of each plan under planning/plans/: its shape, task rows or proposed decisions of its own, and ids that are neither a task
     row of a subject (tasks) nor named by a commit subject on HEAD's history."""
     import plan_status  # it imports this module; imported here so that neither import runs before the other is complete
 
+    merged = merged or MergedIds(root)
     folder = os.path.join(root, "planning", PLANS)
     if not os.path.isdir(folder):
         return []
-    out, history, shallow = [], False, None
+    out = []
     for name in sorted(n for n in os.listdir(folder) if n.endswith(".md")):
         rel = f"planning/{PLANS}/{name}"
         text = read(os.path.join(folder, name))
@@ -211,22 +253,80 @@ def plan_problems(root, tasks, history_optional, warnings):
             out.append(f"{rel}: a plan holds no proposed decisions; they belong to a subject")
         _, _, listed, shape = plan_status.parse_plan(text)
         out.extend(f"{rel}: {problem}" for problem in shape)
-        unknown = [ident for ident, _ in listed if ident not in tasks]
-        if not unknown:
-            continue
-        if history is False:
-            history = plan_status.commit_subjects(root, "HEAD")
-            shallow = history is None or plan_status.is_shallow(root)
-        for ident in unknown:
-            if history is not None and plan_status.named_by(ident, history):
+        for ident in (ident for ident, _ in listed if ident not in tasks):
+            if merged(ident):
                 continue
             message = f"{rel}: names {ident}, which is neither a task of a subject nor merged (no commit subject starts with '{ident}:')"
-            if shallow and history_optional:
-                warnings.append(message + " - the git history is missing or shallow, so this is a warning")
-            elif shallow:
-                out.append(message + f"; the git history is missing or shallow: run on a full clone, or pass {HISTORY_OPTIONAL}")
+            not_merged(message, merged, history_optional, out, warnings)
+    return out
+
+
+def task_rows(planning, subjects):
+    """(subject file, task id, cells) for each task row of each subject."""
+    slugs = {name[:-3] for name in subjects}
+    for name in subjects:
+        for line in read(os.path.join(planning, name)).splitlines():
+            row = TASK_ROW.match(line + "\n")
+            if not row or not is_id_prefix(row.group(1), slugs):
+                continue
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            yield name, cells[0].strip("*"), cells
+
+
+def without_adapter_markers(text):
+    """The text with the adapter markers of its task rows taken out."""
+    return "\n".join(ADAPTER_MARKER.sub("", line) if TASK_ROW.match(line + "\n") else line for line in text.split("\n"))
+
+
+def adapter_baseline(root):
+    """{task id: line number} from scripts/adapter_rows_baseline.txt (empty when the file does not exist)."""
+    path = os.path.join(root, ADAPTER_BASELINE)
+    if not os.path.isfile(path):
+        return {}
+    out = {}
+    for number, line in enumerate(read(path).splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        rel, _, ident = line.partition(": ")
+        if not rel.startswith("planning/") or not re.fullmatch(r"[A-Z][A-Z0-9]*-\d+", ident):
+            raise ValueError(f"{ADAPTER_BASELINE}:{number}: expected `planning/<SLUG>.md: <SLUG>-<n>`, got `{line}`")
+        out[(rel, ident)] = number
+    return out
+
+
+def adapter_problems(root, planning, subjects, tasks, history_optional, warnings, merged):
+    """The problems of the adapter markers in task rows (a removal task that is in another subject, or neither a task row of the same subject nor
+    merged) and of task rows whose What cell says "adapter" without a marker and outside the baseline. A baseline line whose row is gone, has a
+    marker or no longer says "adapter" is a warning to delete the line."""
+    out = []
+    rows = list(task_rows(planning, subjects))
+    removal = {ident for _, _, cells in rows if len(cells) > 1 for ident in ADAPTER_MARKER.findall(cells[1])}
+    unmarked = set()
+    for name, ident, cells in rows:
+        what = cells[1] if len(cells) > 1 else ""
+        slug = name[:-3]
+        named = ADAPTER_MARKER.findall(what)
+        for target in named:
+            prefix = target.rsplit("-", 1)[0]
+            if prefix != slug:
+                out.append(f"planning/{name}: {ident} names {target} as the task that removes its adapter, but {target} is in another subject; "
+                           f"the removal task is a task of {slug}")
+            elif target in tasks or merged(target):
+                continue
             else:
-                out.append(message)
+                message = (f"planning/{name}: {ident} names {target} as the task that removes its adapter, which is neither a task of {slug} "
+                           f"nor merged (no commit subject starts with '{target}:')")
+                not_merged(message, merged, history_optional, out, warnings)
+        if not named and ident not in removal and ADAPTER_WORD.search(what):
+            unmarked.add((f"planning/{name}", ident))
+    baseline = adapter_baseline(root)
+    for rel, ident in sorted(unmarked - set(baseline)):
+        out.append(f"{rel}: {ident} says 'adapter' in its What cell but names no removal task; add `Adapter removed by <SLUG>-<n>.` naming a "
+                   f"task of the same subject (CLAUDE.md, 'Adapter first, delete second')")
+    for rel, ident in sorted(set(baseline) - unmarked):
+        warnings.append(f"{ADAPTER_BASELINE}:{baseline[(rel, ident)]}: {rel}: {ident} no longer needs its line (the row is gone, has the marker "
+                        f"or no longer says 'adapter'); delete the line")
     return out
 
 
