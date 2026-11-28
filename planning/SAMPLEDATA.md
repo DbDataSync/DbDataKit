@@ -48,8 +48,10 @@ column: example values or a value list, a pattern, a range, a distribution, a ca
 the share of NULLs. **Why:** a model with no query still gets data that respects its keys and references, so transforms and tests run on it. Example:
 `orders.customer_id` references `customers`, 1 to 20 orders per customer, `status` from three values with 80% `shipped`. **The hints are a file beside the sample
 queries** (answer from the owner, 2026-11-28: "Yes, put the hints in a yaml beside the queries"): `samples/<schema>/<table>.yaml`, so the model formats
-do not change and everything about sample data stays in `samples/`. **Open questions:** it extends Build's `SampleGenerator` once that is in `Shared/`; how uniqueness across a composite key and references are kept at scale; whether hints can be inferred from a real table's
-profile (counts and distincts, never values) read once from a non-production channel.
+do not change and everything about sample data stays in `samples/`. **Open questions:** it extends Build's `SampleGenerator` once that is in `Shared/`; how uniqueness across a composite key and references are kept at scale; **Hints can be inferred from a real table's profile**, a later
+task (answer from the owner, 2026-11-28: "Yes, a later task, and fix the prod wording"): a command reads a table's profile (row count, distinct values
+per column, the share of NULLs, children per parent; counts only, never values) from any channel the person can read, `prod` included, and writes a
+starting `samples/<schema>/<table>.yaml` the author then edits.
 
 ### From sample source data to unit tests
 
