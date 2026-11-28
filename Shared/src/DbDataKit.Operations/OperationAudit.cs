@@ -9,7 +9,7 @@ namespace DbDataKit.Operations;
 /// <param name="Operation">The operation's name (<c>note add</c>).</param>
 /// <param name="Caller">Who called, as the decision point saw them (with the channel the input named).</param>
 /// <param name="Outcome"><see cref="OperationAuditOutcomes.Ran"/>, <see cref="OperationAuditOutcomes.Fault"/>, or the kind of the refusal (<see cref="OperationErrorKinds"/>).</param>
-/// <param name="Message">The sentence the caller read for a refusal or a failure; null when the call ran.</param>
+/// <param name="Message">The sentence the caller read for a refusal or a failure; for a fault, the exception's type; null when the call ran.</param>
 /// <param name="Rule">The agent data rule that refused the call or asked for it, in words; null when no rule did.</param>
 /// <param name="Approval">Whether the person was asked: <see cref="OperationApprovals"/>; null when they were not.</param>
 public sealed record OperationAuditEntry(DateTimeOffset At, string Operation, OperationCaller Caller, string Outcome, string? Message, string? Rule, string? Approval);

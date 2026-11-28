@@ -223,8 +223,8 @@ public sealed class OperationPipeline
         catch (OperationFailedException ex) { return Refuse(call, OperationErrorKinds.Failed, ex.Message); }
         catch (Exception ex)
         {
-            // the fault goes on to the adapter's host as it was; a failure to record it goes with it, never in its place
-            try { Record(call, OperationAuditOutcomes.Fault, ex.Message); }
+            // the fault goes on to the adapter's host as it was; a failure to record it goes with it, never in its place. The audit gets the exception's type only: its message may hold a value.
+            try { Record(call, OperationAuditOutcomes.Fault, ex.GetType().FullName); }
             catch (Exception auditFailure) { throw new AggregateException($"'{operation.Name}' failed and its audit entry could not be written.", ex, auditFailure); }
             throw;
         }

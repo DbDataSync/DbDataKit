@@ -154,7 +154,8 @@ public sealed class PipelineTests
 
         Assert.Contains("AddsAProperty", fault.Message);
         Assert.Contains("does not fit its schema", fault.Message);
-        Assert.Equal(OperationAuditOutcomes.Fault, Assert.Single(audit.Entries).Outcome);
+        var entry = Assert.Single(audit.Entries);
+        Assert.Equal((OperationAuditOutcomes.Fault, "System.InvalidOperationException"), (entry.Outcome, entry.Message));
     }
 
     [Fact]

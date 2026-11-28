@@ -110,8 +110,8 @@ data rule that refused or asked, and whether the person approved (`approved`, `d
 output, so a secret or a row of data is never written to the audit. A host writes the entries to its own audit store; `OperationAuditLog` keeps
 them in memory.
 
-When the handler or a result stage throws anything other than `OperationFailedException`, the call is recorded as a `fault` and the exception goes
-on to the adapter's host unchanged.
+When the handler or a result stage throws anything other than `OperationFailedException`, the call is recorded as a `fault` with the exception's
+type, and the exception goes on to the adapter's host unchanged. The record leaves out the exception's message, because it may hold a value.
 
 ## The four adapters
 
