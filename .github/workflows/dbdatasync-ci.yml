@@ -141,6 +141,11 @@ jobs:
         with:
           product: DbDataSync
           duckdb: 'false'
+      # postgres-logical installs wal2json from .apt-archives/postgres-logical (its build context), not from Debian's and PGDG's servers
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: postgres-logical
+          dockerfile: testenv/postgres-logical/Dockerfile
       - name: Start the databases
         # Every engine Sync's suites use: both SQL Servers (the first with Agent on, for CDC), the PostgreSQL with logical decoding
         # (built from testenv/postgres-logical, with a fresh postgres:17 base), MySQL, MariaDB, Oracle. `up` waits on each one's own

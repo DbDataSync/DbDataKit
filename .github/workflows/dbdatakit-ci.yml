@@ -293,6 +293,11 @@ jobs:
       - uses: ./.github/actions/duckdb-cache
         with:
           rids: linux-x64
+      # the Gateway image's packages (unixodbc) come from .apt-archives/gateway, inside its build context, not from Ubuntu's servers
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: gateway
+          dockerfile: DbDataGateway/Dockerfile
       - name: Gateway and console
         run: dist/compose/check.sh dist/compose/gateway.yml dbdatagateway
       - name: The whole suite (docs/quickstart.md)

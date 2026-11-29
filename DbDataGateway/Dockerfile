@@ -4,6 +4,12 @@
 # ODBC sources need drivers installed in the image (see the commented example below); the 32-bit worker is
 # Windows-only, so "Bitness": "x86" data sources are not available in containers.
 # The runtime that draws an app of views only (plan 26, AP25): the web build of Shared/web/view-app, copied to /app/apps-views below.
+# The packages of the runtime image (APT_PACKAGES) are installed by scripts/apt-install.sh: from the build context's .apt-archives/gateway when it has
+# them (CI's saved packages, filled from the stage apt-archives below by .github/actions/apt-cache), from the package mirror with retries otherwise
+# (a local build has no saved packages). docs/ci-lessons.md, "Package mirror outages".
+ARG RUNTIME_BASE=mcr.microsoft.com/dotnet/aspnet:10.0
+ARG APT_PACKAGES="unixodbc"
+
 FROM node:22 AS views
 WORKDIR /web
 COPY Shared/web .
@@ -26,10 +32,19 @@ WORKDIR /src/DbDataGateway
 RUN dotnet publish src/DbDataGateway.Server -c Release -o /app --no-self-contained
 COPY --from=views /web/view-app/dist /app/apps-views
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends unixodbc \
-    && rm -rf /var/lib/apt/lists/*
+# The saved packages, as files: `docker build -f DbDataGateway/Dockerfile --target apt-archives --output type=local,dest=.apt-archives/gateway .`
+FROM ${RUNTIME_BASE} AS apt-fill
+ARG APT_PACKAGES
+RUN --mount=type=bind,source=scripts/apt-install.sh,target=/tmp/apt-install.sh bash /tmp/apt-install.sh --fill /out $APT_PACKAGES
+FROM scratch AS apt-archives
+COPY --from=apt-fill /out /
+
+FROM ${RUNTIME_BASE} AS runtime-packages
+ARG APT_PACKAGES
+# the whole build context is mounted, not copied: the saved packages are no layer of the image, and a context without them is not an error
+RUN --mount=type=bind,target=/ctx bash /ctx/scripts/apt-install.sh --archives /ctx/.apt-archives/gateway --clean $APT_PACKAGES
+
+FROM runtime-packages
 # Example: Microsoft ODBC Driver 18 for SQL Server
 #   RUN apt-get update && apt-get install -y curl gnupg \
 #    && curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /usr/share/keyrings/microsoft.gpg \

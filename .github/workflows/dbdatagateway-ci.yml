@@ -113,12 +113,17 @@ jobs:
       # the suite starts many hosts in one process, each with file watchers: the runner's 128 inotify instances ran out once (ConfigWatchTests)
       - name: Raise the inotify instance limit
         run: sudo sysctl -w fs.inotify.max_user_instances=1024
-      - name: Install the SQL Server ODBC driver
+      - name: Add Microsoft's package source
         run: |
-          curl -sSL -O "https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/packages-microsoft-prod.deb"
+          curl -fsSL --retry 5 --retry-all-errors -O "https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/packages-microsoft-prod.deb"
           sudo dpkg -i packages-microsoft-prod.deb
-          sudo apt-get update
-          sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev
+      - name: Install the SQL Server ODBC driver
+        uses: ./.github/actions/apt-cache
+        env:
+          ACCEPT_EULA: Y
+        with:
+          name: gateway-odbc
+          packages: msodbcsql18 unixodbc-dev
       # The app template builds with the pinned Bun from the vendored package store (plan 22a GP32, GP33): the store is made from the web workspace's packages, so Node and
       # `npm ci` are needed, and the tests that build apps fail rather than skip without them.
       - uses: actions/setup-node@v7
