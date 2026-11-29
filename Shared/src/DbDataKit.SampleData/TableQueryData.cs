@@ -3,7 +3,7 @@ using DuckDB.NET.Data;
 namespace DbDataKit.SampleData;
 
 /// <summary>
-/// The tables of a set of queries, run in an in-memory DuckDB under <see cref="TableQueryRunner.LockedSettings"/> and kept open so the rows can be read
+/// The tables of a set of queries, run in an in-memory DuckDB under <see cref="TableQueryRunner.SettingsFor"/> and kept open so the rows can be read
 /// in batches and sent somewhere else (a SQL Server or PostgreSQL table). <see cref="Tables"/> are in the order the queries ran, which is an order they
 /// can be created and loaded in: a table comes after the tables its query read.
 /// </summary>
@@ -23,7 +23,7 @@ public sealed class TableQueryData : IDisposable
         db.Open();
         try
         {
-            foreach (var setting in TableQueryRunner.LockedSettings) TableQueryRunner.Exec(db, setting);
+            foreach (var setting in TableQueryRunner.SettingsFor(queries)) TableQueryRunner.Exec(db, setting);
             return new TableQueryData(db, TableQueryRunner.Load(db, tables, queries, null, seed, scale));
         }
         catch { db.Dispose(); throw; }

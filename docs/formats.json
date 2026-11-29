@@ -330,6 +330,16 @@
       "note": "one line of JSON written by the control service from the Workspace server's description of a build (BuildRecord.Text): the Workspace server, project, kind, workspace, build, commit, uncommitted changes, the item sent and the SHA-256 of its list of files, and what the kind's validators found; signed with the version (the message dbdatakit-definition/2 holds its SHA-256), kept as sent by the Runner or Gateway and by the console's deploys module; a reader that finds another schema treats the text as no record (BuildRecord.Read returns null); docs/publishing.md, the build record",
       "version_source": { "file": "Shared/src/DbDataKit.Deploy/BuildRecord.cs", "pattern": "Schema = \"build-record/(\\d+)\";" },
       "files": [ { "path": "Shared/src/DbDataKit.Deploy/BuildRecord.cs", "sha256": null } ]
+    },
+    {
+      "id": "table-file",
+      "title": "A table's rows (the table file <folder>/<schema>/<table>.yaml: columns, rows, hints)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "read by DbDataKit.SampleData (TableFile): `columns` once (names typed by the table's model, or {name, type, key, nullable} for a table with no model), `rows` as lists in that order, `hints` for generated rows (values, weights, references, per_parent); a plain null, ~ or empty value is NULL and the quoted text \"null\" is the string; no version key in the file. Used by samples/ today; seeds/, Build's model tests and the semantic ad hoc table take the same block. Shared/src/DbDataKit.SampleData/README.md, table files",
+      "version_source": { "file": "Shared/src/DbDataKit.SampleData/TableFile.cs", "pattern": "public const int Version = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.SampleData/TableFile.cs", "sha256": null } ]
     }
   ]
 }

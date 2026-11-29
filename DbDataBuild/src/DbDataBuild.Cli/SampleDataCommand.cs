@@ -19,7 +19,8 @@ internal static class SampleDataCommand
         output.WriteLine($"{ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}  |  connection: none");
         var ctx = ProjectContext.Load(root);
         var queries = TableQueryLoader.Load(root);
-        if (queries.Queries.Count == 0) { error.WriteLine($"The project has no sample queries: put a DuckDB query per mapped model in {TableQueryLoader.SamplesFolder}/<schema name>/<table>.sql."); return CliApp.ExitUsage; }
+        if (queries.IsEmpty) { error.WriteLine($"The project has no sample queries: put a DuckDB query per mapped model in {TableQueryLoader.SamplesFolder}/<schema name>/<table>.sql, or its rows in {TableQueryLoader.SamplesFolder}/<schema name>/<table>.yaml."); return CliApp.ExitUsage; }
+        foreach (var warning in queries.Warnings) error.WriteLine($"warning: {warning}");
         var path = Path.GetFullPath(outFile ?? Path.Combine(root, DefaultFile));
         IReadOnlyList<LoadedTable> loaded;
         try
@@ -29,7 +30,7 @@ internal static class SampleDataCommand
         }
         catch (SampleDataException ex) { error.WriteLine(ex.Message); return CliApp.ExitFindings; }
 
-        var without = ctx.Project.MappedModels.Where(d => queries.Find(d.Name) == null).Select(d => d.Name).ToList();
+        var without = ctx.Project.MappedModels.Where(d => !queries.Fills(d.Name)).Select(d => d.Name).ToList();
         var relative = Path.GetRelativePath(root, path).Replace('\\', '/');
         output.Payload("file", relative);
         output.Payload("seed", seed);

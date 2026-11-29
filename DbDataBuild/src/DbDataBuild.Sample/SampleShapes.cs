@@ -13,11 +13,13 @@ public static class SampleShapes
 
     public static IReadOnlyList<TableShape> Of(IReadOnlyList<DeclaredModel> models) => models.Select(Of).ToList();
 
-    /// <summary>Refuses a sample query for a table that is no mapped model, naming the model file Build would need, before the shared runner's plainer refusal.</summary>
+    /// <summary>Refuses a sample query or table file for a table that is no mapped model, naming the model file Build would need, before the shared runner's plainer refusal.</summary>
     public static void CheckQueries(IReadOnlyList<DeclaredModel> sources, TableQuerySet queries)
     {
         foreach (var q in queries.Queries.Where(q => !sources.Any(d => string.Equals(d.Name, q.Name, StringComparison.OrdinalIgnoreCase))))
             throw new SampleDataException($"{q.File} is a sample for `{q.Name}`, which is not a mapped model of the project (there is no models/{q.Name.Replace('.', '/')}.yml with kind: mapped).");
+        foreach (var t in queries.Tables.Where(t => !sources.Any(d => string.Equals(d.Name, t.Name, StringComparison.OrdinalIgnoreCase))))
+            throw new SampleDataException($"{t.File} is a sample for `{t.Name}`, which is not a mapped model of the project (there is no models/{t.Name.Replace('.', '/')}.yml with kind: mapped).");
     }
 
     /// <summary>

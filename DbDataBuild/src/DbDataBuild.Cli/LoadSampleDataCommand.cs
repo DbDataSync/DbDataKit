@@ -49,7 +49,8 @@ internal static class LoadSampleDataCommand
 
         var ctx = ProjectContext.Load(root);
         var queries = TableQueryLoader.Load(root);
-        if (queries.Queries.Count == 0) { error.WriteLine($"The project has no sample queries: put a DuckDB query per mapped model in {TableQueryLoader.SamplesFolder}/<schema name>/<table>.sql."); return CliApp.ExitUsage; }
+        if (queries.IsEmpty) { error.WriteLine($"The project has no sample queries: put a DuckDB query per mapped model in {TableQueryLoader.SamplesFolder}/<schema name>/<table>.sql, or its rows in {TableQueryLoader.SamplesFolder}/<schema name>/<table>.yaml."); return CliApp.ExitUsage; }
+        foreach (var warning in queries.Warnings) error.WriteLine($"warning: {warning}");
 
         var ddl = TargetRegistry.Get(engine).CreateDdl(config.ForConnection(target));
         TableQueryData data;

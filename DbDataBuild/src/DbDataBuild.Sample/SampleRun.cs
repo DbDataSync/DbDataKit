@@ -56,19 +56,18 @@ public static class SampleRun
 
         using var db = new DuckDBConnection("DataSource=:memory:");
         db.Open();
-        Exec(db, "SET autoinstall_known_extensions = false");
-        Exec(db, "SET autoload_known_extensions = false");
-        Exec(db, "SET enable_external_access = false");
+        // no extension is installed or loaded and no file or address is read, except the files inside the project's samples/ folder
+        foreach (var setting in TableQueryRunner.SettingsFor(options.SampleQueries ?? TableQuerySet.Empty(TableQueryLoader.SamplesFolder))) Exec(db, setting);
         // the project's types, before any table (a column may have one); its macros once the sources exist (DuckDB binds the names in a macro when it creates it)
         foreach (var statement in (options.Macros?.Schemas ?? []).Concat(options.Macros?.Types ?? [])) Exec(db, statement);
 
         var tables = new List<SampleTable>();
         // sources with a sample query (and no CSV of their own) are filled by their queries, together with the queries those read
         var fromQueries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (options.SampleQueries is { Queries.Count: > 0 } queries)
+        if (options.SampleQueries is { IsEmpty: false } queries)
         {
             bool HasCsv(DeclaredModel s) => options.DataDir != null && File.Exists(Path.Combine(options.DataDir, s.Name + ".csv"));
-            var wanted = neededSources.Where(s => queries.Find(s.Name) != null && !HasCsv(s)).Select(s => s.Name).ToList();
+            var wanted = neededSources.Where(s => queries.Fills(s.Name) && !HasCsv(s)).Select(s => s.Name).ToList();
             if (wanted.Count > 0)
             {
                 try
