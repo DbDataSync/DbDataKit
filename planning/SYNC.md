@@ -6,8 +6,8 @@ What SYNCAUTHORING left for later, kept together until each part is designed and
 screens outside a replication (the Replications list, the Scripts list and a script's page), the statements a pass would run, the preflight's
 privilege reads on MySQL and Oracle, and the browser story of a Sync project on an installed suite.
 
-The connection pages, the drivers and a connection that serves several databases are SANDBOX's (its hosted connections and connection kinds). A
-script's Test moves into the Workspace's sandbox with SANDBOX step 2.
+The connection pages, the drivers and a connection that serves several databases are SANDBOX's (its hosted connections and connectors). A
+script's Test moves into the Workspace's sandbox with SANDBOX-6.
 
 ## What exists today
 
