@@ -54,7 +54,7 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-4 | MCP clients as model provider definitions of an external kind: registered by a person (name, owner, the data rules it carries), issued a token as the person; the console's outside-agent token becomes one of them Adapter removed by AGENTTOOLS-13. | AGENTTOOLS-3 | M | a registered client signs in with its token as its person; revoking it ends its calls; the old token keeps working through an adapter |
 | AGENTTOOLS-5 | The console's MCP endpoint over streamable HTTP (`POST /mcp`, as the Gateway's module), signed in with a registered MCP client's token: the console's operations for the person, through the relay to the Workspace, Runner and Gateway with the person's roles there | AGENTTOOLS-4 | M | an MCP test lists the tools, reads as the person, and a change waits for the person's approval and runs once |
 | AGENTTOOLS-6 | The console's embedded agent on operations as the person, replacing the console-authority tools (no console-authority kind is kept; existing agent definitions keep working with the person's reach); the same tools as AGENTTOOLS-5 | AGENTTOOLS-5 | M | `ConsoleAgentsTests`: the chat offers the same tools as the MCP endpoint for the same person; a viewer's agent cannot change anything |
-| AGENTTOOLS-7 | Console operations, area by area (one task branch each): users and invitations, servers, connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`) | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools |
+| AGENTTOOLS-7 | Console operations, area by area (one task branch each): users and invitations, servers, connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input property that identifies what it acts on (its target, for example a note's id), and its audit entry records that value, as the management API does; nothing else of the input is recorded | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input |
 | AGENTTOOLS-8 | Workspace operations through the console: create, edit, check, build, preview and publish a project of every kind; the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay; the relay to the deleted Build server goes) | AGENTTOOLS-5 | L | an MCP test authors, builds and publishes a build, a sync and a store project as a person; each change waits for an approval; a denied step changes nothing; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
 | AGENTTOOLS-9 | Runner and Gateway configuration through the console: packages, channels, runs; data sources, apps, semantic models | AGENTTOOLS-5 | L | an MCP test publishes a package to `dev` and runs it; adds a data source; each as the person |
 | AGENTTOOLS-10 | The Gateway's `mcp` module tools as operations, with the agent data rules; the operations the end user's app calls offered as tools (front end) | AGENTTOOLS-3 | M | the module's tests pass unchanged; a read through a client whose rule refuses data is refused naming the rule; the person's column masks still apply |
@@ -70,19 +70,6 @@ keep that model from being a rework (R1 to R8).
   operation that replaces each command.
 - AGENTS-4 builds on AGENTTOOLS-10; AUTHORING's tasks for the build-helper and for agents authoring through MCP moved into AGENTTOOLS-8.
 
-
-## Proposed decisions
-
-### AGENTTOOLS-P7: what the audit of an operation records of its input (default, awaiting the owner)
-
-Ana's agent removes the note `n7` through the console's MCP endpoint, and a week later an administrator asks which note it removed. Today each call's
-audit entry names the operation (`note remove`), Ana with her roles and groups, the project, the channel, the MCP client, the outcome, the rule that
-decided and whether Ana approved, and never the input or the output, so the entry cannot say `n7`. The management API's audit is the same, plus one
-target per command. Option A: never the input, as built (no secret or row of data in the audit; the administrator finds `n7` in what the operation
-changed, a commit or a history table). Option B: the operation names one input property as its target (`TargetInput = "id"`), and the entry records
-that value only, as the management API records its target. Option C: the whole input, with the properties an operation marks as secret left out.
-Recommendation: B, added when the first product's operations are written (AGENTTOOLS-7), because a target answers "which one" without copying data,
-and an operation names its target in one line.
 
 ## Requirements for the permissions model
 
