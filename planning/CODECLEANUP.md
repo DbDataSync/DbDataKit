@@ -24,7 +24,11 @@ server as current; what the deleted plans decided and is still true is in the pr
   `docs/release-notes-pending.md`, `docs/release-notes/`), `docs/ci-lessons.md` (its entries are added to, never rewritten by others), the research
   notes under `DbDataBuild/docs/research/`, the scripts of earlier renames with their tests (`scripts/rename_*`), the check, its test and its baseline,
   binary files and the git history; everything else is read, `.claude/` and `DbDataSync/architecture/` included (answer from the owner, 2026-11-29:
-  "Yes, keep P5 as built").
+  "Yes, keep P5 as built"). What counts as a reference (answer from the owner, 2026-11-29: "A with an open question to do the manual review
+  later"): a one-letter row id (`E17`, `D8`) only after a plan number; a two- or three-letter row id alone only for the 30 prefixes the deleted plans
+  used (`SC`, `GP`, `DBR`, `QE` and the rest; not `PG` or `CI`); a plan number only if a deleted plan had it. So `(plan 28c E17)`, `28c E17` and `GP16`
+  fail, and `// slice E17 adds this` and `decision D8` pass. CODECLEANUP-7 to -11 also remove the lone one-letter ids they meet while rewriting a
+  comment; `decision D<n>` and `13c D<n>` are CODECLEANUP-12's.
 - The deleted plans held decisions that were only partly carried into product docs (git keeps them at the commit before the one that created
   `planning/`). The migration audit (signed off by the owner on 2026-11-18) traced every item: the decisions it found in no doc are now written as
   design (plan 07 in the Transfer README; plan 14a's saved queries, run records and explorer in `docs/semantic/architecture.md`; plan 15's approval rule
@@ -58,16 +62,14 @@ server as current; what the deleted plans decided and is still true is in the pr
 
 None.
 
-## Proposed decisions
+## Open designs
 
-### CODECLEANUP-P6: what the old-plan check counts as a reference (default, awaiting the owner)
+### A manual review of the ids the old-plan check does not count
 
-`// slice E17 adds this` and `decision D8` pass the check; `(plan 28c E17)`, `28c E17` and `GP16` fail. A row id of one letter (`E17`, `D8`, `R27`)
-counts only after a plan number, because `C3`, `E1` or `D8` alone is too often something else; a row id of two or three letters counts alone only for
-the letters the deleted plans used and nothing else does (`SC`, `GP`, `DBR`, `QE` and 26 more; `PG` and `CI` are left out for `PG14` and the like); a
-plan number counts only for the numbers the deleted plans had (`plan 2`, `Plan 2026-10-12-...` pass). Options: (a) as built, and CODECLEANUP-7 to -11
-also remove the lone one-letter ids they meet while rewriting a comment; (b) count every `[A-Z][0-9]+` and review each false hit. Recommendation: (a);
-`decision D<n>` and `13c D<n>` are CODECLEANUP-12's check.
+Wanted later (owner, 2026-11-29). The check counts a lone one-letter row id (`E17`, `D8`) only after a plan number, so a comment such as
+`// slice E17 adds this` passes. Once CODECLEANUP-7 to -11 have emptied the baseline, every remaining `[A-Z][0-9]+` in code, comments and docs is
+listed and reviewed by hand, each either a leftover plan id (removed) or something else (left). **Open questions:** whether the review's result
+becomes a wider pattern in the check or a list of allowed ids; which task carries it.
 
 ## Shared areas touched
 
