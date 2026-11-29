@@ -40,8 +40,8 @@ public sealed class SyncOnRunnerLoadsTests(SyncOnRunnerExtrasFixture fixture) : 
         var taskProcesses = H.RunnerProcess.Descendants().Where(p => p.Command.Contains("DbDataSync.TaskRunner.dll", StringComparison.Ordinal)).ToList();
         Assert.True(taskProcesses.Count > 0, "no task process of the engine under the runner: " + string.Join(" | ", H.RunnerProcess.Descendants().Select(p => p.Command)));
         var killedAt = (await H.TargetAsync("bulk")).Rows;
-        // Only the top of each task's tree is killed (its tree goes with it): a process under it whose command names the engine too is already
-        // gone, or going, by the time the loop reaches it. A process that ended after the list was read is gone already; that is not a failure.
+        // The runner runs the fixture's other replications beside the drain, each in a task process of its own, and a periodic one ends by itself: one
+        // that ended after the list was read is gone already, which is not a failure. Only the top of each task's tree is killed (its tree goes with it).
         var taskIds = taskProcesses.Select(p => p.Pid).ToHashSet();
         var killed = 0;
         foreach (var (pid, _) in taskProcesses.Where(p => !taskIds.Contains(ParentOf(p.Pid))))
