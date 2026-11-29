@@ -1,12 +1,10 @@
 # The C# files that held catches losing the caught exception when scripts/check_caught_exceptions.py was added, and how many each.
 # This list only shrinks: fix a file's catches (pass the caught exception as the inner exception) and lower or delete its line.
-DbDataBuild/src/DbDataBuild.Cli/LoadSeedsCommand.cs: 1
 DbDataBuild/src/DbDataBuild.Execution/FlightSqlLogin.cs: 3
 DbDataBuild/src/DbDataBuild.Execution/FlightSqlRowSource.cs: 2
 DbDataBuild/src/DbDataBuild.Execution/ReadSession.cs: 1
 DbDataBuild/src/DbDataBuild.Execution/Transfer.cs: 1
 DbDataBuild/src/DbDataBuild.Lowering/PlanLowerer.cs: 1
-DbDataBuild/src/DbDataBuild.Sample/SampleRun.cs: 2
 DbDataBuild/src/DbDataBuild.Targets.DuckDb/QueryDescriber.cs: 2
 DbDataBuild/tests/DbDataBuild.Tests.Conformance/Engines.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Conformance/InProcessFlightSqlServer.cs: 1
