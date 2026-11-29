@@ -30,8 +30,8 @@ its traits. A change that offers a new command to an agent, or changes what one 
 | Runner | `RunnerCommandSurfaceTests` | `DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt` |
 | Workspace | `WorkspaceCommandSurfaceTests` | `DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt` |
 
-Example: someone adds the verb `dbdatarunner runs show`, which only reads. The Runner's test fails until its file has the new line
-`runs_show  reads-definitions`. To write the file again, run the test with `DBDATAKIT_UPDATE_GOLDEN=true`
+Example: the verb `dbdatarunner runs list` only reads, so the Runner's file has the line `runs_list  reads-definitions`. When someone adds a
+verb, or a verb starts to write, the Runner's test fails until the file has the new or changed line. To write the file again, run the test with `DBDATAKIT_UPDATE_GOLDEN=true`
 (`tests/DbDataRunner.Tests/bin/Debug/net10.0/DbDataRunner.Tests -class DbDataRunner.Tests.RunnerCommandSurfaceTests`), then read the diff before
 committing it. An operation's line has the same form (`OperationSurface.Golden` in `DbDataKit.Operations`).
 
