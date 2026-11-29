@@ -66,7 +66,7 @@ console), the console's web build, and the browser stories. No .NET project buil
 - every browser story;
 - the installers: the MSI, the Scoop and install scripts, the compose quickstart;
 - Build's conformance suite, which moves from nightly to here;
-- the connection kinds' conformance suites with their test-server containers;
+- the connection conformance suites of SANDBOX's connectors, with their test-server containers;
 - the sandbox backends and the hostile-job tests (SANDBOX);
 - the compatibility job against the previous release.
 

@@ -30,6 +30,7 @@ ownership of the name, the right sign-in redirects and cookies, behind listed pr
 
 ## Needs from other subjects
 
+- SANDBOX: the child processes of APPHOSTING-7 run app code, which is author code; SANDBOX's open design "Later" runs them in a process sandbox.
 - The public listener exists (`docs/serving-layer.md`, "The public listener"): a module mounts on it by a path prefix, or by a claim on the request, as the apps host claims the names bound to an instance. Binding a host name to a portal, the views or the store is APPHOSTING-1.
 
 ## Shared areas touched
