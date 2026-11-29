@@ -23,6 +23,8 @@ on:
       - "global.json"
       - ".github/workflows/shared-ci.yml"
       - ".github/workflows/_shared.yml"
+      - "scripts/apt-install.sh"
+      - ".github/actions/apt-cache/**"
       # sources of other products that shared tests read: the command-timeout scan of Sync's drivers and engine (DbDataKit.Sync.Drivers.Abstractions.Tests),
       # the transfer gate's scan of Build (DbDataKit.Transfer.Tests), the Gateway's engine list (DbDataKit.Connections.Descriptor.Tests)
       - "DbDataSync/src/**"
@@ -45,6 +47,8 @@ on:
       - "global.json"
       - ".github/workflows/shared-ci.yml"
       - ".github/workflows/_shared.yml"
+      - "scripts/apt-install.sh"
+      - ".github/actions/apt-cache/**"
       # sources of other products that shared tests read: the command-timeout scan of Sync's drivers and engine (DbDataKit.Sync.Drivers.Abstractions.Tests),
       # the transfer gate's scan of Build (DbDataKit.Transfer.Tests), the Gateway's engine list (DbDataKit.Connections.Descriptor.Tests)
       - "DbDataSync/src/**"
