@@ -72,13 +72,17 @@ public static class DotnetSdk
     public const string Missing = "This integration is a compiled .NET project, and building it needs the .NET SDK, which is not installed on the machine that builds (only the runtime is). Install the .NET SDK there and build again, "
         + "or write the integration as C# files under src/ (csx), which this server builds without the SDK.";
 
-    /// <summary>The <c>dotnet</c> program when it is on <c>PATH</c> (or in <c>DOTNET_ROOT</c>) <b>and</b> has an SDK beside it; null otherwise (a machine with only the runtime has the host program but no <c>sdk/</c> folder).</summary>
-    public static string? Find()
+    /// <summary>
+    /// The <c>dotnet</c> program when it is on <c>PATH</c> (or in <c>DOTNET_ROOT</c>) <b>and</b> has an SDK beside it; null otherwise (a machine with only the runtime has the host program but no <c>sdk/</c> folder).
+    /// <paramref name="environment"/> reads those two variables (null: the process's environment).
+    /// </summary>
+    public static string? Find(Func<string, string?>? environment = null)
     {
+        environment ??= Environment.GetEnvironmentVariable;
         var name = OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet";
         var folders = new List<string>();
-        if (Environment.GetEnvironmentVariable("DOTNET_ROOT") is { Length: > 0 } root) folders.Add(root);
-        folders.AddRange((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));
+        if (environment("DOTNET_ROOT") is { Length: > 0 } root) folders.Add(root);
+        folders.AddRange((environment("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));
         foreach (var folder in folders)
             try
             {
