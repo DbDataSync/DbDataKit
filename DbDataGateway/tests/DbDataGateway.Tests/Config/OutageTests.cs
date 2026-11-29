@@ -28,14 +28,7 @@ public sealed class OutageTests : IAsyncLifetime
 
     private static string CatalogText => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "semantic", "catalog.yaml"));
 
-    private static int FreePort()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
-    }
+    private static int FreePort() => TestPorts.Free();
 
     /// <summary>A DuckDB file with the semantic engine's conformance data (what a replication or a load would have left), and the data source that reads it.</summary>
     public ValueTask InitializeAsync()

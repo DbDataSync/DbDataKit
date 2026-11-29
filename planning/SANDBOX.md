@@ -1,30 +1,27 @@
 # SANDBOX: author code runs with only the access it needs
 
-**Draft.** This subject is being worked out with the owner and is incomplete: the last section lists what is proposed and not yet approved. No task
-starts until the plan is complete and approved.
-
 ## Goal
 
-Code that a person writes runs in a sandbox. It has no network, no files outside its own working folder and no secrets. It reaches outside systems
-only through **hosted connections**: our code, running in a trusted host process, opens each connection, checks every call against the binding and the
-egress rules, traces it and records it in the audit. The same connections have fakes and recordings, so an author tests an integration on the
+Author code runs in a process sandbox. It has no network, no files outside its own working folder and no secrets. It reaches outside systems
+only through **hosted connections**: our code, the connector runtime in a trusted process, opens each connection, checks every call against the binding
+and the outbound list, traces it and records it in the audit. The same connections have connection fakes and HTTP recordings, so an author tests an integration on the
 Workspace with no live system.
 
 Three ways code can run:
 
 - **Sandboxed**, the default for author code.
-- **A trusted function in the host**, for work that has to sit next to the data: a version of a .NET assembly an administrator has approved, or a
+- **A runtime function** in the connector runtime, for work that has to sit next to the data: a version of a .NET assembly an administrator has approved, or a
   WebAssembly module.
-- **Marked trusted**, which runs as code runs today, with its own connections. An administrator allows a specific version, and the console and the
+- **Unsandboxed (allowed)**, which runs as code runs today, with direct connections. An administrator allows a specific version, and the console and the
   audit label it, so a deviation from the rule is visible without being blocked.
 
-The suite moves to this one piece at a time. Development and testing on the Workspace come first, then integrations on the Runner. Sync and Build run
-as provided by the suite until their author-supplied pieces (scripts, drivers) move.
+The suite moves to this one piece at a time: first files, databases and HTTP, sandboxed on the Runner and tested on the Workspace (the tasks), then
+the rest ("Later"). Sync and Build run as provided by the suite until their author code (scripts, drivers) moves.
 
 Example: Ben writes an integration that pulls orders from a supplier's API into a staging table. On the Workspace, its test runs in a sandbox against a
 recorded API and a fake table, with no network. On the Runner, the same code runs in a sandbox. It asks its `supplier` connection for each page, and
-the host makes the request to the address the binding names. It then asks its `warehouse` connection to write each batch, and the host writes the
-rows. Ben's code never holds the API key or the database password, and a request to any other address is refused and recorded.
+the connector runtime makes the request to the address the binding names. It then asks its `warehouse` connection to write each batch, and the connector runtime
+writes the rows. Ben's code never holds the API key or the database password, and a request to any other address is refused and recorded.
 
 ## Terms
 
@@ -65,7 +62,7 @@ These words have one meaning in this subject. Where a word is already used elsew
 | --- | --- |
 | **connection fake** | A stand-in for one connection API in tests. An **HTTP recording** is one made from a real run; **generated HTTP responses** are one made from an API description. |
 | **connection conformance suite** | The tests every connector of a connection API passes against real test servers. Not Transfer's conformance suite. |
-| **trial run** | A successful run in a channel other than `prod`, which an administrator may require before promotion. Today's docs call it a "sandbox run" (`docs/integrations.md`); the rename is a task of this subject. |
+| **trial run** | A successful run in a channel that is not production (a channel's `production` setting, CHANNELS-7), used to check a version before it is promoted. A **limited trial run** (CHANNELS-3, Sync) copies a set number of rows into a substitute target and is never the channel's last success. An administrator may require a trial run before promotion, for any kind of package, and a limited one counts. Today's docs call it a "sandbox run" (`docs/integrations.md`); the rename is part of SANDBOX-5. |
 
 **How code runs: the labels the console and the audit show**
 
@@ -87,19 +84,21 @@ engines, S6 connectors, S7 service call-outs, S8 browser apps.
 
 ## Tasks
 
-The spikes answer the open questions of the section "The sandbox" before any library code is written. Each one writes its findings into this file;
-code it writes is kept only where it becomes a test worth keeping. GitHub's hosted Windows runners are Windows Server, which MXC does not support today,
-so the Windows 11 checks are made by hand on a Windows 11 machine (or a self-hosted runner).
+The early version: a working sandbox for files, databases and HTTP. Authors test on the Workspace with no live system, and the same code runs
+sandboxed on the Runner. What comes after it is in the open design "Later" below. GitHub's hosted Windows runners are Windows Server, which MXC does
+not support today, so the Windows 11 checks are made by hand on a Windows 11 machine (or a self-hosted runner).
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SANDBOX-1 | Linux spike: whether Bubblewrap through MXC runs from a systemd service as a non-root account and nested in the suite's containers; whether a program can get around a sandbox host list enforced through a proxy (raw sockets); the cost of starting one sandbox per test | none | S | a test in CI on Linux starts a process with no network and shows its connection attempt fails; the other answers are written in this file |
-| SANDBOX-2 | Windows spike: whether MXC's ProcessContainer runs from a Windows service under a virtual service account (`NT SERVICE\…`) in session 0 without administrator rights; whether Windows Firewall rules for the container accept host names; whether MXC's diagnostic events can be turned off in our build | none | S | checked by hand on a Windows 11 machine, because no hosted CI runner has Windows 11; the findings are written in this file |
-| SANDBOX-3 | Whether to build `DbDataKit.Sandbox` on MXC or call Bubblewrap and AppContainer directly: MXC's licence, release state, the platforms it covers, and what the library would lose without it | none | S | a recommendation in this file, written as a proposal for the owner |
-| SANDBOX-4 | `DbDataKit.Sandbox` with the Linux sandbox backend: it starts a process under a sandbox policy (the files it may read and write, no network, an environment of only the named variables, the sandbox account, limits on memory, CPU, process count and wall time); on a platform with no sandbox backend, a start is refused naming the platform | SANDBOX-1, SANDBOX-3 | M | Linux tests in CI: a process cannot read outside its paths, cannot connect anywhere, sees only the named variables and is stopped at its time limit; a start on an unsupported platform is refused with the reason |
-| SANDBOX-5 | The Windows 11 sandbox backend, with the same policy, tests and refusals | SANDBOX-2, SANDBOX-4 | M | the SANDBOX-4 tests pass on Windows 11, checked by hand or on a self-hosted runner, because no hosted CI runner has Windows 11 |
-| SANDBOX-6 | The sandbox host list: a policy may allow named hosts and ports instead of no network, enforced the way SANDBOX-1 and SANDBOX-2 found works; each refused connection is reported to the caller | SANDBOX-4 | M | a Linux test in CI: a listed host answers, an unlisted one is refused, and the caller receives the refusal |
-| SANDBOX-7 | What happens on a machine with no sandbox backend, set per service and per scenario: **refuse** (the work does not run; the error says the machine has no process sandbox and names the setting), **allow** (the work runs as today, labelled Unsandboxed (allowed), each run audited) or **container** (it runs in a Docker or Podman container where one is installed). A new install starts at refuse. Example: on a Runner on Windows Server 2022, Ben's runs fail with "This Runner has no process sandbox (Windows Server 2022). To run author code without one, set `sandbox.missing: allow`" until Ana sets it | SANDBOX-4 | S | tests: at refuse, a start is refused naming the setting; at allow, the run carries the label and its audit row; a new install's settings say refuse |
+| SANDBOX-1 | Spike, Linux and Windows 11: whether to build on MXC or call Bubblewrap and AppContainer directly (licence, release state, platforms); whether the sandbox runs from a service under its own account (a systemd unit; `NT SERVICE\…` in session 0 without administrator rights), and nested in the suite's containers; the cost of starting one sandbox per test; whether MXC's diagnostic events can be turned off. The findings and a recommendation are written in this file | none | S | a Linux test in CI starts a process with no network and its connection attempt fails; the Windows answers are checked by hand on Windows 11; the recommendation is a proposal for the owner |
+| SANDBOX-2 | `DbDataKit.Sandbox` with the Linux and Windows 11 sandbox backends: a process starts under a sandbox policy (the files it may read and write, no network, an environment of only the named variables, the sandbox account, limits on memory, CPU, process count and wall time). On a machine with no sandbox backend, a setting per service decides: **refuse** (the start; a new install's value), **allow** (the work runs as today, labelled Unsandboxed (allowed), each run audited). Example: on a Runner on Windows Server 2022, Ben's runs fail with "This Runner has no process sandbox (Windows Server 2022). To run author code without one, set `sandbox.missing: allow`" until Ana sets it | SANDBOX-1 | M | tests in CI on Linux, and by hand on Windows 11: a process cannot read outside its paths, cannot connect anywhere, sees only the named variables and is stopped at its time limit; on a machine with no backend, a start is refused naming the setting, and at allow the run carries the label and its audit row |
+| SANDBOX-3 | The files, database and HTTP connection APIs, version 1, as a shared library, implemented by the shipped connectors over today's code (`Connections.Files`: SFTP, FTPS, SMB, S3, Azure Blob; the database providers; `Connections.Http` with its sign-ins). Database rows are streamed as Arrow record batches. The connection APIs are contract packages that depend on nothing else of the suite, so they join PLUGINS' SDK unchanged (the open design "Shared ground with PLUGINS, PUBLISHING and the Runner") | none | M | the existing connection tests pass unchanged; new tests call each connector through its connection API |
+| SANDBOX-4 | The connector runtime on the Runner: the runner protocol gains the operations of the three connection APIs; a slot returns a connection handle, and a file or a query's result a data handle; every call is checked against the binding and the outbound list, traced and audited. A database binding is read-only or read-write, checked by statement kind with polyglot-sql before the statement reaches the server | SANDBOX-2, SANDBOX-3, TRUSTZONES-14 | L | a Runner test: a sandboxed job reads a file, queries a table and calls an API through handles; a write on a read-only binding and an address outside the binding are refused and audited; the job's process never receives a login, checked across its environment and every protocol message |
+| SANDBOX-5 | Integrations sandboxed on the Runner: a package's manifest says it is written for hosted connections, and its tasks run in a process sandbox with the task host inside it; an executable task gets no logins in its environment. Any other version runs only when an administrator allows it on the Runner's Packages screen, with the label (who allowed it, when) on the package's page, the run's page and the Packages screen, and an audit row for each allowance and each run. Nothing is allowed automatically, an upgrade included: after Ana upgrades the Runner, Ben's `supplier-orders` 2.3, which opens its own SFTP connection, is refused until she allows 2.3, and the release notes and the Packages screen say which versions are waiting. "Sandbox run" becomes **trial run** in the docs, and `package require-sandbox-run` becomes `package require-trial-run` (the old flag warns, naming the new one) | SANDBOX-4 | M | tests: a hosted package's task has no network, no secrets and only its own folders; a version that is neither hosted nor allowed is refused naming the version and the screen, including one published before the upgrade; an allowed version runs with direct connections, its label and its audit row; no doc says "sandbox run" |
+| SANDBOX-6 | Testing on the Workspace: the test connector runtime answers the same operations from connection fakes (`FakeFileShare` for files, `RecordedHttp` for HTTP, a DuckDB database the test fills for databases). An integration's **Run tests** and a Sync script's **Test** (on generated rows) run in a process sandbox on the Workspace that may read the build folder and write a scratch folder, with no network, no secrets and a time limit; the Runner runs that stand in for them today (CLI-8's test run, the Sync set's task `script-test`) are removed. On a machine with no sandbox backend they follow SANDBOX-2's setting, with no Runner to fall back on | SANDBOX-2, SANDBOX-4, CLI-8 | M | one job passes its test on the Workspace and its run on a Runner with no change to its code; a test or a script that opens a socket or reads outside its folders fails; the Workspace starts no Runner run for either |
+| SANDBOX-7 | HTTP recordings from a trial run: with recording on, in a channel that is not production, each request and response is saved with secrets and sign-in headers removed; the run's page offers it to add to the draft | SANDBOX-5, SANDBOX-6 | M | a test: the recording replays in a Workspace test and holds no secret or sign-in header |
+| SANDBOX-8 | The files, database and HTTP connection conformance suites, run weekly and on demand: against testenv's `sftp`, `ftps`, `s3` and `azurite` profiles, the database engines, and a new profile with an HTTP test API that has a known OpenAPI description | SANDBOX-3 | M | every shipped connector passes its suite in the weekly job |
+| SANDBOX-9 | An app build (`bun install` from the vendored store, then `bun build`) runs in a process sandbox that may read the draft's copy and the store and write the stage folder, with no network; Bun's own Linux network-namespace code is removed once the tests pass | SANDBOX-2 | S | the app build tests pass in CI on Linux; a build that tries to read the server's state folder or to connect anywhere fails and says so |
 
 ## What exists today
 
@@ -135,15 +134,15 @@ Each scenario says what code runs, where it runs, and what it may reach. "Today"
    Today: a data model's tests run in DuckDB with external access off. A script's Test stages the Sync set on a Runner. An integration's tests run in
    a child process with the server's access.
 4. **Integrations on the Runner.** An integration's tasks, which are the author's code, run sandboxed. They reach outside systems only through hosted
-   connections bound in the run's channel, with the host enforcing the egress rules. Bulk work runs as a trusted function in the host.
+   connections bound in the run's channel, with the connector runtime enforcing the outbound list. Bulk work runs as a runtime function in the connector runtime.
    Today: the task process holds its logins and opens its own connections.
 5. **Our own engines on the Runner.** Sync, Build, the Store, the metadata reader, delivery and quality. This is our code, provided by the suite, with
    its own connections and the Runner's limits. Their author-supplied pieces move to the sandbox later: Sync's scripts and drivers, and a Build model's
    macros if it gains any.
    Today: as described here, with Sync's scripts and drivers inside the engine's process.
-6. **Connection kinds.** The code that implements a hosted connection: the SFTP client, the HTTP client and each database's client. A kind the suite
-   ships runs in the host. A version of an added kind runs in the host when an administrator trusts that version. Built and tested as the section
-   "Building and testing connection kinds" says, not inside a sandbox.
+6. **Connectors.** The code that implements a hosted connection: the SFTP client, the HTTP client and each database's client. A shipped connector
+   runs in the connector runtime. A version of an added connector runs there when an administrator trusts that version. Built and tested as the
+   section "Building and testing connectors" says, not inside a sandbox.
 7. **Services that call out for themselves.** The Gateway's report catalog reads, model providers for agents, and the console's delivery. This is our
    code in a service process, limited by the service's outbound list. Whether PLUGINS' plugins run sandboxed is that subject's to decide; the sandbox
    library is open to it.
@@ -166,17 +165,17 @@ limit.
 
 **Backends.** The library maps the policy onto the platform's own sandbox through MXC (Microsoft's sandboxing library, NuGet `Microsoft.Mxc.Sdk`):
 
-| Platform | Backend | No network | Host list | Files |
+| Platform | Sandbox backend | No network | Sandbox host list | Files |
 | --- | --- | --- | --- | --- |
-| Linux (systemd service) | Bubblewrap | a new network namespace, enforced by the kernel | through a proxy in the host; whether a program can get around it is checked by the first spike | bind mounts, read-only where asked |
+| Linux (systemd service) | Bubblewrap | a new network namespace, enforced by the kernel | through a proxy in the parent process; whether a program can get around it is checked by the first spike | bind mounts, read-only where asked |
 | Windows 11 (service) | ProcessContainer (AppContainer) | no network capability | firewall rules for the container; whether they take host names is checked by the first spike | Brokered File System or access-list entries |
 | Windows Server 2022, 2025 | not supported by MXC today | — | — | — |
 | Linux in a container (Docker) | Bubblewrap, nested | depends on user namespaces in the container; checked by the spike | | |
 | macOS | Seatbelt | yes | no host names | yes |
 
-**Where a backend is missing.** An administrator setting decides what happens, per service and per scenario: refuse to run; run marked trusted,
-labelled and audited; or run in a container where Docker or Podman is present. On Windows Server today, a sandboxed run is refused or runs marked
-trusted.
+**Where a sandbox backend is missing.** A setting per service decides what happens (SANDBOX-2): refuse, the value a new install starts with; or
+allow, which runs the work unsandboxed, labelled Unsandboxed (allowed) and audited. Running in a container where Docker or Podman is present is a
+later third value ("Later"). On Windows Server today, a sandboxed run is refused or runs Unsandboxed (allowed).
 
 **Telemetry.** On eligible Windows builds, MXC sends four diagnostic events that administrative policy does not block. Settled before MXC ships in the
 product: turned off in our build, or documented.
@@ -184,31 +183,32 @@ product: turned off in our build, or documented.
 **Open questions for the first spike.**
 
 - Whether MXC runs from a Windows service under a virtual service account (`NT SERVICE\…`) in session 0 without administrator rights.
-- Whether a host list on Linux can be bypassed by a program that opens raw sockets.
+- Whether a sandbox host list on Linux can be bypassed by a program that opens raw sockets.
 - Whether Windows firewall rules accept host names.
 - Whether Bubblewrap runs nested inside the suite's containers.
 - The cost of starting one sandbox per test or run.
 
-**WebAssembly (low priority).** A second execution kind for host functions and for integrations written in languages with good WebAssembly support
-(Rust, Go, JavaScript, Python). It runs inside the host through a runtime such as Wasmtime, with the hosted-connection API as a WIT interface. It is
+**WebAssembly (low priority).** A second way to run runtime functions and integrations written in languages with good WebAssembly support
+(Rust, Go, JavaScript, Python). It runs inside the connector runtime through a WebAssembly runtime such as Wasmtime, with the connection APIs as a WIT interface. It is
 the same on every platform, including Windows Server. C# stays on the process sandbox: C# compiled to WebAssembly is experimental, and a Roslyn script
-would need the .NET runtime itself compiled to WebAssembly. Without a worker process, a runtime escape lands next to the host's logins, so the
-WebAssembly host may run in a worker process that holds only the run's bindings.
+would need the .NET runtime itself compiled to WebAssembly. Without a worker process, an escape from the WebAssembly runtime lands next to the connector runtime's logins, so
+the WebAssembly runtime may run in a worker process that holds only the run's bindings.
 
 ## Hosted connections
 
-**What a connection is.** A connection kind is a package of trusted code that the host loads. A binding in a channel names the connection a slot uses,
-and the host opens it. Author code never holds the connection itself. It holds a handle, and every call on the handle is an operation the host carries
-out.
+**What a connection is.** A connector is a package of trusted code that the connector runtime loads. A binding in a channel names the connection a
+slot uses, and the connector runtime opens it. Author code never holds the connection itself. It holds a connection handle, and every call on the
+handle is an operation the connector runtime carries out.
 
-**Kinds come from packages, the way Sync's drivers do.** A connection kind is a NuGet package with a manifest naming the kind, the families it
-implements, its settings, and the version of each family's API it was built against. The host pulls the packages a run's bindings need, as Sync
-restores a driver's libraries today. A kind we ship is trusted. A version of a kind an administrator adds is not loaded until an administrator trusts
-that version (the section "Building and testing connection kinds").
+**Connectors come from packages, the way Sync's drivers do.** A connector is a NuGet package with a manifest naming the connector, the connection
+APIs it implements, its settings, and the version of each connection API it was built against. The connector runtime pulls the packages a run's
+bindings need, as Sync restores a driver's libraries today. A shipped connector is trusted. A version of an added connector is not loaded until an
+administrator trusts that version (the section "Building and testing connectors").
 
-**One stable API per family, versioned.** An integration is written against the API of a family, never against a particular product's client:
+**One stable connection API for each sort of system, versioned.** An integration is written against a connection API, never against a particular
+product's client:
 
-| Family | Operations | Kinds |
+| Connection API | Operations | Connectors |
 | --- | --- | --- |
 | database | run a query, stream rows, write a batch, run a statement, read the catalog | SQL Server, PostgreSQL, MySQL, Oracle, DuckDB, Flight SQL |
 | documents | get, put, query by filter, stream | Cosmos DB, MongoDB, Elasticsearch and OpenSearch indexes |
@@ -219,90 +219,90 @@ that version (the section "Building and testing connection kinds").
 | directory | look up a person or group, list members, find by attribute, read a manager chain; create a user, set an attribute, add to a group | LDAP and Active Directory, Entra ID through Microsoft Graph, SCIM |
 | messages (later) | send, receive, acknowledge | queues, Kafka, Service Bus, SQS, email |
 
-A family's API changes only by a new version. A package built against version 1 keeps working while version 2 exists.
+A connection API changes only by a new version. A package built against version 1 keeps working while version 2 exists.
 
-**A kind may implement several families.** One sign-in to one service can offer several: `azure-storage` offers files (Blob), key-value (Table) and
+**A connector may implement several connection APIs.** One sign-in to one service can offer several: `azure-storage` offers files (Blob), key-value (Table) and
 messages (Queue); `cosmos` offers documents, or MongoDB documents when the account uses that API; Snowflake offers a database, file stages and HTTP.
-The kind's manifest lists what it offers. A slot names the family it uses, so one connection can serve several slots: a job's `uploads` slot uses
-Azure Storage's files family, and its `checkpoints` slot uses its key-value family, with one sign-in and one binding.
+The connector's manifest lists what it offers. A slot names the connection API it uses, so one connection can serve several slots: a job's `uploads` slot uses
+Azure Storage's files connection API, and its `checkpoints` slot uses its key-value connection API, with one sign-in and one binding.
 
 **API description profiles for HTTP.** A binding of an HTTP connection can carry a description of the API:
 
 - **OpenAPI (now):** a typed client for the author; the binding can allow named operations only (`getOrders`, not every path); requests and responses
   are checked against the schema; the same document drives the generated fake responses for tests.
-- **GraphQL (on demand):** the host parses each operation and enforces an allow-list of operations (or persisted queries) and depth and cost limits; the
+- **GraphQL (on demand):** the connector runtime parses each operation and enforces an allow-list of operations (or persisted queries) and depth and cost limits; the
   schema drives typed results and fakes.
-- **OData (low priority):** queryable REST described by `$metadata`, mapped onto reads in the documents family as well as HTTP.
+- **OData (low priority):** queryable REST described by `$metadata`, mapped onto reads in the documents connection API as well as HTTP.
 - **gRPC, SOAP / WSDL (on demand).**
 
 Example: Ben's `crm` slot is bound to a GraphQL API with a profile that allows `query Orders` and `mutation MarkExported`. A `mutation DeleteCustomer`
-is refused before it leaves the host, with a message naming the binding's allowed operations, and the refusal is audited.
+is refused before it leaves the connector runtime, with a message naming the binding's allowed operations, and the refusal is audited.
 
 **What a database binding may do.** A binding of a database connection says which schemas and tables the slot sees, read-only or writable per table;
-which kinds of statement it may run (only `SELECT`; `SELECT` and `INSERT`; DDL too); and limits on rows and time. The host checks them before a
+which kinds of statement it may run (only `SELECT`; `SELECT` and `INSERT`; DDL too); and limits on rows and time. The connector runtime checks them before a
 statement runs, using the SQL parsing the suite already has (polyglot-sql, `DbDataKit.Dialect`).
 
 Example: Ben's `erp` slot may read `sales.orders` and `sales.lines` and run nothing but `SELECT`. A job that sends `delete from sales.orders` is refused
 before the statement reaches the server.
 
-**What the host does on every call.** It checks the call against the binding (the slot, the channel, read or write access); checks the address against
-the egress rules; traces the call (who, which slot, what operation, how much data, how long); records it in the audit; and classifies failures the same
+**What the connector runtime does on every call.** It checks the call against the binding (the slot, the channel, read or write access); checks the address against
+the outbound list; traces the call (who, which slot, what operation, how much data, how long); records it in the audit; and classifies failures the same
 way for every kind.
 
-Example: Ben's job calls `supplier.Send(GET /orders?page=3)`. The host checks that `supplier` is bound in `prod` to `https://api.supplier.example`,
+Example: Ben's job calls `supplier.Send(GET /orders?page=3)`. The connector runtime checks that `supplier` is bound in `prod` to `https://api.supplier.example`,
 that the address is on the Runner's outbound list, adds the sign-in, sends the request, and records "run 4182, slot supplier, GET /orders, 200, 48 KB,
 310 ms". If the job asks for `https://other.example`, it is refused with a message naming the binding, and the refusal is audited.
 
-**How author code reaches the host.**
+**How author code reaches the connector runtime.**
 
-- **A .NET job in a process sandbox:** through the runner protocol, which gains the operations of each family. The kit's `Slot<T>` keeps its shape
-  (`Slots.Warehouse.OpenAsync`), so existing jobs change little: what `OpenAsync` returns becomes a proxy to the host instead of a live client.
-- **A WebAssembly component (low priority):** through the same operations declared as a WIT interface, called directly inside the host.
-- **Marked trusted:** as today, with the connection opened in its own process.
+- **A .NET job in a process sandbox:** through the runner protocol, which gains the operations of each connection API. The kit's `Slot<T>` keeps its shape
+  (`Slots.Warehouse.OpenAsync`), so existing jobs change little: what `OpenAsync` returns becomes a connection handle, served by the connector runtime, instead of a live client.
+- **A WebAssembly component (low priority):** through the same operations declared as a WIT interface, called directly inside the connector runtime.
+- **Unsandboxed (allowed):** as today, with a direct connection opened in its own process.
 
-**Results are handles.** A query's result and a file are handles held by the host. They are not data sent to the job. The job reads rows or bytes
-through a handle only when its own code needs to look at them. Otherwise it passes the handle on, and the data stays in the host.
+**Results are data handles.** A query's result and a file are data handles held by the connector runtime. They are not data sent to the job. The job reads rows or bytes
+through a handle only when its own code needs to look at them. Otherwise it passes the handle on, and the data stays in the connector runtime.
 
 **Bulk data.**
 
-- **Copy in the host:** a job that moves data from one slot to another passes a handle and lets the host do the work, so the data never enters the
+- **Copy in the connector runtime:** a job that moves data from one slot to another passes a data handle and lets the connector runtime do the work, so the data never enters the
   sandbox.
   - Rows: `warehouse.WriteFrom(erp.Query("select * from orders where changed > @since"))`. Transfer's writers do the copy.
-  - Files: `archive.Write("2026/11/orders.csv", inbox.Open("orders.csv"))` copies a file from an SFTP folder to Azure Blob, streamed by the host.
+  - Files: `archive.Write("2026/11/orders.csv", inbox.Open("orders.csv"))` copies a file from an SFTP folder to Azure Blob, streamed by the connector runtime.
   - Rows to a file, or a file to rows: `archive.Write("orders.parquet", erp.Query(...).As(Parquet))` and
-    `warehouse.WriteFrom(inbox.Open("orders.csv").As(Csv))`. These use the kit's formats in the host.
+    `warehouse.WriteFrom(inbox.Open("orders.csv").As(Csv))`. These use the kit's formats in the connector runtime.
 - **Streams:** when the job's code has to read the data, rows cross into the sandbox as Arrow record batches and bytes as chunks, over the protocol's
   socket, in both directions.
-- **Functions in the host:** for work that has to see every row or byte but shouldn't pull it into the sandbox (a transform, a hash, a validation), the
-  job names a function that runs inside the host next to the data. The function is a version of a .NET assembly an administrator has approved and
+- **Runtime functions:** for work that has to see every row or byte but shouldn't pull it into the sandbox (a transform, a hash, a validation), the
+  job names a function that runs inside the connector runtime next to the data. The function is a version of a .NET assembly an administrator has approved and
   signed, or a WebAssembly module.
 
 Example: Ben's job lists the files in the supplier's SFTP folder. For each new file, it copies the file to the archive and loads it into the staging
 table, passing handles both times. It reads only the first line itself, to check the header. The file's contents never enter the sandbox.
 
-**Moving from today.** The first step changes nothing for authors. `ResolveConnection` keeps working for marked-trusted code. New sandboxed runs get
-proxies instead. A package declares in its manifest whether it is written for hosted connections, so the Runner knows which way to run it.
+**Moving from today.** The first step changes nothing for authors. `ResolveConnection` keeps working for code that runs Unsandboxed (allowed). New
+sandboxed runs get connection handles instead. A package declares in its manifest whether it is written for hosted connections, so the Runner knows which way to run it.
 
 **Open design: one SQL dialect everywhere (future, not high priority).** A supported option for every database binding: the author writes queries in
-one dialect (DuckDB, as Build models are written) and the host translates them for the engine, for consistency and tighter control of reads and writes.
+one dialect (DuckDB, as Build models are written) and the connector runtime translates them for the engine, for consistency and tighter control of reads and writes.
 
-**Open design: a shared data shape (needs more design and a review before any task).** One description of a data shape for every family: columns or
+**Open design: a shared data shape (needs more design and a review before any task).** One description of a data shape for every connection API: columns or
 fields with canonical types (`DbDataKit.Dialect`), nullability and keys, nested fields for documents; attached to a slot's result, a table, a file's
 layout, an HTTP body or a document collection; imported from a database catalog (`catalog-cache/2`), JSON Schema, OpenAPI or a Parquet file's schema.
-Arrow's schema as the in-memory form; one file format registered in `docs/formats.json`. It would give typed handles, checks in the host before a write,
+Arrow's schema as the in-memory form; one file format registered in `docs/formats.json`. It would give typed handles, checks in the connector runtime before a write,
 generated fakes, and lineage and contracts. Related: SAMPLEDATA, DATAQUALITY, the Runner's contracts.
 
 ## Testing without live systems
 
-**The same API, a fake host.** On the Workspace, an integration's test runs in the sandbox exactly as it runs on the Runner, and its slots are bound to
-fakes in a test host. The job's code is the same: `Slots.Supplier`, `Slots.Warehouse` and the handles they return behave as on the Runner. Only the
-host behind them answers differently. No network, no real source or target, no secrets.
+**The same API, a test connector runtime.** On the Workspace, an integration's test runs in the sandbox exactly as it runs on the Runner, and its slots are bound to
+connection fakes in the test connector runtime. The job's code is the same: `Slots.Supplier`, `Slots.Warehouse` and the handles they return behave as on the Runner. Only the
+connector runtime behind them answers differently. No network, no real source or target, no secrets.
 
-**A fake for each family.**
+**A connection fake for each connection API.**
 
-| Family | Fake |
+| Connection API | Connection fake |
 | --- | --- |
-| database | a DuckDB database the test fills: sample rows, or rows built from the table's data shape. A query written for SQL Server runs against it through the host's dialect translation, or the test supplies the rows a named query returns. |
+| database | a DuckDB database the test fills: sample rows, or rows built from the table's data shape. A query written for SQL Server runs against it through the connector runtime's dialect translation, or the test supplies the rows a named query returns. |
 | documents, key-value, search | an in-memory store the test fills. |
 | files | `FakeFileShare` (built): a folder the test fills, with the same list, read and write behaviour as SFTP or S3, including a file that appears while the job runs. |
 | HTTP | recorded responses (`RecordedHttp`, format `http-recording/1`, built), or responses generated from the binding's OpenAPI document: each operation answers with an example or a value built from its schema, and a test can pin particular answers. |
@@ -314,7 +314,7 @@ recording on writes each request and response, with secrets and sign-in headers 
 Example: Ben runs his supplier integration once in `dev` with recording on. The run's page offers the recording, and Ben adds it to his project as
 `tests/orders-page-1.http-recording`. His test then replays it on the Workspace, with no network.
 
-**What a test checks.** Besides the job's own assertions, the test host records every operation, as the real host does. A test can assert which rows
+**What a test checks.** Besides the job's own assertions, the test connector runtime records every operation, as the real one does. A test can assert which rows
 the job wrote, which files it copied, which requests it sent; that it touched nothing outside its slots; and that it read no data it didn't need to (a
 handle passed on instead of read).
 
@@ -323,21 +323,21 @@ test's process; the policy for a debug run is the same as for a test, plus the d
 
 **Sample data.** Rows, documents and files built from a data shape are SAMPLEDATA's. This subject uses them as one source of fake data.
 
-**Limits of a fake.** A fake shows that the job's logic is right, not that the real system behaves as recorded. The connection kinds' own tests cover
+**Limits of a fake.** A fake shows that the job's logic is right, not that the real system behaves as recorded. The connectors' own tests cover
 the real systems. A run in a non-production channel on a Runner covers the job against them.
 
-## Building and testing connection kinds
+## Building and testing connectors
 
-A connection kind is trusted code that runs in the host with real logins. It is never sandboxed, so it is held to a higher bar than an integration: it
+A connector is trusted code that runs in the connector runtime with real logins. It is never sandboxed, so it is held to a higher bar than an integration: it
 is tested against real systems before it ships or is trusted.
 
-**One conformance suite per family.** Each family has a suite every kind of that family must pass. The suites live in `Shared/tests`, as Transfer's
+**One connection conformance suite per connection API.** Each connection API has a suite every connector of it must pass. The suites live in `Shared/tests`, as Transfer's
 conformance suite does today.
 
 - **Every operation does what the API says:** list, read, write without leaving a partial file, page, retry, stream, and resume after a dropped
   connection.
 - **Failures are classified the same way:** a wrong password, an unreachable host, a timeout, a missing file, a refused statement.
-- **Security checks:** a call outside the binding is refused; an address off the egress list is refused; no secret appears in a log, a trace, an error
+- **Security checks:** a call outside the binding is refused; an address off the outbound list is refused; no secret appears in a log, a trace, an error
   message or the data sent to the sandbox; a host key or certificate that doesn't match its pin is refused.
 
 Example: the files suite runs against the SFTP kind and the S3 kind alike. It writes a 2 GB file and kills the connection halfway, then checks that no
@@ -353,37 +353,25 @@ account, by hand or in a scheduled job, and the kind says which of its claims ar
 
 **Testing on a live system before use.** Before a binding is first used, and whenever an administrator asks, the connection's test runs on the Runner,
 on the real system, with the bound login. It checks that the sign-in works, that the operations the binding allows succeed, and that a write lands
-where it should. This is the binding test that exists today, widened to every family.
+where it should. This is the binding test that exists today, widened to every connection API.
 
-**Trusting an added kind.** A kind an administrator adds is not loaded until an administrator trusts a specific version of it.
+**Trusting an added connector.** An added connector is not loaded until an administrator trusts a specific version of it.
 
-- **What the administrator sees:** the package, its publisher, its signature, the families it implements, and whether that version passed the family's
+- **What the administrator sees:** the package, its publisher, its signature, the connection APIs it implements, and whether that version passed the connection API's
   conformance suite (the suite runs on the Workspace against the test-server containers).
-- **Where it runs:** an administrator chooses to trust a specific version of an added kind to run in the host, as a kind the suite ships does. A new
+- **Where it runs:** an administrator chooses to trust a specific version of an added connector to run in the connector runtime, as a shipped connector does. A new
   version is not loaded until an administrator trusts that version too; until then, bindings keep using the version already trusted. The kind is
   flagged wherever it is used. This is the first version of the feature.
-- **Later:** an added kind can run in a connection host of its own: a separate process under the sandbox, holding only the logins of the connections
-  bound to that kind and reaching only the addresses those bindings name. Trusting a version to run in the host stays available as the administrator's
+- **Later:** an added connector can run as an isolated connector: a separate process under the sandbox, holding only the logins of the connections
+  bound to that connector and reaching only the addresses those bindings name. Trusting a version to run in the connector runtime stays available as the administrator's
   choice.
 - **Unproven:** a version that hasn't passed the suite can still be trusted; the console labels it as unproven.
 - The trust is recorded in the audit.
 
 ## Moving to the rule, and the escape hatches
 
-**Order of the work.**
-
-1. **The sandbox library and its first backend.** `DbDataKit.Sandbox` over MXC, on Linux and Windows 11. Nothing uses it yet. Windows Server is
-   documented as unsupported.
-2. **Development and testing on the Workspace.** An integration's tests, a Sync script's Test and a driver's test run sandboxed against fakes. This
-   replaces staging the Sync set on a Runner for a script's Test. Build tools (`dotnet`, `bun`) and git run under a policy
-   too, with only the package sources and remotes they need, and their own credentials.
-3. **Hosted connections for the files and HTTP families**, with their fakes and conformance suites. These are the two families integrations use most.
-   Versions of added connection kinds run in the host when an administrator trusts them, flagged; the connection host of their own comes after step 6.
-4. **Integrations on the Runner, sandboxed.** A package that declares hosted connections runs in the sandbox, and its slots return proxies. A package
-   that doesn't runs marked trusted, as today.
-5. **The database, documents, search, key-value and directory families.**
-6. **Host-side copies and functions** (trusted assemblies), then WebAssembly (low priority).
-7. **Sync's and Build's author-supplied pieces** (scripts, drivers, metadata scripts) move to the sandbox. The engines stay provided by the suite.
+**Order of the work.** The early version is the tasks above, in their order: the sandbox and the three connection APIs, the connector runtime and
+sandboxed integrations on the Runner, then testing on the Workspace. Everything after it is in the open design "Later".
 
 **How code is labelled. None of the labels is a deprecation.** Every piece of code that runs shows how it runs, on the package's page, the run's page
 and the Runner's Packages screen:
@@ -391,24 +379,24 @@ and the Runner's Packages screen:
 - **Provided by the suite:** our own engines and built-in packages (Sync, Build, the Store, the metadata reader, delivery). They run with the access
   they need, shown as native to the suite, with no added risk shown.
 - **Sandboxed:** author code that follows the rule.
-- **Marked trusted:** a version of author code an administrator allowed to run outside the rule. Fully supported and not on a path to removal. Shown as
+- **Unsandboxed (allowed):** a version of author code an administrator allowed to run outside the rule. Fully supported and not on a path to removal. Shown as
   carrying more risk, with who allowed it, when, and what it can reach (direct connections, the network, the disk). A new version published to the
   Runner starts sandboxed unless the administrator allows that version too.
-- **Added connection kind:** a version of a connection kind from outside the suite that an administrator trusted to run in the host. Flagged as
+- **Added connector (trusted):** a version of an added connector that an administrator trusted to run in the connector runtime. Flagged as
   carrying more risk on the kind's page and on every run that used it, with who trusted it, when, its publisher and signature, and whether it passed
-  its family's conformance suite.
+  its connection API's conformance suite.
 
 The audit records each allowance or trust and each run that used it.
 
-Example: after the upgrade, Ben's existing SFTP integration shows "Marked trusted: opens its own connections; allowed by Ana on 2026-12-03". It keeps
-running that way for as long as Ana leaves that version allowed. A run that used an added kind shows "Uses 1 added connection kind: `supplier-files`
-1.4.0, trusted to run in the host by Ana on 2026-12-05, conformance passed". When 1.5.0 is added, the kind's page shows it waiting for an
+Example: after the upgrade, Ben's existing SFTP integration shows "Unsandboxed (allowed): opens its own connections; allowed by Ana on 2026-12-03". It keeps
+running that way for as long as Ana leaves that version allowed. A run that used an added connector shows "Uses 1 added connector: `supplier-files`
+1.4.0, trusted to run in the connector runtime by Ana on 2026-12-05, conformance passed". When 1.5.0 is added, the connector's page shows it waiting for an
 administrator's trust, and runs keep using 1.4.0. A Sync replication shows "Provided by the suite".
 
 **How it fits CI.** SANDBOX adds no workflow that runs on every pull request.
 
-- **On a pull request:** only the tests of the projects the change touches: a family's unit tests, the sandbox library's tests on Linux.
-- **Weekly, and on demand before a stable release:** each family's conformance suite against its test-server containers; the sandbox backends on
+- **On a pull request:** only the tests of the projects the change touches: a connection API's unit tests, the sandbox library's tests on Linux.
+- **Weekly, and on demand before a stable release:** each connection conformance suite against its test-server containers; the sandbox backends on
   Windows 11 and Linux; the hostile-job tests (a job that tries to reach the network, the disk and the protocol's other calls from inside the sandbox).
 - **By hand or on a schedule against a real account:** systems a container can't stand in for (SMB with Kerberos, Entra ID, cloud storage).
 
@@ -416,15 +404,49 @@ Which jobs run when is set by CI.
 
 ## Open designs
 
+### Later
+
+What the early version leaves out, each to be worked out and split into tasks when it is next. The designs are in the sections above.
+
+- **More connection APIs:** documents, search, key-value, directory, messages, each with its connectors, connection fake and conformance suite.
+- **Added connectors:** a connector package's manifest, trusting a specific version, the label and the audit (the section "Building and testing
+  connectors"); then isolated connectors.
+- **Finer control:** a sandbox host list (needed only if CLI-8 keeps running `dotnet` for a compiled integration, whose restore would reach only the
+  package sources); per-table and per-schema database limits and row and time limits; OpenAPI's named operations and schema checks, generated HTTP
+  responses, GraphQL, OData, gRPC and SOAP profiles.
+- **Bulk data in the connector runtime:** copies from one slot to another (rows, files, rows to a file and back) without entering the sandbox;
+  runtime functions as approved, signed .NET assemblies (after PUBLISHING-3) and then WebAssembly modules.
+- **Sync's author code** in a replication's run: its C# scripts, YAML and compiled drivers and metadata scripts in a process sandbox, and whether its
+  drivers become connectors.
+- **More platforms:** macOS (Seatbelt), Windows Server once MXC supports it, and **container** as a third value of SANDBOX-2's setting.
+- **The network:** the outbound designs from TRUSTZONES below.
+- **App code on the Gateway:** the child processes APPHOSTING-7 starts for app code run in a process sandbox, as author code.
+- **The designs already open below:** one SQL dialect everywhere, a shared data shape.
+
+### Shared ground with PLUGINS, PUBLISHING and the Runner
+
+PLUGINS plans an SDK of contract packages, a plugin manifest and loading plugins at run time. Four parts of this subject meet it.
+
+- **Connection APIs are SDK contracts.** PLUGINS' SDK already names a connections contract (`connection/1`, `DbDataKit.Connections.Abstractions`).
+  The connection APIs of SANDBOX-3 are built as contract packages that depend on nothing else of the suite, so they become part of the SDK unchanged
+  and are versioned by its rules.
+- **An added connector is a plugin.** A connector package and a plugin are both a NuGet package with a manifest, so an added connector is a plugin
+  whose one part is a connector, with PLUGINS' manifest format. Shipped connectors in the early version are compiled in and have no manifest.
+- **A load context is not a sandbox.** PLUGINS isolates a plugin in a .NET load context, as the task host does for each package. A load context
+  keeps versions apart; it does not contain code. Code that must be contained runs in a process sandbox or as an isolated connector.
+- **One set of verbs for approval.** **Approve**, **allow** and **trust** mean what the section "Terms" says, in PLUGINS (its open question of who
+  signs a third-party plugin) and PUBLISHING (PUBLISHING-3's approver) as here: an administrator trusts a version of a plugin to load, as of an added
+  connector.
+
 ### From TRUSTZONES: outbound rules
 
-These open designs came from TRUSTZONES. They belong with the sandbox's egress rules: one description of an egress rule serves the outbound list of
-a service's own code, the operating system's rules for the programs a service starts, and a sandbox's host list.
+These open designs came from TRUSTZONES. They belong with the sandbox's outbound entries: one description of an outbound entry serves the outbound list of
+a service's own code, the operating system's rules for the programs a service starts, and a sandbox host list.
 
 #### Outbound rules applied by the operating system
 
 **What.** The install applies each service's outbound list (`DbDataKit.Outbound`, the `outbound:` setting) as rules the service cannot get around: firewall rules for the service's
-account on Windows and Linux, and egress rules for its container. The rules cover programs the service starts (git, `dotnet restore`, npm), which
+account on Windows and Linux, and outbound rules for its container. The rules cover programs the service starts (git, `dotnet restore`, npm), which
 the library cannot see. The install applies them automatically, and `service check` reports when they are missing or out of date.
 
 **Why.** The outbound list stops our own code. Only the operating system or the container platform stops a program that ignores it. The rules are also a
@@ -470,7 +492,7 @@ only way out.
 
 ### From SYNCAUTHORING: drivers, dialects, databases and connection pages
 
-These open designs came from SYNCAUTHORING. They belong with hosted connections and connection kinds.
+These open designs came from SYNCAUTHORING. They belong with hosted connections and connectors.
 
 #### One connection, several databases
 
@@ -504,10 +526,12 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
   (on the shared libraries in `Shared/src/DbDataKit.Sync.*`); the secret findings of the draft's check; a link to the project's secrets overview (the AUTHORING subject's); the test as the binding test
   in a channel (`docs/authoring-metadata.md`, "Testing a connection"), without the old test's sample rows.
 
-### Proposed, not yet approved by the owner
+## Needs from other subjects
 
-- An open design **"Shared ground with PLUGINS, PUBLISHING and the Runner"**: PLUGINS' SDK connection contract as the hosted-connection API; connection
-  kinds and the plugin manifest; load contexts and the connection host; one vocabulary of approval.
-- **Other plans touched** (reviewed in conversation): WORKSPACEISOLATION (its outbound list, -10, -14, -15; a script's Test), CLI-8, TRUSTZONES (OS outbound rules,
-  -14), RUNNER (limits, accounts), PLUGINS, PUBLISHING-3, KNOWLEDGE (-18, -20), APPHOSTING-7, MASTERDATA (extraction), SAMPLEDATA, DATAQUALITY,
-  CHANNELS (-3, -7), SYNCAUTHORING, ERRORDETAILS, INSTALLER (labels, Bubblewrap, Windows Server note, testenv), CI.
+- CLI-8: the Workspace builds integrations in process, and starts the Runner test run that SANDBOX-6 replaces.
+- TRUSTZONES-14: the Runner reads its `outbound:` setting; the connector runtime checks every call against that list (SANDBOX-4).
+- CHANNELS-7: a channel's `production` setting, which decides where trial runs and recordings may happen (SANDBOX-5, SANDBOX-7).
+- RUNNER: its limits library (`DbDataKit.Runner.Limits`, SANDBOX-2), the task host and the runner protocol SANDBOX-4 and SANDBOX-5 change, and the
+  Packages screen where a version is allowed (SANDBOX-5).
+- WORKSPACEISOLATION: the Workspace's outbound list and the Runner runs that stand in for tests today; nothing more is needed.
+- PUBLISHING-3, PLUGINS: the open design "Shared ground with PLUGINS, PUBLISHING and the Runner"; nothing in the early version.

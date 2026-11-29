@@ -12,7 +12,7 @@ Each kind is proven against a real system before it is called supported.
   (`docs/integrations.md`).
 - A binding names the connection a slot uses in a channel; a Runner task in a non-production channel uses that channel's connection or is refused
   (`docs/integrations.md`, section 8).
-- SANDBOX holds the designs for hosted connections, connection kinds as packages and their conformance suites.
+- SANDBOX holds the designs for hosted connections, connectors as packages and their connection conformance suites.
 
 ## Tasks
 
@@ -25,7 +25,7 @@ Each kind is proven against a real system before it is called supported.
 
 ## Needs from other subjects
 
-- SANDBOX: hosted connections and connection kinds as packages; this subject's kinds become hosted connections there.
+- SANDBOX: hosted connections and connectors as packages; this subject's kinds become connectors there.
 
 ## Shared areas touched
 

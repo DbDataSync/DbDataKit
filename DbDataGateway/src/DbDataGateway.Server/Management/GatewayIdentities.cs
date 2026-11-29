@@ -155,7 +155,7 @@ public sealed partial class GatewayIdentities(
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         var temp = file + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
         File.WriteAllText(temp, text, new UTF8Encoding(false));
-        File.Move(temp, file, overwrite: true);
+        ConfigFileReplace.Replace(temp, file);
     }
 
     private void Committed(ManagementCaller caller, string message, IReadOnlyCollection<string> files)
