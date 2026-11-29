@@ -434,14 +434,16 @@ public sealed class SchedulerTests
         var scheduler = h.NewScheduler(runner);
         var task = new TaskRef(Package, Channel, "preflight");
         using var stop = new CancellationTokenSource();
-        // ticks a millisecond apart (about 15 ms on Windows), far more often than a loop does, so a tick still falls inside the call often; never back to back, which on SQLite's
-        // file locks (Windows) kept the run's own writes from getting the database for longer than the wait below
+        // ticks far more often than a loop does (a loop waits 200 ms or more), so a tick still falls inside the call often. After each tick the thread waits at
+        // least as long as the tick took: on SQLite's file locks (Windows) a writer that is refused backs off for longer each time, so a thread that ticked again
+        // after a fixed millisecond held the database most of the time and kept the run's own writes waiting longer than the wait below
         var ticking = Task.Run(async () =>
         {
             while (!stop.IsCancellationRequested)
             {
+                var took = System.Diagnostics.Stopwatch.StartNew();
                 await scheduler.TickAsync();
-                await Task.Delay(1);
+                await Task.Delay(Math.Max(1, (int)took.ElapsedMilliseconds));
             }
         });
         try

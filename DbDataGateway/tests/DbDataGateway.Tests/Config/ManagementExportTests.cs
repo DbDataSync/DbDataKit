@@ -64,7 +64,7 @@ public sealed partial class ManagementTests
             var started = await ExportAsync(admin, HttpMethod.Post, "/install", new { version = FakeExportRelease.Version });
             Assert.Equal(HttpStatusCode.Accepted, started.Status);
             var done = await WaitForInstallAsync(admin);
-            Assert.Equal("done", (string)done["install"]!["state"]!);
+            Assert.True((string)done["install"]!["state"]! == "done", $"The install ended {(string)done["install"]!["state"]!}: {(string?)done["install"]!["message"]}");
             Assert.True((bool)done["install"]!["restart_needed"]!);
             Assert.Contains("Restart", (string)done["install"]!["message"]!);
             Assert.True((bool)done["installed"]!);

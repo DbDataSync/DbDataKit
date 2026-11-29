@@ -34,11 +34,12 @@ public static class OpenIdEndpoints
             return result.RedirectTo is { } to ? Results.Redirect(to) : Results.Text(result.Error!, "text/plain", statusCode: 400);
         });
 
-        app.MapPost("/identity/token", (HttpContext context) =>
+        app.MapPost("/identity/token", async (HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
             if (!context.Request.HasFormContentType) return Results.Json(new { error = "invalid_request", error_description = "The request is a form." }, statusCode: 400);
-            var f = context.Request.Form;
+            // read without blocking: Request.Form waits on the asynchronous read with a thread of the pool, which a busy process may not have for seconds
+            var f = await context.Request.ReadFormAsync(context.RequestAborted);
             string? id = f["client_id"], secret = f["client_secret"];
             // client_secret_basic as well as client_secret_post.
             if (AuthenticationHeaderValue.TryParse(context.Request.Headers.Authorization, out var basic) && basic.Scheme == "Basic" && basic.Parameter is not null)
@@ -65,7 +66,7 @@ public static class OpenIdEndpoints
         // RP-Initiated Logout 1.0: GET with the parameters in the query, or POST with a form.
         async Task<IResult> EndSession(HttpContext context)
         {
-            var q = context.Request.HasFormContentType && HttpMethods.IsPost(context.Request.Method) ? (IEnumerable<KeyValuePair<string, Microsoft.Extensions.Primitives.StringValues>>)context.Request.Form : context.Request.Query;
+            var q = context.Request.HasFormContentType && HttpMethods.IsPost(context.Request.Method) ? (IEnumerable<KeyValuePair<string, Microsoft.Extensions.Primitives.StringValues>>)await context.Request.ReadFormAsync(context.RequestAborted) : context.Request.Query;
             string? Get(string key) => q.FirstOrDefault(p => p.Key == key).Value.FirstOrDefault();
             var result = provider.EndSession(new EndSessionRequest(Get("id_token_hint"), Get("client_id"), Get("post_logout_redirect_uri"), Get("state")));
             if (host.CurrentUserId(context) is { } current) provider.RevokeUser(current);

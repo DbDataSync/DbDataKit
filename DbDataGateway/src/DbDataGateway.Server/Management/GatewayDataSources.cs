@@ -10,6 +10,7 @@ using DbDataKit.Web.Trust;
 using DbDataGateway.Server.Auth;
 using DbDataGateway.Server.Data;
 using Microsoft.Extensions.Configuration;
+using DbDataGateway.Server.Configuration;
 
 namespace DbDataGateway.Server.Management;
 
@@ -362,7 +363,7 @@ public sealed partial class GatewayDataSources(
             // written beside and moved over, so a reader (the file watcher, the options monitor) never sees half a file
             var temp = file + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
             File.WriteAllText(temp, text, new UTF8Encoding(false));
-            File.Move(temp, file, overwrite: true);
+            ConfigFileReplace.Replace(temp, file);
             return Task.FromResult(VersionOf(text));
         }, cancellationToken);
 
@@ -430,7 +431,7 @@ public sealed partial class GatewayDataSources(
         {
             var temp = file + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
             File.WriteAllText(temp, adopted, new UTF8Encoding(false));
-            File.Move(temp, file, overwrite: true);
+            ConfigFileReplace.Replace(temp, file);
             return Task.FromResult(VersionOf(adopted));
         }, cancellationToken);
         if (!result.Applied)
