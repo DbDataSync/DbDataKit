@@ -49,8 +49,8 @@ jobs:
       - name: Install unixODBC
         if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q unixodbc
-      # DbDataKit.Sandbox.Tests start processes in Bubblewrap sandboxes; the runner image has no bwrap, so the job installs it and requires the tests
-      # (they need the user namespaces the step "Allow user namespaces" below allows).
+      # DbDataKit.Sandbox.Tests start processes in Bubblewrap sandboxes. The ubuntu-latest image carries bwrap today (0.11.1, 2026-11); the install
+      # keeps the job working if the image drops it, and the tests are required (they need the user namespaces "Allow user namespaces" below allows).
       - name: Install Bubblewrap
         if: runner.os == 'Linux'
         run: |

@@ -189,7 +189,7 @@ its own, or the privacy documentation says the events are sent (SANDBOX-P1).
 repository, Microsoft's documentation).
 
 Bubblewrap on Linux, checked on Ubuntu 24.04 (Bubblewrap 0.9.0, kernel 6.18, as root and as an ordinary account) and by the tests
-`DbDataKit.Sandbox.Tests` in the Linux leg of the Shared CI job:
+`DbDataKit.Sandbox.Tests` in the Linux leg of the Shared CI job (`ubuntu-latest`, Bubblewrap 0.11.1):
 
 - **No network.** A process started with `bwrap --unshare-all` gets a network namespace with only a loopback. Its connection to a listener the
   machine reaches on `127.0.0.1` is refused, and a connection to any other address fails with "Network is unreachable".
