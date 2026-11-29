@@ -49,6 +49,13 @@ jobs:
       - name: Install unixODBC
         if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q unixodbc
+      # DbDataKit.Sandbox.Tests start processes in Bubblewrap sandboxes; the runner image has no bwrap, so the job installs it and requires the tests
+      # (they need the user namespaces the step "Allow user namespaces" below allows).
+      - name: Install Bubblewrap
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y -q bubblewrap
+          echo "DBDATAKIT_TEST_REQUIRE_BWRAP=true" >> "$GITHUB_ENV"
 
       - name: Start the shared engines (SQL Server, PostgreSQL)
         if: runner.os == 'Linux' && inputs.engines
