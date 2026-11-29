@@ -1,5 +1,6 @@
 using System.Globalization;
 using DbDataBuild.Models;
+using DbDataKit.SampleData;
 using DuckDB.NET.Data;
 using DbDataKit.SampleData;
 
@@ -17,9 +18,9 @@ public sealed record SampleModel(string Name, IReadOnlyList<ColumnDefinition> Co
 /// <param name="Rows">Rows generated per declared model.</param>
 /// <param name="Limit">Rows of each result that are returned (the row count is always complete).</param>
 /// <param name="DataDir">A directory of CSV files named after declared models (`staging.orders.csv`); a declared model with a file uses it instead of generated rows.</param>
-/// <param name="Seeds">The project's sample queries (`samples/`, DESIGN.md 15.6): a declared model with one is filled by running it, with the variables `seed` and `scale`, instead of generated at random.</param>
+/// <param name="SampleQueries">The project's sample queries (`samples/`, DESIGN.md 15.6): a declared model with one is filled by running it, with the variables `seed` and `scale`, instead of generated at random.</param>
 /// <param name="Scale">The variable `scale` the sample queries read; null keeps the project's default.</param>
-public sealed record SampleOptions(int Rows = 50, int Seed = 1, int Limit = 20, string? DataDir = null, SeedSet? Seeds = null, int? Scale = null, DbDataBuild.Core.DuckPrelude? Macros = null);
+public sealed record SampleOptions(int Rows = 50, int Seed = 1, int Limit = 20, string? DataDir = null, TableQuerySet? SampleQueries = null, int? Scale = null, DbDataBuild.Core.DuckPrelude? Macros = null);
 
 public sealed record SampleColumn(string Name, string Type);
 
@@ -57,42 +58,43 @@ public static class SampleRun
         using var db = new DuckDBConnection("DataSource=:memory:");
         db.Open();
         // no extension is installed or loaded and no file or address is read, except the files inside the project's samples/ folder
-        foreach (var setting in TableQueryRunner.SettingsFor(options.Seeds?.ToShared() ?? TableQuerySet.Empty(SeedLoader.Directory))) Exec(db, setting);
+        foreach (var setting in TableQueryRunner.SettingsFor(options.SampleQueries ?? TableQuerySet.Empty(TableQueryLoader.SamplesFolder))) Exec(db, setting);
         // the project's types, before any table (a column may have one); its macros once the sources exist (DuckDB binds the names in a macro when it creates it)
         foreach (var statement in (options.Macros?.Schemas ?? []).Concat(options.Macros?.Types ?? [])) Exec(db, statement);
 
         var tables = new List<SampleTable>();
         // sources with a sample query (and no CSV of their own) are filled by their queries, together with the queries those read
-        var seeded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (options.Seeds is { IsEmpty: false } seedSet)
+        var fromQueries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (options.SampleQueries is { IsEmpty: false } queries)
         {
             bool HasCsv(DeclaredModel s) => options.DataDir != null && File.Exists(Path.Combine(options.DataDir, s.Name + ".csv"));
-            var wanted = neededSources.Where(s => seedSet.Fills(s.Name) && !HasCsv(s)).Select(s => s.Name).ToList();
+            var wanted = neededSources.Where(s => queries.Fills(s.Name) && !HasCsv(s)).Select(s => s.Name).ToList();
             if (wanted.Count > 0)
             {
                 try
                 {
-                    var loaded = SeedRun.Load(db, sources, seedSet, wanted, options.Seed, options.Scale);
+                    SampleShapes.CheckQueries(sources, queries);
+                    var loaded = TableQueryRunner.Load(db, SampleShapes.Of(sources), queries, wanted, options.Seed, options.Scale);
                     foreach (var l in loaded)
                     {
-                        seeded.Add(l.Name);
+                        fromQueries.Add(l.Name);
                         var s = bySource[l.Name];
                         tables.Add(Read(db, s.Name, s.Kind, s.Columns.Select(c => new SampleColumn(c.Name, c.Type)).ToList(), options, null, $"from {l.File} (seed {options.Seed}{(options.Scale != null ? $", scale {options.Scale}" : "")})", []));
                     }
                 }
-                catch (SampleException ex) { foreach (var name in wanted) { seeded.Add(name); tables.Add(new SampleTable(name, bySource[name].Kind, Columns(bySource[name].Columns), 0, [], ex.Message, null, [])); } }
+                catch (SampleDataException ex) { foreach (var name in wanted) { fromQueries.Add(name); tables.Add(new SampleTable(name, bySource[name].Kind, Columns(bySource[name].Columns), 0, [], ex.Message, null, [])); } }
             }
         }
-        foreach (var s in neededSources.Where(s => !seeded.Contains(s.Name)))
+        foreach (var s in neededSources.Where(s => !fromQueries.Contains(s.Name)))
         {
             try { tables.Add(LoadSource(db, s, options)); }
-            catch (SampleException ex) { tables.Add(new SampleTable(s.Name, s.Kind, Columns(s.Columns), 0, [], ex.Message, null, [])); }
+            catch (SampleDataException ex) { tables.Add(new SampleTable(s.Name, s.Kind, Columns(s.Columns), 0, [], ex.Message, null, [])); }
         }
 
         foreach (var statement in options.Macros?.Macros ?? [])
         {
             try { Exec(db, statement); }
-            catch (DuckDBException ex) { throw new SampleException($"a macro of the project could not be created ({statement.Trim().Split('\n', 2)[0].Trim()}): {ex.Message.Split('\n', 2)[0]}"); }
+            catch (DuckDBException ex) { throw new SampleDataException($"a macro of the project could not be created ({statement.Trim().Split('\n', 2)[0].Trim()}): {ex.Message.Split('\n', 2)[0]}", ex); }
         }
 
         var failed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -127,7 +129,7 @@ public static class SampleRun
         }
         else
         {
-            var rows = SampleGenerator.Rows(s, o.Rows, o.Seed);
+            var rows = SampleShapes.GeneratedRows(s, o.Rows, o.Seed);
             var names = string.Join(", ", s.Columns.Select(c => Q(c.Name)));
             for (var i = 0; i < rows.Count; i += 200)
                 Exec(db, $"INSERT INTO {Q(schema)}.{Q(table)} ({names}) VALUES {string.Join(", ", rows.Skip(i).Take(200).Select(r => "(" + string.Join(", ", r) + ")"))}");
@@ -161,7 +163,7 @@ public static class SampleRun
             }
             Flush();
         }
-        catch (DuckDBException ex) { throw new SampleException($"`{Path.GetFileName(file)}` could not be read as `{s.Name}`: {FirstLine(ex.Message)}"); }
+        catch (DuckDBException ex) { throw new SampleDataException($"`{Path.GetFileName(file)}` could not be read as `{s.Name}`: {FirstLine(ex.Message)}", ex); }
     }
 
     private static string Literal(object v, string typeName) => v switch
