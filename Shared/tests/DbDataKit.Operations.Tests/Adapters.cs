@@ -19,36 +19,38 @@ public static class Adapters
 {
     public static readonly string[] Names = ["cli", "web", "mcp", "agent"];
 
-    public static Task<Answer> CallAsync(string adapter, Notes notes, string operation, JsonObject input, string[] cliArgs, OperationCaller caller, IOperationApprover? approver) => adapter switch
+    /// <param name="pipeline">The pipeline every adapter is given; null is a plain one.</param>
+    public static Task<Answer> CallAsync(string adapter, Notes notes, string operation, JsonObject input, string[] cliArgs, OperationCaller caller, IOperationApprover? approver, OperationPipeline? pipeline = null) => adapter switch
     {
-        "cli" => CliAsync(notes, operation, cliArgs, caller, approver),
-        "web" => WebAsync(notes, operation, input, caller, approver),
-        "mcp" => McpAsync(notes, operation, input, caller, approver),
-        "agent" => AgentAsync(notes, operation, input, caller, approver),
+        "cli" => CliAsync(notes, operation, cliArgs, caller, approver, pipeline ?? new OperationPipeline()),
+        "web" => WebAsync(notes, operation, input, caller, approver, pipeline ?? new OperationPipeline()),
+        "mcp" => McpAsync(notes, operation, input, caller, approver, pipeline ?? new OperationPipeline()),
+        "agent" => AgentAsync(notes, operation, input, caller, approver, pipeline ?? new OperationPipeline()),
         _ => throw new ArgumentOutOfRangeException(nameof(adapter)),
     };
 
-    public static NounRouter Router(Notes notes, OperationCaller caller, IOperationApprover? approver) =>
-        new("notes", [OperationVerbs.Noun("Notes", notes.Operations, new OperationPipeline(), _ => caller, _ => approver)]);
+    /// <param name="offered">The operations the router offers; null is the notes' own (<see cref="Notes.Operations"/>).</param>
+    public static NounRouter Router(Notes notes, OperationCaller caller, IOperationApprover? approver, OperationPipeline? pipeline = null, IReadOnlyList<Operation>? offered = null) =>
+        new("notes", [OperationVerbs.Noun("Notes", offered ?? notes.Operations, pipeline ?? new OperationPipeline(), _ => caller, _ => approver)]);
 
-    private static async Task<Answer> CliAsync(Notes notes, string operation, string[] args, OperationCaller caller, IOperationApprover? approver)
+    private static async Task<Answer> CliAsync(Notes notes, string operation, string[] args, OperationCaller caller, IOperationApprover? approver, OperationPipeline pipeline)
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var exit = await Router(notes, caller, approver).RunAsync([.. operation.Split(' '), .. args, "--format", "json"], new CliContext(output, error, TextReader.Null));
+        var exit = await Router(notes, caller, approver, pipeline, notes.Offered).RunAsync([.. operation.Split(' '), .. args, "--format", "json"], new CliContext(output, error, TextReader.Null));
         var document = JsonNode.Parse(output.ToString())!.AsObject();
         return exit == 0
             ? new Answer("cli", document["data"]!.AsObject().DeepClone().AsObject(), null, $"exit {exit}")
             : new Answer("cli", null, (string?)document["errors"]![0], $"exit {exit}");
     }
 
-    private static async Task<Answer> WebAsync(Notes notes, string operation, JsonObject input, OperationCaller caller, IOperationApprover? approver)
+    private static async Task<Answer> WebAsync(Notes notes, string operation, JsonObject input, OperationCaller caller, IOperationApprover? approver, OperationPipeline pipeline)
     {
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
         await using var app = builder.Build();
-        app.MapOperations("/api/operations", new OperationCatalog(notes.Operations), new OperationPipeline(), _ => caller, _ => approver);
+        app.MapOperations("/api/operations", new OperationCatalog(notes.Offered), pipeline, _ => caller, _ => approver);
         await app.StartAsync();
         using var client = app.GetTestClient();
         using var response = await client.PostAsync($"/api/operations/{operation.Replace(' ', '/')}", new StringContent(input.ToJsonString(), Encoding.UTF8, "application/json"));
@@ -58,9 +60,9 @@ public static class Adapters
             : new Answer("web", null, (string?)body["error"], $"{(int)response.StatusCode}");
     }
 
-    private static async Task<Answer> McpAsync(Notes notes, string operation, JsonObject input, OperationCaller caller, IOperationApprover? approver)
+    private static async Task<Answer> McpAsync(Notes notes, string operation, JsonObject input, OperationCaller caller, IOperationApprover? approver, OperationPipeline pipeline)
     {
-        var mcp = new OperationMcp(new OperationCatalog(notes.Operations), new OperationPipeline(), "notes", "1.0");
+        var mcp = new OperationMcp(new OperationCatalog(notes.Offered), pipeline, "notes", "1.0");
         var reply = (await mcp.HandleAsync(new JsonObject
         {
             ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/call",
@@ -72,9 +74,9 @@ public static class Adapters
             : new Answer("mcp", result["structuredContent"]!.DeepClone().AsObject(), null, "ok");
     }
 
-    private static async Task<Answer> AgentAsync(Notes notes, string operation, JsonObject input, OperationCaller caller, IOperationApprover? approver)
+    private static async Task<Answer> AgentAsync(Notes notes, string operation, JsonObject input, OperationCaller caller, IOperationApprover? approver, OperationPipeline pipeline)
     {
-        var tool = OperationTools.From(notes.Operations, new OperationPipeline(), caller, approver, new OperationSession()).Single(t => t.Name == operation.Replace(' ', '_'));
+        var tool = OperationTools.From(notes.Offered, pipeline, caller, approver, new OperationSession()).Single(t => t.Name == operation.Replace(' ', '_'));
         Assert.Empty(tool.Validate(input));
         var outcome = await tool.InvokeAsync((JsonObject)input.DeepClone(), CancellationToken.None);
         return outcome.IsError ? new Answer("agent", null, outcome.Text, "isError") : new Answer("agent", JsonNode.Parse(outcome.Text)!.AsObject(), null, "ok");

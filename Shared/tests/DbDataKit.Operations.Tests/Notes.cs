@@ -17,6 +17,8 @@ public sealed record NoteList(IReadOnlyList<Note> Notes);
 
 public sealed record NoteRemoveInput(string Id);
 
+public sealed record NoteSearchInput(string Channel, string? Prefix = null);
+
 public sealed record Removed(string Id);
 
 /// <summary>A small store of notes and the operations on it: what the adapters are tested with.</summary>
@@ -40,7 +42,15 @@ public sealed class Notes
         return Task.FromResult(new Removed(input.Id));
     }) { Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes };
 
+    /// <summary>A read of data in a channel: the operation the agent data rules narrow.</summary>
+    public Operation<NoteSearchInput, NoteList> Search => new("note", "search", "Searches the notes of a channel", EffectClass.TargetReadOnly, (_, input, _) =>
+        Task.FromResult(new NoteList([.. All.Where(n => input.Prefix is null || n.Title.StartsWith(input.Prefix, StringComparison.Ordinal))])))
+    { ChannelInput = "channel" };
+
     public IReadOnlyList<Operation> Operations => [Add, List, Remove];
+
+    /// <summary>What the adapters offer: the operations and the search.</summary>
+    public IReadOnlyList<Operation> Offered => [.. Operations, Search];
 }
 
 /// <summary>An approver that answers from a list and keeps what it was asked.</summary>

@@ -134,7 +134,7 @@ or generated per call from the model's structure; how a person sees that an answ
 
 ## Needs from other subjects
 
-- AGENTTOOLS-2: the result stage of the pipeline, where sample data replaces real rows for an agent (its requirement R6).
+- The result stage of an operation's pipeline (`IOperationResultStage` in `Shared/src/DbDataKit.Operations`) is where sample data replaces real rows for an agent; it gets the output with its closed schema and the whole caller (channel, model provider or MCP client).
 
 ## Shared areas touched
 

@@ -28,11 +28,21 @@ public static class PromptingResolver
     /// <param name="tool">The tool.</param>
     /// <param name="policy">The install policy's prompting part.</param>
     /// <param name="agentSetting">What the agent definition says for this tool, if anything.</param>
-    public static Prompting Resolve(AgentTool tool, PromptingPolicy policy, Prompting? agentSetting)
+    public static Prompting Resolve(AgentTool tool, PromptingPolicy policy, Prompting? agentSetting) =>
+        Resolve(tool.Name, tool.Traits, tool.DeclaredPrompting, policy, agentSetting);
+
+    /// <summary>The same for a tool known by its name and traits (an operation's tool).</summary>
+    /// <param name="name">The tool's name, as the policy's <c>tools</c> names it.</param>
+    /// <param name="traits">What it may touch.</param>
+    /// <param name="declared">The setting its author declared; null means the one its traits give.</param>
+    /// <param name="policy">The install policy's prompting part.</param>
+    /// <param name="agentSetting">What the agent definition says for this tool, if anything.</param>
+    public static Prompting Resolve(string name, Traits traits, Prompting? declared, PromptingPolicy policy, Prompting? agentSetting)
     {
-        var own = tool.DeclaredPrompting ?? ByTraits(tool.Traits);
-        Prompting? named = policy.Tools.TryGetValue(tool.Name, out var byName) ? byName : null;
-        var floor = policy.Minimums.Where(m => tool.Traits.HasFlag(m.Key)).Select(m => (Prompting?)m.Value);
+        ArgumentNullException.ThrowIfNull(policy);
+        var own = declared ?? ByTraits(traits);
+        Prompting? named = policy.Tools.TryGetValue(name, out var byName) ? byName : null;
+        var floor = policy.Minimums.Where(m => traits.HasFlag(m.Key)).Select(m => (Prompting?)m.Value);
         return Strictest([own, agentSetting, named, .. floor]);
     }
 }
