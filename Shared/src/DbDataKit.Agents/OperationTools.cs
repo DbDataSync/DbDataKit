@@ -23,3 +23,20 @@ public static class OperationTools
                 return result.Error is { } error ? new ToolOutcome(error.Message, true) : new ToolOutcome(result.Output!.ToJsonString(), false);
             }))];
 }
+
+/// <summary>
+/// The prompting of an <see cref="OperationPipeline"/> from the same three layers an agent's other tools are asked by (<see cref="PromptingResolver"/>): the operation's traits, the install policy's minimum
+/// per trait and its setting for the tool by name, and the agent definition's setting for the tool. The strictest applies, so an operation is asked about at least as often as the policy says, whether an
+/// MCP client or the built-in agent calls it.
+/// </summary>
+public static class OperationPrompting
+{
+    /// <param name="policy">The install policy's prompting part (<see cref="AgentPolicy.Prompting"/>).</param>
+    /// <param name="agentSettings">The agent definition's settings by tool name, read for the built-in agent's calls only (an MCP client has no agent definition); null when there is none.</param>
+    public static Func<Operation, OperationCaller, DbDataKit.Cli.Prompting> From(PromptingPolicy policy, IReadOnlyDictionary<string, DbDataKit.Cli.Prompting>? agentSettings = null)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        return (operation, caller) => PromptingResolver.Resolve(operation.ToolName, operation.Traits, null, policy,
+            caller.Connection == OperationConnection.EmbeddedAgent && agentSettings is not null && agentSettings.TryGetValue(operation.ToolName, out var setting) ? setting : null);
+    }
+}

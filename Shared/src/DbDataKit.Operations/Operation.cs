@@ -14,6 +14,7 @@ public abstract class Operation
     private JsonObject? _input;
     private JsonObject? _output;
     private Json.Schema.JsonSchema? _inputValidator;
+    private Json.Schema.JsonSchema? _outputValidator;
 
     private protected Operation(string noun, string verb, string summary, EffectClass effect, Type inputType, Type outputType)
     {
@@ -55,6 +56,12 @@ public abstract class Operation
     public IReadOnlyList<string> RuleKinds { get; init; } = [];
 
     /// <summary>
+    /// The property of its input that names the channel it acts in (<c>channel</c>, as the input schema spells it), or null when the input names none. After the input is checked the pipeline sets the
+    /// caller's <see cref="OperationCaller.Channel"/> from it, so the rules and the audit see the channel the operation acts in, whichever adapter the call came through.
+    /// </summary>
+    public string? ChannelInput { get; init; }
+
+    /// <summary>
     /// The JSON Schema of its output written by hand (with <see cref="DataSchemas"/>), for an output whose type cannot say its shape (a <see cref="JsonObject"/>). Null: the schema is made from the output type.
     /// </summary>
     public string? DataSchema { get; init; }
@@ -76,14 +83,26 @@ public abstract class Operation
     public IReadOnlyList<string> CheckInput(JsonNode? input)
     {
         _inputValidator ??= Json.Schema.JsonSchema.FromText(InputSchema.ToJsonString());
-        var result = _inputValidator.Evaluate(input ?? new JsonObject(), new Json.Schema.EvaluationOptions { OutputFormat = Json.Schema.OutputFormat.List });
+        return Problems(_inputValidator, input ?? new JsonObject());
+    }
+
+    private static IReadOnlyList<string> Problems(Json.Schema.JsonSchema schema, JsonNode value)
+    {
+        var result = schema.Evaluate(value, new Json.Schema.EvaluationOptions { OutputFormat = Json.Schema.OutputFormat.List });
         if (result.IsValid) return [];
         var messages = new List<string>();
         foreach (var detail in result.Details ?? [])
             if (detail.Errors is { Count: > 0 } errors)
                 foreach (var (keyword, message) in errors)
                     messages.Add($"{(detail.InstanceLocation.ToString() is { Length: > 0 } at ? at : "the input")}: {keyword}: {message}");
-        return messages.Count > 0 ? messages : ["the input does not fit the operation's schema"];
+        return messages.Count > 0 ? messages : ["it does not fit the operation's schema"];
+    }
+
+    /// <summary>What is wrong with an output, one message each; empty when it fits the output schema. The pipeline checks an output a result stage changed, so a stage cannot open the closed schema.</summary>
+    public IReadOnlyList<string> CheckOutput(JsonObject output)
+    {
+        _outputValidator ??= Json.Schema.JsonSchema.FromText(OutputSchema.ToJsonString());
+        return Problems(_outputValidator, output);
     }
 
     /// <summary>The text a person reads on the command line for an output; null when the operation gave none and the output is printed as JSON.</summary>
@@ -91,6 +110,10 @@ public abstract class Operation
 
     /// <summary>Reads an input already checked against the schema into the input type; throws <see cref="JsonException"/> or <see cref="OperationInputException"/> when the type cannot take it.</summary>
     internal abstract object ReadInput(JsonObject input);
+
+    /// <summary>Reads an output a result stage shaped back into the output type, so the command line's text is made from what the stage let through.</summary>
+    internal object ReadOutput(JsonObject output) =>
+        output.Deserialize(OutputType, OperationJson.Options) ?? throw new InvalidOperationException($"The output of '{Name}' read back as null.");
 
     /// <summary>Runs the handler on an input <see cref="ReadInput"/> made.</summary>
     internal abstract Task<object> RunAsync(OperationCaller caller, object input, CancellationToken cancellation);
