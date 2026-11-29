@@ -20,7 +20,6 @@ public sealed class AppSessionStoreTests : IDisposable
     public void Dispose()
     {
         databases.Dispose();
-        Environment.SetEnvironmentVariable(StateVerbDatabases.PasswordVariable, null);
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         DbDataGateway.Tests.Config.TestFolder.Delete(directory);
     }
@@ -61,7 +60,6 @@ public sealed class AppSessionStoreTests : IDisposable
         if (engine != "sqlite")
         {
             connection = databases.Provision(engine);
-            Environment.SetEnvironmentVariable(StateVerbDatabases.PasswordVariable, databases.Password);
         }
         var (storeA, _) = Instance(engine, connection);
         var (storeB, stateB) = Instance(engine, connection);

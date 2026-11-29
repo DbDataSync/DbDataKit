@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 namespace DbDataWorkspace.Tests;
 
 /// <summary>
-/// The Workspace server offers itself to a console that is waiting (plan 13a, L03; plan 22a GP31): with the console's announce address in the environment it posts an announcement naming itself <c>dbdataworkspace</c>, and the single-use
+/// The Workspace server offers itself to a console that is waiting (plan 13a, L03; plan 22a GP31): with the console's announce address in its variables it posts an announcement naming itself <c>dbdataworkspace</c>, and the single-use
 /// code in it lets the console pair, as an administrator confirming it there would.
 /// </summary>
 [Collection(ServerCollection.Name)]
@@ -46,15 +46,9 @@ public sealed class WorkspaceAnnouncementTests
         WebApplication? server = null;
         try
         {
-            var previous = (Environment.GetEnvironmentVariable(ConsoleAnnouncer.UrlVariable), Environment.GetEnvironmentVariable(ConsoleAnnouncer.NameVariable));
-            Environment.SetEnvironmentVariable(ConsoleAnnouncer.UrlVariable, announceUrl);
-            Environment.SetEnvironmentVariable(ConsoleAnnouncer.NameVariable, "Workspaces on the lab box");
-            try { server = WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri($"https://127.0.0.1:{FreePort()}")), WorkspaceServer.Certificate(directory), _ => { }); }
-            finally
-            {
-                Environment.SetEnvironmentVariable(ConsoleAnnouncer.UrlVariable, previous.Item1);
-                Environment.SetEnvironmentVariable(ConsoleAnnouncer.NameVariable, previous.Item2);
-            }
+            // the variables reach this server alone: one set for the whole process would reach every server other tests build meanwhile, and the first of them to announce would be the one this console heard
+            var variables = new Dictionary<string, string?> { [ConsoleAnnouncer.UrlVariable] = announceUrl, [ConsoleAnnouncer.NameVariable] = "Workspaces on the lab box" };
+            server = WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri($"https://127.0.0.1:{FreePort()}")) { Variables = variables.GetValueOrDefault }, WorkspaceServer.Certificate(directory), _ => { });
             await server.StartAsync();
 
             var announcement = await received.Task.WaitAsync(TimeSpan.FromSeconds(30));
