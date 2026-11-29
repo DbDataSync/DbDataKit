@@ -30,7 +30,8 @@ today. Each is marked:
 
 - **keep:** it runs or configures the service on its machine: the process, its registration, folder, state database, certificate, own secret
   store, pairing and joining, health, recovery, and the first steps of an install before anyone can sign in;
-- **operation:** a person or an agent does it in a running service, so it becomes an operation (`Shared/src/DbDataKit.Operations`) or is already a screen; the
+- **operation:** a person or an agent does it in a running service, including a setting changed while the service runs (a Runner's posture or
+  labels, the Gateway's mask-key rotation, `instance rotate-key`; answer from the owner, 2026-11-29: "Yes, option 1 for P4"), so it becomes an operation (`Shared/src/DbDataKit.Operations`) or is already a screen; the
   replacement is named;
 - **remove:** nothing replaces it.
 
@@ -97,7 +98,7 @@ Operation:
 
 - `runs list`, `tasks list|run|pause|resume` [person, tests]: AGENTTOOLS-9, runs (the Runner's Runs and Tasks screens).
 - `label add|remove|list` [person]: AGENTTOOLS-9, Runner settings.
-- `package require-signatures|require-sandbox-run|allow-production-binding` [person, tests]: AGENTTOOLS-9, Runner settings (see CLI-P4).
+- `package require-signatures|require-sandbox-run|allow-production-binding` [person, tests]: AGENTTOOLS-9, Runner settings.
 - `package install` [the runtime scripts `publish-runtime.sh` of Build, Sync and Store, person, tests]: AGENTTOOLS-9, packages ("Publish a
   package from files" on the Packages screen).
 - `package build`, `package test` [Workspace, person, tests]: CLI-8 takes them out of the Workspace; for a person, the integration project's
@@ -125,14 +126,15 @@ Operation:
 - `apps instance-save|instance-list|instance-remove|nav-save|nav-list|nav-remove|list|rollback|remove|approve|approval-list|approval-revoke`
   (12) [person, tests]: AGENTTOOLS-9, apps.
 - `views publish|list` [person, tests]: AGENTTOOLS-9 (the console's dashboards page publishes today).
-- `semantic describe|query|explain|members` [person, tests]: AGENTTOOLS-10, the Gateway's MCP tools (see CLI-P3).
+- `semantic describe|query|explain|members` [person, tests]: AGENTTOOLS-10, the Gateway's MCP tools and the console's query screens (answer from the owner, 2026-11-29: "P3, yes, remove those verbs").
 - `lineage graph|impact|provenance` [person, tests]: AGENTTOOLS-9, with the console's lineage graph.
 
 Remove:
 
 - `apps store-pair|store-list|store-remove` [tests]: they already answer "Gone" (CLI-11).
 - `datasource adopt` [person, tests]: hands a data source to a Build server, which was deleted (CLI-11).
-- `query run` [person, `check_docs_commands.py`, tests]: a smoke-test client (see CLI-P3).
+- `query run` [person, `check_docs_commands.py`, tests]: removed; the tests and docs that use it call the shared Flight SQL client, and `health check`
+  says whether the Gateway answers (answer from the owner, 2026-11-29: "P3, yes, remove those verbs").
 - `ui mcp` [person, tests]: AGENTTOOLS-13.
 
 ### dbdatastore: keep 0, operation 4, remove 3
@@ -194,7 +196,7 @@ Operation, a Runner task of the build package, started from the Workspace's Depl
 
 Remove:
 
-- `semantic describe|query|explain|members` [person, tests]: the Gateway's `semantic` verbs are the same client (see CLI-P3).
+- `semantic describe|query|explain|members` [person, tests]: removed, the same client as the Gateway's `semantic` verbs (answer from the owner, 2026-11-29: "P3, yes, remove those verbs").
 - `ui mcp` [CI `dbdatabuild-ci.yml` (the web page in a browser), Build's MCP scripts, person, tests]: AGENTTOOLS-13.
 - `ui terminal`, `project agent-kit`, `help code|matrix|dialects` [person, tests]: removed once CLI-15 has made the references pages of Build's docs,
   so no reference is lost (answer from the owner, 2026-11-28: "Option 1 and 2 both have their merit. As long as we don't lose the references it's fine
@@ -247,35 +249,6 @@ The Gateway's `semantic` verbs (4) go with AGENTTOOLS-10.
 - INSTALLER-7: the admin commands on the local API; CLI keeps what it moves.
 - SAMPLEDATA: Build's seeds and generator move to `Shared/` there (the library `DbDataKit.SampleData`), which CLI-12 calls; the names of `project seed`
   and `connection seed` follow the owner's answer there.
-
-## Proposed decisions
-
-### CLI-P3: clients of a running Gateway (default, awaiting the owner)
-
-**Scenario.** An administrator checks a new Gateway with `dbdatagateway query run --user ana --password ... --datasource sales --sql "select 1"`, and an author asks a published model
-`dbdatagateway semantic query sales --sql "..."`; `dbdatabuild semantic query` does the same through `DbDataKit.Semantic.Cli`.
-
-**Options.**
-1. Build's `semantic` verbs are removed (the same client as the Gateway's); the Gateway's `semantic` verbs become the operations of its MCP tools
-   (AGENTTOOLS-10) and the console's query screens; `query run` is removed, and the tests and docs that use it call the shared Flight SQL client.
-2. As 1, but `query run` stays as a smoke test a person runs after an install.
-3. Keep all of them on the Gateway's program.
-
-**Recommendation.** Option 1: none of them runs or configures the Gateway; `health check` already says whether it answers.
-
-### CLI-P4: settings changed while a service runs are operations (default, awaiting the owner)
-
-**Scenario.** An administrator turns on `package require-signatures` for a Runner, adds a label with `label add gpu`, rotates the Gateway's hash-mask
-key with `access mask-key-rotate`, or moves the console to a new signing key with `instance rotate-key`. Each changes a running service's settings,
-so it could be read as "configures a service" (keep) or as an administrator's act in a running service (operation).
-
-**Options.**
-1. Operation: the line is drawn at the machine. What needs the machine, a stopped service or no signed-in person yet (the process, registration,
-   folder, state database, certificate, own secret store, pairing and joining, health, recovery, the first steps of an install) is kept; a setting
-   changed while the service runs is an operation with its role and audit.
-2. Keep: every setting of a service stays a verb of its program.
-
-**Recommendation.** Option 1, which "The commands" follows: the console already shows these settings, and an operation records who changed them.
 
 ## Open designs
 

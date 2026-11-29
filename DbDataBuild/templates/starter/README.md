@@ -2,12 +2,12 @@
 
 A tiny project to try dbdatabuild without a database: three source tables (`raw.customers`, `raw.orders`,
 `raw.payments`), a staging layer that tidies them, and two marts (`marts.orders`, `marts.customers`). The data is
-made up by SQL in `seeds/`, so every command below runs on your own machine with nothing else installed.
+made up by SQL in `samples/`, so every command below runs on your own machine with nothing else installed.
 
 ```
 dbdatabuild project compile                         # check config, models, see how each query lowers, and write the load scripts (rendered/) to read and commit
 dbdatabuild project show graph --columns            # what reads what, and where each column comes from
-dbdatabuild project seed                       # generate the rows of the mapped models into .dbdatabuild/seed.duckdb (inspect it with any DuckDB tool)
+dbdatabuild project sample-data                       # generate the rows of the mapped models into .dbdatabuild/sample-data.duckdb (inspect it with any DuckDB tool)
 dbdatabuild project sample marts.orders        # run a model on that data and look at the rows
 dbdatabuild project tests run                       # the project's tests: metadata rules and model tests
 ```
@@ -17,7 +17,7 @@ dbdatabuild project tests run                       # the project's tests: metad
 | Folder | What |
 |---|---|
 | `models/raw/` | one **mapped** model (`kind: mapped`, no query) per table the project reads but does not build: its columns and types |
-| `seeds/` | one DuckDB query per source that generates its rows from a `seed` and a `scale` (`dbdatabuild project seed --seed 7 --scale 500`) |
+| `samples/` | one DuckDB query per source that generates its rows from a `seed` and a `scale` (`dbdatabuild project sample-data --seed 7 --scale 500`) |
 | `models/staging/` | views: names made consistent, a status mapped to a group, cents turned into dollars |
 | `models/marts/` | tables: `orders` pivots payments into one column per method; `customers` aggregates orders |
 | `tests/metadata/` | rules over what the project *is* (staging only reads sources, every model has a grain, ...) |
@@ -38,22 +38,22 @@ read and validated against its columns when the project loads (a check on a colu
 ## Things to try
 
 - `dbdatabuild project show graph +marts.customers` and `dbdatabuild project show graph --column raw.payments.amount_cents`.
-- Change `seeds/macros.sql` (`scale`) or run `seed --scale 1000`, then `sample marts.customers --limit 10`.
+- Change `samples/macros.sql` (`scale`) or run `sample-data --scale 1000`, then `sample marts.customers --limit 10`.
 - Break something on purpose: rename a column in `models/marts/orders.sql` and run `dbdatabuild project compile`, then `dbdatabuild project tests run`.
 - Add a mart of your own, for example revenue per month, and write a model test for it.
 
 ## Trying it on a sandbox database
 
-The source tables are what `seeds/` generates, and `load-seeds` can put them in an empty SQL Server (or PostgreSQL) database you do not mind filling. The logins are environment variables
+The source tables are what `samples/` generates, and `connection sample-data` can put them in an empty SQL Server (or PostgreSQL) database you do not mind filling. The logins are environment variables
 (`DBDATAKIT_BUILD_SQLSERVER_WRITE` for what writes, `DBDATAKIT_BUILD_SQLSERVER_READ` for what reads; see the main documentation):
 
 ```
-dbdatabuild connection seed                 # shows what it would create and fill; connects to nothing
-dbdatabuild connection seed --apply         # creates the tables of the mapped models and loads them (--replace drops and recreates tables that exist)
+dbdatabuild connection sample-data                 # shows what it would create and fill; connects to nothing
+dbdatabuild connection sample-data --apply         # creates the tables of the mapped models and loads them (--replace drops and recreates tables that exist)
 dbdatabuild connection init --apply               # the tracking tables
 dbdatabuild project compile --check     # the rendered files are checked in against the models
 dbdatabuild connection deploy --write-plan --accept-inferred   # reads the database, writes a plan you can read
 dbdatabuild connection deploy --apply-plan plans/sqlserver/<the plan>.plan.yml
 ```
 
-Then compare: `dbdatabuild project sample <model> --limit 5` shows what DuckDB computes for the same seeds, and the tables in the database hold the same rows.
+Then compare: `dbdatabuild project sample <model> --limit 5` shows what DuckDB computes for the same sample data, and the tables in the database hold the same rows.

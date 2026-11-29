@@ -10,7 +10,7 @@ Macros need the lowerer (they are refused with `lowering: { enabled: false }`), 
 ```
 dbdatabuild project compile                          # expand the macros; rendered/lowered/<model>/lowered.sql is the query after DuckDB expanded them
 dbdatabuild project show graph +marts.status_totals_history   # the macros are nodes of the graph: dollars(), snapshot_at(), status_totals()
-dbdatabuild project seed                             # the rows of the mapped models (ledger.orders 80 rows, ledger.orders_history 305)
+dbdatabuild project sample-data                             # the rows of the mapped models (ledger.orders 80 rows, ledger.orders_history 305)
 dbdatabuild project sample marts.orders --limit 5    # run a model on them
 dbdatabuild project tests run                        # a model test per mart; the macros are tested through them
 ```
@@ -48,6 +48,6 @@ A model that calls a macro depends on it (`dollars()  (macro)` in `project show 
 
 ## Running it on a database
 
-`connection seed --apply` creates both source tables in an empty database (SQL Server created `COLLATE Latin1_General_100_CS_AS` to match the profile) and `connection init --apply`, `connection deploy --write-plan --accept-inferred` and
+`connection sample-data --apply` creates both source tables in an empty database (SQL Server created `COLLATE Latin1_General_100_CS_AS` to match the profile) and `connection init --apply`, `connection deploy --write-plan --accept-inferred` and
 `--apply-plan` build the three marts, as in the `retail` README (which also walks through `refresh`, `status`, `monitor` and the `refresh.check` levels). The conformance suite builds the project on SQL Server 2022 and on PostgreSQL 17
-and compares every mart, row by row, with what DuckDB gives on the same seeds, so the expansion is checked against DuckDB on both engines. For PostgreSQL replace the lines at the top of `dbdatabuild.yml` as its comment says and keep the `parameters:` block.
+and compares every mart, row by row, with what DuckDB gives on the same sample data, so the expansion is checked against DuckDB on both engines. For PostgreSQL replace the lines at the top of `dbdatabuild.yml` as its comment says and keep the `parameters:` block.

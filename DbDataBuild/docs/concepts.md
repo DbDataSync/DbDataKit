@@ -57,7 +57,7 @@ Every command says, in its header and in `--help`, what it touches:
 | `project compile [models]` | check the project and write the compiled files (`rendered/`, refresh plans); `--check` for CI | `P⇒P` |
 | `project tests run [tests]` | run the project's tests | `P→` |
 | `project sample <models>` | run models on sample data | `P→` |
-| `project seed` | build the sample rows of the mapped models | `P⇒P` |
+| `project sample-data` | build the sample rows of the mapped models | `P⇒P` |
 | `project import <c> [tables]` | export a connection's tables as models | `C→P` |
 | `project show loads\|graph\|metadata\|plan` | read-only views | `P→` |
 | `project agent-kit` | install the skill for AI agents | `P⇒P` |
@@ -73,7 +73,7 @@ Every command says, in its header and in `--help`, what it touches:
 | `connection refresh <c>` | run the routine loads | `P⇒D` |
 | `connection monitor <c>` | the timeline of deploys and refreshes | `C→` |
 | `connection compare <c> <table>` | compare the data of two tables | `C→` |
-| `connection seed <c>` | put sample data into a sandbox database | `P⇒S` |
+| `connection sample-data <c>` | put sample data into a sandbox database | `P⇒S` |
 | `connection publish <c>` | store the project's metadata in the database | `P⇒T` |
 
 ### Interfaces and help

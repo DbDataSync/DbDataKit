@@ -48,6 +48,12 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
     /// <summary>The destinations the server's own code may connect to, when something other than the file says (tests); null: the <c>outbound:</c> setting of <c>server.yaml</c>, read when the server is built (<see cref="WorkspaceOutbound"/>).</summary>
     public DbDataKit.Outbound.OutboundList? Outbound { get; init; }
 
+    /// <summary>
+    /// Where the server reads the variables that ask it to announce itself to a console (<see cref="DbDataKit.Web.Trust.ConsoleAnnouncer.UrlVariable"/> and the others of
+    /// <see cref="DbDataKit.Web.Trust.ConsoleAnnouncer"/>); null: the process's environment. <c>server run</c> passes the environment its command line was given.
+    /// </summary>
+    public Func<string, string?>? Variables { get; init; }
+
     public const string Product = "dbdataworkspace";
     /// <summary>The address a first start listens on when no port is configured: the first port of the Workspace's sub-block, or the next free one (<see cref="DbDataKit.Hosting.Startup.ListenPorts"/>).</summary>
     public const string DefaultListen = "https://127.0.0.1:7860";

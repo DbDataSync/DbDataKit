@@ -63,6 +63,8 @@ One pull request at a time across the whole repository.
   subjects in `planning/`) and reuses or extends them, or says why it differs; a near-duplicate with no reason is sent back.
 - New code that runs author code or reaches an outside system for it follows CLAUDE.md's "Sandboxing principles for new code"; isolation built
   for one feature alone, or an author's code handed an address and a login, is sent back.
+- `python3 -I scripts/check_old_plan_refs.py` prints no warning on the head: a baseline line that can shrink is lowered with `--shrink-baseline`
+  on the work branch before the merge.
 - `planning/README.md` changed only for order, status and assignment, and only on the owner's word.
 - Code comments added by the change cite no plan, task id, proposal or subject (`docs/code-comments.md`).
 
@@ -100,7 +102,7 @@ owner has asked for it: if a doc or subject seems missing or thin, report what s
 
 ## Planning and documentation branches
 
-**Planning and documentation only: straight to `main` (owner, 2026-11-18).** A branch whose changes are only planning (`planning/`) and documentation (`docs/`, READMEs and other `.md` files, the agent definitions under `.claude/`) needs no pull request: the reviewer checks it with the same checklist, merges `main` into it if `main` moved, runs the repository checks in a clean worktree of the merge (`python3 -I -m unittest discover -s scripts/tests` and the `scripts/check_*.py` of `CLAUDE.md`, "Build and test", `check_doc_inputs.py` among them), and pushes the merge to `main` without waiting for CI to be idle: such a push starts no product suite (`docs/ci-lessons.md`, "Which changes start which workflow"). It then watches only **Repository checks** and **Planning work in progress** on that commit; the product workflows do not appear for it, which is expected. Before pushing, it confirms the merge changes only those paths: `git diff --name-only origin/main...HEAD` lists nothing outside `planning/`, `.claude/`, `docs/`, the product docs folders and `*.md`; anything else is a code change. Any change to code, tests, scripts, workflows or packaging goes through a pull request into `main`, and keeps the rule above: `main` merged in, CI green on that head, then the merge.
+**Planning and documentation only: straight to `main` (owner, 2026-11-18).** A branch whose changes are only planning (`planning/`) and documentation (`docs/`, READMEs and other `.md` files, the agent definitions under `.claude/`) needs no pull request: the reviewer checks it with the same checklist, merges `main` into it if `main` moved, runs the repository checks in a clean worktree of the merge (`python3 -I -m unittest discover -s scripts/tests` and the `scripts/check_*.py` of `CLAUDE.md`, "Build and test", `check_doc_inputs.py` and `check_old_plan_refs.py` among them), and pushes the merge to `main` without waiting for CI to be idle: such a push starts no product suite (`docs/ci-lessons.md`, "Which changes start which workflow"). It then watches only **Repository checks** and **Planning work in progress** on that commit; the product workflows do not appear for it, which is expected. Before pushing, it confirms the merge changes only those paths: `git diff --name-only origin/main...HEAD` lists nothing outside `planning/`, `.claude/`, `docs/`, the product docs folders and `*.md`; anything else is a code change. Any change to code, tests, scripts, workflows or packaging goes through a pull request into `main`, and keeps the rule above: `main` merged in, CI green on that head, then the merge.
 
 ## Where you work
 

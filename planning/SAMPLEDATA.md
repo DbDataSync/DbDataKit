@@ -8,27 +8,31 @@ sync definition. The same sample data stands in for real data where an agent or 
 
 ## What exists today
 
-- **Build's seeds** (`DbDataBuild/DESIGN.md`, 15.6): a source table can have `seeds/<schema>/<table>.sql`, one deterministic DuckDB query (variables
-  `seed` and `scale`, macros `rnd` and `pick` in `seeds/macros.sql`); seeds may read other seeds, in an order found from the tables they name.
-  `project seed` runs them into `.dbdatabuild/seed.duckdb`; `connection seed` puts them on a SQL Server or PostgreSQL sandbox.
-- **Build's type-driven generator** (`SampleGenerator`, 15.2): fills a source with no seed from its declared columns, deterministic from a seed, with
-  the edge cases (NULLs, case, accents, trailing spaces, empty strings, rounding boundaries). `project sample` runs models on seeded or generated data.
+- **Build's sample queries** (`DbDataBuild/DESIGN.md`, 15.6): a source table can have `samples/<schema>/<table>.sql`, one deterministic DuckDB
+  query (variables `seed` and `scale`, macros `rnd` and `pick` in `samples/macros.sql`); a query may read other queries' tables, in an order found
+  from the tables they name. `project sample-data` runs them into `.dbdatabuild/sample-data.duckdb`; `connection sample-data` puts them on a SQL
+  Server or PostgreSQL sandbox; the operations package's manual Runner task `sample_data` runs `connection sample-data --apply`.
+- **The type-driven generator** (`SampleGenerator`, 15.2): fills a table with no query from its declared columns, deterministic from a seed, with
+  the edge cases (NULLs, case, accents, trailing spaces, empty strings, rounding boundaries). `project sample` runs models on sample queries' or
+  generated data.
+- **The shared library `DbDataKit.SampleData`** (`Shared/src/DbDataKit.SampleData/README.md`) holds the query format, its loader (the folder is a
+  parameter), its runner (two sets run one after the other on one connection see each other's tables) and the generator, over a table shape of its
+  own (columns, types, NOT NULL, key). DbDataBuild reaches it through forwarding types in `DbDataBuild.Sample` (`SeedSet`, `SeedLoader`, `SeedRun`,
+  `SeededData`, `SampleGenerator`, `SampleException`) that map a mapped model to the shape and the shared errors to Build's.
 - **Build's model tests** run in DuckDB on given rows.
-- Nothing for Store models, sync definitions or agents; the seeds and the generator live in DbDataBuild, not in `Shared/`.
-- **They move to `Shared/`** (answer from the owner, 2026-11-19: "Builds seeds and generator definitely move to Shared/"): the seed runner, its
-  format and macros, and `SampleGenerator` become a shared library (`Shared/src/DbDataKit.*`, adapter first in DbDataBuild), so Store and Sync models
-  use the same ones.
+- Nothing for Store models, sync definitions or agents.
+- Not built from the design below: data files under `samples/files/` and the warning for a file over 10 MB; a sample run that reads only files
+  inside `samples/` (sample queries run with external access off, so they read no file).
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SAMPLEDATA-1 | Build's sample runner, its format and macros, and `SampleGenerator` move to a shared library `Shared/src/DbDataKit.SampleData` (tests in `Shared/tests/DbDataKit.SampleData.Tests`); DbDataBuild uses it through an adapter, and Build's `seeds/` folder becomes `samples/` as a clean break with no message. Adapter removed by SAMPLEDATA-2. | none | M | Build's sample and seed tests pass with only the folder name changed, and the new library's tests pass, in CI |
-| SAMPLEDATA-2 | DbDataBuild calls `DbDataKit.SampleData` directly and the adapter of SAMPLEDATA-1 is deleted. | SAMPLEDATA-1 | S | Build's sample and seed tests pass with the adapter gone, in CI |
-| SAMPLEDATA-3 | A store project has sample data per entity, from its queries in `samples/` or from the generator: a Sample command and a Sample button in the store project's Designer that shows the rows. | SAMPLEDATA-1 | M | A browser story runs Sample on a two-entity model and sees the same rows on two runs with the same seed, in CI |
-| SAMPLEDATA-4 | A sync project has sample data per source table, and a replication runs on it with no live system: sample source tables in, target rows out. | SAMPLEDATA-1 | M | A test runs a replication on sample data and checks the target rows, in CI |
-| SAMPLEDATA-5 | Sample deployments: deploying a version can choose "with sample data", a seed number and a scale; it loads the version's `samples/` into the source tables and the seeds as usual, and when the tables already hold rows it warns plainly and asks for a second confirmation, in every channel. | SAMPLEDATA-1, SEEDS-2 | M | a test deploys a demo build project with sample data, and a browser story sees the warning and the second confirmation, in CI |
-| SAMPLEDATA-6 | Table files in the shared library: seeds and samples read `<schema>/<table>.yaml` (`columns`, `rows`, and `hints` for samples), a table with both a query and rows is refused naming the two files, and a sample's fixed rows are topped up by the generator at the run's `scale`; the format is registered in `docs/formats.json`. | SAMPLEDATA-1 | M | the library's tests cover each case: rows typed by the model, typed `columns` with no model, NULL rules, both files refused, fixed rows plus generated, in CI |
+| SAMPLEDATA-2 | DbDataBuild calls `DbDataKit.SampleData` directly and the adapter of SAMPLEDATA-1 is deleted: the forwarding types `SeedSet`, `SeedLoader`, `SeedRun`, `SeededData`, `SampleGenerator` and `SampleException` of `DbDataBuild.Sample` go, and the Build names that still say seed for sample data (`SeedCommand`, `LoadSeedsCommand`, `BuildOperations.Seed`, `SeedInput`, `SeedJob`, `SampleOptions.Seeds`, `LoadSeedsTests`) are renamed. | none | S | Build's sample tests pass with the forwarding types gone, in CI |
+| SAMPLEDATA-3 | A store project has sample data per entity, from its queries in `samples/` or from the generator: a Sample command and a Sample button in the store project's Designer that shows the rows. | none | M | A browser story runs Sample on a two-entity model and sees the same rows on two runs with the same seed, in CI |
+| SAMPLEDATA-4 | A sync project has sample data per source table, and a replication runs on it with no live system: sample source tables in, target rows out. | none | M | A test runs a replication on sample data and checks the target rows, in CI |
+| SAMPLEDATA-5 | Sample deployments: deploying a version can choose "with sample data", a seed number and a scale; it loads the version's `samples/` into the source tables and the seeds as usual, and when the tables already hold rows it warns plainly and asks for a second confirmation, in every channel. | SEEDS-2 | M | a test deploys a demo build project with sample data, and a browser story sees the warning and the second confirmation, in CI |
+| SAMPLEDATA-6 | Table files in the shared library: seeds and samples read `<schema>/<table>.yaml` (`columns`, `rows`, and `hints` for samples), a table with both a query and rows is refused naming the two files, and a sample's fixed rows are topped up by the generator at the run's `scale`; the format is registered in `docs/formats.json`. Data files of any format DuckDB reads go under `samples/files/`, a query reading them by a relative path; a sample run reads only files inside `samples/`, through DuckDB's allowed directories as `DbDataKit.Connections.DuckDb` sets them; a file over 10 MB gets a warning, not a refusal. | none | M | the library's tests cover each case: rows typed by the model, typed `columns` with no model, NULL rules, both files refused, fixed rows plus generated, a query that reads a file in `samples/files/`, a query refused reading a file outside `samples/`, a file over 10 MB warned about, in CI |
 | SAMPLEDATA-7 | The grid editor, built from Store's grid: `GridView` and the cell parsing of `fields.ts` move from `@dbdatakit/store-ui` into a shared web package `@dbdatakit/data-grid`, which gains editable cells, paste from Excel and a check of each cell against its type; it edits table files (columns from the model or from `columns:`), the Seeds tab (SEEDS-4) and the sample views use it, Store's UI uses it through an adapter and gets paste in its entity grid, and `docs/ui-editors.md` has its row. Adapter removed by SAMPLEDATA-8. | SAMPLEDATA-6 | M | a browser story pastes three rows from a spreadsheet into a table file, sees a bad date flagged, fixes it and saves, and Store's UI tests pass unchanged, in CI |
 | SAMPLEDATA-8 | `@dbdatakit/store-ui` calls `@dbdatakit/data-grid` directly and the adapter of SAMPLEDATA-7 is deleted. | SAMPLEDATA-7 | S | Store's UI tests pass with the adapter gone, in CI |
 

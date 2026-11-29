@@ -209,7 +209,7 @@ jobs:
           # The bundled DuckDB engine loads and is the pinned release: seeding a project writes a DuckDB file, whose header names the engine.
           want=$(sed -n 's/^VERSION=//p' ../duckdb.pin)
           "$exe" project create retail smoke > /dev/null
-          (cd smoke && "../$exe" project compile > /dev/null && "../$exe" project seed > /dev/null && grep -aq "v$want" .dbdatabuild/seed.duckdb)
+          (cd smoke && "../$exe" project compile > /dev/null && "../$exe" project sample-data > /dev/null && grep -aq "v$want" .dbdatabuild/sample-data.duckdb)
       # The standard package (dist/README.md): files at the zip root, named <product>-v<version>-<rid>.zip.
       - name: Package
         shell: bash

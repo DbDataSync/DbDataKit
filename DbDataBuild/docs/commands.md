@@ -11,7 +11,7 @@ Generated from the command tree of `dbdatabuild` (`UPDATE_GOLDEN=1 dotnet test t
 | [`project tests run`](#project-tests-run) | `P→` | Offline only | Run the project's tests: metadata rules (DuckDB SQL over the metadata views) in tests/metadata/ and model tests (given rows, expected rows) in tests/models/ |
 | [`project tests list`](#project-tests-list) | `P→` | Offline only | List the project's tests with their kind, severity and tags (nothing is run) |
 | [`project sample`](#project-sample) | `P→` | Offline only | Run models on generated or supplied sample data, offline |
-| [`project seed`](#project-seed) | `P⇒P` | Repo files only (no target connection) | Run the seeds (DuckDB queries that generate the rows of the mapped models) into a DuckDB file |
+| [`project sample-data`](#project-sample-data) | `P⇒P` | Repo files only (no target connection) | Run the sample queries (samples/: DuckDB queries that generate the rows of the mapped models) into a DuckDB file |
 | [`project import`](#project-import) | `C→P` | Target read-only | Export tables and views from a connection as mapped models (models/), so models over them bind offline (writes files only with --write) |
 | [`project update`](#project-update) | `C→P` | Target read-only | Bring in everything that comes from connections: the definitions of the models, the metadata of the mapped models and of the tables copies read (columns, types, keys, indexes), and the dialect each Flight SQL server reports, committed in dialects.lock.yml; --offline reads no connection, --check writes nothing |
 | [`project show loads`](#project-show-loads) | `P→` | Offline only | Print the model x connection x operation pairing table |
@@ -39,7 +39,7 @@ Generated from the command tree of `dbdatabuild` (`UPDATE_GOLDEN=1 dotnet test t
 | [`connection monitor`](#connection-monitor) | `C→` | Target read-only | The events (deploys and refreshes), DDL and load history, recorded shapes, and what needs attention; with a refresh plan named, that plan's runs and each member's last success and failure |
 | [`connection compare`](#connection-compare) | `C→` | Target read-only | Compare the data of two tables, of one connection or across connections and engines (by digests): schemas, row counts and a key-based row diff (values are read only with --show-values) |
 | [`connection check`](#connection-check) | `C→` | Target read-only | Run the data checks generated from the semantic models (semantic/) against a connection: each hierarchy level has one parent per member, every key of a relationship exists on its one side, and the one side's keys are unique (counts only unless --show-values) |
-| [`connection seed`](#connection-seed) | `P⇒S` | Target writes (DDL and/or data, as the plan states) | Create the seeded tables (the mapped models) on a connection and fill them from the seeds (prints what it would do unless --apply) |
+| [`connection sample-data`](#connection-sample-data) | `P⇒S` | Target writes (DDL and/or data, as the plan states) | Create the sample tables (the mapped models) on a connection and fill them from the sample queries (prints what it would do unless --apply) |
 | [`connection key-map show`](#connection-key-map-show) | `C→` | Target read-only | Read the map of a key kept in the target (method: key_map): how many mappings it has, the largest integer and where the identity is; with --show-values the mappings, filtered by --value, --text, --part or --contains |
 | [`connection key-map repair`](#connection-key-map-repair) | `C⇒D` | Target writes (DDL and/or data, as the plan states) | An administrator's repair of a key map, one explicit operation (add a missing mapping, set the text of a mapping, remove a mapping nothing uses, reseed the identity): a dry run unless --apply, which needs --reason, writes in one transaction and records who, when and before/after in the repair log beside the map |
 | [`connection publish`](#connection-publish) | `P⇒T` | Tracking tables only | Store the project and model metadata as JSON in the connection for introspection |
@@ -177,23 +177,23 @@ Usage: `dbdatabuild project sample [models]... [options]`
 | `--limit` `<number>` | Rows of each result to show (the row count is always complete) |
 | `--project` `<path>` | Project root (contains models/) |
 | `--rows` `<number>` | Rows generated for each declared model |
-| `--scale` `<number>` | For declared models that have a seed (seeds/): the scale the seed reads with getvariable('scale'), usually how many of the main entity (default: the project's own) |
+| `--scale` `<number>` | For declared models that have a sample query (samples/): the scale the query reads with getvariable('scale'), usually how many of the main entity (default: the project's own) |
 | `--seed` `<number>` | Seed of the generator: the same seed gives the same rows |
 
-## project seed
+## project sample-data
 
-Run the seeds (DuckDB queries that generate the rows of the mapped models) into a DuckDB file.
+Run the sample queries (samples/: DuckDB queries that generate the rows of the mapped models) into a DuckDB file.
 
 Effect: Repo files only (no target connection). Reads and writes: `P⇒P`.
 
-Usage: `dbdatabuild project seed [options]`
+Usage: `dbdatabuild project sample-data [options]`
 
 | Option | Meaning |
 |---|---|
-| `--out` `<file>` | The DuckDB file to write (default: .dbdatabuild/seed.duckdb) |
+| `--out` `<file>` | The DuckDB file to write (default: .dbdatabuild/sample-data.duckdb) |
 | `--project` `<path>` | Project root |
-| `--scale` `<number>` | The variable `scale` the seeds read, usually how many of the main entity (default: the project's own) |
-| `--seed` `<number>` | The variable `seed` the seeds read: the same seed and scale give the same rows |
+| `--scale` `<number>` | The variable `scale` the sample queries read, usually how many of the main entity (default: the project's own) |
+| `--seed` `<number>` | The variable `seed` the sample queries read: the same seed and scale give the same rows |
 
 ## project import
 
@@ -495,7 +495,7 @@ Usage: `dbdatabuild project publish [options]`
 
 | Option | Meaning |
 |---|---|
-| `--operations` | Write the package of the project's person-driven writes instead of its refresh plans (plan 28c E21): the manual-only tasks `apply_plan`, `ack` and `seed`, with the project's sources and a slot for every connection the project uses (the connections its models build on, a copy's origins and their tracking connections; a built-in connection no model builds on is no slot), as the package `<project>-ops` (or --package). A person starts them on the runner (or through the console), and the run is recorded under their name; the write login is the runner's binding |
+| `--operations` | Write the package of the project's person-driven writes instead of its refresh plans (plan 28c E21): the manual-only tasks `apply_plan`, `ack` and `sample_data`, with the project's sources and a slot for every connection the project uses (the connections its models build on, a copy's origins and their tracking connections; a built-in connection no model builds on is no slot), as the package `<project>-ops` (or --package). A person starts them on the runner (or through the console), and the run is recorded under their name; the write login is the runner's binding |
 | `--out` `<text>` | Write the package (package.yaml and files/; for --to gateway gateway.json, models/ and data-sources/) to this directory; nothing is sent, the console deploys it |
 | `--package` `<text>` | The package's name on the runner (default: the project folder's name) |
 | `--project` `<path>` | Project root |
@@ -694,13 +694,13 @@ Usage: `dbdatabuild connection check [connection] [options]`
 | `--project` `<path>` | Project root |
 | `--show-values` | Read and show values: up to --limit of the keys or members that break each check (without it only counts are read) |
 
-## connection seed
+## connection sample-data
 
-Create the seeded tables (the mapped models) on a connection and fill them from the seeds (prints what it would do unless --apply).
+Create the sample tables (the mapped models) on a connection and fill them from the sample queries (prints what it would do unless --apply).
 
 Effect: Target writes (DDL and/or data, as the plan states). Reads and writes: `P⇒S`.
 
-Usage: `dbdatabuild connection seed [connection] [options]`
+Usage: `dbdatabuild connection sample-data [connection] [options]`
 
 | Argument | Meaning |
 |---|---|
@@ -710,9 +710,9 @@ Usage: `dbdatabuild connection seed [connection] [options]`
 |---|---|
 | `--apply` | Create and fill the tables on the write login (default: print what would happen and connect to nothing) |
 | `--project` `<path>` | Project root |
-| `--replace` | Drop and recreate a seeded table that already exists (default: stop at the first table that exists) |
-| `--scale` `<number>` | The variable `scale` the seeds read, usually how many of the main entity (default: the project's own) |
-| `--seed` `<number>` | The variable `seed` the seeds read: the same seed and scale give the same rows |
+| `--replace` | Drop and recreate a sample table that already exists (default: stop at the first table that exists) |
+| `--scale` `<number>` | The variable `scale` the sample queries read, usually how many of the main entity (default: the project's own) |
+| `--seed` `<number>` | The variable `seed` the sample queries read: the same seed and scale give the same rows |
 
 ## connection key-map show
 
@@ -900,7 +900,7 @@ Usage: `dbdatabuild ui mcp [options]`
 | Option | Meaning |
 |---|---|
 | `--allow-apply` | Let an MCP app (a page the host shows the person) apply plans: the person confirms in the app by typing the plan's target; the tools it calls are hidden from the model. Needs the write login in this environment. Independent of --allow-writes, which offers the commands to the model (each run then needs the person's approval). |
-| `--allow-writes` | Also offer the commands that change a target or its tracking tables (apply, run, load-seeds, init, ack, publish-metadata). Off by default: a person runs those. |
+| `--allow-writes` | Also offer the commands that change a target or its tracking tables (apply, run, sample-data, init, ack, publish-metadata). Off by default: a person runs those. |
 | `--no-show` | Do not offer the `show` tool (the link to the page in a browser, or the app screen). The other tools, and the app for the tools that carry it, are unchanged. |
 | `--project` `<path>` | Project root the tools work on |
 

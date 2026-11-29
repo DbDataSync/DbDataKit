@@ -38,7 +38,7 @@ public class SemanticChecksConformanceTests
 
             Ok(Cli("project", "create", "calendar", dir), "create");
             if (name == "postgres") File.WriteAllText(Path.Combine(dir, "dbdatabuild.yml"), PostgresConfig);
-            Ok(Cli("connection", "seed", "--apply"), "seed");
+            Ok(Cli("connection", "sample-data", "--apply"), "sample-data");
             Ok(Cli("project", "compile"), "compile");
             Ok(Cli("connection", "init", "--apply"), "init");
             var plan = Cli("connection", "deploy", "--write-plan", "--accept-inferred");

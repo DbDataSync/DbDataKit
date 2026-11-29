@@ -317,5 +317,5 @@ says so to the owner (naming what seems missing), and searches the old tree only
 ## Old plan ids
 
 Source comments and docs cite ids of the deleted plans (`plan 33 SC23`, `28c E17`). They are not task ids, and nothing new cites them:
-CODECLEANUP-6 adds a check that refuses new ones, and CODECLEANUP-7 to CODECLEANUP-11 remove the existing ones with the comments that are out of date.
+`scripts/check_old_plan_refs.py` refuses new ones, and CODECLEANUP-7 to CODECLEANUP-11 remove the existing ones with the comments that are out of date.
 Git keeps the plans (the old plans folder before the commit that created `planning/`).

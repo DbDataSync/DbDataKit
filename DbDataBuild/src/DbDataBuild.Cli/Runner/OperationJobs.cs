@@ -12,7 +12,7 @@ public sealed record ApplyPlanInput(string Connection, string Plan, string PlanT
 /// <summary>What the acknowledge task is started with: the connection, the kind (`drift`, `definition` or `history`), what is acknowledged and why.</summary>
 public sealed record AckInput(string Connection, string Kind, string Name, string Reason);
 
-/// <summary>What the seed task is started with: the connection, the variables the seeds read and whether a seeded table that exists is dropped and recreated.</summary>
+/// <summary>What the sample data task is started with: the connection, the variables the sample queries read and whether a sample table that exists is dropped and recreated.</summary>
 public sealed record SeedInput(string Connection, int Seed = 1, string Scale = "", bool Replace = false);
 
 /// <summary>
@@ -25,7 +25,7 @@ internal static class BuildOperations
 {
     public const string ApplyPlan = "apply_plan";
     public const string Ack = "ack";
-    public const string Seed = "seed";
+    public const string Seed = "sample_data";
 
     public static IReadOnlyList<string> All { get; } = [ApplyPlan, Ack, Seed];
 
@@ -62,10 +62,10 @@ internal static class BuildOperations
         ],
         Seed =>
         [
-            new("connection", ProgressType.Text, Required: true, Description: "The connection to create and fill the seeded tables on"),
-            new("seed", ProgressType.Int, Default: "1", Description: "The variable `seed` the seeds read"),
-            new("scale", ProgressType.Text, Default: "", Description: "The variable `scale` the seeds read (blank: the project's own)"),
-            new("replace", ProgressType.Bool, Default: "false", Description: "Drop and recreate a seeded table that exists"),
+            new("connection", ProgressType.Text, Required: true, Description: "The connection to create and fill the sample tables on"),
+            new("seed", ProgressType.Int, Default: "1", Description: "The variable `seed` the sample queries read"),
+            new("scale", ProgressType.Text, Default: "", Description: "The variable `scale` the sample queries read (blank: the project's own)"),
+            new("replace", ProgressType.Bool, Default: "false", Description: "Drop and recreate a sample table that exists"),
         ],
         _ => [],
     };
@@ -94,17 +94,17 @@ internal static class BuildOperations
                 if (Get("scale").Length > 0 && !int.TryParse(Get("scale"), out _)) return "`scale` is a whole number.";
                 return null;
             default:
-                return $"`{task}` is not an operation (apply_plan, ack, seed).";
+                return $"`{task}` is not an operation (apply_plan, ack, sample_data).";
         }
     }
 
     private static IEnumerable<string> Split(string text, char separator) => text.Split(separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-    /// <summary>The command line of the task: `connection deploy --apply-plan`, `connection deploy --ack`, `connection seed`. A dry run is the command's own (`--dry-run`, and a seed without `--apply`).</summary>
+    /// <summary>The command line of the task: `connection deploy --apply-plan`, `connection deploy --ack`, `connection sample-data`. A dry run is the command's own (`--dry-run`, and sample data without `--apply`).</summary>
     public static string[] Arguments(string task, IReadOnlyDictionary<string, string> inputs, string project, string? planFile, bool dryRun)
     {
         string Get(string name) => inputs.TryGetValue(name, out var v) ? v : "";
-        var args = new List<string> { "connection", task == Seed ? "seed" : "deploy", Get("connection") };
+        var args = new List<string> { "connection", task == Seed ? "sample-data" : "deploy", Get("connection") };
         switch (task)
         {
             case ApplyPlan:
@@ -234,7 +234,7 @@ public sealed class AckJob : OperationJob<AckInput>
     internal override string Operation => BuildOperations.Ack;
 }
 
-/// <summary>Creates the seeded tables on a connection and fills them (`connection seed --apply`); a dry run prints what it would do and connects to nothing (plan 28c E21).</summary>
+/// <summary>Creates the sample tables on a connection and fills them (`connection sample-data --apply`); a dry run prints what it would do and connects to nothing (plan 28c E21).</summary>
 [RunnerTask(BuildOperations.Seed)]
 public sealed class SeedJob : OperationJob<SeedInput>
 {
