@@ -23,7 +23,6 @@ public sealed class GroupMaskKeyTests : IDisposable
     public void Dispose()
     {
         databases.Dispose();
-        Environment.SetEnvironmentVariable(StateVerbDatabases.PasswordVariable, null);
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         DbDataGateway.Tests.Config.TestFolder.Delete(directory);
     }
@@ -61,7 +60,6 @@ public sealed class GroupMaskKeyTests : IDisposable
     {
         if (engine == "sqlite") return null;
         var connection = databases.Provision(engine);
-        Environment.SetEnvironmentVariable(StateVerbDatabases.PasswordVariable, databases.Password);
         return connection;
     }
 

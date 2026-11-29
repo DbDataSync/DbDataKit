@@ -92,9 +92,16 @@ public static class ConsoleAnnouncing
         app.AnnounceToConsole(product, instanceId, () => port, clients, codes);
 
     /// <summary>As above, for a server that learns its port only once it is listening.</summary>
-    public static IEndpointRouteBuilder AnnounceToConsole(this IEndpointRouteBuilder app, string product, string instanceId, Func<int?> port, IPairedClientStore clients, IPairingCodeStore codes)
+    public static IEndpointRouteBuilder AnnounceToConsole(this IEndpointRouteBuilder app, string product, string instanceId, Func<int?> port, IPairedClientStore clients, IPairingCodeStore codes) =>
+        app.AnnounceToConsole(product, instanceId, port, clients, codes, environment: null);
+
+    /// <summary>
+    /// As above, with the variables read from <paramref name="environment"/> instead of the process's environment (null: the process's). A server whose settings carry its own
+    /// variables announces only where they say, so a second server in the same process (a test suite runs many at once) never announces to the first one's console.
+    /// </summary>
+    public static IEndpointRouteBuilder AnnounceToConsole(this IEndpointRouteBuilder app, string product, string instanceId, Func<int?> port, IPairedClientStore clients, IPairingCodeStore codes, Func<string, string?>? environment)
     {
-        if (ConsoleAnnouncer.FromEnvironment(product, instanceId, port, clients, codes) is not { } announcer) return app;
+        if (ConsoleAnnouncer.FromEnvironment(product, instanceId, port, clients, codes, environment) is not { } announcer) return app;
         var lifetime = app.ServiceProvider.GetRequiredService<IHostApplicationLifetime>();
         lifetime.ApplicationStarted.Register(() => _ = announcer.RunAsync(lifetime.ApplicationStopping));
         return app;
