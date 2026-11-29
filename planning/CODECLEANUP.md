@@ -18,7 +18,9 @@ server as current; what the deleted plans decided and is still true is in the pr
   `scripts/check_old_plan_refs.py` (in CI and in CLAUDE.md's list) fails on a new one, naming the file and the line, and tolerates the ones in
   `scripts/old_plan_refs_baseline.txt`: 8,227 references in 2,722 files when it was added (Shared 1,683 files, the console 254, the Gateway 245,
   Build 177, Sync 169, the Runner 50, `docs/` 37, the Workspace 29, `.github/` 21, Store 18, `scripts/` 15, `dist/` 14, the rest 10). A file that
-  drops references warns until its line is lowered; `--shrink-baseline` lowers every line to what is left.
+  drops references warns until its line is lowered; `--shrink-baseline` lowers every line to what is left. The warning is acted on: a worker or
+  reviewer who sees it runs `--shrink-baseline` and commits the lowered baseline on the same branch (answer from the owner, 2026-11-28: "Warning is
+  fine as long as it triggers an agent to lower the count").
 - The deleted plans held decisions that were only partly carried into product docs (git keeps them at the commit before the one that created
   `planning/`). The migration audit (signed off by the owner on 2026-11-18) traced every item: the decisions it found in no doc are now written as
   design (plan 07 in the Transfer README; plan 14a's saved queries, run records and explorer in `docs/semantic/architecture.md`; plan 15's approval rule
@@ -53,16 +55,6 @@ server as current; what the deleted plans decided and is still true is in the pr
 None.
 
 ## Proposed decisions
-
-### CODECLEANUP-P4: a falling count in the old-plan baseline warns (default, awaiting the owner)
-
-A worker on another subject rewrites a comment in `ServerProducts.cs` that said `(plan 33 SC23)`; the file now holds 56 references where
-`scripts/old_plan_refs_baseline.txt` says 57. Today the check prints a warning that the line can shrink and passes; a file that gains a reference
-fails. Options: (a) warn, as built: nobody fails a build over a baseline line they do not own, and several workers editing comments at once do not
-collide on the baseline file; the cost is that a file can later regain references up to its old count, until the line is lowered (the folder tasks
-CODECLEANUP-7 to -11 lower theirs with `--shrink-baseline`); (b) fail, as `check_product_name.py` and `check_caught_exceptions.py` do: the count is
-exact at every commit, and each commit that removes a reference edits the baseline. Recommendation: (a) while CODECLEANUP-7 to -11 run, since they
-change thousands of lines across folders in parallel; CODECLEANUP-11 deletes the baseline, and then any reference fails.
 
 ### CODECLEANUP-P5: which files the old-plan check leaves out (default, awaiting the owner)
 
