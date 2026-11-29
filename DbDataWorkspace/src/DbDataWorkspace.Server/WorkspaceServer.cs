@@ -96,7 +96,7 @@ public static class WorkspaceServer
         app.UseDbDataPipeline();
         app.MapDbDataEndpoints();
         app.MapPairing(new PairingService(instanceId, fingerprint, clients, files.Codes()));
-        app.AnnounceToConsole("dbdataworkspace", instanceId, settings.Listen.Port, clients, files.Codes());
+        app.AnnounceToConsole("dbdataworkspace", instanceId, () => settings.Listen.Port, clients, files.Codes(), settings.Variables);
         app.MapKeyRotation(new KeyRotationService(instanceId, clients, new MemoryReplayCache()));
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
         if (settings.Development) log($"Development mode: every management call without a token is the user '{DevelopmentAdministrator.Name}', with every server role.");
