@@ -422,6 +422,67 @@ How it works now, and what to keep true when you add a job:
 | `COPY failed` or `not found` for `.native-archives` in the Build image build | the `COPY ... .native-archive[s] /native-archives/` lost its pattern, or a `.dockerignore` excludes the folder | keep the pattern and keep the folder out of every ignore list |
 | `ReplicationChecksIntegrationTests` ... `Collections differ ... [Pass, Pass, Fail]` (history of a check has one more entry than the test made) | the test host also evaluates checks on its clock (FQ10), so an evaluation with no run can fall between the test's own; read a check's history by what each entry is for (its run id), never by position |
 
+### Package mirror outages (apt in image builds and jobs)
+
+Ubuntu's and Debian's package servers are unreachable now and then. The `compose` job once failed for that reason: the Gateway image's
+`apt-get install unixodbc` could not reach `archive.ubuntu.com` or `security.ubuntu.com` and ended with `exit code: 100`. CI image builds and jobs now
+install their packages from a cache CI keeps, and use the mirror only when the cache cannot serve them.
+
+How it works, and what to keep true when you add an image or a job that installs packages:
+
+- **`scripts/apt-install.sh`** installs packages. Given `--archives <folder>`, it copies the package lists and the `.deb` files saved there into
+  place and installs with `apt-get install --no-download`. When the folder is missing, was saved on another release (`ubuntu-noble-amd64`,
+  `debian-trixie-amd64`), or cannot install the packages, it runs `apt-get update` and the download against the mirror: apt's own five retries per
+  file, three rounds with 10 s and 30 s waits between them, and an index that cannot be fetched counts as a failure. With `--fill <folder>` it
+  saves what the packages need into the folder. `--t64` installs a package by its t64 name where the release has one (`libasound2t64` on Ubuntu
+  24.04). Its last line names the source it used:
+
+  ```
+  apt-install: installed unixodbc from the saved packages in /ctx/.apt-archives/gateway (saved on ubuntu-noble-amd64), nothing downloaded
+  apt-install: no saved packages in /ctx/.apt-archives/gateway; using the package mirror
+  apt-install: installed unixodbc from the package mirror
+  ```
+
+- **A Dockerfile** that installs packages has a stage `apt-archives` that saves them with `--fill`, on the image's own base, and installs with
+  `RUN --mount=type=bind,target=/ctx bash /ctx/scripts/apt-install.sh --archives /ctx/.apt-archives/<name> --clean <packages>`. The bind mount
+  reads the build context without copying it, so the saved packages never become a layer of the image, and a local build without them installs
+  from the mirror. The Gateway image (`gateway`), the export layer (`export`) and testenv's `postgres-logical` (`postgres-logical`) work this way.
+  An image whose build context is cut down by a `Dockerfile.dockerignore` lists `scripts/apt-install.sh` and `.apt-archives/<name>` in it
+  (`dist/export`, `testenv/postgres-logical`).
+- **The action `.github/actions/apt-cache`** restores `.apt-archives/<name>/` from the Actions cache. Its key holds the runner image, a hash of the
+  Dockerfile (or of the job's package names) and of `apt-install.sh`, and the ISO week. In a new week the action restores last week's folder and
+  saves the packages again from the mirror (`docker build --target apt-archives --output type=local,...` for an image, `apt-install.sh --fill` on
+  the runner for a job), so the packages pick up security updates. When the mirror cannot be reached it keeps last week's folder and writes a
+  warning, `apt-cache: the package mirror could not be reached for <name>; using the packages saved under <key>`. Given `packages:`, it also
+  installs them on the runner. A job that builds such an image uses the action, with `dockerfile:`, before the build:
+
+  ```yaml
+  - uses: ./.github/actions/apt-cache
+    with:
+      name: gateway
+      dockerfile: DbDataGateway/Dockerfile
+  - run: dist/compose/check.sh dist/compose/gateway.yml dbdatagateway
+  ```
+
+  A job that installs packages on the runner uses it with `packages:` (and `env: ACCEPT_EULA: Y` for `msodbcsql18`), never `sudo apt-get`.
+- **The log shows which source was used.** A build that used the cache prints the line `installed ... from the saved packages ..., nothing
+  downloaded` in the step that builds the image. A build that went to the mirror prints `using the package mirror` first.
+- **`scripts/check_apt_cache.py`** (run by the `package-versions` job; test in `scripts/tests`) fails a Dockerfile, a workflow step or a composite
+  action that calls `apt-get` or `apt` to install, update or upgrade, a Dockerfile that installs from `.apt-archives` without a stage `apt-archives`,
+  and a job that builds such an image (`docker build`, a compose file, `testenv.sh up` with an engine built from it) without the action before it.
+  It is the third check of the same kind, beside `check_duckdb_cache.py` and `check_native_cache.py`, and reuses their workflow parsing.
+- **Cloud sessions are unchanged.** A testenv engine is still pulled whole where it can be. `postgres-logical` is still built, and a cloud session,
+  where the proxy refuses package repositories, has no saved packages, so its build still fails there as before.
+- **`npx playwright install --with-deps`** (the browser stories of the console and of Build) runs apt itself and still goes to the mirror.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| `apt-install: apt-get update failed 3 times; the package mirror is not reachable or does not have the packages` in an image build, after `apt-install: no saved packages in ...` | the mirror is down and the Actions cache has no folder for this image yet (its Dockerfile or `apt-install.sh` changed, or the cache was evicted) | re-run once the mirror is back; the first green run saves the folder |
+| `::warning::apt-cache: the package mirror could not be reached for <name>; using the packages saved under ...` | a weekly refresh during an outage | none: the build used last week's packages |
+| `apt-install: the packages in ... were saved on ubuntu-jammy-amd64, this is ubuntu-noble-amd64; using the package mirror` | an image's base moved to another release, and the folder came from the old one | none while the mirror answers: the build installs from it; the next week's fill saves packages of the new release |
+| `ERROR: failed to calculate checksum of ref ...: "/scripts/apt-install.sh": not found` | the image's `Dockerfile.dockerignore` keeps the script out of the build context | add `!scripts/apt-install.sh` and `!.apt-archives/<name>` to it |
+| `check_apt_cache.py`: `job X, step N: it builds <Dockerfile>, but no step before it uses ./.github/actions/apt-cache` | a new job builds an image that installs packages | add the action with that `dockerfile:` before the build |
+
 ### Sync's planner and the runner's engine work (plan 28c E11)
 
 | Signature | Cause | Fix |

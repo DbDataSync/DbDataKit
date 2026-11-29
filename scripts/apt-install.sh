@@ -113,7 +113,7 @@ fill() {
   mkdir -p "$tmp/lists" "$tmp/debs"
   find "$lists" -maxdepth 1 -type f ! -name lock -exec cp {} "$tmp/lists/" \;
   if compgen -G "$debs/*.deb" >/dev/null; then cp "$debs"/*.deb "$tmp/debs/"; fi
-  release > "$tmp/release"
+  echo "$(release)" > "$tmp/release"
   printf '%s\n' "${names[@]}" > "$tmp/packages"
   # an older folder (last week's, restored from the cache) is replaced only once the new one is complete
   rm -rf "$dir"; mv "$tmp" "$dir"

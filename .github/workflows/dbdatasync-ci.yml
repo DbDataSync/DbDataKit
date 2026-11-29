@@ -55,7 +55,7 @@ jobs:
   changes:
     uses: ./.github/workflows/_changes.yml
     with:
-      paths: '^(DbDataSync/|DbDataKit/|Shared/|testenv/|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdatasync-|_)|actions/setup-product))'
+      paths: '^(DbDataSync/|DbDataKit/|Shared/|testenv/|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatasync-|_)|actions/(setup-product|apt-cache)))'
 
   # ---- ported jobs ----
   dotnet:
