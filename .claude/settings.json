@@ -1,5 +1,9 @@
 {
   "permissions": {
+    "allow": [
+      "mcp__github__merge_pull_request",
+      "Bash(gh api -X PUT repos/DbDataSync/DbDataKit/pulls/*/merge*)"
+    ],
     "ask": [
       "Edit(/CLAUDE.md)",
       "Edit(/planning/ROLES.md)",
