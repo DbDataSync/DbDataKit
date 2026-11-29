@@ -173,8 +173,8 @@ the Gateway. A request that brings credentials is checked as before: a token tha
 
 What each server does with the flag:
 
-- The console makes the person in its own users at the start, with the role admin. `SessionAuthenticationHandler` takes a request without a session,
-  or with one that no longer resolves, as that person (`DevelopmentSignIn` is registered). `/api/auth/status` answers `"development": true`, and the
+- The console makes the person in its own users at the start, with the role admin. `SessionAuthenticationHandler` takes a request without a session
+  as that person (`DevelopmentSignIn` is registered). `/api/auth/status` answers `"development": true`, and the
   web app shows a banner on every page. No first-run invitation is written.
 - The Workspace and the Runner keep no people. `UseManagementAuthentication(..., development: true)` takes a call without an `X-DbData-Token` header as
   the person with every server role (`DevelopmentAdministrator.Token`), from a client named `development`.
@@ -183,8 +183,7 @@ What each server does with the flag:
   agent can send the token instead. Its management API works as the Workspace's.
 
 The start refuses the flag at the folder step, naming it, when a listener is not on a loopback address (`127.0.0.1`, `::1`, `localhost`) or when the
-process runs as a Windows service or a systemd unit (`DevelopmentFlag` in `DbDataKit.Hosting.Startup`). The Gateway's listeners that have no address
-take `127.0.0.1` with the flag. Example of a refusal:
+process runs as a Windows service or a systemd unit (`DevelopmentFlag` in `DbDataKit.Hosting.Startup`). Example of a refusal:
 
 ```
 $ dbdatarunner server run --repo ~/dev/runner --listen https://0.0.0.0:7840 --development

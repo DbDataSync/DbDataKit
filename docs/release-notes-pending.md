@@ -23,7 +23,7 @@ release moves the entries into its notes and empties this file.
   administrator, a person each server makes at its start with every role, so nobody signs in to a development instance; the console's pages show a
   "Development mode" banner, and the Gateway writes the person's personal access token to `development-token` in its data folder. The start refuses
   the flag when a listener is not on a loopback address or the server runs as a Windows service or a systemd unit, and the startup-failure file names
-  the flag. With the flag, the Gateway's listeners that have no address take `127.0.0.1`. `scripts/dev-instance.sh start` uses it. What to do:
+  the flag. `scripts/dev-instance.sh start` uses it. What to do:
   nothing; never add the flag to an installed service.
 
 ## The Gateway's HTTP modules share one listener

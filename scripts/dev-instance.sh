@@ -283,8 +283,9 @@ pair() { # service: a single-use token from the console and the service's own pa
 run_args() { # service -> the arguments of its `server run`; --development makes every request without credentials the development administrator
   case "$1" in
     console) echo "server run --repo $(folder_of console) --web-root $ROOT/Shared/web/console/dist --development" ;;
-    # the Gateway's server run takes its data folder as a setting; --repo is what its other commands take
-    gateway) echo "server run --Gateway:DataDirectory=$(folder_of gateway) --development" ;;
+    # the Gateway's server run takes its data folder as a setting; --repo is what its other commands take. It serves Flight SQL and the mcp module,
+    # which an agent of the session reaches with .dev/token
+    gateway) echo "server run --Gateway:DataDirectory=$(folder_of gateway) --Gateway:Modules:0=flightsql --Gateway:Modules:1=mcp --development" ;;
     *) echo "server run --repo $(folder_of "$1") --development" ;;
   esac
 }
