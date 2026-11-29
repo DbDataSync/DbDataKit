@@ -58,13 +58,13 @@ public partial class FanInFanOutTemplateConformanceTests
             var eastText = File.ReadAllText(eastFile);
             var westText = File.ReadAllText(westFile);
             Assert.Contains("access: readonly", eastText);
-            var refused = Cli("connection", "seed", "store_east", "--seed", "1", "--apply");
+            var refused = Cli("connection", "sample-data", "store_east", "--seed", "1", "--apply");
             Assert.NotEqual(0, refused.Exit);
             Assert.Contains("DDB-455", refused.Err);
             File.WriteAllText(eastFile, eastText.Replace("access: readonly", "# access: readonly"));
             File.WriteAllText(westFile, westText.Replace("access: readonly", "# access: readonly"));
-            Ok(Cli("connection", "seed", "store_east", "--seed", "1", "--apply"), "seed east");
-            Ok(Cli("connection", "seed", "store_west", "--seed", "2", "--apply"), "seed west");
+            Ok(Cli("connection", "sample-data", "store_east", "--seed", "1", "--apply"), "seed east");
+            Ok(Cli("connection", "sample-data", "store_west", "--seed", "2", "--apply"), "seed west");
             File.WriteAllText(eastFile, eastText);
             File.WriteAllText(westFile, westText);
             Ok(Cli("project", "compile"), "compile");

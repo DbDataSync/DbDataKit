@@ -41,7 +41,7 @@ public class ProjectFileCommandTests : IDisposable
     {
         var hash = Put("models/a.sql", "SELECT 1\n");
         Put(".git/config", "x");
-        Put(".dbdatabuild/seed.duckdb", "x");
+        Put(".dbdatabuild/sample-data.duckdb", "x");
         var (exit, doc) = Run(null, "project", "file", "list");
         Assert.Equal(0, exit);
         var files = doc["data"]!["files"]!.AsArray();

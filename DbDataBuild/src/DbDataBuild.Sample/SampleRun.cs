@@ -16,8 +16,8 @@ public sealed record SampleModel(string Name, IReadOnlyList<ColumnDefinition> Co
 /// <param name="Rows">Rows generated per declared model.</param>
 /// <param name="Limit">Rows of each result that are returned (the row count is always complete).</param>
 /// <param name="DataDir">A directory of CSV files named after declared models (`staging.orders.csv`); a declared model with a file uses it instead of generated rows.</param>
-/// <param name="Seeds">The project's seeds (DESIGN.md 15.6): a declared model with a seed is filled by running it, with the variables `seed` and `scale`, instead of generated at random.</param>
-/// <param name="Scale">The variable `scale` the seeds read; null keeps the project's default.</param>
+/// <param name="Seeds">The project's sample queries (`samples/`, DESIGN.md 15.6): a declared model with one is filled by running it, with the variables `seed` and `scale`, instead of generated at random.</param>
+/// <param name="Scale">The variable `scale` the sample queries read; null keeps the project's default.</param>
 public sealed record SampleOptions(int Rows = 50, int Seed = 1, int Limit = 20, string? DataDir = null, SeedSet? Seeds = null, int? Scale = null, DbDataBuild.Core.DuckPrelude? Macros = null);
 
 public sealed record SampleColumn(string Name, string Type);
@@ -62,7 +62,7 @@ public static class SampleRun
         foreach (var statement in (options.Macros?.Schemas ?? []).Concat(options.Macros?.Types ?? [])) Exec(db, statement);
 
         var tables = new List<SampleTable>();
-        // sources with a seed (and no CSV of their own) are filled by their seeds, together with the seeds those read
+        // sources with a sample query (and no CSV of their own) are filled by their queries, together with the queries those read
         var seeded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (options.Seeds is { Seeds.Count: > 0 } seedSet)
         {
@@ -77,7 +77,7 @@ public static class SampleRun
                     {
                         seeded.Add(l.Name);
                         var s = bySource[l.Name];
-                        tables.Add(Read(db, s.Name, s.Kind, s.Columns.Select(c => new SampleColumn(c.Name, c.Type)).ToList(), options, null, $"seeded by {l.File} (seed {options.Seed}{(options.Scale != null ? $", scale {options.Scale}" : "")})", []));
+                        tables.Add(Read(db, s.Name, s.Kind, s.Columns.Select(c => new SampleColumn(c.Name, c.Type)).ToList(), options, null, $"from {l.File} (seed {options.Seed}{(options.Scale != null ? $", scale {options.Scale}" : "")})", []));
                     }
                 }
                 catch (SampleException ex) { foreach (var name in wanted) { seeded.Add(name); tables.Add(new SampleTable(name, bySource[name].Kind, Columns(bySource[name].Columns), 0, [], ex.Message, null, [])); } }

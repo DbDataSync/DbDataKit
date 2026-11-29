@@ -71,7 +71,7 @@ public class TemplateConformanceTests
             }
             if (native) File.AppendAllText(Path.Combine(dir, "dbdatabuild.yml"), "\nrewrites:\n  fidelity: native\n");
 
-            Ok(Cli("connection", "seed", "--apply"), "load-seeds");
+            Ok(Cli("connection", "sample-data", "--apply"), "sample-data");
             Ok(Cli("project", "compile"), "render --write");
             Ok(Cli("connection", "init", "--apply"), "init");
             var plan = Cli("connection", "deploy", "--write-plan", "--accept-inferred");

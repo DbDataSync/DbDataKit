@@ -2,7 +2,7 @@
 
 Two models and a semantic model. `marts.dim_date` is a calendar built from a date series: one row for every day of three years, with the **fiscal year, quarter and month** each day is in
 (as labels that carry the year: `FY2025`, `FY2025-Q1`, `FY2025-P01`) and the same three labels **one year earlier** (`prior_year_*`). `marts.fct_sales` is a small fact on top of
-the seeded `shop.sales`. `semantic/calendar.yml` is the semantic model: the date dimension with its levels, a **calendar** (so a period in a question, such as "last complete fiscal
+the sample `shop.sales`. `semantic/calendar.yml` is the semantic model: the date dimension with its levels, a **calendar** (so a period in a question, such as "last complete fiscal
 month" or "the same quarter last year", is resolved from the table), a **hierarchy** (year > quarter > month), the sales measures, and the relationship from a sale to its day.
 
 ```
@@ -31,7 +31,7 @@ The hierarchy and the relationship are claims about the data, and a wrong claim 
 `dbdatabuild project tests list --kind semantic` lists them; `dbdatabuild connection check` runs them against a database (it only reads; counts only unless `--show-values`):
 
 ```
-dbdatabuild connection seed --apply                  # shop.sales, from seeds/shop/sales.sql
+dbdatabuild connection sample-data --apply                  # shop.sales, from samples/shop/sales.sql
 dbdatabuild connection init --apply
 dbdatabuild connection deploy --write-plan --accept-inferred
 dbdatabuild connection deploy --apply-plan <the plan file>

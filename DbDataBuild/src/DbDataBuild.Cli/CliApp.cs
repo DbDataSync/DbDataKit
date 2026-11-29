@@ -159,7 +159,7 @@ public static class CliApp
                     var ppRange = new Option<string?>("--runtime-range") { Description = "The engine versions the package accepts, instead of this tool's minor line (`0.4.x`, `>=0.4 <1`)" };
                     var ppOut = new Option<string?>("--out") { Description = "Write the package (package.yaml and files/; for --to gateway gateway.json, models/ and data-sources/) to this directory; nothing is sent, the console deploys it" };
                     var ppRunnerSchedules = new Option<bool>("--runner-schedules") { Description = "The runner schedules the plans from the first activation; always so since the Build server and its scheduler were deleted (plan 33 SC23), and the option is kept so a script that gives it still runs" };
-                    var ppOperations = new Option<bool>("--operations") { Description = "Write the package of the project's person-driven writes instead of its refresh plans (plan 28c E21): the manual-only tasks `apply_plan`, `ack` and `seed`, with the project's sources and a slot for every connection the project uses (the connections its models build on, a copy's origins and their tracking connections; a built-in connection no model builds on is no slot), as the package `<project>-ops` (or --package). A person starts them on the runner (or through the console), and the run is recorded under their name; the write login is the runner's binding" };
+                    var ppOperations = new Option<bool>("--operations") { Description = "Write the package of the project's person-driven writes instead of its refresh plans (plan 28c E21): the manual-only tasks `apply_plan`, `ack` and `sample_data`, with the project's sources and a slot for every connection the project uses (the connections its models build on, a copy's origins and their tracking connections; a built-in connection no model builds on is no slot), as the package `<project>-ops` (or --package). A person starts them on the runner (or through the console), and the run is recorded under their name; the write login is the runner's binding" };
                     cmd.Options.Add(ppOperations);
                     cmd.Options.Add(ppProject); cmd.Options.Add(ppTo); cmd.Options.Add(ppPackage); cmd.Options.Add(ppRange); cmd.Options.Add(ppRunnerSchedules); cmd.Options.Add(ppOut);
                     cmd.SetAction(pr => Reported(pr, spec, (o, e) => Runner.ProjectPublishCommand.Run(spec, pr.GetValue(ppProject)!.FullName,
@@ -183,7 +183,7 @@ public static class CliApp
                     break;
                 case "ui mcp":
                     var mcpProject = new Option<DirectoryInfo>("--project") { Description = "Project root the tools work on", DefaultValueFactory = _ => new DirectoryInfo(".") };
-                    var mcpWrites = new Option<bool>("--allow-writes") { Description = "Also offer the commands that change a target or its tracking tables (apply, run, load-seeds, init, ack, publish-metadata). Off by default: a person runs those." };
+                    var mcpWrites = new Option<bool>("--allow-writes") { Description = "Also offer the commands that change a target or its tracking tables (apply, run, sample-data, init, ack, publish-metadata). Off by default: a person runs those." };
                     var mcpApply = new Option<bool>("--allow-apply") { Description = "Let an MCP app (a page the host shows the person) apply plans: the person confirms in the app by typing the plan's target; the tools it calls are hidden from the model. Needs the write login in this environment. Independent of --allow-writes, which offers the commands to the model (each run then needs the person's approval)." };
                     var mcpNoShow = new Option<bool>("--no-show") { Description = "Do not offer the `show` tool (the link to the page in a browser, or the app screen). The other tools, and the app for the tools that carry it, are unchanged." };
                     cmd.Options.Add(mcpProject); cmd.Options.Add(mcpWrites); cmd.Options.Add(mcpApply); cmd.Options.Add(mcpNoShow);
@@ -198,15 +198,15 @@ public static class CliApp
                     var sampleLimit = new Option<int>("--limit") { Description = "Rows of each result to show (the row count is always complete)", DefaultValueFactory = _ => 20 };
                     var sampleData = new Option<DirectoryInfo?>("--data") { Description = "A directory of CSV files named after declared models (staging.orders.csv) to use instead of generated rows" };
                     var sampleDeclared = new Option<bool>("--declared") { Description = "Also show the declared (mapped and native) models the models read" };
-                    var sampleScale = new Option<int?>("--scale") { Description = "For declared models that have a seed (seeds/): the scale the seed reads with getvariable('scale'), usually how many of the main entity (default: the project's own)" };
+                    var sampleScale = new Option<int?>("--scale") { Description = "For declared models that have a sample query (samples/): the scale the query reads with getvariable('scale'), usually how many of the main entity (default: the project's own)" };
                     cmd.Arguments.Add(sampleModels); cmd.Options.Add(sampleScale);
                     cmd.Options.Add(sampleProject); cmd.Options.Add(sampleRows); cmd.Options.Add(sampleSeed); cmd.Options.Add(sampleLimit); cmd.Options.Add(sampleData); cmd.Options.Add(sampleDeclared);
                     cmd.SetAction(pr => Reported(pr, spec, (o, e) => SampleCommand.Run(spec, pr.GetValue(sampleProject)!.FullName, pr.GetValue(sampleModels) ?? [], pr.GetValue(sampleRows), pr.GetValue(sampleSeed), pr.GetValue(sampleLimit), pr.GetValue(sampleScale), pr.GetValue(sampleData)?.FullName, pr.GetValue(sampleDeclared), o, e)));
                     break;
-                case "project seed":
+                case "project sample-data":
                     var seedProject = new Option<DirectoryInfo>("--project") { Description = "Project root", DefaultValueFactory = _ => new DirectoryInfo(".") };
-                    var seedSeed = new Option<int>("--seed") { Description = "The variable `seed` the seeds read: the same seed and scale give the same rows", DefaultValueFactory = _ => 1 };
-                    var seedScale = new Option<int?>("--scale") { Description = "The variable `scale` the seeds read, usually how many of the main entity (default: the project's own)" };
+                    var seedSeed = new Option<int>("--seed") { Description = "The variable `seed` the sample queries read: the same seed and scale give the same rows", DefaultValueFactory = _ => 1 };
+                    var seedScale = new Option<int?>("--scale") { Description = "The variable `scale` the sample queries read, usually how many of the main entity (default: the project's own)" };
                     var seedOut = new Option<FileInfo?>("--out") { Description = $"The DuckDB file to write (default: {SeedCommand.DefaultFile})" };
                     cmd.Options.Add(seedProject); cmd.Options.Add(seedSeed); cmd.Options.Add(seedScale); cmd.Options.Add(seedOut);
                     cmd.SetAction(pr => Reported(pr, spec, (o, e) => SeedCommand.Run(spec, pr.GetValue(seedProject)!.FullName, pr.GetValue(seedSeed), pr.GetValue(seedScale), pr.GetValue(seedOut)?.FullName, o, e)));
@@ -222,12 +222,12 @@ public static class CliApp
                     cmd.Options.Add(loadsProject);
                     cmd.SetAction(pr => Reported(pr, spec, (o, e) => RenderCommand.Loads(spec, pr.GetValue(loadsProject)!.FullName, o, e)));
                     break;
-                case "connection seed":
+                case "connection sample-data":
                     var lsProject = new Option<DirectoryInfo>("--project") { Description = "Project root", DefaultValueFactory = _ => new DirectoryInfo(".") };
                     var lsTarget = ConnectionArgument("Connection to load", spec.Name);
-                    var lsSeed = new Option<int>("--seed") { Description = "The variable `seed` the seeds read: the same seed and scale give the same rows", DefaultValueFactory = _ => 1 };
-                    var lsScale = new Option<int?>("--scale") { Description = "The variable `scale` the seeds read, usually how many of the main entity (default: the project's own)" };
-                    var lsReplace = new Option<bool>("--replace") { Description = "Drop and recreate a seeded table that already exists (default: stop at the first table that exists)" };
+                    var lsSeed = new Option<int>("--seed") { Description = "The variable `seed` the sample queries read: the same seed and scale give the same rows", DefaultValueFactory = _ => 1 };
+                    var lsScale = new Option<int?>("--scale") { Description = "The variable `scale` the sample queries read, usually how many of the main entity (default: the project's own)" };
+                    var lsReplace = new Option<bool>("--replace") { Description = "Drop and recreate a sample table that already exists (default: stop at the first table that exists)" };
                     var lsApply = new Option<bool>("--apply") { Description = "Create and fill the tables on the write login (default: print what would happen and connect to nothing)" };
                     cmd.Arguments.Add(lsTarget); cmd.Options.Add(lsProject); cmd.Options.Add(lsSeed); cmd.Options.Add(lsScale); cmd.Options.Add(lsReplace); cmd.Options.Add(lsApply);
                     cmd.SetAction(pr => Reported(pr, spec, (o, e) => LoadSeedsCommand.Run(spec, pr.GetValue(lsProject)!.FullName, pr.GetValue(lsTarget), pr.GetValue(lsSeed), pr.GetValue(lsScale), pr.GetValue(lsReplace), pr.GetValue(lsApply), o, e, environment ?? Environment.GetEnvironmentVariable)));
