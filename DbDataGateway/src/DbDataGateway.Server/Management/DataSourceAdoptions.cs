@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DbDataGateway.Server.Configuration;
 
 namespace DbDataGateway.Server.Management;
 
@@ -26,7 +27,7 @@ public sealed class DataSourceAdoptions(string configDirectory)
             Directory.CreateDirectory(Path.GetDirectoryName(FileOf(dataSource))!);
             var temp = FileOf(dataSource) + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
             File.WriteAllText(temp, list.ToJsonString(Json), new UTF8Encoding(false));
-            File.Move(temp, FileOf(dataSource), overwrite: true);
+            ConfigFileReplace.Replace(temp, FileOf(dataSource));
         }
     }
 
