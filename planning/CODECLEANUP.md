@@ -20,7 +20,11 @@ server as current; what the deleted plans decided and is still true is in the pr
   Build 177, Sync 169, the Runner 50, `docs/` 37, the Workspace 29, `.github/` 21, Store 18, `scripts/` 15, `dist/` 14, the rest 10). A file that
   drops references warns until its line is lowered; `--shrink-baseline` lowers every line to what is left. The warning is acted on: a worker or
   reviewer who sees it runs `--shrink-baseline` and commits the lowered baseline on the same branch (answer from the owner, 2026-11-28: "Warning is
-  fine as long as it triggers an agent to lower the count").
+  fine as long as it triggers an agent to lower the count"). The check leaves out `planning/`, the release notes (`docs/releases.md`,
+  `docs/release-notes-pending.md`, `docs/release-notes/`), `docs/ci-lessons.md` (its entries are added to, never rewritten by others), the research
+  notes under `DbDataBuild/docs/research/`, the scripts of earlier renames with their tests (`scripts/rename_*`), the check, its test and its baseline,
+  binary files and the git history; everything else is read, `.claude/` and `DbDataSync/architecture/` included (answer from the owner, 2026-11-29:
+  "Yes, keep P5 as built").
 - The deleted plans held decisions that were only partly carried into product docs (git keeps them at the commit before the one that created
   `planning/`). The migration audit (signed off by the owner on 2026-11-18) traced every item: the decisions it found in no doc are now written as
   design (plan 07 in the Transfer README; plan 14a's saved queries, run records and explorer in `docs/semantic/architecture.md`; plan 15's approval rule
@@ -55,15 +59,6 @@ server as current; what the deleted plans decided and is still true is in the pr
 None.
 
 ## Proposed decisions
-
-### CODECLEANUP-P5: which files the old-plan check leaves out (default, awaiting the owner)
-
-`docs/ci-lessons.md` names `plan 29b U01` in a lesson; the check does not read it. Left out for good: `planning/`, the release notes
-(`docs/releases.md`, `docs/release-notes-pending.md`, `docs/release-notes/`), `docs/ci-lessons.md` (its entries are added to, never rewritten by
-others), the research notes under `DbDataBuild/docs/research/`, the scripts of earlier renames with their tests (`scripts/rename_*`), the check, its
-test and its baseline, binary files and the git history. Everything else is read, `.claude/` and `DbDataSync/architecture/` included (CODECLEANUP-4
-deletes most of the latter, and its lines then warn). Options: (a) as built; (b) read `docs/ci-lessons.md` too and rewrite its plan references in
-CODECLEANUP-11, which edits others' entries. Recommendation: (a).
 
 ### CODECLEANUP-P6: what the old-plan check counts as a reference (default, awaiting the owner)
 
