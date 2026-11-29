@@ -17,28 +17,31 @@ public sealed record PairCommandOptions(string Program, Func<CliArgs, string> Da
 }
 
 /// <summary>
-/// <c>&lt;program&gt; pair --host &lt;console&gt; --token &lt;token&gt; --console-thumbprint sha256:&lt;hex&gt; [--address &lt;https address&gt;] [--repo &lt;data folder&gt;]</c>,
+/// <c>&lt;program&gt; pair --host &lt;console&gt; --token &lt;token&gt; --console-thumbprint sha256:&lt;hex&gt; [--address &lt;https address&gt;] [--repo &lt;data folder&gt;] [--no-restart]</c>,
 /// the command the console prints for a server to join it. It writes <c>join-request.yaml</c> into the server's data folder and restarts the server's
 /// service, which joins at its start as its own account (<see cref="ServerJoin"/>). With no service registered it says how to start the server.
-/// <c>--token -</c> reads the token from standard input.
+/// <c>--token -</c> reads the token from standard input. <c>--no-restart</c> writes the request and leaves any registered service of the program alone:
+/// a server run from a checkout or a second data folder joins at its own start, and an installed service on the same machine keeps running untouched.
 /// Design: docs/install.md#pairing
 /// </summary>
 public static class JoinPairCommand
 {
     public const string Name = "pair";
 
-    public const string Usage = "--host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <data folder>]";
+    public const string Usage = "--host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <data folder>] [--no-restart]";
 
     public static Noun Create(PairCommandOptions options) => Noun.Command("pair", new Verb("pair",
         "Join the console that printed this command: writes the join request into the data folder and restarts the service, which joins at its start",
         EffectClass.RepoFilesOnly, Usage, (args, context) => RunAsync(args, context, options),
         DataSchemas.Object([("request", DataSchemas.String), ("console", DataSchemas.String), ("restarted", DataSchemas.Boolean), ("joined", DataSchemas.Boolean)], "request", "console", "restarted", "joined")));
 
+    private static readonly IReadOnlySet<string> Flags = new HashSet<string> { "no-restart" };
+
     private static readonly IReadOnlySet<string> Valued = new HashSet<string> { "host", "token", "console-thumbprint", "address", "repo" };
 
     public static async Task<int> RunAsync(string[] args, CliContext context, PairCommandOptions options)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), Valued);
+        var parsed = CliArgs.Parse(args, Flags, Valued);
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0 || parsed.Get("host") is not { } host || parsed.Get("token") is not { } token || parsed.Get("console-thumbprint") is not { } thumbprint)
         {
             await context.Error.WriteLineAsync($"Usage: {options.Program} {Name} {Usage}");
@@ -74,10 +77,15 @@ public static class JoinPairCommand
         context.Data["joined"] = false;
         await context.Out.WriteLineAsync($"Wrote the join request {path}; the server joins {console} at its next start.");
 
+        var repo = parsed.Get("repo") is { } given ? $" --repo {given}" : "";
+        if (parsed.Has("no-restart"))
+        {
+            await context.Out.WriteLineAsync($"Did not restart the service (--no-restart). Start the server to join: {options.Program} server run{repo}");
+            return CliExit.Ok;
+        }
         var restart = await options.Restart(context.Cancellation);
         if (!restart.Registered)
         {
-            var repo = parsed.Get("repo") is { } given ? $" --repo {given}" : "";
             await context.Out.WriteLineAsync($"No {options.Program} service is registered on this machine. Start the server to join: {options.Program} server run{repo}");
             return CliExit.Ok;
         }
