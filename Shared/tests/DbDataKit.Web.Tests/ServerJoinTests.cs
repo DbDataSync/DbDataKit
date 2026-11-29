@@ -258,6 +258,34 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task With_no_restart_the_request_is_written_and_a_registered_service_is_not_restarted()
+    {
+        var token = Mint();
+        var restarts = 0;
+        var (output, error) = (new StringWriter(), new StringWriter());
+        var context = new CliContext(output, error, new StringReader(""), Ct);
+        var router = new NounRouter("dbdatarunner", [JoinPairCommand.Create(new PairCommandOptions("dbdatarunner", _ => _folder.FullName, _ =>
+        {
+            restarts++;
+            return Task.FromResult(new ServiceRestartResult(true));
+        }) { JoinWait = TimeSpan.FromSeconds(1) })]);
+
+        var exit = await router.RunAsync(["pair", "--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint),
+            "--repo", _folder.FullName, "--no-restart"], context);
+
+        Assert.True(exit == 0, error.ToString());
+        Assert.Equal(0, restarts);
+        Assert.Equal(token, JoinRequestFile.Read(ServerJoin.RequestPath(_folder.FullName))!.Token);
+        Assert.False((bool)context.Data["restarted"]!);
+        Assert.Contains($"Restarted no service (--no-restart). Start the server to join: dbdatarunner server run --repo {_folder.FullName}", output.ToString());
+
+        // the same command without the flag restarts the registered service
+        await router.RunAsync(["pair", "--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint)],
+            new CliContext(new StringWriter(), new StringWriter(), new StringReader(""), Ct));
+        Assert.Equal(1, restarts);
+    }
+
+    [Fact]
     public void A_server_listening_on_every_address_is_called_at_this_machine_s_name()
     {
         Assert.Equal(System.Net.Dns.GetHostName().ToLowerInvariant(), ServerJoin.AddressFor(new Uri("https://0.0.0.0:7841")).Host.ToLowerInvariant());

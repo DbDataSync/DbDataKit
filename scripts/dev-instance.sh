@@ -11,7 +11,7 @@
 #   start     prepares the services, then starts each one that is not running, console first, as a process of its own from its build output
 #             (`server run`). Its data folder is under .dev/ (.dev/server, .dev/gateway, .dev/runner, .dev/workspace): SQLite state, and the port the
 #             service took from its block of the suite's ports and pinned in its settings. A service that has not joined this console joins it the way
-#             an install does: `dbdatakit setup invite <service>` makes a single-use token, the service's own `pair` command writes the join request,
+#             an install does: `dbdatakit setup invite <service>` makes a single-use token, the service's own `pair --no-restart` writes the join request,
 #             and the service joins at its start; the console is started for that when it is not running. start waits until each service answers its
 #             `health check`; a service that stops on the way is reported with its startup-failure file. A start with nothing to do prints nothing; a
 #             running service whose build is newer than its process is named, with the restart that serves the new build.
@@ -269,7 +269,8 @@ pair() { # service: a single-use token from the console and the service's own pa
   fi
   mkdir -p -m 700 "$(folder_of "$s")"
   # shellcheck disable=SC2086  # the command's words hold no spaces
-  if ! out="$(run_program "$s" $command --repo "$(folder_of "$s")" 2>&1)"; then
+  # --no-restart: an installed service of the same program on this machine is left running; this one joins at the start below
+  if ! out="$(run_program "$s" $command --repo "$(folder_of "$s")" --no-restart 2>&1)"; then
     echo "dev-instance: the pair command of $s failed:" >&2
     echo "$out" >&2
     return 1

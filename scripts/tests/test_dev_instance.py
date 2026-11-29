@@ -342,6 +342,11 @@ class Lifecycle(Checkout):
         self.assertEqual(["invite gateway", "invite runner", "invite workspace"], [line for line in ran if line.startswith("invite ")])
         self.assertEqual(["joined dbdatagateway token-for-gateway", "joined dbdatarunner token-for-runner", "joined dbdataworkspace token-for-workspace"],
                          [line for line in ran if line.startswith("joined ")])
+        pairs = [line for line in ran if line.startswith("pair ")]
+        self.assertEqual(["dbdatagateway", "dbdatarunner", "dbdataworkspace"], [line.split()[1] for line in pairs])
+        for line in pairs:
+            with self.subTest(line):
+                self.assertTrue(line.endswith(" --no-restart"), "pair restarts no installed service of the same program")
         for line in ran:
             if line.startswith("run "):
                 with self.subTest(line):
