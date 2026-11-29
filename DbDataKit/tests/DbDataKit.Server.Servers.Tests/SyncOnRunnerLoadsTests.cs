@@ -40,7 +40,13 @@ public sealed class SyncOnRunnerLoadsTests(SyncOnRunnerExtrasFixture fixture) : 
         var taskProcesses = H.RunnerProcess.Descendants().Where(p => p.Command.Contains("DbDataSync.TaskRunner.dll", StringComparison.Ordinal)).ToList();
         Assert.True(taskProcesses.Count > 0, "no task process of the engine under the runner: " + string.Join(" | ", H.RunnerProcess.Descendants().Select(p => p.Command)));
         var killedAt = (await H.TargetAsync("bulk")).Rows;
-        foreach (var (pid, _) in taskProcesses) System.Diagnostics.Process.GetProcessById(pid).Kill(entireProcessTree: true);
+        // The runner runs the fixture's other replications beside the drain, each in a task process of its own, and a periodic one ends by itself: one
+        // that ended after the list was read is gone already, which is not a failure. Only the top of each task's tree is killed (its tree goes with it).
+        var taskIds = taskProcesses.Select(p => p.Pid).ToHashSet();
+        var killed = 0;
+        foreach (var (pid, _) in taskProcesses.Where(p => !taskIds.Contains(ParentOf(p.Pid))))
+            if (KillTree(pid)) killed++;
+        Assert.True(killed > 0, "every task process of the engine had ended before it could be killed: " + string.Join(" | ", taskProcesses.Select(p => $"{p.Pid} {p.Command}")));
         H.Step($"bulk: drain process killed with {killedAt} rows in the target");
         Assert.True(killedAt < (long)segments * perSegment, $"the reload had finished ({killedAt} rows) before the process was killed");
 
@@ -62,5 +68,30 @@ public sealed class SyncOnRunnerLoadsTests(SyncOnRunnerExtrasFixture fixture) : 
         Assert.Equal(segments.ToString(), parts!["segments"]);
         Assert.Equal("0", parts.GetValueOrDefault("failed") ?? "0");
         Assert.Equal((segments * perSegment).ToString(), parts["rows_written"]);
+    }
+
+    /// <summary>The parent id of a process, from <c>/proc/&lt;pid&gt;/stat</c>; 0 when the process is gone.</summary>
+    private static int ParentOf(int pid)
+    {
+        try
+        {
+            var stat = File.ReadAllText($"/proc/{pid}/stat");
+            return int.Parse(stat[(stat.LastIndexOf(')') + 2)..].Split(' ')[1]);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException) { return 0; }   // gone while looked at
+    }
+
+    /// <summary>Kills a process and its tree; false when the process had already ended (it is not running, or it ended while it was being killed).</summary>
+    private static bool KillTree(int pid)
+    {
+        System.Diagnostics.Process process;
+        try { process = System.Diagnostics.Process.GetProcessById(pid); }
+        catch (ArgumentException) { return false; }   // no process of that id is running any more
+        using (process)
+        {
+            try { process.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) { return false; }   // it ended between being found and being killed
+            return true;
+        }
     }
 }

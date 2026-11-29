@@ -1,6 +1,7 @@
 using System.Text;
 using DbDataKit.State;
 using DbDataGateway.Server.State;
+using DbDataGateway.Server.Configuration;
 
 namespace DbDataGateway.Server.Serving;
 
@@ -72,7 +73,7 @@ public sealed class PublishedDataSources(DefinitionStore store, StateDatabase st
             Directory.CreateDirectory(FolderIn(dataDirectory));
             var temp = file + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
             File.WriteAllText(temp, current.Content, new UTF8Encoding(false));
-            File.Move(temp, file, overwrite: true);
+            ConfigFileReplace.Replace(temp, file);
             reload();
         }
     }
