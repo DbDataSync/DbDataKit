@@ -26,10 +26,7 @@ public static class DbDataHostExtensions
         configure(options);
         options.Validate();
 
-        var mode = options.ModeOverride ?? HostModeDetector.Detect(
-            args ?? Environment.GetCommandLineArgs().Skip(1).ToArray(),
-            OperatingSystem.IsWindows() && WindowsServiceHelpers.IsWindowsService(),
-            SystemdHelpers.IsSystemdService());
+        var mode = options.ModeOverride ?? DetectMode(args);
 
         var services = builder.Services;
         services.AddSingleton(options);
@@ -66,6 +63,20 @@ public static class DbDataHostExtensions
 
         return mode;
     }
+
+    /// <summary>How this process runs: as a Windows service, as a systemd unit, or from a shell (<c>--console</c> always means a shell). The same answer <see cref="UseDbDataHost"/> acts on.</summary>
+    public static HostMode DetectMode(string[]? args = null) => HostModeDetector.Detect(
+        args ?? Environment.GetCommandLineArgs().Skip(1).ToArray(),
+        OperatingSystem.IsWindows() && WindowsServiceHelpers.IsWindowsService(),
+        SystemdHelpers.IsSystemdService());
+
+    /// <summary>The service manager this process runs under, as a sentence names it (<c>a Windows service</c>, <c>a systemd unit</c>), or null when it runs from a shell.</summary>
+    public static string? ServiceManager(string[]? args = null) => DetectMode(args) switch
+    {
+        HostMode.WindowsService => "a Windows service",
+        HostMode.Systemd => "a systemd unit",
+        _ => null,
+    };
 
     /// <summary>Forwarded headers (only if configured), request timeouts, concurrency limit, drain.</summary>
     public static IApplicationBuilder UseDbDataPipeline(this IApplicationBuilder app)

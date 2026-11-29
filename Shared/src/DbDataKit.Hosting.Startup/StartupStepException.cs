@@ -113,6 +113,16 @@ public sealed class StartupStepException : Exception
             [new("Ports", block.ToString()), new("Excluded port ranges", ExcludedPortRanges.Describe(excludedRanges))], inner);
     }
 
+    /// <summary>
+    /// The folder step of a server started with the development flag (<see cref="DevelopmentFlag"/>) where the flag does not belong: one fact names the
+    /// listener or the service manager, and the message names the flag and how to start without it.
+    /// </summary>
+    public static StartupStepException Development(string problem, StartupFact fact) =>
+        new(StartupStep.Folder,
+            $"{problem} The flag {DevelopmentFlag.Flag} makes every request the development administrator, with no sign-in, so it is for a server on this machine only. "
+            + $"Start the server without {DevelopmentFlag.Flag}, or run it from a shell with every listener on 127.0.0.1, ::1 or localhost.",
+            [new("Flag", DevelopmentFlag.Flag), fact], null);
+
     /// <summary>The join step: the console's address and what it answered (null when it did not answer).</summary>
     public static StartupStepException Join(string consoleAddress, string? answer, Exception? inner = null) =>
         new(StartupStep.Join,

@@ -29,7 +29,8 @@ public sealed class SessionAuthenticationHandler(
     IUserAccounts users,
     AuthOptions authOptions,
     ConsoleTokenValidator? tokens = null,
-    IPasswordCredentials? passwords = null)
+    IPasswordCredentials? passwords = null,
+    DevelopmentSignIn? development = null)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -44,13 +45,13 @@ public sealed class SessionAuthenticationHandler(
 
         var sessionId = Request.Cookies[authOptions.CookieName];
         if (string.IsNullOrEmpty(sessionId))
-            return Task.FromResult(NetworkFallback());
+            return Task.FromResult(Development() ?? NetworkFallback());
 
         // SignalR cannot set headers on a WebSocket handshake, but it does send cookies — which is
         // the other reason this is a cookie scheme rather than a bearer one.
         var user = sessions.Resolve(sessionId, users);
         if (user is null)
-            return Task.FromResult(AuthenticateResult.Fail("The session is not valid."));
+            return Task.FromResult(Development() ?? AuthenticateResult.Fail("The session is not valid."));
 
         return Task.FromResult(AuthenticateResult.Success(Ticket(user)));
     }
@@ -83,6 +84,13 @@ public sealed class SessionAuthenticationHandler(
 
         return AuthenticateResult.NoResult();
     }
+
+    /// <summary>
+    /// A host started with the development flag: a request with no session (or one that ended) is the development administrator, the person the host made
+    /// at its start, so a browser and an agent on this machine reach every screen without signing in. Null otherwise, or when that person was removed.
+    /// </summary>
+    private AuthenticateResult? Development() =>
+        development is not null && users.Get(DevelopmentAdministrator.Id) is { Enabled: true } user ? AuthenticateResult.Success(Ticket(user)) : null;
 
     private AuthenticateResult FromToken(TokenResult result) => ConsoleTokenAuthentication.Authenticate(result, authOptions.Product, Scheme.Name);
 

@@ -165,6 +165,14 @@ button { font-family: inherit; }
 .topbar .crumb.here { color: var(--ink); }
 .topbar .right { margin-left: auto; display: flex; align-items: center; gap: 9px; }
 
+/* a server started with the development flag: on every page, above the breadcrumb bar */
+.development-banner {
+  flex: none;
+  padding: 5px 13px;
+  background: var(--warn); color: #fff;
+  font: 600 12px var(--ui);
+}
+
 /* A panel's countdown to its own next refresh (phase 88). Quiet by construction: it sits in the
    header of the card or pane it describes (phase 103 moved it out of the shared shell chrome) and is
    read at a glance or not at all, so it carries the secondary ink weight rather than competing with

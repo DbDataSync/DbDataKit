@@ -273,7 +273,7 @@ public static class GatewayManagementHost
         var log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Management");
 
         app.UseManagementApiVersion();
-        app.UseManagementAuthentication(validator, refused => log.LogWarning("A management call was refused ({Failure}): {Detail}", refused.Failure, refused.Detail));
+        app.UseManagementAuthentication(validator, refused => log.LogWarning("A management call was refused ({Failure}): {Detail}", refused.Failure, refused.Detail), development: options.Development);
         // after the token check, so an administrator's call is known: everything else is refused with 503 while the server is in maintenance
         app.UseMaintenance(maintenance, context => context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed);
         app.MapPairing(new PairingService(instanceId,

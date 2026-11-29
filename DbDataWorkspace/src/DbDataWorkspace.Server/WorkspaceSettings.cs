@@ -15,6 +15,12 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
     /// <c>startup.skip_folder_permissions_check: true</c> in the settings file): <c>/version</c> says so, and the console's posture page marks the server.
     /// </summary>
     public bool SkipFolderPermissionsCheck { get; init; }
+
+    /// <summary>
+    /// The server runs with the development flag (<c>server run --development</c>): a management call without a token is the development administrator,
+    /// with every server role. The start refuses the flag on a listener that is not loopback, and under a service manager.
+    /// </summary>
+    public bool Development { get; init; }
     /// <summary>Where the state database is, when a flag named it (<c>server run --state-engine</c>); null: the environment and the <c>state:</c> section of <c>server.yaml</c> say (<see cref="WorkspaceState.Resolve"/>), else SQLite.</summary>
     public DbDataKit.State.StateSettings? State { get; init; }
 

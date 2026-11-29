@@ -21,11 +21,25 @@ public static class ManagementAuthentication
 
     private const string ItemKey = "dbdata.management.token";
 
-    public static IApplicationBuilder UseManagementAuthentication(this IApplicationBuilder app, ConsoleTokenValidator validator, Action<TokenResult>? refused = null, string prefix = ApiPrefix) =>
+    /// <param name="app">The server's pipeline.</param>
+    /// <param name="validator">The check of a token.</param>
+    /// <param name="refused">Told why a token was refused, for the server's log.</param>
+    /// <param name="prefix">The path the check covers.</param>
+    /// <param name="development">The server runs with the development flag: a request that brings no token is the development administrator
+    /// (<see cref="DevelopmentAdministrator.Token"/>); a token that is sent is still checked, and refused when it is not valid.</param>
+    public static IApplicationBuilder UseManagementAuthentication(this IApplicationBuilder app, ConsoleTokenValidator validator, Action<TokenResult>? refused = null, string prefix = ApiPrefix,
+        bool development = false) =>
         app.Use(async (context, next) =>
         {
             if (!context.Request.Path.StartsWithSegments(prefix.TrimEnd('/'), StringComparison.Ordinal) && !context.Request.Path.Value!.StartsWith(prefix, StringComparison.Ordinal))
             {
+                await next();
+                return;
+            }
+
+            if (development && string.IsNullOrEmpty(context.Request.Headers[TokenHeader].FirstOrDefault()))
+            {
+                context.Items[ItemKey] = DevelopmentAdministrator.Token(DateTimeOffset.UtcNow);
                 await next();
                 return;
             }
