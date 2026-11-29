@@ -1,8 +1,5 @@
 # SANDBOX: author code runs with only the access it needs
 
-**Draft.** This subject is being worked out with the owner and is incomplete: the last section lists what is proposed and not yet approved. No task
-starts until the plan is complete and approved.
-
 ## Goal
 
 Author code runs in a process sandbox. It has no network, no files outside its own working folder and no secrets. It reaches outside systems
