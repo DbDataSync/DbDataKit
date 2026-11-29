@@ -277,7 +277,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         Assert.Equal(0, restarts);
         Assert.Equal(token, JoinRequestFile.Read(ServerJoin.RequestPath(_folder.FullName))!.Token);
         Assert.False((bool)context.Data["restarted"]!);
-        Assert.Contains($"Restarted no service (--no-restart). Start the server to join: dbdatarunner server run --repo {_folder.FullName}", output.ToString());
+        Assert.Contains($"Did not restart the service (--no-restart). Start the server to join: dbdatarunner server run --repo {_folder.FullName}", output.ToString());
 
         // the same command without the flag restarts the registered service
         await router.RunAsync(["pair", "--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint)],

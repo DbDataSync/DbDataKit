@@ -80,7 +80,7 @@ public static class JoinPairCommand
         var repo = parsed.Get("repo") is { } given ? $" --repo {given}" : "";
         if (parsed.Has("no-restart"))
         {
-            await context.Out.WriteLineAsync($"Restarted no service (--no-restart). Start the server to join: {options.Program} server run{repo}");
+            await context.Out.WriteLineAsync($"Did not restart the service (--no-restart). Start the server to join: {options.Program} server run{repo}");
             return CliExit.Ok;
         }
         var restart = await options.Restart(context.Cancellation);
