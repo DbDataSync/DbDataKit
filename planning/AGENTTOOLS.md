@@ -56,7 +56,6 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-10 | The Gateway's `mcp` module tools as operations, with the agent data rules; the operations the end user's app calls offered as tools (front end) | AGENTTOOLS-3 | M | the module's tests pass unchanged; a read through a client whose rule refuses data is refused naming the rule; the person's column masks still apply |
 | AGENTTOOLS-11 | Screens: the agent data rule of a channel, a model provider and an MCP client; MCP client registration and tokens (`docs/ui-editors.md` rows) | AGENTTOOLS-3, AGENTTOOLS-4 | M | Playwright: register a client, set its rule to refuse, see the refusal in its record |
 | AGENTTOOLS-13 | Remove `ui mcp` from every product (Build's own MCP server included) once the console's and the Gateway's MCP endpoints serve operations; with it `--ask`, `--report-to` and the console's `/api/agents/outside/` and the adapter of AGENTTOOLS-4 for the old token. The commands answer with the sentence naming the console's and the Gateway's MCP; voids `docs/agent-tools.md` ("Model Context Protocol: `ui mcp`", "Recording and asking in the console"), `DbDataBuild/docs/agents.md` (its MCP server), `McpServerTests`, `McpApprovalTests`, `McpReportTests` and Build's `McpServerTests`, each updated or deleted in the same pull request | AGENTTOOLS-5, AGENTTOOLS-10 | M | `RemovedCommands` tests: `ui mcp` in each product answers naming the replacement; no code path starts a stdio MCP server; the goldens are of operations |
-| AGENTTOOLS-14 | The command-surface audit and the golden of MCP tools for every product, as the console has them (`ConsoleCommandSurfaceTests` over `CommandSurface.Audit` and `CommandSurface.Golden`): the Gateway, the Runner, the Workspace, Sync and Store each in its own test project, Build through its spec table, so a command that starts offering something to an agent (a secret, a write) is a line in a review; an operation's line is the one `OperationSurface.Golden` (`DbDataKit.Operations`) writes, the same form, and CLOUDDEV-5's tool list is generated from them | none | S | each product's test passes on its `golden/mcp-tools.txt`; a fake verb with no schema fails naming product and verb; adding a verb an agent may call changes the golden |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
 | AGENTTOOLS-15 | Remove the adapter of AGENTTOOLS-3 that reads the old `data-rules: cloud-providers` form; a file in the old form is refused with a message naming the file and the new setting. | AGENTTOOLS-3 | S | the data rules tests pass with the adapter gone, and a test reads an old-form file and sees the message, in CI |
 
@@ -66,6 +65,61 @@ keep that model from being a rework (R1 to R8).
   operation that replaces each command.
 - AGENTS-4 builds on AGENTTOOLS-10; AUTHORING's tasks for the build-helper and for agents authoring through MCP moved into AGENTTOOLS-8.
 
+
+## Proposed decisions
+
+### AGENTTOOLS-P8: what a service's golden of MCP tools lists: reads only, or reads and writes
+
+Default, awaiting the owner. The console's golden lists what its embedded agent is offered, the verbs that only read. The goldens of the Gateway, the
+Runner and the Workspace list what `ui mcp --ask` offers: the verbs that change something too, each with its traits. Example: someone adds a verb
+`datasource rotate` (writes data) to `dbdatagateway`. With the read-only form the Gateway's golden does not change, and `ui mcp --ask` offers the
+new write to an agent without a line in the review. With the form built, the review shows the line `datasource_rotate  reads-data,writes-data`.
+
+- Option 1 (built): reads and writes for the three services, reads only for the console (what its agent can call, since it is given no writes).
+- Option 2: reads only everywhere, like the console; a write offered with `--ask` shows in no golden.
+- Option 3: two files per service, one per setting.
+
+Recommendation: option 1. The golden is for review, and a write an agent can reach with `--ask` is what a reviewer most needs to see.
+
+### AGENTTOOLS-P9: the goldens of the Runner and the Workspace, which serve no MCP
+
+Default, awaiting the owner. `dbdatarunner` and `dbdataworkspace` have no `ui mcp` and no tool source of an embedded agent, so no agent calls their
+commands today. Their goldens list every verb the rule of `ui mcp` (`McpServer.Offered`) would offer with nothing of theirs kept out, each with its
+traits (the Runner's 49 lines, the Workspace's 26). Example: a person adds `dbdatarunner tasks purge` (deletes); its line appears in the Runner's
+golden, although no agent could call it until the verb became an operation of AGENTTOOLS-9.
+
+- Option 1 (built): every verb as the `ui mcp` rule would offer it; the file shows each verb's traits and changes with every new verb.
+- Option 2: each service gets a list of verbs never offered, as the Gateway has (`secret`, `server pair`, ...), and the golden leaves them out.
+- Option 3: empty goldens until the services' operations exist (AGENTTOOLS-8 and -9), whose lines `OperationSurface.Golden` writes.
+
+Recommendation: option 1 until the operations come; their lines then join the same files.
+
+### AGENTTOOLS-P10: the tools of the Gateway's `mcp` module in a golden
+
+Awaiting the owner. The goldens list the command line's tools (`ui mcp`). The Gateway's `mcp` module (`POST /mcp`) offers other tools
+(`list_semantic_models`, `query_semantic`, `read_entity_rows`, `write_entity_changes`, `approval_status`, and more), which have no traits, only
+"changes something or not", and no golden. CLOUDDEV-5's forwarder answers `tools/list` for that module, so its list cannot be generated from the
+`ui mcp` goldens. Example: someone adds a module tool `delete_view`; no file changes, and the forwarder's committed list does not know it.
+
+- Option 1: a second golden in the Gateway's tests for the module, one line per tool with `changes` or `reads` (a second form of line).
+- Option 2: wait for AGENTTOOLS-10, which makes the module's tools operations; their lines then come from `OperationSurface.Golden` into the
+  Gateway's golden, the same form.
+
+Recommendation: option 2, since CLOUDDEV-5 depends on AGENTTOOLS-5 and lands after the module's tools could be operations; CLOUDDEV-5 then names
+AGENTTOOLS-10 as the source of the Gateway's list.
+
+### AGENTTOOLS-P11: the traits of `semantic query` and `semantic members`
+
+Awaiting the owner; found while writing the Gateway's golden. `semantic query` returns rows and `semantic members` returns the values of an
+attribute, but both declare the effect class offline only, so their traits are `reads-definitions` alone. `ui mcp --refuse-data`, and the
+first data rules of AGENTTOOLS-3 that read the trait `reads-data`, do not leave them out. Example: an agent through a cloud provider whose rule refuses
+data calls `semantic_query` on the Gateway and receives the revenue per customer.
+
+- Option 1: both verbs declare `reads-data` (`EffectClass.TargetReadOnly`, or the trait added), so the Gateway's golden changes to
+  `semantic_query  reads-definitions,reads-data` and the data rules leave them out.
+- Option 2: keep them as they are, as aggregates the person may already see.
+
+Recommendation: option 1, in AGENTTOOLS-3 or a task of SEMANTICS; a data rule that a semantic query passes is not a data rule.
 
 ## Requirements for the permissions model
 
