@@ -15,7 +15,7 @@ whom" and "Planned architecture changes").
   bindings and reads a Gateway's catalog as the person (`DbDataKit.Deploy`); the Workspace's former routes for these answer 410 naming the console's
   call (`docs/publishing.md`, "Deploying a build from the control service").
 - It starts `dbdatabuild`, `dbdatasync` and `dbdatarunner` as child programs (CLI).
-- A sync draft's script is tested on a Runner (the set's task `script-test`); `POST .../script-test` answers 410. For now: SANDBOX step 2 moves the
+- A sync draft's script is tested on a Runner (the set's task `script-test`); `POST .../script-test` answers 410. For now: SANDBOX-6 moves the
   test into the Workspace's sandbox.
 
 ## What is kept
@@ -64,7 +64,7 @@ and `{b}` a build. The role is the one the server and the console's relay table 
 | `POST {ws}/sample` | viewer | `dbdatabuild project sample`: the draft's models run in DuckDB on generated rows | **Stays**; the draft's SQL runs in DuckDB with external access and extension loading off, and Build's tests (`SampleTests`, `ModelTestsTests`) keep it so |
 | `GET {ws}/scripts` | viewer | `dbdatasync script list` on a copy | **Stays** |
 | `POST {ws}/provisioning-plan` | viewer | `dbdatasync provisioning plan <replication> --from-cache` on a copy | **Stays** |
-| `POST {ws}/script-test` | author | `dbdatasync script test`: compiles the draft's C# script and runs it on generated rows, in a child process | **Removed** from the Workspace service, because it runs the author's code there; it is the Sync set's manual task `script-test` on a Runner, and the route answers 410 saying so (`docs/authoring-metadata.md`, "A script's test runs on a Runner"). For now: SANDBOX step 2 moves it into the Workspace's sandbox. |
+| `POST {ws}/script-test` | author | `dbdatasync script test`: compiles the draft's C# script and runs it on generated rows, in a child process | **Removed** from the Workspace service, because it runs the author's code there; it is the Sync set's manual task `script-test` on a Runner, and the route answers 410 saying so (`docs/authoring-metadata.md`, "A script's test runs on a Runner"). For now: SANDBOX-6 moves it into the Workspace's sandbox. |
 | `GET /api/v1/app-build` | viewer | whether this server can build an app, and what it lacks | **Stays** |
 | `POST {ws}/builds` | author | a build: the check, then what the kind makes into `artifact/` (an app: Bun into `app/`) | **Stays** |
 | `GET {ws}/builds` | viewer | the builds of a draft | **Stays** |
@@ -97,9 +97,9 @@ The other routes are outside these paths and stay: `GET /api/v1/info`, `GET|POST
 | `StoreProjectKind` | Store models: template, check with `DataModelLoader` in process, the models and one deploy package per model (`ModelDeployPackage`) | **Stays** |
 | `SyncProjectKind` | a Sync set: template, `SecretFindings`, check and package with `dbdatasync package publish` | **Stays** |
 | `SyncDraftTools`: `ScriptsAsync`, `ProvisioningPlanAsync` | `script list` and `provisioning plan --from-cache` on a copy | **Stays** |
-| `SyncDraftTools`: `ScriptTestAsync` | `script test`: runs the draft's C# | **Removed** from the Workspace service: the Sync set's task `script-test` on a Runner. For now: SANDBOX step 2 moves it into the Workspace's sandbox. |
+| `SyncDraftTools`: `ScriptTestAsync` | `script test`: runs the draft's C# | **Removed** from the Workspace service: the Sync set's task `script-test` on a Runner. For now: SANDBOX-6 moves it into the Workspace's sandbox. |
 | `IntegrationProjectKind`: `CheckAsync`, the `package build` of `BuildCsxAsync`, `BuildCompiledAsync` | an integration's check and build | **Stays** until CLI-8 replaces it; `dotnet publish` runs the project's MSBuild targets, and leaves with CLI-8 |
-| `IntegrationProjectKind`: the `package test` of `BuildCsxAsync` | runs the author's tests before the package is made | **Removed** from the Workspace service by CLI-8, which makes Test a run on a Runner. For now: SANDBOX step 2 runs an integration's tests in the Workspace's sandbox instead. |
+| `IntegrationProjectKind`: the `package test` of `BuildCsxAsync` | runs the author's tests before the package is made | **Removed** from the Workspace service by CLI-8, which makes Test a run on a Runner. For now: SANDBOX-6 runs an integration's tests in the Workspace's sandbox instead. |
 | `IntegrationTemplates` | the starting points of an integration | **Stays** |
 | `ChildProgram`, `BuildTool`, `SyncTool`, `RunnerTool`, `DotnetTool` | start a program with a cleared environment and a time limit | **Stays** until CLI replaces each program (below) |
 | `PackageArtifacts` | the package's name, and what the program printed about it | **Stays** |
@@ -161,19 +161,19 @@ restores (`package build`, `package publish --platform`) reach package sources, 
 | --- | --- | --- | --- | --- |
 | `dbdatabuild` | `BuildTool` (`BuildProjectKind`, `BuildDraftCompiler`) | `project create starter`; `project show metadata`; `project publish --to runner --out` and `--to gateway --out`; `project compile` (on a copy) and `project compile <model> --content`; `project show graph --columns`; `project import --from-cache --write` (on a copy); `project sample` | `project sample` runs the models' SQL in DuckDB on generated rows, with DuckDB's external access off; the others read and write files | CLI-2 moves create, check and package into `Shared/src` and replaces `BuildTool`. Compile, lower, lineage, import and sample also start `dbdatabuild`; CLI-2 names them too, and CLI-12 moves the rest of Build's offline project verbs |
 | `dbdatasync` | `SyncTool` (`SyncProjectKind`, `SyncDraftTools`) | `package publish --to runner --check --json`; `package publish --to runner --out --package [--platform]`, which restores the driver libraries; `script list`; `provisioning plan --from-cache` | none |  CLI-3 replaces `SyncTool` for check and package. `script list` and `provisioning plan` are offline reads that could move the same way. `script test` runs on a Runner now (the set's task `script-test`), so the Workspace no longer starts it. SYNC-2 builds the package for the target Runner's platform, in place of the `SyncPlatform` setting |
-| `dbdatarunner` | `RunnerTool` (`IntegrationProjectKind`) | `package build --out <scratch> --no-lock-write` (the check); `package build --out` (the build); `package test` | `package test` | CLI-8 builds in process with the shared package build library, and makes Test a run on a Runner in a non-production channel. For now: SANDBOX step 2 runs the tests in the Workspace's sandbox instead |
-| `dotnet` (the .NET SDK) | `DotnetTool` (`IntegrationProjectKind`) | `--list-sdks`; `publish <project>` of a compiled integration | `publish` runs the project's MSBuild targets; it leaves with CLI-8 | CLI-8 says the build runs none of the author's code; it does not say how a compiled project is built that way. SANDBOX scenario 1 runs `dotnet` under a policy that reaches only the package sources |
-| `bun` | `BunAppBundler` (`DbDataKit.Apps.Bundling`, through `WorkspaceBuilds`) | `bun install --ignore-scripts` from the vendored store, then `bun build`, in a network namespace with a cleared environment | a Bun macro of the draft would run at bundle time, so a build refuses a draft that has one before Bun starts (`BunMacros`); the Bun of `bun.pin` (1.3.14) accepts `bun build --no-macros` and still runs the macro | not in CLI; SANDBOX scenario 1 runs it under the sandbox's policy on every platform |
+| `dbdatarunner` | `RunnerTool` (`IntegrationProjectKind`) | `package build --out <scratch> --no-lock-write` (the check); `package build --out` (the build); `package test` | `package test` | CLI-8 builds in process with the shared package build library, and makes Test a run on a Runner in a non-production channel. For now: SANDBOX-6 runs the tests in the Workspace's sandbox instead |
+| `dotnet` (the .NET SDK) | `DotnetTool` (`IntegrationProjectKind`) | `--list-sdks`; `publish <project>` of a compiled integration | `publish` runs the project's MSBuild targets; it leaves with CLI-8 | CLI-8 says the build runs none of the author's code; it does not say how a compiled project is built that way. SANDBOX's open design "Later" runs `dotnet` under a sandbox host list that reaches only the package sources, if CLI-8 keeps it |
+| `bun` | `BunAppBundler` (`DbDataKit.Apps.Bundling`, through `WorkspaceBuilds`) | `bun install --ignore-scripts` from the vendored store, then `bun build`, in a network namespace with a cleared environment | a Bun macro of the draft would run at bundle time, so a build refuses a draft that has one before Bun starts (`BunMacros`); the Bun of `bun.pin` (1.3.14) accepts `bun build --no-macros` and still runs the macro | not in CLI; SANDBOX-9 runs it in a process sandbox on every platform with a sandbox backend |
 
 ### Counts
 
 - Routes on these paths: 27. **Stays** 14, **Removed** 13 (two of them, `publish` and `contract`, leave code that **Moves**; `script-test` left
-  the Workspace service for a Runner task, for now: SANDBOX step 2 moves it into the Workspace's sandbox).
+  the Workspace service for a Runner task, for now: SANDBOX-6 moves it into the Workspace's sandbox).
 - Classes and members: 36 rows. **Stays** 15, **Moves** 13, **Removed** 8 (counting `ScriptTestAsync` and `package test`, which leave the
-  Workspace service for a Runner, for now: SANDBOX step 2 runs them in the Workspace's sandbox).
+  Workspace service for a Runner, for now: SANDBOX-6 runs them in the Workspace's sandbox).
 - `DbDataWorkspace` and the state module: 6 rows. **Stays** 4, **Removed** 2.
 - Child programs: 5 (`dbdatabuild`, `dbdatasync`, `dbdatarunner`, and the external `dotnet` and `bun`). All stay until CLI replaces ours;
-  `script test` left the Workspace service for a Runner, and `package test` leaves it; SANDBOX step 2 brings both back into the Workspace's sandbox.
+  `script test` left the Workspace service for a Runner, and `package test` leaves it; SANDBOX-6 brings both back into the Workspace's sandbox.
 
 ### What the control service's deploy uses
 
