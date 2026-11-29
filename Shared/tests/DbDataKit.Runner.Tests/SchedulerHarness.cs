@@ -146,8 +146,13 @@ internal sealed class SchedulerHarness : IDisposable
     public string Explain()
     {
         var lines = new List<string>();
+        var reading = System.Diagnostics.Stopwatch.StartNew();
         try { lines.AddRange(Queue.ListInFlight($"{Package}/{Channel}").Select(i => $"in flight: item {i.Item.Id} {i.Item.Subject} {i.Item.Status}, lease until {i.LeaseExpiresAt:O}")); }
         catch (Exception ex) { lines.Add($"the queue could not be read: {ex.GetType().Name}: {ex.Message}"); }
+        // the newest items in any status, with their run ids: an item that ended while the wait gave up, or that ran under another run id, shows here
+        try { lines.AddRange(Queue.ListAll($"{Package}/{Channel}").TakeLast(3).Select(i => $"latest: item {i.Id} {i.Subject} {i.Status}, run {i.RunId}")); }
+        catch (Exception ex) { lines.Add($"the queue's items could not be read: {ex.GetType().Name}: {ex.Message}"); }
+        lines.Add($"(the queue took {reading.ElapsedMilliseconds} ms to read)");
         RunnerScheduler[] made;
         lock (_made) made = [.. _made];
         foreach (var scheduler in made)
