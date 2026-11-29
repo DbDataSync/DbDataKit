@@ -188,4 +188,29 @@ public sealed class TableFileTests
         Assert.Equal([80.0, 15, 5], file.Hints![1].Weights!);
         Assert.Equal(["sales.customers"], TableRows.Reads(file));
     }
+
+    [Fact]
+    public void A_damaged_file_is_answered_with_diagnostics_and_never_an_exception()
+    {
+        const string text = "columns: [order_id, {name: status, type: string}]\nrows:\n  - [1, shipped]\n  - [2, ~]\nhints:\n  status: {values: [a, b], weights: [1, 2]}\n  order_id: {references: s.t, per_parent: [1, 3]}\n";
+        var rng = new Random(20261129);
+        const string alphabet = "[]{},:-~'\" \n\tax1";
+        for (var i = 0; i < 2000; i++)
+        {
+            var chars = text.ToCharArray().ToList();
+            for (var m = rng.Next(1, 4); m > 0; m--)
+            {
+                var at = rng.Next(chars.Count);
+                switch (rng.Next(3))
+                {
+                    case 0: chars.RemoveAt(at); break;
+                    case 1: chars.Insert(at, alphabet[rng.Next(alphabet.Length)]); break;
+                    default: chars[at] = alphabet[rng.Next(alphabet.Length)]; break;
+                }
+            }
+            var diags = new List<ConfigDiagnostic>();
+            var file = TableFile.Read(new string([.. chars]), "samples/s/t.yaml", diags);
+            Assert.True(file != null || diags.HasErrors(), new string([.. chars]));
+        }
+    }
 }

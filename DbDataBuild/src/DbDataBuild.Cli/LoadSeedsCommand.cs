@@ -48,7 +48,8 @@ internal static class LoadSeedsCommand
 
         var ctx = ProjectContext.Load(root);
         var seeds = SeedLoader.Load(root);
-        if (seeds.Seeds.Count == 0) { error.WriteLine($"The project has no sample queries: put a DuckDB query per mapped model in {SeedLoader.Directory}/<schema name>/<table>.sql."); return CliApp.ExitUsage; }
+        if (seeds.IsEmpty) { error.WriteLine($"The project has no sample queries: put a DuckDB query per mapped model in {SeedLoader.Directory}/<schema name>/<table>.sql, or its rows in {SeedLoader.Directory}/<schema name>/<table>.yaml."); return CliApp.ExitUsage; }
+        foreach (var warning in seeds.Warnings) error.WriteLine($"warning: {warning}");
 
         var ddl = TargetRegistry.Get(engine).CreateDdl(config.ForConnection(target));
         SeededData data;

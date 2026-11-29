@@ -41,6 +41,8 @@ public static class SeedRun
     {
         foreach (var s in seeds.Seeds.Where(s => !sources.Any(d => string.Equals(d.Name, s.Name, StringComparison.OrdinalIgnoreCase))))
             throw new SampleException($"{s.File} is a sample for `{s.Name}`, which is not a mapped model of the project (there is no models/{s.Name.Replace('.', '/')}.yml with kind: mapped).");
+        foreach (var t in seeds.TableFiles.Where(t => !sources.Any(d => string.Equals(d.Name, t, StringComparison.OrdinalIgnoreCase))))
+            throw new SampleException($"{SeedLoader.Directory}/{t.Replace('.', '/')}.yaml is a sample for `{t}`, which is not a mapped model of the project (there is no models/{t.Replace('.', '/')}.yml with kind: mapped).");
     }
 
     private static SeededTable Seeded(LoadedTable t) => new(t.Name, t.File, t.Rows);
