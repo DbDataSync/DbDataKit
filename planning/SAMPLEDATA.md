@@ -17,8 +17,8 @@ sync definition. The same sample data stands in for real data where an agent or 
   generated data.
 - **The shared library `DbDataKit.SampleData`** (`Shared/src/DbDataKit.SampleData/README.md`) holds the query format, its loader (the folder is a
   parameter), its runner (two sets run one after the other on one connection see each other's tables) and the generator, over a table shape of its
-  own (columns, types, NOT NULL, key). DbDataBuild reaches it through forwarding types in `DbDataBuild.Sample` (`SeedSet`, `SeedLoader`, `SeedRun`,
-  `SeededData`, `SampleGenerator`, `SampleException`) that map a mapped model to the shape and the shared errors to Build's.
+  own (columns, types, NOT NULL, key). DbDataBuild calls it directly; its `SampleShapes` maps a mapped model to the shape (the grain as the key) and words Build's
+  two refusals (a sample for a table that is no mapped model; a type with no generator, with the way out `--data`).
 - **Build's model tests** run in DuckDB on given rows.
 - Nothing for Store models, sync definitions or agents.
 - Not built from the design below: data files under `samples/files/` and the warning for a file over 10 MB; a sample run that reads only files
@@ -28,7 +28,6 @@ sync definition. The same sample data stands in for real data where an agent or 
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SAMPLEDATA-2 | DbDataBuild calls `DbDataKit.SampleData` directly and the adapter of SAMPLEDATA-1 is deleted: the forwarding types `SeedSet`, `SeedLoader`, `SeedRun`, `SeededData`, `SampleGenerator` and `SampleException` of `DbDataBuild.Sample` go, and the Build names that still say seed for sample data (`SeedCommand`, `LoadSeedsCommand`, `BuildOperations.Seed`, `SeedInput`, `SeedJob`, `SampleOptions.Seeds`, `LoadSeedsTests`) are renamed. | none | S | Build's sample tests pass with the forwarding types gone, in CI |
 | SAMPLEDATA-3 | A store project has sample data per entity, from its queries in `samples/` or from the generator: a Sample command and a Sample button in the store project's Designer that shows the rows. | none | M | A browser story runs Sample on a two-entity model and sees the same rows on two runs with the same seed, in CI |
 | SAMPLEDATA-4 | A sync project has sample data per source table, and a replication runs on it with no live system: sample source tables in, target rows out. | none | M | A test runs a replication on sample data and checks the target rows, in CI |
 | SAMPLEDATA-5 | Sample deployments: deploying a version can choose "with sample data", a seed number and a scale; it loads the version's `samples/` into the source tables and the seeds as usual, and when the tables already hold rows it warns plainly and asks for a second confirmation, in every channel. | SEEDS-2 | M | a test deploys a demo build project with sample data, and a browser story sees the warning and the second confirmation, in CI |
