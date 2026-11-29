@@ -119,7 +119,7 @@ internal static class LoadSampleDataCommand
         }
     }
 
-    private sealed class LoadFailedException(string table, string reason) : Exception(reason)
+    private sealed class LoadFailedException(string table, string reason, Exception inner) : Exception(reason, inner)
     {
         public string Table { get; } = table;
         public string Reason { get; } = reason;
@@ -149,7 +149,7 @@ internal static class LoadSampleDataCommand
             {
                 // type and driver error number only: the same rule as everywhere (DESIGN.md 14.2)
                 var number = ex is System.Data.Common.DbException { ErrorCode: var code } && code != 0 ? $" (error {code})" : "";
-                throw new LoadFailedException(source.Name, ex.GetType().Name + number);
+                throw new LoadFailedException(source.Name, ex.GetType().Name + number, ex);
             }
         }
         return done;
