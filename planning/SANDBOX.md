@@ -85,6 +85,18 @@ These words have one meaning in this subject. Where a word is already used elsew
 **Scenarios** are named S1 to S8 in the order of the section "Scenarios": S1 build tools, S2 git, S3 draft tests, S4 Runner integrations, S5 suite
 engines, S6 connectors, S7 service call-outs, S8 browser apps.
 
+## Tasks
+
+The spikes answer the open questions of the section "The sandbox" before any library code is written. Each one writes its findings into this file;
+code it writes is kept only where it becomes a test worth keeping. GitHub's hosted Windows runners are Windows Server, which MXC does not support today,
+so the Windows 11 checks are made by hand on a Windows 11 machine (or a self-hosted runner).
+
+| Task | What | Depends on | Size | Done when |
+| --- | --- | --- | --- | --- |
+| SANDBOX-1 | Linux spike: whether Bubblewrap through MXC runs from a systemd service as a non-root account and nested in the suite's containers; whether a program can get around a sandbox host list enforced through a proxy (raw sockets); the cost of starting one sandbox per test | none | S | a test in CI on Linux starts a process with no network and shows its connection attempt fails; the other answers are written in this file |
+| SANDBOX-2 | Windows spike: whether MXC's ProcessContainer runs from a Windows service under a virtual service account (`NT SERVICE\…`) in session 0 without administrator rights; whether Windows Firewall rules for the container accept host names; whether MXC's diagnostic events can be turned off in our build | none | S | checked by hand on a Windows 11 machine, because no hosted CI runner has Windows 11; the findings are written in this file |
+| SANDBOX-3 | Whether to build `DbDataKit.Sandbox` on MXC or call Bubblewrap and AppContainer directly: MXC's licence, release state, the platforms it covers, and what the library would lose without it | none | S | a recommendation in this file, written as a proposal for the owner |
+
 ## What exists today
 
 - **App builds on the Workspace (Linux):** Bun runs in a network namespace with no route and a cleared environment (`docs/apps.md`). It runs as the
