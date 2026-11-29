@@ -4,22 +4,23 @@ Fixing the seven flakes `docs/ci-flakes.md` lists with "fix task: CI-9" (owner, 
 
 ## Built so far
 
-Nothing yet.
+1. `SyncOnRunnerLoadsTests`: the kill takes only the top of each task process tree and tolerates a process that ended (code pushed; not yet looped:
+   needs the Servers suite's programs and both engines).
+2. Gateway port clash: `TestPorts.Free()` for every Gateway test (looped 20 times, entry updated).
+3. Runner scheduler claim test: ticks wait as long as each tick took (looped 20 times on Linux, entry updated).
+4. Gateway install button: `ConfigFileReplace.Replace` for every Gateway configuration write (install tests looped 20 times, entry updated).
+5. Federation sign-in (Windows): the token endpoint reads its form asynchronously, the console test process raises the thread-pool minimum
+   (in progress).
+6. Relay viewer test (Windows): the fake runner answers the console's trust pass (in progress).
 
 ## Not built
 
-1. `SyncOnRunnerLoadsTests` kill of an exited process.
-2. Gateway `CacheSafetyConformanceTests` port clash.
-3. Runner `SchedulerTests` run of a version not served, Windows.
-4. Gateway `ManagementTests` install button, Windows.
-5. `ConsoleFederationTests` sign-in return path, Windows.
-6. `ConsoleRunnerTests` viewer refused by the relay, Windows.
-7. `workspace-publish.spec.ts:130` preview write 401.
+7. `workspace-publish.spec.ts:130` preview write 401: cause not found yet.
 
 ## Open questions
 
-None yet.
+None.
 
 ## Defaults taken
 
-None yet.
+None.
