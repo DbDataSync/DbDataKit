@@ -22,3 +22,5 @@ weekly full runs since.
 | Gateway `ManagementTests.The_install_button_installs_the_component_from_the_release_sets_views_export_as_a_commit...`, Windows | `Assert.Equal() Failure: Expected: "done" Actual: "failed"` | 2026-11-29 | fix task: CI-9 |
 | Gateway `CacheSafetyConformanceTests.Callers_with_different_rules_never_share...(postgres, rules)`, Linux | `DBP-140 Gateway:Rest:Listen: The feeds module has its own port; it is the mcp module's here` | 2026-11-29 | fix task: CI-9 |
 | `workspace-publish.spec.ts:130`, the preview write | 401 where 403 was expected (line 332) | 2026-11-29 | fix task: CI-9 |
+| `compose` job, the Gateway image build (`apt-get install unixodbc`) | `archive.ubuntu.com` / `security.ubuntu.com` connection timed out, `exit code: 100` | 2026-11-29 | fix task: CI-10 |
+| Delivery `ConnectionChannelTests.No_secret_part_of_the_address_is_in_the_failure_the_row_or_the_log(failure: "dns")`, Windows | `Assert.DoesNotContain() Failure: Sub-string found`, a fragment such as `9f3a` found inside a random GUID in the message | 2026-11-29 | fix task: CI-11 |
