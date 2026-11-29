@@ -125,14 +125,15 @@ Operation:
 - `apps instance-save|instance-list|instance-remove|nav-save|nav-list|nav-remove|list|rollback|remove|approve|approval-list|approval-revoke`
   (12) [person, tests]: AGENTTOOLS-9, apps.
 - `views publish|list` [person, tests]: AGENTTOOLS-9 (the console's dashboards page publishes today).
-- `semantic describe|query|explain|members` [person, tests]: AGENTTOOLS-10, the Gateway's MCP tools (see CLI-P3).
+- `semantic describe|query|explain|members` [person, tests]: AGENTTOOLS-10, the Gateway's MCP tools and the console's query screens (answer from the owner, 2026-11-29: "P3, yes, remove those verbs").
 - `lineage graph|impact|provenance` [person, tests]: AGENTTOOLS-9, with the console's lineage graph.
 
 Remove:
 
 - `apps store-pair|store-list|store-remove` [tests]: they already answer "Gone" (CLI-11).
 - `datasource adopt` [person, tests]: hands a data source to a Build server, which was deleted (CLI-11).
-- `query run` [person, `check_docs_commands.py`, tests]: a smoke-test client (see CLI-P3).
+- `query run` [person, `check_docs_commands.py`, tests]: removed; the tests and docs that use it call the shared Flight SQL client, and `health check`
+  says whether the Gateway answers (answer from the owner, 2026-11-29: "P3, yes, remove those verbs").
 - `ui mcp` [person, tests]: AGENTTOOLS-13.
 
 ### dbdatastore: keep 0, operation 4, remove 3
@@ -194,7 +195,7 @@ Operation, a Runner task of the build package, started from the Workspace's Depl
 
 Remove:
 
-- `semantic describe|query|explain|members` [person, tests]: the Gateway's `semantic` verbs are the same client (see CLI-P3).
+- `semantic describe|query|explain|members` [person, tests]: removed, the same client as the Gateway's `semantic` verbs (answer from the owner, 2026-11-29: "P3, yes, remove those verbs").
 - `ui mcp` [CI `dbdatabuild-ci.yml` (the web page in a browser), Build's MCP scripts, person, tests]: AGENTTOOLS-13.
 - `ui terminal`, `project agent-kit`, `help code|matrix|dialects` [person, tests]: removed once CLI-15 has made the references pages of Build's docs,
   so no reference is lost (answer from the owner, 2026-11-28: "Option 1 and 2 both have their merit. As long as we don't lose the references it's fine
@@ -249,19 +250,6 @@ The Gateway's `semantic` verbs (4) go with AGENTTOOLS-10.
   and `connection seed` follow the owner's answer there.
 
 ## Proposed decisions
-
-### CLI-P3: clients of a running Gateway (default, awaiting the owner)
-
-**Scenario.** An administrator checks a new Gateway with `dbdatagateway query run --user ana --password ... --datasource sales --sql "select 1"`, and an author asks a published model
-`dbdatagateway semantic query sales --sql "..."`; `dbdatabuild semantic query` does the same through `DbDataKit.Semantic.Cli`.
-
-**Options.**
-1. Build's `semantic` verbs are removed (the same client as the Gateway's); the Gateway's `semantic` verbs become the operations of its MCP tools
-   (AGENTTOOLS-10) and the console's query screens; `query run` is removed, and the tests and docs that use it call the shared Flight SQL client.
-2. As 1, but `query run` stays as a smoke test a person runs after an install.
-3. Keep all of them on the Gateway's program.
-
-**Recommendation.** Option 1: none of them runs or configures the Gateway; `health check` already says whether it answers.
 
 ### CLI-P4: settings changed while a service runs are operations (default, awaiting the owner)
 
