@@ -26,6 +26,65 @@ recorded API and a fake table, with no network. On the Runner, the same code run
 the host makes the request to the address the binding names. It then asks its `warehouse` connection to write each batch, and the host writes the
 rows. Ben's code never holds the API key or the database password, and a request to any other address is refused and recorded.
 
+## Terms
+
+These words have one meaning in this subject. Where a word is already used elsewhere in the suite for something else, the table says so.
+
+**Where code comes from**
+
+| Term | Meaning |
+| --- | --- |
+| **author code** | Code a person or agent writes in a project: an integration's jobs, a Sync script, driver or metadata script, an app, a Build model's macros. |
+| **suite code** | Code the suite ships: the engines (Sync, Build, the Store, the metadata reader, delivery, quality), the services and the shipped connectors. |
+
+**The sandbox**
+
+| Term | Meaning |
+| --- | --- |
+| **process sandbox** | A boundary the operating system enforces around one process, set by a sandbox policy. Not the **browser sandbox** of an app's document (`docs/apps.md`), which is out of scope here. |
+| **sandbox policy** | What one sandboxed process may use, in five parts: files, network, environment, account, limits. |
+| **sandbox backend** | The platform mechanism that enforces a sandbox policy: Bubblewrap, AppContainer, Seatbelt or a container. |
+| **sandbox account** | The operating-system account a sandboxed process runs as: never the service's own, with no logins. |
+
+**Connections**
+
+| Term | Meaning |
+| --- | --- |
+| **connection API** | A stable, versioned API for one sort of system: database, documents, search, key-value, files, HTTP, directory, messages. Author code is written against a connection API, never a product's client. Example: the files connection API, version 1. |
+| **connector** | A package of trusted code that implements one or more connection APIs for one product (SFTP, SQL Server, Azure Storage). A **shipped connector** comes with the suite; an **added connector** is one an administrator adds; an **isolated connector** (later) is an added connector run in a process sandbox of its own. Not Sync's **driver**, which keeps its name. |
+| **connector runtime** | The trusted part of the Runner that loads connectors, holds the logins and carries out every call sandboxed code makes on a hosted connection. The **test connector runtime** is the Workspace's, which answers from connection fakes. |
+| **hosted connection** | A connection the connector runtime opens for a slot; the author code holds only a connection handle. |
+| **direct connection** | A connection the author code opens itself, with the login in its own process: how every connection works today. |
+| **connection handle**, **data handle** | References the connector runtime gives author code: to a connection, and to a query's result or a file. The data stays in the connector runtime unless the code reads it. |
+| **runtime function** | An approved .NET assembly or WebAssembly module that runs inside the connector runtime, next to the data. |
+| **outbound entry** | One `scheme://host[:port]`, used in three places: the **outbound list** (a service's own code, `DbDataKit.Outbound`), the **OS outbound rules** (programs a service starts) and the **sandbox host list** (a sandboxed process). |
+
+**Testing**
+
+| Term | Meaning |
+| --- | --- |
+| **connection fake** | A stand-in for one connection API in tests. An **HTTP recording** is one made from a real run; **generated HTTP responses** are one made from an API description. |
+| **connection conformance suite** | The tests every connector of a connection API passes against real test servers. Not Transfer's conformance suite. |
+| **trial run** | A successful run in a channel other than `prod`, which an administrator may require before promotion. Today's docs call it a "sandbox run" (`docs/integrations.md`); the rename is a task of this subject. |
+
+**How code runs: the labels the console and the audit show**
+
+| Label | Meaning |
+| --- | --- |
+| **Provided by the suite** | Suite code, with its own connections. |
+| **Sandboxed** | Author code under a sandbox policy, reaching outside systems only through hosted connections. |
+| **Unsandboxed (allowed)** | A version of author code an administrator allowed to run as code runs today, with direct connections. |
+| **Added connector (trusted)** | A version of an added connector an administrator trusted to load in the connector runtime. |
+
+**Three verbs**
+
+- **approve:** a person with the Approver role vouches for a version's exact bytes (apps, PUBLISHING-3). Unchanged.
+- **allow:** an administrator lets a version of author code run unsandboxed.
+- **trust:** an administrator lets a version of an added connector load in the connector runtime.
+
+**Scenarios** are named S1 to S8 in the order of the section "Scenarios": S1 build tools, S2 git, S3 draft tests, S4 Runner integrations, S5 suite
+engines, S6 connectors, S7 service call-outs, S8 browser apps.
+
 ## What exists today
 
 - **App builds on the Workspace (Linux):** Bun runs in a network namespace with no route and a cleared environment (`docs/apps.md`). It runs as the
@@ -431,9 +490,6 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
 
 ### Proposed, not yet approved by the owner
 
-- A **Terms** section fixing: sandbox (vs the Runner's "sandbox run" and apps' "sandboxed frame"), trusted (vs "trusted code" needing the approver's
-  signature, PUBLISHING-3), kind (project, package, connection, plugin), host (task host, apps host, trusted host, connection host), approve / allow /
-  trust.
 - An open design **"Shared ground with PLUGINS, PUBLISHING and the Runner"**: PLUGINS' SDK connection contract as the hosted-connection API; connection
   kinds and the plugin manifest; load contexts and the connection host; one vocabulary of approval.
 - **Other plans touched** (reviewed in conversation): WORKSPACEISOLATION (its outbound list, -10, -14, -15; a script's Test), CLI-8, TRUSTZONES (OS outbound rules,
