@@ -260,6 +260,8 @@ case "$1 $2" in
     fi
     [ "$program" = dbdatakit ] && [ ! -f "$repo/tls.pfx" ] && head -c 32 /dev/urandom > "$repo/tls.pfx"
     mkdir -p "$(dirname "$settings")"
+    # in development mode the Gateway writes the development administrator's personal access token to its data folder
+    if [ "$program" = dbdatagateway ] && [ "${*: -1}" = --development ]; then printf 'ddk_fake_%s' "$RANDOM" > "$repo/development-token"; fi
     # the address a first start pins, written as each server writes it
     if ! grep -q '^listen:' "$settings" 2>/dev/null; then
       case "$program" in
@@ -369,6 +371,23 @@ class Lifecycle(Checkout):
         self.assertEqual("", result.stdout + result.stderr, "a start with nothing to do prints nothing")
         self.assertEqual([], ran)
         self.assertEqual(pids, self.pids())
+
+    def test_every_service_runs_in_development_mode_and_the_gateway_token_is_copied_for_the_agent(self):
+        result, ran = self.run_script("start")
+        self.assertEqual(0, result.returncode, result.stderr)
+        runs = [line for line in ran if line.startswith("run ")]
+        self.assertEqual(4, len(runs))
+        for line in runs:
+            with self.subTest(line):
+                self.assertTrue(line.endswith(" --development"), line)
+        token = self.repo / ".dev" / "token"
+        self.assertEqual((self.repo / ".dev" / "gateway" / "development-token").read_text(), token.read_text())
+        self.assertEqual(0o600, token.stat().st_mode & 0o777, "only its owner reads the token")
+
+        # a restart of the Gateway copies the token it wrote at that start
+        result, _ = self.run_script("restart", "gateway")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual((self.repo / ".dev" / "gateway" / "development-token").read_text(), token.read_text())
 
     def test_stop_leaves_no_process_and_a_new_start_does_not_join_again(self):
         self.run_script("start")

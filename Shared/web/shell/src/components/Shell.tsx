@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { NavLink as RouterNavLink, useLocation } from 'react-router-dom'
+import { useAuthStatus } from '../api/hooks'
 import { NavLink, useModule, usePathInModule } from '../module'
 import { NotificationBell } from './NotificationBell'
 import { SignedInAs } from './SignIn'
@@ -73,6 +74,7 @@ export function Shell({ brand, mark, rail, crumbs, tabs, actions, children }: {
   children: ReactNode
 }) {
   const isAdmin = useIsAdmin()
+  const { data: status } = useAuthStatus()
   const { home, host } = useModule()
   const pathname = useLocation().pathname
   const here = usePathInModule(pathname)
@@ -163,6 +165,13 @@ export function Shell({ brand, mark, rail, crumbs, tabs, actions, children }: {
       </nav>
 
       <div className="app">
+        {/* A server started with the development flag signs nobody in: every request is the development administrator. Every page says so, above
+            everything else, so a development instance is never taken for a real one. */}
+        {status?.development && (
+          <div className="development-banner" role="status" data-testid="development-banner">
+            Development mode: nobody signs in, and every request is the {status.displayName ?? 'development administrator'}.
+          </div>
+        )}
         <header className="topbar">
           <span className="brand">{brand}</span>
           {/* Inside a host, which server this is: there can be several of a product. */}

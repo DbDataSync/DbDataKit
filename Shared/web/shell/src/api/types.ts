@@ -9,6 +9,9 @@ export interface AuthStatus {
   role: string | null
   /** Sign-in methods this deployment offers, so the sign-in screen shows the ones that exist. */
   methods: string[]
+  /** The server runs with the development flag: every request without a session is the development administrator, and every page shows a banner.
+   * Absent from a server that does not say. */
+  development?: boolean
 }
 
 /**

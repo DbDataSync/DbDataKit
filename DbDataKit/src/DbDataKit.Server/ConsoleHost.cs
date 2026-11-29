@@ -93,6 +93,12 @@ public static class ConsoleHost
             _ => settings.Directory);
         // the first-run link is a whole address: the one people open the console at (plan 23a FQ19)
         builder.Services.AddSingleton(new BootstrapInviteLocation(settings.Directory, settings.Public.GetLeftPart(UriPartial.Authority)));
+        if (settings.Development)
+        {
+            // every request without a session is the development administrator, made below; nobody redeems a first-run invitation
+            builder.Services.AddSingleton<DevelopmentSignIn>();
+            foreach (var d in builder.Services.Where(d => d.ImplementationType == typeof(BootstrapInvite)).ToList()) builder.Services.Remove(d);
+        }
         // the servers this console manages, and the key it signs for them with
         builder.Services.AddSingleton(_ => ConsoleSecrets.Open(settings.Directory));
         builder.Services.AddSingleton(sp => new ConsoleKeyStore(sp.GetRequiredService<EncryptedFileSecretStore>(), sp.GetRequiredService<EncryptedFileSecretStore>()));
@@ -175,6 +181,11 @@ public static class ConsoleHost
         configure?.Invoke(builder.Services);
 
         var app = builder.Build();
+        if (settings.Development)
+        {
+            DevelopmentAdministrator.Ensure(app.Services.GetRequiredService<IUserAccounts>());
+            log($"Development mode: every request without a session is the user '{DevelopmentAdministrator.Name}', with the role admin.");
+        }
         if (app.Services.GetRequiredService<PasskeyOptions>().Problem() is { } problem)
             log($"Passkeys are misconfigured and will not work: {problem}");
 

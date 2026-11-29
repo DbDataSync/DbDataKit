@@ -19,6 +19,10 @@
 #   status    one line per service: running, with its process and address, or stopped. The exit code is 0 when every service named runs, 1 otherwise.
 #   restart   prepares the services named, then stops and starts each of them, and only them.
 #
+# Each service runs with the development flag (`server run --development`): every request without credentials is the development administrator, so
+# neither a browser nor an agent signs in. The Gateway writes that person's personal access token at its start; start copies it to .dev/token (readable
+# by its owner only), the token an agent sends to the Gateway's mcp module.
+#
 # The services' output is in .dev/run/<service>.log, their logs and startup-failure files under .dev/logs.
 #
 # A step's inputs are the files git sees under its paths (tracked, or untracked and not ignored), so outputs such as bin, obj, node_modules and dist
@@ -277,13 +281,27 @@ pair() { # service: a single-use token from the console and the service's own pa
   fi
 }
 
-run_args() { # service -> the arguments of its `server run`
+run_args() { # service -> the arguments of its `server run`; --development makes every request without credentials the development administrator
   case "$1" in
-    console) echo "server run --repo $(folder_of console) --web-root $ROOT/Shared/web/console/dist" ;;
-    # the Gateway's server run takes its data folder as a setting; --repo is what its other commands take
-    gateway) echo "server run --Gateway:DataDirectory=$(folder_of gateway)" ;;
-    *) echo "server run --repo $(folder_of "$1")" ;;
+    console) echo "server run --repo $(folder_of console) --web-root $ROOT/Shared/web/console/dist --development" ;;
+    # the Gateway's server run takes its data folder as a setting; --repo is what its other commands take. It serves Flight SQL and the mcp module,
+    # which an agent of the session reaches with .dev/token
+    gateway) echo "server run --Gateway:DataDirectory=$(folder_of gateway) --Gateway:Modules:0=flightsql --Gateway:Modules:1=mcp --development" ;;
+    *) echo "server run --repo $(folder_of "$1") --development" ;;
   esac
+}
+
+# The token an agent sends to the Gateway's mcp module: the development administrator's personal access token, which the Gateway writes to its data
+# folder at each start in development mode. A copy readable by its owner only.
+TOKEN="$ROOT/.dev/token"
+
+copy_token() {
+  local from; from="$(folder_of gateway)/development-token"
+  if [ ! -s "$from" ]; then
+    echo "dev-instance: the gateway wrote no development token ($from)" >&2
+    return 1
+  fi
+  (umask 077 && rm -f "$TOKEN" && cp "$from" "$TOKEN")
 }
 
 start_service() { # service: starts it unless it runs, and waits until it answers
@@ -314,6 +332,7 @@ start_service() { # service: starts it unless it runs, and waits until it answer
   wait_ready "$s" "$pid" || return 1
   [ -z "$mark" ] || echo "$mark" > "$RUN/$s.joined"
   echo "dev-instance: $s is on $(address_of "$s")"
+  if [ "$s" = gateway ]; then copy_token || return 1; fi
 }
 
 stop_service() { # service: ends its process group and waits for it
