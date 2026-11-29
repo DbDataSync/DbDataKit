@@ -120,6 +120,10 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         server.MapMethods("/api/v1/artifacts/{sha}", ["HEAD"], (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.NotFound()));
         server.MapGet("/api/v1/artifacts/{sha}", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Bytes([1, 2, 3], "application/octet-stream")));
         server.MapGet("/api/v1/trust/integration", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { kind = "integration", required = false, keys = Array.Empty<object>() })));
+        // the console's own pass over its servers (ConsoleTrustService, 15 s after it starts, and again after a failure) lists the kinds a runner trusts and adds its publisher key, as
+        // itself: a runner of this release answers both, so the pass ends at once and never calls a route of the table, whose calls are the relay's alone
+        server.MapGet("/api/v1/trust", () => Results.Json(new { kinds = new[] { new { kind = "integration", required = false, keys = Array.Empty<object>() } } }));
+        server.MapPut("/api/v1/trust/{kind}/keys", () => Results.Json(new { added = true }));
         server.MapGet("/api/v1/definitions/integration/{name}/versions/{n}", (HttpContext c, string name, string n) => Needs(c, ServerRole.Viewer, () => Results.Json(new { name, version = n })));
         server.MapPut("/api/v1/tasks/{package}/{channel}/{task}/owner", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { owner = "runner" })));
         server.MapPut("/api/v1/instances/{id}/labels", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { added = Array.Empty<string>() })));
