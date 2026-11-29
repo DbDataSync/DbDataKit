@@ -112,8 +112,55 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-7 | Split the Sync integration CI job: engine suites in one job, pairs and Runner suites in another, each starting only its containers (re-measure first) | none | S | each job finishes in under 25 minutes with a limit of 30; the union of the filters is the old filter |
 | CI-8 | Cache the jars the JDBC test projects download from Maven Central (`DbDataSync.Drivers.Jdbc.Tests` and any other project that fetches jars at build time) in a CI action, as `.github/actions/duckdb-cache` does for DuckDB: a download is tried from the cache folder first, then upstream with retries, and every job that builds those projects uses it, so a Maven Central 429 no longer fails a build. | none | S | a job whose cache is filled builds the JDBC test projects with no request to repo1.maven.org (checked in its log), and the `docs/ci-flakes.md` entry for the 429 leaves the list after four weekly runs, in CI |
 | CI-9 | Fix the seven flakes `docs/ci-flakes.md` lists with "fix task: CI-9" (first seen 2026-11-29): find each cause and fix it in the test or the code, never by skipping or quarantining the test; each entry's Fix column then says what merged | none | M | each test passes 20 runs in a row on its platform (looped by hand or in a job), and its entry says "fix merged", in CI |
-| CI-10 | The Gateway image's `unixodbc` install (and any other `apt-get` in a CI image build) no longer depends on Ubuntu's package servers being reachable: the packages come from a cache CI fills, the way `.github/actions/duckdb-cache` serves DuckDB, with retries before the upstream mirror | none | S | the `compose` job builds the Gateway image with Ubuntu's archive unreachable (a job that blocks it, or the log showing the cache was used), and the `docs/ci-flakes.md` entry leaves the list after four weekly runs, in CI |
 | CI-11 | Delivery's `ConnectionChannelTests` secret-fragment check cannot match by chance: the fragments it looks for are ones a GUID, a timestamp or a run id cannot contain (or the check matches whole tokens), so a failure means a real leak | none | S | the theory passes 20 runs in a row with every failure kind, and a test shows a planted fragment is still found, in CI |
+
+## Proposed decisions
+
+### CI-P1: release images install packages up to a week old (default, awaiting the owner)
+
+**Scenario.** On Wednesday a security update of `libodbc2` reaches Ubuntu's servers. On Thursday a stable release builds the Gateway image. The
+image job restores the packages CI saved on Monday (the cache's key changes each ISO week) and installs Monday's `libodbc2`, without the update. The
+next Monday's first run saves the new one.
+
+**Options.**
+
+1. Keep the weekly cache for the release images too (built this way now): a release never fails because Ubuntu's servers are down, and its packages
+   can be up to a week old.
+2. The release jobs refresh the saved packages from the mirror before they build, and use the saved ones only when the mirror cannot be reached:
+   the packages are current whenever the mirror answers, and a release during an outage ships older packages with a warning in its log.
+3. The release jobs skip the cache and install from the mirror: always current, and a release fails while the mirror is down.
+
+**Recommendation.** Option 2: it keeps releases current and still survives an outage. It is a small change to the action (an input that forces the
+refill) and to the two release jobs.
+
+### CI-P2: the browser stories still install Chromium's libraries from the mirror (default, awaiting the owner)
+
+**Scenario.** Ubuntu's servers are down. The `playwright` jobs of the console and of Build run `npx playwright install --with-deps chromium`, which
+runs `apt-get update` and `apt-get install` against the mirror, and fail. The cache does not cover them, because Playwright picks the package list
+for its own version.
+
+**Options.**
+
+1. Leave them as they are (now): the browser stories fail during an outage.
+2. Ask Playwright for its list (`npx playwright install-deps --dry-run chromium` prints the `apt-get install` command), install that list through
+   `.github/actions/apt-cache` with `packages:`, then run `npx playwright install chromium` without `--with-deps`.
+3. Run the browser stories in Playwright's own container image (`mcr.microsoft.com/playwright`), which has the libraries, so the job installs none.
+
+**Recommendation.** Option 2: it uses the cache the other jobs use and keeps the jobs on the runner as they are. It needs a task in this subject.
+
+### CI-P3: `scripts/check_apt_cache.py` in the lists of checks to run before a push (default, awaiting the owner)
+
+**Scenario.** A worker adds an image that runs `apt-get install`. CI's `package-versions` job runs `scripts/check_apt_cache.py` and fails the pull
+request. The worker did not run it before pushing, because the lists of checks in `CLAUDE.md` and `.claude/agents/worker.md` name
+`check_duckdb_cache.py` and `check_native_cache.py` and not the new check. Only the owner changes those files.
+
+**Options.**
+
+1. Add `python3 -I scripts/check_apt_cache.py` to the check lists in `CLAUDE.md` ("Build and test") and `.claude/agents/worker.md` ("Before you
+   push"), beside `check_native_cache.py`.
+2. Leave the lists as they are: CI still runs the check on every pull request that changes a workflow, an action, a script or a Dockerfile.
+
+**Recommendation.** Option 1, so a worker finds the problem before CI does.
 
 ## Shared areas touched
 
