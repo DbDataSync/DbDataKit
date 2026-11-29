@@ -39,7 +39,7 @@ of its features went:
 | ran refresh plans on their schedules (`server run --scheduler`, `server schedule`) | the Runner: the Workspace's publish of the project (or the package `project publish --to runner --out` writes, published from the Runner's Packages screen) and the Runner's own schedule; the runner schedules from the first activation |
 | the project's tests, the status of a connection, compare (its Tests, Status and Compare tabs) | the read-only manual tasks `tests`, `status` and `compare` of the refresh package, each recording the command's JSON document as the step `view-result`; the Workspace's Runs tab starts them and shows the document |
 | re-checking a model's checks after the data was fixed | the read-only manual task `check` of the refresh package (plan 35 I3a, `CheckJob` over the shared `QualityCheckJob`): every model with checks, or one, evaluated again with the package's read logins and recorded on the Runner, so a block clears without a refresh; the Workspace's Runs tab (Re-check) and the console's Quality page start it |
-| applied a plan, acknowledged a block, loaded seeds for a person | the manual tasks `apply_plan`, `ack` and `seed` of the operations package (`project publish --to runner --operations --out`), run on the Runner under the person's name |
+| applied a plan, acknowledged a block, loaded sample data for a person | the manual tasks `apply_plan`, `ack` and `sample_data` of the operations package (`project publish --to runner --operations --out`), run on the Runner under the person's name |
 | kept the logins (`secret`, `secret send --to runner`) | the Runner: bind each login to the package's `build-login` slot (its Packages page) |
 | published data sources and semantic models to a paired Gateway (`server proxy`, `semantic publish`) | the Workspace's publish to a Gateway (the models and data sources `project publish --to gateway --out` writes, no login) |
 | `lineage`, `state`, `health`, `service` | the Workspace's Lineage panel and the Runner's lineage (the package carries the project's design graph, `lineage/design.json`); the Runner's state and health |
@@ -49,7 +49,7 @@ Each of those commands answers with that sentence and exit code 2 (a clean break
 ## A first look
 
 ```
-dbdatabuild project create adventureworks my-project   # a complete example project (seeds, models, tests) to explore offline; also starter, retail, chinook, fan_in_fan_out (two engines, a copy), macro_examples
+dbdatabuild project create adventureworks my-project   # a complete example project (sample queries, models, tests) to explore offline; also starter, retail, chinook, fan_in_fan_out (two engines, a copy), macro_examples
 dbdatabuild project compile                        # check config and models, lower and lint every query, write the committed load scripts (--check in CI)
 dbdatabuild project tests run                      # run the project's tests (metadata rules in tests/metadata/, model tests)
 dbdatabuild project sample marts.fct_orders        # run a model on generated sample data, offline

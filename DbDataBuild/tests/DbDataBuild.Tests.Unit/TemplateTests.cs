@@ -46,7 +46,7 @@ public class TemplateTests
             Assert.True(validateExit == 0, validateOut);
             Assert.Contains(" 0 warning(s)", validateOut);
 
-            var (seedExit, seedOut, seedErr) = Run("project", "seed", "--project", dir);
+            var (seedExit, seedOut, seedErr) = Run("project", "sample-data", "--project", dir);
             Assert.True(seedExit == 0, seedOut + seedErr);
 
             var models = Directory.EnumerateFiles(Path.Combine(dir, "models"), "*.sql", SearchOption.AllDirectories)

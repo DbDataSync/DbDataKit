@@ -699,7 +699,7 @@
       "if": {
         "properties": {
           "command": {
-            "const": "project seed"
+            "const": "project sample-data"
           }
         },
         "required": [
@@ -709,7 +709,7 @@
       "then": {
         "properties": {
           "data": {
-            "$ref": "#/$defs/data_project_seed"
+            "$ref": "#/$defs/data_project_sample_data"
           }
         }
       }
@@ -737,7 +737,7 @@
       "if": {
         "properties": {
           "command": {
-            "const": "connection seed"
+            "const": "connection sample-data"
           }
         },
         "required": [
@@ -747,7 +747,7 @@
       "then": {
         "properties": {
           "data": {
-            "$ref": "#/$defs/data_connection_seed"
+            "$ref": "#/$defs/data_connection_sample_data"
           }
         }
       }
@@ -5403,7 +5403,7 @@
         }
       }
     },
-    "data_project_seed": {
+    "data_project_sample_data": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -5428,7 +5428,7 @@
               "name": {
                 "type": "string"
               },
-              "seed_file": {
+              "sample_file": {
                 "type": "string"
               },
               "rows": {
@@ -5437,12 +5437,12 @@
             },
             "required": [
               "name",
-              "seed_file",
+              "sample_file",
               "rows"
             ]
           }
         },
-        "declared_models_without_a_seed": {
+        "declared_models_without_a_sample": {
           "type": "array",
           "items": {
             "type": "string"
@@ -5491,7 +5491,7 @@
         }
       }
     },
-    "data_connection_seed": {
+    "data_connection_sample_data": {
       "type": "object",
       "additionalProperties": false,
       "properties": {

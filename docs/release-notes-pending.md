@@ -243,6 +243,10 @@ release moves the entries into its notes and empties this file.
 - **Changed: Sync's JDBC driver reads and writes PostgreSQL's types through the same table as the PostgreSQL driver**, so a `bytea` or `time`
   column it refused before is provisioned, and a `varchar` with no length becomes `text`, where it was `varchar(255)`.
 
+## Build's sample queries are in `samples/`
+
+- **A Build project keeps its sample queries in `samples/` (formerly `seeds/`), and the commands that run them are renamed.** `dbdatabuild project sample-data` runs them into `.dbdatabuild/sample-data.duckdb` (formerly `project seed` and `.dbdatabuild/seed.duckdb`); `dbdatabuild connection sample-data` puts them on a sandbox database (formerly `connection seed`); the operations package's manual Runner task is `sample_data` (formerly `seed`). The JSON document of `project sample-data` says `sample_file` and `declared_models_without_a_sample`. A project that still has `seeds/` is read as having no sample queries: `project sample-data` says so, and `project sample` fills its sources from the type-driven generator. What to do: rename the folder `seeds/` to `samples/` (`git mv seeds samples`), and use the new command names in scripts. The format of the queries is the same.
+
 ## Since the last release before the 2026-11-13 beta
 
 These entries were written before the 2026-11-13 beta and are in no release note: the beta's release carries only the install text. They describe

@@ -1,13 +1,13 @@
 # chinook: a digital music store
 
 A project after the shape of the Chinook sample database (artists, albums, tracks, playlists, customers, employees, invoices), with every row
-made up by SQL in `seeds/`: the names, tracks and invoices are generated, so nothing here is copied from the original data. Eleven source tables
+made up by SQL in `samples/`: the names, tracks and invoices are generated, so nothing here is copied from the original data. Eleven source tables
 in the `chinook` schema, a staging layer, and a star schema with a calendar, dimensions, a fact and some reports.
 
 ```
 dbdatabuild project compile                         # check config, models, see how each query lowers, and write the load scripts (rendered/) to read and commit
 dbdatabuild project show graph --columns                # what reads what, and where each column comes from
-dbdatabuild project seed --scale 500               # generate the rows of the mapped models (the scale is the number of customers)
+dbdatabuild project sample-data --scale 500               # generate the rows of the mapped models (the scale is the number of customers)
 dbdatabuild project sample marts.dim_employee      # run a model on that data and look at the rows
 dbdatabuild project tests run                           # metadata rules and model tests
 ```
@@ -36,14 +36,14 @@ logic that is easy to get wrong: the split of the composer text, the management 
 
 ## Running the cycle on a database
 
-`connection seed` puts the tables of the mapped models in an empty database you do not mind filling; the logins are environment variables (`DBDATAKIT_BUILD_SQLSERVER_READ` and `DBDATAKIT_BUILD_SQLSERVER_WRITE`, or `..._POSTGRES_...`).
+`connection sample-data` puts the tables of the mapped models in an empty database you do not mind filling; the logins are environment variables (`DBDATAKIT_BUILD_SQLSERVER_READ` and `DBDATAKIT_BUILD_SQLSERVER_WRITE`, or `..._POSTGRES_...`).
 Create a SQL Server database case-sensitive (`CREATE DATABASE chinook COLLATE Latin1_General_100_CS_AS`) to match the project's string profile; with the server default `connection status` reports DDB-310 for a view column made of literals.
 The numbers below are from a run against SQL Server 2022 (the same cycle ran on PostgreSQL 17 with the profile in the comment at the top of `dbdatabuild.yml`: same counts, with `postgres` as the connection); ids and times differ in yours.
 
 ```
 dbdatabuild project compile                                   # offline; writes rendered/, including rendered/sqlserver/loads.yml and refresh/default.yml
 dbdatabuild connection inspect sqlserver         # can the tool use it? (before init: "tracking ... not there yet"; after: "Nothing in the way.")
-dbdatabuild connection seed sqlserver --apply    # 11 table(s), 4557 row(s)
+dbdatabuild connection sample-data sqlserver --apply    # 11 table(s), 4557 row(s)
 dbdatabuild connection init sqlserver --apply    # the tracking tables (14 statements)
 dbdatabuild connection status sqlserver          # Structure  pending: a deploy would run 27 step(s) (0 risky, 0 destructive) and 13 load(s)
 dbdatabuild connection deploy sqlserver --write-plan --accept-inferred    # Plan <id>: 40 step(s) (27 ddl, 13 load, ...); read plans/sqlserver/<id>.plan.md
