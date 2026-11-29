@@ -2,7 +2,6 @@ using System.Globalization;
 using DbDataBuild.Models;
 using DbDataKit.SampleData;
 using DuckDB.NET.Data;
-using DbDataKit.SampleData;
 
 namespace DbDataBuild.Sample;
 
