@@ -35,14 +35,7 @@ public sealed class McpModuleTests : IAsyncLifetime
     private WebApplication? app;
     private int port;
 
-    private static int FreePort()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var p = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return p;
-    }
+    private static int FreePort() => TestPorts.Free();
 
     public ValueTask InitializeAsync()
     {

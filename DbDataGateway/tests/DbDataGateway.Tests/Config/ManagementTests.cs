@@ -28,14 +28,7 @@ public sealed partial class ManagementTests : IAsyncLifetime
     private int managementPort;
     private Uri flight = null!;
 
-    private static int FreePort()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
-    }
+    private static int FreePort() => TestPorts.Free();
 
     private static readonly string BadBatch = Conn.Yaml("erp", gateway: ["batch_size: 0"]);
 
