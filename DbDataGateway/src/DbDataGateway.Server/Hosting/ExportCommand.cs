@@ -86,7 +86,7 @@ public static class ExportCommand
         Directory.CreateDirectory(Path.GetDirectoryName(serverYaml)!);
         var temp = serverYaml + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
         File.WriteAllText(temp, edited, new UTF8Encoding(false));
-        File.Move(temp, serverYaml, overwrite: true);
+        ConfigFileReplace.Replace(temp, serverYaml);
         return changed;
     }
 

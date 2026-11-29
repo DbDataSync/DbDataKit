@@ -5,6 +5,7 @@ using DbDataKit.State;
 using DbDataKit.State.Api;
 using DbDataKit.Web.Trust;
 using DbDataGateway.Server.Serving;
+using DbDataGateway.Server.Configuration;
 
 namespace DbDataGateway.Server.Management;
 
@@ -94,7 +95,7 @@ public sealed partial class GatewayDataSources
                 Directory.CreateDirectory(Folder);
                 var temp = file + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
                 File.WriteAllText(temp, text, new UTF8Encoding(false));
-                File.Move(temp, file, overwrite: true);
+                ConfigFileReplace.Replace(temp, file);
                 Committed(caller, pending.Adopting ? $"Data source {name} adopted by {OwnerScope.Stamp(caller.Token!)}: the definition replaces the file made by hand" : $"{(created ? "Add" : "Change")} data source {name}", [file]);
                 reload();
             }

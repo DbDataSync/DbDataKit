@@ -211,7 +211,7 @@ public sealed partial class GatewayServerSettings(string configDirectory, Gatewa
             Directory.CreateDirectory(configDirectory);
             var temp = FilePath + ".tmp-" + Guid.NewGuid().ToString("N")[..8];
             System.IO.File.WriteAllText(temp, text, new UTF8Encoding(false));
-            System.IO.File.Move(temp, FilePath, overwrite: true);
+            ConfigFileReplace.Replace(temp, FilePath);
             return Task.FromResult<Written>(new(text, checkedBody.Body, [], changed));
         }, cancellationToken);
 
