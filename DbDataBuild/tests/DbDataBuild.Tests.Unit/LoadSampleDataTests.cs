@@ -7,7 +7,7 @@ using DbDataBuild.Targets.Ddl;
 
 namespace DbDataBuild.Tests.Unit;
 
-public class LoadSeedsTests
+public class LoadSampleDataTests
 {
     private static (int Exit, string Out, string Err) Run(Func<string, string?>? env, params string[] args)
     {
@@ -30,8 +30,8 @@ public class LoadSeedsTests
     [InlineData(2500, 1)]
     public void A_batch_never_passes_the_parameter_or_row_limit_of_SQL_Server(int columns, int rows)
     {
-        Assert.Equal(rows, LoadSeedsCommand.RowsPerStatement(columns));
-        Assert.True(LoadSeedsCommand.RowsPerStatement(columns) * columns <= Math.Max(columns, LoadSeedsCommand.MaxParametersPerStatement));
+        Assert.Equal(rows, LoadSampleDataCommand.RowsPerStatement(columns));
+        Assert.True(LoadSampleDataCommand.RowsPerStatement(columns) * columns <= Math.Max(columns, LoadSampleDataCommand.MaxParametersPerStatement));
     }
 
     [Theory]
@@ -43,15 +43,15 @@ public class LoadSeedsTests
     [InlineData("DATE", DbType.Date)]
     [InlineData("TIMESTAMP", DbType.DateTime2)]
     [InlineData("BOOLEAN", DbType.Boolean)]
-    public void A_value_travels_as_the_type_its_column_declares(string logical, DbType expected) => Assert.Equal(expected, LoadSeedsCommand.DbTypeOf(logical));
+    public void A_value_travels_as_the_type_its_column_declares(string logical, DbType expected) => Assert.Equal(expected, LoadSampleDataCommand.DbTypeOf(logical));
 
     [Fact]
     public void Values_are_converted_to_what_the_driver_takes_and_null_stays_null()
     {
-        Assert.Equal(new DateTime(2024, 3, 5), LoadSeedsCommand.Convert(new DateOnly(2024, 3, 5), DbType.Date));
-        Assert.Equal(12.5m, LoadSeedsCommand.Convert(12.5m, DbType.Decimal));
-        Assert.Equal((short)7, LoadSeedsCommand.Convert(7, DbType.Int16));
-        Assert.Null(LoadSeedsCommand.Convert(null, DbType.Int32));
+        Assert.Equal(new DateTime(2024, 3, 5), LoadSampleDataCommand.Convert(new DateOnly(2024, 3, 5), DbType.Date));
+        Assert.Equal(12.5m, LoadSampleDataCommand.Convert(12.5m, DbType.Decimal));
+        Assert.Equal((short)7, LoadSampleDataCommand.Convert(7, DbType.Int16));
+        Assert.Null(LoadSampleDataCommand.Convert(null, DbType.Int32));
     }
 
     [Theory]
@@ -63,7 +63,7 @@ public class LoadSeedsTests
         var ddl = TargetRegistry.Get(target).CreateDdl(config!);
         var source = new DeclaredModel("raw.customers", [new ColumnDefinition("id", "INTEGER", false), new ColumnDefinition("name", "VARCHAR(20)")], []);
         var native = source.Columns.Select(c => ddl.Map(source.Name, c)).ToList();
-        var statement = LoadSeedsCommand.Insert("s", ddl, "raw", "customers", source, native, [[1, "Ann'; DROP TABLE x;--"], [2, null]]);
+        var statement = LoadSampleDataCommand.Insert("s", ddl, "raw", "customers", source, native, [[1, "Ann'; DROP TABLE x;--"], [2, null]]);
         Assert.Equal($"INSERT INTO {table} ({columns}) VALUES\n(@p0, @p1),\n(@p2, @p3);", statement.Text);
         Assert.DoesNotContain("DROP", statement.Text);
         Assert.Equal(4, statement.Parameters.Count);

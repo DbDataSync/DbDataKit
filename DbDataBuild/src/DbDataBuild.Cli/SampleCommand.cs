@@ -2,6 +2,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Models;
 using DbDataBuild.Sample;
 using DbDataBuild.Sql.Analysis;
+using DbDataKit.SampleData;
 
 namespace DbDataBuild.Cli;
 
@@ -44,8 +45,8 @@ internal static class SampleCommand
         }).ToList();
 
         SampleResult result;
-        try { result = SampleRun.Run(ctx.Project.DeclaredModelsAndStaging, all, selected.Select(m => m.Model.Definition.Name).ToList(), new SampleOptions(rows, seed, limit, dataDir, SeedLoader.Load(projectRoot), scale, ctx.Project.Macros.PreludeFor(all.Select(m => m.Sql)))); }
-        catch (SampleException ex) { error.WriteLine(ex.Message); return CliApp.ExitFindings; }
+        try { result = SampleRun.Run(ctx.Project.DeclaredModelsAndStaging, all, selected.Select(m => m.Model.Definition.Name).ToList(), new SampleOptions(rows, seed, limit, dataDir, TableQueryLoader.Load(projectRoot), scale, ctx.Project.Macros.PreludeFor(all.Select(m => m.Sql)))); }
+        catch (SampleDataException ex) { error.WriteLine(ex.Message); return CliApp.ExitFindings; }
 
         var tables = result.Tables.Where(t => ModelKinds.IsBuilt(t.Kind) || showDeclared || t.Error != null).ToList();
         output.Payload("rows_per_declared_model", rows);

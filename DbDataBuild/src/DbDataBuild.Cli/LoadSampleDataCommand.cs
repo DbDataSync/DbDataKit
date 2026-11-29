@@ -7,6 +7,7 @@ using DbDataBuild.Models;
 using DbDataBuild.Sample;
 using DbDataBuild.Targets;
 using DbDataBuild.Targets.Ddl;
+using DbDataKit.SampleData;
 
 namespace DbDataBuild.Cli;
 
@@ -16,7 +17,7 @@ namespace DbDataBuild.Cli;
 /// stops at the first table that already exists unless `--replace` says to drop and recreate it, so it cannot touch a table the project does not name. Rows travel as bound parameters in batches through the mutation gate;
 /// the statement log has the statements and the number of values, not the values.
 /// </summary>
-internal static class LoadSeedsCommand
+internal static class LoadSampleDataCommand
 {
     /// <summary>Both engines take far more, but SQL Server stops at 2,100 parameters and 1,000 rows in one VALUES list.</summary>
     internal const int MaxParametersPerStatement = 2000;
@@ -47,18 +48,22 @@ internal static class LoadSeedsCommand
         output.WriteLine($"{ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}  |  connection: {target}  |  login: {(write?.Describe() ?? "none (not applying)")}");
 
         var ctx = ProjectContext.Load(root);
-        var seeds = SeedLoader.Load(root);
-        if (seeds.Seeds.Count == 0) { error.WriteLine($"The project has no sample queries: put a DuckDB query per mapped model in {SeedLoader.Directory}/<schema name>/<table>.sql."); return CliApp.ExitUsage; }
+        var queries = TableQueryLoader.Load(root);
+        if (queries.Queries.Count == 0) { error.WriteLine($"The project has no sample queries: put a DuckDB query per mapped model in {TableQueryLoader.SamplesFolder}/<schema name>/<table>.sql."); return CliApp.ExitUsage; }
 
         var ddl = TargetRegistry.Get(engine).CreateDdl(config.ForConnection(target));
-        SeededData data;
-        try { data = SeededData.Run(ctx.Project.MappedModels, seeds, seed, scale); }
-        catch (SampleException ex) { error.WriteLine(ex.Message); return CliApp.ExitFindings; }
+        TableQueryData data;
+        try
+        {
+            SampleShapes.CheckQueries(ctx.Project.MappedModels, queries);
+            data = TableQueryData.Run(SampleShapes.Of(ctx.Project.MappedModels), queries, seed, scale);
+        }
+        catch (SampleDataException ex) { error.WriteLine(ex.Message); return CliApp.ExitFindings; }
 
         using (data)
         {
             var bySource = ctx.Project.MappedModels.ToDictionary(d => d.Name, StringComparer.OrdinalIgnoreCase);
-            var tables = new List<(SeededTable Seeded, DeclaredModel Source, IReadOnlyList<NativeColumn> Columns)>();
+            var tables = new List<(LoadedTable Loaded, DeclaredModel Source, IReadOnlyList<NativeColumn> Columns)>();
             try
             {
                 foreach (var t in data.Tables)
@@ -69,15 +74,15 @@ internal static class LoadSeedsCommand
             }
             catch (DdlUnsupportedException ex) { error.Diag(ex.Diagnostic); return CliApp.ExitFindings; }
 
-            var summary = tables.Select(t => new { name = t.Seeded.Name, rows = t.Seeded.Rows, statements = Statements(t.Seeded.Rows, t.Columns.Count) + (replace ? 3 : 2) }).ToList();
+            var summary = tables.Select(t => new { name = t.Loaded.Name, rows = t.Loaded.Rows, statements = Statements(t.Loaded.Rows, t.Columns.Count) + (replace ? 3 : 2) }).ToList();
             output.Payload("connection", target);
             output.Payload("seed", seed);
             output.Payload("scale", scale);
             output.Payload("replace", replace);
             output.Payload("applied", apply);
             output.Payload("tables", summary);
-            output.WriteLine($"{tables.Count} table(s), {tables.Sum(t => t.Seeded.Rows)} row(s) (seed {seed}{(scale != null ? $", scale {scale}" : "")}):");
-            foreach (var t in tables) output.WriteLine($"  {t.Seeded.Name,-32} {t.Seeded.Rows,10} row(s)");
+            output.WriteLine($"{tables.Count} table(s), {tables.Sum(t => t.Loaded.Rows)} row(s) (seed {seed}{(scale != null ? $", scale {scale}" : "")}):");
+            foreach (var t in tables) output.WriteLine($"  {t.Loaded.Name,-32} {t.Loaded.Rows,10} row(s)");
             if (!apply)
             {
                 output.WriteLine();
@@ -87,7 +92,7 @@ internal static class LoadSeedsCommand
                     output.WriteLine(ddl.CreateSchema(schema));
                     if (replace) output.WriteLine(ddl.DropTableIfExists(schema, name));
                     output.WriteLine(ddl.CreateTable(schema, name, t.Columns));
-                    output.WriteLine($"-- then {Statements(t.Seeded.Rows, t.Columns.Count)} INSERT statement(s) of up to {RowsPerStatement(t.Columns.Count)} rows");
+                    output.WriteLine($"-- then {Statements(t.Loaded.Rows, t.Columns.Count)} INSERT statement(s) of up to {RowsPerStatement(t.Columns.Count)} rows");
                 }
                 output.WriteLine();
                 output.WriteLine($"Nothing was executed. Run `{ProductInfo.Cli} {spec.Name} {target} --apply` with the write login configured to create and fill these tables{(replace ? "" : " (it stops at a table that already exists; --replace drops and recreates)")}.");
@@ -120,12 +125,12 @@ internal static class LoadSeedsCommand
         public string Reason { get; } = reason;
     }
 
-    private static async Task<List<SeededTable>> LoadAsync(LoginSettings write, string command, DdlGenerator ddl, SeededData data,
-        List<(SeededTable Seeded, DeclaredModel Source, IReadOnlyList<NativeColumn> Columns)> tables, bool replace, IStatementLog log, Guid runId)
+    private static async Task<List<LoadedTable>> LoadAsync(LoginSettings write, string command, DdlGenerator ddl, TableQueryData data,
+        List<(LoadedTable Loaded, DeclaredModel Source, IReadOnlyList<NativeColumn> Columns)> tables, bool replace, IStatementLog log, Guid runId)
     {
         await using var gate = await MutationGate.OpenAsync(write, command, StatementKind.Ddl | StatementKind.Data, log, runId);
-        var done = new List<SeededTable>();
-        foreach (var (seeded, source, columns) in tables)
+        var done = new List<LoadedTable>();
+        foreach (var (loaded, source, columns) in tables)
         {
             var (schema, name) = DdlGenerator.Split(source.Name);
             var id = "load:" + source.Name;
@@ -136,9 +141,9 @@ internal static class LoadSeedsCommand
                 if (replace) await gate.ExecuteAsync(GateStatement.FromPlanStep(id + ":drop", StatementKind.Ddl, ddl.DropTableIfExists(schema, name)));
                 await gate.ExecuteAsync(GateStatement.FromPlanStep(id + ":create", StatementKind.Ddl, ddl.CreateTable(schema, name, columns)));
                 var batchNo = 0;
-                foreach (var batch in data.Batches(seeded.Name, columns.Select(c => c.Name).ToList(), RowsPerStatement(columns.Count)))
+                foreach (var batch in data.Batches(loaded.Name, columns.Select(c => c.Name).ToList(), RowsPerStatement(columns.Count)))
                     await gate.ExecuteAsync(Insert($"{id}:rows:{++batchNo}", ddl, schema, name, source, columns, batch));
-                done.Add(seeded);
+                done.Add(loaded);
             }
             catch (Exception ex) when (ex is not GateRefusedException)
             {
