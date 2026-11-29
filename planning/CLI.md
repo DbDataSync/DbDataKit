@@ -30,7 +30,8 @@ today. Each is marked:
 
 - **keep:** it runs or configures the service on its machine: the process, its registration, folder, state database, certificate, own secret
   store, pairing and joining, health, recovery, and the first steps of an install before anyone can sign in;
-- **operation:** a person or an agent does it in a running service, so it becomes an operation (`Shared/src/DbDataKit.Operations`) or is already a screen; the
+- **operation:** a person or an agent does it in a running service, including a setting changed while the service runs (a Runner's posture or
+  labels, the Gateway's mask-key rotation, `instance rotate-key`; answer from the owner, 2026-11-29: "Yes, option 1 for P4"), so it becomes an operation (`Shared/src/DbDataKit.Operations`) or is already a screen; the
   replacement is named;
 - **remove:** nothing replaces it.
 
@@ -97,7 +98,7 @@ Operation:
 
 - `runs list`, `tasks list|run|pause|resume` [person, tests]: AGENTTOOLS-9, runs (the Runner's Runs and Tasks screens).
 - `label add|remove|list` [person]: AGENTTOOLS-9, Runner settings.
-- `package require-signatures|require-sandbox-run|allow-production-binding` [person, tests]: AGENTTOOLS-9, Runner settings (see CLI-P4).
+- `package require-signatures|require-sandbox-run|allow-production-binding` [person, tests]: AGENTTOOLS-9, Runner settings.
 - `package install` [the runtime scripts `publish-runtime.sh` of Build, Sync and Store, person, tests]: AGENTTOOLS-9, packages ("Publish a
   package from files" on the Packages screen).
 - `package build`, `package test` [Workspace, person, tests]: CLI-8 takes them out of the Workspace; for a person, the integration project's
@@ -248,22 +249,6 @@ The Gateway's `semantic` verbs (4) go with AGENTTOOLS-10.
 - INSTALLER-7: the admin commands on the local API; CLI keeps what it moves.
 - SAMPLEDATA: Build's seeds and generator move to `Shared/` there (the library `DbDataKit.SampleData`), which CLI-12 calls; the names of `project seed`
   and `connection seed` follow the owner's answer there.
-
-## Proposed decisions
-
-### CLI-P4: settings changed while a service runs are operations (default, awaiting the owner)
-
-**Scenario.** An administrator turns on `package require-signatures` for a Runner, adds a label with `label add gpu`, rotates the Gateway's hash-mask
-key with `access mask-key-rotate`, or moves the console to a new signing key with `instance rotate-key`. Each changes a running service's settings,
-so it could be read as "configures a service" (keep) or as an administrator's act in a running service (operation).
-
-**Options.**
-1. Operation: the line is drawn at the machine. What needs the machine, a stopped service or no signed-in person yet (the process, registration,
-   folder, state database, certificate, own secret store, pairing and joining, health, recovery, the first steps of an install) is kept; a setting
-   changed while the service runs is an operation with its role and audit.
-2. Keep: every setting of a service stays a verb of its program.
-
-**Recommendation.** Option 1, which "The commands" follows: the console already shows these settings, and an operation records who changed them.
 
 ## Open designs
 
