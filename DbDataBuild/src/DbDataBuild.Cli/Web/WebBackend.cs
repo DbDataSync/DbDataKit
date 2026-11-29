@@ -16,7 +16,7 @@ internal sealed class WebBackend
     internal static readonly string[] ReadOnlyCommands = ["project compile", "project show graph", "project show metadata", "project tests run", "project show loads", "help matrix", "help code", "project show plan", "connection deploy", "project sample", "connection compare"];
 
     /// <summary>The parts of a project a person may read: what the project is made of, not the plans, the state or the environment.</summary>
-    private static readonly string[] ReadableDirectories = ["models", "seeds", "tests", "rendered", "hooks"];
+    private static readonly string[] ReadableDirectories = ["models", "samples", "tests", "rendered", "hooks"];
     private static readonly string[] ReadableExtensions = [".sql", ".yml", ".yaml", ".md", ".json", ".txt", ".csv"];
     private const int MaxFileBytes = 2 << 20;
 
@@ -61,7 +61,7 @@ internal sealed class WebBackend
         return (200, "application/json; charset=utf-8", reply.ToJsonString());
     }
 
-    /// <summary>A text file of the project: under models, sources, seeds, tests, rendered or hooks, or the configuration; never through a link that leaves the project.</summary>
+    /// <summary>A text file of the project: under models, sources, samples, tests, rendered or hooks, or the configuration; never through a link that leaves the project.</summary>
     public (int, string, string) ReadFile(string? relative)
     {
         if (string.IsNullOrEmpty(relative) || Path.IsPathRooted(relative) || relative.Contains('\0')) return Refuse(400, "A path relative to the project.");

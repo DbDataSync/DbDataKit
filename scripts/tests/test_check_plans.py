@@ -204,6 +204,32 @@ class CheckPlans(unittest.TestCase):
         self.assertEqual(1, len(found), found)
         self.assertIn("ALPHABETA-2 says 'adapter'", found[0])
 
+    def test_a_row_naming_the_adapter_it_removes_passes_in_any_letter_case(self):
+        for what in ("Build calls the library directly and the adapter of ALPHABETA-1 is deleted.", "Remove The Adapter of ALPHABETA-1."):
+            found, warnings = self.with_rows((1, "Build uses it through an adapter. Adapter removed by ALPHABETA-2.", "none"),
+                                             (2, what, "ALPHABETA-1"))
+            self.assertEqual(([], []), (found, warnings), what)
+        # the id is case-sensitive: a lower-case id is not one, so the row says "adapter" with nothing that exempts it
+        found, _ = self.with_rows((1, "what", "none"), (2, "The adapter of alphabeta-1 is deleted.", "ALPHABETA-1"))
+        self.assertEqual(1, len(found), found)
+        self.assertIn("ALPHABETA-2 says 'adapter'", found[0])
+
+    def test_a_row_removing_the_adapter_of_an_unknown_task_fails_naming_the_file_and_the_id(self):
+        # Without git history the id cannot be proved merged: a problem, or a warning with history_optional.
+        found, _ = self.with_rows((1, "what", "none"), (2, "The adapter of ALPHABETA-9 is deleted.", "ALPHABETA-1"))
+        self.assertEqual(1, len(found), found)
+        self.assertTrue(found[0].startswith("planning/ALPHABETA.md: ALPHABETA-2 removes the adapter of ALPHABETA-9, which is neither a task of a "
+                                            "subject nor merged"), found)
+        self.assertIn("--history-optional", found[0])
+
+    def test_a_baseline_line_of_a_row_that_names_the_adapter_it_removes_is_a_warning(self):
+        baseline = "# rows\nplanning/ALPHABETA.md: ALPHABETA-2\n"
+        found, warnings = self.with_rows((1, "Through an adapter. Adapter removed by ALPHABETA-2.", "none"),
+                                         (2, "The adapter of ALPHABETA-1 is deleted.", "ALPHABETA-1"), baseline=baseline)
+        self.assertEqual([], found)
+        self.assertEqual(1, len(warnings), warnings)
+        self.assertIn("ALPHABETA-2 no longer needs its line", warnings[0])
+
     def test_the_repository_is_consistent(self):
         # Run as the workflow step runs the check (--history-optional): CI checks out a shallow clone, where a plan's merged task cannot be
         # found in the history. On a full clone the option changes nothing; CheckPlanFiles proves the history check on a repository of its own.
@@ -292,3 +318,40 @@ class CheckPlanFiles(PlanRepo, unittest.TestCase):
         found, _ = self.found()
         self.assertEqual(1, len(found), found)
         self.assertIn("ALPHABETA-2 names ALPHABETA-8 as the task that removes its adapter, which is neither a task of ALPHABETA nor merged", found[0])
+
+    def test_a_removal_row_passes_after_the_adding_row_has_merged(self):
+        # ALPHABETA-1 added the adapter; its row (and its marker) left the subject when it merged, and a commit subject starts with
+        # `ALPHABETA-1:`. ALPHABETA-8 is neither a row nor merged: a typo.
+        path = os.path.join(self.work, "planning", "ALPHABETA.md")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.replace("| ALPHABETA-2 | what |", "| ALPHABETA-2 | Build calls the library directly and the adapter of ALPHABETA-1 is deleted. |"))
+        self.commit("Planning: ALPHABETA-2 removes the adapter of ALPHABETA-1")
+        self.assertEqual(([], []), self.found())
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.replace("| ALPHABETA-2 | what |", "| ALPHABETA-2 | Build calls the library directly and the adapter of ALPHABETA-8 is deleted. |"))
+        self.commit("Planning: ALPHABETA-2 removes the adapter of a task that does not exist")
+        found, _ = self.found()
+        self.assertEqual(["planning/ALPHABETA.md: ALPHABETA-2 removes the adapter of ALPHABETA-8, which is neither a task of a subject nor merged "
+                          "(no commit subject starts with 'ALPHABETA-8:')"], found)
+        # with the full history, the flag changes nothing
+        self.assertEqual(found, self.found(history_optional=True)[0])
+
+    def test_in_a_shallow_clone_an_unproved_adapter_of_is_a_warning_with_the_history_optional(self):
+        path = os.path.join(self.work, "planning", "ALPHABETA.md")
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text.replace("| ALPHABETA-2 | what |", "| ALPHABETA-2 | The adapter of ALPHABETA-1 is deleted. |"))
+        self.commit("Planning: ALPHABETA-2 removes the adapter of ALPHABETA-1")
+        git(self.work, "push", "origin", "main")
+        shallow = os.path.join(self.tmp.name, "shallow")
+        run_git(self.tmp.name, "clone", "-q", "--depth", "1", "file://" + self.remote, shallow)
+        found, _ = self.found(shallow)
+        self.assertEqual(1, len(found), found)
+        self.assertIn("removes the adapter of ALPHABETA-1", found[0])
+        found, warnings = self.found(shallow, history_optional=True)
+        self.assertEqual([], found)
+        self.assertEqual(1, len(warnings), warnings)
+        self.assertIn("removes the adapter of ALPHABETA-1", warnings[0])

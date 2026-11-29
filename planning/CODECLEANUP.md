@@ -15,6 +15,20 @@ server as current; what the deleted plans decided and is still true is in the pr
   (`DbDataSync.State`).
 - `DbDataSync/architecture/`: 384 files of phase notes and designs that describe the Sync server (`DbDataSync.Api`) as current.
 - Source comments cite plan and slice ids of the deleted plans (`plan 33 SC23`, `28c E17`); they are history, not task ids.
+  `scripts/check_old_plan_refs.py` (in CI and in CLAUDE.md's list) fails on a new one, naming the file and the line, and tolerates the ones in
+  `scripts/old_plan_refs_baseline.txt`: 8,227 references in 2,722 files when it was added (Shared 1,683 files, the console 254, the Gateway 245,
+  Build 177, Sync 169, the Runner 50, `docs/` 37, the Workspace 29, `.github/` 21, Store 18, `scripts/` 15, `dist/` 14, the rest 10). A file that
+  drops references warns until its line is lowered; `--shrink-baseline` lowers every line to what is left. The warning is acted on: a worker or
+  reviewer who sees it runs `--shrink-baseline` and commits the lowered baseline on the same branch (answer from the owner, 2026-11-28: "Warning is
+  fine as long as it triggers an agent to lower the count"). The check leaves out `planning/`, the release notes (`docs/releases.md`,
+  `docs/release-notes-pending.md`, `docs/release-notes/`), `docs/ci-lessons.md` (its entries are added to, never rewritten by others), the research
+  notes under `DbDataBuild/docs/research/`, the scripts of earlier renames with their tests (`scripts/rename_*`), the check, its test and its baseline,
+  binary files and the git history; everything else is read, `.claude/` and `DbDataSync/architecture/` included (answer from the owner, 2026-11-29:
+  "Yes, keep P5 as built"). What counts as a reference (answer from the owner, 2026-11-29: "A with an open question to do the manual review
+  later"): a one-letter row id (`E17`, `D8`) only after a plan number; a two- or three-letter row id alone only for the 30 prefixes the deleted plans
+  used (`SC`, `GP`, `DBR`, `QE` and the rest; not `PG` or `CI`); a plan number only if a deleted plan had it. So `(plan 28c E17)`, `28c E17` and `GP16`
+  fail, and `// slice E17 adds this` and `decision D8` pass. CODECLEANUP-7 to -11 also remove the lone one-letter ids they meet while rewriting a
+  comment; `decision D<n>` and `13c D<n>` are CODECLEANUP-12's.
 - The deleted plans held decisions that were only partly carried into product docs (git keeps them at the commit before the one that created
   `planning/`). The migration audit (signed off by the owner on 2026-11-18) traced every item: the decisions it found in no doc are now written as
   design (plan 07 in the Transfer README; plan 14a's saved queries, run records and explorer in `docs/semantic/architecture.md`; plan 15's approval rule
@@ -33,11 +47,10 @@ server as current; what the deleted plans decided and is still true is in the pr
 | CODECLEANUP-3 | Comments and docs that describe a deleted server as current: rewrite or remove them (outside `DbDataSync/architecture/`) | none | S | `git grep -n "DbDataSync.Api\|Build server\|Store server"` outside history files lists only the release notes and what CODECLEANUP-15 deletes |
 | CODECLEANUP-4 | `DbDataSync/architecture/` is deleted except `staging-value-types.md` and `runner-coverage-matrix.md`, which the Transfer README and Sync's docs cite | none | S | the folder holds only those two files, and `check_docs_commands.py` passes |
 | CODECLEANUP-5 | The decisions of the deleted plans that a product doc carries only in part: check each against the doc and write what is missing as design (what it does, why, an example), never as a list of decisions: plan 27 section 8's decisions 1 to 34 and 43 to 46 (agents, integrations, chunking) against `docs/agent-tools.md`, `docs/agents/`, `docs/integrations.md` and `docs/knowledge.md`; 27a SD8 to SD17 and SD23 against the same docs; 23a's decisions D1 to D7 and QF1 to QF10 against `Shared/src/DbDataKit.Quality/README.md`; plan 32's custom-view decisions D1 to D9 against `docs/views.md`; 14a D26 and 14's R2a against `docs/semantic/`. A decision that later work seems to have overturned is never dropped: it goes to the owner as a proposed decision of this subject | none | M | checked by hand (it is prose): each decision read against its doc; the commit lists each one as carried (with the doc and section) or as a new proposed decision |
-| CODECLEANUP-6 | (After the owner's sign-off of the migration audit, given 2026-11-18, so no plan reference is removed before its design has a home.) A repository check against references to the deleted plans and their row ids in code, comments, docs, workflows and messages (`plan 33`, `28c E17`, `SC23`, `GP16` and the like), with a baseline of today's occurrences per file that only shrinks; a new reference fails, naming the file and line | none | S | the check and its unit tests run in CI; the baseline lists every file that has references today (about 5,700 in about 2,700 files) |
-| CODECLEANUP-7 | `Shared/` (libraries, tests and web packages): remove the old plan and row references, and rewrite or delete every comment and code doc that is out of date (a deleted server, the embedded runner, pairing by code, a route or type that no longer exists, a "not built yet" that is built); a comment keeps what it explains about the code, not where the work came from | CODECLEANUP-5, CODECLEANUP-6 | L | the check's baseline has no `Shared/` entry; the Shared suites pass |
-| CODECLEANUP-8 | The console (`DbDataKit/`, `Shared/web/console` if not done in CODECLEANUP-7), the Workspace (`DbDataWorkspace/`) and the Runner host (`DbDataRunner/`): as CODECLEANUP-7 | CODECLEANUP-5, CODECLEANUP-6 | M | no baseline entry under those folders; their suites pass |
-| CODECLEANUP-9 | The Gateway (`DbDataGateway/`): as CODECLEANUP-7 | CODECLEANUP-5, CODECLEANUP-6 | M | no baseline entry under `DbDataGateway/`; its suite passes |
-| CODECLEANUP-10 | Sync, Build and Store (`DbDataSync/` outside `architecture/`, `DbDataBuild/`, `DbDataStore/`): as CODECLEANUP-7 | CODECLEANUP-5, CODECLEANUP-6 | M | no baseline entry under those folders; their suites pass |
+| CODECLEANUP-7 | `Shared/` (libraries, tests and web packages): remove the old plan and row references, and rewrite or delete every comment and code doc that is out of date (a deleted server, the embedded runner, pairing by code, a route or type that no longer exists, a "not built yet" that is built); a comment keeps what it explains about the code, not where the work came from | CODECLEANUP-5 | L | the check's baseline has no `Shared/` entry; the Shared suites pass |
+| CODECLEANUP-8 | The console (`DbDataKit/`, `Shared/web/console` if not done in CODECLEANUP-7), the Workspace (`DbDataWorkspace/`) and the Runner host (`DbDataRunner/`): as CODECLEANUP-7 | CODECLEANUP-5 | M | no baseline entry under those folders; their suites pass |
+| CODECLEANUP-9 | The Gateway (`DbDataGateway/`): as CODECLEANUP-7 | CODECLEANUP-5 | M | no baseline entry under `DbDataGateway/`; its suite passes |
+| CODECLEANUP-10 | Sync, Build and Store (`DbDataSync/` outside `architecture/`, `DbDataBuild/`, `DbDataStore/`): as CODECLEANUP-7 | CODECLEANUP-5 | M | no baseline entry under those folders; their suites pass |
 | CODECLEANUP-11 | Everything else (`docs/`, `dist/`, `scripts/`, `testenv/`, `.github/`, root files): as CODECLEANUP-7; then the baseline is empty and is deleted, and the check refuses any reference | CODECLEANUP-7 to CODECLEANUP-10 | S | the baseline file is gone and the check passes with no exceptions |
 
 | CODECLEANUP-12 | Docs describe the product, not decisions: the dated owner entries left in `docs/` (8 in `serving-layer.md`, a few in six other pages; the decision tables of `architecture.md` are gone, their facts written where each part is described) rewritten as how the product works, with the skill `product-docs`; an entry that is no longer true is listed for the owner instead of rewritten; an entry that is a direction not yet built (or built in part) goes to "Planned architecture changes" of `docs/architecture.md`, marked Planned or In progress, with the subject that carries it (`planning/ROLES.md`, "Architecture directions"); the open subjects that change the architecture and have no entry there yet get one; the code comments that cite a decision of the old architecture tables (`D<n>`, `13c D<n>`; the tables are gone) point at `Design: docs/<path>.md#<anchor>` | CODECLEANUP-5 | M | a repository check fails on a decision table, "Decided (owner", "(owner, <date>)" or "Default taken" under `docs/` and on `13c D<n>` in code, and passes on the repository |
@@ -49,7 +62,16 @@ server as current; what the deleted plans decided and is still true is in the pr
 
 None.
 
+## Open designs
+
+### A manual review of the ids the old-plan check does not count
+
+Wanted later (owner, 2026-11-29). The check counts a lone one-letter row id (`E17`, `D8`) only after a plan number, so a comment such as
+`// slice E17 adds this` passes. Once CODECLEANUP-7 to -11 have emptied the baseline, every remaining `[A-Z][0-9]+` in code, comments and docs is
+listed and reviewed by hand, each either a leftover plan id (removed) or something else (left). **Open questions:** whether the review's result
+becomes a wider pattern in the check or a list of allowed ids; which task carries it.
+
 ## Shared areas touched
 
 - `DbDataKit.State`, `DbDataKit.State.Engines`, `DbDataKit.Scheduling`, `DbDataKit.Web` (`SessionAuthRegistration.cs`), `DbDataKit.Lineage`.
-- `DbDataKit.slnx` (removed test files only), `scripts/product_name_baseline.txt` and `scripts/check_docs_commands.py` if `DbDataSync/architecture/` goes.
+- `DbDataKit.slnx` (removed test files only), `scripts/old_plan_refs_baseline.txt`, `scripts/product_name_baseline.txt` and `scripts/check_docs_commands.py` if `DbDataSync/architecture/` goes.

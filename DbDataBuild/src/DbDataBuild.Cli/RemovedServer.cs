@@ -10,7 +10,7 @@ internal static class RemovedServer
     private const string Gone = "the Build server was deleted (plan 33 SC23)";
     private const string Authoring = "a project is authored in a build project of the Workspace (dbdataworkspace: its files, models, graph, checks, compile, sample, import, views and deploy plans)";
     private const string Publishing = "published from there to a Runner as a package and to a Gateway as its semantic models and data sources";
-    private const string Running = "its refresh plans run on the Runner on their schedules, and a plan is applied, a change acknowledged or seeds loaded as the manual tasks apply_plan, ack and seed of the project's operations package (project publish --to runner --operations), under the name of the person who asked";
+    private const string Running = "its refresh plans run on the Runner on their schedules, and a plan is applied, a change acknowledged or sample data loaded as the manual tasks apply_plan, ack and sample_data of the project's operations package (project publish --to runner --operations), under the name of the person who asked";
     private const string Logins = "the logins are bound on the Runner, to the build-login slot of the package (its Packages page), and never kept by a Build program";
 
     /// <summary>The server's commands, each with where its feature went.</summary>

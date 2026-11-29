@@ -44,7 +44,7 @@ Repo: `C:\Projects\DbDataKit\DbDataBuild` (submodule, read-only). `Version` 0.4.
 - **Model kinds**: `view`, `full`, `incremental`, `copy`, `mapped`, `native` (`docs/models.md`). Definition keys (`ModelDefinitionLoader.cs:9`): name, kind, grain, connections, columns, renames, loads, indexes, hooks, lint_ignore, rewrites, parameters, refresh, plus info keys (title, description, tags, properties). Columns carry *logical* DuckDB-flavoured types (`INTEGER`, `VARCHAR(40)`, `DECIMAL(13, 2)`), nullability, collation.
 - **Mapped / native model** (`SourceDescriptor.cs`, `schemas/source.schema.json`): declare tables the tool does not build; `native` is a query the origin engine runs (`*.native.sql`).
 - **Copy model** (`Models/CopyModels.cs`): moves rows origin -> destination via a staging table in the tracking schema, including "several systems of one application into one table".
-- **Seeds** (`seeds/**.sql`): SELECTs generating sample rows in DuckDB (`SeedSet.cs`, `Sample/SeedRun.cs`).
+- **Sample queries** (`samples/**.sql`): SELECTs generating sample rows in DuckDB (`Sample/SeedSet.cs`, `Sample/SeedRun.cs`, over the shared `DbDataKit.SampleData`).
 - **Hooks** (`Models/HooksAndIndexes.cs`): project-relative `.sql` scripts attached to lifecycle events, with declared `effect` (ddl/data) and `risk` (safe/risky/destructive); groups via `use:`.
 - **Plan** (`plans/<connection>/<id>.plan.yml`, `Planning/PlanDocument.cs`): every statement, risk, reasons, shape hashes of live and recorded objects, a content SHA-256 (`PlanDocument.cs:15-42`); `Parse` refuses a file whose hash does not match. A **refresh plan** is compiled into `rendered/<connection>/loads.yml`.
 - **Tracking tables** (`Shared/src/DbDataKit.Tracking.Build/TrackingSchema.cs`, `State/TrackingDdl.cs`): a schema on a connection (can be a different connection) recording events, shapes, acknowledgements, metadata; layout versioned (currently 5) with in-place upgrade scripts (`TrackingDdl.UpgradeScript`).
@@ -147,7 +147,7 @@ Repo: `C:\Projects\DbDataKit\DbDataBuild` (submodule, read-only). `Version` 0.4.
 
 ## 8. Security review
 
-**Trust model.** The project directory (YAML, SQL, hooks, seeds, macros) is treated as **trusted code written by the operator**: model SQL runs offline in a sandboxed DuckDB; hook scripts and loads run on the write login. What the tool defends against: damaged YAML (diagnostics, not exceptions), driver error text, web/MCP callers, accidental writes. There is no signing of projects: a hostile cloned project followed by an approved `connection deploy` runs its hook SQL on the write login, though only after a plan is shown to a person.
+**Trust model.** The project directory (YAML, SQL, hooks, sample queries, macros) is treated as **trusted code written by the operator**: model SQL runs offline in a sandboxed DuckDB; hook scripts and loads run on the write login. What the tool defends against: damaged YAML (diagnostics, not exceptions), driver error text, web/MCP callers, accidental writes. There is no signing of projects: a hostile cloned project followed by an approved `connection deploy` runs its hook SQL on the write login, though only after a plan is shown to a person.
 
 | ID | Severity | Finding |
 |---|---|---|
@@ -190,7 +190,7 @@ Remediation: pin Actions by SHA, add Dependabot/Renovate, add build provenance a
 
 **F-11 Info: checked and sound**
 - *SQL injection / identifier quoting*: identifiers are quoted with the closer doubled everywhere (`DialectProfile.Quote`, `TrackingDdl.Quote`, `Ddl.cs`, bulk-copy target in `MutationGate.cs`). Literals go through `TrackingDdl.Literal` or bound parameters (`@res`, `GateParameter`). Collation names are regex-validated (`Ddl.cs:33,63`); model, hook and group names are validated by loaders (`NamePattern`).
-- *Templated SQL*: no textual templating of user input into SQL; macros are DuckDB macros (`seeds/macros.sql`, `Models/MacroLibrary.cs`).
+- *Templated SQL*: no textual templating of user input into SQL; macros are DuckDB macros (`samples/macros.sql`, `Models/MacroLibrary.cs`).
 - *YAML deserialization*: no object deserializer, no tag resolution, no aliases (grep for `Deserializer`/`YamlStream` empty).
 - *Offline DuckDB sandbox*: every DuckDB instance that binds or runs user SQL sets `enable_external_access=false` and disables extension autoinstall/autoload (`Targets.DuckDb/DuckParseTree.cs:20,58`, `Sample/SampleRun.cs:54-56`, `SeedRun.cs:66`, `SeededData.cs:25`, `ModelTestRunner.cs:47`, `InputExpressions.cs:51` plus `lock_configuration`, memory/thread caps). A model cannot `read_csv('/etc/passwd')` offline.
 - *Process execution*: only two `Process.Start` sites: `git` (`Cli/PlanningSession.cs:48,76`; fixed program, args quoted by a custom `Quote` at line 67 that escapes `"` but not trailing backslashes; low risk) and `token_command` (F-1). No shell or Python from the product; Python/node appear only in dev scripts.
