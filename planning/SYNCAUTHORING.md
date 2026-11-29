@@ -165,7 +165,7 @@ The stories are `sync-designer.spec.ts` in `DbDataKit/tests/DbDataKit.Server.Web
 - AUTHORING: the other project kinds (build, store, integration, app) adopt the two areas (`registerDesigner`, `DbDataWorkspace/README.md`) as their Designers are built: each
   kind's designed screens register as its Designer (its routes and navigation entries) rather than as tabs of the Files area, and a task that builds one
   says so.
-- SANDBOX (step 2): a script's Test runs on a Runner today (the set's task `script-test`, staged through the console); SANDBOX moves it into the
+- SANDBOX (SANDBOX-6): a script's Test runs on a Runner today (the set's task `script-test`, staged through the console); SANDBOX moves it into the
   Workspace's sandbox.
 - CLI (needs review): if it is accepted, CLI-3 moves Sync's engine of check and package from `dbdatasync` into `Shared/src`; Sync's
   configuration model, slot list, driver registry and column reader are there already (`Shared/src/DbDataKit.Sync.*`), and CLI-3 builds on
