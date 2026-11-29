@@ -37,6 +37,15 @@ offers the running instance's MCP endpoints to the session through a development
   ready; `restart workspace` after a change to its code rebuilt it (253 s on the busy machine) and served the new build, the other three kept their
   processes; a Runner whose pinned port was held printed its startup-failure file; `stop` left no process and no port of 7800 to 7899 open. The
   Gateway's `server run` takes its data folder as `--Gateway:DataDirectory=<folder>`, not `--repo` as its other commands and the other servers do.
+- Development mode: each service's `server run --development` makes every request without credentials the development administrator, one person with
+  the same user id and name (`Development administrator`) in every service, so neither a browser nor an agent signs in. The console makes the person
+  at its start with the role admin, writes no first-run invitation, and its pages show a "Development mode" banner (`/api/auth/status` answers
+  `"development": true`); the Workspace and the Runner take a management call without a token as that person with every server role; the Gateway
+  makes the person in its identity home with every role on its server and writes their personal access token to `development-token` in its data
+  folder (0600). A request that sends credentials is checked as before. The folder step refuses the flag, naming it, on a listener that is not
+  loopback or under a service manager (a systemd unit, a Windows service); with it the Gateway's listeners that have no address take `127.0.0.1`.
+  `dev-instance.sh start` runs every service with the flag and copies the Gateway's token to `.dev/token` (0600). Described in
+  `Shared/src/DbDataKit.Web/README.md`, "Development mode".
 - Each service has `server run` with `--repo` and `--listen` (the console, Workspace and Runner take a port of their block of 7800 to 7899, pinned as the `listen:`
   line of their settings file; the Gateway's listeners take free ports of 7820 to 7839 and pin them as `listen` settings).
 - Pairing today is by code, announcement or the bundle token, and by the command the console generates (`dbdatakit setup invite` prints the servers' `pair` command, which replaces the bundle; `docs/install.md`, "Pairing"); INSTALLER's design removes the first three. (The startup sequence, its failure file and the suite ports are built: `DbDataKit.Hosting.Startup`.)

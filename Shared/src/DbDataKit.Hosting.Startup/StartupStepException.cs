@@ -119,7 +119,7 @@ public sealed class StartupStepException : Exception
     /// </summary>
     public static StartupStepException Development(string problem, StartupFact fact) =>
         new(StartupStep.Folder,
-            $"{problem} The flag {DevelopmentFlag.Flag} makes every request the development administrator, with no sign-in, so it is for a server on this machine only. "
+            $"{problem} The flag {DevelopmentFlag.Flag} makes every request without credentials the development administrator, so it is for a server on this machine only. "
             + $"Start the server without {DevelopmentFlag.Flag}, or run it from a shell with every listener on 127.0.0.1, ::1 or localhost.",
             [new("Flag", DevelopmentFlag.Flag), fact], null);
 

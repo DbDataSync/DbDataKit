@@ -165,6 +165,36 @@ A server client that publishes into a server (a Workspace's publisher key creati
 
 `UseManagementAuthentication(validator, refused)` puts the token check in front of every request under `/api/`: the token is read from the `X-DbData-Token` header and validated by `ConsoleTokenValidator`, and the validated token is on the request for the endpoint (`context.ManagementToken()`), which decides what the caller may do with `ManagementAuthorization`. A refused call is a `401` with no body; `refused` hears why, for the server's log. Pairing and key rotation are outside the prefix because a client that is not paired yet has no token. Every server of the suite uses it.
 
+## Development mode (`DevelopmentAdministrator`)
+
+A server started with `server run --development` signs nobody in. A request that brings no credentials is the development administrator, a person
+every server names with the same user id and the name `Development administrator`, so the audit of a development instance agrees from the console to
+the Gateway. A request that brings credentials is checked as before: a token that is not valid is refused.
+
+What each server does with the flag:
+
+- The console makes the person in its own users at the start, with the role admin. `SessionAuthenticationHandler` takes a request without a session,
+  or with one that no longer resolves, as that person (`DevelopmentSignIn` is registered). `/api/auth/status` answers `"development": true`, and the
+  web app shows a banner on every page. No first-run invitation is written.
+- The Workspace and the Runner keep no people. `UseManagementAuthentication(..., development: true)` takes a call without an `X-DbData-Token` header as
+  the person with every server role (`DevelopmentAdministrator.Token`), from a client named `development`.
+- The Gateway makes the person in its identity home with every role on its server, and writes their personal access token to `development-token` in
+  its data folder, readable by its owner only. A request to the `mcp`, store, feeds, views or apps module without credentials is that person, and an
+  agent can send the token instead. Its management API works as the Workspace's.
+
+The start refuses the flag at the folder step, naming it, when a listener is not on a loopback address (`127.0.0.1`, `::1`, `localhost`) or when the
+process runs as a Windows service or a systemd unit (`DevelopmentFlag` in `DbDataKit.Hosting.Startup`). The Gateway's listeners that have no address
+take `127.0.0.1` with the flag. Example of a refusal:
+
+```
+$ dbdatarunner server run --repo ~/dev/runner --listen https://0.0.0.0:7840 --development
+The start failed at the folder step: The server would listen on https://0.0.0.0:7840, which is not a loopback address. The flag --development
+makes every request without credentials the development administrator, so it is for a server on this machine only. Start the server without
+--development, or run it from a shell with every listener on 127.0.0.1, ::1 or localhost. The full reason is in ...
+```
+
+`scripts/dev-instance.sh start` starts the four services with the flag and copies the Gateway's token to `.dev/token`.
+
 ## Audit and authorship
 
 `ManagementIdentity.Entry(token, command, target, outcome, at)` makes the `AuditEntry` for a change (user and console from the token, never a value) and `IAuditLog` records it; `FileAuditLog` keeps JSON
