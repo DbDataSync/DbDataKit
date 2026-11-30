@@ -31,6 +31,9 @@ The steps a server runs before it serves, and the file that says why a start fai
   `FolderPermissions.SettingIn`). With the check skipped, the start goes on and writes a warning at every start (`StartupOptions.Warning`; for a
   process under a service manager also `StartupOptions.ServiceWarning`, the Application event log). The design is
   [docs/install.md](../../../docs/install.md), "Skipping the folder permissions check".
+- `DevelopmentFlag` is the flag `--development` of `server run`. The folder step refuses it with `StartupStepException.Development` when a listener
+  is not on a loopback address or when the process runs as a Windows service or a systemd unit; the failure file names the flag and the listener or
+  the service manager. What the flag does to the requests a server answers is in `Shared/src/DbDataKit.Web/README.md`, "Development mode".
 - A failed start also goes to the Application event log when the server runs as a Windows service (`StartupOptions.Failed`).
   `StartupResult.Summary()` is the line a server writes to standard error: the step, the reason and where the file is.
 - `StartupFailureFile.DescribeLastStart` is what `service check` prints: the file's lines under a heading, or that there is none.

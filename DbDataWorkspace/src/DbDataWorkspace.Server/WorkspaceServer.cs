@@ -87,6 +87,9 @@ public static class WorkspaceServer
         builder.Services.AddSingleton<IOutboundAudit>(new WorkspaceOutbound.Audit(audit));
         builder.Services.AddOutboundGate(settings.Outbound ?? WorkspaceOutbound.Load(settings.ServerYaml), WorkspaceOutbound.Service);
 
+        // the sandbox: section: where the sandbox launcher is and what author code does when it does not answer; a value it does not take stops the start
+        builder.Services.AddSingleton(DbDataKit.Sandbox.SandboxServiceSettings.Load(settings.ServerYaml));
+
         // what the join step of the start needs: the joins this server waits on (the console's callback confirms them) and where the joined console is kept
         builder.Services.AddSingleton<PendingJoins>();
         builder.Services.AddSingleton(new JoinTarget(state, clients, instanceId, fingerprint));
@@ -99,7 +102,9 @@ public static class WorkspaceServer
         app.AnnounceToConsole("dbdataworkspace", instanceId, () => settings.Listen.Port, clients, files.Codes(), settings.Variables);
         app.MapKeyRotation(new KeyRotationService(instanceId, clients, new MemoryReplayCache()));
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
-        app.UseManagementAuthentication(new ConsoleTokenValidator(instanceId, clients, new MemoryReplayCache()), refused => log($"A call was refused ({refused.Failure}): {refused.Detail}"));
+        if (settings.Development) log($"Development mode: every management call without a token is the user '{DevelopmentAdministrator.Name}', with every server role.");
+        app.UseManagementAuthentication(new ConsoleTokenValidator(instanceId, clients, new MemoryReplayCache()), refused => log($"A call was refused ({refused.Failure}): {refused.Detail}"),
+            development: settings.Development);
         // maintenance mode (plan 29b, C05): after the token check, so a request from an administrator is known, and before the product's own calls
         var maintenance = new MaintenanceGate();
         app.UseMaintenance(maintenance, context => context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed);

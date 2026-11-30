@@ -115,10 +115,13 @@ public sealed class StoreCallers(StateDatabase state, Func<string> serverId, Ope
 
     public StoreCallers(StateDatabase state, string serverId, OpenIdProvider? provider) : this(state, () => serverId, provider) { }
 
+    /// <summary>The server runs with the development flag: a request without credentials is the development administrator (<see cref="DevelopmentAdministrator"/>).</summary>
+    public bool Development { get; init; }
+
     /// <summary>The home user a request signs in as (the same rules for every product of the Gateway: the store module, and Flight SQL's data clients, plan 16 "Sign-in decisions" item 2), or null.</summary>
     public UserRecord? Identify(string? authorization)
     {
-        if (string.IsNullOrWhiteSpace(authorization)) return null;
+        if (string.IsNullOrWhiteSpace(authorization)) return Development ? UserOf(DevelopmentAdministrator.Id) : null;
         if (authorization.StartsWith("Bearer ", StringComparison.Ordinal)) return IdentifyBearer(authorization[7..].Trim());
         if (authorization.StartsWith("Basic ", StringComparison.Ordinal))
         {
@@ -154,7 +157,7 @@ public sealed class StoreCallers(StateDatabase state, Func<string> serverId, Ope
 
     public StoreCaller? Authenticate(string? authorization) =>
         Identify(authorization) is { } user
-            ? CallerOf(user) with { Interactive = authorization!.StartsWith("Bearer ", StringComparison.Ordinal) && !authorization[7..].Trim().StartsWith("ddk_", StringComparison.Ordinal) }
+            ? CallerOf(user) with { Interactive = authorization is not null && authorization.StartsWith("Bearer ", StringComparison.Ordinal) && !authorization[7..].Trim().StartsWith("ddk_", StringComparison.Ordinal) }
             : null;
 
     /// <summary>The caller an enabled home user is now, with the roles the home gives them now (a call that runs later, for a person who asked earlier, is checked again as that person), or null.</summary>

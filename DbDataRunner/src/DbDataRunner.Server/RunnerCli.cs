@@ -35,20 +35,9 @@ public static class RunnerCli
         ConsoleCancelEventHandler onCancel = (_, e) => { e.Cancel = true; stop.Cancel(); };
         Console.CancelKeyPress += onCancel;
         using var terminate = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, c => { c.Cancel = true; stop.Cancel(); });
-        try { return await Removed.TryAnswerAsync(args, context.Error) ?? await Router().RunAsync(args, context with { Cancellation = context.Cancellation.CanBeCanceled ? context.Cancellation : stop.Token }); }
+        try { return await Router().RunAsync(args, context with { Cancellation = context.Cancellation.CanBeCanceled ? context.Cancellation : stop.Token }); }
         finally { Console.CancelKeyPress -= onCancel; }
     }
-
-    /// <summary>
-    /// The commands that are gone, each answering the sentence that names what replaced it (exit code 2): publishing a package to a runner's API, pairing
-    /// this machine as a publisher for it, and promoting a version from one runner group to another went from the command line, since the console deploys.
-    /// </summary>
-    public static RemovedCommands Removed { get; } = new(Program, new Dictionary<string, string>
-    {
-        ["package pair"] = RemovedCommands.ConsoleDeploys,
-        ["package publish"] = RemovedCommands.ConsoleDeploys,
-        ["package promote"] = RemovedCommands.ConsoleDeploys,
-    });
 
     public static NounRouter Router(Func<string, string?>? environment = null) => new(Program,
     [
@@ -104,10 +93,10 @@ public static class RunnerCli
 
     private static async Task<int> RunServerAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName }, new HashSet<string> { "repo", "listen", "channels", "group" });
+        var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "channels", "group" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
         {
-            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <server directory>] [--listen https://<address>:<port>] [--channels <name>[,<name>...]] [--group <name>] [--skip-folder-permissions-check].");
+            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <server directory>] [--listen https://<address>:<port>] [--channels <name>[,<name>...]] [--group <name>] [--skip-folder-permissions-check] [--development].");
             return CliExit.Usage;
         }
         IReadOnlyList<Uri>? listenFlag = null;
@@ -145,16 +134,19 @@ public static class RunnerCli
                 try
                 {
                     skip = SkipFolderPermissions.Read(parsed.Has(FolderPermissions.FlagName), settingsFile);
+                    _ = DbDataKit.Sandbox.SandboxServiceSettings.Load(settingsFile);   // the sandbox: section, read strictly before anything starts
                     var resolvedState = RunnerState.Resolve(directory, environment);
                     // --listen, else the port pinned in server.yaml, else a free port of the Runner's sub-block (pinned once the server listens on it)
                     listen = ListenPorts.ResolveAll(service, listenFlag, Path.Combine(directory, "server.yaml"), new Uri(RunnerSettings.DefaultListen), step.Options.ExcludedPorts());
-                    settings = new RunnerSettings(directory, listen.Address) { ListenAll = listen.Addresses, State = resolvedState.Settings, StateSources = resolvedState.Sources, Channels = RunnerSettings.ChannelsFrom(environment, parsed.Get("channels")), MaxArtifactBytes = RunnerSettings.MaxArtifactBytesFrom(environment), ActivationMaxWait = RunnerSettings.ActivationMaxWaitFrom(environment), Group = RunnerSettings.GroupFrom(environment, parsed.Get("group")), TaskEnvironment = RunnerSettings.TaskEnvironmentFrom(environment), SkipFolderPermissionsCheck = skip.IsOn };
+                    settings = new RunnerSettings(directory, listen.Address) { ListenAll = listen.Addresses, State = resolvedState.Settings, StateSources = resolvedState.Sources, Channels = RunnerSettings.ChannelsFrom(environment, parsed.Get("channels")), MaxArtifactBytes = RunnerSettings.MaxArtifactBytesFrom(environment), ActivationMaxWait = RunnerSettings.ActivationMaxWaitFrom(environment), Group = RunnerSettings.GroupFrom(environment, parsed.Get("group")), TaskEnvironment = RunnerSettings.TaskEnvironmentFrom(environment), SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
                 }
                 catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
                 {
                     settingsExit = CliExit.Usage;
                     throw;
                 }
+                // the development flag gives every call without a token a person: only on this machine, and never under a service manager
+                if (settings.Development) DevelopmentFlag.Check(listen.Addresses, DbDataKit.Hosting.DbDataHostExtensions.ServiceManager());
                 step.CheckFolderPermissions(settings.Directory, skip, settingsFile);
                 Directory.CreateDirectory(settings.Directory);
             })

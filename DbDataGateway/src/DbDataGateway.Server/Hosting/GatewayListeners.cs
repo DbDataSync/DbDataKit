@@ -46,10 +46,12 @@ public static class GatewayListeners
             chosen.Add(new ChosenListener(key, path, ListenUrl.Parse($"{scheme}://{address}:{free}")));
         }
 
-        // in this order, so a Gateway with no settings has its public listener on 7820, Flight SQL on 7821 and the management API on 7822
-        if (options.Public.Listen.Count == 0) Take("Gateway:Public:Listen", "public.listen", "0.0.0.0", "https");
+        // in this order, so a Gateway with no settings has its public listener on 7820, Flight SQL on 7821 and the management API on 7822; with the
+        // development flag every listener is on this machine only
+        var everyAddress = options.Development ? "127.0.0.1" : "0.0.0.0";
+        if (options.Public.Listen.Count == 0) Take("Gateway:Public:Listen", "public.listen", everyAddress, "https");
         if (GatewayModules.Has(options, GatewayModules.FlightSql) && options.Listen.Count == 0)
-            Take("Gateway:Listen", "listen", "0.0.0.0", options.Tls.Mode == TlsMode.None ? "http" : "https");
+            Take("Gateway:Listen", "listen", everyAddress, options.Tls.Mode == TlsMode.None ? "http" : "https");
         if (options.Management.Enabled && options.Management.Listen.Count == 0) Take("Gateway:Management:Listen", "management.listen", "127.0.0.1", "https");
         return new ListenerChoice { Chosen = chosen, Failure = failure };
     }
@@ -149,6 +151,9 @@ public static class GatewayListeners
 
     /// <summary>The port of a module's listener of its own, or the public listener's when it has none.</summary>
     public static int PortOf(IReadOnlyList<string> own, GatewayOptions o) => Parsed(own).FirstOrDefault()?.Port ?? PublicPort(o);
+
+    /// <summary>Every address of every listener the settings give, as the server binds them.</summary>
+    public static IEnumerable<Uri> AllAddresses(GatewayOptions o) => Parsed(AllConfigured(o)).Select(u => u.ToUri());
 
     private static IEnumerable<string> AllConfigured(GatewayOptions o) =>
         [.. o.Public.Listen, .. o.Listen, .. o.Management.Listen, .. o.Identity.Listen, .. o.Apps.Listen, .. o.Store.Listen, .. o.Views.Listen, .. o.Mcp.Listen, .. o.Rest.Listen];

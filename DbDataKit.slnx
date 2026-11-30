@@ -150,6 +150,7 @@
     <Project Path="Shared/src/DbDataKit.Secrets.Cli/DbDataKit.Secrets.Cli.csproj" />
     <Project Path="Shared/src/DbDataKit.Secrets.Store/DbDataKit.Secrets.Store.csproj" />
     <Project Path="Shared/src/DbDataKit.Secrets.Windows/DbDataKit.Secrets.Windows.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sandbox/DbDataKit.Sandbox.csproj" />
     <Project Path="Shared/src/DbDataKit.Secrets/DbDataKit.Secrets.csproj" />
     <Project Path="Shared/src/DbDataKit.Security.Acl/DbDataKit.Security.Acl.csproj" />
     <Project Path="Shared/src/DbDataKit.Transfer.Abstractions/DbDataKit.Transfer.Abstractions.csproj" />
@@ -272,6 +273,7 @@
     <Project Path="Shared/tests/DbDataKit.Runner.TestPackage/DbDataKit.Runner.TestPackage.csproj" />
     <Project Path="Shared/tests/DbDataKit.Runner.Execution.Tests/DbDataKit.Runner.Execution.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Sandbox.Tests/DbDataKit.Sandbox.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Sandbox.TestCaller/DbDataKit.Sandbox.TestCaller.csproj" />
     <Project Path="Shared/tests/DbDataKit.Scheduling.Tests/DbDataKit.Scheduling.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Delivery.Tests/DbDataKit.Delivery.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Deploy.Tests/DbDataKit.Deploy.Tests.csproj" />
@@ -311,6 +313,12 @@
   </Folder>
   <Folder Name="/DbDataGateway/tests/">
     <Project Path="DbDataGateway/tests/DbDataGateway.Tests/DbDataGateway.Tests.csproj" />
+  </Folder>
+  <Folder Name="/DbDataSandbox/src/">
+    <Project Path="DbDataSandbox/src/DbDataSandbox/DbDataSandbox.csproj" />
+  </Folder>
+  <Folder Name="/DbDataSandbox/tests/">
+    <Project Path="DbDataSandbox/tests/DbDataSandbox.Tests/DbDataSandbox.Tests.csproj" />
   </Folder>
   <Folder Name="/DbDataRunner/src/">
     <Project Path="DbDataRunner/src/DbDataRunner.Server/DbDataRunner.Server.csproj" />

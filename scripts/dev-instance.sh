@@ -11,13 +11,17 @@
 #   start     prepares the services, then starts each one that is not running, console first, as a process of its own from its build output
 #             (`server run`). Its data folder is under .dev/ (.dev/server, .dev/gateway, .dev/runner, .dev/workspace): SQLite state, and the port the
 #             service took from its block of the suite's ports and pinned in its settings. A service that has not joined this console joins it the way
-#             an install does: `dbdatakit setup invite <service>` makes a single-use token, the service's own `pair` command writes the join request,
+#             an install does: `dbdatakit setup invite <service>` makes a single-use token, the service's own `pair --no-restart` writes the join request,
 #             and the service joins at its start; the console is started for that when it is not running. start waits until each service answers its
 #             `health check`; a service that stops on the way is reported with its startup-failure file. A start with nothing to do prints nothing; a
 #             running service whose build is newer than its process is named, with the restart that serves the new build.
 #   stop      stops the services, or the ones named (the Workspace first, the console last), each with the processes it started.
 #   status    one line per service: running, with its process and address, or stopped. The exit code is 0 when every service named runs, 1 otherwise.
 #   restart   prepares the services named, then stops and starts each of them, and only them.
+#
+# Each service runs with the development flag (`server run --development`): every request without credentials is the development administrator, so
+# neither a browser nor an agent signs in. The Gateway writes that person's personal access token at its start; start copies it to .dev/token (readable
+# by its owner only), the token an agent sends to the Gateway's mcp module.
 #
 # The services' output is in .dev/run/<service>.log, their logs and startup-failure files under .dev/logs.
 #
@@ -269,18 +273,34 @@ pair() { # service: a single-use token from the console and the service's own pa
   fi
   mkdir -p -m 700 "$(folder_of "$s")"
   # shellcheck disable=SC2086  # the command's words hold no spaces
-  if ! out="$(run_program "$s" $command --repo "$(folder_of "$s")" 2>&1)"; then
+  # --no-restart: an installed service of the same program on this machine is left running; this one joins at the start below
+  if ! out="$(run_program "$s" $command --repo "$(folder_of "$s")" --no-restart 2>&1)"; then
     echo "dev-instance: the pair command of $s failed:" >&2
     echo "$out" >&2
     return 1
   fi
 }
 
-run_args() { # service -> the arguments of its `server run`
+run_args() { # service -> the arguments of its `server run`; --development makes every request without credentials the development administrator
   case "$1" in
-    console) echo "server run --repo $(folder_of console) --web-root $ROOT/Shared/web/console/dist" ;;
-    *) echo "server run --repo $(folder_of "$1")" ;;
+    console) echo "server run --repo $(folder_of console) --web-root $ROOT/Shared/web/console/dist --development" ;;
+    # the Gateway serves Flight SQL and the mcp module, which an agent of the session reaches with .dev/token
+    gateway) echo "server run --repo $(folder_of gateway) --Gateway:Modules:0=flightsql --Gateway:Modules:1=mcp --development" ;;
+    *) echo "server run --repo $(folder_of "$1") --development" ;;
   esac
+}
+
+# The token an agent sends to the Gateway's mcp module: the development administrator's personal access token, which the Gateway writes to its data
+# folder at each start in development mode. A copy readable by its owner only.
+TOKEN="$ROOT/.dev/token"
+
+copy_token() {
+  local from; from="$(folder_of gateway)/development-token"
+  if [ ! -s "$from" ]; then
+    echo "dev-instance: the gateway wrote no development token ($from)" >&2
+    return 1
+  fi
+  (umask 077 && rm -f "$TOKEN" && cp "$from" "$TOKEN")
 }
 
 start_service() { # service: starts it unless it runs, and waits until it answers
@@ -311,6 +331,7 @@ start_service() { # service: starts it unless it runs, and waits until it answer
   wait_ready "$s" "$pid" || return 1
   [ -z "$mark" ] || echo "$mark" > "$RUN/$s.joined"
   echo "dev-instance: $s is on $(address_of "$s")"
+  if [ "$s" = gateway ]; then copy_token || return 1; fi
 }
 
 stop_service() { # service: ends its process group and waits for it

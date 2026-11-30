@@ -22,8 +22,8 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
 ## What exists today
 
 - **27 workflows.** One CI workflow per product (Build, Gateway, the console, Runner, Store, Sync, Workspace), plus Shared, `dist` (installers),
-  `dist-msi`, the repository checks and the planning checks, each running on pull requests and pushes to `main`. There are also release workflows and
-  branch cleanup.
+  `dist-msi`, the repository checks and the planning checks, each running on pull requests into `main` or `next` and on pushes to either. There are also release workflows,
+  branch cleanup and **Merge main into next**.
 - **Change detection by hand-kept path lists.** `_changes.yml` skips a product's jobs when no path in its list changed. The lists are wide: Sync's list
   includes all of `Shared/`, `DbDataKit/` and `testenv/`. So a change to any shared library starts Sync's jobs, with their engine containers. A list
   that is too narrow misses a change, as when a Sync source change didn't start the shared Sync driver tests (fixed with #478).
@@ -105,21 +105,22 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CI-1 | **The pull-request tiers.** `scripts/affected.py` (standard library only) works out from the changed files which .NET projects and web packages to build and test, from their references; a short list in the script names the Windows-specific projects. One pull-request workflow runs tier 1, then tier 2 from the script's answer; the browser stories run when a web package or the console changed. The product workflows lose their `pull_request` trigger | none | M | the script's tests: a change to `DbDataKit.Connections.Http` selects the Runner kit, the console and the Gateway, and not Sync's engine tests; a change to `docs/` selects tier 1 only; a pull request runs only the new workflow |
-| CI-2 | **The promotion run and the release gate.** One workflow runs tier 3 (every suite, Linux and Windows) on `integration` once or twice a day and by hand; when it is green it fast-forwards `main` to that commit, and `scripts/check_no_wip.py` runs here instead of on pull requests into `main`. Build's nightly conformance run moves into it. A red run names the failed suites and the tests the retry report (CI-14) shows. The stable release workflow refuses a commit without a green tier 3 run | CI-13 | M | a run started by hand covers every suite in tier 3 and moves `main` to the tested commit when green; a red run leaves `main` where it was; a stable release on a commit with no green run is refused, naming the missing run |
+| CI-2 | **The promotion run and the release gate.** One workflow runs tier 3 (every suite, Linux and Windows) on `next` once or twice a day and by hand; when it is green it fast-forwards `main` to that commit (its file is `.github/workflows/promotion.yml`, the one file `scripts/check_branches.py` lets push to `main`), and `scripts/check_no_wip.py` runs here instead of on pull requests into `main`. Build's nightly conformance run moves into it. A red run names the failed suites and the tests the retry report (CI-14) shows. The stable release workflow refuses a commit without a green tier 3 run | CI-13 | M | a run started by hand covers every suite in tier 3 and moves `main` to the tested commit when green; a red run leaves `main` where it was; a stable release on a commit with no green run is refused, naming the missing run |
 | CI-3 | **The flake list.** `docs/ci-flakes.md` holds every flake rerun in the last month, each with its fix task; the weekly run reports the list; the CI docs (`docs/ci-lessons.md`, `docs/agent-workflow.md`, the release docs) describe the tiers | CI-1, CI-2 | S | the list holds every flake rerun in the last month; the docs name the workflows that exist |
 | CI-4 | The compatibility job runs the previous release's programs against the current build (waits for the first stable release); the release workflows write `release.json` with the compatibility generation, so the console's "outside N-1" mark shows for a release from GitHub, not only from a mirror | none | M | the `compatibility` job pairs the previous stable console with the current Gateway and Runner and the reverse, and a publish and a query pass; a snapshot release carries `release.json` with its generation and the console's Upgrades page marks a release outside N-1 from it |
 | CI-6 | Run the other products' suites on the 2025 engines (SQL Server 2025, pgvector PostgreSQL) | none | S | the Gateway, Runner and Build conformance jobs pass on the 2025 profiles |
 | CI-7 | Split the Sync integration CI job: engine suites in one job, pairs and Runner suites in another, each starting only its containers (re-measure first) | none | S | each job finishes in under 25 minutes with a limit of 30; the union of the filters is the old filter |
-| CI-8 | Cache the jars the JDBC test projects download from Maven Central (`DbDataSync.Drivers.Jdbc.Tests` and any other project that fetches jars at build time) in a CI action, as `.github/actions/duckdb-cache` does for DuckDB: a download is tried from the cache folder first, then upstream with retries, and every job that builds those projects uses it, so a Maven Central 429 no longer fails a build. | none | S | a job whose cache is filled builds the JDBC test projects with no request to repo1.maven.org (checked in its log), and the `docs/ci-flakes.md` entry for the 429 leaves the list after four weekly runs, in CI |
 | CI-9 | Fix the flake `workspace-publish.spec.ts:130` that `docs/ci-flakes.md` lists with "fix task: CI-9" (first seen 2026-11-29): the preview's write answered 401 where 403 was expected. Its cause is not found: the 401 comes from the apps host's `_token` (the story does not check that answer, so the token can be missing) or from the data gateway's check of the token; make the story say which, then fix the cause in the test or the code, never by skipping or quarantining the test; the entry's Fix column then says what merged | none | S | the story passes 20 runs in a row (looped by hand or in a job), and its entry says "fix merged", in CI |
-| CI-12 | Fix the three flakes `docs/ci-flakes.md` lists with "fix task: CI-12": the Secrets key-backup test's edit that can leave the file unchanged; the Runner scheduler test on Windows, where CI-9's fix did not hold; and the Gateway test hosts whose ports are found by binding port 0 and letting it go, which another connection can take on Windows (the hosts bind port 0 themselves and the test reads the port back, or a host that cannot bind retries with new ports), confirming that CLOUDDEV-3's listener change plays no part | none | M | each test passes 20 runs in a row on Linux (the Windows ones with the cause shown from the log and the fix explained), and its entry says "fix merged", in CI |
-| CI-13 | **The `integration` branch.** Code reaches `main` through `integration`: a task's pull request (`work/<slug>`) targets `integration` and merges when its tier-2 tests (CI-1) are green; planning and docs keep going straight to `main`; a workflow merges `main` into `integration` whenever `main` moves; CLAUDE.md, `planning/ROLES.md` and the worker and reviewer briefs name the fixed branches and their purposes, and `scripts/check_branches.py` refuses a workflow or script that pushes code to `main` other than by the promotion (CI-2) | none | M | a test pull request into `integration` merges on its tier-2 run; a planning push to `main` reaches `integration` within minutes; the check fails on a planted direct push |
+| CI-13 | **Check the `next` branch on GitHub.** Built: CI runs for `next` as for `main`, the workflow **Merge main into next**, `scripts/check_branches.py`, the section "Branches" of CLAUDE.md and the pointers to it. Left: the checks that need the workflows on `main`, made once the task's pull request has merged and `next` exists | none | S | a planning push to `main` shows a green **Merge main into next** run within minutes and `next` contains that commit; a test pull request into `next` runs the product CIs and **Planning work in progress** and merges when they are green (checked by hand once: it needs the workflows on `main`) |
 | CI-14 | **One automatic retry, reported.** A test that fails is run once more in the same job (xunit v3's retry, VSTest's rerun, Playwright's `retries: 1`); a test that passes on the retry does not fail the job but is written to a retry report the job uploads, and the promotion run (CI-2) and the status page (CI-16) list every test retried in the last week; a test that fails twice fails the job. Nothing is skipped | none | M | a planted test that fails once passes the job and appears in the report; one that fails twice fails it |
 | CI-15 | **A Windows loop job.** A workflow started by hand runs one named test N times (20 by default) on a Windows runner and reports each run's result and the failure output, so a Windows-only fix is confirmed rather than inferred | none | S | a run on a passing test reports N passes; on a planted flaky test it reports the failures with their output |
 | CI-16 | **The status page.** A scheduled job (every few hours, and after each promotion) writes `STATUS.md` to the branch `status`: each plan's merged, in progress, ready and blocked counts (`scripts/plan_status.py`), each subject's open tasks and open proposals, the totals, the tests retried in the last week (CI-14), and charts GitHub draws (Mermaid) of tasks opened and closed per day and the backlog over time, worked out from the history of `planning/` so the trend starts in the past | none | M | the page on `status` is under 6 hours old and its counts match `plan_status.py` and the subject files at that commit; the trend chart has a point per day back to the first commit of `planning/` |
-| CI-17 | **Test hosts bind port 0 themselves**, in every suite: a host that needs a known port before it starts retries with new ports when one is taken (`TestPorts.StartAsync`, CI-12), and the pick-then-bind helpers are removed; a worker with high reasoning effort does it | CI-14 | M | no test outside the helper finds a port by binding port 0 and letting it go (a check, or a test over the sources); each changed suite passes on Linux and in the Windows loop job (CI-15) |
+| CI-17 | **Test hosts bind port 0 themselves**, in every suite: a host that needs a known port before it starts retries with new ports when one is taken (`TestPorts.StartAsync`, built), and the pick-then-bind helpers are removed; a worker with high reasoning effort does it | CI-14 | M | no test outside the helper finds a port by binding port 0 and letting it go (a check, or a test over the sources); each changed suite passes on Linux and in the Windows loop job (CI-15) |
 | CI-18 | **SQLite in tests on Windows:** one setting for the state database in tests (pooling, journal mode, busy timeout) chosen from measurements, so a scheduler tick or a store call does not wait seconds on file locks; a worker with high reasoning effort does it | CI-14, CI-15 | M | the Runner `SchedulerTests` and the state suites pass 20 runs in the Windows loop job |
 | CI-19 | **Waits on events, not wall-clock time,** in tests: a search of the suites for fixed sleeps and timeouts that stand for "long enough", each replaced by waiting on the event or state the test means; a worker with high reasoning effort does it | CI-14 | L | the search finds no fixed sleep used as a wait outside a list of allowed ones, and the changed suites pass on Linux and in the Windows loop job |
+| CI-20 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-20" (first seen 2026-11-30): Views.Hosting `ViewsActionsTests.Thirty_staged_edits_are_one_call_to_the_store_of_thirty_changes_as_the_viewer` asserts that the audit's detail does not contain `"300"`, and the detail holds a random batch id, which can contain those digits (`"batch_id":"df5300cf..."`). The assertion checks that no value is in the audit by a sub-string a random id can hold, as the Delivery test `ConnectionChannelTests` ("dns") did | none | S | the test checks the detail's fields (no field holds a value of the changes) rather than a sub-string of the whole text, and passes 20 runs in a row on Linux; its entry says "fix merged" |
+| CI-21 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-21" (first seen 2026-11-30): Runner.Kit `ProtocolTests.A_job_that_ignores_the_cancel_is_ended_by_the_task_when_the_grace_period_is_over` (SQLite, Windows) gives a job that ignores the cancel a grace period of 300 ms and asserts the run ended within 3.5 s of the cancel; on the Windows runner it took 3.66 s. Find where the time goes (the task's wait, the process end, the store's write) and make the test wait on the run's end and assert on what the task recorded, not on wall-clock time | none | S | the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the cause is shown from the log; its entry says "fix merged" |
+| CI-22 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-22" (first seen 2026-11-30): Gateway `Flight.MetadataTests.Metadata_requires_authentication_and_respects_data_source_access` on Windows answers `Unavailable` where `PermissionDenied` is expected. Its cause is not confirmed: the port changes merged for it (a host binds port 0 itself; `TestPorts.StartAsync`) did not explain the `Unavailable`, and the test now names the status detail and the transport failure when it sees another status, so the next failure's log is where to start; a worker with high reasoning effort does it | none | S | the cause is shown from a failure's log and fixed, and the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the fix is explained from the log; its entry says "fix merged" |
 
 ## Proposed decisions
 
@@ -151,6 +152,70 @@ request. The worker did not run it before pushing, because the lists of checks i
 2. Leave the lists as they are: CI still runs the check on every pull request that changes a workflow, an action, a script or a Dockerfile.
 
 **Recommendation.** Option 1, so a worker finds the problem before CI does.
+
+### CI-P4: how code reaches `main` before the promotion run exists (awaiting the owner)
+
+**Scenario.** CI-13 has merged and `next` exists. The reviewer merges the pull requests of CI-1 and CI-14 into `next`. The promotion run (CI-2) is
+not built, so `main` takes no code, and a release cut from `main` ships none of it. When CI-2 itself merges into `next`, its scheduled workflow does
+not run either: GitHub runs a schedule only from the default branch, `main`, so the promotion workflow first has to reach `main` some other way.
+CLAUDE.md, "Branches", says only the promotion run writes code to `main`.
+
+**Options.**
+
+1. Until CI-2 has run once, the reviewer fast-forwards `main` to a commit of `next` by hand when the owner says so (`git push origin <sha>:refs/heads/main`,
+   a fast-forward only, never forced), after that commit's runs on `next` are green. The first such push brings `promotion.yml` to `main`.
+   `scripts/check_branches.py` reads files only, so it does not stand in the way.
+2. No code reaches `main` until CI-2 lands; CI-2's first run is started by hand from `next` (`gh workflow run promotion.yml --ref next`, which needs
+   the file on `main` too, so this still needs one push of it to `main`).
+3. Keep pull requests going into `main` until CI-2 is built, and switch the reviewer to `next` only then.
+
+**Recommendation.** Option 1: code keeps reaching `main` at the owner's pace, and the step disappears once the promotion run exists.
+
+### CI-P5: the branch on which a conflict of **Merge main into next** is resolved (default, awaiting the owner)
+
+**Scenario.** A session pushes an edit of `planning/CI.md` to `main` while `next` holds a task's own edit of the same lines. **Merge main into next**
+fails and names `planning/CI.md`. Someone has to merge `main` into a branch made from `next`, resolve the file and merge that branch into `next` by a
+pull request. CLAUDE.md, "Branches", lists the names every agent uses, and none of them is meant for this.
+
+**Options.**
+
+1. The reviewer does it on `work/<slug>` of the subject whose change on `next` conflicts (`work/ci` here), made fresh from `next`, and merges it
+   by a pull request like any other (now: `docs/ci-lessons.md`, "The next branch", says the reviewer resolves it, without naming the branch).
+2. A name of its own, such as `work/next-sync`, added to the table in CLAUDE.md.
+
+**Recommendation.** Option 1: no new name, and the subject's own reviewer knows the change that conflicts.
+
+### CI-P6: CLAUDE.md lines and check lists that still describe pull requests into `main` (awaiting the owner)
+
+**Scenario.** After CI-13, a worker reads CLAUDE.md. "Build and test" still says `check_no_wip.py` runs "before a pull request into `main` merges"
+and in CI "on pull requests into `main` and on pushes to `main`"; "Making changes" says the reviewer "merges its pull request ... into `main`" and
+that "a pull request into `main` cannot merge while any file exists under `planning/wip/`". The lists of checks to run before a push (CLAUDE.md
+"Build and test", `.claude/agents/worker.md` "Before you push") do not name `scripts/check_branches.py`, which Repository checks runs. ROLES.md and
+the reviewer's brief also use `backup/<topic>` for a commit waiting to reach `main`, a name the "Branches" table does not list. CI-13 changed only
+the section "Branches" in CLAUDE.md, as approved.
+
+**Options.**
+
+1. Change those CLAUDE.md lines to say `next` (`check_no_wip.py`: "on pull requests into `next` or `main` and on pushes to either"; the reviewer
+   merges its pull request into `next`), add `python3 -I scripts/check_branches.py` to both check lists beside `check_old_plan_refs.py`, and add a
+   row `backup/<topic>` ("a commit for `main` waiting for CI or a review", written by a session or the reviewer) to the "Branches" table.
+2. Leave them until CI-2 changes where `check_no_wip.py` runs, and fix all the lines then.
+
+**Recommendation.** Option 1, so an agent reading CLAUDE.md is not sent to `main`.
+
+### CI-P7: where a worker and the reviewer start their branches (awaiting the owner)
+
+**Scenario.** CI-1 has merged into `next` and the promotion run has not moved `main` yet. A worker starts a task from `origin/main`, as
+`.claude/agents/worker.md` says, so its branch lacks CI-1's code; its tests pass there and the combined result on `next` can still fail. The reviewer
+likewise creates `work/<slug>` from `origin/main` and merges `next` in only when it prepares the pull request.
+
+**Options.**
+
+1. A worker starts `backup/<slug>-<n>` from `origin/next` and merges `next` into it when `next` moves; the reviewer creates `work/<slug>` from
+   `origin/next`. `next` always contains `main` (**Merge main into next**), so the branch still has every planning and docs change.
+2. Keep starting from `main` (now): branches carry only promoted code and the reviewer's merge of `next` finds the conflicts.
+
+**Recommendation.** Option 1: a branch is tested against the code it will merge into.
 
 ## Open designs
 

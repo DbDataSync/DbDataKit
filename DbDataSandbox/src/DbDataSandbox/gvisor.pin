@@ -1,0 +1,6 @@
+# gVisor's own release that install-gvisor.sh installs as the container runtime runsc, pinned and hash-checked. The sha512 is of the archive as
+# downloaded and checked against the release's own .sha512 file. Raise it with a release: download the new archive, check it the same way, run the
+# sandbox launcher's tests under it (the gVisor job of the Shared tests), then change these lines.
+release=20261116
+x86_64.url=https://storage.googleapis.com/gvisor/releases/release/20261116/x86_64/gvisor.tar.bz2
+x86_64.sha512=c87d792d5842efb70c38ee822124cfe0821a547715e7abcf3f2b14997cd02784edaa0b91e238ec5c27a25a1b9e00bf98113398eb62a0778d8d20d4e222f8b0e0

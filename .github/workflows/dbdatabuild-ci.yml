@@ -2,6 +2,7 @@ name: DbDataBuild CI
 
 # DbDataBuild is the first product on the trunk model (docs/releases.md): short feature
 # branches, a pull request into `main` that runs this, and a rebase merge. There is no dev/test lane and nothing here moves a branch.
+# Code reaches `main` through `next`, so pull requests into `next` and pushes to it run this too (docs/ci-lessons.md, "The next branch").
 #
 #   pull request  the unit suite on Linux and Windows and the core conformance groups (SQL Server 2025 and PostgreSQL). The slow engines
 #                 (SQL Server 2025, Oracle, Spark SQL, the BigQuery emulator) run too when the PR has the `ci:full` label.
@@ -18,7 +19,7 @@ on:
   # Planning, documentation and Markdown alone start nothing here (scripts/ci_paths.py, PRODUCT_IGNORE): scripts/check_doc_inputs.py in
   # Repository checks reads what the build takes from them. The two lists are the same, so a pull request and its merge agree.
   pull_request:
-    branches: [main]
+    branches: [main, next]
     paths-ignore:
       - 'planning/**'
       - '.claude/**'
@@ -29,7 +30,7 @@ on:
       - 'DbDataBuild/docs/**'
       - 'DbDataGateway/docs/**'
   push:
-    branches: [main]
+    branches: [main, next]
     paths-ignore:
       - 'planning/**'
       - '.claude/**'
@@ -43,7 +44,7 @@ on:
   workflow_dispatch:
   workflow_call:
 
-# A newer push to a PR supersedes the older run; runs on main always complete.
+# A newer push to a PR supersedes the older run; runs on main and next always complete.
 concurrency:
   group: dbdatabuild-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

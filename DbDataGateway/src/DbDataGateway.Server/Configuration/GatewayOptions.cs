@@ -97,6 +97,14 @@ public sealed class GatewayOptions
     /// <summary>The checks of the server's own start (<c>startup:</c>): read at start.</summary>
     public GatewayStartupOptions Startup { get; set; } = new();
 
+    /// <summary>
+    /// The development flag (<c>server run --development</c>): a request without credentials is the development administrator, whom the start makes in
+    /// the identity home with every role on this server and gives a personal access token, written to <c>development-token</c> in the data folder. The
+    /// listeners nobody gave an address take loopback addresses, and the start refuses the flag on a listener that is not loopback or under a service
+    /// manager. Off by default; read at start.
+    /// </summary>
+    public bool Development { get; set; }
+
     /// <summary>OpenTelemetry (plan 22a GP28): off unless <c>enabled</c>. The keys are those of <c>DbDataKit.Telemetry</c>'s section in the Gateway's own spelling.</summary>
     public TelemetryOptions Telemetry { get; set; } = new();
 

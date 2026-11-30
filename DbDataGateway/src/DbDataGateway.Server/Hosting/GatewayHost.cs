@@ -101,6 +101,8 @@ public static class GatewayHost
         RedactLogging(builder.Services, redactor);
 
         var options = loaded.Value!;
+        // the development flag gives every request without credentials a person: only on this machine, and never under a service manager
+        if (options.Development) DbDataKit.Hosting.Startup.DevelopmentFlag.Check(GatewayListeners.AllAddresses(options), DbDataKit.Hosting.DbDataHostExtensions.ServiceManager());
         UseSharedHost(builder, options, args);
         ConfigureServices(builder.Services, options);
         ConfigureKestrel(builder, options);
@@ -170,6 +172,8 @@ public static class GatewayHost
         services.AddSingleton<SessionStore>();
         services.AddSingleton<LoginThrottle>();
         services.AddSingleton<HomeCallers>();
+        // the development administrator, their roles on this server and their personal access token, made at the start
+        if (options.Development) services.AddHostedService<GatewayDevelopment>();
         services.AddSingleton<IBasicCredentialValidator, HomeCredentialValidator>();
         services.AddSingleton<IWindowsLogon, NativeWindowsLogon>();
         services.AddSingleton<IBasicCredentialValidator, WindowsAccountValidator>();

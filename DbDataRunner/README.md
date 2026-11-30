@@ -5,7 +5,7 @@ The runner: it schedules and runs the tasks of published packages, each in a pro
 ```
 dbdatarunner server run [--repo <server directory>] [--listen https://127.0.0.1:7840] [--channels prod,dev] [--group main]
 dbdatarunner server pair --max-role <roles> [--repo <server directory>]
-dbdatarunner pair --host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <server directory>]   # the command the console prints (dbdatakit setup invite): joins it at the next start
+dbdatarunner pair --host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit setup invite): joins it at the next start; `--no-restart` leaves the installed service running
 dbdatarunner server clients | unpair <client> [--repo <server directory>]
 dbdatarunner package require-signatures [on|off] [--repo <server directory>]
 dbdatarunner package require-sandbox-run [on|off] [--repo <server directory>]
@@ -65,7 +65,7 @@ A package reaches a runner through the console. The Workspace publishes a projec
 
 A program that publishes for itself is paired with the runner as a **Publisher**: the administrator makes a single-use code with `dbdatarunner server pair --max-role publisher`, and the program pairs with it through the client library `DbDataKit.Runner.Client` (`RunnerPublishClient`). The certificate is pinned; the signing key is kept in the encrypted secret store of the client directory (`DBDATAKIT_RUNNER_CLIENT_DIR`).
 
-`dbdatarunner package publish`, `dbdatarunner package pair` and `dbdatarunner package promote` are gone. Each exits with code 2 and says that command lines do not publish to a Runner and that the console deploys. <!-- retired-name-ok -->
+The `dbdatarunner` command line does not publish or promote a package; the console deploys it.
 
 To send a version from one runner group to another, open the Runner's Packages screen in the console and choose **Promote to another runner** on a channel (or **Promote** on a version). The dialog asks for the runner it goes to, the channel it is read from here, the channel it goes to there, the version (empty for the one the channel serves), whether it is staged or served at once there (or as the target decides), and the connections of the target channel, one `slot=connection` per line. The console then works as the signed-in person: it reads the version from the source runner, which needs a viewer or an administrator there, asks the target runner which files it has, sends only the missing ones and publishes the same manifest, dependencies and signature, which needs a publisher or an administrator there. The target verifies the signature against its own trust store, so its administrator must trust the key. The two groups number their versions on their own. The connections given in the dialog are bound in the target channel first; a slot nobody bound there refuses the promotion and the message names it, as does a dependency that is not active there. Promoting the same version again sends nothing.
 

@@ -223,3 +223,5 @@ planning/seeds
 # --- group 30: planning/sandbox-rule and the worker branch it merged, backup/cli-1 (2026-11-28), both contained in main at 045f4d4c6 (git rev-list <branch> --not main is empty); no pull request deletes them
 planning/sandbox-rule
 backup/cli-1
+# --- group 31: planning/ci-22-metadata-flake (2026-11-30), contained in main at 1d96a1d41 (git rev-list <branch> --not main is empty); no pull request deletes it
+planning/ci-22-metadata-flake

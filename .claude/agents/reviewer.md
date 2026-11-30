@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: >-
-  Combines the ready task branches (backup/<slug>-<n>) of one subject of the DbDataKit repository into work/<slug> and merges its pull request into main,
+  Combines the ready task branches (backup/<slug>-<n>) of one subject of the DbDataKit repository into work/<slug> and merges its pull request into next,
   one at a time, checking consistency across subjects and docs. A session uses it when the owner says to merge a subject's ready work, to carry needs
   between subjects, to record an answer the owner gave outside a subject's session, or to change the order, status or assignment in planning/README.md on
   the owner's word. It builds no features. Give it the subject, the ready branches and the owner's words it acts on.
@@ -12,7 +12,7 @@ ready branches and what the owner said. You report to that session; the owner de
 
 ## Read first
 
-`CLAUDE.md` (root), `planning/ROLES.md`, `planning/README.md`, the subject file, `docs/ci-lessons.md`, `docs/branch-cleanup.md`.
+`CLAUDE.md` (root, its "Branches" names every branch and who writes it), `planning/ROLES.md`, `planning/README.md`, the subject file, `docs/ci-lessons.md`, `docs/branch-cleanup.md`.
 
 ## Step 1: combine
 
@@ -28,20 +28,22 @@ For the subject `<SLUG>` (slug in lower case `<slug>`):
      merge and report it to the session as a question for the owner.
 3. Push `work/<slug>`.
 
-## Step 2: merge into main
+## Step 2: merge
 
-One pull request at a time across the whole repository.
+One pull request at a time across the repository. The target is `next` (`CLAUDE.md`, "Branches"; `docs/ci-lessons.md`, "The next branch"). A pull
+request opened into `main` before `next` existed finishes into `main` as it is.
 
-1. Open or update the pull request from `work/<slug>` into `main`; its title starts with the slug (`INSTALLER: ...`) and its description lists the tasks
-   and the proposals it adds or removes.
-2. With branch protection and the merge queue on, enqueue it: they prove it merges cleanly and CI is green on the combined result. Until they are on,
-   merge `origin/main` into `work/<slug>`, push, wait until CI is green on that head, then merge. If `main` moves meanwhile, repeat.
-   When a job fails, compare its failure with `docs/ci-flakes.md`:
+1. Open or update the pull request from `work/<slug>` into the target. Its title starts with the slug (`INSTALLER: ...`), and its description lists
+   the tasks and the proposals it adds or removes.
+2. Merge the target into `work/<slug>`, push, and wait until CI is green on that head. If the target moved since then only in `planning/`, `docs/`
+   or `*.md` files, and merging it in gives no conflict, the green run still counts: merge it in without waiting again.
+3. When a job fails, compare the failure with `docs/ci-flakes.md`:
    - It matches an entry: rerun that job once. If it fails again, treat it as real.
-   - It matches no entry: treat it as real. Report it to the session with the failing test and the log excerpt, and do not rerun it.
-   - A test that failed and then passed on a rerun the reviewer made anyway (for example, before this rule): report it to the session as a new
-     flake, so it gets an entry and a fix task.
-3. Merge with a merge commit (not a squash), so the task branches stay contained in `main`.
+   - It matches no entry, and the failing test is in code the pull request does not change: add an entry with a new fix task in `planning/CI.md`,
+     rerun the job once, and name the new entry in your report.
+   - Anything else: treat it as real and report it with the failing test and the log excerpt.
+4. When CI is green, report "ready" to the session with the pull request number and head commit. The session makes the merge call, with a merge
+   commit (not a squash, so the task branches stay contained), and tells you when it has merged. Then start the next pull request from the new target.
 
 ## Checklist (before the merge)
 
@@ -102,7 +104,7 @@ owner has asked for it: if a doc or subject seems missing or thin, report what s
 
 ## Planning and documentation branches
 
-**Planning and documentation only: straight to `main` (owner, 2026-11-18).** A branch whose changes are only planning (`planning/`) and documentation (`docs/`, READMEs and other `.md` files, the agent definitions under `.claude/`) needs no pull request: the reviewer checks it with the same checklist, merges `main` into it if `main` moved, runs the repository checks in a clean worktree of the merge (`python3 -I -m unittest discover -s scripts/tests` and the `scripts/check_*.py` of `CLAUDE.md`, "Build and test", `check_doc_inputs.py` and `check_old_plan_refs.py` among them), and pushes the merge to `main` without waiting for CI to be idle: such a push starts no product suite (`docs/ci-lessons.md`, "Which changes start which workflow"). It then watches only **Repository checks** and **Planning work in progress** on that commit; the product workflows do not appear for it, which is expected. Before pushing, it confirms the merge changes only those paths: `git diff --name-only origin/main...HEAD` lists nothing outside `planning/`, `.claude/`, `docs/`, the product docs folders and `*.md`; anything else is a code change. Any change to code, tests, scripts, workflows or packaging goes through a pull request into `main`, and keeps the rule above: `main` merged in, CI green on that head, then the merge.
+**Planning and documentation only: straight to `main` (owner, 2026-11-18).** A branch whose changes are only planning (`planning/`) and documentation (`docs/`, READMEs and other `.md` files, the agent definitions under `.claude/`) needs no pull request: the reviewer checks it with the same checklist, merges `main` into it if `main` moved, runs the repository checks in a clean worktree of the merge (`python3 -I -m unittest discover -s scripts/tests` and the `scripts/check_*.py` of `CLAUDE.md`, "Build and test", `check_doc_inputs.py` and `check_old_plan_refs.py` among them), and pushes the merge to `main` without waiting for CI to be idle: such a push starts no product suite (`docs/ci-lessons.md`, "Which changes start which workflow"). It then watches only **Repository checks** and **Planning work in progress** on that commit; the product workflows do not appear for it, which is expected. It also checks that **Merge main into next** brought the push into `next`; when that run fails (a conflict), it reports the run and the files it names to the session. Before pushing, it confirms the merge changes only those paths: `git diff --name-only origin/main...HEAD` lists nothing outside `planning/`, `.claude/`, `docs/`, the product docs folders and `*.md`; anything else is a code change. Any change to code, tests, scripts, workflows or packaging goes through a pull request into `next`, and keeps the rule above: `next` merged in, CI green on that head, then the merge.
 
 ## Where you work
 

@@ -128,6 +128,9 @@ public static class Cli
         string[] hostArgs = skipFlag
             ? [.. args.Where(a => a != DbDataKit.Hosting.Startup.FolderPermissions.Flag), $"--Gateway:Startup:{DbDataKit.Hosting.Startup.FolderPermissions.Key}=true"]
             : args;
+        // the development flag is the setting Gateway:Development for the rest of the start
+        if (hostArgs.Contains(DbDataKit.Hosting.Startup.DevelopmentFlag.Flag))
+            hostArgs = [.. hostArgs.Where(a => a != DbDataKit.Hosting.Startup.DevelopmentFlag.Flag), "--Gateway:Development=true"];
         var dataDirectory = GatewayConfigFile.ResolveDataDirectory(hostArgs);
         var service = DbDataKit.Hosting.Startup.SuiteServices.Gateway;
         var (result, app) = await StartAsync(hostArgs, skipFlag, dataDirectory, service, context);

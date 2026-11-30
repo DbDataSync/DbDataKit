@@ -143,6 +143,7 @@ How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the se
 - **Done means its test passes:** a task's "Done when" is a test run in CI, or it says what is checked by hand and why.
 - **Adapter first, delete second:** a task that replaces code keeps the old tests passing unchanged; deleting the old code is its own task, or the last step when the tests already pass. A task that adds an adapter names, in its row, the task that removes it; that removal task is written into the same subject at the same time, and `scripts/check_plans.py` fails when an adapter task names no removal task that exists or is merged.
 - A clean break is allowed, but never a silent one: a changed file format fails with a message naming the file, and a test says so.
+- **The suite is in heavy development, before its first stable release.** Breaking changes are expected across the repository. While building, a task does not keep old file formats, command names, APIs or stored data working: it changes them and says so in the release notes, and a format marked open in `docs/formats.json` may change in place. Compatibility is still part of every design: a subject that introduces a format, API or command says how it will be versioned and what stays stable, and when the owner decides one is stable, it is marked frozen and every rule about versions and compatibility applies to it from then on.
 - **Formats are listed and frozen** (plan 24a UC02): `docs/formats.json` has each definition and file format with its current and previous version and whether it is open or frozen.
   `scripts/check_formats.py` fails when the code declares another version than the file says (a bump needs its entry) and when a file of a frozen format changed (its sha256 is recorded).
   A frozen format is never edited: the change is the next number, with a new entry and new hashes (`python3 -I scripts/check_formats.py --hash <file>`).
@@ -152,3 +153,14 @@ How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the se
   when it merges; a branch that was pushed and then abandoned, or whose work moved into another branch, is deleted by whoever abandoned it, in the same
   session. Sessions cannot delete remote branches themselves: the list `scripts/branches-to-delete.txt` and the workflow `delete-listed-branches.yml`
   (see `docs/branch-cleanup.md`) do it. Bring a branch up to date by merging `main` into it rather than copying it to a new name. `backup/*` branches (`scripts/backup_branches.py`, `docs/agent-workflow.md`) are the exception: pending work is pushed there as a backup and they are deleted automatically as soon as `main` contains them, or when the `work/<slug>` pull request that names their task merges.
+
+**Branches.** Every agent and session uses these names and nothing else:
+
+| Branch | Purpose | Who writes it |
+| --- | --- | --- |
+| `main` | What has passed the full run, and all planning and docs | planning and docs: sessions, straight away; code: only the promotion run |
+| `next` | Code that passed its pull request's tests, waiting for the daily full run; a task's own planning edits travel with it | the reviewer, by merging `work/<slug>` pull requests |
+| `work/<slug>` | One subject's ready task branches, combined for one pull request into `next` | the reviewer |
+| `backup/<slug>-<n>` | One task's work in progress, including its `planning/wip/` file, which never leaves this branch | its worker |
+| `planning/<topic>` | A planning change waiting for the owner's word | a session |
+| `status` | The status page | CI only |

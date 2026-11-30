@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- dbdatakit-sandbox: the sandbox launcher's program, packaged with the Runner and the Workspace. It holds the container platform's socket, so it
+       stays small: the library DbDataKit.Sandbox and a host. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>dbdatakit-sandbox</AssemblyName>
+    <RootNamespace>DbDataSandbox</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <DbDataKitReference Include="Sandbox" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
+    <InternalsVisibleTo Include="DbDataSandbox.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- shipped beside the program: the runtimes' images (pinned by digest), gVisor's pinned release and its install -->
+    <None Include="runtimes.yaml;gvisor.pin;install-gvisor.sh" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

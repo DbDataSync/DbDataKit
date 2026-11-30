@@ -21,6 +21,7 @@
     <PackageVersion Include="DbDataKit.State.Cli" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.State.Engines" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Web" Version="$(DbDataKitVersion)" />
+    <PackageVersion Include="DbDataKit.Sandbox" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Secrets.Abstractions" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Secrets" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Runner.Abstractions" Version="$(DbDataKitVersion)" />

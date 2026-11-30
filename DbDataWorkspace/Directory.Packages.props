@@ -28,5 +28,6 @@
     <PackageVersion Include="DbDataKit.Secrets.Cli" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Secrets" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Outbound" Version="$(DbDataKitVersion)" />
+    <PackageVersion Include="DbDataKit.Sandbox" Version="$(DbDataKitVersion)" />
   </ItemGroup>
 </Project>

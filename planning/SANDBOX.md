@@ -34,6 +34,9 @@ does not is a sign that something ran outside the sandbox.
 suite's code checks each request and fills in the options, and an established container platform enforces them ("The sandbox"). The suite does
 not write or maintain kernel-level security code of its own.
 
+**Earlier research.** The first spike compared the ways to isolate a process on Linux and Windows (Bubblewrap, MXC, AppContainers and others),
+with its findings and the reasons for each option. It is kept in git at commit `0e65d0cc4`, in `planning/SANDBOX.md` of that commit.
+
 ## Terms
 
 These words have one meaning in this subject. Where a word is already used elsewhere in the suite for something else, the table says so.
@@ -102,17 +105,18 @@ are Windows Server), so the Windows 11 checks are made by hand on a Windows 11 m
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SANDBOX-2 | The sandbox launcher on Linux ("The sandbox"): the library `Shared/src/DbDataKit.Sandbox` (the launcher, its request checks, its client of the Docker API, and the client the Runner and the Workspace call) and the service `dbdatakit-sandbox`, which the Linux install of the Runner and of the Workspace sets up with Docker or Podman, the launcher's account, the sandbox account and the launcher's folders. The launcher refuses every request outside its list with a message naming the field or the folder, fills in every option of the container, runs the code as the sandbox account, applies the limits under the administrator's ceilings, and runs gVisor's `runsc` when the administrator sets it. A Runner in a container reaches it through its mounted socket and folders. The task also sets the owners and modes of the launcher's folders, adds the request's field for variables, lists the runtimes with their images (the .NET runtime image the task host needs first), and moves the prototype from `DbDataKit.Sandbox.Tests` into the library. On a machine with no container platform, a setting per service, `sandbox.missing`, decides: **refuse** (the start; a new install's value) or **allow** (the work runs as today, labelled Unsandboxed (allowed), each run audited). Example: on a Runner on a Linux machine with neither Docker nor Podman, Ben's runs fail with "This Runner has no container platform for its sandbox (neither Docker nor Podman answers). To run author code without a sandbox, set `sandbox.missing: allow`" until Ana sets it | none | L | tests in CI on Linux, with the Docker engine of `ubuntu-latest`: a run cannot read outside its folders, cannot connect anywhere, runs as the sandbox account with no capabilities, sees only the named variables, and is stopped at its memory, process and time limits; every field and folder outside the list is refused before the container platform is called; a caller in a container gets the same results through the mounted socket and folders; the same tests under `runsc`, in a CI step that installs Ubuntu's `runsc` package; on a machine with no container platform, a start is refused naming the setting, and at allow the run carries the label and its audit row |
 | SANDBOX-3 | The database connection API, version 1, over the Flight SQL and ODBC providers. `DbDataKit.Connectors` has it for SQL Server, PostgreSQL, MySQL and MariaDB, Oracle and DuckDB; Flight SQL is in the database row of the connection APIs' table, and ODBC reaches the engines that have no provider of their own. A query streams Arrow record batches, a write goes through the write gate as batched inserts, and the catalog is read with Flight SQL's metadata calls (`FlightSqlMetadataReader`) and ODBC's catalog functions (`OdbcCatalogReader`) | none | S | tests call both providers through the database connection API: Flight SQL against testenv's `flight` profile, ODBC against SQL Server through ODBC Driver 18 |
-| SANDBOX-4 | The connector runtime on the Runner: the runner protocol gains the operations of the three connection APIs; a slot returns a connection handle, and a file or a query's result a data handle; every call is checked against the binding and the outbound list, traced and audited. A database binding is read-only or read-write, checked by statement kind with polyglot-sql before the statement reaches the server | SANDBOX-2, TRUSTZONES-14 | L | a Runner test: a sandboxed job reads a file, queries a table and calls an API through handles; a write on a read-only binding and an address outside the binding are refused and audited; the job's process never receives a login, checked across its environment and every protocol message |
-| SANDBOX-5 | Integrations sandboxed on the Runner: a package's manifest says it is written for hosted connections, and its tasks run in a process sandbox with the task host inside it; an executable task gets no logins in its environment. Any other version runs only when an administrator allows it on the Runner's Packages screen, with the label (who allowed it, when) on the package's page, the run's page and the Packages screen, and an audit row for each allowance and each run. Nothing is allowed automatically, an upgrade included: after Ana upgrades the Runner, Ben's `supplier-orders` 2.3, which opens its own SFTP connection, is refused until she allows 2.3, and the release notes and the Packages screen say which versions are waiting. "Sandbox run" becomes **trial run** in the docs, and `package require-sandbox-run` becomes `package require-trial-run` (the old flag warns, naming the new one) | SANDBOX-4 | M | tests: a hosted package's task has no network, no secrets and only its own folders; a version that is neither hosted nor allowed is refused naming the version and the screen, including one published before the upgrade; an allowed version runs with direct connections, its label and its audit row; no doc says "sandbox run" |
-| SANDBOX-6 | Testing on the Workspace: the test connector runtime answers the same operations from connection fakes (`FakeFileShare` for files, `RecordedHttp` for HTTP, a DuckDB database the test fills for databases). An integration's **Run tests** and a Sync script's **Test** (on generated rows) run in a process sandbox on the Workspace that may read the build folder and write its run's folder, with no network, no secrets and a time limit; the Runner runs that stand in for them today (CLI-8's test run, the Sync set's task `script-test`) are removed. On a machine with no container platform (a Windows 11 laptop before SANDBOX-11, for example) they follow SANDBOX-2's setting, with no Runner to fall back on | SANDBOX-2, SANDBOX-4, CLI-8 | M | one job passes its test on the Workspace and its run on a Runner with no change to its code; a test or a script that opens a socket or reads outside its folders fails; the Workspace starts no Runner run for either |
+| SANDBOX-4 | The connector runtime on the Runner: the runner protocol gains the operations of the three connection APIs; a slot returns a connection handle, and a file or a query's result a data handle; every call is checked against the binding and the outbound list, traced and audited. A database binding is read-only or read-write, checked by statement kind with polyglot-sql before the statement reaches the server | TRUSTZONES-14 | L | a Runner test: a sandboxed job reads a file, queries a table and calls an API through handles; a write on a read-only binding and an address outside the binding are refused and audited; the job's process never receives a login, checked across its environment and every protocol message |
+| SANDBOX-5 | Integrations sandboxed on the Runner: a package's manifest says it is written for hosted connections, and its tasks run in a process sandbox with the task host inside it; an executable task gets no logins in its environment. Any other version runs only when an administrator allows it on the Runner's Packages screen, with the label (who allowed it, when) on the package's page, the run's page and the Packages screen, and an audit row for each allowance and each run. Nothing is allowed automatically, an upgrade included: after Ana upgrades the Runner, Ben's `supplier-orders` 2.3, which opens its own SFTP connection, is refused until she allows 2.3, and the release notes and the Packages screen say which versions are waiting. "Sandbox run" becomes **trial run** in the docs, and `package require-sandbox-run` becomes `package require-trial-run` (the old flag warns, naming the new one). When no sandbox answers (`sandbox.missing`, `docs/sandbox.md`, "When no sandbox answers"), a run of a hosted package is refused at `refuse` with a message naming the setting, and at `allow` runs as before the sandbox, labelled Unsandboxed (allowed) on the run's page, with an audit row. Example: on a Runner on a Linux machine with neither Docker nor Podman, Ben's runs fail with "This Runner has no container platform for its sandbox (neither Docker nor Podman answers). To run author code without a sandbox, set `sandbox.missing: allow`" until Ana sets it | SANDBOX-4 | M | tests: a hosted package's task has no network, no secrets and only its own folders; with no launcher, its run is refused naming the setting, and at `allow` it runs, carries the label and has its audit row; a version that is neither hosted nor allowed is refused naming the version and the screen, including one published before the upgrade; an allowed version runs with direct connections, its label and its audit row; no doc says "sandbox run" |
+| SANDBOX-6 | Testing on the Workspace: the test connector runtime answers the same operations from connection fakes (`FakeFileShare` for files, `RecordedHttp` for HTTP, a DuckDB database the test fills for databases). An integration's **Run tests** and a Sync script's **Test** (on generated rows) run in a process sandbox on the Workspace that may read the build folder and write its run's folder, with no network, no secrets and a time limit; the Runner runs that stand in for them today (CLI-8's test run, the Sync set's task `script-test`) are removed. On a machine with no container platform (a Windows 11 laptop before SANDBOX-11, for example) they follow `sandbox.missing` (`docs/sandbox.md`, "When no sandbox answers"), with no Runner to fall back on: at `refuse` the test is refused with a message naming the setting, and at `allow` it runs as before the sandbox, labelled Unsandboxed (allowed), with an audit row | SANDBOX-4, CLI-8 | M | one job passes its test on the Workspace and its run on a Runner with no change to its code; with no launcher, a test is refused naming the setting, and at `allow` it runs, carries the label and has its audit row; a test or a script that opens a socket or reads outside its folders fails; the Workspace starts no Runner run for either |
 | SANDBOX-7 | HTTP recordings from a trial run: with recording on, in a channel that is not production, each request and response is saved with secrets and sign-in headers removed; the run's page offers it to add to the draft | SANDBOX-5, SANDBOX-6 | M | a test: the recording replays in a Workspace test and holds no secret or sign-in header |
 | SANDBOX-8 | The files, database and HTTP connection conformance suites, run weekly and on demand: against testenv's `sftp`, `ftps`, `s3` and `azurite` profiles, the database engines, and a new profile with an HTTP test API that has a known OpenAPI description | SANDBOX-3 | M | every shipped connector passes its suite in the weekly job |
-| SANDBOX-9 | An app build (`bun install` from the vendored store, then `bun build`) runs in a process sandbox: with a container platform, the build runs in the launcher's container, which may read the draft's copy and the store and write the stage folder, with no network. On a Linux machine with no container platform where `sandbox.missing` is `allow`, the build keeps running in Bun's own network namespace with no route and a cleared environment, as it does today, so an app build never has less isolation than today | SANDBOX-2 | S | the app build tests pass in CI on Linux in both cases: in the launcher's container, a build that tries to read the server's state folder or to connect anywhere fails and says so; with no container platform and `sandbox.missing: allow`, the build runs in Bun's network namespace and a build that tries to connect anywhere fails and says so |
+| SANDBOX-9 | An app build (`bun install` from the vendored store, then `bun build`) runs in a process sandbox: with a container platform, the build runs in the launcher's container, which may read the draft's copy and the store and write the stage folder, with no network. On a Linux machine with no container platform where `sandbox.missing` is `allow`, the build keeps running in Bun's own network namespace with no route and a cleared environment, as it does today, so an app build never has less isolation than today | none | S | the app build tests pass in CI on Linux in both cases: in the launcher's container, a build that tries to read the server's state folder or to connect anywhere fails and says so; with no container platform and `sandbox.missing: allow`, the build runs in Bun's network namespace and a build that tries to connect anywhere fails and says so |
 | SANDBOX-10 | The rest of the launcher spike: the wslc check by hand ("Checking wslc by hand on Windows 11", in "The sandbox"), run by the owner on a Windows 11 machine, and its results written into "wslc on Windows 11". The Linux findings, wslc's facts from its package and source, the prototype launcher and its test in CI (`SandboxLauncherTests`) are done | none | S | the check's probe files are written into "wslc on Windows 11", each Windows answer marked checked, and the session's and a container's start times added to "Start times" |
-| SANDBOX-11 | The sandbox launcher on Windows 11 over wslc ("wslc on Windows 11"): the library of SANDBOX-2 with the same request and checks, served by a Windows service on a named pipe. It keeps one wslc session running and starts a fresh container in it per run, with no network, the run's folder and the read-only folders as volumes, every capability dropped, the sandbox account from the runtime image's `USER`, and the time limit kept by the launcher; the administrator sizes the session's memory and CPU. The Windows install sets up the service and sets `AllowWSLContainerPrivileged` to 0 and `WSLContainerRegistryAllowlist` to our runtime image's registry. Follows SANDBOX-10: if its check shows that wslc does not start from a service, this task goes back to the owner, and Windows 11 machines keep SANDBOX-2's setting | SANDBOX-2, SANDBOX-10 | M | the request checks pass the same tests in CI as on Linux (they need no Windows); by hand on Windows 11, because CI has no Windows 11 runner: a run cannot read outside its folders, cannot connect anywhere, has no capabilities and is stopped at its time limit, and a privileged container is refused by the policy |
+| SANDBOX-11 | The sandbox launcher on Windows 11 over wslc ("wslc on Windows 11"): the library `DbDataKit.Sandbox` with the same request and checks, served by a Windows service on a named pipe. It keeps one wslc session running and starts a fresh container in it per run, with no network, the run's folder and the read-only folders as volumes, every capability dropped, the sandbox account from the runtime image's `USER`, and the time limit kept by the launcher; the administrator sizes the session's memory and CPU. The Windows install sets up the service and sets `AllowWSLContainerPrivileged` to 0 and `WSLContainerRegistryAllowlist` to our runtime image's registry. Follows SANDBOX-10: if its check shows that wslc does not start from a service, this task goes back to the owner, and Windows 11 machines follow `sandbox.missing` | SANDBOX-10 | M | the request checks pass the same tests in CI as on Linux (they need no Windows); by hand on Windows 11, because CI has no Windows 11 runner: a run cannot read outside its folders, cannot connect anywhere, has no capabilities and is stopped at its time limit, and a privileged container is refused by the policy |
 | SANDBOX-12 | The host list of an HTTP connection ("Which hosts an HTTP connection may reach", in "Hosted connections"): the connection file gains the extra hosts, wildcards, deny entries and the hosts the sign-in goes to (its `connection/2` entry in `docs/formats.json` and its row in `docs/ui-editors.md` change with it); the console's connection screen edits them and labels an open connection "Reaches any host"; an open connection is accepted only where an administrator allows it, and refused elsewhere naming the setting. `HttpConnector` checks every request and paging link against the list and adds the sign-in only for a marked host. Today a request whose host is not the base address's is refused | none | M | tests: a request to an extra host goes out without the sign-in, and with it when the host is marked; a host off the list, and a denied host under a wildcard are refused before anything is sent; `*` is refused until an administrator allows it, then carries the label on the screen |
+| SANDBOX-13 | Removing a package version's shared folder: the launcher takes a request that removes a folder under `shared` by its path, only from the account that shared it, and refuses while a run reads that folder. The Runner's package cleanup asks for it once a version is retired and no channel serves it. Example: Ana retires `orders` 1.3.0; after its last run ends, the Runner asks the launcher to remove `packages/orders/1.3.0`, and the removal is audited | SANDBOX-5 | S | tests: another account's removal is refused; a removal while a run reads the folder is refused; a retired version's folder is gone after its last run and its audit row is written |
+| SANDBOX-14 | Review how the launcher is installed and updated. Today the Runner and the Workspace each carry a copy of the launcher, and each install copies it to `/opt/dbdatakit-sandbox` and restarts it. To settle: which copy wins when the two products are at different versions; whether a restart stops the other product's runs; who removes the launcher when both products are gone. The review also covers container mode: where the Runner and the Workspace run as container images, a package install of them on the host adds little; the host may then need only the launcher and the container platform, with the products shipped as images that reach the launcher through its mounted socket and folders. Options include a launcher installed and upgraded on its own, with each product requiring a minimum version. The outcome is a design for the owner, then the rework, which may also change the INSTALLER subject's Linux install | none | S | the owner has approved a design, and the install tests cover an upgrade of one product while the other's run is in flight |
 
 ## What exists today
 
@@ -187,39 +191,10 @@ Runner and the Workspace on a socket of its own (a named pipe on Windows). For e
 in every option itself. A request that asks for anything else is refused. The launcher's account is as trusted as root, so the launcher stays
 small and audited.
 
-**A request.** A caller sends one JSON request per run. It may name only the run, a runtime from the launcher's list, the command, read-only
-folders under the launcher's `shared` folder, the variables to set, and limits:
-
-```json
-{"run": "orders-42", "runtime": "shell", "command": ["sh", "-c", "./job"], "readOnly": ["packages/orders"],
- "memoryMb": 256, "cpus": 1, "processes": 64, "timeoutSeconds": 30}
-```
-
-A runtime names an image the administrator has listed, for example the .NET runtime image the task host runs in. A request never names an image.
-The prototype has no field for variables yet: it refuses every request that sets one.
-
-**What the launcher checks.** Before it calls the container platform, the launcher refuses each of these with a message that names the field or
-the folder:
-
-- a field outside the list above, such as `network`, `privileged`, `image`, `binds`, `capAdd`, `user`, `env` or `securityOpt`;
-- a field given twice;
-- a folder that is absolute, holds `..`, `:` or `,`, goes through a link, or does not exist;
-- a limit over its ceiling.
-
-The launcher serves only the accounts it is set to serve. It reads the caller's account from the socket's peer credentials (`SO_PEERCRED`), so
-the mode of the socket file is not its only gate.
-
-**What the launcher fills in.** For every run, the launcher creates the run's folder `runs/orders-42` under its root, binds it at `/work`, and
-binds each read-only folder at `/input/<path>`. It starts the image of the runtime with:
-
-- no network: the container has only a loopback;
-- a read-only root and an in-memory `/tmp`;
-- no capabilities, `no-new-privileges`, and the container platform's default seccomp profile;
-- the sandbox account;
-- a small init, which reaps the processes a run leaves behind;
-- the limits of the request.
-
-It waits for the run, collects the output and removes the container. A run past its time limit is killed and removed.
+**The launcher on Linux is built.** `docs/sandbox.md` describes it: the request and its checks, the run as a handle (the launcher names the
+run's folder, gives it to the caller's group and deletes it when the connection closes), sharing a folder into `shared`, the container's options,
+the settings file with a default and a key for every limit, the install, gVisor and `sandbox.missing`. The text that stood here (the request, what
+the launcher checks and fills in) moved there.
 
 **How the launcher reaches the container platform.** The launcher holds the platform's socket. Access to Docker's socket is equal to root on the
 machine (Docker's documentation, "Docker daemon attack surface"), so the launcher's account is as trusted as root. The launcher builds each
@@ -244,8 +219,8 @@ the folders a run reads.
 - The container platform follows links when it binds a folder, and its API takes paths, never open handles. A folder the launcher binds must
   therefore be in a tree that callers cannot change between the launcher's check and the bind, or a caller could swap a checked folder for a link.
   Callers write only inside a run's folder, which is bound at `/work` and never followed as a source.
-- The sandbox account may write only its run's folder. The prototype leaves a run's folder writable by every account. SANDBOX-2 sets the
-  owners and modes, so that only the sandbox account and the calling service reach a run's folder, and says how a package's files reach `shared`.
+- The sandbox account may write only its run's folder, and only it and the calling service reach that folder; a package's files reach `shared`
+  through a share the launcher seals (`docs/sandbox.md`, "A run and its folder" and "Sharing files with runs").
 
 Two other ways were compared and not used: named volumes with a subpath (Docker 26 and later), which ties the layout to Docker's volumes and was
 not checked on Podman; and a launcher that translates paths by asking the platform for the calling container's mounts, which has to find the
@@ -254,8 +229,17 @@ calling container from its process and breaks when a mount changes.
 **gVisor.** An administrator can set the launcher's container runtime to gVisor's `runsc`, so each container runs on a kernel of its own and a
 bug in the host's kernel is harder to reach from a run. Ubuntu's `runsc` package (release 20230807) runs the same options under Docker with
 `--platform=ptrace` (checked): the container sees a kernel of its own (`uname -r` says 4.4.0), only a loopback, the prototype's account and no
-capabilities. gVisor's newer `systrap` platform hung on the machine of the check, a virtual machine with kernel 6.18. The prototype chooses the
-runtime itself (`ContainerRuntime`), and a request cannot name one. A run under gVisor starts about 150 ms slower than under runc ("Start times").
+capabilities. gVisor's newer `systrap` platform hung on the machine of the check, a virtual machine with kernel 6.18. The launcher's tests pass
+under `runsc` with three differences (checked): a connection fails with "Host is unreachable" instead of "Network unreachable", a write to a
+read-only folder as the sandbox account fails with "Permission denied" instead of "Read-only file system", and the container's process limit also
+counts gVisor's own processes: with a limit of 20 the container does not start, with 64 a two-process pipeline failed at times, and a run that
+passes its limit ends whole (exit 2, no output) instead of failing one fork. On a hosted runner (Ubuntu 24.04, kernel 7.0) the same runsc passes
+the tests, registered with `--network=none` (otherwise it refuses a container Docker gives no network namespace) and `--systemd-cgroup` (Docker
+drives cgroups through systemd there). Ubuntu 26.04's runsc (20240729, built with Go 1.25) panics at random when a container starts, on both
+the ptrace and the systrap platform. gVisor's own release 20261116 (`DbDataSandbox/src/DbDataSandbox/gvisor.pin`) passes the tests on ptrace,
+says "Network unreachable" and "Read-only file system" as runc does, and reports the kernel 4.19.0-gvisor. The launcher chooses the runtime
+itself (`runtime` in its settings file), and a request cannot name one; under `runsc` it adds an allowance for gVisor's own processes to a run's
+process limit. A run under gVisor starts about 150 ms slower than under runc ("Start times").
 
 **Start times**, mean of 10 or 20 runs on the spike's machine (4 cores), checked:
 
@@ -281,8 +265,8 @@ Reusing a warm container saves little on Linux: about 55 ms to run a command in 
 would have to stop every process and empty `/work`, `/tmp` and `/dev/shm`, and it cannot undo what an escaped run changed inside the container.
 Limits apply to a container, so a warm container could serve only one run at a time.
 
-**What the launcher spike found on Linux.** The prototype is in `Shared/tests/DbDataKit.Sandbox.Tests` (`Launcher/SandboxLauncher.cs`,
-`Launcher/DockerEngine.cs`), with its tests in `SandboxLauncherTests`. It answers one request per connection on a Unix socket. The findings were
+**What the launcher spike found on Linux.** The prototype is now the library `Shared/src/DbDataKit.Sandbox` (`SandboxLauncher`,
+`SandboxRequestCheck`, `DockerApi`, `SandboxClient`), with its tests in `SandboxLauncherTests` of `Shared/tests/DbDataKit.Sandbox.Tests`. It answers one request per connection on a Unix socket. The findings were
 checked on Ubuntu 24.04 with Docker 29.10 (cgroup v1, runc), as root and as an account in the `docker` group, and by the tests in the Linux leg of
 the Shared CI job (`ubuntu-latest`, which runs Docker and lets the runner's account use it):
 
@@ -438,7 +422,7 @@ Send back the probe files. They answer whether wslc starts from a service under 
 start, how long a container takes in a running session, and whether the policy refuses a privileged container.
 
 **Where no container platform runs.** A setting per service, `sandbox.missing`, decides what happens to author code on a machine where the
-launcher has no container platform:
+launcher has no container platform (`docs/sandbox.md`, "When no sandbox answers"; a missing line is `refuse`):
 
 - `refuse`, the value a new install starts with: the run fails and its message names the setting. Example: on a Runner on a Linux machine with
   neither Docker nor Podman, Ben's runs fail with "This Runner has no container platform for its sandbox (neither Docker nor Podman answers). To
@@ -834,12 +818,14 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
   (on the shared libraries in `Shared/src/DbDataKit.Sync.*`); the secret findings of the draft's check; a link to the project's secrets overview (the AUTHORING subject's); the test as the binding test
   in a channel (`docs/authoring-metadata.md`, "Testing a connection"), without the old test's sample rows.
 
+## Proposed decisions
+
 ## Needs from other subjects
 
 - CLI-8: the Workspace builds integrations in process, and starts the Runner test run that SANDBOX-6 replaces.
 - TRUSTZONES-14: the Runner reads its `outbound:` setting; the connector runtime checks every call against that list (SANDBOX-4).
 - CHANNELS-7: a channel's `production` setting, which decides where trial runs and recordings may happen (SANDBOX-5, SANDBOX-7).
-- RUNNER: the limits a task declares (`DbDataKit.Runner.Limits`), which the Runner passes to the sandbox launcher (SANDBOX-2), the task host and the runner protocol SANDBOX-4 and SANDBOX-5 change, and the
+- RUNNER: the limits a task declares (`DbDataKit.Runner.Limits`), which the Runner passes to the sandbox launcher (`docs/sandbox.md`, "A request"), the task host and the runner protocol SANDBOX-4 and SANDBOX-5 change, and the
   Packages screen where a version is allowed (SANDBOX-5).
 - WORKSPACEISOLATION: the Workspace's outbound list and the Runner runs that stand in for tests today; nothing more is needed.
 - PUBLISHING-3, PLUGINS: the open design "Shared ground with PLUGINS, PUBLISHING and the Runner"; nothing in the early version.

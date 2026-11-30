@@ -48,7 +48,7 @@ the Gateway's modules (`mcp`, `knowledge`, `backlog`, the action calls), the Run
 embedding generator (deterministic vectors from a hash of the words, a few dimensions), so ranking, access filtering and refresh are tested with no model
 and on every engine; the real embedding kinds have tests of their own that need their model or server.
 
-**Approvals through MCP** (`ui mcp --ask`, plan 22a GP36): with `--ask` the commands that change something are offered too, and each call waits for the person. The server asks through the client (MCP elicitation, protocol 2025-06-18); only the client's own answer counts, and a client that cannot ask is refused any change. The default setting follows the traits: reads do not ask, writes of definitions or files ask once per tool, writes of data, structure changes, deletes, outward and elevated steps ask every time. A denied step ends the run. Every ask, approval, denial, refusal and run is a JSON line on standard error naming the person, the agent (the client's name and version), the tool and its arguments. `--refuse-data` leaves out the commands that read data. Tests: `DbDataKit.Cli.Tests/McpApprovalTests.cs`.
+**Approvals through MCP** (`ui mcp --ask`, plan 22a GP36): with `--ask` the commands that change something are offered too, and each call waits for the person. The server asks through the client (MCP elicitation, protocol 2025-06-18); only the client's own answer counts, and a client that cannot ask is refused any change. The default setting follows the traits: reads do not ask, writes of definitions or files ask once per tool, writes of data, structure changes, deletes, outward and elevated steps ask every time. A denied step ends the run. Every ask, approval, denial, refusal and run is a JSON line on standard error naming the person, the agent (the client's name and version), the tool and its arguments. `--refuse-data` leaves out the commands that read data. The Gateway's `semantic query` and `semantic members` are among them: they answer with rows and the values of an attribute. Tests: `DbDataKit.Cli.Tests/McpApprovalTests.cs`.
 
 **Recording and asking in the console** (`ui mcp --report-to <console address>`, plan 27a AG29; every product's `ui mcp`, Build's own server included): the server signs in to the console as the person with a token and posts what the gate asked, what the person answered and what ran, so the console's Agents page (Approvals and Record) shows outside agents' sessions. The token is made on that page ("Connect an outside agent": shown once, revocable, acts as the person, reaches only `/api/agents/outside/`) and given to the server in `DBDATAKIT_CONSOLE_USER` (the account id the page shows) and `DBDATAKIT_CONSOLE_TOKEN`, never on the command line. With `--ask`, a client that cannot ask the person (no elicitation) asks in the console's inbox and the step waits for the person's own answer there; a console that cannot be reached means the step is not run. Tests: `McpReportTests.cs`, `ConsoleAgentsTests.cs`.
 
@@ -71,9 +71,61 @@ The console runs `DbDataKit.Agents` for back-end agents (`ConsoleAgents`, `Agent
 - **Define an agent** as files in the console's directory: `agents/<name>/agent.yml` (read strictly, with `agent check` as you type) and the instruction files beside it, `skills/<name>/SKILL.md` for skills, `agent-policy.yml` for the install policy. The agent's page says what each tool will ask and from which layer (the strictest of the tool's own default, the install policy and the agent), the model's space (what is always given against its budget, the largest part named when it is over) and each skill (description, body size against the room left, an export as `.claude/skills/<name>/SKILL.md`).
 - **Edit the install policy** with a form: minimums per trait, limits per scope, the data rule for cloud providers. A change that makes the install less strict is listed with its effect in a sentence and is saved only after a confirmation; every change is in the record, naming who made it.
 - **Talk to an agent** (an administrator): the conversation, the step that waits for you with the command's own preview and traits, what each turn was given and what it used. The tools are the console's own commands **that only read**, run in this process, so they hold the console's authority and not the person's: writes are not offered, and `user`, `identity`, `instance`, `server`, `state`, `runner`, `secret` and `health` are left out. A step is answered only by the person it is for.
-- **The build helper** (`build-helper`, AG14): made on the Agents tab from what a Build server offered an agent. The Build server was deleted (plan 33 SC23), so it is not made and cannot run today: the console answers its calls with where Build's work went, until AG14 points it at a build project of the Workspace. It works on one Build project as **you**: its tools are Build's commands run on that server through the console's relay with a token that names you and the roles you hold there, never the console's own authority. It is offered only what you may run and only commands that read or change the project's own files; a command that touches a database (deploy, refresh, init, seeds, publish of metadata) and `project publish` are never offered, whatever your role. It changes files only in a workspace you name when you start the conversation (a branch of the project that is yours), and each such step waits for you (asked once per conversation by default); a denied step is not sent, so the workspace is unchanged. The skill it is given is the one of the Build server's own version.
+- **The build helper** (`build-helper`, AG14): made on the Agents tab from what a Build server offered an agent. The Build server was deleted (plan 33 SC23), so it is not made and cannot run today: the console refuses its calls, until AG14 points it at a build project of the Workspace. It works on one Build project as **you**: its tools are Build's commands run on that server through the console's relay with a token that names you and the roles you hold there, never the console's own authority. It is offered only what you may run and only commands that read or change the project's own files; a command that touches a database (deploy, refresh, init, seeds, publish of metadata) and `project publish` are never offered, whatever your role. It changes files only in a workspace you name when you start the conversation (a branch of the project that is yours), and each such step waits for you (asked once per conversation by default); a denied step is not sent, so the workspace is unchanged. The skill it is given is the one of the Build server's own version.
 - **See the record**: per session who (the person), which agent and version, and each step asked, approved, denied, refused or run; usage per person, agent and install. The words of a conversation are kept 30 days; the audit rows stay (the `agents` state module).
 - **Approvals of outside agents**: `POST /api/agents/outside/ask` puts a step an outside client could not ask its own person about in the inbox, `GET /api/agents/outside/ask/{id}` is polled for the answer, and `POST /api/agents/outside/events` adds what ran to the record.
+
+## Agent data rules
+
+An agent data rule says whether an agent may run the operations that read data (the trait `reads-data`). A rule is set on a channel, on a model
+provider (for the built-in agent on that provider) or on an MCP client (for an outside agent that connects through it). The rules are in the
+install policy, `agent-policy.yml`, under `data-rules:`:
+
+```yaml
+agent-policy: 1
+data-rules:
+  channels:
+    prod: { reads-data: refuse }                     # every agent, in prod
+  model-providers:
+    cloud-model: { reads-data: { prod: refuse } }    # the built-in agent on cloud-model, in prod only
+    local-model: { reads-data: allow }               # in every channel
+  mcp-clients:
+    claude-desktop: { reads-data: refuse }           # an outside agent through claude-desktop, in every channel
+```
+
+How a call is decided:
+
+- A person's own call, on the web or the command line: the rules are not read. The person's roles and the model's `access:` rules decide.
+- An agent's call of an operation that does not read data: the rules are not read.
+- An agent's call of an operation that reads data: every rule that applies to the call is read, and the strictest wins. One `refuse` refuses the
+  call, whatever the other rules allow. A rule applies when it is set on the call's channel, or on the agent's model provider or MCP client (in
+  every channel, or in the call's channel).
+- An agent whose call does not name its model provider or MCP client: every rule set on a model provider (or on an MCP client) applies to it.
+
+A rule can refuse a call that the person's roles allow, and never allows a call they refuse. The agent's call still goes through the person's roles,
+the model's `access:` rules and the person's approval.
+
+The rules hold for operations (`Shared/src/DbDataKit.Operations`), through `AgentDataRuleStage` in `DbDataKit.Agents`. The console's built-in agent
+and `ui mcp` call commands, which do not read these rules: `ui mcp --refuse-data` leaves out the commands that read data.
+
+Names are compared without regard to case: a rule on `prod` holds for a call in `PROD`. `prod` is a channel like any other: it has no rule
+unless the policy sets one.
+
+A refused call names the rule and where it was set, and nothing runs:
+
+```
+'note search' is refused for ana's agent by the rule 'reads-data: refuse' of the model provider 'cloud-model' for the channel 'prod', set in agent-policy.yml. Nothing ran.
+```
+
+The same words are in the call's audit entry.
+
+The earlier setting `data-rules: cloud-providers: { reads-data: refuse }` still reads. It holds for the built-in agent on every model provider whose
+connection is a cloud one, in every channel, and its refusal ends with `under data-rules: cloud-providers`. Its `ask` makes such a read wait for the
+person every time. Use `model-providers:` for a new rule.
+
+Changing a rule is a change of the install policy: removing a `refuse` or changing it to `allow` is listed as making the install less strict, and is
+saved only after a confirmation. The policy form of the Agents page shows the cloud providers' rule; the rules of channels, model providers and MCP
+clients are kept when the form is saved; change them in `agent-policy.yml` in the console's directory.
 
 ## Where agents run
 

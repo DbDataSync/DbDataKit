@@ -104,6 +104,9 @@ public static class RunnerServer
             host.Telemetry = DbDataKit.Telemetry.TelemetrySettings.Load(settings.ServerYaml);   // the telemetry: section; off unless it says enabled (plan 22a GP28)
             host.Version = Version;
         });
+        // the sandbox: section: where the sandbox launcher is and what author code does when it does not answer; a value it does not take stops the start
+        var sandbox = DbDataKit.Sandbox.SandboxServiceSettings.Load(settings.ServerYaml);
+        builder.Services.AddSingleton(sandbox);
         // stopping waits for the running tasks to take their cancellation, and then for the processes to go
         builder.Services.Configure<HostOptions>(h => h.ShutdownTimeout = TimeSpan.FromTicks(Math.Max(h.ShutdownTimeout.Ticks, (settings.CancellationGrace + TimeSpan.FromSeconds(30)).Ticks)));
         builder.WebHost.ConfigureKestrel(o =>
@@ -132,7 +135,8 @@ public static class RunnerServer
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
         var tokens = new ConsoleTokenValidator(instanceId, clients, new MemoryReplayCache());
         RunnerWebhooks.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), tokens, settings.Secrets ?? RunnerState.Secrets(null));   // before the token check: a signed webhook has no token
-        app.UseManagementAuthentication(tokens, refused => log($"A call was refused ({refused.Failure}): {refused.Detail}"));
+        if (settings.Development) log($"Development mode: every management call without a token is the user '{DevelopmentAdministrator.Name}', with every server role.");
+        app.UseManagementAuthentication(tokens, refused => log($"A call was refused ({refused.Failure}): {refused.Detail}"), development: settings.Development);
         // maintenance mode and the state endpoints (plan 29b C05): while on, the runner claims and schedules nothing new, finishes what runs, and reports idle when the last run is over
         var maintenance = new DbDataKit.State.Api.MaintenanceGate(
             onEnter: _ => app.Services.GetRequiredService<RunnerEngine>().Draining = true,
