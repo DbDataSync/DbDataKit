@@ -71,6 +71,58 @@ The console runs `DbDataKit.Agents` for back-end agents (`ConsoleAgents`, `Agent
 - **See the record**: per session who (the person), which agent and version, and each step asked, approved, denied, refused or run; usage per person, agent and install. The words of a conversation are kept 30 days; the audit rows stay (the `agents` state module).
 - **Approvals of outside agents**: `POST /api/agents/outside/ask` puts a step an outside client could not ask its own person about in the inbox, `GET /api/agents/outside/ask/{id}` is polled for the answer, and `POST /api/agents/outside/events` adds what ran to the record.
 
+## Agent data rules
+
+An agent data rule says whether an agent may run the operations that read data (the trait `reads-data`). A rule is set on a channel, on a model
+provider (for the built-in agent on that provider) or on an MCP client (for an outside agent that connects through it). The rules are in the
+install policy, `agent-policy.yml`, under `data-rules:`:
+
+```yaml
+agent-policy: 1
+data-rules:
+  channels:
+    prod: { reads-data: refuse }                     # every agent, in prod
+  model-providers:
+    cloud-model: { reads-data: { prod: refuse } }    # the built-in agent on cloud-model, in prod only
+    local-model: { reads-data: allow }               # in every channel
+  mcp-clients:
+    claude-desktop: { reads-data: refuse }           # an outside agent through claude-desktop, in every channel
+```
+
+How a call is decided:
+
+- A person's own call, on the web or the command line: the rules are not read. The person's roles and the model's `access:` rules decide.
+- An agent's call of an operation that does not read data: the rules are not read.
+- An agent's call of an operation that reads data: every rule that applies to the call is read, and the strictest wins. One `refuse` refuses the
+  call, whatever the other rules allow. A rule applies when it is set on the call's channel, or on the agent's model provider or MCP client (in
+  every channel, or in the call's channel).
+- An agent whose call does not name its model provider or MCP client: every rule set on a model provider (or on an MCP client) applies to it.
+
+A rule can refuse a call that the person's roles allow, and never allows a call they refuse. The agent's call still goes through the person's roles,
+the model's `access:` rules and the person's approval.
+
+The rules hold for operations (`Shared/src/DbDataKit.Operations`), through `AgentDataRuleStage` in `DbDataKit.Agents`. The console's built-in agent
+and `ui mcp` call commands, which do not read these rules: `ui mcp --refuse-data` leaves out the commands that read data.
+
+Names are compared without regard to case: a rule on `prod` holds for a call in `PROD`. `prod` is a channel like any other: it has no rule
+unless the policy sets one.
+
+A refused call names the rule and where it was set, and nothing runs:
+
+```
+'note search' is refused for ana's agent by the rule 'reads-data: refuse' of the model provider 'cloud-model' for the channel 'prod', set in agent-policy.yml. Nothing ran.
+```
+
+The same words are in the call's audit entry.
+
+The earlier setting `data-rules: cloud-providers: { reads-data: refuse }` still reads. It holds for the built-in agent on every model provider whose
+connection is a cloud one, in every channel, and its refusal ends with `under data-rules: cloud-providers`. Its `ask` makes such a read wait for the
+person every time. Use `model-providers:` for a new rule.
+
+Changing a rule is a change of the install policy: removing a `refuse` or changing it to `allow` is listed as making the install less strict, and is
+saved only after a confirmation. The policy form of the Agents page shows the cloud providers' rule; the rules of channels, model providers and MCP
+clients are kept when the form is saved; change them in `agent-policy.yml` in the console's directory.
+
 ## Where agents run
 
 - **Back-end agents** run in the console, acting for the signed-in person on the Workspace's projects.
