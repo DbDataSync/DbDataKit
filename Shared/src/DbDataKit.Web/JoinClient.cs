@@ -64,7 +64,7 @@ public static class JoinClient
     private sealed record Refusal(string? Error);
 
     public static async Task<JoinedConsole> JoinAsync(JoinRequestFile file, JoiningServer self, PendingJoins pending, CancellationToken ct = default,
-        int ownGeneration = SuiteCompatibility.Generation, string? ownProgramVersion = null, TimeProvider? clock = null, TimeSpan? timeout = null)
+        int ownGeneration = SuiteCompatibility.Generation, string? ownProgramVersion = null, TimeProvider? clock = null, TimeSpan? timeout = null, DbDataKit.Outbound.OutboundGate? outbound = null)
     {
         var key = JoinTokens.KeyFor(file.Token) ?? throw new JoinFailedException("The join request's token is not a join token.", refused: false);
         var address = (file.Address ?? self.Address) is { } a ? JoinRequestFile.Text(a) : throw new JoinFailedException("The join needs the address the console can call this server at.", refused: false);
@@ -77,7 +77,9 @@ public static class JoinClient
 
         using var waiting = pending.Begin(joinId, file.ConsoleThumbprint, address, self.CertificateFingerprint, self.Key);
         var seen = "";
-        using var http = new HttpClient(PairingClient.PinnedSocket(file.ConsoleThumbprint, f => seen = f)) { Timeout = timeout ?? TimeSpan.FromSeconds(60) };
+        // through the server's outbound gate when it has one: the console is on its list as the console it joins (ServerJoin adds it)
+        var socket = PairingClient.PinnedSocket(file.ConsoleThumbprint, f => seen = f);
+        using var http = new HttpClient(outbound is null ? socket : outbound.CreateHttpHandler(DbDataKit.Outbound.OutboundReasons.JoinOperation, socket)) { Timeout = timeout ?? TimeSpan.FromSeconds(60) };
         HttpResponseMessage response;
         try { response = await http.PostAsJsonAsync(new Uri(file.Console, JoinEndpoint.Path), request, Json, ct); }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)

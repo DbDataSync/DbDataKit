@@ -170,6 +170,53 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         Assert.Null(await Step(clients));   // no request: nothing to join
     }
 
+    private sealed class OutboundAudit : DbDataKit.Outbound.IOutboundAudit
+    {
+        public List<DbDataKit.Outbound.OutboundRefusal> Entries { get; } = [];
+        public void Refused(DbDataKit.Outbound.OutboundRefusal refusal) { lock (Entries) Entries.Add(refusal); }
+    }
+
+    /// <summary>
+    /// A server whose outbound list names nothing still joins: the console it joins is added to its list, and the join goes through its gate. At the next start, the console it joined is on the list again.
+    /// </summary>
+    [Fact]
+    public async Task The_join_goes_through_the_gate_and_the_joined_console_is_on_the_list()
+    {
+        var token = Mint();
+        await Pair("--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint));
+        var audit = new OutboundAudit();
+        var gate = new DbDataKit.Outbound.OutboundGate(DbDataKit.Outbound.OutboundList.Nothing, "runner", audit);
+        var clients = new PairedClientsFile(Path.Combine(_folder.FullName, "server.yaml"));
+        var console = new DbDataKit.Outbound.OutboundDestination("127.0.0.1", _consoleHost.Url.Port);
+
+        var joined = await ServerJoin.RunAsync(_folder.FullName,
+            () => new JoiningServer("runner", "runner-1", "Runner one", _serverHost.Url, _serverHost.Fingerprint, ConsoleSigningKey.Generate()),
+            _pending, clients, new JoinedConsoles(_settings), Ct, TimeSpan.FromSeconds(20), outbound: gate);
+
+        Assert.NotNull(joined);
+        Assert.Equal([new DbDataKit.Outbound.OutboundAddition(DbDataKit.Outbound.OutboundReasons.Console, console)], gate.Additions);
+        Assert.Empty(audit.Entries);
+
+        var next = new DbDataKit.Outbound.OutboundGate(DbDataKit.Outbound.OutboundList.Nothing, "runner");
+        Assert.Null(await ServerJoin.RunAsync(_folder.FullName, () => throw new InvalidOperationException("no request, no join"), _pending, clients, new JoinedConsoles(_settings), Ct, outbound: next));
+        Assert.True(next.IsAllowed(console));
+        Assert.False(next.IsAllowed(new DbDataKit.Outbound.OutboundDestination("127.0.0.1", 1)));
+    }
+
+    /// <summary>An announcement to a console that is not on the list sends nothing and is audited once, not at every interval.</summary>
+    [Fact]
+    public async Task An_announcement_to_a_console_off_the_list_is_refused_once()
+    {
+        var audit = new OutboundAudit();
+        var gate = new DbDataKit.Outbound.OutboundGate(DbDataKit.Outbound.OutboundList.Nothing, "runner", audit);
+        var announcer = new ConsoleAnnouncer("dbdatarunner", "runner-1", "Runner one", () => 7840, null, new Uri("http://console.internal:8790"),
+            new PairedClientsFile(Path.Combine(_folder.FullName, "server.yaml")), new PairingCodes(Path.Combine(_folder.FullName, "pairing-codes.json")), hostName: "runner-host");
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        await announcer.RunAsync(stop.Token, gate);
+        var refused = Assert.Single(audit.Entries);
+        Assert.Equal((DbDataKit.Outbound.OutboundReasons.AnnounceOperation, "console.internal", 8790), (refused.Operation, refused.Host, refused.Port));
+    }
+
     [Fact]
     public async Task A_spent_token_is_refused_the_request_stays_and_the_failure_names_the_console_and_its_answer()
     {

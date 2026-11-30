@@ -36,6 +36,12 @@ public sealed class DbDataHostOptions
     public TelemetrySettings Telemetry { get; set; } = TelemetrySettings.Off;
 
     /// <summary>
+    /// The service's outbound gate, over the <c>outbound:</c> setting of its settings file (<see cref="DbDataKit.Outbound.OutboundSettings.Load"/>). When set, <see cref="DbDataHostExtensions.UseDbDataHost"/> registers it,
+    /// adds the telemetry endpoint to it and sends the telemetry export through it. Null: the host registers no gate.
+    /// </summary>
+    public DbDataKit.Outbound.OutboundGate? Outbound { get; set; }
+
+    /// <summary>
     /// The checks of this server's own start that were switched off on purpose, by the setting's name (<c>startup.skip_folder_permissions_check</c>):
     /// <c>/version</c> lists them, and the console's posture page marks the server.
     /// </summary>

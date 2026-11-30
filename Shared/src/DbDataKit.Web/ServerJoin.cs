@@ -79,13 +79,16 @@ public static class ServerJoin
     /// <exception cref="JoinRequestFileException">The request cannot be used; the message names the file.</exception>
     /// <exception cref="ServerJoinException">The console refused the join, or could not be reached.</exception>
     public static async Task<JoinedConsole?> RunAsync(string dataFolder, Func<JoiningServer> self, PendingJoins pending, IPairedClientStore clients, JoinedConsoles consoles,
-        CancellationToken ct = default, TimeSpan? timeout = null, Action<JoinedConsole>? keep = null)
+        CancellationToken ct = default, TimeSpan? timeout = null, Action<JoinedConsole>? keep = null, DbDataKit.Outbound.OutboundGate? outbound = null)
     {
         var path = RequestPath(dataFolder);
+        if (outbound is not null) AddJoinedConsoles(outbound, clients, consoles);
         if (JoinRequestFile.Read(path) is not { } file) return null;
         JoinedConsole joined;
         var console = JoinRequestFile.Text(file.Console);
-        try { joined = await JoinClient.JoinAsync(file, self(), pending, ct, timeout: timeout).ConfigureAwait(false); }
+        // the console a server joins is on its outbound list without being listed: the join goes through the gate, and the list shows it
+        outbound?.Add(DbDataKit.Outbound.OutboundReasons.Console, file.Console);
+        try { joined = await JoinClient.JoinAsync(file, self(), pending, ct, timeout: timeout, outbound: outbound).ConfigureAwait(false); }
         catch (JoinFailedException ex) { throw new ServerJoinException(console, ex.Message, ex.Answer, ex); }
         try { keep?.Invoke(joined); }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -98,5 +101,12 @@ public static class ServerJoin
         consoles.Save(joined);
         JoinRequestFile.Delete(path);
         return joined;
+    }
+
+    /// <summary>Adds the address of each console this server joined earlier (a paired console with a kept pin) to the server's outbound list.</summary>
+    public static void AddJoinedConsoles(DbDataKit.Outbound.OutboundGate outbound, IPairedClientStore clients, JoinedConsoles consoles)
+    {
+        foreach (var client in clients.All().Where(c => c.Kind == ClientKind.Console))
+            if (consoles.Find(client.Id) is { } pin) outbound.Add(DbDataKit.Outbound.OutboundReasons.Console, pin.Url);
     }
 }

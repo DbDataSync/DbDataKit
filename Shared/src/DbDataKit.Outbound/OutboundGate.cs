@@ -141,11 +141,32 @@ public sealed class OutboundGate(OutboundList list, string service, IOutboundAud
     }
 }
 
+/// <summary>The reasons and operations the suite's shared host code names on the gate.</summary>
+public static class OutboundReasons
+{
+    /// <summary>The addition of the console a server joined (or is joining).</summary>
+    public const string Console = "the console this server joined";
+
+    /// <summary>The addition of the telemetry endpoint of the <c>telemetry:</c> section.</summary>
+    public const string Telemetry = "the telemetry endpoint";
+
+    public const string JoinOperation = "console.join";
+    public const string AnnounceOperation = "console.announce";
+    public const string TelemetryOperation = "telemetry.export";
+}
+
 public static class OutboundGateExtensions
 {
-    /// <summary>Registers the service's gate. The audit sink is the <see cref="IOutboundAudit"/> the host registered, when it did.</summary>
-    public static IServiceCollection AddOutboundGate(this IServiceCollection services, OutboundList list, string service) =>
-        services.AddSingleton(sp => new OutboundGate(list, service, sp.GetService<IOutboundAudit>(), sp.GetService<ILoggerFactory>()?.CreateLogger("DbDataKit.Outbound"), sp.GetService<TimeProvider>()));
+    /// <summary>
+    /// Registers the service's gate. The audit sink is the <see cref="IOutboundAudit"/> the host registered, when it did. <paramref name="configure"/> runs once the gate is made, to add the destinations the service needs itself.
+    /// </summary>
+    public static IServiceCollection AddOutboundGate(this IServiceCollection services, OutboundList list, string service, Action<OutboundGate>? configure = null) =>
+        services.AddSingleton(sp =>
+        {
+            var gate = new OutboundGate(list, service, sp.GetService<IOutboundAudit>(), sp.GetService<ILoggerFactory>()?.CreateLogger("DbDataKit.Outbound"), sp.GetService<TimeProvider>());
+            configure?.Invoke(gate);
+            return gate;
+        });
 
     /// <summary>The named client's connections go through the service's <see cref="OutboundGate"/> under <paramref name="operation"/> (for example <c>nuget.restore</c>).</summary>
     public static IHttpClientBuilder AddOutboundGate(this IHttpClientBuilder builder, string operation) =>
