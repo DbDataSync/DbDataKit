@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <Using Include="Xunit" />
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Npgsql" />
     <ProjectReference Include="..\..\src\DbDataKit.SampleData\DbDataKit.SampleData.csproj" />
   </ItemGroup>
   <Import Project="..\..\build\DuckDb.Native.targets" />
