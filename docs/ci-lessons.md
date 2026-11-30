@@ -499,6 +499,32 @@ How it works, and what to keep true when you add an image or a job that installs
 | `ERROR: failed to calculate checksum of ref ...: "/scripts/apt-install.sh": not found` | the image's `Dockerfile.dockerignore` keeps the script out of the build context | add `!scripts/apt-install.sh` and `!.apt-archives/<name>` to it |
 | `check_apt_cache.py`: `job X, step N: it builds <Dockerfile>, but no step before it uses ./.github/actions/apt-cache` | a new job builds an image that installs packages | add the action with that `dockerfile:` before the build |
 
+### Maven Central answers 429 (the JDBC test project's jars)
+
+The JDBC test project (`DbDataSync/tests/DbDataSync.Drivers.Jdbc.Tests`) needs two jars, the PostgreSQL JDBC driver and `commons-logging` (a
+second jar on the class path). It downloads them when it builds, unless JDBC is left out (`DBDATAKIT_TEST_SKIP_JDBC=true`). Maven Central answers
+`429 Too Many Requests` to a runner that downloads too often, and the build then failed with `error MSB3923: Failed to download file
+"https://repo1.maven.org/maven2/..."`. CI now keeps the jars in the Actions cache.
+
+- **The project** reads the jars from the folder `DBDATAKIT_TEST_JDBC_JARS` names, else from `obj/jdbc-jars/`, and downloads a jar only when that
+  folder does not have it: from Maven Central, then from Google's mirror of it (`maven-central.storage-download.googleapis.com`), each with five
+  retries 5 s apart. Its target `DownloadJdbcJars` fills a folder without building:
+  `dotnet msbuild <project> -t:DownloadJdbcJars -p:JdbcJarFolder=<folder>/`.
+- **The action `.github/actions/jdbc-cache`** restores `.jdbc-jars/` from the Actions cache, keyed on the hash of the project file (a new jar
+  version is a miss). On a miss it fills the folder with that target and saves it. It then sets `DBDATAKIT_TEST_JDBC_JARS` for the rest of the job.
+  It needs the .NET SDK, so it comes after `setup-product` or `actions/setup-dotnet`.
+- **The log shows it.** A build with the cache filled has no `Downloading from "https://repo1.maven.org/..."` line; the jars are copied from
+  `.jdbc-jars/` into the test project's output.
+- **`scripts/check_jdbc_cache.py`** (run by the `package-versions` job; test in `scripts/tests`) fails a job whose step runs `dotnet build`, `test`,
+  `publish` or `msbuild` on something that holds the JDBC test project (`DbDataKit.slnx`, `DbDataSync.slnf`, the project or `DbDataSync/tests`)
+  with JDBC on, and no earlier step uses the action. The jobs that do today: `dotnet`, `dotnet-windows` and `dotnet-integration` of
+  `dbdatasync-ci.yml`, and `solution` of `repo-checks.yml`.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| `error MSB3923: Failed to download file "https://repo1.maven.org/maven2/..."`, `429 (Too Many Requests)` in the step `Download the jars the cache does not have` of `jdbc-cache` | a cache miss (a new jar version, or the cache was evicted) while Maven Central limits the runner, and Google's mirror failed too | re-run the job; the next run that fills the cache saves it for every job after |
+| `check_jdbc_cache.py`: `job X, step N: it runs dotnet build ..., which builds the JDBC test project, but no step before it uses ./.github/actions/jdbc-cache` | a new job builds the Sync solution or the whole solution with JDBC on | add `- uses: ./.github/actions/jdbc-cache` after the .NET SDK is set up and before the build |
+
 ### Sync's planner and the runner's engine work (plan 28c E11)
 
 | Signature | Cause | Fix |
