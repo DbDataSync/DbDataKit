@@ -122,15 +122,19 @@ public sealed class FilesConnectorTests
     }
 
     [Fact]
-    public async Task Azure_blob_keeps_the_files_contract_through_the_api_and_a_wrong_key_is_a_rejected_login()
+    public async Task Azure_blob_keeps_the_files_contract_through_the_api_and_a_wrong_key_is_refused_for_good()
     {
         ConnectionDefinition Azure() => Support.Load($"schema: connection/2\nkind: azure-blob\nname: o\nendpoint: {Support.FileVar("DBDATAKIT_TEST_AZURITE_ENDPOINT", Start)}\nobject_store: {{ bucket: {Support.FileVar("DBDATAKIT_TEST_AZURITE_CONTAINER", Start)}, prefix: api/ }}\nsign_in: {{ method: shared_key, user: {Support.FileVar("DBDATAKIT_TEST_AZURITE_ACCOUNT", Start)}, key_secret: env:KEY }}\n");
-        await using (var files = await FileConnector.OpenAsync(Azure(), Support.Secrets(new Dictionary<string, string> { ["KEY"] = Support.FileVar("DBDATAKIT_TEST_AZURITE_KEY", Start) })))
+        var secrets = Support.Secrets(new Dictionary<string, string> { ["KEY"] = Support.FileVar("DBDATAKIT_TEST_AZURITE_KEY", Start) });
+        await using (var maker = await AzureBlobFileStore.OpenAsync(Azure(), secrets)) await maker.EnsureContainerAsync();
+        await using (var files = await FileConnector.OpenAsync(Azure(), secrets))
             await ContractAsync(files, "/" + Guid.NewGuid().ToString("N")[..8]);
 
         await using var wrong = await FileConnector.OpenAsync(Azure(), Support.Secrets(new Dictionary<string, string> { ["KEY"] = Convert.ToBase64String("not-the-account-key-canary-9"u8.ToArray()) }));
         var refused = await Assert.ThrowsAsync<ConnectionApiException>(() => wrong.ListAsync("/"));
-        Assert.Equal(ConnectionApiFailureKind.Login, refused.Failure.Kind);
+        // Azure answers a wrong signature as a rejected login; the emulator answers it as a missing permission: both are permanent
+        Assert.Contains(refused.Failure.Kind, new[] { ConnectionApiFailureKind.Login, ConnectionApiFailureKind.Permission });
+        Assert.False(refused.Failure.IsTemporary);
         Assert.DoesNotContain("canary", refused.Message, StringComparison.Ordinal);
     }
 }
