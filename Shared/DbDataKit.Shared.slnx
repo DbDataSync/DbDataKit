@@ -114,6 +114,7 @@
     <Project Path="src/DbDataKit.Secrets.Cli/DbDataKit.Secrets.Cli.csproj" />
     <Project Path="src/DbDataKit.Secrets.Store/DbDataKit.Secrets.Store.csproj" />
     <Project Path="src/DbDataKit.Secrets.Windows/DbDataKit.Secrets.Windows.csproj" />
+    <Project Path="src/DbDataKit.Sandbox/DbDataKit.Sandbox.csproj" />
     <Project Path="src/DbDataKit.Secrets/DbDataKit.Secrets.csproj" />
     <Project Path="src/DbDataKit.Security.Acl/DbDataKit.Security.Acl.csproj" />
     <Project Path="src/DbDataKit.Transfer.Abstractions/DbDataKit.Transfer.Abstractions.csproj" />

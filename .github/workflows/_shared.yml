@@ -128,6 +128,24 @@ jobs:
       - name: Test
         run: dotnet test --solution DbDataKit.Shared.slnx --no-build -c Release
 
+      # The same launcher tests under gVisor: Ubuntu's runsc package, registered with Docker as the runtime runsc on the ptrace platform (its
+      # systrap platform hung on a virtual machine with kernel 6.18), then the launcher sets runsc on every container it starts.
+      - name: Install gVisor (sandbox launcher tests under runsc)
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/apt-cache
+        with:
+          name: shared-runsc
+          packages: runsc
+      - name: Test the sandbox launcher under gVisor
+        if: runner.os == 'Linux'
+        env:
+          DBDATAKIT_TEST_CONTAINER_RUNTIME: runsc
+        run: |
+          sudo runsc install -- --platform=ptrace
+          sudo systemctl restart docker
+          docker info --format 'Runtimes: {{range $name, $_ := .Runtimes}}{{$name}} {{end}}'
+          tests/DbDataKit.Sandbox.Tests/bin/Release/net10.0/DbDataKit.Sandbox.Tests --filter-class DbDataKit.Sandbox.Tests.SandboxLauncherTests
+
       - name: Stop the shared engines
         if: always() && runner.os == 'Linux' && inputs.engines
         working-directory: .

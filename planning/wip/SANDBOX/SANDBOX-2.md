@@ -1,0 +1,53 @@
+# SANDBOX-2: work in progress
+
+## Built so far
+
+- The library `Shared/src/DbDataKit.Sandbox`, moved from the prototype in `DbDataKit.Sandbox.Tests`:
+  - `SandboxRequest` (the request, with the new field `variables`) and `SandboxResult` (exit code, output, timed out, and one of refused,
+    unavailable or failure; output past `MaxOutputBytes` is cut and flagged).
+  - `SandboxRequestCheck`: every check of "What the launcher checks", plus the variables (plain names, no NUL, a count and a size ceiling, a name
+    given twice), a NUL in the command or a folder.
+  - `SandboxLauncher`: fills in every option of the container, pulls a listed image on its first run, refuses a second request for a run that is
+    running, sets the administrator's container runtime (`runsc` for gVisor), serves a Unix socket with the caller's account read from
+    `SO_PEERCRED` (now a set of served accounts), and reads a request whole (at most 1 MiB) before it answers, so a refused caller reads its refusal.
+  - `DockerApi`: the Docker API client (Docker or rootful Podman), with a ping and a distinct `ContainerPlatformUnavailableException` when nothing
+    answers on the socket.
+  - `SandboxClient`: what the Runner and the Workspace will call; a missing or silent launcher comes back as `Unavailable`.
+  - `SandboxMissingSetting`: reads `sandbox.missing` (`refuse`, `allow`, anything else fails naming the file), the refusal message of the subject,
+    and `Decide` (a result whose sandbox was unavailable is refused at `refuse`, labelled Unsandboxed (allowed) at `allow`).
+- Tests (`DbDataKit.Sandbox.Tests`): the prototype's tests on the library, plus variables, the container body, the runtime (gVisor's kernel),
+  output cut, a run already running, an account not served, no platform, no launcher, the setting.
+- CI (`.github/workflows/_shared.yml`): after the Shared tests, the Linux leg installs Ubuntu's `runsc` through the apt cache, registers it with
+  Docker on the ptrace platform and runs `SandboxLauncherTests` again under it.
+
+## Not built yet
+
+- The service `dbdatakit-sandbox` (a host program and its settings file: root, runtimes, account, ceilings, served accounts, runtime) and the
+  Linux install of the Runner and the Workspace that sets it up: Docker or Podman, the launcher's account, the sandbox account, the folders.
+- The owners and modes of the launcher's folders: today a run's folder is open to every account (the prototype's mode). How a package's files reach
+  `shared`, and how a caller writes a run's inputs before the run, when callers may not create folders under `runs` (a link there would be bound
+  at `/work`).
+- A caller in a container through the mounted socket and folders, and its test.
+- The Runner and the Workspace calling the launcher: reading `sandbox.missing` from `server.yaml`, the label on the run and the audit row at
+  `allow`.
+- Removing a run's folder after the run (files the sandbox account wrote are its own).
+
+## Open questions
+
+- Q1: An existing Runner or Workspace upgraded to this version has no `sandbox.missing` line. Example: Ana upgrades a Runner on a Linux machine
+  without Docker; her nightly integration runs. Does it fail (as a new install) or keep running unsandboxed until she sets the line?
+  `SandboxMissingSetting.Parse` returns null for a missing line so the caller can decide.
+- Q2: Under gVisor the process limit counts gVisor's own processes. Example: Ben's run asks for 64 processes under `runsc` and a pipeline in it
+  fails, while the same run passes under runc. Options: add an allowance to the limit under `runsc`; tell administrators to raise the ceiling;
+  leave the process limit to runc only.
+
+## Defaults taken
+
+- D1: the request's field for variables is `variables`, a JSON object of name to value. Example: `"variables": {"ORDER": "42"}` sets `ORDER=42`;
+  `env`, Docker's own name, stays refused by name.
+- D2: a variable's name is letters, digits and underscores, not starting with a digit, up to 128 characters; at most 64 variables and 64 KiB in all;
+  no name is refused for what it is (`LD_PRELOAD` is allowed: it reaches only the sandboxed process).
+- D3: the launcher keeps at most 1 MiB of each output stream and reads at most 1 MiB of a request.
+- D4: the first runtime in a default list is `dotnet`, `mcr.microsoft.com/dotnet/runtime:10.0`, by tag (not yet written into code: the list is the
+  settings file's, which the service part adds).
+- D5: a request for a run whose name is already running is refused ("The run 'x' is already running."), instead of sharing its folder.

@@ -4,22 +4,23 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
-using DbDataKit.Sandbox.Tests.Launcher;
 
 namespace DbDataKit.Sandbox.Tests;
 
 /// <summary>
-/// The sandbox launcher prototype on Linux with the Docker engine: a caller asks it over a Unix socket to run a command, and the container it
+/// The sandbox launcher on Linux with the Docker engine: a caller asks it over a Unix socket to run a command, and the container it
 /// starts has no network, sees only its own folder and the shared folders the request names, runs as an account that is not root with no
 /// capabilities, and is held to its limits. A request that names any other option is refused before the engine is called. The tests that start
 /// containers skip where no Docker engine answers on <c>/var/run/docker.sock</c> (or on <c>DBDATAKIT_TEST_CONTAINER_SOCKET</c>), and fail there with <c>DBDATAKIT_TEST_REQUIRE_DOCKER=true</c>
-/// (the Linux CI job sets it).
+/// (the Linux CI job sets it). With <c>DBDATAKIT_TEST_CONTAINER_RUNTIME=runsc</c> the launcher runs every container under gVisor.
 /// </summary>
 public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.Engine>, IDisposable
 {
     private const string ShellImage = "mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine";
     // Podman's service answers the same calls: DBDATAKIT_TEST_CONTAINER_SOCKET=$XDG_RUNTIME_DIR/podman/podman.sock runs the tests on it
-    private static readonly string DockerSocket = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_CONTAINER_SOCKET") is { Length: > 0 } socket ? socket : "/var/run/docker.sock";
+    private static readonly string DockerSocket = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_CONTAINER_SOCKET") is { Length: > 0 } socket ? socket : DockerApi.DockerSocket;
+    private static readonly string ContainerRuntime = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_CONTAINER_RUNTIME") is { Length: > 0 } runtime ? runtime : "runc";
+    private static bool UnderGvisor => ContainerRuntime == "runsc";
 
     private readonly Engine engine;
     private readonly string root = Directory.CreateTempSubdirectory("launcher-").FullName;
@@ -69,8 +70,10 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         var lines = result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal("lo", lines[0]);
         Assert.Contains("Connection refused", lines[1], StringComparison.Ordinal);
-        Assert.Contains("Network unreachable", lines[2], StringComparison.Ordinal);
-        Assert.Contains("Network unreachable", lines[3], StringComparison.Ordinal);
+        // gVisor's network stack says "Host is unreachable" where the host's kernel says "Network unreachable"
+        var unreachable = UnderGvisor ? "Host is unreachable" : "Network unreachable";
+        Assert.Contains(unreachable, lines[2], StringComparison.Ordinal);
+        Assert.Contains(unreachable, lines[3], StringComparison.Ordinal);
         Assert.False(listener.Pending(), "the listener saw a connection from inside the container");
     }
 
@@ -92,7 +95,10 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         var lines = result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal("work-writable", lines[0]);
         Assert.Equal("the package", lines[1]);
-        Assert.Contains("Read-only file system", result.Stdout, StringComparison.Ordinal);
+        // both writes fail: on runc with "Read-only file system"; gVisor checks the account's permission first and says "Permission denied"
+        Assert.Equal(2, lines.Count(l => l.Contains("can't create", StringComparison.Ordinal)));
+        if (!UnderGvisor) Assert.Contains("Read-only file system", result.Stdout, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(root, "shared", "packages", "orders", "x")));
         Assert.Equal("written\n", File.ReadAllText(Path.Combine(root, "runs", "files", "out.txt")));
         // every mount point but the engine's own: the image's root, /proc, /dev, /sys, /tmp, the files under /etc it writes and its init; Podman
         // adds empty in-memory folders at /run and /var/tmp to a read-only root, and its own init and marker file under /run
@@ -112,7 +118,11 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
 
         Assert.Equal(0, result.ExitCode);
         var lines = result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => string.Join(' ', l.Split((char[])['\t', ' '], StringSplitOptions.RemoveEmptyEntries)));
-        Assert.Equal(["65534", "65534", "CapEff: 0000000000000000", "CapBnd: 0000000000000000", "NoNewPrivs: 1", "Seccomp: 2"], lines);
+        // gVisor's /proc shows no NoNewPrivs line, and seccomp 0: the run's system calls go to gVisor's kernel, which filters its own calls
+        // to the host's kernel instead
+        Assert.Equal(UnderGvisor
+            ? ["65534", "65534", "CapEff: 0000000000000000", "CapBnd: 0000000000000000", "Seccomp: 0"]
+            : ["65534", "65534", "CapEff: 0000000000000000", "CapBnd: 0000000000000000", "NoNewPrivs: 1", "Seccomp: 2"], lines);
     }
 
     [Fact]
@@ -121,8 +131,18 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         engine.Need();
         var launcher = engine.Launcher(root);
 
-        var processes = await launcher.RunAsync(Request("pids", ["sh", "-c", "for i in $(seq 1 40); do sleep 5 & done; echo started"], processes: 16), Cancel);
-        Assert.Contains("can't fork", processes.Stderr, StringComparison.Ordinal);
+        if (UnderGvisor)
+        {
+            // under gVisor (ptrace) the container's process limit also counts gVisor's own processes, and passing it ends the whole run
+            var many = await launcher.RunAsync(Request("pids", ["sh", "-c", "for i in $(seq 1 400); do sleep 5 & done; echo started"]), Cancel);
+            Assert.NotEqual(0, many.ExitCode);
+            Assert.DoesNotContain("started", many.Stdout, StringComparison.Ordinal);
+        }
+        else
+        {
+            var processes = await launcher.RunAsync(Request("pids", ["sh", "-c", "for i in $(seq 1 40); do sleep 5 & done; echo started"], processes: 16), Cancel);
+            Assert.Contains("can't fork", processes.Stderr, StringComparison.Ordinal);
+        }
 
         // the shell keeps 200 MB in a variable under a 64 MB limit; the kernel ends it (137: killed)
         var memory = await launcher.RunAsync(Request("memory", ["sh", "-c", "x=$(head -c 200000000 /dev/zero | tr '\\0' a); echo survived"], memoryMb: 64), Cancel);
@@ -138,37 +158,47 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
 
     public static TheoryData<string, string> Refusals => new()
     {
-        { """{"network":"bridge"}""", "does not take the option 'network'" },
-        { """{"privileged":true}""", "does not take the option 'privileged'" },
-        { """{"image":"alpine:latest"}""", "does not take the option 'image'" },
-        { """{"binds":["/:/host"]}""", "does not take the option 'binds'" },
-        { """{"capAdd":["SYS_ADMIN"]}""", "does not take the option 'capAdd'" },
-        { """{"user":"0"}""", "does not take the option 'user'" },
-        { """{"env":["DBDATAKIT_SECRET=x"]}""", "does not take the option 'env'" },
-        { """{"securityOpt":["seccomp=unconfined"]}""", "does not take the option 'securityOpt'" },
-        { """{"runtime":"shell","runtime":"other"}""", "given twice" },
+        { """{"network":"bridge"}""", "does not take the field 'network'" },
+        { """{"privileged":true}""", "does not take the field 'privileged'" },
+        { """{"image":"alpine:latest"}""", "does not take the field 'image'" },
+        { """{"binds":["/:/host"]}""", "does not take the field 'binds'" },
+        { """{"capAdd":["SYS_ADMIN"]}""", "does not take the field 'capAdd'" },
+        { """{"user":"0"}""", "does not take the field 'user'" },
+        { """{"env":["DBDATAKIT_SECRET=x"]}""", "does not take the field 'env'" },
+        { """{"Run":"other"}""", "does not take the field 'Run'" },
+        { """{"variables":{"A":"1","A":"2"}}""", "variable 'A' is given twice" },
+        { """{"variables":{"LD_PRELOAD=x":"1"}}""", "must be a plain name" },
+        { """{"variables":{"1A":"1"}}""", "must be a plain name" },
+        { """{"variables":{"A":"a\u0000b"}}""", "NUL character" },
+        { """{"variables":{"A":1}}""", "wrong type at $.variables" },
+        { """{"variables":["A=1"]}""", "wrong type" },
+        { """{"command":[]}""", "must name a program" },
+        { """{"memoryMb":8}""", "'memoryMb'" },
+        { """{"cpus":0}""", "'cpus'" },
+        { """{"securityOpt":["seccomp=unconfined"]}""", "does not take the field 'securityOpt'" },
+        { """{"runtime":"shell","runtime":"other"}""", "is given twice" },
         { """{"runtime":"python"}""", "runtime 'python' is not one of" },
-        { """{"run":"../other"}""", "run's name" },
+        { """{"run":"../other"}""", "'run'" },
         { """{"readOnly":["/etc"]}""", "plain path relative" },
         { """{"readOnly":["../secret.txt"]}""", "must not hold '.', '..'" },
         { """{"readOnly":["packages/../../runs"]}""", "must not hold '.', '..'" },
         { """{"readOnly":["packages/orders:/etc"]}""", "plain path relative" },
         { """{"readOnly":["packages/escape"]}""", "goes through a link" },
         { """{"readOnly":["packages/missing"]}""", "does not exist" },
-        { """{"memoryMb":65536}""", "memory limit" },
-        { """{"cpus":64}""", "CPU limit" },
-        { """{"processes":100000}""", "process limit" },
-        { """{"timeoutSeconds":86400}""", "time limit" },
+        { """{"memoryMb":65536}""", "'memoryMb'" },
+        { """{"cpus":64}""", "'cpus'" },
+        { """{"processes":100000}""", "'processes'" },
+        { """{"timeoutSeconds":86400}""", "'timeoutSeconds'" },
     };
 
     [Theory]
     [MemberData(nameof(Refusals))]
     public async Task A_request_for_any_other_option_is_refused_before_the_engine_is_called(string change, string refusal)
     {
-        if (!OperatingSystem.IsLinux()) Assert.Skip("the launcher prototype is for Linux");
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the launcher is for Linux");
         Directory.CreateSymbolicLink(Path.Combine(root, "shared", "packages", "escape"), "/etc");
         // an engine that is not there: a request that reached it would fail with a connection error, not a refusal
-        using var nowhere = new DockerEngine(Path.Combine(root, "no-engine.sock"));
+        using var nowhere = new DockerApi(Path.Combine(root, "no-engine.sock"));
         var launcher = new SandboxLauncher(Settings(root), nowhere);
         var request = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(Request("refused", ["true"]))!;
         using var changes = JsonDocument.Parse(change);
@@ -243,24 +273,125 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         }
     }
 
+    [Fact]
+    public async Task A_run_sees_only_the_variables_its_request_names()
+    {
+        engine.Need();
+        var launcher = engine.Launcher(root);
+
+        var without = await launcher.RunAsync(Request("env-none", ["env"]), Cancel);
+        var with = await launcher.RunAsync(Request("env-some", ["env"], variables: new() { ["ORDER"] = "42", ["GREETING"] = "a b=c" }), Cancel);
+
+        Assert.Equal(0, without.ExitCode);
+        Assert.Equal(0, with.ExitCode);
+        static HashSet<string> Lines(string output) =>
+            [.. output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(l => !l.StartsWith("HOSTNAME=", StringComparison.Ordinal))];
+        // what a run sees without variables is the image's own environment and the container's HOME and HOSTNAME, nothing of this process
+        Assert.DoesNotContain(Lines(without.Stdout), l => l.StartsWith("DBDATAKIT_", StringComparison.Ordinal));
+        Assert.DoesNotContain(Lines(without.Stdout), l => Environment.GetEnvironmentVariable("HOME") is { Length: > 0 } home && l == "HOME=" + home && home != "/");
+        Assert.Equal(["GREETING=a b=c", "ORDER=42"], Lines(with.Stdout).Except(Lines(without.Stdout)).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_run_runs_on_the_container_runtime_the_launcher_is_set_to()
+    {
+        engine.Need();
+        var result = await engine.Launcher(root).RunAsync(Request("kernel", ["uname", "-r"]), Cancel);
+
+        Assert.Equal(0, result.ExitCode);
+        // gVisor reports a kernel of its own, whatever the host runs
+        if (UnderGvisor) Assert.Equal("4.4.0", result.Stdout.Trim());
+        else Assert.Equal(File.ReadAllText("/proc/sys/kernel/osrelease").Trim(), result.Stdout.Trim());
+    }
+
+    [Fact]
+    public async Task Output_past_the_launchers_limit_is_cut_and_the_result_says_so()
+    {
+        engine.Need();
+        var settings = Settings(root) with { MaxOutputBytes = 1000 };
+        var launcher = new SandboxLauncher(settings, engine.Docker);
+
+        var result = await launcher.RunAsync(Request("long", ["sh", "-c", "head -c 5000 /dev/zero | tr '\\0' a; echo; echo err >&2"]), Cancel);
+
+        Assert.Equal(0, result.ExitCode);
+        Assert.True(result.OutputTruncated);
+        Assert.Equal(new string('a', 1000), result.Stdout);
+        Assert.Equal("err\n", result.Stderr);
+    }
+
+    [Fact]
+    public async Task A_second_request_for_a_run_that_is_running_is_refused()
+    {
+        engine.Need();
+        var launcher = engine.Launcher(root);
+        var first = launcher.RunAsync(Request("twice", ["sleep", "3"]), Cancel);
+        await Task.Delay(500, Cancel);
+
+        var second = await launcher.RunAsync(Request("twice", ["true"]), Cancel);
+
+        Assert.Contains("'twice' is already running", second.Refused, StringComparison.Ordinal);
+        Assert.Equal(0, (await first).ExitCode);
+    }
+
+    [Fact]
+    public async Task A_caller_whose_account_the_launcher_does_not_serve_is_refused()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the launcher is for Linux");
+        var settings = Settings(root) with { ServedAccounts = new HashSet<long> { 4242 } };
+
+        var result = await ThroughTheSocketAsync(JsonSerializer.Deserialize<SandboxRequest>(Request("other", ["true"]), new JsonSerializerOptions(JsonSerializerDefaults.Web))!, settings);
+
+        Assert.Equal($"The launcher does not serve the account {OwnUid()}; it serves 4242.", result.Refused);
+        Assert.False(Directory.Exists(Path.Combine(root, "runs", "other")));
+    }
+
+    [Fact]
+    public async Task Where_no_container_platform_answers_the_run_says_so_and_the_setting_decides()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the launcher is for Linux");
+        using var nowhere = new DockerApi(Path.Combine(root, "no-engine.sock"));
+        File.WriteAllText(nowhere.SocketPath, "");
+
+        var result = await new SandboxLauncher(Settings(root), nowhere).RunAsync(Request("lonely", ["true"]), Cancel);
+
+        Assert.Null(result.Refused);
+        Assert.StartsWith($"No container platform answers on {nowhere.SocketPath}", result.Unavailable, StringComparison.Ordinal);
+        Assert.False(await nowhere.PingAsync(Cancel));
+        var (label, refusal) = SandboxMissingSetting.Decide(result, SandboxMissing.Refuse, "Runner");
+        Assert.Null(label);
+        Assert.StartsWith("This Runner has no container platform for its sandbox (neither Docker nor Podman answers). To run author code without a sandbox, set `sandbox.missing: allow`.", refusal, StringComparison.Ordinal);
+        Assert.Equal((SandboxRunLabel.UnsandboxedAllowed, null), SandboxMissingSetting.Decide(result, SandboxMissing.Allow, "Runner"));
+    }
+
+    [Fact]
+    public async Task Where_no_launcher_answers_the_client_says_so_as_for_a_missing_platform()
+    {
+        var client = new SandboxClient(Path.Combine(root, "no-launcher.sock"));
+
+        var result = await client.RunAsync(JsonSerializer.Deserialize<SandboxRequest>(Request("x", ["true"]), new JsonSerializerOptions(JsonSerializerDefaults.Web))!, Cancel);
+
+        Assert.Contains("No sandbox launcher answers on", result.Unavailable, StringComparison.Ordinal);
+        Assert.Equal((SandboxRunLabel.Sandboxed, null), SandboxMissingSetting.Decide(new SandboxResult(0, "", "", false), SandboxMissing.Refuse, "Workspace"));
+    }
+
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    private async Task<LaunchResult> ThroughTheSocketAsync(string request)
+    private Task<SandboxResult> ThroughTheSocketAsync(string request) =>
+        ThroughTheSocketAsync(JsonSerializer.Deserialize<SandboxRequest>(request, new JsonSerializerOptions(JsonSerializerDefaults.Web))!, Settings(root));
+
+    // the launcher serves a socket in the test's folder, and the service's client calls it
+    private async Task<SandboxResult> ThroughTheSocketAsync(SandboxRequest request, SandboxLauncherSettings settings)
     {
         var path = Path.Combine(root, "launcher.sock");
+        File.Delete(path);
         using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         listener.Bind(new UnixDomainSocketEndPoint(path));
         listener.Listen();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
-        var serving = engine.Launcher(root).ServeAsync(listener, stop.Token);
+        var serving = new SandboxLauncher(settings, engine.Docker).ServeAsync(listener, stop.Token);
         try
         {
-            using var client = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
-            await client.ConnectAsync(new UnixDomainSocketEndPoint(path), Cancel);
-            await client.SendAsync(Encoding.UTF8.GetBytes(request), Cancel);
-            await using var stream = new NetworkStream(client);
-            client.Shutdown(SocketShutdown.Send);
-            return (await JsonSerializer.DeserializeAsync<LaunchResult>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web), Cancel))!;
+            return await new SandboxClient(path).RunAsync(request, Cancel);
         }
         finally
         {
@@ -269,11 +400,19 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         }
     }
 
-    private static string Request(string run, string[] command, string[]? readOnly = null, int memoryMb = 256, int processes = 64, int timeoutSeconds = 30) =>
-        JsonSerializer.Serialize(new { run, runtime = "shell", command, readOnly, memoryMb, cpus = 1.0, processes, timeoutSeconds });
+    private static string Request(string run, string[] command, string[]? readOnly = null, int memoryMb = 256, int? processes = null, int timeoutSeconds = 30,
+        Dictionary<string, string>? variables = null) =>
+        new SandboxRequest(run, "shell", command, readOnly, variables, memoryMb, 1.0, processes ?? DefaultProcesses, timeoutSeconds).ToJson();
 
-    private static LauncherSettings Settings(string root) =>
-        new(root, new Dictionary<string, string> { ["shell"] = ShellImage, ["dotnet"] = "mcr.microsoft.com/dotnet/runtime:10.0" }) { CallerUid = OwnUid() };
+    // gVisor's own processes count against the container's process limit (ptrace platform), so a run under it needs a higher one to start
+    private static int DefaultProcesses => UnderGvisor ? 256 : 64;
+
+    private static SandboxLauncherSettings Settings(string root) =>
+        new(root, new Dictionary<string, string> { ["shell"] = ShellImage, ["dotnet"] = "mcr.microsoft.com/dotnet/runtime:10.0" })
+        {
+            ServedAccounts = new HashSet<long> { OwnUid() },
+            ContainerRuntime = ContainerRuntime,
+        };
 
     private static long OwnUid()
     {
@@ -296,7 +435,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
     {
         private string? missing;
 
-        internal DockerEngine Docker { get; } = new(DockerSocket);
+        internal DockerApi Docker { get; } = new(DockerSocket);
 
         internal SandboxLauncher Launcher(string root) => new(Settings(root), Docker);
 
@@ -310,7 +449,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
 
         public async ValueTask InitializeAsync()
         {
-            if (!OperatingSystem.IsLinux()) { missing = "the launcher prototype is for Linux"; return; }
+            if (!OperatingSystem.IsLinux()) { missing = "the launcher is for Linux"; return; }
             if (!File.Exists(DockerSocket)) { missing = $"no Docker engine socket at {DockerSocket}"; return; }
             try
             {

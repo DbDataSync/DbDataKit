@@ -1,0 +1,63 @@
+using System.Text.Json.Nodes;
+
+namespace DbDataKit.Sandbox.Tests;
+
+/// <summary>The request's form, the container the launcher writes for it, and the setting <c>sandbox.missing</c>; none of them needs a container platform.</summary>
+public sealed class SandboxRequestTests
+{
+    [Fact]
+    public void The_launcher_writes_every_option_of_the_container_itself()
+    {
+        var settings = new SandboxLauncherSettings("/var/lib/dbdatakit-sandbox", new Dictionary<string, string> { ["dotnet"] = "runtime:10.0" })
+        {
+            ContainerRuntime = "runsc",
+        };
+        using var nowhere = new DockerApi("/nowhere.sock");
+        var launcher = new SandboxLauncher(settings, nowhere);
+        var request = new SandboxRequest("orders-42", "dotnet", ["dotnet", "job.dll"], ["packages/orders"], new Dictionary<string, string> { ["ORDER"] = "42" }, 256, 1.5, 64, 30);
+
+        var body = launcher.ContainerBody(request, "runtime:10.0", "/var/lib/dbdatakit-sandbox/runs/orders-42");
+
+        var expected = JsonNode.Parse("""
+            {"Image":"runtime:10.0","Cmd":["dotnet","job.dll"],"User":"65534:65534","WorkingDir":"/work","Env":["ORDER=42"],"NetworkDisabled":true,
+             "Labels":{"dbdatakit.sandbox.run":"orders-42"},
+             "HostConfig":{"NetworkMode":"none","ReadonlyRootfs":true,"Privileged":false,"CapDrop":["ALL"],"SecurityOpt":["no-new-privileges"],
+               "IpcMode":"private","Init":true,"Memory":268435456,"MemorySwap":268435456,"NanoCpus":1500000000,"PidsLimit":64,
+               "Tmpfs":{"/tmp":"rw,nosuid,nodev,size=64m,mode=1777"},
+               "Binds":["/var/lib/dbdatakit-sandbox/runs/orders-42:/work:rw","/var/lib/dbdatakit-sandbox/shared/packages/orders:/input/packages/orders:ro"],
+               "Runtime":"runsc"}}
+            """);
+        Assert.True(JsonNode.DeepEquals(expected, body), body.ToJsonString());
+    }
+
+    [Fact]
+    public void A_request_round_trips_through_its_json_with_only_the_fields_it_sets()
+    {
+        var request = new SandboxRequest("orders-42", "shell", ["sh", "-c", "./job"], ["packages/orders"], null, 256, 1, 64, 30);
+
+        var json = request.ToJson();
+
+        Assert.Equal("""{"run":"orders-42","runtime":"shell","command":["sh","-c","./job"],"readOnly":["packages/orders"],"memoryMb":256,"cpus":1,"processes":64,"timeoutSeconds":30}""", json);
+        var settings = new SandboxLauncherSettings(Directory.CreateTempSubdirectory("request-").FullName, new Dictionary<string, string> { ["shell"] = "alpine" });
+        Directory.CreateDirectory(Path.Combine(settings.Root, "shared", "packages", "orders"));
+        var (read, refusal) = SandboxRequestCheck.Check(json, settings);
+        Assert.Null(refusal);
+        Assert.Equal(request.Run, read!.Run);
+        Assert.Equal(request.Command, read.Command);
+        Directory.Delete(settings.Root, recursive: true);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("refuse", SandboxMissing.Refuse)]
+    [InlineData("allow", SandboxMissing.Allow)]
+    public void The_setting_takes_refuse_or_allow(string? value, SandboxMissing? expected) =>
+        Assert.Equal(expected, SandboxMissingSetting.Parse(value, "server.yaml"));
+
+    [Fact]
+    public void Any_other_value_of_the_setting_fails_naming_the_file_and_the_values()
+    {
+        var e = Assert.Throws<FormatException>(() => SandboxMissingSetting.Parse("Allow", "/etc/dbdatarunner/server.yaml"));
+        Assert.Equal("/etc/dbdatarunner/server.yaml: 'sandbox.missing: Allow' is not a value of the setting; it takes 'refuse' or 'allow'.", e.Message);
+    }
+}

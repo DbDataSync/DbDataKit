@@ -249,7 +249,11 @@ calling container from its process and breaks when a mount changes.
 **gVisor.** An administrator can set the launcher's container runtime to gVisor's `runsc`, so each container runs on a kernel of its own and a
 bug in the host's kernel is harder to reach from a run. Ubuntu's `runsc` package (release 20230807) runs the same options under Docker with
 `--platform=ptrace` (checked): the container sees a kernel of its own (`uname -r` says 4.4.0), only a loopback, the prototype's account and no
-capabilities. gVisor's newer `systrap` platform hung on the machine of the check, a virtual machine with kernel 6.18. The prototype chooses the
+capabilities. gVisor's newer `systrap` platform hung on the machine of the check, a virtual machine with kernel 6.18. The launcher's tests pass
+under `runsc` with three differences (checked): a connection fails with "Host is unreachable" instead of "Network unreachable", a write to a
+read-only folder as the sandbox account fails with "Permission denied" instead of "Read-only file system", and the container's process limit also
+counts gVisor's own processes: with a limit of 20 the container does not start, with 64 a two-process pipeline failed at times, and a run that
+passes its limit ends whole (exit 2, no output) instead of failing one fork. The prototype chooses the
 runtime itself (`ContainerRuntime`), and a request cannot name one. A run under gVisor starts about 150 ms slower than under runc ("Start times").
 
 **Start times**, mean of 10 or 20 runs on the spike's machine (4 cores), checked:
@@ -276,8 +280,8 @@ Reusing a warm container saves little on Linux: about 55 ms to run a command in 
 would have to stop every process and empty `/work`, `/tmp` and `/dev/shm`, and it cannot undo what an escaped run changed inside the container.
 Limits apply to a container, so a warm container could serve only one run at a time.
 
-**What the launcher spike found on Linux.** The prototype is in `Shared/tests/DbDataKit.Sandbox.Tests` (`Launcher/SandboxLauncher.cs`,
-`Launcher/DockerEngine.cs`), with its tests in `SandboxLauncherTests`. It answers one request per connection on a Unix socket. The findings were
+**What the launcher spike found on Linux.** The prototype is now the library `Shared/src/DbDataKit.Sandbox` (`SandboxLauncher`,
+`SandboxRequestCheck`, `DockerApi`, `SandboxClient`), with its tests in `SandboxLauncherTests` of `Shared/tests/DbDataKit.Sandbox.Tests`. It answers one request per connection on a Unix socket. The findings were
 checked on Ubuntu 24.04 with Docker 29.10 (cgroup v1, runc), as root and as an account in the `docker` group, and by the tests in the Linux leg of
 the Shared CI job (`ubuntu-latest`, which runs Docker and lets the runner's account use it):
 
