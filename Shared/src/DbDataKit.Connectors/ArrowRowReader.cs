@@ -37,7 +37,9 @@ internal sealed class ArrowRowReader
         for (var i = 0; i < reader.FieldCount; i++)
         {
             var column = described?[i];
-            var type = ClrCanonicalMap.FromClr(reader.GetFieldType(i), reader.GetDataTypeName(i), column?.NumericPrecision, column?.NumericScale).Result!;
+            var clr = reader.GetFieldType(i);
+            // a driver that hands binary values out as streams (DuckDB's blobs) is read as bytes
+            var type = typeof(Stream).IsAssignableFrom(clr) ? CanonicalType.Binary() : ClrCanonicalMap.FromClr(clr, reader.GetDataTypeName(i), column?.NumericPrecision, column?.NumericScale).Result!;
             if (!ArrowTypeMap.ToArrow(type).IsMapped || type.Kind == CanonicalKind.Decimal && type.Precision > 38) type = CanonicalType.String();
             columns.Add(new TransferColumn(UniqueName(reader.GetName(i), i, names), type, column?.AllowDBNull ?? true));
             values.Add(ValueOf(type));
@@ -73,6 +75,16 @@ internal sealed class ArrowRowReader
         return new DatabaseCatalogEntry(shape.Table.Catalog, shape.Table.Schema, shape.Table.Name, kind, new Schema(fields, null), shape.PrimaryKey?.Columns ?? []);
     }
 
+    private static byte[] Bytes(Stream stream)
+    {
+        using (stream)
+        {
+            using var copy = new MemoryStream();
+            stream.CopyTo(copy);
+            return copy.ToArray();
+        }
+    }
+
     private static string UniqueName(string name, int ordinal, HashSet<string> taken)
     {
         var baseName = string.IsNullOrEmpty(name) ? "column" + (ordinal + 1).ToString(CultureInfo.InvariantCulture) : name;
@@ -92,6 +104,7 @@ internal sealed class ArrowRowReader
             _ => v,
         },
         CanonicalKind.String => v => v as string ?? Convert.ToString(v, CultureInfo.InvariantCulture),
+        CanonicalKind.Binary => v => v is Stream stream ? Bytes(stream) : v,
         _ => v => v,
     };
 }

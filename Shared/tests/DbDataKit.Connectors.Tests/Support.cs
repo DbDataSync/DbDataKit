@@ -1,0 +1,45 @@
+using System.Text;
+using DbDataKit.Secrets;
+
+namespace DbDataKit.Connectors.Tests;
+
+/// <summary>What the connector tests share: a connection from text, a test's secrets, the variables of the test servers, and reading a file whole.</summary>
+internal static class Support
+{
+    public static ConnectionDefinition Load(string yaml)
+    {
+        var result = ConnectionDefinitionLoader.LoadConnectionOfAnyKind(yaml, "connections/test.yml");
+        Assert.True(result.Ok, string.Join("\n", result.Diagnostics.Select(d => d.Message)));
+        return result.Definition!;
+    }
+
+    public static ISecretResolver Secrets(IReadOnlyDictionary<string, string> values) =>
+        new SecretResolverChain([new EnvSecretProvider(name => values.GetValueOrDefault(name))]);
+
+    /// <summary>
+    /// The variable, or the test is skipped naming what to start. It fails instead when <paramref name="require"/> is set to true, as CI sets <c>DBDATAKIT_TEST_REQUIRE_FILE_SERVERS</c>
+    /// for the file servers.
+    /// </summary>
+    public static string Var(string name, string start, string? require = null)
+    {
+        var value = Environment.GetEnvironmentVariable(name);
+        if (string.IsNullOrEmpty(value))
+        {
+            Assert.False(require is not null && Environment.GetEnvironmentVariable(require) is "true", $"{name} is required but not set");
+            Assert.Skip($"Start the test servers (testenv/testenv.sh up {start}) and set {name}");
+        }
+
+        return value!;
+    }
+
+    public static string FileVar(string name, string start) => Var(name, start, "DBDATAKIT_TEST_REQUIRE_FILE_SERVERS");
+
+    public static MemoryStream Bytes(string text) => new(Encoding.UTF8.GetBytes(text));
+
+    public static async Task<string> TextAsync(Stream stream)
+    {
+        await using (stream)
+        using (var reader = new StreamReader(stream, Encoding.UTF8))
+            return await reader.ReadToEndAsync();
+    }
+}

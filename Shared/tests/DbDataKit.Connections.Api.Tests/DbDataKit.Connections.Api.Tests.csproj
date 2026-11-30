@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\DbDataKit.Connections.Api\DbDataKit.Connections.Api.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Connections.Api.Files\DbDataKit.Connections.Api.Files.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Connections.Api.Database\DbDataKit.Connections.Api.Database.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Connections.Api.Http\DbDataKit.Connections.Api.Http.csproj" />
+  </ItemGroup>
+</Project>
