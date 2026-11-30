@@ -94,10 +94,11 @@ note add {"title":"Q3 plan","priority":2}  [reads-definitions, writes-definition
 
 The prompt (`OperationApprovalPrompt`) also carries the channel the step acts in and, when a rule is why the person is asked, the rule in words.
 
-An agent data rule's refusal reads the same way. Example, Ana's agent on the model provider `cloud-model` searches the notes of `prod`:
+An agent data rule's refusal reads the same way. Example, Ana's agent on the model provider `cloud-model` searches the notes of `prod`, and the
+install policy refuses reads through `cloud-model` in `prod` (`AgentDataRuleStage` in `DbDataKit.Agents`):
 
 ```
-'note search' is refused for ana's agent by the rule 'reads-data: refuse' of the model provider 'cloud-model', set on the channel prod. Nothing ran.
+'note search' is refused for ana's agent by the rule 'reads-data: refuse' of the model provider 'cloud-model' for the channel 'prod', set in agent-policy.yml. Nothing ran.
 ```
 
 The rule stage writes the words after "by". A stage that refuses or asks without them is a fault, so a refusal always says which rule made it.
