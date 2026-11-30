@@ -154,6 +154,13 @@ Each service's program only runs and configures its service. Everything else is 
   libraries.
 - **Planned.** `ui mcp` is removed from every program.
 - **Planned.** Screens that are still organised by service move to this layout.
+- **Planned.** Author code runs in a process sandbox by default. On each host, a launcher service (`dbdatakit-sandbox`) is the only holder of the
+  Docker or Podman socket. It starts a fresh container for each run, with no network, no secrets and only the run's folders. The code reaches files,
+  databases and HTTP through hosted connections, which the connector runtime in the Runner opens, checks against the binding and the outbound list,
+  and records in the audit. An administrator with the right to do so can allow a specific version of a task to run unsandboxed, as code runs today
+  with direct connections. The console and the audit label each such run Unsandboxed (allowed). Work that has to sit next to the data can run as a
+  runtime function in the connector runtime. An upgrade never allows a task to run unsandboxed on its own. Today author code runs in the Runner's
+  task process with direct connections.
 - **Planned.** Administrators can turn on settings that block chosen risky actions, such as reading production while authoring. Today every
   risky action a person has access to is allowed with a warning.
 
