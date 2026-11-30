@@ -95,6 +95,10 @@ release moves the entries into its notes and empties this file.
   `dbdatasync provisioning plan --from-cache` and `dbdatabuild project import --from-cache`, naming the file: delete it and refresh the catalog of each
   connection (the Catalog tab), then commit the new file.
 
+## The Gateway's command line drops `datasource adopt` and the `apps store-*` verbs
+
+- **`dbdatagateway datasource adopt`, `apps store-pair`, `apps store-list` and `apps store-remove` are gone and are answered as unknown commands (exit code 2).** What to do: adopt a data source from the console's Data sources page (the Gateway's `POST /api/v1/data-sources/<name>/adopt`); an app reads the models published to its Gateway's group, so nothing replaces the Store pairing.
+
 ## Tasks that change table structure start only from the console
 
 - **A task with `capabilities: [ddl]` runs only on the console's signed approval.** A package task that creates, alters or drops tables can declare the capability `ddl`; it must then have no schedule and no trigger but `manual`. The Runner refuses a run of it from its own screens, `tasks run` and any paired client that does not carry the console's approval (403, audited as `runner.task.run`), and its task page shows no Run now button. The console starts it with `POST api/runner-runs/<server>/<package>/<channel>/<task>` after a person approves the exact statements. A dry run needs no approval. Packages that do not declare `ddl` are unchanged. A Runner older than this release ignores the capability, so upgrade the Runner before relying on it.

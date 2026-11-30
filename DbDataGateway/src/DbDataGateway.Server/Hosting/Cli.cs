@@ -29,7 +29,7 @@ public static class Cli
     }
 
     /// <summary>What <c>ui mcp</c> never offers: secrets (they read standard input, which is the protocol's channel), queries (they return rows; an agent works without data) and adopting (a person's act).</summary>
-    internal static readonly string[] NotForAgents = ["secret", "query", "server pair", "server unpair", "datasource adopt", "export install", "identity", "apps", "access explain", "access coverage"];   // access explain and coverage: who may see what is not for an agent to enumerate; identity: client secrets and invitations establish trust, as pairing does
+    internal static readonly string[] NotForAgents = ["secret", "query", "server pair", "server unpair", "export install", "identity", "apps", "access explain", "access coverage"];   // access explain and coverage: who may see what is not for an agent to enumerate; identity: client secrets and invitations establish trust, as pairing does
 
     public static NounRouter Router(Func<string, string?>? environment = null)
     {
@@ -60,7 +60,6 @@ public static class Cli
         StateNoun(),
         QueryNoun(),
         DbDataKit.Semantic.Cli.SemanticNoun.Create(GatewaySemanticSession.ConnectAsync, GatewaySemanticSession.Options, GatewaySemanticSession.Flags, GatewaySemanticSession.Usage),
-        DataSourceNoun(),
         LineageCommand.Noun(),
         HealthNoun(),
         UiNoun.Create(self, Program, GatewayHost.Version, NotForAgents),
@@ -324,15 +323,6 @@ public static class Cli
         new Verb("run", "Run one query against a gateway and print the result", EffectClass.OfflineOnly,
             "--user U --password P --sql \"...\" [--address URL] [--datasource N] [--compression none|gzip|zstd|lz4] [--max-rows N] [--insecure]",
             (args, context) => QueryCommand.RunAsync(args, context.Out, context.Error), DataSchemas.None),
-    ]);
-
-    // ---- datasource ----
-
-    private static Noun DataSourceNoun() => new("datasource", "The gateway's data sources (the name the query client's --datasource uses)",
-    [
-        new Verb("adopt", "Hand a data source to a paired server client (a Build server), which then manages it; the running gateway must have its local channel on", EffectClass.TargetWrites,
-            DataSourceCommand.Usage, (args, context) => DataSourceCommand.AdoptAsync(args, context, PairingFilesOf),
-            DataSchemas.Object([("name", DataSchemas.String), ("client", DataSchemas.String), ("adopted", DataSchemas.Boolean), ("previous_owner", DataSchemas.String)], "name", "client", "adopted")),
     ]);
 
     // ---- health ----
