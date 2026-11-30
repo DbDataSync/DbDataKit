@@ -1,10 +1,10 @@
-# INTEGRATION
+# CIFLOW
 
-Code reaches `main` through the `integration` branch and a daily full run; a pull request runs only what it touches and retries a failing test once;
+Code reaches `main` through the `next` branch and a daily full run; a pull request runs only what it touches and retries a failing test once;
 planning lands on `main` straight away; flakes are fixed by pattern, not one by one; and a status page shows every plan's and subject's state and the
 backlog's trend, never more than a few hours old.
 
-1. CI-13: the `integration` branch and the fixed branch names
+1. CI-13: the `next` branch and the fixed branch names
 2. CI-1: a pull request runs only what it touches
 3. CI-14: one automatic retry, reported
 4. CI-2: the promotion run moves `main`
