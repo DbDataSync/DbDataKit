@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using DbDataKit.Sandbox;
 
 namespace DbDataKit.Apps.Bundling;
 
@@ -13,6 +14,18 @@ namespace DbDataKit.Apps.Bundling;
 public sealed class BunAppBundler(string bunPath = "bun") : IAppBundler
 {
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(3);
+
+    /// <summary>The note of a build whose bundler ran in a container of the sandbox launcher.</summary>
+    public const string SandboxedNote = "The bundler ran in a container of the sandbox launcher: no network, and no file of the machine but the build's own folder and, read only, Bun and the package store.";
+
+    /// <summary>How the note of a build that ran without the sandbox, because none answered and <c>sandbox.missing</c> is <c>allow</c>, starts.</summary>
+    public const string UnsandboxedNote = "Unsandboxed (allowed): ";
+
+    /// <summary>
+    /// The sandbox a build from a package store runs its bundler in; null runs it as a child process of this one (in a network namespace with no
+    /// route where the machine can make one), as a developer's <c>apps build</c> does.
+    /// </summary>
+    public AppBuildSandbox? Sandbox { get; init; }
 
     public async Task<AppBundleResult> BundleAsync(AppBundleRequest request, CancellationToken cancellationToken = default)
     {
@@ -110,7 +123,7 @@ public sealed class BunAppBundler(string bunPath = "bun") : IAppBundler
     private async Task<AppBundleResult> BundleFromStoreAsync(AppBundleRequest request, string source, string output, Stopwatch started, CancellationToken cancellationToken)
     {
         var store = request.PackageStore!;
-        if (request.Isolation == NetworkIsolation.Required && !NetworkIsolator.IsAvailable)
+        if (Sandbox is null && request.Isolation == NetworkIsolation.Required && !NetworkIsolator.IsAvailable)
             return AppBundleResult.Failed(started.Elapsed, $"The build must run with no network and {NetworkIsolator.WhyNot}.");
 
         // the store itself first (a changed file is named before any work is done), then the source's imports
@@ -118,6 +131,24 @@ public sealed class BunAppBundler(string bunPath = "bun") : IAppBundler
         if (damaged.Count > 0) return AppBundleResult.Failed(started.Elapsed, [$"The package store {store.Folder} does not match its {VendoredPackageStore.ManifestName}; nothing was built.", .. damaged]);
         var violations = AppPackagePolicy.Check(source, store, request.AllowedPackages);
         if (violations.Count > 0) return AppBundleResult.Failed(started.Elapsed, ["The source imports packages that are not allowed; nothing was built.", .. violations.Select(v => v.Message)]);
+
+        string? unsandboxed = null;
+        if (Sandbox is { } sandbox)
+        {
+            try
+            {
+                return await BundleInSandboxAsync(sandbox, request, source, output, store, started, cancellationToken);
+            }
+            catch (SandboxUnavailableException ex)
+            {
+                // no launcher, or no container platform behind it: sandbox.missing decides, and at allow the build runs as it did before the sandbox
+                var (_, refusal) = SandboxMissingSetting.Unavailable(ex.Message, sandbox.Missing, sandbox.Service);
+                if (refusal is not null) return AppBundleResult.Failed(started.Elapsed, refusal);
+                unsandboxed = $"{UnsandboxedNote}{ex.Message} The build ran as builds ran before the sandbox, because {SandboxMissingSetting.Name} is allow.";
+                if (request.Isolation == NetworkIsolation.Required && !NetworkIsolator.IsAvailable)
+                    return AppBundleResult.Failed(started.Elapsed, unsandboxed, $"The build must run with no network and {NetworkIsolator.WhyNot}.");
+            }
+        }
 
         // the build gets a copy of both, in a folder of its own: the source's node_modules, .npmrc and bunfig.toml are not in it, and nothing the build writes reaches the source or the store
         var stage = Path.Combine(Path.GetTempPath(), "dbdata-appbuild-" + Guid.NewGuid().ToString("N")[..12]);
@@ -130,8 +161,7 @@ public sealed class BunAppBundler(string bunPath = "bun") : IAppBundler
             if (copied.Count > 0) return AppBundleResult.Failed(started.Elapsed, [$"The copy of the package store made for this build does not match {VendoredPackageStore.ManifestName}; nothing was built.", .. copied]);
             await File.WriteAllTextAsync(Path.Combine(stage, "bunfig.toml"), "[install]\nauto = \"disable\"\n", cancellationToken);
 
-            var arguments = new List<string> { "build", Path.Combine(stage, request.EntryPoint.Replace('/', Path.DirectorySeparatorChar)), "--outdir", output, "--target", "browser", "--format", "esm", "--entry-naming", "[name].[ext]" };
-            if (request.Minify) arguments.AddRange(["--minify", "--define", "process.env.NODE_ENV=\"production\""]);   // a deployed build is the libraries' production build
+            var arguments = BuildArguments(Path.Combine(stage, request.EntryPoint.Replace('/', Path.DirectorySeparatorChar)), output, request.Minify);
             var isolated = request.Isolation != NetworkIsolation.None && NetworkIsolator.IsAvailable;
             var build = await RunAsync(arguments, stage, cancellationToken, isolated);
             if (build.ExitCode != 0) return Failure(started, "The bundler refused the source.", build);
@@ -144,6 +174,7 @@ public sealed class BunAppBundler(string bunPath = "bun") : IAppBundler
                 $"Built from the package store {store.Folder} ({store.Packages.Count} packages, {VendoredPackageStore.ManifestName} {store.Digest[..12]}); nothing was installed.",
                 isolated ? "The bundler ran in a network namespace with no route." : $"The bundler ran without network isolation: {NetworkIsolator.WhyNot}. Nothing is installed and no proxy is configured, but the program could open a socket.",
             };
+            if (unsandboxed is not null) notes.Add(unsandboxed);
             return files.Count == 0
                 ? AppBundleResult.Failed(started.Elapsed, "The bundler wrote nothing.")
                 : new AppBundleResult(true, files, total, [], started.Elapsed, notes);
@@ -153,6 +184,129 @@ public sealed class BunAppBundler(string bunPath = "bun") : IAppBundler
             try { if (Directory.Exists(stage)) Directory.Delete(stage, true); }
             catch (IOException) { /* a temporary folder left behind is the system's to clean */ }
             catch (UnauthorizedAccessException) { /* the same */ }
+        }
+    }
+
+    /// <summary>The arguments of <c>bun build</c>: one script per entry, for the browser.</summary>
+    private static List<string> BuildArguments(string entry, string output, bool minify)
+    {
+        var arguments = new List<string> { "build", entry, "--outdir", output, "--target", "browser", "--format", "esm", "--entry-naming", "[name].[ext]" };
+        if (minify) arguments.AddRange(["--minify", "--define", "process.env.NODE_ENV=\"production\""]);   // a deployed build is the libraries' production build
+        return arguments;
+    }
+
+    // Inside the build's container: the run's folder, Bun's shared folder and the store's, and the folder Bun writes the bundle to. A name that
+    // starts with a dot cannot be a file of the source's copy, which leaves out hidden files.
+    private const string Work = "/work";
+    private const string BundleFolder = ".bundle";
+
+    /// <summary>
+    /// Builds in a container of the sandbox launcher: Bun and the store are shared once (each under its hash) and checked again on every build,
+    /// the run's folder gets the copy of the source with <c>node_modules</c> as a link to the shared store, and Bun writes the bundle into the
+    /// run's folder, which is copied to <paramref name="output"/> before the run is closed. Throws <see cref="SandboxUnavailableException"/> when
+    /// no launcher or container platform answers, so the caller applies <c>sandbox.missing</c>.
+    /// </summary>
+    private async Task<AppBundleResult> BundleInSandboxAsync(AppBuildSandbox sandbox, AppBundleRequest request, string source, string output, VendoredPackageStore store, Stopwatch started, CancellationToken cancellationToken)
+    {
+        if (OperatingSystem.IsWindows()) throw new SandboxUnavailableException("The sandbox launcher runs on Linux; this machine runs Windows.");
+        if (ResolveProgram(bunPath) is not { } program)
+            return AppBundleResult.Failed(started.Elapsed, $"The bundler '{bunPath}' could not be started: it is not installed or not on the path.");
+
+        var bunHash = AppBuildSandbox.ProgramHash(program);
+        var bunShare = $"{AppBuildSandbox.BunShares}/{bunHash}";
+        var sharedBun = Path.Combine(await sandbox.ShareOnceAsync(bunShare, folder =>
+        {
+            var copy = Path.Combine(folder, "bun");
+            File.Copy(program, copy);
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(copy, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }, cancellationToken), "bun");
+        var storeShare = $"{AppBuildSandbox.StoreShares}/{store.Digest}";
+        var sharedStore = await sandbox.ShareOnceAsync(storeShare, store.CopyTo, cancellationToken);
+
+        // a shared folder is the launcher's and does not change, but another account the launcher serves could have shared the same path first;
+        // what runs is the shared copy, so the shared copy is what is checked
+        if (!File.Exists(sharedBun) || AppBuildSandbox.ProgramHash(sharedBun) != bunHash)
+            return AppBundleResult.Failed(started.Elapsed, $"The shared copy of Bun ({sharedBun}) is not the program {program}; nothing was built. Remove the folder {Path.GetDirectoryName(sharedBun)} as the launcher's administrator and build again.");
+        var damaged = store.Verify(sharedStore);
+        if (damaged.Count > 0)
+            return AppBundleResult.Failed(started.Elapsed, [$"The shared copy of the package store ({sharedStore}) does not match {VendoredPackageStore.ManifestName}; nothing was built. Remove the folder as the launcher's administrator and build again.", .. damaged]);
+
+        var timeout = request.Timeout ?? DefaultTimeout;
+        var entry = Work + "/" + request.EntryPoint.Replace('\\', '/');
+        var command = new List<string> { $"/input/{bunShare}/bun" };
+        command.AddRange(BuildArguments(entry, Work + "/" + BundleFolder, request.Minify));
+        var variables = new Dictionary<string, string> { ["HOME"] = "/tmp", ["TMPDIR"] = "/tmp", ["CI"] = "1", ["NO_COLOR"] = "1" };
+        var run = new SandboxRequest("app-build-" + Guid.NewGuid().ToString("N")[..12], sandbox.Runtime, command, [bunShare, storeShare], variables,
+            sandbox.MemoryMb, sandbox.Cpus, sandbox.Processes, (int)Math.Ceiling(timeout.TotalSeconds));
+
+        SandboxRun open;
+        try
+        {
+            open = await sandbox.Launcher.CreateRunAsync(run, cancellationToken);
+        }
+        catch (SandboxRefusedException ex)
+        {
+            return AppBundleResult.Failed(started.Elapsed, $"The sandbox launcher did not run the build: {ex.Message}");
+        }
+        await using (open)
+        {
+            CopySource(source, open.Folder, output, isolate: true);
+            if (request.GeneratedFiles is { Count: > 0 }) WriteGenerated(open.Folder, request.GeneratedFiles);
+            await File.WriteAllTextAsync(Path.Combine(open.Folder, "bunfig.toml"), "[install]\nauto = \"disable\"\n", cancellationToken);
+            File.CreateSymbolicLink(Path.Combine(open.Folder, "node_modules"), $"/input/{storeShare}/node_modules");
+            ReadableByGroup(open.Folder);
+
+            var result = await open.StartAsync(cancellationToken);
+            if (result.Unavailable is { } gone) throw new SandboxUnavailableException(gone);
+            if ((result.Refused ?? result.Failure) is { } why) return AppBundleResult.Failed(started.Elapsed, $"The sandbox launcher did not run the build: {why}");
+            if (result.TimedOut) return AppBundleResult.Failed(started.Elapsed, $"The build took longer than {timeout.TotalSeconds:N0} seconds and was stopped.");
+            // Bun names the files as the container sees them (/work/src/main.ts); the person reads them relative to the app's folder
+            var said = (result.Stdout + "\n" + result.Stderr).Replace(Work + "/", "", StringComparison.Ordinal);
+            if (result.ExitCode != 0) return Failure(started, "The bundler refused the source.", (result.ExitCode, said));
+
+            var bundle = Path.Combine(open.Folder, BundleFolder);
+            if (Directory.Exists(bundle))
+                foreach (var file in Directory.EnumerateFiles(bundle, "*", SearchOption.AllDirectories))
+                {
+                    var target = Path.Combine(output, Path.GetRelativePath(bundle, file));
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    File.Copy(file, target, overwrite: true);
+                }
+        }
+
+        var files = Directory.EnumerateFiles(output, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(output, f).Replace('\\', '/')).Order(StringComparer.Ordinal).ToList();
+        var total = files.Sum(f => new FileInfo(Path.Combine(output, f)).Length);
+        if (total > request.MaxBundleBytes) return AppBundleResult.Failed(started.Elapsed, $"The bundle is {total:N0} bytes, over the {request.MaxBundleBytes:N0} allowed.");
+        var notes = new List<string>
+        {
+            $"Built from the package store {store.Folder} ({store.Packages.Count} packages, {VendoredPackageStore.ManifestName} {store.Digest[..12]}); nothing was installed.",
+            SandboxedNote,
+        };
+        return files.Count == 0
+            ? AppBundleResult.Failed(started.Elapsed, "The bundler wrote nothing.")
+            : new AppBundleResult(true, files, total, [], started.Elapsed, notes);
+    }
+
+    /// <summary>The program's full path: a path as given, or the first match on the PATH; null when there is none.</summary>
+    private static string? ResolveProgram(string program)
+    {
+        if (program.Contains('/')) return File.Exists(program) ? Path.GetFullPath(program) : null;
+        return (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries)
+            .Select(folder => Path.Combine(folder, program)).FirstOrDefault(File.Exists);
+    }
+
+    /// <summary>
+    /// Lets the run's account read what this process wrote into the run's folder: the account shares this process's group, and a service's umask
+    /// may leave group bits out.
+    /// </summary>
+    private static void ReadableByGroup(string folder)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        foreach (var entry in Directory.EnumerateFileSystemEntries(folder, "*", SearchOption.AllDirectories))
+        {
+            if (new FileInfo(entry).LinkTarget is not null) continue;
+            var mode = File.GetUnixFileMode(entry);
+            File.SetUnixFileMode(entry, mode | UnixFileMode.GroupRead | (Directory.Exists(entry) ? UnixFileMode.GroupExecute : 0));
         }
     }
 
