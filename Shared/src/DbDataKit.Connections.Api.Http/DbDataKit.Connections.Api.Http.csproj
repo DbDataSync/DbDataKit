@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.Connections.Api.Http</RootNamespace>
+    <PackageId>DbDataKit.Connections.Api.Http</PackageId>
+    <Description>The HTTP connection API, version 1: send a request to the connection's API, page through results; the connection signs in, waits as the API's rate limit and Retry-After say, and retries temporary failures. A contract package: it references only DbDataKit.Connections.Api.</Description>
+    <NoWarn>$(NoWarn);CS1573;CS1572</NoWarn>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <ProjectReference Include="..\DbDataKit.Connections.Api\DbDataKit.Connections.Api.csproj" />
+  </ItemGroup>
+</Project>

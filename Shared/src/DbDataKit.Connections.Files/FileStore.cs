@@ -26,6 +26,16 @@ public interface IFileStore : IAsyncDisposable
     Task DeleteAsync(string path, CancellationToken ct = default);
 }
 
+/// <summary>
+/// A file store whose protocol renames a file on the server: SFTP, SCP (<c>mv</c>), FTPS (<c>RNFR</c>/<c>RNTO</c>) and a folder (SMB). The file keeps its bytes and only its name changes, so nothing crosses the network.
+/// An object store (S3, Azure Blob) has no rename and does not implement it.
+/// </summary>
+public interface IRenamingFileStore : IFileStore
+{
+    /// <summary>Renames a file, replacing a file of the new name and making the folders above it. A missing file is <see cref="ConnectionFailureKind.NotFound"/>, and a file of the new name is then left as it was.</summary>
+    Task RenameAsync(string from, string to, CancellationToken ct = default);
+}
+
 /// <summary>The names that mean "being written": a reader that lists a store skips them and picks the file up when the writer renames it.</summary>
 public static class FileNames
 {

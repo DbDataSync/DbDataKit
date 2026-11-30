@@ -239,6 +239,40 @@ public class OutsideHttpTests
     }
 
     [Fact]
+    public async Task Send_for_any_status_returns_a_client_error_with_its_body_after_one_request()
+    {
+        var api = new FakeApi((request, n) => FakeApi.Json("""{"error":"sku A-17 is discontinued"}""", HttpStatusCode.UnprocessableEntity));
+        var waits = new List<TimeSpan>();
+        using var http = Client(api, waits);
+        var response = await http.SendForAnyStatusAsync(() => new HttpRequestMessage(HttpMethod.Post, "orders") { Content = new StringContent("{}") });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.Status);
+        Assert.Equal("sku A-17 is discontinued", response.Json().GetProperty("error").GetString());
+        Assert.Single(api.Requests);
+        Assert.Empty(waits);
+    }
+
+    [Fact]
+    public async Task Send_for_any_status_retries_a_temporary_failure_and_returns_the_last_answer()
+    {
+        var api = new FakeApi((request, n) => new HttpResponseMessage(HttpStatusCode.BadGateway) { Content = new StringContent($"try {n}") });
+        var waits = new List<TimeSpan>();
+        using var http = Client(api, waits, options: new OutsideHttpOptions { MaxAttempts = 3 });
+        var response = await http.SendForAnyStatusAsync(() => new HttpRequestMessage(HttpMethod.Get, "x"));
+        Assert.Equal((HttpStatusCode.BadGateway, "try 3"), (response.Status, response.Text));
+        Assert.Equal(3, api.Requests.Count);
+        Assert.Equal(2, waits.Count);
+    }
+
+    [Fact]
+    public async Task Send_for_any_status_still_throws_a_failure_with_no_answer()
+    {
+        var api = new FakeApi((request, n) => throw new HttpRequestException("down", new SocketException((int)SocketError.ConnectionRefused)));
+        using var http = Client(api, options: new OutsideHttpOptions { MaxAttempts = 2 });
+        var ex = await Assert.ThrowsAsync<ConnectionFailureException>(() => http.SendForAnyStatusAsync(() => new HttpRequestMessage(HttpMethod.Get, "x")));
+        Assert.Equal(ConnectionFailureKind.Network, ex.Failure.Kind);
+    }
+
+    [Fact]
     public async Task A_network_failure_is_retried_and_classified_as_the_network()
     {
         var api = new FakeApi((request, n) => throw new HttpRequestException("down", new SocketException((int)SocketError.ConnectionRefused)));
