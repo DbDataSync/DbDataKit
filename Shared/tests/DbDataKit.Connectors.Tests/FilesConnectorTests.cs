@@ -11,7 +11,7 @@ namespace DbDataKit.Connectors.Tests;
 public sealed class FilesConnectorTests
 {
     /// <summary>What every files connection does through the API: write, read, list (a producer's partial file left out), move (onto a file that is there), delete; a missing file is a permanent not-found; a path that leaves the root is refused.</summary>
-    internal static async Task ContractAsync(IFilesConnection files, string folder, bool canList = true)
+    internal static async Task ContractAsync(IFilesConnection files, string folder, bool canList = true, bool renames = true)
     {
         var a = $"{folder}/orders-{Guid.NewGuid():N}.csv";
         await files.WriteAsync(a, Support.Bytes("id\n1\n"));
@@ -32,11 +32,12 @@ public sealed class FilesConnectorTests
 
         // a move to a folder that is not there yet, then a move onto a file that is there, which it replaces
         var b = $"{folder}/archive/{Path.GetFileName(a)}";
-        await files.MoveAsync(a, b);
+        var expected = renames ? FileMoved.Renamed : FileMoved.Copied;
+        Assert.Equal(expected, await files.MoveAsync(a, b));
         Assert.Equal("id\n1\n2\n", await Support.TextAsync(await files.OpenReadAsync(b)));
         Assert.Equal(ConnectionApiFailureKind.NotFound, (await Assert.ThrowsAsync<ConnectionApiException>(() => files.OpenReadAsync(a))).Failure.Kind);
         await files.WriteAsync(a, Support.Bytes("new"));
-        await files.MoveAsync(a, b);
+        Assert.Equal(expected, await files.MoveAsync(a, b));
         Assert.Equal("new", await Support.TextAsync(await files.OpenReadAsync(b)));
         if (canList) Assert.DoesNotContain(await files.ListAsync(folder), i => i.Path == a);
 
@@ -46,6 +47,24 @@ public sealed class FilesConnectorTests
         Assert.False(missing.Failure.IsTemporary);
         var moveMissing = await Assert.ThrowsAsync<ConnectionApiException>(() => files.MoveAsync(b, a));
         Assert.Equal(ConnectionApiFailureKind.NotFound, moveMissing.Failure.Kind);
+
+        // a move the caller asks to be a copy and a delete is one on every store
+        await files.WriteAsync(a, Support.Bytes("copied"));
+        Assert.Equal(FileMoved.Copied, await files.MoveAsync(a, b, new FileMoveOptions { Method = FileMoveMethod.CopyThenDelete }));
+        Assert.Equal("copied", await Support.TextAsync(await files.OpenReadAsync(b)));
+        Assert.Equal(ConnectionApiFailureKind.NotFound, (await Assert.ThrowsAsync<ConnectionApiException>(() => files.OpenReadAsync(a))).Failure.Kind);
+
+        // a move that allows only a rename renames where the store can, and is refused with nothing changed where it cannot
+        if (renames) Assert.Equal(FileMoved.Renamed, await files.MoveAsync(b, a, new FileMoveOptions { Method = FileMoveMethod.RenameOnly }));
+        else
+        {
+            var refused = await Assert.ThrowsAsync<ConnectionApiException>(() => files.MoveAsync(b, a, new FileMoveOptions { Method = FileMoveMethod.RenameOnly }));
+            Assert.Equal((ConnectionApiFailureKind.Unsupported, "no-rename"), (refused.Failure.Kind, refused.Failure.Code));
+            Assert.Equal("copied", await Support.TextAsync(await files.OpenReadAsync(b)));
+            await files.MoveAsync(b, a);
+        }
+
+        await files.DeleteAsync(a);
 
         var outside = await Assert.ThrowsAsync<ConnectionApiException>(() => files.OpenReadAsync("/../../etc/passwd"));
         Assert.Equal(ConnectionApiFailureKind.Permission, outside.Failure.Kind);
@@ -131,7 +150,7 @@ public sealed class FilesConnectorTests
     {
         var s3 = Support.Load($"schema: connection/2\nkind: s3\nname: o\nendpoint: {Support.FileVar("DBDATAKIT_TEST_S3_ENDPOINT", Start)}\nobject_store: {{ bucket: {Support.FileVar("DBDATAKIT_TEST_S3_BUCKET", Start)}, prefix: api/, path_style: true }}\nsign_in: {{ method: access_key, user: {Support.FileVar("DBDATAKIT_TEST_S3_ACCESS_KEY", Start)}, password_secret: env:SECRET }}\n");
         await using var files = await FileConnector.OpenAsync(s3, Support.Secrets(new Dictionary<string, string> { ["SECRET"] = Support.FileVar("DBDATAKIT_TEST_S3_SECRET_KEY", Start) }));
-        await ContractAsync(files, "/" + Guid.NewGuid().ToString("N")[..8]);
+        await ContractAsync(files, "/" + Guid.NewGuid().ToString("N")[..8], renames: false);
     }
 
     [Fact]
@@ -141,7 +160,7 @@ public sealed class FilesConnectorTests
         var secrets = Support.Secrets(new Dictionary<string, string> { ["KEY"] = Support.FileVar("DBDATAKIT_TEST_AZURITE_KEY", Start) });
         await using (var maker = await AzureBlobFileStore.OpenAsync(Azure(), secrets)) await maker.EnsureContainerAsync();
         await using (var files = await FileConnector.OpenAsync(Azure(), secrets))
-            await ContractAsync(files, "/" + Guid.NewGuid().ToString("N")[..8]);
+            await ContractAsync(files, "/" + Guid.NewGuid().ToString("N")[..8], renames: false);
 
         await using var wrong = await FileConnector.OpenAsync(Azure(), Support.Secrets(new Dictionary<string, string> { ["KEY"] = Convert.ToBase64String("not-the-account-key-canary-9"u8.ToArray()) }));
         var refused = await Assert.ThrowsAsync<ConnectionApiException>(() => wrong.ListAsync("/"));

@@ -685,20 +685,6 @@ Which jobs run when is set by CI.
 
 ## Proposed decisions
 
-### SANDBOX-P6: how the files connection API moves a file (default, awaiting the owner)
-
-Scenario: Ben's job moves `orders-2026-11-30.csv`, 2 GB, from `/inbox` to `/archive` on the supplier's SFTP server once it has loaded it.
-
-- **A. A copy, then a delete, on every kind of store (built).** The connector reads the 2 GB and writes them back under the new name, then deletes
-  the old file. The file appears under its new name only when it is whole. A failure between the two steps leaves it under both names, and running
-  the move again finishes it. The stores of `Connections.Files` are unchanged.
-- **B. The protocol's own rename where it has one.** SFTP renames, FTPS sends `RNFR`/`RNTO`, a share moves the file, and an object store copies on
-  the server and deletes. The 2 GB move is one round trip on SFTP, FTPS and SMB, and nothing crosses the network on S3 and Azure Blob. Each store of
-  `Connections.Files` gains a move.
-
-Recommendation: B, as its own task before the connection conformance suites (SANDBOX-8), which then test the move of every store. A stays until it
-lands, and the API does not change between the two.
-
 ### SANDBOX-P7: how a parameter is written in a database command (default, awaiting the owner)
 
 Scenario: Ben writes `select id, total from sales.orders where changed > @since` for the `erp` slot, which is bound to SQL Server in `dev` and to

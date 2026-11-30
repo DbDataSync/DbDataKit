@@ -19,8 +19,11 @@ already open, such as a `PathFileStore` over a folder.
 - A failure to connect is a `ConnectionApiException`. A host key or certificate that is not pinned is `Tls` with the code `host-key-refused` or
   `certificate-refused`. A secret that is not set is `Login`. An `smb` connection on a host that is not Windows is `Unsupported` with the code
   `smb-needs-windows`.
-- A move is a copy to the new path followed by a delete of the old one, on every kind of store. The copy is a write, so the file appears under its
-  new name only when it is whole. A large file is read and written once by the connector.
+- A move is a rename on a store whose protocol has one (SFTP, SCP, FTPS, SMB, a folder). On S3 and Azure Blob it is a copy to the new path followed
+  by a delete of the old one. The copy is a write, so the file appears under its new name only when it is whole. The caller's `FileMoveOptions`
+  can allow only a rename, or ask for a copy and a delete (`DbDataKit.Connections.Api.Files`).
+- `FileConnectorOptions.Log` is the log a move writes a warning to when it had to copy because the store has no rename. With none, nothing is
+  logged.
 - A read that fails part way through a file is classified like any other call, so a dropped connection is a temporary failure.
 
 ## Databases

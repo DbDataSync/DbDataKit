@@ -1,6 +1,6 @@
 # DbDataKit.Connections.Files
 
-The clients of the places a connection can keep files (plan 27a IX04 to IX06), behind one small interface, `IFileStore`: **list** a folder, **read** a file, **write** a file, **delete** one. `FileStores.OpenAsync(definition, secrets)` gives the store of a connection; `FileStoreTester.TestAsync` is **Test** (it connects as the file says, signs in and lists the root once, and says in words what it found).
+The clients of the places a connection can keep files (plan 27a IX04 to IX06), behind one small interface, `IFileStore`: **list** a folder, **read** a file, **write** a file, **delete** one. A store whose protocol renames a file on the server also implements `IRenamingFileStore`: SFTP renames, SCP runs `mv`, FTPS sends `RNFR` and `RNTO`, and a share or a folder moves the file. A rename replaces a file of the new name and makes the folders above it. S3 and Azure Blob have no rename. `FileStores.OpenAsync(definition, secrets)` gives the store of a connection; `FileStoreTester.TestAsync` is **Test** (it connects as the file says, signs in and lists the root once, and says in words what it found).
 
 | Kind | Protocol | Library | Lists | Pinned by |
 | --- | --- | --- | --- | --- |
