@@ -119,7 +119,9 @@ var output = File.ReadAllText(Path.Combine(run.Folder, "out.json"));  // the out
 ```
 
 1. When it accepts the request, the launcher makes the run's folder `runs/<id>` under its root, with an id of its own. The folder belongs to the
-   caller's group with mode 2770, so the caller and the sandbox account reach it, and every other account is kept out.
+   caller's group with mode 2770, so the caller and the sandbox account reach it, and every other account is kept out. The run shares the
+   caller's group but sees no other file of that group inside its container, and no account or group is made for each caller. Example: Ben's
+   run writes `out.json`; the Runner's account reads it through its group; the Workspace's account, in another group, cannot.
 2. The caller writes the run's inputs into the folder, then starts the run. A run starts once.
 3. The launcher starts the container and binds the folder at `/work`. The process runs as the sandbox account with the caller's group. When the run
    ends, or is killed at its time limit, the launcher removes the container and answers with the exit code and the output.

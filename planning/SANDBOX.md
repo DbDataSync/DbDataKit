@@ -795,18 +795,6 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
 
 ## Proposed decisions
 
-### SANDBOX-P13: the run's account has the caller's group
-
-Default, awaiting the owner. A run's folder belongs to the caller's group (mode 2770), and the run's process runs as the sandbox account with the
-caller's group as its group, so it reaches the folder and the caller reads what it wrote. Inside its container the run sees no other file of
-that group. Example: Ben's run writes `out.json`; the Runner's account reads it through its group; the account of the Workspace, in another
-group, cannot.
-
-- Option 1: as built.
-- Option 2: a group per caller made by the install (`dbdatakit-sandbox-runner`), which the caller's account joins.
-
-Recommendation: option 1; it needs no account management, and the container shows the run nothing else of the group.
-
 ### SANDBOX-P14: a shared folder never changes and no request removes it
 
 Default, awaiting the owner. A folder shared into `shared` keeps its contents, a second share of the same path is refused, and no request of a
