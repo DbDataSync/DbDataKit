@@ -43,8 +43,8 @@ offers the running instance's MCP endpoints to the session through a development
   `"development": true`); the Workspace and the Runner take a management call without a token as that person with every server role; the Gateway
   makes the person in its identity home with every role on its server and writes their personal access token to `development-token` in its data
   folder (0600). A request that sends credentials is checked as before. The folder step refuses the flag, naming it, on a listener that is not
-  loopback or under a service manager (a systemd unit, a Windows service); with it the Gateway's listeners that have no address take `127.0.0.1` (CLOUDDEV-P12). Flight SQL and the Gateway's own pages are covered as CLOUDDEV-P11 says, and a session the console no longer knows as CLOUDDEV-P13.
-  `dev-instance.sh start` runs every service with the flag, turns on the Gateway's `mcp` module (CLOUDDEV-P10) and copies the Gateway's token to
+  loopback or under a service manager (a systemd unit, a Windows service); with it the Gateway's listeners that have no address take `127.0.0.1` and are pinned there; a data folder an earlier start pinned on `0.0.0.0` (a `.dev/gateway` made before the flag) is refused at the folder step, naming the flag and the listener, and `rm -rf .dev/gateway` then `start` joins a new Gateway. A Flight SQL connection still needs credentials (the user id `00000000000000000000000000000d0a` and the token from `.dev/token` as the password), and the pages the Gateway serves itself (the identity home's sign-in page, the apps host) have no banner; the banner is drawn by the console's web app, on every console page and the Workspace, Runner and Gateway screens it hosts. A request whose session cookie no longer resolves (a browser that signed in to an earlier `.dev/server`) is the development administrator, like one with no cookie; a console token or a user name with a token that is not valid is still refused.
+  `dev-instance.sh start` runs every service with the flag, turns on the Gateway's Flight SQL and `mcp` modules on the command line (`--Gateway:Modules:0=flightsql --Gateway:Modules:1=mcp`; its `config/server.yaml` is left as the Gateway wrote it) and copies the Gateway's token to
   `.dev/token` (0600). Described in `Shared/src/DbDataKit.Web/README.md`, "Development mode". Checked in a cloud session (2026-11-29, other builds
   running): after `start`, `/api/auth/status` on `https://localhost:7800` answered the development administrator with `"development": true`,
   `/api/users` answered 200 without a cookie, no `FIRST-RUN.txt` was written, a project made through the console's relay to the Workspace was audited
@@ -75,60 +75,6 @@ offers the running instance's MCP endpoints to the session through a development
 | CLOUDDEV-4 | The preview: `start` prints the console's address for the session to report as a preview port, and the console's public address is set to what the preview opens | none | S | by hand: the console's page in the preview of the Claude app, as the development administrator |
 | CLOUDDEV-5 | The development MCP forwarder: a Python script (standard library only) in `.mcp.json`, a stdio MCP server that forwards each request to the dev instance's MCP endpoints (the Gateway's `mcp`, the console's from AGENTTOOLS-5) with `.dev/token`, trusting only the instance's own certificates and no other address. It answers `initialize` and `tools/list` from a committed list of the instance's tools (generated from the products' goldens of MCP tools, kept current by a repository check), so the session sees the tools from the start; a call while no instance answers returns a tool error "the development instance is not running; run `scripts/dev-instance.sh start`"; it does not start the instance itself | AGENTTOOLS-5 | M | a test in `scripts/tests` drives the forwarder over stdio: `tools/list` with no instance matches the committed list; a call with no instance returns the not-running error; against a fake endpoint a call is forwarded and answered; the check fails when a golden changes and the list does not |
 | CLOUDDEV-7 | Docs: `docs/cloud-dev.md` (the loop, the instance, the preview, the forwarder, what to do when a step fails) and a pointer from `CLAUDE.md` | CLOUDDEV-5 | S | `check_doc_inputs.py` passes |
-
-## Proposed decisions
-
-### CLOUDDEV-P10: the development Gateway serves the `mcp` module (default, awaiting the owner)
-
-A Gateway started with no settings serves Flight SQL only, so `.dev/token` would have no `mcp` module to reach. `dev-instance.sh` starts the Gateway
-with `--Gateway:Modules:0=flightsql --Gateway:Modules:1=mcp` on the command line; its `config/server.yaml` is left as the Gateway wrote it. Example: an
-agent posts `tools/list` to `https://127.0.0.1:7820/mcp` with `Authorization: Bearer $(cat .dev/token)` and gets the Gateway's tools.
-
-- (a) As built: the script turns on Flight SQL and `mcp` on the command line.
-- (b) The development flag turns on `mcp` (and other modules) in the Gateway itself.
-- (c) The script writes the modules into `.dev/gateway/config/server.yaml` once.
-
-Recommendation: (a): the Gateway's own defaults stay as they are, and CLOUDDEV-5's forwarder finds the module in every development instance.
-
-### CLOUDDEV-P11: what "every request" and "every page" cover (default, awaiting the owner)
-
-With the flag, a request without credentials is the development administrator on the console's API, the management APIs of the four services and
-the Gateway's HTTP modules (`mcp`, store, feeds, views, apps). Two things stay as they were:
-
-- A Flight SQL connection without a user name and password is refused as before; a client sends the user id `00000000000000000000000000000d0a` and
-  the token from `.dev/token` as the password.
-- The banner is drawn by the console's web app (every console page, and the Workspace, Runner and Gateway screens it hosts). The pages the Gateway
-  serves itself (the identity home's sign-in page, the apps host) have no banner.
-
-- (a) As built.
-- (b) Flight SQL also takes a connection without credentials as the development administrator, and the Gateway's own pages show the banner too.
-
-Recommendation: (a): no person and no agent needs the Gateway's sign-in page in a development instance, and every Flight SQL client sends credentials.
-
-### CLOUDDEV-P12: the Gateway's listeners in development mode (default, awaiting the owner)
-
-A Gateway with no `listen` settings takes `0.0.0.0` for its public and Flight SQL listeners. With the flag, the listeners that have no address take
-`127.0.0.1` instead, and are pinned there as always. A data folder an earlier start pinned on `0.0.0.0` (a `.dev/gateway` made before the flag) is
-refused at the folder step, naming the flag and the listener. Example: `dev-instance.sh start` on an old `.dev/gateway` stops with "The server would
-listen on https://0.0.0.0:7820, which is not a loopback address"; `rm -rf .dev/gateway` and `start` again join a new Gateway.
-
-- (a) As built: loopback by default with the flag; an old folder is refused and the developer removes it.
-- (b) The flag rewrites a pinned `0.0.0.0` to `127.0.0.1` in `server.yaml`.
-- (c) `dev-instance.sh` passes every listener of the Gateway on the command line.
-
-Recommendation: (a): a server never moves an address someone pinned, and the refusal says what to do.
-
-### CLOUDDEV-P13: a session the console no longer knows (default, awaiting the owner)
-
-With the flag, a request whose session cookie no longer resolves (a browser that signed in to this console before, or a console folder made again)
-is the development administrator, like a request with no cookie. A console token or a user name with a token that is not valid is still refused.
-Example: a browser kept the cookie of an earlier `.dev/server`; after `rm -rf .dev/server` it opens the console and is the development
-administrator, without clearing its cookies.
-
-- (a) As built.
-- (b) A session that does not resolve is refused (401), and the browser must drop the cookie.
-
-Recommendation: (a).
 
 ## Needs from other subjects
 
