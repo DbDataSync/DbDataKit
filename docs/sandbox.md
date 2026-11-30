@@ -134,7 +134,8 @@ disposes the run, and also when the caller's process dies, so a crashed caller l
 
 ## Sharing files with runs
 
-Runs read packages and other files from the launcher's `shared` folder, which callers cannot write. A caller shares a folder in three steps:
+Runs read packages and other files from the launcher's `shared` folder, which callers cannot write. Example: the Workspace shares each
+package store its app builds read under `apps/package-store/<digest of store.json>`. A caller shares a folder in three steps:
 
 ```csharp
 await using var share = await sandbox.CreateShareAsync("packages/orders/1.4.0", cancel);
@@ -208,7 +209,8 @@ An upgraded service has no such line, so it refuses until an administrator sets 
 
 ## Planned changes
 
-- **Planned:** the Runner and the Workspace will run author code through the launcher. Until then they run it as before, in their own processes.
-  They read and check the `sandbox:` section when they start, and `sandbox.missing` takes effect when their runs go through the launcher.
+- **In progress:** the Runner and the Workspace will run author code through the launcher. The Workspace runs its app builds through it now
+  ([apps.md](apps.md#offline-builds-the-package-store-and-the-allow-list)), and `sandbox.missing` applies to them. Other author code still runs
+  as before, in the services' own processes. Both services read and check the `sandbox:` section when they start.
 - **Planned:** a request that removes a shared folder by its path, allowed only to the account that shared it. The Runner will send it when it
   prunes a package version that no run uses any more, so old versions no longer need removing by hand.

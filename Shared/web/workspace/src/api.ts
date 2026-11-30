@@ -27,6 +27,8 @@ export interface BuildDiagnostic { file?: string | null; line?: number | null; m
 export interface BuildResult {
   status: string; message: string; app?: string | null; version?: string | null; entry?: string | null; files?: number; bundled?: string[]; notes?: string[]; diagnostics: BuildDiagnostic[]
   isolated?: boolean; isolation_setting?: string; uncommitted_changes: boolean; commit: string | null; seconds: number
+  /** How the bundler ran: in a container of the sandbox launcher, or without one because none answered and `sandbox.missing` is `allow`. */
+  sandbox?: 'sandboxed' | 'unsandboxed-allowed' | null
   /** A kind that makes something to publish (plan 33): its name, and what it made (`package`, `tasks`, `files`; `models`, `data_sources`). */
   kind?: string; info?: Record<string, string>
 }
@@ -37,6 +39,8 @@ export interface BuildReadiness {
   package_store: { folder: string; packages: number; files: number; digest: string; library: string[] } | null
   bun: { path: string; source: string } | null
   isolation: { setting: string; available: boolean }
+  /** The server's sandbox for builds: `sandbox.missing`, the launcher's socket, and whether that socket is there. */
+  sandbox?: { missing: string; socket: string; launcher: boolean } | null
 }
 
 /** A kind of project the server hosts (`GET /api/v1/project-kinds`) and what it publishes as, to which product (plan 33 SC20). */

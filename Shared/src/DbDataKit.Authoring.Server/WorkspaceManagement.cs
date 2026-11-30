@@ -165,6 +165,7 @@ public static class WorkspaceManagement
                     : null,
                 ["bun"] = readiness.BunPath is null ? null : new JsonObject { ["path"] = readiness.BunPath, ["source"] = readiness.BunSource },
                 ["isolation"] = new JsonObject { ["setting"] = readiness.Isolation, ["available"] = readiness.CanIsolate },
+                ["sandbox"] = readiness.Sandbox is { } sandbox ? new JsonObject { ["missing"] = sandbox.Missing, ["socket"] = sandbox.Socket, ["launcher"] = sandbox.Launcher } : null,
             });
         });
 

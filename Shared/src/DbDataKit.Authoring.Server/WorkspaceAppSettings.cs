@@ -1,5 +1,6 @@
 using DbDataKit.Apps.Bundling;
 using DbDataKit.Config.Yaml;
+using DbDataKit.Sandbox;
 
 namespace DbDataKit.Authoring.Server;
 
@@ -56,8 +57,12 @@ public sealed record WorkspaceAppSettings(string? PackageStore = null, IReadOnly
         return new WorkspaceAppSettings(Scalar("packageStore"), allowed, Scalar("packageStoreSha256"), isolation, seconds, Scalar("bun"));
     }
 
-    /// <summary>What a build needs and whether this machine has it, in words a person can act on: the store, Bun, and how isolated a build is.</summary>
-    public WorkspaceBuildReadiness Check()
+    /// <summary>
+    /// What a build needs and whether this machine has it, in words a person can act on: the store, Bun, and how isolated a build is. With the
+    /// server's <paramref name="sandbox"/> section, a build runs in the sandbox launcher's container; a machine whose launcher's socket is not there
+    /// is refused at <c>sandbox.missing: refuse</c>, and at <c>allow</c> needs a network namespace as a build without the sandbox does.
+    /// </summary>
+    public WorkspaceBuildReadiness Check(SandboxServiceSettings? sandbox = null)
     {
         var problems = new List<string>();
         VendoredPackageStore? store = null;
@@ -75,9 +80,16 @@ public sealed record WorkspaceAppSettings(string? PackageStore = null, IReadOnly
         }
         var bun = BunLocator.Locate(Bun);
         if (!bun.Found) problems.Add(bun.Problem!);
-        if (Isolation == NetworkIsolation.Required && !NetworkIsolator.IsAvailable)
+        // the launcher's socket is the first thing a build asks for; whether its container platform answers, only a build finds out
+        var launcher = sandbox is not null && File.Exists(sandbox.Socket);
+        if (sandbox is { Missing: SandboxMissing.Refuse } && !launcher)
+            problems.Add(SandboxMissingSetting.RefusalMessage(WorkspaceBuilds.WorkspaceService, $"No sandbox launcher answers on {sandbox.Socket}: the socket is not there."));
+        else if (!launcher && Isolation == NetworkIsolation.Required && !NetworkIsolator.IsAvailable)
             problems.Add($"Builds are set to run with no network (apps.isolation: required), and {NetworkIsolator.WhyNot}. Allow user namespaces, or set apps.isolation to auto in server.yaml to build anyway (the build then says it was not isolated).");
-        return new WorkspaceBuildReadiness(problems, store, bun.Found ? bun.Path : null, bun.Source, Isolation == NetworkIsolation.Required ? "required" : "auto", NetworkIsolator.IsAvailable);
+        return new WorkspaceBuildReadiness(problems, store, bun.Found ? bun.Path : null, bun.Source, Isolation == NetworkIsolation.Required ? "required" : "auto", NetworkIsolator.IsAvailable)
+        {
+            Sandbox = sandbox is null ? null : new WorkspaceBuildSandbox(sandbox.Missing == SandboxMissing.Allow ? "allow" : "refuse", sandbox.Socket, launcher),
+        };
     }
 }
 
@@ -85,4 +97,10 @@ public sealed record WorkspaceAppSettings(string? PackageStore = null, IReadOnly
 public sealed record WorkspaceBuildReadiness(IReadOnlyList<string> Problems, VendoredPackageStore? Store, string? BunPath, string? BunSource, string Isolation, bool CanIsolate)
 {
     public bool Ready => Problems.Count == 0;
+
+    /// <summary>The server's sandbox for builds; null when builds run without one.</summary>
+    public WorkspaceBuildSandbox? Sandbox { get; init; }
 }
+
+/// <summary>The sandbox a build runs in: the setting <c>sandbox.missing</c> (<c>refuse</c> or <c>allow</c>), the launcher's socket, and whether that socket is there.</summary>
+public sealed record WorkspaceBuildSandbox(string Missing, string Socket, bool Launcher);

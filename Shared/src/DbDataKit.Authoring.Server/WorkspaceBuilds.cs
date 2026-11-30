@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using DbDataKit.Apps;
 using DbDataKit.Apps.Bundling;
 using DbDataKit.Authoring;
+using DbDataKit.Sandbox;
 using DbDataKit.State;
 
 namespace DbDataKit.Authoring.Server;
@@ -28,14 +29,19 @@ public sealed partial class WorkspaceBuilds : IDisposable
     private readonly Func<WorkspaceAppSettings> settings;
     private readonly Action<string> log;
     private readonly ProjectKinds kinds;
+    private readonly SandboxServiceSettings? sandbox;
     private readonly SemaphoreSlim slots = new(2);
     private readonly CancellationTokenSource stopping = new();
     private readonly List<Task> running = [];
 
-    // settings is read for each build, so a changed server.yaml applies to the next one.
-    public WorkspaceBuilds(string directory, WorkspaceStore store, Workspaces workspaces, Func<WorkspaceAppSettings> settings, Action<string> log, ProjectKinds? kinds = null)
+    // settings is read for each build, so a changed server.yaml applies to the next one. sandbox is the server's sandbox: section: with it, an app's
+    // bundler runs in a container of the sandbox launcher, and sandbox.missing decides when none answers; without it (a test that builds alone),
+    // the bundler is a child process of this one.
+    public WorkspaceBuilds(string directory, WorkspaceStore store, Workspaces workspaces, Func<WorkspaceAppSettings> settings, Action<string> log, ProjectKinds? kinds = null,
+        SandboxServiceSettings? sandbox = null)
     {
         this.kinds = kinds ?? StandardProjectKinds.Create();
+        this.sandbox = sandbox;
         this.directory = directory;
         this.store = store;
         this.workspaces = workspaces;
@@ -57,7 +63,7 @@ public sealed partial class WorkspaceBuilds : IDisposable
     /// <summary>What a build needs and whether this machine has it.</summary>
     public WorkspaceBuildReadiness Readiness()
     {
-        try { return settings().Check(); }
+        try { return settings().Check(sandbox); }
         catch (InvalidOperationException ex) { return new WorkspaceBuildReadiness([ex.Message], null, null, null, "required", false); }     // a server.yaml that is not valid says where
     }
 
@@ -206,7 +212,7 @@ public sealed partial class WorkspaceBuilds : IDisposable
                 var bun = BunLocator.Locate(current.Bun);
                 outcome = await AppSourceBuilder.BuildAsync(
                     new AppBuildOptions(root, Path.Combine(folder, "app"), Timeout: timeout, Store: packages, Allowed: current.Allowed, Isolation: current.Isolation),
-                    _ => bun.Found ? new AppBundlerChoice(new BunAppBundler(bun.Path!)) : new AppBundlerChoice(null, bun.Problem), limit.Token);
+                    _ => bun.Found ? new AppBundlerChoice(new BunAppBundler(bun.Path!) { Sandbox = Sandbox() }) : new AppBundlerChoice(null, bun.Problem), limit.Token);
             }
             catch (OperationCanceledException)
             {
@@ -230,13 +236,20 @@ public sealed partial class WorkspaceBuilds : IDisposable
         }
     }
 
+    private AppBuildSandbox? Sandbox() => sandbox is null ? null : new AppBuildSandbox(sandbox.Client(), sandbox.Missing, WorkspaceService);
+
+    /// <summary>This server's name in a refusal of a build that has no sandbox ("This Workspace has no container platform for its sandbox ...").</summary>
+    public const string WorkspaceService = "Workspace";
+
     private void Finish(WorkspaceBuildRow row, string folder, DateTimeOffset started, bool dirty, WorkspaceAppSettings current, AppBuildOutcome? outcome, string status, string message)
     {
         var notes = outcome?.Notes.ToList() ?? [];
         // what the bundler said when it failed (a file, a line, a reason), else the build's own errors (a manifest that is not valid)
         var diagnostics = new JsonArray();
         foreach (var line in outcome is null ? [] : outcome.Bundler.Count > 0 ? outcome.Bundler : outcome.Errors.ToList()) diagnostics.Add(Diagnostic(line));
-        var isolated = notes.Any(n => n.Contains("network namespace with no route", StringComparison.Ordinal));
+        var sandboxed = notes.Contains(BunAppBundler.SandboxedNote);
+        var unsandboxed = notes.Any(n => n.StartsWith(BunAppBundler.UnsandboxedNote, StringComparison.Ordinal));
+        var isolated = sandboxed || notes.Any(n => n.Contains("network namespace with no route", StringComparison.Ordinal));
         var result = new JsonObject
         {
             ["status"] = status,
@@ -249,6 +262,8 @@ public sealed partial class WorkspaceBuilds : IDisposable
             ["notes"] = new JsonArray([.. notes.Select(n => (JsonNode?)JsonValue.Create(n))]),
             ["diagnostics"] = diagnostics,
             ["isolated"] = isolated,
+            // how the bundler ran: in the sandbox launcher's container, or without it because none answered and sandbox.missing is allow
+            ["sandbox"] = sandboxed ? "sandboxed" : unsandboxed ? "unsandboxed-allowed" : null,
             ["isolation_setting"] = current.Isolation == NetworkIsolation.Required ? "required" : "auto",
             ["uncommitted_changes"] = dirty,
             ["commit"] = row.CommitSha,
