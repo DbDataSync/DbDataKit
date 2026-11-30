@@ -52,7 +52,7 @@ These words have one meaning in this subject. Where a word is already used elsew
 | **process sandbox** | A boundary the operating system enforces around one process, set by a sandbox policy. Not the **browser sandbox** of an app's document (`docs/apps.md`), which is out of scope here. |
 | **sandbox policy** | What one sandboxed process may use, in five parts: files, network, environment, account, limits. |
 | **sandbox backend** | The platform mechanism that enforces a sandbox policy: Bubblewrap, AppContainer, Seatbelt or a container. |
-| **sandbox account** | The operating-system account a sandboxed process runs as: never the service's own, with no logins. |
+| **sandbox account** | The unprivileged account a sandboxed process runs as inside its container, set by the sandbox launcher: never the service's own and never the launcher's, with no capabilities and no logins. |
 
 **Connections**
 
@@ -168,8 +168,8 @@ platform:
 - **files:** paths it may read, paths it may write, and nothing else visible. Its own scratch folder is always writable.
 - **network:** none, or a list of hosts and ports.
 - **environment:** cleared, plus the variables the caller names.
-- **identity:** never the service's own. The process runs as a sandbox identity with no logins, no ticket cache and no access to the service's secret
-  store.
+- **identity:** never the service's own. The process runs as the sandbox account, an unprivileged account the launcher sets for every container,
+  with no capabilities, no logins, no ticket cache and no access to the service's secret store. A request cannot name another account.
 - **limits:** memory, CPU, process count and wall time. These come from `DbDataKit.Runner.Limits` where the backend has none.
 
 Example: an integration's test on the Workspace gets read access to its build folder, write access to its scratch folder, no network and a 5-minute
@@ -770,24 +770,6 @@ administrator's trust, and runs keep using 1.4.0. A Sync replication shows "Prov
 Which jobs run when is set by CI.
 
 ## Proposed decisions
-
-### SANDBOX-P2: the sandbox account on Linux (awaiting the owner)
-
-Scenario: Ben's job breaks out of its sandbox through a kernel bug, on a Runner that runs as the account `dbdatarunner`.
-
-- **A. The service's own uid, in a user namespace of its own.** This is what `bwrap` and MXC do for a service that is not root. The sandbox has no
-  capabilities and sees only the folders it is given. After the break-out, Ben's code runs as `dbdatarunner` and can read the Runner's state, its
-  certificate and its secret store. Nothing more is installed.
-- **B. An account of its own per service** (`dbdatarunner-sandbox`). The install makes the account and reserves subordinate ids for the service in
-  `/etc/subuid` and `/etc/subgid`, and the sandbox is mapped onto them through `newuidmap` (setuid, package `uidmap`), as MXC does for a root caller.
-  After the break-out, Ben's code runs as an account that cannot open the Runner's folders (mode 0700). The run's own folders are made writable for
-  that account.
-- **C. The service runs as root** so it can start processes as other accounts. The suite's services never run as root, so this is listed only to
-  rule it out.
-
-Recommendation: A for SANDBOX-2, with the policy's account part on Linux reading "the service's uid in a user namespace of its own, with no
-capabilities and only the folders it is given"; B added to "Later". On Windows the AppContainer (or ProcessContainer) is an identity of its own for
-every access check, so the question is Linux's only.
 
 ### SANDBOX-P3: what a Linux install changes so a service can start a sandbox (awaiting the owner)
 
