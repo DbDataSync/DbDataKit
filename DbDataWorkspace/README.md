@@ -160,7 +160,14 @@ When a project has a git remote, the server pushes a draft only to a listed remo
 
 The programs the server starts (`dbdatabuild`, `dbdatasync`, `dbdatarunner`, `dotnet` and Bun) open their own connections, and the list does not limit them. The NuGet restores of an integration and of a Sync set's driver libraries run in those programs.
 
-Three connections of the server's own process are not checked against the list either: the join to a console (`join-request.yaml`), the announcement to a console (`DBDATAKIT_ANNOUNCE_URL`) and the telemetry export (the `telemetry:` section). They connect to the addresses their settings name, whether or not the list has them.
+The server adds two destinations to its list itself, so they need no entry:
+
+- the console it joined (`join-request.yaml`), from the join on;
+- the telemetry endpoint of the `telemetry:` section, when telemetry is on.
+
+The announcement to a console (`DBDATAKIT_ANNOUNCE_URL`) goes through the list like any other connection. When the console's address is not listed, the server sends no announcement, logs a warning and writes one `outbound.refused` line, not one at every attempt.
+
+An administrator edits the list on the console's settings screen of the Workspace, or by `PUT /api/v1/outbound` with `{"entries": ["https://api.nuget.org", "ssh://github.com"]}` (`{"entries": null}` removes the line). The server writes the list into `server.yaml` and uses it at once, with no restart. An entry that is not valid is refused with a message naming it, and `server.yaml` is left as it was. Each change is a line in `management-audit.log` with the command `outbound.set`.
 
 ## The server's directory
 

@@ -44,6 +44,27 @@ public sealed class WorkspaceOutboundTests
         Assert.DoesNotContain("/api/v1/runs", File.ReadAllText(Path.Combine(server.Directory, "management-audit.log")));
     }
 
+    /// <summary>The console's settings screen of the Workspace reads the list and changes it on the management API; the change is written into server.yaml and used at once.</summary>
+    [Fact]
+    public async Task The_list_is_read_and_changed_on_the_management_API()
+    {
+        await using var server = await WorkspaceHarness.StartAsync(outbound: ["https://api.nuget.org"]);
+
+        var (read, body) = await server.AsAda(HttpMethod.Get, "/api/v1/outbound");
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        Assert.Equal(["https://api.nuget.org"], body!["entries"]!.AsArray().Select(e => (string)e!));
+
+        var (refused, _) = await server.AsAda(HttpMethod.Put, "/api/v1/outbound", """{"entries": ["ssh://github.com"]}""");
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+
+        var (changed, after) = await server.AsAdmin(HttpMethod.Put, "/api/v1/outbound", """{"entries": ["https://api.nuget.org", "ssh://github.com"]}""");
+        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        Assert.Equal(2, after!["entries"]!.AsArray().Count);
+        server.Outbound.CheckGitRemote("git.fetch", "git@github.com:org/repo.git");
+        Assert.Equal(["https://api.nuget.org", "ssh://github.com"], OutboundSettings.Load(Path.Combine(server.Directory, "server.yaml")).Entries);
+        Assert.Contains(server.Audit(), e => e.Command == DbDataKit.Web.Trust.OutboundApi.SetVerb && e.Outcome == "ok" && e.UserId == "root");
+    }
+
     [Fact]
     public async Task A_server_without_the_setting_connects_anywhere_and_a_wrong_entry_fails_the_start_naming_the_file()
     {
