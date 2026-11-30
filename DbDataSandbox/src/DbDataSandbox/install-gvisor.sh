@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Installs gVisor's runsc from its own release, pinned and hash-checked (gvisor.pin beside this script), and registers it with Docker as the
+# container runtime runsc: on the ptrace platform, with gVisor's own network off (a sandboxed container has none) and, where Docker drives
+# cgroups through systemd, told so. Docker restarts at the end, which stops the containers it runs.
+#   install-gvisor.sh [--dest <folder>]     (default /opt/dbdatakit-sandbox/gvisor-<release>; run as root)
+# DBDATAKIT_GVISOR_RELEASE_BASE: a folder (file://...) or an address holding the archive under its file name, read before the release's address.
+# Ubuntu's own runsc package is not used: the one in Ubuntu 26.04 (20240729, built with Go 1.25) panics at random when a container starts.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+pin="$here/gvisor.pin"
+die() { echo "install-gvisor.sh: $*" >&2; exit 1; }
+[ -f "$pin" ] || die "the pin file $pin is not there."
+value() { sed -n "s/^$1=//p" "$pin" | head -n 1; }
+release="$(value release)"
+arch="$(uname -m)"
+url="$(value "$arch.url")"
+sha="$(value "$arch.sha512")"
+[ -n "$url" ] && [ -n "$sha" ] || die "gvisor.pin has no release for this machine's architecture ($arch)."
+dest="/opt/dbdatakit-sandbox/gvisor-$release"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --dest) [ $# -ge 2 ] || die "--dest needs a folder"; dest="$2"; shift 2 ;;
+    *) die "'$1' is not an option; it takes --dest <folder>." ;;
+  esac
+done
+command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1 || die "Docker does not answer on this machine; gVisor is registered with Docker only."
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+archive="$work/$(basename "$url")"
+fetched=0
+if [ -n "${DBDATAKIT_GVISOR_RELEASE_BASE:-}" ]; then
+  case "$DBDATAKIT_GVISOR_RELEASE_BASE" in
+    file://*) cp "${DBDATAKIT_GVISOR_RELEASE_BASE#file://}/$(basename "$url")" "$archive" 2>/dev/null && fetched=1 || true ;;
+    *) curl -fsSL --retry 5 --retry-all-errors -o "$archive" "$DBDATAKIT_GVISOR_RELEASE_BASE/$(basename "$url")" && fetched=1 || true ;;
+  esac
+fi
+[ "$fetched" = 1 ] || curl -fsSL --retry 5 --retry-all-errors -o "$archive" "$url" || die "could not download $url."
+echo "$sha  $archive" | sha512sum -c --quiet - || die "the archive $url does not match the sha512 in gvisor.pin; nothing was installed."
+
+mkdir -p "$dest"
+tar -xjf "$archive" -C "$dest"
+"$dest/runsc" --version | head -n 1
+args=(--platform=ptrace --network=none)
+[ "$(docker info --format '{{.CgroupDriver}}')" = systemd ] && args+=(--systemd-cgroup)
+"$dest/runsc" install --runtime runsc -- "${args[@]}"
+if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
+  systemctl restart docker
+else
+  echo "Restart Docker so that it reads the runtime runsc." >&2
+fi
+echo "gVisor $release is registered with Docker as the runtime runsc ($dest/runsc)."

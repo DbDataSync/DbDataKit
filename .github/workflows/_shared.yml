@@ -132,3 +132,40 @@ jobs:
         if: always() && runner.os == 'Linux' && inputs.engines
         working-directory: .
         run: testenv/testenv.sh down
+
+  # The sandbox launcher's tests again under gVisor, installed as an administrator installs it: gVisor's own release, pinned and hash-checked
+  # (DbDataSandbox/src/DbDataSandbox/gvisor.pin), registered with Docker as the runtime runsc by install-gvisor.sh; the launcher then sets runsc
+  # on every container it starts. Ubuntu's runsc package is not used: 26.04's (20240729, built with Go 1.25) panics at random when a container
+  # starts. The launcher's program (DbDataSandbox/) is tested here too, on runc before gVisor is registered. docs/ci-lessons.md, "Sandbox
+  # launcher (containers)".
+  gvisor:
+    name: Sandbox launcher and its program, under gVisor
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Shared
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+          cache: true
+          cache-dependency-path: "Shared/**/*.csproj"
+      - name: Build the sandbox tests
+        run: dotnet build tests/DbDataKit.Sandbox.Tests -c Release
+      - name: Test the launcher's program
+        working-directory: DbDataSandbox
+        env:
+          DBDATAKIT_TEST_REQUIRE_DOCKER: "true"
+        run: |
+          dotnet build tests/DbDataSandbox.Tests -c Release
+          tests/DbDataSandbox.Tests/bin/Release/net10.0/DbDataSandbox.Tests
+      - name: Install gVisor's pinned release
+        working-directory: .
+        run: sudo bash DbDataSandbox/src/DbDataSandbox/install-gvisor.sh
+      - name: Test the sandbox launcher under gVisor
+        env:
+          DBDATAKIT_TEST_REQUIRE_DOCKER: "true"
+          DBDATAKIT_TEST_CONTAINER_RUNTIME: runsc
+        run: tests/DbDataKit.Sandbox.Tests/bin/Release/net10.0/DbDataKit.Sandbox.Tests --filter-class DbDataKit.Sandbox.Tests.SandboxLauncherTests

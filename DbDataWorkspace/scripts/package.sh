@@ -13,6 +13,7 @@ trap 'rm -rf "$STAGE"' EXIT
 dotnet publish src/DbDataWorkspace.Server -c Release -r "$RID" --self-contained false \
   -p:Version="${VERSION%%-*}" -p:InformationalVersion="$VERSION" \
   -p:DebugType=none -p:DebugSymbols=false -o "$STAGE"
+[ -f "$STAGE/sandbox/dbdatakit-sandbox.dll" ] || { echo "the package has no sandbox launcher (sandbox/dbdatakit-sandbox.dll)" >&2; exit 1; }
 case "$RID" in
   win-*) [ -f "$STAGE/dbdataworkspace.exe" ] || { echo "the package has no dbdataworkspace.exe" >&2; exit 1; } ;;
   *)     [ -f "$STAGE/dbdataworkspace" ] || { echo "the package has no dbdataworkspace" >&2; exit 1; } ;;

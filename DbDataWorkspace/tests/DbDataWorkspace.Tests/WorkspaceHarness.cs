@@ -75,6 +75,9 @@ internal sealed class WorkspaceHarness : IAsyncDisposable
     /// <summary>The server's outbound gate, the one its own code connects through.</summary>
     public DbDataKit.Outbound.OutboundGate Outbound => Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<DbDataKit.Outbound.OutboundGate>(app.Services);
 
+    /// <summary>The server's services, for a test that reads what the server registered.</summary>
+    public IServiceProvider Services => app.Services;
+
     public IReadOnlyList<AuditEntry> Audit() => new FileAuditLog(Path.Combine(Directory, "management-audit.log")).Read();
 
     public async ValueTask DisposeAsync()

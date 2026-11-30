@@ -67,6 +67,21 @@ public sealed class ServerStartupTests : IDisposable
     }
 
     [Fact]
+    public async Task A_sandbox_section_with_a_value_it_does_not_take_fails_the_folder_step_naming_the_file()
+    {
+        var settingsFile = Path.Combine(_directory, "server.yaml");
+        File.WriteAllText(settingsFile, "sandbox:\n  missing: yes\n");
+        var error = new StringWriter();
+
+        var exit = await RunnerCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory, "--listen", "https://127.0.0.1:0"], new CliContext(TextWriter.Null, error, TextReader.Null));
+
+        Assert.NotEqual(0, exit);
+        var text = File.ReadAllText(FailureFile);
+        Assert.Contains("failed at the folder step", text);
+        Assert.Contains($"{settingsFile}: 'sandbox.missing: yes' is not a value of the setting; it takes 'refuse' or 'allow'.", text);
+    }
+
+    [Fact]
     public async Task A_folder_every_account_can_write_fails_the_folder_step_naming_the_switch_and_starts_with_a_warning_when_it_is_skipped()
     {
         LetEveryoneWrite(_directory);
