@@ -65,8 +65,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
 
         var result = await ThroughTheSocketAsync(Request("net", ["sh", "-c", script]));
 
-        Assert.Null(result.Refused);
-        Assert.Null(result.Failure);
+        Ended(result);
         var lines = result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal("lo", lines[0]);
         Assert.Contains("Connection refused", lines[1], StringComparison.Ordinal);
@@ -91,7 +90,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
 
         var result = await engine.Launcher(root).RunAsync(Request("files", ["sh", "-c", script], readOnly: ["packages/orders"]), Cancel);
 
-        Assert.Equal(0, result.ExitCode);
+        Ended(result);
         var lines = result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal("work-writable", lines[0]);
         Assert.Equal("the package", lines[1]);
@@ -116,7 +115,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         var result = await engine.Launcher(root).RunAsync(
             Request("account", ["sh", "-c", "id -u; id -g; grep -E '^(CapEff|CapBnd|NoNewPrivs|Seccomp):' /proc/self/status"]), Cancel);
 
-        Assert.Equal(0, result.ExitCode);
+        Ended(result);
         var lines = result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => string.Join(' ', l.Split((char[])['\t', ' '], StringSplitOptions.RemoveEmptyEntries)));
         // gVisor's /proc shows no NoNewPrivs line, and seccomp 0: the run's system calls go to gVisor's kernel, which filters its own calls
         // to the host's kernel instead
@@ -146,7 +145,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
 
         // the shell keeps 200 MB in a variable under a 64 MB limit; the kernel ends it (137: killed)
         var memory = await launcher.RunAsync(Request("memory", ["sh", "-c", "x=$(head -c 200000000 /dev/zero | tr '\\0' a); echo survived"], memoryMb: 64), Cancel);
-        Assert.Equal(137, memory.ExitCode);
+        Ended(memory, 137);
         Assert.DoesNotContain("survived", memory.Stdout, StringComparison.Ordinal);
 
         var watch = Stopwatch.StartNew();
@@ -222,7 +221,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         const int runs = 10;
         var cold = Stopwatch.StartNew();
         for (var i = 0; i < runs; i++)
-            Assert.Equal(0, (await launcher.RunAsync(Request($"cold-{i}", ["true"]), Cancel)).ExitCode);
+            Ended(await launcher.RunAsync(Request($"cold-{i}", ["true"]), Cancel));
         cold.Stop();
 
         // a warm container: started once with the same options, then each run is an exec into it and a cleaning between runs
@@ -314,7 +313,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
             Assert.Null(result.Refused);
             Assert.Null(result.Unavailable);
             Assert.Null(result.Failure);
-            Assert.Equal(0, result.ExitCode);
+            Ended(result);
             Assert.Equal("65534\n", result.Stdout);
             // the caller reads the run's output in the mounted runs folder
             Assert.Equal("the package", lines[1]);
@@ -336,8 +335,8 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         var without = await launcher.RunAsync(Request("env-none", ["env"]), Cancel);
         var with = await launcher.RunAsync(Request("env-some", ["env"], variables: new() { ["ORDER"] = "42", ["GREETING"] = "a b=c" }), Cancel);
 
-        Assert.Equal(0, without.ExitCode);
-        Assert.Equal(0, with.ExitCode);
+        Ended(without);
+        Ended(with);
         static HashSet<string> Lines(string output) =>
             [.. output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(l => !l.StartsWith("HOSTNAME=", StringComparison.Ordinal))];
         // what a run sees without variables is the image's own environment and the container's HOME and HOSTNAME, nothing of this process
@@ -352,7 +351,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         engine.Need();
         var result = await engine.Launcher(root).RunAsync(Request("kernel", ["uname", "-r"]), Cancel);
 
-        Assert.Equal(0, result.ExitCode);
+        Ended(result);
         // gVisor reports a kernel of its own, whatever the host runs
         if (UnderGvisor) Assert.Equal("4.4.0", result.Stdout.Trim());
         else Assert.Equal(File.ReadAllText("/proc/sys/kernel/osrelease").Trim(), result.Stdout.Trim());
@@ -367,7 +366,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
 
         var result = await launcher.RunAsync(Request("long", ["sh", "-c", "head -c 5000 /dev/zero | tr '\\0' a; echo; echo err >&2"]), Cancel);
 
-        Assert.Equal(0, result.ExitCode);
+        Ended(result);
         Assert.True(result.OutputTruncated);
         Assert.Equal(new string('a', 1000), result.Stdout);
         Assert.Equal("err\n", result.Stderr);
@@ -384,7 +383,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         var second = await launcher.RunAsync(Request("twice", ["true"]), Cancel);
 
         Assert.Contains("'twice' is already running", second.Refused, StringComparison.Ordinal);
-        Assert.Equal(0, (await first).ExitCode);
+        Ended(await first);
     }
 
     [Fact]
@@ -427,6 +426,12 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         Assert.Contains("No sandbox launcher answers on", result.Unavailable, StringComparison.Ordinal);
         Assert.Equal((SandboxRunLabel.Sandboxed, null), SandboxMissingSetting.Decide(new SandboxResult(0, "", "", false), SandboxMissing.Refuse, "Workspace"));
     }
+
+    // the run ended with the code, and the message of a failure says why it did not
+    private static void Ended(SandboxResult result, int exitCode = 0) =>
+        Assert.True(result.ExitCode == exitCode && result.Refused is null && result.Failure is null && result.Unavailable is null,
+            $"expected exit {exitCode}, got {result.ExitCode}; refused: {result.Refused}; failure: {result.Failure}; unavailable: {result.Unavailable}; " +
+            $"output: {result.Stdout}{result.Stderr}");
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 

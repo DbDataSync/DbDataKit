@@ -141,9 +141,15 @@ jobs:
         env:
           DBDATAKIT_TEST_CONTAINER_RUNTIME: runsc
         run: |
-          sudo runsc install -- --platform=ptrace
+          # Docker on ubuntu-latest drives cgroups through systemd, and runsc then needs to be told so, or it cannot create the container
+          if [ "$(docker info --format '{{.CgroupDriver}}')" = systemd ]; then
+            sudo runsc install -- --platform=ptrace --systemd-cgroup
+          else
+            sudo runsc install -- --platform=ptrace
+          fi
           sudo systemctl restart docker
-          docker info --format 'Runtimes: {{range $name, $_ := .Runtimes}}{{$name}} {{end}}'
+          docker info --format 'Runtimes: {{range $name, $_ := .Runtimes}}{{$name}} {{end}}; cgroups {{.CgroupDriver}} v{{.CgroupVersion}}'
+          docker run --rm --runtime runsc --network none mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine uname -r
           tests/DbDataKit.Sandbox.Tests/bin/Release/net10.0/DbDataKit.Sandbox.Tests --filter-class DbDataKit.Sandbox.Tests.SandboxLauncherTests
 
       - name: Stop the shared engines
