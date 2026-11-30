@@ -196,10 +196,18 @@ public sealed class OutsideHttp : IDisposable
         }, ct);
 
     /// <summary>Sends a request made by <paramref name="make"/> (called once per try, so the body is new each time) and reads the whole response (up to <see cref="OutsideHttpOptions.MaxBufferedBytes"/>).</summary>
-    public async Task<ApiResponse> SendAsync(Func<HttpRequestMessage> make, CancellationToken ct = default)
+    public Task<ApiResponse> SendAsync(Func<HttpRequestMessage> make, CancellationToken ct = default) => SendAsync(make, anyStatus: false, ct);
+
+    /// <summary>
+    /// Sends as <see cref="SendAsync(Func{HttpRequestMessage}, CancellationToken)"/> does, with the same waits and retries of a temporary failure, but returns the last response whatever its status instead of throwing for one that is not a success:
+    /// for a caller that reads an API's error body (a <c>422</c> that says which field is wrong) and decides what to do. A failure with no response (the network, a timeout) still throws.
+    /// </summary>
+    public Task<ApiResponse> SendForAnyStatusAsync(Func<HttpRequestMessage> make, CancellationToken ct = default) => SendAsync(make, anyStatus: true, ct);
+
+    private async Task<ApiResponse> SendAsync(Func<HttpRequestMessage> make, bool anyStatus, CancellationToken ct)
     {
         if (_o.DryRun && await RefuseWriteAsync(make, ct).ConfigureAwait(false) is { } refused) return refused;
-        using var response = await SendCoreAsync(make, ct).ConfigureAwait(false);
+        using var response = await SendCoreAsync(make, ct, anyStatus).ConfigureAwait(false);
         var length = response.Content.Headers.ContentLength;
         if (length > _o.MaxBufferedBytes) throw new ApiShapeException($"The response is {length} bytes; a response held in memory is at most {_o.MaxBufferedBytes}. Read it as a stream (OpenReadAsync).");
         await using var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
@@ -215,14 +223,14 @@ public sealed class OutsideHttp : IDisposable
         return new ApiResponse(response.StatusCode, Headers(response), buffer.ToArray());
     }
 
-    /// <summary>A download as a stream: the request is sent, classified and retried as <see cref="SendAsync"/> until the headers are in; the body is then read as the caller reads it (a failure in the middle of a body is the caller's, and the step that holds it recovers).</summary>
+    /// <summary>A download as a stream: the request is sent, classified and retried as <see cref="SendAsync(Func{HttpRequestMessage}, CancellationToken)"/> until the headers are in; the body is then read as the caller reads it (a failure in the middle of a body is the caller's, and the step that holds it recovers).</summary>
     public async Task<Stream> OpenReadAsync(string path, IEnumerable<KeyValuePair<string, string?>>? query = null, CancellationToken ct = default)
     {
         var response = await SendCoreAsync(() => new HttpRequestMessage(HttpMethod.Get, Url(path, query)), ct).ConfigureAwait(false);
         return new ResponseStream(await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false), response);
     }
 
-    internal async Task<HttpResponseMessage> SendCoreAsync(Func<HttpRequestMessage> make, CancellationToken ct)
+    internal async Task<HttpResponseMessage> SendCoreAsync(Func<HttpRequestMessage> make, CancellationToken ct, bool anyStatus = false)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -230,6 +238,7 @@ public sealed class OutsideHttp : IDisposable
             ConnectionFailure failure;
             TimeSpan? retryAfter = null;
             var repeatable = true;
+            HttpResponseMessage? failed = null;
             try
             {
                 using var request = make();
@@ -238,7 +247,7 @@ public sealed class OutsideHttp : IDisposable
                 if (response.IsSuccessStatusCode) return response;
                 failure = HttpFailures.Classify(response.StatusCode);
                 retryAfter = RetryAfter(response);
-                response.Dispose();
+                failed = response;
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
@@ -246,10 +255,14 @@ public sealed class OutsideHttp : IDisposable
                 failure = HttpFailures.Classify(ex, ct);
             }
 
-            if (!failure.IsTemporary || !repeatable) throw new ConnectionFailureException(failure);
-            var wait = failure.Kind == ConnectionFailureKind.RateLimited && retryAfter is { } told ? told : _o.Backoff(attempt);
-            if (failure.Kind == ConnectionFailureKind.RateLimited && _limit is not null) _limit.Hold(_o.Time, wait);
-            if (attempt >= _o.MaxAttempts || wait > _o.MaxWait) throw new ConnectionFailureException(failure);
+            var retry = failure.IsTemporary && repeatable;
+            var wait = !retry ? TimeSpan.Zero : failure.Kind == ConnectionFailureKind.RateLimited && retryAfter is { } told ? told : _o.Backoff(attempt);
+            if (retry && failure.Kind == ConnectionFailureKind.RateLimited && _limit is not null) _limit.Hold(_o.Time, wait);
+            var last = !retry || attempt >= _o.MaxAttempts || wait > _o.MaxWait;
+            // the caller that reads any status gets the last response itself; every other ends here with the classified failure
+            if (last && anyStatus && failed is not null) return failed;
+            failed?.Dispose();
+            if (last) throw new ConnectionFailureException(failure);
             await _delay(wait, ct).ConfigureAwait(false);
         }
     }
