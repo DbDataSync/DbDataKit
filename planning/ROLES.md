@@ -96,9 +96,10 @@ A subagent (`.claude/agents/worker.md`) limited to one subject, often one task. 
 A subagent (`.claude/agents/reviewer.md`) that combines and merges. It builds no features. It works in two steps:
 
 1. **Combines** the ready task branches of a subject into `work/<slug>`, one at a time, building and running the affected tests after each merge.
-2. **Merges** the pull request from `work/<slug>` into `main` (it opens or updates it; the title starts with the slug), one pull request at a time. With
-   branch protection and the merge queue on, they prove "merges cleanly and CI is green on the combined result"; until they are on, the reviewer merges
-   `main` into `work/<slug>`, waits for CI to be green, then merges.
+2. **Prepares the merge** of the pull request from `work/<slug>` into its target (`next`; a pull request opened into `main` before `next` existed
+   finishes into `main`; it opens or updates it; the title starts with the slug), one pull request at a time: it merges the target in and waits for CI to be green. A move of the target
+   only in `planning/`, `docs/` or `*.md` files with no conflict does not need a new run. A failure in code the pull request does not change gets a
+   flake entry and a fix task, and one rerun. When CI is green it reports "ready", and the session makes the merge call.
 
 Besides, it:
 
@@ -112,15 +113,14 @@ Besides, it:
 - fixes mechanical conflicts only (both sides' entries in a shared list, a moved line); a conflict between two designs goes back to the session as a
   question for the owner.
 
-**Planning and documentation only: straight to `main` (owner, 2026-11-18).** A branch whose changes are only planning (`planning/`) and documentation (`docs/`, READMEs and other `.md` files, the agent definitions under `.claude/`) needs no pull request: the reviewer checks it with the same checklist, merges `main` into it if `main` moved, runs the repository checks in a clean worktree of the merge (`python3 -I -m unittest discover -s scripts/tests` and the `scripts/check_*.py` of `CLAUDE.md`, "Build and test", `check_doc_inputs.py` among them), and pushes the merge to `main` without waiting for CI to be idle: such a push starts no product suite (`docs/ci-lessons.md`, "Which changes start which workflow"). It then watches only **Repository checks** and **Planning work in progress** on that commit; the product workflows do not appear for it, which is expected. Before pushing, it confirms the merge changes only those paths: `git diff --name-only origin/main...HEAD` lists nothing outside `planning/`, `.claude/`, `docs/`, the product docs folders and `*.md`; anything else is a code change. Any change to code, tests, scripts, workflows or packaging goes through a pull request into `main`, and keeps the rule above: `main` merged in, CI green on that head, then the merge.
+**Planning and documentation only: straight to `main` (owner, 2026-11-18).** A branch whose changes are only planning (`planning/`) and documentation (`docs/`, READMEs and other `.md` files, the agent definitions under `.claude/`) needs no pull request: the reviewer checks it with the same checklist, merges `main` into it if `main` moved, runs the repository checks in a clean worktree of the merge (`python3 -I -m unittest discover -s scripts/tests` and the `scripts/check_*.py` of `CLAUDE.md`, "Build and test", `check_doc_inputs.py` among them), and pushes the merge to `main` without waiting for CI to be idle: such a push starts no product suite (`docs/ci-lessons.md`, "Which changes start which workflow"). It then watches only **Repository checks** and **Planning work in progress** on that commit; the product workflows do not appear for it, which is expected. Before pushing, it confirms the merge changes only those paths: `git diff --name-only origin/main...HEAD` lists nothing outside `planning/`, `.claude/`, `docs/`, the product docs folders and `*.md`; anything else is a code change. Any change to code, tests, scripts, workflows or packaging goes through a pull request into `next`, and keeps the rule above: `next` merged in, CI green on that head, then the merge.
 
 ## Branches
 
-| Branch | Who | For |
-| --- | --- | --- |
-| `backup/<slug>-<n>` (`backup/installer-3`: the slug in lower case, then the task number) | a worker | one task in progress, pushed often as backup and handover |
-| `work/<slug>` (`work/installer`) | the reviewer | the subject's ready task branches combined; the pull request into `main`, whose title starts with the slug |
-| `planning/<topic>` | a session | planning and design changes outside a subject's tasks |
+The branches, what each holds and who writes it are in `CLAUDE.md`, "Branches"; every agent and session uses those names. A task branch is
+`backup/<slug>-<n>`, the slug in lower case, then the task number (`backup/installer-3`). A subject's combined branch is `work/<slug>`
+(`work/installer`); its pull request goes into `next`, and its title starts with the slug. How `main` reaches `next` and what runs on each is in
+`docs/ci-lessons.md`, "The next branch".
 
 **Few branches.** Tasks done one after another by the same worker share one branch: the first task's `backup/<slug>-<n>`, with each later task's commits on top of it, each commit still starting with its own task id. A new branch is made only when workers run at the same time, one branch per worker. When such a worker finishes, the session merges its branch into the run's branch locally, pushes the result, and lists the finished branch in `scripts/branches-to-delete.txt` in the same change. A session never leaves a finished branch behind.
 
@@ -148,8 +148,8 @@ Before reporting ready, the worker resolves the wip file on the same branch, ite
   the options and a recommendation, marked as awaiting the owner (or as a default awaiting the owner);
 - a need from another subject: a line under "Needs from other subjects" naming that subject's task id.
 
-A pull request into `main` cannot merge while any file exists under `planning/wip/` (`scripts/check_no_wip.py`, run by CI on pull requests into `main` and
-on pushes to `main`, not on other branches).
+A pull request into `next` or `main` cannot merge while any file exists under `planning/wip/` (`scripts/check_no_wip.py`, run by CI on pull requests
+into either and on pushes to either, not on other branches).
 
 ## Flows
 
@@ -186,7 +186,7 @@ change an environment are used the same way: after the plan names the change and
 **One worker on a subject.** The session starts a worker on a task. The worker creates `backup/<slug>-<n>` from `main`, builds, commits with the task id,
 pushes at every stopping point, keeps the wip file, and reports defaults and questions to the session, which takes them to the owner. When the task is
 done, the worker resolves the wip file and reports the branch ready. When the owner says so, a reviewer merges the branch into `work/<slug>`, builds and
-tests, opens the pull request into `main` and merges it.
+tests, opens the pull request into `next` and merges it.
 
 **Several workers on one subject.** The session starts one worker per task, on separate tasks that do not change the same code (otherwise the second waits
 for the first to be ready, or one worker takes both). Each has its own `backup/<slug>-<n>`. As branches become ready, the reviewer merges them into
@@ -261,7 +261,7 @@ or the reviewer) does so only on the owner's word.
 
 ## The reviewer's checklist
 
-Before it merges a pull request into `main`, the reviewer checks:
+Before it merges a pull request into `next` (or into `main`, for one opened before `next` existed), the reviewer checks:
 
 - no file under `planning/wip/` (`python3 -I scripts/check_no_wip.py`);
 - CI green on the combined result (`main` merged into `work/<slug>`, or the merge queue);

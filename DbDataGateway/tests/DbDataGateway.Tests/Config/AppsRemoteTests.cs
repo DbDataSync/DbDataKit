@@ -184,13 +184,13 @@ public sealed class AppsRemoteTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Apps_publish_to_a_gateway_elsewhere_is_gone_and_names_the_console_s_deploy()
+    public async Task Apps_publish_to_a_gateway_elsewhere_is_a_usage_error()
     {
         var folder = MakeApp("notes");
-        var gone = await RunAsync(Path.Combine(root, "laptop"), "apps", "publish", "--to", Address, "--code", NewCode(ServerRole.Publisher), "--dir", folder);
-        Assert.Equal(CliExit.Usage, gone.Exit);
-        Assert.Equal(RemovedCommands.PublishingGone("dbdatagateway apps publish --to"), gone.Error.Trim());
-        Assert.Contains("the console deploys", gone.Error);
+        var refused = await RunAsync(Path.Combine(root, "laptop"), "apps", "publish", "--to", Address, "--code", NewCode(ServerRole.Publisher), "--dir", folder);
+        Assert.Equal(CliExit.Usage, refused.Exit);
+        Assert.StartsWith("Usage: apps publish --dir <folder>", refused.Error.Trim());
+        Assert.DoesNotContain("the console deploys", refused.Error);
         Assert.Empty(Instances.AppVersions("notes"));
         Assert.False(Directory.Exists(Path.Combine(root, "laptop")));   // nothing was paired either
     }

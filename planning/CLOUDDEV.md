@@ -35,8 +35,7 @@ offers the running instance's MCP endpoints to the session through a development
   first: SIGTERM, then a kill after 30 s, and it says when it had to kill one (a Workspace that hangs at shutdown). `status` shows each service's process and pinned address (the Gateway's public listener). Checked in a cloud session (2026-11-28, other
   builds running): the four started in 12 s once built and `dbdatakit instance list --repo .dev/server` listed the Gateway, Runner and Workspace as
   ready; `restart workspace` after a change to its code rebuilt it (253 s on the busy machine) and served the new build, the other three kept their
-  processes; a Runner whose pinned port was held printed its startup-failure file; `stop` left no process and no port of 7800 to 7899 open. The
-  Gateway's `server run` takes its data folder as `--Gateway:DataDirectory=<folder>`, not `--repo` as its other commands and the other servers do.
+  processes; a Runner whose pinned port was held printed its startup-failure file; `stop` left no process and no port of 7800 to 7899 open.
 - Each service has `server run` with `--repo` and `--listen` (the console, Workspace and Runner take a port of their block of 7800 to 7899, pinned as the `listen:`
   line of their settings file; the Gateway's listeners take free ports of 7820 to 7839 and pin them as `listen` settings).
 - Pairing today is by code, announcement or the bundle token, and by the command the console generates (`dbdatakit setup invite` prints the servers' `pair` command, which replaces the bundle; `docs/install.md`, "Pairing"); INSTALLER's design removes the first three. (The startup sequence, its failure file and the suite ports are built: `DbDataKit.Hosting.Startup`.)
@@ -68,7 +67,7 @@ offers the running instance's MCP endpoints to the session through a development
 
 - AGENTTOOLS-5: the console's MCP endpoint, the forwarder's second target.
 - The goldens of MCP tools that CLOUDDEV-5's tool list is generated from exist for the console, the Gateway, the Runner and the Workspace (each
-  product's command-surface test and its `mcp-tools.txt`); the Gateway's `mcp` module tools are in none of them yet (AGENTTOOLS-P10).
+  product's command-surface test and its `mcp-tools.txt`); the Gateway's `mcp` module tools are in none of them yet; AGENTTOOLS-10 writes them into the Gateway's `mcp-tools.txt`.
 
 ## Shared areas touched
 

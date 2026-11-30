@@ -390,7 +390,8 @@
       "annotations": {
         "readOnlyHint": true,
         "traits": [
-          "reads-definitions"
+          "reads-definitions",
+          "reads-data"
         ]
       }
     },
@@ -436,7 +437,8 @@
       "annotations": {
         "readOnlyHint": true,
         "traits": [
-          "reads-definitions"
+          "reads-definitions",
+          "reads-data"
         ]
       }
     },

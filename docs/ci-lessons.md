@@ -277,6 +277,14 @@ The CI runners are small (two cores, Windows and Linux), run many jobs at once, 
 | a built app's page shows nothing; the browser console says a module script was blocked | the app's `index.html` loads `main.js` with `type="module"`; a sandboxed document has an opaque origin and a module script is fetched with CORS, which the host does not answer | a plain `<script src="main.js">`: the bundle of one entry carries no `import` or `export` (`AppsBuildTests` checks) |
 | `BuildChildIsolationTests.A_real_child_started_by_the_bundler_sees_none_of_the_hosts_variables` (Shared, Linux) fails now and then with `The bundler '/tmp/child-.../fake-bun' could not be started` | ETXTBSY ("Text file busy"): the test wrote its fake bundler script and ran it while other tests of the same assembly started processes; a process started on another thread holds a copy of the test process's open descriptors from its fork until its exec, so the script's write descriptor was still open somewhere when it was executed. Writing to a temporary name and renaming does not help (the copy refers to the same file); a stress run of 1,500 starts with four threads starting processes failed 24 times written in place and 33 times renamed | a test writes a script or program it runs **before** the tests of its assembly run in parallel: an assembly fixture (`FakeBundlerFixture`, `[assembly: AssemblyFixture(...)]`), not the test body. The bundler now says the system's reason when the cause is not a missing program (`... could not be started: ... Text file busy`), so the next such failure names itself |
 
+### Process sandboxes (Bubblewrap)
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| a `DbDataKit.Sandbox.Tests` test fails with "Bubblewrap is required but bwrap is not installed" on a Linux runner | the machine has no `bwrap` (the `ubuntu-latest` image carries it today; a container or another image may not) | the Linux leg of `_shared.yml` installs `bubblewrap` through the apt cache (`.github/actions/apt-cache`, name `shared-bubblewrap`) and sets `DBDATAKIT_TEST_REQUIRE_BWRAP=true`; a new job that runs these tests needs both, or the tests skip |
+| the same tests fail with "bwrap could not start a sandbox here" and the error bwrap gave | Ubuntu 24.04 limits unprivileged user namespaces through AppArmor (`kernel.apparmor_restrict_unprivileged_userns=1`), and Ubuntu 24.04 ships no AppArmor profile for `bwrap` | the job runs `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` before the tests (the step "Allow user namespaces" of `_shared.yml`) |
+| `bwrap: No permissions to create new namespace` in a Docker container, or `Can't mount proc on /newroot/proc: Operation not permitted` | Docker's default seccomp profile refuses new user namespaces; Docker's masked `/proc` paths stop a fresh `/proc` mount | run the sandbox on the runner itself, not in a container; inside a container it needs `--security-opt seccomp=unconfined` and either `--security-opt systempaths=unconfined` or a sandbox that binds the container's `/proc` instead of mounting its own |
+
 ### Console image / publish
 
 | Signature | Cause | Fix |
@@ -493,6 +501,32 @@ How it works, and what to keep true when you add an image or a job that installs
 | `ERROR: failed to calculate checksum of ref ...: "/scripts/apt-install.sh": not found` | the image's `Dockerfile.dockerignore` keeps the script out of the build context | add `!scripts/apt-install.sh` and `!.apt-archives/<name>` to it |
 | `check_apt_cache.py`: `job X, step N: it builds <Dockerfile>, but no step before it uses ./.github/actions/apt-cache` | a new job builds an image that installs packages | add the action with that `dockerfile:` before the build |
 
+### Maven Central answers 429 (the JDBC test project's jars)
+
+The JDBC test project (`DbDataSync/tests/DbDataSync.Drivers.Jdbc.Tests`) needs two jars, the PostgreSQL JDBC driver and `commons-logging` (a
+second jar on the class path). It downloads them when it builds, unless JDBC is left out (`DBDATAKIT_TEST_SKIP_JDBC=true`). Maven Central answers
+`429 Too Many Requests` to a runner that downloads too often, and the build then failed with `error MSB3923: Failed to download file
+"https://repo1.maven.org/maven2/..."`. CI now keeps the jars in the Actions cache.
+
+- **The project** reads the jars from the folder `DBDATAKIT_TEST_JDBC_JARS` names, else from `obj/jdbc-jars/`, and downloads a jar only when that
+  folder does not have it: from Maven Central, then from Google's mirror of it (`maven-central.storage-download.googleapis.com`), each with five
+  retries 5 s apart. Its target `DownloadJdbcJars` fills a folder without building:
+  `dotnet msbuild <project> -t:DownloadJdbcJars -p:JdbcJarFolder=<folder>/`.
+- **The action `.github/actions/jdbc-cache`** restores `.jdbc-jars/` from the Actions cache, keyed on the hash of the project file (a new jar
+  version is a miss). On a miss it fills the folder with that target and saves it. It then sets `DBDATAKIT_TEST_JDBC_JARS` for the rest of the job.
+  It needs the .NET SDK, so it comes after `setup-product` or `actions/setup-dotnet`.
+- **The log shows it.** A build with the cache filled has no `Downloading from "https://repo1.maven.org/..."` line; the jars are copied from
+  `.jdbc-jars/` into the test project's output.
+- **`scripts/check_jdbc_cache.py`** (run by the `package-versions` job; test in `scripts/tests`) fails a job whose step runs `dotnet build`, `test`,
+  `publish` or `msbuild` on something that holds the JDBC test project (`DbDataKit.slnx`, `DbDataSync.slnf`, the project or `DbDataSync/tests`)
+  with JDBC on, and no earlier step uses the action. The jobs that do today: `dotnet`, `dotnet-windows` and `dotnet-integration` of
+  `dbdatasync-ci.yml`, and `solution` of `repo-checks.yml`.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| `error MSB3923: Failed to download file "https://repo1.maven.org/maven2/..."`, `429 (Too Many Requests)` in the step `Download the jars the cache does not have` of `jdbc-cache` | a cache miss (a new jar version, or the cache was evicted) while Maven Central limits the runner, and Google's mirror failed too | re-run the job; the next run that fills the cache saves it for every job after |
+| `check_jdbc_cache.py`: `job X, step N: it runs dotnet build ..., which builds the JDBC test project, but no step before it uses ./.github/actions/jdbc-cache` | a new job builds the Sync solution or the whole solution with JDBC on | add `- uses: ./.github/actions/jdbc-cache` after the .NET SDK is set up and before the build |
+
 ### Sync's planner and the runner's engine work (plan 28c E11)
 
 | Signature | Cause | Fix |
@@ -552,6 +586,37 @@ green run rather than run the tests again. `scripts/check_docs_commands.py` keep
 | a required status check stays "Expected — Waiting for status to be reported" and the pull request cannot merge | branch protection requires a check from a workflow whose path filter skipped it: a workflow that does not start reports nothing, so the check never arrives (a job skipped by its `if:` inside a started run does report, as success) | keep required checks to workflows with no trigger filter (Repository checks' `package-versions` job, Planning work in progress), or give the filtered workflow's checks a twin: a small workflow with the inverse filter (`paths` = `PRODUCT_IGNORE`) whose job has the same name and only reports success. Branch protection is not on yet; whoever turns it on picks the required checks with this in mind |
 | a new workflow runs its suite on every planning merge | it triggers on `push`/`pull_request` to `main` without a path filter | give it `PRODUCT_IGNORE` as `paths-ignore` and add it to `PRODUCT_WORKFLOWS` in `scripts/ci_paths.py` (or, if it is fast, to the list in `scripts/tests/test_ci_paths.py`); the test fails until one is done |
 
+### The next branch
+
+Code reaches `main` through `next` (CLAUDE.md, "Branches"). A subject's pull request from `work/<slug>` goes into `next` and merges when its checks
+are green. Planning and docs go to `main` straight away. **Planned:** a promotion run that fast-forwards `main` to a commit of `next` whose full
+run passed. Until it exists, code waits on `next`.
+
+What runs where:
+
+- A pull request into `next`: the same workflows as a pull request into `main` (the product CIs, Shared CI, Distribution files, Distribution MSI,
+  Repository checks, and Planning work in progress, which fails while a file exists under `planning/wip/`).
+- A push to `next` (a pull request merged into it): the same workflows as a push to `main`.
+- A push to `main`: those workflows, and **Merge main into next** (`.github/workflows/merge-main-into-next.yml`). It merges `main` into `next`, or
+  fast-forwards `next` when `next` has nothing of its own, and pushes without forcing. A conflict fails the run: its summary names the files, and
+  `next` stays where it was.
+
+`scripts/check_branches.py` (in Repository checks) fails when a workflow or script pushes to `main`, pushes every branch, or pushes without naming
+a branch, and when a workflow runs for `main` but not for `next`. The one file it allows to push to `main` is the promotion run's,
+`.github/workflows/promotion.yml`, which does not exist yet.
+
+Example: a session pushes a change to `planning/CI.md` to `main`. Within a few minutes **Merge main into next** shows "Merged 'main' (…) into
+'next'", and `git log origin/next -1` is a merge commit with that change.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| **Merge main into next** fails with `Merging 'main' (...) into 'next' (...) conflicts in N file(s)` and lists them | a file changed on `main` (a planning or docs push) and on `next` (a task's own edit to the same file) in the same lines | tell the session. The reviewer merges `main` into a branch made from `next`, resolves the files (a mechanical conflict; a conflict between two designs goes to the owner), and merges it into `next` by a pull request. Until then `next` lacks the newest planning and docs; nothing else is held up |
+| **Merge main into next** fails with `The branch 'next' does not exist` | `next` was deleted or never created | create it from `main`: `git push origin origin/main:refs/heads/next`, then run the workflow by hand (Actions, "Run workflow") |
+| **Merge main into next** fails with `Pushing the merge was refused` three times | `next` kept moving during the run, or branch protection on `next` refuses the push of the workflow's token | rerun it; if the log says `protected branch`, the protection of `next` must let GitHub Actions push (the owner's setting) |
+| a merge commit `Merge main (...) into next` on `next` has no product CI run | the workflow pushes with its own token, and a push made with that token starts no workflow | expected: what it brings from `main` is planning and docs, or code that was tested on `next` already |
+| `check_branches.py`: `<file>:<line>: runs on pull requests into main and not on pull requests into next` | a workflow lists `main` in `branches:` of a trigger and not `next` | add `next` (`branches: [main, next]`); a workflow meant for `main` alone goes in `MAIN_ONLY` of the check, with the reason |
+| `check_branches.py`: `` `git push` writes main `` or `names no destination` | a workflow or script pushes to `main`, or runs a bare `git push` whose branch depends on what is checked out | push code to `next` through a pull request; in a script, name the branch (`git push origin "$SHA:refs/heads/<branch>"`) |
+
 ### Telemetry tests (plan 22a GP28, GP29)
 
 | Signature | Cause | Fix |
@@ -577,6 +642,13 @@ green run rather than run the tests again. `scripts/check_docs_commands.py` keep
 | `dbdatakit setup single-server` run after a held port was freed (`suite-install-linux`, `suite-single-server-e2e.sh`) exits 1 with the Runner's `Port 7840 cannot be bound ... address already in use` | the failed service was in the service manager's retry loop (systemd's `Restart=on-failure`; Windows' failure actions do the same): setup saw it "starting", did not start it, and read the failure a retry wrote while the port was still held as the failure of its own run | setup stops a service the service manager is starting or gave up on and starts it itself, and counts only a failure written after its own start (`SingleServerSetup`); the same holds for an administrator who frees a port and runs setup again at once |
 | `suite-single-server-e2e.ps1` fails at "the Runner's startup-failure file is printed", and the Application log says `the logs folder 'C:\ProgramData\DbDataKit\logs\dbdatarunner' cannot be made by NT SERVICE\DbDataRunner ... Access to the path ... is denied` (the same for the Gateway and the Workspace) | the console started first and made the shared `logs` folder, granting each service's account by its name; the other services were not registered yet, their names did not resolve, and they were left out of the folder's access list (the Scoop install registered all four before starting any, so it never showed) | the shared logs folder names each service's account by the SID computed from its name (`WindowsServiceAccounts.VirtualAccountSid`), which needs no registration, and `setup single-server` gives a service its grant on a `logs` folder an earlier start made (`SharedLogsFolder.AllowWriter`); a test that starts the services one after another, registering each just before it starts, is the one that shows it |
 | `setup single-server --skip-folder-permissions-check` (or `service install` over a registered service whose command line changed) prints `Service Control Manager: configure (level 2) 'DbDataKit' failed (AccessDenied, Win32 5)`, and `sc qc` shows the new command line | `WindowsServiceControlManager.Reconfigure` opened the service with change and query access only; setting failure actions that restart the service needs `SERVICE_START` on the handle too, so the first part of the change was made and the failure actions were refused (`Create` opens with full access, and the Scoop install deleted and created the services, so it never showed) | `Reconfigure` opens the service with `SERVICE_START` as well; a test that changes a registered service's command line on a real Windows machine (`suite-single-server-e2e.ps1`, the run with the switch) is the one that shows it |
+
+### Sandbox launcher (containers)
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| a `SandboxLauncherTests` test fails with "Docker is required but no Docker engine socket at /var/run/docker.sock" (or "did not answer or could not pull") on a Linux runner | the job sets `DBDATAKIT_TEST_REQUIRE_DOCKER=true` and the machine has no Docker engine the job's account can use, or it cannot pull `mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine` | GitHub's `ubuntu-latest` runs Docker and puts the runner's account in the `docker` group; a self-hosted runner or a job in a container needs the same, or leaves the variable out so the tests skip. Docker Hub is not used, so its pull limit does not apply |
+| `A_run_is_held_to_its_process_memory_and_time_limits` fails ("can't fork" not found, or the memory run survives) when the tests run on rootless Podman (`DBDATAKIT_TEST_CONTAINER_SOCKET`) | rootless Podman on a machine with cgroup v1 ignores memory, CPU and process limits and says so ("Resource limits are not supported and ignored on cgroups V1 rootless systems") | run rootless Podman only on cgroup v2 with systemd's delegation of the controllers; the CI runners use Docker, which is not rootless |
 
 ### Infrastructure (not your change; re-run once, then look closer)
 

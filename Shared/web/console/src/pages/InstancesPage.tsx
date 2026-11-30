@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ErrorBanner, Field, useIsAdmin } from '@dbdatakit/shell'
 import { consoleApi, instancesKey, type InstanceSummary } from '../api'
 import { PendingServers } from './PendingServers'
-import { removedProducts } from './ServerModule'
 import { Link } from 'react-router-dom'
 import { ConsoleShell } from '../ConsoleShell'
 import { linkDone, linkPurpose, linkableServers } from '../linkServers'
@@ -106,7 +105,6 @@ export function InstancesPage() {
                 <span className="mono">{instance.product ?? '—'} {instance.version ?? ''}{instance.generation ? <span className="hint" data-testid="instance-generation"> generation {instance.generation}</span> : null}</span>
                 <span>
                   <span data-testid="instance-status" data-tone={status.tone}>{status.text}</span>
-                  {instance.product && removedProducts[instance.product] && <div className="hint" data-testid="instance-removed">{removedProducts[instance.product]} Forget it here once its work has moved.</div>}
                   {(() => {
                     const row = available.data?.servers.find((s) => s.id === instance.id)
                     return row?.newerAvailable

@@ -1,6 +1,6 @@
 name: DbDataStore CI
 
-# DbDataStore on the trunk model (docs/releases.md): a pull request into `main` runs this.
+# DbDataStore on the trunk model (docs/releases.md): a pull request into `main` or `next` runs this, and so does a push to either.
 # A `changes` job skips the suite when nothing of the store's, of the Shared/ code it builds against, or of the build
 # settings changed; the run then still reports success. The shared libraries' own suite is shared-ci.yml, run once, not per product.
 
@@ -8,7 +8,7 @@ on:
   # Planning, documentation and Markdown alone start nothing here (scripts/ci_paths.py, PRODUCT_IGNORE): scripts/check_doc_inputs.py in
   # Repository checks reads what the build takes from them. The two lists are the same, so a pull request and its merge agree.
   pull_request:
-    branches: [main]
+    branches: [main, next]
     paths-ignore:
       - 'planning/**'
       - '.claude/**'
@@ -19,7 +19,7 @@ on:
       - 'DbDataBuild/docs/**'
       - 'DbDataGateway/docs/**'
   push:
-    branches: [main]
+    branches: [main, next]
     paths-ignore:
       - 'planning/**'
       - '.claude/**'
@@ -33,7 +33,7 @@ on:
   workflow_dispatch:
   workflow_call:
 
-# A newer push to a PR supersedes the older run; runs on main always complete.
+# A newer push to a PR supersedes the older run; runs on main and next always complete.
 concurrency:
   group: dbdatastore-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

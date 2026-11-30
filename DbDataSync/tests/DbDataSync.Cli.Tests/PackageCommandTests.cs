@@ -76,18 +76,16 @@ public sealed class PackageCommandTests : IDisposable
 
     [Theory]
     [InlineData("--server", "runner-1", "--channel", "prod")]
-    [InlineData("--server", "https://runner.example:7840", "--code", "AAAAA-AAAAA", "--channel", "prod", "--json")]
-    [InlineData("--check", "--server", "runner-1")]
-    public async Task SendingThePackageToARunnerIsGoneAndNamesTheConsolesDeploy(params string[] extra)
+    [InlineData("--check", "--code", "AAAAA-AAAAA")]
+    [InlineData("--client-dir", "client")]
+    public async Task AnOptionTheVerbDoesNotTakeIsRefusedNamingIt(params string[] extra)
     {
-        var client = Path.Combine(_repo.Root, "client");
-        var (exit, output, error) = await RunAsync(["--to", "runner", .. extra, "--client-dir", client, "--repo", _repo.Root]);
+        var (exit, output, error) = await RunAsync(["--to", "runner", .. extra, "--repo", _repo.Root]);
 
         Assert.Equal(2, exit);
         Assert.Equal("", output);
-        Assert.Equal(DbDataKit.Cli.RemovedCommands.PublishingGone("dbdatasync package publish --to runner --server"), error.Trim());
-        Assert.Contains("the console deploys", error);
-        Assert.False(Directory.Exists(client));       // nothing was paired
+        Assert.StartsWith($"Unknown option {extra.First(a => a.StartsWith("--", StringComparison.Ordinal) && a != "--check")}.", error.Trim());
+        Assert.DoesNotContain("the console deploys", error);
     }
 
     [Fact]

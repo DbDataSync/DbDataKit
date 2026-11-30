@@ -1016,11 +1016,6 @@ public sealed class GroupStateTests : IAsyncLifetime
             Assert.Contains("globex-data", (string)bound.Body!["error"]!);
             Assert.Equal(HttpStatusCode.Gone, (await Data(HttpMethod.Get, "store-1/" + Territories + "/entities/territory/rows", author)).Status);
 
-            // the apps host pairs with no store any more, and says so
-            var output = new StringWriter();
-            var error = new StringWriter();
-            Assert.NotEqual(0, await Cli.Router().RunAsync(["apps", "store-pair", "--repo", dir], new DbDataKit.Cli.CliContext(output, error, TextReader.Null)));
-            Assert.Contains("model publish", error.ToString());
         }
         finally
         {

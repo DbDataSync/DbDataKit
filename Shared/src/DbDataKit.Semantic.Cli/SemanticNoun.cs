@@ -23,6 +23,12 @@ public static class SemanticNoun
         ("notes", """{ "type": "object", "additionalProperties": { "type": "string" } }"""),
     ], "model", "columns", "rows", "row_count", "truncated");
 
+    /// <summary>
+    /// The traits of the verbs that answer with the model's data (the rows of a query, the values of an attribute): they read no source directly, but what they return is data, so a rule that keeps data
+    /// from an agent (<c>ui mcp --refuse-data</c>, the agent data rules) leaves them out.
+    /// </summary>
+    private static readonly Traits ReadsData = TraitTable.For(EffectClass.OfflineOnly) | Traits.ReadsData;
+
     /// <param name="connect">How the product opens a session.</param>
     /// <param name="connectionOptions">The options with a value that <paramref name="connect"/> reads (<c>address</c>, <c>user</c>, ...).</param>
     /// <param name="connectionFlags">The options without a value that it reads (<c>insecure</c>).</param>
@@ -36,11 +42,11 @@ public static class SemanticNoun
             new Verb("describe", "What the model offers: its dimensions, attributes, measures, hierarchies and saved queries", EffectClass.OfflineOnly,
                 $"<model> {connectionUsage}", (args, context) => Run(args, context, valued, flags, connect, 1, "describe", (words, parsed) => ("""{"kind": "describe"}""", words[0], null)), TableSchema),
             new Verb("query", "Run a semantic query: semantic SQL (--sql) or a request (--request, JSON); the answer is read as the caller, at most --max-rows rows", EffectClass.OfflineOnly,
-                $"<model> (--sql \"...\" | --request '{{...}}') [--max-rows N] {connectionUsage}", (args, context) => Run(args, context, valued, flags, connect, 1, "query", Query), TableSchema),
+                $"<model> (--sql \"...\" | --request '{{...}}') [--max-rows N] {connectionUsage}", (args, context) => Run(args, context, valued, flags, connect, 1, "query", Query), TableSchema, ReadsData),
             new Verb("explain", "What a query would run on the sources, one row per scan, without running it", EffectClass.OfflineOnly,
                 $"<model> (--sql \"...\" | --request '{{...}}') {connectionUsage}", (args, context) => Run(args, context, valued, flags, connect, 1, "explain", Explain), TableSchema),
             new Verb("members", "The values an attribute takes, to choose a parameter's value from", EffectClass.OfflineOnly,
-                $"<model> <attribute> [--search TEXT] [--limit N] {connectionUsage}", (args, context) => Run(args, context, valued, flags, connect, 2, "members", Members), TableSchema),
+                $"<model> <attribute> [--search TEXT] [--limit N] {connectionUsage}", (args, context) => Run(args, context, valued, flags, connect, 2, "members", Members), TableSchema, ReadsData),
         ]);
     }
 

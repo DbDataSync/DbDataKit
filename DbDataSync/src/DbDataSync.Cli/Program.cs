@@ -12,10 +12,6 @@ GitOwnershipValidation.DisableIfInteractive();
 var command = args[0].ToLowerInvariant();
 var rest = args.Skip(1).ToArray();
 
-// The Sync server's commands are gone (plan 33 SC23): each answers with where its feature went (exit 2).
-if (await RemovedServer.Commands.TryAnswerAsync(args, Console.Error) is { } removed)
-    return removed;
-
 // The suite's grammar (<noun> <verb>, --format json) is the shared router's; the few commands that are not verbs of a noun keep the switch below.
 if (!SyncCli.Legacy.Contains(command))
     return await SyncCli.Router(InformationalVersion()).RunAsync(args, DbDataKit.Cli.CliContext.Console());
