@@ -44,8 +44,6 @@ of its features went:
 | published data sources and semantic models to a paired Gateway (`server proxy`, `semantic publish`) | the Workspace's publish to a Gateway (the models and data sources `project publish --to gateway --out` writes, no login) |
 | `lineage`, `state`, `health`, `service` | the Workspace's Lineage panel and the Runner's lineage (the package carries the project's design graph, `lineage/design.json`); the Runner's state and health |
 
-Each of those commands answers with that sentence and exit code 2 (a clean break, never a silent one).
-
 ## A first look
 
 ```

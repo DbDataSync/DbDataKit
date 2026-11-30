@@ -40,14 +40,13 @@ public sealed class WorkspaceIsolationTests
     }
 
     [Fact]
-    public async Task The_publisher_command_is_gone_and_says_the_console_deploys()
+    public async Task The_publisher_command_is_not_a_command()
     {
         var error = new StringWriter();
         var exit = await WorkspaceCli.RunAsync(["publisher", "pair", "edge", "--url", "https://gateway.example", "--code", "x"], new CliContext(TextWriter.Null, error, TextReader.Null));
 
         Assert.Equal(CliExit.Usage, exit);
-        Assert.StartsWith("'dbdataworkspace publisher' is gone: ", error.ToString(), StringComparison.Ordinal);
-        Assert.Contains("the console deploys", error.ToString(), StringComparison.Ordinal);
+        Assert.Equal("dbdataworkspace: 'publisher' is not a command. Run 'dbdataworkspace help' for the list.", error.ToString().Trim());
     }
 
     [Fact]
