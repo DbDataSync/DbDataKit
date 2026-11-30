@@ -45,12 +45,15 @@
 - Q2: Under gVisor the process limit counts gVisor's own processes and threads. Example: Ben's run asks for 64 processes under `runsc` and a
   pipeline in it fails with exit 2 and no output, while the same run passes under runc; the tests ask for 1024 under gVisor. Options: add an allowance to the limit under `runsc`; tell administrators to raise the ceiling;
   leave the process limit to runc only.
+  Answered by the owner: under `runsc` the launcher adds a fixed allowance for gVisor's own processes to the limit the run asked for, so a
+  run's limit means the same on runc and gVisor; the administrator's ceiling still applies to the total.
 
 - Q3: Where the program `dbdatakit-sandbox` lives and ships. It is a host of its own, installed beside the Runner and the Workspace, not a
   library. Example: Ana installs a Runner on Ubuntu with the install script; the script also installs `dbdatakit-sandbox` as a systemd unit. Options:
   a product folder of its own (`DbDataSandbox/`, with its own release entry); a host inside `DbDataRunner/` that the Workspace's install also
   installs; a command of an existing executable (`dbdatarunner sandbox serve`). Recommendation: its own small folder and executable, since the
   launcher's account is as trusted as root and should run the least code.
+  Answered by the owner: its own small program in its own folder, packaged with the Runner and the Workspace.
 
 - Q4: Which gVisor an administrator installs. Ubuntu 24.04's `runsc` works; 26.04's panics at random. Example: Ana sets the launcher's runtime to
   `runsc` on a new Ubuntu 26.04 machine and some runs end with exit 2. Options: name supported runsc builds in the install docs; install gVisor's
