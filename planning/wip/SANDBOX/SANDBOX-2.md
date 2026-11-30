@@ -34,6 +34,9 @@
 - The Runner and the Workspace calling the launcher: reading `sandbox.missing` from `server.yaml`, the label on the run and the audit row at
   `allow`.
 - Removing a run's folder after the run (files the sandbox account wrote are its own).
+- Answered by the owner (the run's folder): the launcher creates the run's folder when it accepts the run, reachable only by the sandbox account
+  and the calling service; the caller writes the run's inputs into it before the run starts; the launcher deletes it once the caller says it has
+  read the outputs, and when it starts it removes any folder a crash left behind.
 
 ## Open questions
 
