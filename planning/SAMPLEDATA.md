@@ -39,55 +39,6 @@ sync definition. The same sample data stands in for real data where an agent or 
 
 ## Proposed decisions
 
-### SAMPLEDATA-P2: how many rows a table file with hints gets (default, awaiting the owner)
-
-**Scenario.** `samples/sales/orders.yaml` has two fixed rows and `hints: {}`, and an author runs `dbdatabuild project sample-data --scale 500`.
-
-**Options.**
-1. (Built) The table gets `scale` rows in all: the two fixed rows and 498 generated. With no `--scale`, the `scale` that `samples/macros.sql` sets, or
-   100 when nothing sets it. A `per_parent` hint sets the count instead (each referenced row gets least to most rows).
-2. The fixed rows plus `scale` generated rows (502).
-3. A count in the file (`hints: {rows: 1000}`), multiplied by `scale`.
-
-**Recommendation.** 1: `scale` reads as the size of the table, the same as in a query's `range(1, getvariable('scale') + 1)`.
-
-### SAMPLEDATA-P3: the hints built first (default, awaiting the owner)
-
-**Scenario.** An author writes `status: {values: [shipped, open], weights: [80, 20]}` and `customer_id: {references: sales.customers, per_parent: [1, 20]}`,
-then tries `email: {pattern: "user{n}@example.com"}`.
-
-**Options.**
-1. (Built) `values`, `weights`, `references` and `per_parent` work; any other hint key is refused naming the file and the line, until a task adds it
-   (pattern, range, distribution, share of NULLs, distinct values). A `~` in `values` is NULL, so a share of NULLs is written with weights. The
-   library reads `hints` in any folder; the seed loader (SEEDS-1) refuses them in `seeds/`, where a seed is rows only.
-2. Accept the other keys now and ignore them until built.
-
-**Recommendation.** 1: a hint that does nothing silently makes data the author did not ask for.
-
-### SAMPLEDATA-P4: typed columns of a table with no model (default, awaiting the owner)
-
-**Scenario.** The semantic ad hoc table writes `columns: [{name: territory, type: string, key: true}, {name: share, type: "DECIMAL(5,2)", nullable: false}]`.
-
-**Options.**
-1. (Built) `type` takes the descriptor's names (`string`, `integer`, `number`, `boolean`, `date`, `datetime`) or any DuckDB type; `key: true` marks
-   key columns and `nullable: false` refuses NULL. In a table the model declares, a `type` must be the model's type, or the file is refused naming
-   the line.
-2. Only the descriptor's six names; no `key` or `nullable`.
-
-**Recommendation.** 1: the generator needs a key to keep rows unique, and a DuckDB type keeps a decimal's precision.
-
-### SAMPLEDATA-P5: what a table file beside a query, or for an undeclared table, does (default, awaiting the owner)
-
-**Scenario.** An author has `samples/sales/orders.sql` and adds `samples/sales/orders.yaml` with only `hints:`; another adds
-`samples/ref/cities.yaml` (typed `columns`, a list of city names for queries to pick from) where no model declares `ref.cities`.
-
-**Options.**
-1. (Built) Both are refused naming the files: a table has a query or a table file, whatever the table file holds, and a table file needs a table the
-   project declares, as a query does.
-2. Allow hints beside a query (ignored), and allow a typed table file for an undeclared table as a helper table the queries read.
-
-**Recommendation.** 1 now; 2's helper tables are a later choice if authors ask for them.
-
 ### SAMPLEDATA-P6: how a query reaches `samples/files/` (default, awaiting the owner)
 
 **Scenario.** `samples/sales/products.sql` is `SELECT * FROM read_parquet('samples/files/products.parquet')`, run by `project sample` in the
