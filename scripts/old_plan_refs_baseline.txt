@@ -778,7 +778,6 @@ DbDataSync/scripts/runtime-manifest.sh: 2
 DbDataSync/src/DbDataSync.Cli/DbDataSync.Cli.csproj: 9
 DbDataSync/src/DbDataSync.Cli/DbDataSyncRoot.cs: 2
 DbDataSync/src/DbDataSync.Cli/GitOwnershipValidation.cs: 1
-DbDataSync/src/DbDataSync.Cli/Help.cs: 1
 DbDataSync/src/DbDataSync.Cli/LibraryValidationRunner.cs: 1
 DbDataSync/src/DbDataSync.Cli/LineageCommand.cs: 1
 DbDataSync/src/DbDataSync.Cli/PackageCommand.cs: 1
@@ -866,7 +865,7 @@ DbDataSync/tests/DbDataSync.Cli.Tests/PackagePublishOnRealRunnerTests.cs: 4
 DbDataSync/tests/DbDataSync.Cli.Tests/ProvisioningCommandTests.cs: 1
 DbDataSync/tests/DbDataSync.Cli.Tests/ReplicationSetRepo.cs: 1
 DbDataSync/tests/DbDataSync.Cli.Tests/SuiteEnvironmentRefusalTests.cs: 1
-DbDataSync/tests/DbDataSync.Cli.Tests/SyncCliTests.cs: 2
+DbDataSync/tests/DbDataSync.Cli.Tests/SyncCliTests.cs: 1
 DbDataSync/tests/DbDataSync.Drivers.ArrowFlightSql.Tests/DbDataSync.Drivers.ArrowFlightSql.Tests.csproj: 1
 DbDataSync/tests/DbDataSync.Drivers.ArrowFlightSql.Tests/FlightSqlIntegrationTests.cs: 1
 DbDataSync/tests/DbDataSync.Drivers.DuckDb.Tests/ExtensionTests.cs: 1
