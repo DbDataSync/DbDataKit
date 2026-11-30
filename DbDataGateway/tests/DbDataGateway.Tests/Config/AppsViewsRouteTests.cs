@@ -66,7 +66,6 @@ public sealed class AppsViewsRouteTests : IAsyncLifetime
     {
         appsPort = FreePort();
         var identityPort = FreePort();
-        while (identityPort == appsPort) identityPort = FreePort();
         var warehouse = Path.Combine(dataDirectory, "warehouse.duckdb");
         using (var c = new DuckDBConnection($"Data Source={warehouse}"))
         {
@@ -107,8 +106,21 @@ public sealed class AppsViewsRouteTests : IAsyncLifetime
         };
         HomeSeed.Open(settings, ["warehouse"], group: "analysts");
         HomeSeed.Open(settings, ["other"], group: "others");
-        app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
-        await app.StartAsync();
+        var first = true;
+        app = await TestPorts.StartAsync(() =>
+        {
+            if (!first)
+            {
+                // a port was taken before the host bound it: the host takes others, and the client's callback names the new apps port
+                (appsPort, identityPort) = (FreePort(), FreePort());
+                new OidcClients(database).SetRedirectUris(client.ClientId, [$"https://localhost:{appsPort}{AppsEndpoints.CallbackPath}"]);
+                settings["Gateway:Apps:Listen"] = $"https://127.0.0.1:{appsPort}";
+                settings["Gateway:Identity:Listen"] = $"https://127.0.0.1:{identityPort}";
+                settings["Gateway:Identity:PublicUrl"] = $"https://localhost:{identityPort}";
+            }
+            first = false;
+            return GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+        });
         return (Trusting($"https://localhost:{appsPort}"), Trusting($"https://localhost:{identityPort}"), database, ada, bob);
     }
 

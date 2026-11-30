@@ -122,7 +122,8 @@ public class MetadataTests(GatewayFixture gateway) : IClassFixture<GatewayFixtur
 
         using var client = await LoginAsync();
         var denied = await Rpc.ExpectAsync(async () => await RowsAsync(await client.Raw.GetTablesAsync(options: new QueryOptions { DataSource = "other" })));
-        Assert.Equal(StatusCode.PermissionDenied, denied.StatusCode);
+        // a status other than the refusal names what the client saw: the server's detail, or the transport failure that stood in for an answer
+        Assert.True(denied.StatusCode == StatusCode.PermissionDenied, $"Expected PermissionDenied, got {denied.StatusCode}: {denied.Status.Detail} {denied.Status.DebugException}");
     }
 }
 

@@ -58,7 +58,7 @@ public sealed class GroupStateTests : IAsyncLifetime
         Directory.CreateDirectory(GatewayConfigFile.DirectoryIn(dataDirectory));
         var serverYaml = Path.Combine(GatewayConfigFile.DirectoryIn(dataDirectory), "server.yaml");
         if (!File.Exists(serverYaml)) File.WriteAllText(serverYaml, "schemaVersion: 2\ntls: { mode: selfSigned }\n");
-        var app = GatewayHost.Build([$"--Gateway:DataDirectory={dataDirectory}", $"--Gateway:Listen=https://127.0.0.1:{FreePort()}", "--Gateway:Management:Enabled=false", .. state]);
+        var app = GatewayHost.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Listen=https://127.0.0.1:0", "--Gateway:Management:Enabled=false", .. state]);
         _apps.Add(app);
         return app;
     }
@@ -191,23 +191,31 @@ public sealed class GroupStateTests : IAsyncLifetime
     /// <summary>An instance that serves the identity home and the management API too, on ports of its own, at the group's one public address.</summary>
     private async Task<(WebApplication App, int Management, int Identity)> ServingInstance(string dataDirectory, string[] state, string[]? more = null, bool homeAtLocalhost = false)
     {
-        for (var attempt = 1; ; attempt++)
+        var (app, management, identity, _) = await ServingInstance(dataDirectory, state, ownListen: null, more, homeAtLocalhost);
+        return (app, management, identity);
+    }
+
+    /// <summary>
+    /// <see cref="ServingInstance(string, string[], string[], bool)"/>, with a module on a port of its own too: <paramref name="ownListen"/> is that
+    /// module's setting (<c>Gateway:Store:Listen</c>), and <c>Own</c> its port.
+    /// </summary>
+    private async Task<(WebApplication App, int Management, int Identity, int Own)> ServingInstance(string dataDirectory, string[] state, string? ownListen, string[]? more = null, bool homeAtLocalhost = false)
+    {
+        var (management, identity, own) = (0, 0, 0);
+        var app = await TestPorts.StartAsync(() =>
         {
-            var (management, identity) = (FreePort(), FreePort());
-            var app = Instance(dataDirectory, [.. state,
+            (management, identity) = (FreePort(), FreePort());
+            own = ownListen is null ? 0 : FreePort();
+            string[] module = ownListen is null ? [] : [$"--{ownListen}=https://127.0.0.1:{own}"];
+            var built = Instance(dataDirectory, [.. state, .. module,
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{management}",
                 "--Gateway:Identity:Enabled=true", $"--Gateway:Identity:Listen=https://127.0.0.1:{identity}", $"--Gateway:Identity:PublicUrl={(homeAtLocalhost ? $"https://localhost:{identity}" : HomeUrl)}", .. more ?? []]);
-            try
-            {
-                await app.StartAsync();
-                return (app, management, identity);
-            }
-            catch (IOException ex) when (attempt < 5 && ex.Message.Contains("address already in use", StringComparison.OrdinalIgnoreCase))
-            {
-                _apps.Remove(app);
-                await app.DisposeAsync();
-            }
-        }
+            // a host that fails to start is disposed by TestPorts; the test's cleanup leaves it alone
+            _apps.Remove(built);
+            return built;
+        });
+        _apps.Add(app);
+        return (app, management, identity, own);
     }
 
     private static HttpClient Browser(int port) =>
@@ -234,11 +242,10 @@ public sealed class GroupStateTests : IAsyncLifetime
         {
             // a stand-in Entra tenant, as IdentityModuleTests has it
             using var tenantKey = RSA.Create(2048);
-            var tenantPort = FreePort();
-            var authority = $"http://127.0.0.1:{tenantPort}/t/v2.0";
+            var authority = "";   // known once the tenant listens: it binds port 0 and its address is read back
             var nonce = "";
             var tenantBuilder = WebApplication.CreateSlimBuilder();
-            tenantBuilder.WebHost.UseUrls($"http://127.0.0.1:{tenantPort}");
+            tenantBuilder.WebHost.UseUrls("http://127.0.0.1:0");
             await using var tenant = tenantBuilder.Build();
             tenant.MapGet("/t/v2.0/.well-known/openid-configuration", () => Results.Json(new { issuer = authority, authorization_endpoint = authority + "/authorize", token_endpoint = authority + "/token", jwks_uri = authority + "/keys" }));
             tenant.MapGet("/t/v2.0/keys", () =>
@@ -256,6 +263,7 @@ public sealed class GroupStateTests : IAsyncLifetime
                 return Results.Json(new { id_token = input + "." + Base64Url.EncodeToString(tenantKey.SignData(Encoding.ASCII.GetBytes(input), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)) });
             });
             await tenant.StartAsync();
+            authority = tenant.Urls.Single() + "/t/v2.0";
             string[] entra = [$"--Gateway:Identity:Entra:Authority={authority}", "--Gateway:Identity:Entra:ClientId=home-app", "--Gateway:Identity:Entra:ClientSecret=tenant-secret"];
 
             // the first instance makes the group's keys and is paired with a console; the second is given copies of the keys and the pairing, as an operator would
@@ -789,14 +797,13 @@ public sealed class GroupStateTests : IAsyncLifetime
             await CreateTablesAsync(engine, database, Model);
 
             var dirs = new[] { "a", "b" }.Select(d => Path.Combine(_root, d)).ToArray();
-            var (storeA, storeB) = (FreePort(), FreePort());
-            string[] With(int port) => [.. state, "--Gateway:DefinitionPollSeconds=1", "--Gateway:Modules:0=flightsql", "--Gateway:Modules:1=store", $"--Gateway:Store:Listen=https://127.0.0.1:{port}"];
-            var (a, managementA, _) = await ServingInstance(dirs[0], With(storeA));
+            string[] withStore = [.. state, "--Gateway:DefinitionPollSeconds=1", "--Gateway:Modules:0=flightsql", "--Gateway:Modules:1=store"];
+            var (a, managementA, _, storeA) = await ServingInstance(dirs[0], withStore, "Gateway:Store:Listen");
             var keys = SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirs[0] });
             foreach (var secret in new[] { GroupSessionKey.Secret, GatewayIdentityModule.SigningKeySecret })
                 using (var key = await keys.TryResolveAsync(SecretRef.Parse("secret:" + secret)))
                     await SecretsRuntime.OpenStore(new GatewayOptions { DataDirectory = dirs[1] }).SetAsync(SecretName.Parse(secret), key!);
-            var (b, _, _) = await ServingInstance(dirs[1], With(storeB));
+            var (b, _, _, storeB) = await ServingInstance(dirs[1], withStore, "Gateway:Store:Listen");
             var groupState = a.Services.GetRequiredService<StateDatabase>();
 
             var serverId = await PublishEntityModelAsync(engine, database, managementA, dirs[0], groupState, Model);
@@ -912,9 +919,8 @@ public sealed class GroupStateTests : IAsyncLifetime
             await CreateTablesAsync(engine, database, Model);
 
             var dir = Path.Combine(_root, "apps");
-            var appsPort = FreePort();
-            var (app, management, _) = await ServingInstance(dir, [.. state, "--Gateway:DefinitionPollSeconds=1", "--Gateway:Modules:0=flightsql", "--Gateway:Modules:1=apps", "--Gateway:Modules:2=identity",
-                $"--Gateway:Apps:Listen=https://127.0.0.1:{appsPort}", "--Gateway:Apps:Home:ClientId=apps-host"], homeAtLocalhost: true);
+            var (app, management, _, appsPort) = await ServingInstance(dir, [.. state, "--Gateway:DefinitionPollSeconds=1", "--Gateway:Modules:0=flightsql", "--Gateway:Modules:1=apps", "--Gateway:Modules:2=identity",
+                "--Gateway:Apps:Home:ClientId=apps-host"], "Gateway:Apps:Listen", homeAtLocalhost: true);
             var groupState = app.Services.GetRequiredService<StateDatabase>();
             await PublishEntityModelAsync(engine, database, management, dir, groupState, Model);
             for (var i = 0; i < 100 && (app.Services.GetRequiredService<PublishedEntityModels>().Find("territories") is null
