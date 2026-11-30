@@ -52,6 +52,17 @@ jobs:
         with:
           name: shared-unixodbc
           packages: unixodbc
+      # DbDataKit.Sandbox.Tests start processes in Bubblewrap sandboxes. The ubuntu-latest image carries bwrap today (0.11.1, 2026-11); the install
+      # keeps the job working if the image drops it, and the tests are required (they need the user namespaces "Allow user namespaces" below allows).
+      - name: Install Bubblewrap
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/apt-cache
+        with:
+          name: shared-bubblewrap
+          packages: bubblewrap
+      - name: Require Bubblewrap (sandbox tests)
+        if: runner.os == 'Linux'
+        run: echo "DBDATAKIT_TEST_REQUIRE_BWRAP=true" >> "$GITHUB_ENV"
 
       - name: Start the shared engines (SQL Server, PostgreSQL)
         if: runner.os == 'Linux' && inputs.engines
@@ -101,6 +112,14 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           echo "DBDATAKIT_TEST_REQUIRE_NETNS=true" >> "$GITHUB_ENV"
+      # The sandbox launcher tests (DbDataKit.Sandbox.Tests) start containers on the runner's Docker engine, which ubuntu-latest runs and lets the
+      # runner's account use; required here, so a runner without it fails instead of skipping.
+      - name: Require the Docker engine (sandbox launcher tests)
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: |
+          docker version --format 'Docker engine {{.Server.Version}}, API {{.Server.APIVersion}}'
+          echo "DBDATAKIT_TEST_REQUIRE_DOCKER=true" >> "$GITHUB_ENV"
 
       - name: Restore
         run: dotnet restore DbDataKit.Shared.slnx

@@ -16,6 +16,9 @@ public sealed class TableQueryData : IDisposable
 
     private TableQueryData(DuckDBConnection db, IReadOnlyList<LoadedTable> tables) { this.db = db; Tables = tables; }
 
+    /// <summary>The database the tables are in, for checks of their rows.</summary>
+    internal DuckDBConnection Connection => db;
+
     /// <summary>Runs every query of <paramref name="queries"/> into a new in-memory database.</summary>
     public static TableQueryData Run(IReadOnlyList<TableShape> tables, TableQuerySet queries, int seed, int? scale)
     {
