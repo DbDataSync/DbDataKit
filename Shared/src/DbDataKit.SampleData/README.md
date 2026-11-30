@@ -112,7 +112,7 @@ are loaded. A seed owns its whole table: after a load, the table holds exactly t
 - `Seeds.Load(root)` reads `seeds/` as `TableQueryLoader.Load` reads `samples/`, with the same warning for a file over 10 MB.
 - `Seeds.Run(set, tables)` runs the seeds into an in-memory DuckDB under the same settings as a sample run: no extension, and no file outside
   `seeds/`. It fails with a `SampleDataException` that names the file when a seed reads the variable `seed` or `scale` (a seed's rows are the same
-  on every deploy), when a seed's table is not in the model or has no key there, when a query returns other columns than its table, and when two
+  on every deploy), when a seed's table file has `hints:` (a seed is its rows only), when a seed's table is not in the model or has no key there, when a query returns other columns than its table, and when two
   rows have one key or a row has no key.
 - `SeedTarget.PlanAsync(gate, dialect, data)` counts, per table, the rows a load would insert, update and delete, and leaves the target as it was.
 - `SeedTarget.ApplyAsync(gate, dialect, data)` makes each table match its seed by key. A row whose key the table lacks is inserted. A row whose key
