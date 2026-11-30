@@ -685,21 +685,6 @@ Which jobs run when is set by CI.
 
 ## Proposed decisions
 
-### SANDBOX-P7: how a parameter is written in a database command (default, awaiting the owner)
-
-Scenario: Ben writes `select id, total from sales.orders where changed > @since` for the `erp` slot, which is bound to SQL Server in `dev` and to
-Oracle in `prod`.
-
-- **A. Each database's own marker (built).** The text writes `@since` for SQL Server, PostgreSQL and MySQL, `:since` for Oracle and `$since` for
-  DuckDB, and the parameter is given as `since`. Ben's query fails in `prod`: Oracle does not read `@since`. Ben writes the query for each engine,
-  as he already does for the rest of its SQL.
-- **B. One marker for every database.** The text always writes `@since`, and the connector rewrites it to the engine's marker with the suite's SQL
-  lexer (`SqlParameterRewriter`, which `ParameterStyleAdapter` uses for ODBC), leaving strings, comments and quoted names alone. Ben's query runs
-  on both when the rest of its SQL does.
-
-Recommendation: A for version 1. The SQL is the database's own in every other way, and one marker alone does not make a query portable. The open
-design "One SQL dialect everywhere" is where one marker for every database belongs, as the next version of the API.
-
 ### SANDBOX-P9: whether the connection APIs are listed and frozen like a format (awaiting the owner)
 
 Scenario: a worker adds a parameter to `IFilesConnection.ListAsync` in a later pull request. Packages built against `files/1` call the old
