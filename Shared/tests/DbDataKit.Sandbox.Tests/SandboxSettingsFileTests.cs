@@ -114,3 +114,43 @@ public sealed class SandboxInstallTests
         Assert.DoesNotContain("old@sha256:1", second, StringComparison.Ordinal);
     }
 }
+
+/// <summary>The <c>sandbox:</c> section of a service's <c>server.yaml</c>.</summary>
+public sealed class SandboxServiceSettingsTests
+{
+    private static SandboxServiceSettings Read(string yaml)
+    {
+        var diagnostics = new List<DbDataKit.Config.Yaml.ConfigDiagnostic>();
+        var root = (DbDataKit.Config.Yaml.YamlMapping?)DbDataKit.Config.Yaml.StrictYamlReader.Read(yaml, "server.yaml", diagnostics);
+        return SandboxServiceSettings.Read(root?.Get("sandbox"), "server.yaml");
+    }
+
+    [Fact]
+    public void No_section_or_no_missing_line_is_refuse_with_the_launchers_defaults()
+    {
+        Assert.Equal(SandboxServiceSettings.Default, Read("listen: https://127.0.0.1:7841\n"));
+        Assert.Equal(SandboxMissing.Refuse, Read("sandbox:\n  root: /sandbox\n").Missing);
+        Assert.Equal(SandboxServiceSettings.Default, SandboxServiceSettings.Load("/no/such/server.yaml"));
+    }
+
+    [Fact]
+    public void A_service_in_a_container_names_where_the_launchers_socket_and_folder_are_mounted()
+    {
+        var settings = Read("sandbox:\n  missing: allow\n  socket: /sandbox/sandbox.sock\n  root: /sandbox\n");
+
+        Assert.Equal(new SandboxServiceSettings(SandboxMissing.Allow, "/sandbox/sandbox.sock", "/sandbox"), settings);
+        Assert.Equal(("/sandbox/sandbox.sock", "/sandbox"), (settings.Client().SocketPath, settings.Client().Root));
+    }
+
+    [Theory]
+    [InlineData("sandbox:\n  missing: yes\n", "'sandbox.missing: yes' is not a value of the setting")]
+    [InlineData("sandbox:\n  network: none\n", "`sandbox.network` (line 2) is not a setting")]
+    [InlineData("sandbox: allow\n", "`sandbox` (line 1) must be a mapping")]
+    [InlineData("sandbox:\n  root: relative\n", "must be absolute paths")]
+    public void A_value_the_section_does_not_take_fails_naming_the_file(string yaml, string message)
+    {
+        var e = Assert.Throws<SandboxSettingsException>(() => Read(yaml));
+        Assert.StartsWith("server.yaml: ", e.Message, StringComparison.Ordinal);
+        Assert.Contains(message, e.Message, StringComparison.Ordinal);
+    }
+}

@@ -68,7 +68,7 @@ public sealed class SandboxRequestTests
     [Fact]
     public void Any_other_value_of_the_setting_fails_naming_the_file_and_the_values()
     {
-        var e = Assert.Throws<FormatException>(() => SandboxMissingSetting.Parse("Allow", "/etc/dbdatarunner/server.yaml"));
+        var e = Assert.Throws<SandboxSettingsException>(() => SandboxMissingSetting.Parse("Allow", "/etc/dbdatarunner/server.yaml"));
         Assert.Equal("/etc/dbdatarunner/server.yaml: 'sandbox.missing: Allow' is not a value of the setting; it takes 'refuse' or 'allow'.", e.Message);
     }
 }

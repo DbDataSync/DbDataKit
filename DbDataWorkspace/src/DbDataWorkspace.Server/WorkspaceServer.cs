@@ -87,6 +87,9 @@ public static class WorkspaceServer
         builder.Services.AddSingleton<IOutboundAudit>(new WorkspaceOutbound.Audit(audit));
         builder.Services.AddOutboundGate(settings.Outbound ?? WorkspaceOutbound.Load(settings.ServerYaml), WorkspaceOutbound.Service);
 
+        // the sandbox: section: where the sandbox launcher is and what author code does when it does not answer; a value it does not take stops the start
+        builder.Services.AddSingleton(DbDataKit.Sandbox.SandboxServiceSettings.Load(settings.ServerYaml));
+
         // what the join step of the start needs: the joins this server waits on (the console's callback confirms them) and where the joined console is kept
         builder.Services.AddSingleton<PendingJoins>();
         builder.Services.AddSingleton(new JoinTarget(state, clients, instanceId, fingerprint));

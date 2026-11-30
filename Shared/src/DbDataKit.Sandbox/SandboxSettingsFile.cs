@@ -178,4 +178,4 @@ public sealed record SandboxProgramSettings(SandboxLauncherSettings Launcher, st
 }
 
 /// <summary>The launcher's settings file is missing or holds a value the launcher does not take; the message names the file and the key.</summary>
-public sealed class SandboxSettingsException(string message) : Exception(message);
+public sealed class SandboxSettingsException(string message) : InvalidOperationException(message);

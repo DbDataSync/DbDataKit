@@ -23,7 +23,7 @@ public enum SandboxRunLabel
 /// <summary>Reads the setting <c>sandbox.missing</c> and decides what a run does when the sandbox is unavailable.</summary>
 public static class SandboxMissingSetting
 {
-    /// <summary>The setting's name in a service's settings file.</summary>
+    /// <summary>The setting's name in a service's settings file: <c>missing</c> in its <c>sandbox:</c> section (<see cref="SandboxServiceSettings"/>).</summary>
     public const string Name = "sandbox.missing";
 
     /// <summary>
@@ -35,7 +35,7 @@ public static class SandboxMissingSetting
     {
         null or "refuse" => SandboxMissing.Refuse,
         "allow" => SandboxMissing.Allow,
-        _ => throw new FormatException($"{file}: '{Name}: {value}' is not a value of the setting; it takes 'refuse' or 'allow'."),
+        _ => throw new SandboxSettingsException($"{file}: '{Name}: {value}' is not a value of the setting; it takes 'refuse' or 'allow'."),
     };
 
     /// <summary>

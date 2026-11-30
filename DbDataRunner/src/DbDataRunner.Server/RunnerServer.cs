@@ -104,6 +104,9 @@ public static class RunnerServer
             host.Telemetry = DbDataKit.Telemetry.TelemetrySettings.Load(settings.ServerYaml);   // the telemetry: section; off unless it says enabled (plan 22a GP28)
             host.Version = Version;
         });
+        // the sandbox: section: where the sandbox launcher is and what author code does when it does not answer; a value it does not take stops the start
+        var sandbox = DbDataKit.Sandbox.SandboxServiceSettings.Load(settings.ServerYaml);
+        builder.Services.AddSingleton(sandbox);
         // stopping waits for the running tasks to take their cancellation, and then for the processes to go
         builder.Services.Configure<HostOptions>(h => h.ShutdownTimeout = TimeSpan.FromTicks(Math.Max(h.ShutdownTimeout.Ticks, (settings.CancellationGrace + TimeSpan.FromSeconds(30)).Ticks)));
         builder.WebHost.ConfigureKestrel(o =>

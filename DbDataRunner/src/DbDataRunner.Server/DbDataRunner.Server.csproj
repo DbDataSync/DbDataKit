@@ -44,6 +44,7 @@
     <DbDataKitReference Include="Connections.MySql" />   <!-- plan 33 SC22h: the binding test tries every Sync engine (MySQL and MariaDB, Oracle) -->
     <DbDataKitReference Include="Connections.Oracle" />
     <DbDataKitReference Include="Web" />   <!-- pairing, key rotation, the version header and the token check -->
+    <DbDataKitReference Include="Sandbox" />   <!-- the sandbox: section of server.yaml, and the client of the sandbox launcher -->
     <DbDataKitReference Include="Upgrade" />   <!-- the server upgrades itself when the console says so; plan 24a UC09 -->
   </ItemGroup>
   <ItemGroup Condition="'$(UseLocalDbDataKit)' == 'true'">
