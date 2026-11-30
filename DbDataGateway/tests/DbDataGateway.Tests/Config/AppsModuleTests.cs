@@ -65,14 +65,24 @@ public sealed class AppsModuleTests : IAsyncLifetime
 
     private async Task<(HttpClient Apps, HttpClient Home)> StartAsync(string clientId)
     {
-        var identityPort = FreePort();
-        while (identityPort == appsPort) identityPort = FreePort();   // a port given back is free to be handed out again, to the second listener too
-        app = GatewayHost.Build([
-            $"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Management:Enabled=false", "--Gateway:Modules:0=apps", "--Gateway:Modules:1=identity",
-            "--Gateway:Apps:RolesRefreshSeconds=1", $"--Gateway:Apps:Listen=https://127.0.0.1:{appsPort}", $"--Gateway:Apps:Home:ClientId={clientId}", 
-            $"--Gateway:Identity:Listen=https://127.0.0.1:{identityPort}", $"--Gateway:Identity:PublicUrl=https://localhost:{identityPort}",
-        ]);
-        await app.StartAsync();
+        var identityPort = 0;
+        var first = true;
+        app = await TestPorts.StartAsync(() =>
+        {
+            if (!first)
+            {
+                // the apps port was taken before the host bound it: the host takes another, and the client's callback names that one
+                appsPort = FreePort();
+                new OidcClients(GatewayState.Open(dataDirectory)).SetRedirectUris(clientId, [$"https://localhost:{appsPort}{AppsEndpoints.CallbackPath}"]);
+            }
+            first = false;
+            identityPort = FreePort();
+            return GatewayHost.Build([
+                $"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Management:Enabled=false", "--Gateway:Modules:0=apps", "--Gateway:Modules:1=identity",
+                "--Gateway:Apps:RolesRefreshSeconds=1", $"--Gateway:Apps:Listen=https://127.0.0.1:{appsPort}", $"--Gateway:Apps:Home:ClientId={clientId}",
+                $"--Gateway:Identity:Listen=https://127.0.0.1:{identityPort}", $"--Gateway:Identity:PublicUrl=https://localhost:{identityPort}",
+            ]);
+        });
         return (Trusting($"https://localhost:{appsPort}"), Trusting($"https://localhost:{identityPort}"));
     }
 

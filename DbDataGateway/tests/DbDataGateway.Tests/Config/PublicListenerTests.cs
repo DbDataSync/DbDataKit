@@ -73,13 +73,30 @@ public sealed class PublicListenerTests : IAsyncLifetime
     private static HttpClient Trusting(string url) =>
         new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, ServerCertificateCustomValidationCallback = (_, _, _, _) => true }) { BaseAddress = new Uri(url) };
 
-    private async Task StartAsync(IEnumerable<string> modules, params string[] more)
+    private Task StartAsync(IEnumerable<string> modules, params string[] more) => StartAsync(modules, null, null, more);
+
+    /// <summary>
+    /// Starts the host on <see cref="publicPort"/>. When a port was taken before the host bound it, the host is built again on a new public port, the
+    /// apps host's sign-in <paramref name="client"/> (its id and callback path) is told the new callback, and <paramref name="perAttempt"/> gives the
+    /// settings that name the other ports again.
+    /// </summary>
+    private async Task StartAsync(IEnumerable<string> modules, (string Id, string CallbackPath)? client, Func<string[]>? perAttempt, params string[] more)
     {
-        var args = new List<string> { $"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Management:Enabled=false", "--Gateway:DefinitionPollSeconds=1", $"--Gateway:Public:Listen=https://127.0.0.1:{publicPort}" };
-        args.AddRange(modules.Select((m, i) => $"--Gateway:Modules:{i}={m}"));
-        args.AddRange(more);
-        app = GatewayHost.Build([.. args]);
-        await app.StartAsync();
+        var first = true;
+        app = await TestPorts.StartAsync(() =>
+        {
+            if (!first)
+            {
+                publicPort = FreePort();
+                if (client is { } c) new OidcClients(GatewayState.Open(dataDirectory)).SetRedirectUris(c.Id, [$"https://localhost:{publicPort}{c.CallbackPath}"]);
+            }
+            first = false;
+            var args = new List<string> { $"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Management:Enabled=false", "--Gateway:DefinitionPollSeconds=1", $"--Gateway:Public:Listen=https://127.0.0.1:{publicPort}" };
+            args.AddRange(modules.Select((m, i) => $"--Gateway:Modules:{i}={m}"));
+            args.AddRange(more);
+            if (perAttempt is not null) args.AddRange(perAttempt());
+            return GatewayHost.Build([.. args]);
+        });
     }
 
     private T Get<T>() where T : notnull => app!.Services.GetRequiredService<T>();
@@ -130,7 +147,7 @@ public sealed class PublicListenerTests : IAsyncLifetime
             instances.Save(new AppInstance("acme", "notes"), "ada");
             clientId = new OidcClients(database).Register("Apps", [$"https://localhost:{publicPort}{AppsEndpoints.CallbackPath}"], confidential: false).Item1.ClientId;
         }
-        await StartAsync(["identity", "apps", "store", "views", "feeds", "mcp"], $"--Gateway:Apps:RolesRefreshSeconds=1", $"--Gateway:Apps:Home:ClientId={clientId}");
+        await StartAsync(["identity", "apps", "store", "views", "feeds", "mcp"], (clientId, AppsEndpoints.CallbackPath), null, $"--Gateway:Apps:RolesRefreshSeconds=1", $"--Gateway:Apps:Home:ClientId={clientId}");
         var state = Get<StateDatabase>();
         var token = Person();
         PublishModel();
@@ -213,7 +230,7 @@ public sealed class PublicListenerTests : IAsyncLifetime
             // the redirect URI of the apps host is under the apps path
             clientId = new OidcClients(database).Register("Apps", [$"https://localhost:{publicPort}/programs/-/callback"], confidential: false).Item1.ClientId;
         }
-        await StartAsync(["identity", "apps", "store", "views", "feeds", "mcp"], "--Gateway:Apps:RolesRefreshSeconds=1", $"--Gateway:Apps:Home:ClientId={clientId}",
+        await StartAsync(["identity", "apps", "store", "views", "feeds", "mcp"], (clientId, "/programs/-/callback"), null, "--Gateway:Apps:RolesRefreshSeconds=1", $"--Gateway:Apps:Home:ClientId={clientId}",
             "--Gateway:Identity:Path=/accounts", "--Gateway:Apps:Path=/programs", "--Gateway:Store:Path=/warehouse", "--Gateway:Views:Path=/reports", "--Gateway:Rest:Path=/odata", "--Gateway:Mcp:Path=/agents");
         var state = Get<StateDatabase>();
         var token = Person();
@@ -281,9 +298,12 @@ public sealed class PublicListenerTests : IAsyncLifetime
     public async Task A_module_with_a_port_of_its_own_answers_there_and_not_under_its_prefix()
     {
         publicPort = FreePort();
-        var storePort = FreePort();
-        while (storePort == publicPort) storePort = FreePort();
-        await StartAsync(["store", "feeds"], $"--Gateway:Store:Listen=https://127.0.0.1:{storePort}");
+        var storePort = 0;
+        await StartAsync(["store", "feeds"], null, () =>
+        {
+            storePort = FreePort();
+            return [$"--Gateway:Store:Listen=https://127.0.0.1:{storePort}"];
+        });
         var token = Person();
         using var pub = Trusting($"https://localhost:{publicPort}");
         using var own = Trusting($"https://localhost:{storePort}");
