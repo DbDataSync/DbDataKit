@@ -40,10 +40,34 @@ public sealed record HttpApiRequest(string Method, string Path)
     };
 }
 
-/// <summary>A response with a success status, read whole: the status, the headers (names compared without case) and the body.</summary>
+/// <summary>A response read whole, whatever its status: the status, the headers (names compared without case) and the body. <see cref="EnsureSuccess"/> turns one that is not a success into the classified failure.</summary>
 public sealed record HttpApiResponse(int Status, IReadOnlyDictionary<string, IReadOnlyList<string>> Headers, byte[] Body)
 {
     public string Text => Encoding.UTF8.GetString(Body);
+
+    /// <summary>Whether the status is a success (200 to 299).</summary>
+    public bool IsSuccess => Status is >= 200 and <= 299;
+
+    /// <summary>
+    /// The failure of a status that is not a success, or null for a success. Its code is <c>http-&lt;status&gt;</c>: 401 is a rejected login, 403 a missing permission, 404 and 410 not found, 408 a timeout, 429 rate limited, 5xx unavailable,
+    /// 400, 405, 406, 409, 411, 413, 414, 415 and 422 a request that was not accepted, and any other status <see cref="ConnectionApiFailureKind.Other"/>.
+    /// </summary>
+    public ConnectionApiFailure? Failure => IsSuccess ? null : new ConnectionApiFailure(KindOf(Status), "http-" + Status);
+
+    /// <summary>Returns this response when its status is a success, and otherwise throws <see cref="ConnectionApiException"/> with <see cref="Failure"/>. The exception's message says nothing of the body.</summary>
+    public HttpApiResponse EnsureSuccess() => Failure is { } failure ? throw new ConnectionApiException(failure) : this;
+
+    private static ConnectionApiFailureKind KindOf(int status) => status switch
+    {
+        401 => ConnectionApiFailureKind.Login,
+        403 => ConnectionApiFailureKind.Permission,
+        404 or 410 => ConnectionApiFailureKind.NotFound,
+        408 => ConnectionApiFailureKind.Timeout,
+        429 => ConnectionApiFailureKind.RateLimited,
+        >= 500 => ConnectionApiFailureKind.Unavailable,
+        400 or 405 or 406 or 409 or 411 or 413 or 414 or 415 or 422 => ConnectionApiFailureKind.Syntax,
+        _ => ConnectionApiFailureKind.Other,
+    };
 
     public string? Header(string name) => Headers.TryGetValue(name, out var values) ? string.Join(", ", values) : null;
 
@@ -96,13 +120,18 @@ public sealed record HttpApiPage(int Number, IReadOnlyList<JsonElement> Items, s
 
 /// <summary>
 /// A connection to an HTTP API. The connection signs every request in as its binding says, waits as the API's rate limit and <c>Retry-After</c> say, and retries a temporary failure (429, 5xx, a network failure, a timeout) of a request that is safe to repeat.
-/// A response that is not a success, after the retries, throws <see cref="ConnectionApiException"/> with the code <c>http-&lt;status&gt;</c>: 401 is a rejected login, 403 a missing permission, 404 and 410 not found, 429 rate limited, 5xx unavailable.
 /// </summary>
 public interface IHttpConnection : IAsyncDisposable
 {
-    /// <summary>Sends a request and reads the whole response.</summary>
+    /// <summary>
+    /// Sends a request and reads the whole response, whatever its status once the retries are over: a caller reads an API's error body and decides what to do, or calls <see cref="HttpApiResponse.EnsureSuccess"/> to fail on a status that is not a success.
+    /// A failure with no response (the network, a timeout, TLS) throws <see cref="ConnectionApiException"/>.
+    /// </summary>
     Task<HttpApiResponse> SendAsync(HttpApiRequest request, CancellationToken cancellationToken = default);
 
-    /// <summary>The pages of a <c>GET</c>, one request at a time as the caller asks for them (a caller that stops after the first page has sent one request). <paramref name="resumeFrom"/> is the <see cref="HttpApiPage.Resume"/> of an earlier page.</summary>
+    /// <summary>
+    /// The pages of a <c>GET</c>, one request at a time as the caller asks for them (a caller that stops after the first page has sent one request). <paramref name="resumeFrom"/> is the <see cref="HttpApiPage.Resume"/> of an earlier page.
+    /// A page whose status is not a success, after the retries, throws <see cref="ConnectionApiException"/> with the code <c>http-&lt;status&gt;</c>, classified as <see cref="HttpApiResponse.Failure"/> says.
+    /// </summary>
     IAsyncEnumerable<HttpApiPage> PagesAsync(string path, HttpPaging paging, IReadOnlyList<KeyValuePair<string, string?>>? query = null, string? resumeFrom = null, CancellationToken cancellationToken = default);
 }

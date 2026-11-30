@@ -46,7 +46,9 @@ with the provider of its engine from `ShippedConnectors.Databases`. A caller wit
 
 `HttpConnector.Open(definition, secrets, options)` opens a connection of kind `http`. `OutsideHttpOptions` sets its rate limit, its retries and a
 dry run, as `DbDataKit.Runner.Kit.Http` describes. A request for a full address, a scheme-relative address or a path with `..` is refused with
-`Permission` before anything is sent, so the connection's sign-in goes only to its own address.
+`Permission` before anything is sent, so the connection's sign-in goes only to its own address. A request's answer comes back whatever its
+status once the kit's retries are over (`OutsideHttp.SendForAnyStatusAsync`), and the job calls `EnsureSuccess()` to fail on one that is not a
+success.
 
 ## Tests
 

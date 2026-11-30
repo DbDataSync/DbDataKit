@@ -39,7 +39,7 @@ public static class HttpConnector
             var relative = Relative(request.Path, request.Query);
             try
             {
-                var response = await http.SendAsync(() => Message(request, relative), cancellationToken).ConfigureAwait(false);
+                var response = await http.SendForAnyStatusAsync(() => Message(request, relative), cancellationToken).ConfigureAwait(false);
                 return new HttpApiResponse((int)response.Status, response.Headers.ToDictionary(h => h.Key, h => (IReadOnlyList<string>)h.Value, StringComparer.OrdinalIgnoreCase), response.Body);
             }
             catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested) { throw Classified(e, cancellationToken); }

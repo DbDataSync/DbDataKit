@@ -700,20 +700,6 @@ Oracle in `prod`.
 Recommendation: A for version 1. The SQL is the database's own in every other way, and one marker alone does not make a query portable. The open
 design "One SQL dialect everywhere" is where one marker for every database belongs, as the next version of the API.
 
-### SANDBOX-P8: what the HTTP connection API returns for an answer that is not a success (default, awaiting the owner)
-
-Scenario: Ben's job posts an order to `orders`. The supplier's API answers `422` with `{"error": "sku A-17 is discontinued"}`, and Ben wants to
-log the reason and go on to the next order.
-
-- **A. A failure (built).** `SendAsync` throws `ConnectionApiException` with the kind `Syntax` and the code `http-422`. The body is not passed on,
-  so Ben's job knows that the order was refused but not why. This is what the kit's `OutsideHttp` does today.
-- **B. The response, whatever its status.** After the retries of a temporary failure, `SendAsync` returns the status, the headers and the body,
-  and `EnsureSuccess()` throws the classified failure for a caller that wants A. Ben's job reads the reason from the body.
-
-Recommendation: B. An API's error body is often the only place that says what to fix, and it is the API's own answer to the author's request. The
-connector runtime still keeps the sign-in out of what it returns. The API version 1 is not yet called from a sandbox, so the change costs nothing
-now and a new version later.
-
 ### SANDBOX-P9: whether the connection APIs are listed and frozen like a format (awaiting the owner)
 
 Scenario: a worker adds a parameter to `IFilesConnection.ListAsync` in a later pull request. Packages built against `files/1` call the old
