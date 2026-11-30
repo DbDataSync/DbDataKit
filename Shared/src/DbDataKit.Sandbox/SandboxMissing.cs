@@ -27,13 +27,13 @@ public static class SandboxMissingSetting
     public const string Name = "sandbox.missing";
 
     /// <summary>
-    /// The setting's value: <c>refuse</c> or <c>allow</c>; <c>null</c> when <paramref name="value"/> is null (the file has no such line). Any
-    /// other value fails, naming the file, the setting and the values it takes.
+    /// The setting's value: <c>refuse</c> or <c>allow</c>. A file with no such line (<paramref name="value"/> null) is <c>refuse</c>, as on a new
+    /// install: running author code without a sandbox is an administrator's choice, never one an upgrade makes. Any other value fails, naming the
+    /// file, the setting and the values it takes.
     /// </summary>
-    public static SandboxMissing? Parse(string? value, string file) => value switch
+    public static SandboxMissing Parse(string? value, string file) => value switch
     {
-        null => null,
-        "refuse" => SandboxMissing.Refuse,
+        null or "refuse" => SandboxMissing.Refuse,
         "allow" => SandboxMissing.Allow,
         _ => throw new FormatException($"{file}: '{Name}: {value}' is not a value of the setting; it takes 'refuse' or 'allow'."),
     };
@@ -51,7 +51,9 @@ public static class SandboxMissingSetting
     /// (the returned message names the setting) and runs unsandboxed at <see cref="SandboxMissing.Allow"/>; every other result was sandboxed.
     /// </summary>
     public static (SandboxRunLabel? Label, string? Refusal) Decide(SandboxResult result, SandboxMissing setting, string service) =>
-        result.Unavailable is null ? (SandboxRunLabel.Sandboxed, null)
-        : setting == SandboxMissing.Allow ? (SandboxRunLabel.UnsandboxedAllowed, null)
-        : (null, RefusalMessage(service, result.Unavailable));
+        result.Unavailable is null ? (SandboxRunLabel.Sandboxed, null) : Unavailable(result.Unavailable, setting, service);
+
+    /// <summary>What a service does when it could not open a run (<see cref="SandboxUnavailableException"/>): run unsandboxed, or refuse.</summary>
+    public static (SandboxRunLabel? Label, string? Refusal) Unavailable(string why, SandboxMissing setting, string service) =>
+        setting == SandboxMissing.Allow ? (SandboxRunLabel.UnsandboxedAllowed, null) : (null, RefusalMessage(service, why));
 }

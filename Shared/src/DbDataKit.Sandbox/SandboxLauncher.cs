@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net.Sockets;
-using System.Text;
-using System.Text.Json;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -9,71 +8,138 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace DbDataKit.Sandbox;
 
 /// <summary>
-/// The sandbox launcher: it checks a request (<see cref="SandboxRequestCheck"/>), then runs it in a fresh container that it removes afterwards. It
-/// alone writes the container's options: no network, a read-only root and an in-memory <c>/tmp</c>, no capabilities, no new privileges, the
-/// platform's default seccomp profile, the sandbox account, a small init, the request's limits, the run's folder at <c>/work</c> and the named
-/// shared folders read-only at <c>/input/&lt;path&gt;</c>, and the platform's runtime the administrator set.
+/// The sandbox launcher: it checks a request (<see cref="SandboxRequestCheck"/>), makes the run's folder, and runs the request in a fresh container
+/// that it removes afterwards. It alone writes the container's options: no network, a read-only root and an in-memory <c>/tmp</c>, no
+/// capabilities, no new privileges, the platform's default seccomp profile, the sandbox account, a small init, the request's limits, the run's
+/// folder at <c>/work</c> and the named shared folders read-only at <c>/input/&lt;path&gt;</c>, and the platform's runtime the administrator set.
 /// </summary>
+/// <remarks>
+/// A run is a handle (<see cref="OpenAsync"/>): the launcher names the run's folder with an id of its own, the caller writes the inputs into it,
+/// starts the run once and reads the outputs, and disposing the handle stops the container if it still runs and deletes the folder. On the socket
+/// the handle is the caller's connection, so a caller that dies leaves nothing behind.
+/// </remarks>
 public sealed class SandboxLauncher(SandboxLauncherSettings settings, DockerApi platform, ILogger<SandboxLauncher>? logger = null)
 {
-    private readonly ILogger log = logger ?? NullLogger<SandboxLauncher>.Instance;
-
-    /// <summary>The label every container the launcher starts carries, with the run's name as its value.</summary>
+    /// <summary>The label every container the launcher starts carries, with the run's id as its value.</summary>
     public const string RunLabel = "dbdatakit.sandbox.run";
 
-    /// <summary>The most bytes the launcher reads of one request on its socket.</summary>
-    public const int MaxRequestBytes = 1024 * 1024;
+    /// <summary>The label that carries the caller's name of the run, for logs and the audit.</summary>
+    public const string CallerRunLabel = "dbdatakit.sandbox.caller-run";
 
-    private readonly ConcurrentDictionary<string, byte> running = new(StringComparer.Ordinal);
+    private readonly ILogger log = logger ?? NullLogger<SandboxLauncher>.Instance;
     private readonly ConcurrentDictionary<string, Lazy<Task>> pulls = new(StringComparer.Ordinal);
 
     /// <summary>The launcher's settings.</summary>
     public SandboxLauncherSettings Settings => settings;
 
-    /// <summary>Checks a request and, when it passes, runs it to its end in a container that is removed afterwards.</summary>
-    public async Task<SandboxResult> RunAsync(string requestJson, CancellationToken cancel)
+    /// <summary>
+    /// What the launcher does when it starts, before it answers anyone: it makes its folders, removes the run folders and containers a crash left
+    /// behind (no run is open at start), and runs a probe container on the configured runtime. A probe that fails stops the start with a
+    /// <see cref="SandboxLauncherStartException"/> that names the runtime and the platform's answer, so a runtime that cannot run containers
+    /// (a broken <c>runsc</c>, a platform that does not answer) is found before a run needs it.
+    /// </summary>
+    public async Task PrepareAsync(CancellationToken cancel)
     {
-        var (request, refusal) = SandboxRequestCheck.Check(requestJson, settings);
-        if (request is null) return SandboxResult.Refuse(refusal!);
-        if (!running.TryAdd(request.Run, 0)) return SandboxResult.Refuse($"The run '{request.Run}' is already running.");
+        SandboxFolders.Prepare(settings);
+        foreach (var leftover in Directory.EnumerateFileSystemEntries(settings.RunsFolder))
+        {
+            log.LogInformation("Removing the run folder {Folder}, left behind by an earlier launcher.", leftover);
+            SandboxFolders.Delete(leftover, log);
+        }
+        var runtime = settings.Runtimes.First();
         try
         {
-            return await RunCheckedAsync(request, cancel);
+            foreach (var id in await platform.ListAsync(RunLabel, cancel))
+                await platform.RemoveAsync(id, cancel);
+            var probe = await OpenCheckedAsync(
+                new SandboxRequest("probe", runtime.Key, settings.ProbeCommand, null, null, settings.ProbeMemoryMb, 1, settings.ProbeProcesses, settings.ProbeTimeoutSeconds),
+                SandboxFolders.OwnGid(), cancel);
+            SandboxResult result;
+            await using (probe) result = await probe.StartAsync(cancel);
+            if (result.ExitCode != 0 || result.Failure is not null || result.Unavailable is not null || result.TimedOut)
+                throw new SandboxLauncherStartException(
+                    $"The sandbox launcher's probe run on the container runtime '{settings.ContainerRuntime}' with the image {runtime.Value} failed " +
+                    $"(exit {result.ExitCode}{(result.TimedOut ? ", killed at its time limit" : "")}): " +
+                    $"{result.Unavailable ?? result.Failure ?? (result.Stderr + result.Stdout).Trim()}. " +
+                    "Check that the runtime is registered with the container platform and works on this machine.");
+        }
+        catch (ContainerPlatformUnavailableException e)
+        {
+            throw new SandboxLauncherStartException($"The sandbox launcher has no container platform: {e.Message}", e);
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new SandboxLauncherStartException(
+                $"The sandbox launcher's probe run on the container runtime '{settings.ContainerRuntime}' with the image {runtime.Value} failed: {e.Message}", e);
+        }
+    }
+
+    /// <summary>
+    /// Checks a request and, when it passes, makes the run's folder, reachable only by the sandbox account and the caller's group
+    /// <paramref name="callerGid"/>. The result holds the open run, or why there is none (a refusal, no container platform, a failure).
+    /// </summary>
+    public async Task<(SandboxRunHandle? Run, SandboxResult? Answer)> OpenAsync(string requestJson, int callerGid, CancellationToken cancel)
+    {
+        var (request, refusal) = SandboxRequestCheck.Check(requestJson, settings);
+        if (request is null) return (null, SandboxResult.Refuse(refusal!));
+        try
+        {
+            return (await OpenCheckedAsync(request, callerGid, cancel), null);
+        }
+        catch (ContainerPlatformUnavailableException e)
+        {
+            return (null, SandboxResult.NoPlatform(e.Message));
+        }
+        catch (InvalidOperationException e)
+        {
+            return (null, SandboxResult.Failed(e.Message));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            log.LogError(e, "The sandbox launcher could not make a run's folder.");
+            return (null, SandboxResult.Failed($"The launcher could not make the run's folder: {e.Message}"));
+        }
+    }
+
+    /// <summary>Opens a run as this process's group, starts it, waits for its end and closes it: for a run that needs no inputs and no files back.</summary>
+    public async Task<SandboxResult> RunAsync(string requestJson, CancellationToken cancel)
+    {
+        var (run, answer) = await OpenAsync(requestJson, SandboxFolders.OwnGid(), cancel);
+        if (run is null) return answer!;
+        await using (run) return await run.StartAsync(cancel);
+    }
+
+    private async Task<SandboxRunHandle> OpenCheckedAsync(SandboxRequest request, int callerGid, CancellationToken cancel)
+    {
+        var image = settings.Runtimes[request.Runtime];
+        await EnsureImageAsync(image, cancel);
+        var id = RandomNumberGenerator.GetHexString(24, lowercase: true);
+        var folder = settings.RunsFolder + "/" + id;
+        SandboxFolders.CreateRunFolder(folder, callerGid);
+        return new SandboxRunHandle(this, request, id, folder, image, callerGid);
+    }
+
+    internal async Task<SandboxResult> ExecuteAsync(SandboxRunHandle run, Action<string> created, CancellationToken cancel)
+    {
+        string id;
+        try
+        {
+            id = await platform.CreateAsync(ContainerBody(run.Request, run.Image, run.Folder, run.Id, run.CallerGid), cancel);
         }
         catch (ContainerPlatformUnavailableException e)
         {
             return SandboxResult.NoPlatform(e.Message);
         }
-        finally
+        catch (InvalidOperationException e)
         {
-            running.TryRemove(request.Run, out _);
+            return SandboxResult.Failed(e.Message);
         }
-    }
-
-    private async Task<SandboxResult> RunCheckedAsync(SandboxRequest request, CancellationToken cancel)
-    {
-        var image = settings.Runtimes[request.Runtime];
-        await EnsureImageAsync(image, cancel);
-
-        var work = settings.RunsFolder + "/" + request.Run;
-        try
-        {
-            Directory.CreateDirectory(work);
-            // The sandbox account is not the launcher's, so the run's folder is open to every account; the mode of the runs folder above it
-            // decides which other accounts reach it.
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(work, (UnixFileMode)0x1FF);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return SandboxResult.Failed($"The launcher could not make the run's folder {work}: {e.Message}");
-        }
-
-        var id = await platform.CreateAsync(ContainerBody(request, image, work), cancel);
+        created(id);
         try
         {
             await platform.StartAsync(id, cancel);
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-            limit.CancelAfter(TimeSpan.FromSeconds(request.TimeoutSeconds));
+            limit.CancelAfter(TimeSpan.FromSeconds(run.Request.TimeoutSeconds));
             int exitCode;
             var timedOut = false;
             try
@@ -89,26 +155,40 @@ public sealed class SandboxLauncher(SandboxLauncherSettings settings, DockerApi 
             var (stdout, stderr, truncated) = await platform.LogsAsync(id, settings.MaxOutputBytes, cancel);
             return new SandboxResult(exitCode, stdout, stderr, timedOut) { OutputTruncated = truncated };
         }
+        catch (ContainerPlatformUnavailableException e)
+        {
+            return SandboxResult.NoPlatform(e.Message);
+        }
         catch (InvalidOperationException e)
         {
             return SandboxResult.Failed(e.Message);
         }
         finally
         {
-            try
-            {
-                await platform.RemoveAsync(id, CancellationToken.None);
-            }
-            catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException or HttpRequestException)
-            {
-                // the run's result is already decided; a container left behind carries the run's label, and the error goes to the log
-                log.LogError(e, "The sandbox launcher could not remove the container {Id} of the run {Run}.", id, request.Run);
-            }
+            await RemoveContainerAsync(id, run);
         }
     }
 
+    internal async Task RemoveContainerAsync(string id, SandboxRunHandle run)
+    {
+        try
+        {
+            await platform.RemoveAsync(id, CancellationToken.None);
+        }
+        catch (Exception e) when (e is InvalidOperationException or ContainerPlatformUnavailableException or HttpRequestException)
+        {
+            // a container left behind carries the run's label, and the launcher's next start removes it
+            log.LogError(e, "The sandbox launcher could not remove the container {Id} of the run {Run} ({CallerRun}).", id, run.Id, run.Request.Run);
+        }
+    }
+
+    internal void DeleteFolder(SandboxRunHandle run) => SandboxFolders.Delete(run.Folder, log);
+
+    /// <summary>The process limit the container gets: the run's own, plus the allowance for gVisor's own processes under <c>runsc</c>.</summary>
+    internal int ContainerProcesses(int processes) => processes + (settings.ContainerRuntime == "runsc" ? settings.GvisorProcessAllowance : 0);
+
     /// <summary>The body of <c>POST /containers/create</c> for a checked request: every option is the launcher's own.</summary>
-    internal JsonObject ContainerBody(SandboxRequest request, string image, string work)
+    internal JsonObject ContainerBody(SandboxRequest request, string image, string work, string id, int callerGid)
     {
         var binds = new JsonArray { $"{work}:/work:rw" };
         foreach (var path in request.ReadOnly ?? [])
@@ -118,11 +198,12 @@ public sealed class SandboxLauncher(SandboxLauncherSettings settings, DockerApi 
         {
             ["Image"] = image,
             ["Cmd"] = new JsonArray([.. request.Command.Select(c => (JsonNode)c)]),
-            ["User"] = settings.SandboxAccount,
+            // the sandbox account, with the caller's group as its group, so it reaches the run's folder and the caller reads what it wrote
+            ["User"] = $"{settings.SandboxUid}:{callerGid}",
             ["WorkingDir"] = "/work",
             ["Env"] = new JsonArray([.. (request.Variables ?? new Dictionary<string, string>()).Select(v => (JsonNode)$"{v.Key}={v.Value}")]),
             ["NetworkDisabled"] = true,
-            ["Labels"] = new JsonObject { [RunLabel] = request.Run },
+            ["Labels"] = new JsonObject { [RunLabel] = id, [CallerRunLabel] = request.Run },
             ["HostConfig"] = new JsonObject
             {
                 ["NetworkMode"] = "none",
@@ -136,7 +217,7 @@ public sealed class SandboxLauncher(SandboxLauncherSettings settings, DockerApi 
                 ["Memory"] = memory,
                 ["MemorySwap"] = memory,
                 ["NanoCpus"] = (long)(request.Cpus * 1_000_000_000),
-                ["PidsLimit"] = request.Processes,
+                ["PidsLimit"] = ContainerProcesses(request.Processes),
                 ["Tmpfs"] = new JsonObject { ["/tmp"] = $"rw,nosuid,nodev,size={settings.TmpMb}m,mode=1777" },
                 ["Binds"] = binds,
                 ["Runtime"] = settings.ContainerRuntime,
@@ -160,12 +241,13 @@ public sealed class SandboxLauncher(SandboxLauncherSettings settings, DockerApi 
     }
 
     /// <summary>
-    /// Answers requests on a Unix socket until <paramref name="cancel"/> fires: one JSON request per connection, ended by the caller closing its
-    /// side for writing, and one JSON answer. Only a caller whose account is in <see cref="SandboxLauncherSettings.ServedAccounts"/> is served,
-    /// read from the socket's peer credentials, so the socket file's mode is not the only gate.
+    /// Answers callers on a Unix socket until <paramref name="cancel"/> fires; each connection is one run (<see cref="SandboxProtocol"/>). Only a
+    /// caller whose account is in <see cref="SandboxLauncherSettings.ServedAccounts"/> is served, read from the socket's peer credentials, so the
+    /// socket file's mode is not the only gate.
     /// </summary>
     public async Task ServeAsync(Socket listener, CancellationToken cancel)
     {
+        var sessions = new List<Task>();
         while (!cancel.IsCancellationRequested)
         {
             Socket client;
@@ -175,58 +257,92 @@ public sealed class SandboxLauncher(SandboxLauncherSettings settings, DockerApi 
             }
             catch (OperationCanceledException)
             {
-                return;
+                break;
             }
-            _ = Task.Run(() => AnswerAsync(client, cancel), CancellationToken.None);
+            sessions.RemoveAll(s => s.IsCompleted);
+            sessions.Add(Task.Run(() => SandboxProtocol.ServeAsync(this, client, log, cancel), CancellationToken.None));
         }
+        // the open runs close with the launcher: their containers are removed and their folders deleted
+        await Task.WhenAll(sessions);
+    }
+}
+
+/// <summary>The launcher cannot start: no container platform answers, or its probe run failed.</summary>
+public sealed class SandboxLauncherStartException : Exception
+{
+    public SandboxLauncherStartException(string message) : base(message) { }
+
+    public SandboxLauncherStartException(string message, Exception inner) : base(message, inner) { }
+}
+
+/// <summary>
+/// One open run on the launcher: its folder, named with the launcher's own id, which the caller fills before <see cref="StartAsync"/> and reads
+/// after it. Disposing it stops the container if it still runs and deletes the folder.
+/// </summary>
+public sealed class SandboxRunHandle : IAsyncDisposable
+{
+    private readonly SandboxLauncher launcher;
+    private readonly CancellationTokenSource closing = new();
+    private Task<SandboxResult>? execution;
+    private string? containerId;
+    private int started;
+    private int disposed;
+
+    internal SandboxRunHandle(SandboxLauncher launcher, SandboxRequest request, string id, string folder, string image, int callerGid)
+    {
+        this.launcher = launcher;
+        Request = request;
+        Id = id;
+        Folder = folder;
+        Image = image;
+        CallerGid = callerGid;
     }
 
-    private async Task AnswerAsync(Socket client, CancellationToken cancel)
+    /// <summary>The launcher's id of the run, which names its folder under <c>runs</c>.</summary>
+    public string Id { get; }
+
+    /// <summary>The run's folder on the launcher's machine, bound at <c>/work</c>.</summary>
+    public string Folder { get; }
+
+    /// <summary>The checked request.</summary>
+    public SandboxRequest Request { get; }
+
+    internal string Image { get; }
+
+    internal int CallerGid { get; }
+
+    /// <summary>Runs the request in its container, to its end or its time limit; a run starts once.</summary>
+    public Task<SandboxResult> StartAsync(CancellationToken cancel)
     {
+        if (Interlocked.Exchange(ref started, 1) == 1)
+            return Task.FromResult(SandboxResult.Refuse($"The run {Id} was started already; a run starts once."));
+        if (Volatile.Read(ref disposed) == 1)
+            return Task.FromResult(SandboxResult.Refuse($"The run {Id} is closed."));
+        execution = ExecuteAsync(cancel);
+        return execution;
+    }
+
+    private async Task<SandboxResult> ExecuteAsync(CancellationToken cancel)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel, closing.Token);
         try
         {
-            using (client)
-            await using (var stream = new NetworkStream(client, ownsSocket: false))
-            {
-                // the request is read whole before any answer, so a refused caller reads the refusal instead of a reset connection
-                var request = await ReadRequestAsync(stream, cancel);
-                var uid = PeerUid(client);
-                var result = !settings.ServedAccounts.Contains(uid)
-                    ? SandboxResult.Refuse($"The launcher does not serve the account {uid}; it serves {string.Join(", ", settings.ServedAccounts.Order())}.")
-                    : request is null
-                    ? SandboxResult.Refuse($"The request is longer than {MaxRequestBytes} bytes.")
-                    : await RunAsync(request, cancel);
-                await stream.WriteAsync(JsonSerializer.SerializeToUtf8Bytes(result, SandboxRequest.Json), cancel);
-            }
+            return await launcher.ExecuteAsync(this, id => containerId = id, linked.Token);
         }
-        catch (Exception e) when (e is IOException or SocketException or OperationCanceledException or HttpRequestException)
+        catch (OperationCanceledException) when (closing.IsCancellationRequested)
         {
-            // the caller went away, or the launcher is stopping: there is no one to answer, so the error goes to the launcher's log
-            log.LogWarning(e, "The sandbox launcher could not answer a caller.");
+            return SandboxResult.Failed($"The run {Id} was closed before it ended.");
         }
     }
 
-    private static async Task<string?> ReadRequestAsync(Stream stream, CancellationToken cancel)
+    /// <summary>Stops the container if it still runs, then deletes the run's folder.</summary>
+    public async ValueTask DisposeAsync()
     {
-        using var buffer = new MemoryStream();
-        var chunk = new byte[16384];
-        int read;
-        long total = 0;
-        while ((read = await stream.ReadAsync(chunk, cancel)) > 0)
-        {
-            // a request past the limit is read to its end and dropped, so the caller still reads its refusal
-            total += read;
-            if (total <= MaxRequestBytes) buffer.Write(chunk, 0, read);
-        }
-        return total > MaxRequestBytes ? null : Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
-    }
-
-    // struct ucred { pid_t pid; uid_t uid; gid_t gid; }, read with SO_PEERCRED (17) at SOL_SOCKET (1) on Linux
-    private static long PeerUid(Socket client)
-    {
-        if (!OperatingSystem.IsLinux()) return -1;
-        Span<byte> credentials = stackalloc byte[12];
-        client.GetRawSocketOption(1, 17, credentials);
-        return BitConverter.ToUInt32(credentials[4..8]);
+        if (Interlocked.Exchange(ref disposed, 1) == 1) return;
+        await closing.CancelAsync();
+        if (execution is { } running) await running;
+        if (containerId is { } id) await launcher.RemoveContainerAsync(id, this);
+        launcher.DeleteFolder(this);
+        closing.Dispose();
     }
 }

@@ -89,7 +89,11 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
             awk '{print $5}' /proc/self/mountinfo
             """;
 
-        var result = await engine.Launcher(root).RunAsync(Request("files", ["sh", "-c", script], readOnly: ["packages/orders"]), Cancel);
+        var (run, answer) = await engine.Launcher(root).OpenAsync(Request("files", ["sh", "-c", script], readOnly: ["packages/orders"]), OwnGid(), Cancel);
+        Assert.Null(answer);
+        var result = await run!.StartAsync(Cancel);
+        var written = File.ReadAllText(Path.Combine(run.Folder, "out.txt"));
+        await run.DisposeAsync();
 
         Ended(result);
         var lines = result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
@@ -99,7 +103,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         Assert.Equal(2, lines.Count(l => l.Contains("can't create", StringComparison.Ordinal)));
         if (!UnderGvisor) Assert.Contains("Read-only file system", result.Stdout, StringComparison.Ordinal);
         Assert.False(File.Exists(Path.Combine(root, "shared", "packages", "orders", "x")));
-        Assert.Equal("written\n", File.ReadAllText(Path.Combine(root, "runs", "files", "out.txt")));
+        Assert.Equal("written\n", written);
         // every mount point but the engine's own: the image's root, /proc, /dev, /sys, /tmp, the files under /etc it writes and its init; Podman
         // adds empty in-memory folders at /run and /var/tmp to a read-only root, and its own init and marker file under /run
         string[] engineMounts = ["/", "/tmp", "/etc/hostname", "/etc/hosts", "/etc/resolv.conf", "/sbin/docker-init",
@@ -121,8 +125,8 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         // gVisor's /proc shows no NoNewPrivs line, and seccomp 0: the run's system calls go to gVisor's kernel, which filters its own calls
         // to the host's kernel instead
         Assert.Equal(UnderGvisor
-            ? ["65534", "65534", "CapEff: 0000000000000000", "CapBnd: 0000000000000000", "Seccomp: 0"]
-            : ["65534", "65534", "CapEff: 0000000000000000", "CapBnd: 0000000000000000", "NoNewPrivs: 1", "Seccomp: 2"], lines);
+            ? ["65534", $"{OwnGid()}", "CapEff: 0000000000000000", "CapBnd: 0000000000000000", "Seccomp: 0"]
+            : ["65534", $"{OwnGid()}", "CapEff: 0000000000000000", "CapBnd: 0000000000000000", "NoNewPrivs: 1", "Seccomp: 2"], lines);
     }
 
     [Fact]
@@ -211,7 +215,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
 
         Assert.NotNull(result.Refused);
         Assert.Contains(refusal, result.Refused, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(Path.Combine(root, "runs", "refused")));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(root, "runs")));
     }
 
     [Fact]
@@ -287,16 +291,15 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         var serving = engine.Launcher(root).ServeAsync(listener, stop.Token);
         // the same request a caller on the host sends: a run's name and folders relative to the launcher's shared folder, never a host path
         File.WriteAllText(Path.Combine(root, "request.json"),
-            Request("from-container", ["sh", "-c", "cat /input/packages/orders/job.txt > /work/out.txt; id -u"], readOnly: ["packages/orders"]));
+            Request("from-container", ["sh", "-c", "cat /input/packages/orders/job.txt in.txt > out.txt; id -u"], readOnly: ["packages/orders"]));
         // the caller runs as this test's account, as the Runner's container runs as the Runner's, with the launcher's folder mounted at /sandbox
         var id = await engine.Docker.CreateAsync(new System.Text.Json.Nodes.JsonObject
         {
             ["Image"] = callerImage,
             ["Cmd"] = new System.Text.Json.Nodes.JsonArray("sh", "-c",
-                "dotnet /caller/DbDataKit.Sandbox.TestCaller.dll /sandbox/launcher.sock < /sandbox/request.json; echo; cat /sandbox/runs/from-container/out.txt"),
-            ["User"] = $"{OwnUid()}",
+                "dotnet /caller/DbDataKit.Sandbox.TestCaller.dll /sandbox/launcher.sock /sandbox < /sandbox/request.json"),
+            ["User"] = $"{OwnUid()}:{OwnGid()}",
             ["Env"] = new System.Text.Json.Nodes.JsonArray("HOME=/tmp", "DOTNET_CLI_TELEMETRY_OPTOUT=1"),
-            ["Labels"] = new System.Text.Json.Nodes.JsonObject { [SandboxLauncher.RunLabel] = "caller" },
             ["HostConfig"] = new System.Text.Json.Nodes.JsonObject
             {
                 ["NetworkMode"] = "none",
@@ -309,15 +312,17 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
             Assert.Equal(0, await engine.Docker.WaitAsync(id, Cancel));
             var (stdout, stderr, _) = await engine.Docker.LogsAsync(id, 1 << 20, Cancel);
             var lines = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-            Assert.True(lines.Length == 2, $"the caller printed: {stdout}{stderr}");
+            Assert.True(lines.Length == 3, $"the caller printed: {stdout}{stderr}");
             var result = JsonSerializer.Deserialize<SandboxResult>(lines[0], new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
             Assert.Null(result.Refused);
             Assert.Null(result.Unavailable);
             Assert.Null(result.Failure);
             Ended(result);
             Assert.Equal("65534\n", result.Stdout);
-            // the caller reads the run's output in the mounted runs folder
-            Assert.Equal("the package", lines[1]);
+            // the caller wrote the input and read the output in the run's folder under the mounted runs folder, and closing the run deleted it
+            Assert.Equal("the package and the input", lines[1]);
+            Assert.Equal("deleted", lines[2]);
+            Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(root, "runs")));
         }
         finally
         {
@@ -374,17 +379,72 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
     }
 
     [Fact]
-    public async Task A_second_request_for_a_run_that_is_running_is_refused()
+    public async Task A_run_is_a_handle_its_folder_is_the_launchers_and_closing_it_deletes_the_folder()
     {
         engine.Need();
         var launcher = engine.Launcher(root);
-        var first = launcher.RunAsync(Request("twice", ["sleep", "3"]), Cancel);
-        await Task.Delay(500, Cancel);
 
-        var second = await launcher.RunAsync(Request("twice", ["true"]), Cancel);
+        var (first, _) = await launcher.OpenAsync(Request("same-name", ["sh", "-c", "cat in.txt > out.txt"]), OwnGid(), Cancel);
+        var (second, _) = await launcher.OpenAsync(Request("same-name", ["true"]), OwnGid(), Cancel);
 
-        Assert.Contains("'twice' is already running", second.Refused, StringComparison.Ordinal);
-        Ended(await first);
+        // the caller's name is a label; each run has a folder of its own, named by the launcher, of the caller's group and no one else's
+        Assert.NotEqual(first!.Id, second!.Id);
+        Assert.Equal(Path.Combine(root, "runs", first.Id), first.Folder);
+        if (!OperatingSystem.IsWindows()) Assert.Equal((UnixFileMode)0x5F8, File.GetUnixFileMode(first.Folder));
+        File.WriteAllText(Path.Combine(first.Folder, "in.txt"), "the input");
+        Ended(await first.StartAsync(Cancel));
+        Assert.Equal("the input", File.ReadAllText(Path.Combine(first.Folder, "out.txt")));
+        Assert.Contains("starts once", (await first.StartAsync(Cancel)).Refused, StringComparison.Ordinal);
+
+        await first.DisposeAsync();
+        await second.DisposeAsync();
+
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(root, "runs")));
+    }
+
+    [Fact]
+    public async Task A_caller_that_goes_away_during_its_run_leaves_no_container_and_no_folder()
+    {
+        engine.Need();
+        var socket = Path.Combine(root, "launcher.sock");
+        using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        listener.Bind(new UnixDomainSocketEndPoint(socket));
+        listener.Listen();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        var serving = engine.Launcher(root).ServeAsync(listener, stop.Token);
+        try
+        {
+            var run = await new SandboxClient(socket, root).CreateRunAsync(Parse(Request("abandoned", ["sleep", "60"])), Cancel);
+            var starting = run.StartAsync(Cancel);
+            await WaitUntil(async () => (await engine.Docker.ListAsync($"{SandboxLauncher.RunLabel}={run.Id}", Cancel)).Count == 1);
+
+            // the caller's connection closes as it would when its process dies
+            await run.DisposeAsync();
+
+            await WaitUntil(async () => (await engine.Docker.ListAsync($"{SandboxLauncher.RunLabel}={run.Id}", Cancel)).Count == 0 && !Directory.Exists(run.Folder));
+            await Assert.ThrowsAnyAsync<Exception>(() => starting);
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await serving;
+        }
+    }
+
+    [Fact]
+    public async Task At_its_start_the_launcher_removes_what_a_crash_left_and_checks_its_runtime_with_a_probe_run()
+    {
+        engine.Need();
+        var leftover = Path.Combine(root, "runs", "0123456789abcdef01234567");
+        Directory.CreateDirectory(leftover);
+        File.WriteAllText(Path.Combine(leftover, "out.txt"), "an earlier run's");
+
+        await engine.Launcher(root).PrepareAsync(Cancel);
+
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(root, "runs")));
+        var broken = new SandboxLauncher(Settings(root) with { ContainerRuntime = "no-such-runtime" }, engine.Docker);
+        var e = await Assert.ThrowsAsync<SandboxLauncherStartException>(() => broken.PrepareAsync(Cancel));
+        Assert.Contains("probe run on the container runtime 'no-such-runtime'", e.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -393,10 +453,10 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         if (!OperatingSystem.IsLinux()) Assert.Skip("the launcher is for Linux");
         var settings = Settings(root) with { ServedAccounts = new HashSet<long> { 4242 } };
 
-        var result = await ThroughTheSocketAsync(JsonSerializer.Deserialize<SandboxRequest>(Request("other", ["true"]), new JsonSerializerOptions(JsonSerializerDefaults.Web))!, settings);
+        var result = await ThroughTheSocketAsync(Parse(Request("other", ["true"])), settings);
 
         Assert.Equal($"The launcher does not serve the account {OwnUid()}; it serves 4242.", result.Refused);
-        Assert.False(Directory.Exists(Path.Combine(root, "runs", "other")));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(root, "runs")));
     }
 
     [Fact]
@@ -420,9 +480,10 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
     [Fact]
     public async Task Where_no_launcher_answers_the_client_says_so_as_for_a_missing_platform()
     {
-        var client = new SandboxClient(Path.Combine(root, "no-launcher.sock"));
+        var client = new SandboxClient(Path.Combine(root, "no-launcher.sock"), root);
 
-        var result = await client.RunAsync(JsonSerializer.Deserialize<SandboxRequest>(Request("x", ["true"]), new JsonSerializerOptions(JsonSerializerDefaults.Web))!, Cancel);
+        var result = await client.RunAsync(Parse(Request("x", ["true"])), Cancel);
+        await Assert.ThrowsAsync<SandboxUnavailableException>(() => client.CreateRunAsync(Parse(Request("x", ["true"])), Cancel));
 
         Assert.Contains("No sandbox launcher answers on", result.Unavailable, StringComparison.Ordinal);
         Assert.Equal((SandboxRunLabel.Sandboxed, null), SandboxMissingSetting.Decide(new SandboxResult(0, "", "", false), SandboxMissing.Refuse, "Workspace"));
@@ -436,8 +497,19 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
 
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
-    private Task<SandboxResult> ThroughTheSocketAsync(string request) =>
-        ThroughTheSocketAsync(JsonSerializer.Deserialize<SandboxRequest>(request, new JsonSerializerOptions(JsonSerializerDefaults.Web))!, Settings(root));
+    private Task<SandboxResult> ThroughTheSocketAsync(string request) => ThroughTheSocketAsync(Parse(request), Settings(root));
+
+    private static SandboxRequest Parse(string request) => JsonSerializer.Deserialize<SandboxRequest>(request, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+
+    private static async Task WaitUntil(Func<Task<bool>> condition)
+    {
+        var until = DateTime.UtcNow.AddSeconds(30);
+        while (!await condition())
+        {
+            Assert.True(DateTime.UtcNow < until, "the condition did not hold within 30 seconds");
+            await Task.Delay(100, Cancel);
+        }
+    }
 
     // the launcher serves a socket in the test's folder, and the service's client calls it
     private async Task<SandboxResult> ThroughTheSocketAsync(SandboxRequest request, SandboxLauncherSettings settings)
@@ -451,7 +523,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         var serving = new SandboxLauncher(settings, engine.Docker).ServeAsync(listener, stop.Token);
         try
         {
-            return await new SandboxClient(path).RunAsync(request, Cancel);
+            return await new SandboxClient(path, root).RunAsync(request, Cancel);
         }
         finally
         {
@@ -464,16 +536,17 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         Dictionary<string, string>? variables = null) =>
         new SandboxRequest(run, "shell", command, readOnly, variables, memoryMb, 1.0, processes ?? DefaultProcesses, timeoutSeconds).ToJson();
 
-    // gVisor's own processes and threads count against the container's process limit, so a run under it needs a far higher one
-    private static int DefaultProcesses => UnderGvisor ? 1024 : 64;
+    // the same under gVisor: the launcher adds an allowance for gVisor's own processes
+    private static int DefaultProcesses => 64;
 
     private static SandboxLauncherSettings Settings(string root) =>
         new(root, new Dictionary<string, string> { ["shell"] = ShellImage, ["dotnet"] = "mcr.microsoft.com/dotnet/runtime:10.0" })
         {
             ServedAccounts = new HashSet<long> { OwnUid() },
             ContainerRuntime = ContainerRuntime,
-            MaxProcesses = UnderGvisor ? 4096 : 256,
         };
+
+    private static int OwnGid() => SandboxFolders.OwnGid();
 
     private static long OwnUid()
     {
@@ -517,7 +590,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
                 using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
                 if (!await Docker.ImageExistsAsync(ShellImage, timeout.Token)) await Docker.PullAsync(ShellImage, timeout.Token);
             }
-            catch (Exception e) when (e is HttpRequestException or SocketException or InvalidOperationException or OperationCanceledException)
+            catch (Exception e) when (e is HttpRequestException or SocketException or InvalidOperationException or OperationCanceledException or ContainerPlatformUnavailableException)
             {
                 missing = $"the Docker engine at {DockerSocket} did not answer or could not pull {ShellImage}: {e}";
             }

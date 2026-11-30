@@ -58,6 +58,7 @@ public static partial class SandboxRequestCheck
 
     private static string? Validate(SandboxRequest request, SandboxLauncherSettings settings)
     {
+        // the caller's name of the run is a label for logs and the audit; the launcher names the run's folder itself
         if (request.Run is null || !RunName().IsMatch(request.Run))
             return "The field 'run' must be 1 to 64 lower-case letters, digits and hyphens, starting with a letter or a digit.";
         if (request.Runtime is null || !settings.Runtimes.ContainsKey(request.Runtime))
@@ -70,12 +71,13 @@ public static partial class SandboxRequestCheck
             return $"The field 'memoryMb' must be between 16 and {settings.MaxMemoryMb}.";
         if (!(request.Cpus > 0) || request.Cpus > settings.MaxCpus)
             return string.Create(CultureInfo.InvariantCulture, $"The field 'cpus' must be above 0 and at most {settings.MaxCpus}.");
-        if (request.Processes < 1 || request.Processes > settings.MaxProcesses)
-            return $"The field 'processes' must be between 1 and {settings.MaxProcesses}.";
+        var allowance = settings.ContainerRuntime == "runsc" ? settings.GvisorProcessAllowance : 0;
+        if (request.Processes < 1 || request.Processes + allowance > settings.MaxProcesses)
+            return $"The field 'processes' must be between 1 and {settings.MaxProcesses - allowance}" +
+                (allowance > 0 ? $" (the ceiling {settings.MaxProcesses} less the {allowance} the launcher adds for gVisor's own processes)." : ".");
         if (request.TimeoutSeconds < 1 || request.TimeoutSeconds > settings.MaxTimeoutSeconds)
             return $"The field 'timeoutSeconds' must be between 1 and {settings.MaxTimeoutSeconds}.";
         if (CheckVariables(request.Variables, settings) is { } variables) return variables;
-        if (CheckFolder(settings.Root, "runs/" + request.Run, request.Run, mustExist: false) is { } work) return work;
         foreach (var path in request.ReadOnly ?? [])
             if (CheckFolder(settings.Root, "shared/" + path, path, mustExist: true) is { } why) return why;
         return null;

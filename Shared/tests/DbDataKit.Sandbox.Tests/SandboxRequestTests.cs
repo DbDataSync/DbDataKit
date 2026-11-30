@@ -16,18 +16,29 @@ public sealed class SandboxRequestTests
         var launcher = new SandboxLauncher(settings, nowhere);
         var request = new SandboxRequest("orders-42", "dotnet", ["dotnet", "job.dll"], ["packages/orders"], new Dictionary<string, string> { ["ORDER"] = "42" }, 256, 1.5, 64, 30);
 
-        var body = launcher.ContainerBody(request, "runtime:10.0", "/var/lib/dbdatakit-sandbox/runs/orders-42");
+        var body = launcher.ContainerBody(request, "runtime:10.0", "/var/lib/dbdatakit-sandbox/runs/5f2a", "5f2a", 990);
 
         var expected = JsonNode.Parse("""
-            {"Image":"runtime:10.0","Cmd":["dotnet","job.dll"],"User":"65534:65534","WorkingDir":"/work","Env":["ORDER=42"],"NetworkDisabled":true,
-             "Labels":{"dbdatakit.sandbox.run":"orders-42"},
+            {"Image":"runtime:10.0","Cmd":["dotnet","job.dll"],"User":"65534:990","WorkingDir":"/work","Env":["ORDER=42"],"NetworkDisabled":true,
+             "Labels":{"dbdatakit.sandbox.run":"5f2a","dbdatakit.sandbox.caller-run":"orders-42"},
              "HostConfig":{"NetworkMode":"none","ReadonlyRootfs":true,"Privileged":false,"CapDrop":["ALL"],"SecurityOpt":["no-new-privileges"],
-               "IpcMode":"private","Init":true,"Memory":268435456,"MemorySwap":268435456,"NanoCpus":1500000000,"PidsLimit":64,
+               "IpcMode":"private","Init":true,"Memory":268435456,"MemorySwap":268435456,"NanoCpus":1500000000,"PidsLimit":320,
                "Tmpfs":{"/tmp":"rw,nosuid,nodev,size=64m,mode=1777"},
-               "Binds":["/var/lib/dbdatakit-sandbox/runs/orders-42:/work:rw","/var/lib/dbdatakit-sandbox/shared/packages/orders:/input/packages/orders:ro"],
+               "Binds":["/var/lib/dbdatakit-sandbox/runs/5f2a:/work:rw","/var/lib/dbdatakit-sandbox/shared/packages/orders:/input/packages/orders:ro"],
                "Runtime":"runsc"}}
             """);
         Assert.True(JsonNode.DeepEquals(expected, body), body.ToJsonString());
+    }
+
+    [Fact]
+    public void Under_gvisor_the_ceiling_holds_the_run_s_limit_and_the_allowance_together()
+    {
+        var settings = new SandboxLauncherSettings("/nowhere", new Dictionary<string, string> { ["shell"] = "alpine" }) { ContainerRuntime = "runsc" };
+        var request = new SandboxRequest("r", "shell", ["true"], null, null, 64, 1, 257, 10);
+
+        var (_, refusal) = SandboxRequestCheck.Check(request.ToJson(), settings);
+
+        Assert.Equal("The field 'processes' must be between 1 and 256 (the ceiling 512 less the 256 the launcher adds for gVisor's own processes).", refusal);
     }
 
     [Fact]
@@ -48,10 +59,10 @@ public sealed class SandboxRequestTests
     }
 
     [Theory]
-    [InlineData(null, null)]
+    [InlineData(null, SandboxMissing.Refuse)]
     [InlineData("refuse", SandboxMissing.Refuse)]
     [InlineData("allow", SandboxMissing.Allow)]
-    public void The_setting_takes_refuse_or_allow(string? value, SandboxMissing? expected) =>
+    public void The_setting_takes_refuse_or_allow_and_a_missing_line_is_refuse(string? value, SandboxMissing expected) =>
         Assert.Equal(expected, SandboxMissingSetting.Parse(value, "server.yaml"));
 
     [Fact]
