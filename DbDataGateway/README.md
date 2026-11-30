@@ -36,13 +36,13 @@ Flight SQL client ──gRPC/TLS──▶ DbDataGateway (x64) ──▶ SQL Serv
 cd artifacts/publish/win-x64
 ./dbdatagateway.exe identity service-account-add --name me && ./dbdatagateway.exe identity token-create --account me --name laptop   # a home user and its personal access token (shown once)
 # edit %ProgramData%\DbDataKit\gateway\config\server.yaml (see config.example\), then:
-./dbdatagateway.exe server run         # run in a console (there is no default command)
+./dbdatagateway.exe server run         # run in a console (there is no default command); --repo <folder> runs it on another data directory
 ./dbdatagateway.exe service install   # or register the Windows service (elevated prompt), then: dbdatagateway service start
 ./dbdatagateway.exe query run --insecure --user me --password ddk_... --datasource erp --sql "SELECT 1"
 ```
 
 On first start the gateway writes `dbdatagateway-selfsigned.pfx` and `.cer` to its data directory
-(`%ProgramData%\DbDataKit\gateway` by default, `/var/lib/dbdatakit/gateway` on Linux; `DBDATAKIT_DATA_GATEWAY` or the folder `gateway` under `DBDATAKIT_DATA` moves it, and `Gateway:DataDirectory` still wins). Import the `.cer` into clients that
+(`%ProgramData%\DbDataKit\gateway` by default, `/var/lib/dbdatakit/gateway` on Linux; `DBDATAKIT_DATA_GATEWAY` or the folder `gateway` under `DBDATAKIT_DATA` moves it, `Gateway:DataDirectory` wins over both, and `--repo <folder>` on the command line wins over all of them). Import the `.cer` into clients that
 should trust it. The certificate covers localhost, the machine name/FQDN and `Gateway:Tls:Hostnames`, and is
 regenerated automatically when those change or it nears expiry (a running gateway rotates it in the background, 30 days
 before it ends, and serves the new one without a restart; `/health` reports its state). Use `Tls:Mode = File` for your own PFX, or `Tls:Mode = Store` to take a certificate from the certificate store (`Tls:CertificateThumbprint`,
