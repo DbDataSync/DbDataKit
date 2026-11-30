@@ -40,6 +40,8 @@
 - Q1: An existing Runner or Workspace upgraded to this version has no `sandbox.missing` line. Example: Ana upgrades a Runner on a Linux machine
   without Docker; her nightly integration runs. Does it fail (as a new install) or keep running unsandboxed until she sets the line?
   `SandboxMissingSetting.Parse` returns null for a missing line so the caller can decide.
+  Answered by the owner: an upgrade never allows a task to run unsandboxed on its own; only an administrator with the right to do so makes
+  that choice. A missing line is read as refuse, the same as a new install.
 - Q2: Under gVisor the process limit counts gVisor's own processes and threads. Example: Ben's run asks for 64 processes under `runsc` and a
   pipeline in it fails with exit 2 and no output, while the same run passes under runc; the tests ask for 1024 under gVisor. Options: add an allowance to the limit under `runsc`; tell administrators to raise the ceiling;
   leave the process limit to runc only.
