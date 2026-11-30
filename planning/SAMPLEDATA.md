@@ -59,7 +59,7 @@ then tries `email: {pattern: "user{n}@example.com"}`.
 **Options.**
 1. (Built) `values`, `weights`, `references` and `per_parent` work; any other hint key is refused naming the file and the line, until a task adds it
    (pattern, range, distribution, share of NULLs, distinct values). A `~` in `values` is NULL, so a share of NULLs is written with weights. The
-   library reads `hints` in any folder; the seed loader (SEEDS-1) refuses them in `seeds/`, where a seed is rows only.
+   library reads `hints` in any folder; the seed loader (`Seeds.Check` in `DbDataKit.SampleData`) refuses them in `seeds/`, where a seed is rows only.
 2. Accept the other keys now and ignore them until built.
 
 **Recommendation.** 1: a hint that does nothing silently makes data the author did not ask for.

@@ -3,7 +3,7 @@
     <RootNamespace>DbDataKit.SampleData</RootNamespace>
     <NoWarn>$(NoWarn);CS1573</NoWarn>
     <PackageId>DbDataKit.SampleData</PackageId>
-    <Description>Sample data for a project's tables: one deterministic DuckDB query per table (the variables seed and scale, the folder's macros.sql), run in the order of what reads what into a DuckDB database, and a generator that fills a table from its declared columns alone.</Description>
+    <Description>Sample data for a project's tables: one deterministic DuckDB query per table (the variables seed and scale, the folder's macros.sql), run in the order of what reads what into a DuckDB database, a generator that fills a table from its declared columns alone, and the loader of a project's seeds, which makes a target's tables match them by key.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
