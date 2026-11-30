@@ -36,12 +36,67 @@ reads through it as a person (path 2). Structural tasks run only when Control st
 | TRUSTZONES-10 | Path 2 governed reads: a Work task reads through the linked Gateway as a named person (for subscriptions and catalog reads), with that person's rules | TRUSTZONES-1 | M | two subscribers with different row rules read different rows through the link; a person with no access gets none |
 | TRUSTZONES-11 | A Gateway group shown as one node with its instances on the console, and a group's data sources as the group lists them; the console keeps each instance's address and calls any live instance of the group, so a moved instance is followed without being removed and joined again (today it calls the instance that joined first, `docs/install.md`, "Which instance of a group the console calls") | TRUSTZONES-1 | S | Playwright: a group of two instances is one node listing both; Servers suite: with the first instance of a group stopped, the console's calls to the group reach the second |
 | TRUSTZONES-12 | Every secret value and login has an optional expiration date: stored with the secret (the shared stores, the group stores, the console's store, connection logins), shown and edited where the secret is, warned of before it expires; a run that uses an expired login fails naming it (owner, 2026-11-15; queued) | none | M | tests on each store: an expiry round-trips; a warning is raised N days before; a task using an expired login fails naming the secret |
-| TRUSTZONES-14 | Outbound lists in the services: the console, the Gateway and the Runner read the `outbound:` setting and send their own outbound connections through `OutboundGate` (`DbDataKit.Outbound`), each service's refusals go to its audit through an `IOutboundAudit`, the shared host code sends the join to a console, the announcement (`DBDATAKIT_ANNOUNCE_URL`) and the telemetry export through the gate too, each service adding the console it joined and its telemetry endpoint to its own list itself, and a settings screen of each edits the list (the console's also edits the Workspace's, `outbound:` in its `server.yaml`, edited by hand today) (the row "Outbound list" of `docs/ui-editors.md`). The Workspace reads its list already (`WorkspaceOutbound`; `DbDataWorkspace/README.md`, "Where the Workspace connects") | none | M | a test per service: a listed destination connects; an unlisted one is refused, and the audit names it and the operation; a story edits the list on a service's settings screen |
+| TRUSTZONES-14 | Outbound lists in the console and the Gateway: each reads the `outbound:` setting (`settings.yaml` of the console, `server.yaml` of the Gateway), gives its `OutboundGate` to the shared host (`DbDataHostOptions.Outbound`, which then sends the telemetry export through it and adds the telemetry endpoint; the Gateway also passes it to `ServerJoin.RunAsync`, which adds the console it joins), sends its own outbound connections through it, writes its refusals to its audit (an `IOutboundAudit`; `StateOutboundAudit` writes to a state's `audit` module) and serves the list on its management API (`OutboundApi`) for the shell's `OutboundList` card on its settings screen (the Gateway's `SettingsPage.tsx`; a settings page of the console) (the row "Outbound list" of `docs/ui-editors.md`). Built: the shared parts, the Runner and the Workspace with their cards (`DbDataRunner/README.md`, "Where the Runner connects"; `DbDataWorkspace/README.md`, "Where the Workspace connects") | none | M | a test per service: a listed destination connects; an unlisted one is refused, and the audit names it and the operation; a story edits the list on the Gateway's settings screen |
 | TRUSTZONES-16 | The `group` topology writes per-login schema names too: `state init --topology group` writes `dbdatakit_<service>_<group>_{module}` and the registry schema `dbdatakit_<service>_<group>_registry`, as `--topology install` does, and the login is granted those schemas (`state grants`). Nothing is migrated. A group setup that still names the old built-in schemas (`dbdatakit_<module>`) fails at start with a message naming the settings file and the `state:` setting (a clean break, never silent); `state init` on it points to the new names. Creating the login and database on request is parked (`planning/PARKED.md`). Owner's answer: per-login names everywhere, no migration, consistency over keeping old names | none | M | tests on SQL Server and on PostgreSQL: `state init --topology group` writes the per-login names, the grants cover exactly them, and a setup on the old names fails naming the file |
 
 ## Needs from other subjects
 
 - The join's answer has a place for the link (`JoinAnswer.Link`, filled by the console through `JoinGroupHandover.Link` in `ConsoleJoinGroups`); TRUSTZONES-1 fills it.
+
+## Proposed decisions
+
+### TRUSTZONES-P9: one outbound list per instance, or one per group
+
+Default, awaiting the owner. The list is the `outbound:` line of each instance's own `server.yaml`, and `PUT /api/v1/outbound` writes the file of the
+instance that answers. Example: a Runner group has two instances, `run-1` and `run-2`. Ana adds `tcp://sql01.internal:1433` on the Runner's Packages
+page; the console's call reaches `run-1`, which writes its file and uses the list. `run-2` keeps its old list, so a binding test on `run-2` is still
+refused.
+
+- Option 1 (built): one list per instance, in its file. Each machine can differ, and the card says which file it shows.
+- Option 2: one list per group, kept in the group's state (as the group's settings are); every instance reads it, and `server.yaml` only gives the
+  first value.
+- Option 3: the console sends the change to every instance of the group, each writing its own file.
+
+Recommendation: option 2, so a group behaves the same on every instance and SANDBOX-4 checks one list.
+
+### TRUSTZONES-P10: the console a server announces itself to
+
+Default, awaiting the owner. The console a server joined and its telemetry endpoint are added to its list without an entry; the announcement
+(`DBDATAKIT_ANNOUNCE_URL`) is checked like any other connection. Example: the Workspace has `outbound: [https://api.nuget.org]` and
+`DBDATAKIT_ANNOUNCE_URL=http://console:8486`; it sends no announcement, logs a warning and writes one `outbound.refused` line, and the console never
+lists it as pending.
+
+- Option 1 (built): an administrator who limits the list and wants the announcement lists `http://console:8486` too.
+- Option 2: the announcement's address is added like the joined console, because the variable is already an administrator's choice.
+
+Recommendation: option 2; an administrator sets the variable on purpose and listing it twice adds nothing.
+
+### TRUSTZONES-P11: a binding test's connection given as a whole connection string
+
+Default, awaiting the owner. The Runner checks a binding test's connection against its list by the host and port of the connection's `address:`. A
+connection given only as a connection string (a secret) names no address the Runner reads, so it is not checked. Example: the connection `erp` is
+`connection_string_secret: erp-string`, and the string names `sql09.internal`; the Runner's list has no entry for it, and the binding test still
+connects.
+
+- Option 1 (built): such a connection is not checked; the Runner's README says so.
+- Option 2: each engine's provider reads the host and port from the string (`SqlConnectionStringBuilder` and its kind) before it connects, and the
+  gate checks them.
+- Option 3: a connection with no `address:` is refused while the server has a list.
+
+Recommendation: option 2, done with SANDBOX-4, which checks every connection a job opens against the same list.
+
+### TRUSTZONES-P12: the Gateway's data sources and the console's servers on their lists
+
+Question, awaiting the owner. The Gateway connects to every database of its data sources, and the console connects to every server it manages.
+Example: an administrator sets `outbound: [https://api.nuget.org]` on a Gateway that serves the data source `sales` on `sql01.internal:1433`; every
+query on `sales` is then refused until `tcp://sql01.internal:1433` is listed.
+
+- Option 1: listed by hand, like any other destination; the settings card shows which data sources the list leaves out.
+- Option 2: added by the service itself, as the joined console is: a data source's address and a managed server's address are on the list from the
+  moment they are configured or paired.
+
+Recommendation: option 2 for the console's managed servers (pairing is already the administrator's choice) and option 1 for a Gateway's data
+sources, so the list is the place an administrator sees which databases a Gateway reaches.
 
 ## Open designs
 
