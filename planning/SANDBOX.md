@@ -162,6 +162,15 @@ Each scenario says what code runs, where it runs, and what it may reach. "Today"
 
 ## The sandbox
 
+**The sandbox launcher.** Author code runs in containers that the sandbox launcher starts. The launcher is a small service on the host,
+`dbdatakit-sandbox`, outside any container. It alone opens the socket of the container platform (Docker's, or rootful Podman's), and it answers the
+Runner and the Workspace on a socket of its own. For each run it starts a fresh container of our runtime image and fills in every option itself: no
+network, only the run's folder and the folders the request names, the sandbox account, no capabilities, and the limits. A request that asks for
+anything else is refused. A Runner in a container gets the launcher's socket and its folders mounted, and names folders, never paths. The
+launcher's account is as trusted as root, so it stays small and audited. gVisor (`runsc`) is a setting of the launcher for administrators who want
+the container to run on a kernel of its own. On Windows 11, the same launcher runs as a Windows service over wslc, if the check by hand shows that
+wslc starts from a service.
+
 **One policy, many platforms.** A shared library, `DbDataKit.Sandbox`, starts a process under a policy that every caller writes the same way, on every
 platform:
 
@@ -771,34 +780,6 @@ Which jobs run when is set by CI.
 
 ## Proposed decisions
 
-### SANDBOX-P4: a sandbox launcher that starts containers, and how it reaches the engine (awaiting the owner)
-
-Scenario: Ana runs a Runner on Ubuntu 24.04, as a systemd unit on one machine and in a container on another, and a Workspace on her Windows 11
-laptop for development. Ben publishes an integration written for hosted connections, and its tasks run on both Runners; on the laptop he runs its
-tests.
-
-- **A. A launcher on the host that holds the container engine's socket.** The install adds a small service, `dbdatakit-sandbox`, that alone opens
-  Docker's socket (or rootful Podman's) and answers the Runner and the Workspace on its own socket. Each of Ben's tasks runs in a fresh container
-  of our runtime image with no network, only its run's folder and the package's folder, an account of the sandbox's own, no capabilities, and the
-  limits; any other option is refused (checked in the prototype). The Runner in a container gets the launcher's socket and its `runs` folder
-  mounted, and names folders, never paths, so nothing is translated. The launcher's account is as trusted as root, so it stays small and audited.
-  gVisor (`runsc`) is a setting of the launcher for administrators who want a kernel of the container's own. On the laptop, the same launcher runs
-  as a Windows service over wslc, if the check by hand shows wslc starts from a service; otherwise the Workspace on Windows follows SANDBOX-2's
-  setting (refuse, or run Unsandboxed (allowed)).
-- **B. The same launcher over rootless Podman or Docker under its own account.** No daemon runs as root, so an escape from the engine lands in the
-  launcher's account. Ana's machine then needs cgroup v2 with delegation for the limits (on cgroup v1 they are ignored, checked), subordinate ids,
-  user namespaces allowed for the engine, and an engine and image store kept per account.
-- **C. No launcher: the services start Bubblewrap and AppContainer themselves**, as the first spike proposes. Nothing new is
-  installed beside the services, and starting costs a few milliseconds instead of about 140. The Runner in a container can start sandboxes only
-  with Docker's seccomp profile relaxed for its container (the first spike), and the sandbox account on Linux is the service's own uid.
-
-Recommendation: A, with the engine chosen at install (Docker or Podman, both checked against the prototype). It is the least code of the three for
-the suite: the prototype launcher and its engine client are about 420 lines that fill fixed options, the engine does the isolation, and the same request works for a Runner on the
-host and one in a container. It also keeps the Docker socket out of the services. B is A plus engine setup on every machine, worth it later for
-installs that cannot run a root daemon. The launcher's request names no platform, so a Windows Server backend (a plain AppContainer under the same
-launcher, "Windows Server, later") and MXC stay possible behind it. If A is chosen, SANDBOX-2 becomes the launcher and its Linux container backend,
-and the first spike's proposals are answered for the platforms where no container engine runs.
-
 ### SANDBOX-P5: a fresh container for each run, or warm containers reused (awaiting the owner)
 
 Scenario: Ben's integration has a task that runs every minute on Ana's Runner, and each run takes about a second.
@@ -831,6 +812,9 @@ What the early version leaves out, each to be worked out and split into tasks wh
   runtime functions as approved, signed .NET assemblies (after PUBLISHING-3) and then WebAssembly modules.
 - **Sync's author code** in a replication's run: its C# scripts, YAML and compiled drivers and metadata scripts in a process sandbox, and whether its
   drivers become connectors.
+- **Rootless Docker or Podman:** the launcher drives an engine that runs under the launcher's own account, so no daemon runs as root and an escape
+  from the engine lands in that account. It needs cgroup v2 with delegated controllers for the limits, subordinate ids, user namespaces allowed
+  for the engine, and an engine and image store kept per account ("The sandbox").
 - **More platforms:** macOS (Seatbelt), Windows Server once MXC supports it, and **container** as a third value of SANDBOX-2's setting.
 - **The network:** the outbound designs from TRUSTZONES below.
 - **App code on the Gateway:** the child processes APPHOSTING-7 starts for app code run in a process sandbox, as author code.
