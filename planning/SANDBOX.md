@@ -685,22 +685,6 @@ Which jobs run when is set by CI.
 
 ## Proposed decisions
 
-### SANDBOX-P10: what version 1 has beyond the operations of the connection APIs' table (default, awaiting the owner)
-
-Scenario: Ben writes a job against the three APIs and uses everything they offer.
-
-These were added to the operations the subject lists, each because a caller needs it to use an operation:
-
-- the database API's `Engine` (`sqlserver`, `postgres`, ...), so a job writes its SQL for the database it reaches;
-- `batchRows` on a query, the largest record batch the caller takes;
-- `includeTemporary` on a files list, which shows a producer's `.part` files that are left out by default;
-- `IdempotencyKey` on an HTTP request, which lets a `POST` be retried after a temporary failure.
-
-Options: **A.** Keep all four in version 1 (built). **B.** Remove any of them; a job then cannot tell the engine, chooses no batch size, never sees a
-partial file, or never retries a `POST`.
-
-Recommendation: A.
-
 ## Open designs
 
 ### Later
