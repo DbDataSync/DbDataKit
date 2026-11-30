@@ -62,7 +62,7 @@ public sealed class FilesConnectorTests
             Assert.Equal(["archive"], (await files.ListAsync("/drop")).Select(i => i.Name));
             Assert.True((await files.ListAsync("/drop")).Single().IsFolder);
         }
-        finally { Directory.Delete(root, recursive: true); }
+        finally { Support.DeleteFolder(root); }
     }
 
     [Fact]

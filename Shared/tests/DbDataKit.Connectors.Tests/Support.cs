@@ -34,6 +34,14 @@ internal static class Support
 
     public static string FileVar(string name, string start) => Var(name, start, "DBDATAKIT_TEST_REQUIRE_FILE_SERVERS");
 
+    /// <summary>Removes a test's temporary folder. A file the engine still holds open (Windows refuses to delete one) is left for the system's temporary-file cleanup rather than failing a test that passed.</summary>
+    public static void DeleteFolder(string folder)
+    {
+        try { Directory.Delete(folder, recursive: true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
     public static MemoryStream Bytes(string text) => new(Encoding.UTF8.GetBytes(text));
 
     public static async Task<string> TextAsync(Stream stream)

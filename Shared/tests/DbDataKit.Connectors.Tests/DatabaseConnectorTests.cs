@@ -108,7 +108,7 @@ public sealed class DatabaseConnectorTests
             await using (var rows = await again.QueryAsync(new DatabaseCommand("select count(*) as n from orders")))
                 Assert.Equal(3L, ((Int64Array)(await ReadAll(rows))[0].Column(0)).GetValue(0));
         }
-        finally { Directory.Delete(folder, recursive: true); }
+        finally { Support.DeleteFolder(folder); }
     }
 
     [Fact]
