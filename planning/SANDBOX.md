@@ -23,6 +23,17 @@ recorded API and a fake table, with no network. On the Runner, the same code run
 the connector runtime makes the request to the address the binding names. It then asks its `warehouse` connection to write each batch, and the connector runtime
 writes the rows. Ben's code never holds the API key or the database password, and a request to any other address is refused and recorded.
 
+**Why.** A sandboxed run has no network and sees only the folders its policy names, and every connection it makes goes through the connector
+runtime. The limited files belong with the missing network: a run that can read the machine's folders could read a login or a key there, even with
+no network to send it on. Together they guard against a malicious supply chain: a compromised package inside an integration cannot send data to
+an address of its own choosing, fetch code, or read the service's secrets. The audit of hosted connections records which systems each run is meant
+to reach, and an administrator can check it against the network and security logs of the machines: a connection those logs show and the audit
+does not is a sign that something ran outside the sandbox.
+
+**Isolation the suite does not write itself.** The suite uses isolation that others build, maintain and patch, and keeps its own part small: the
+suite's code checks each request and fills in the options, and an established container platform enforces them ("The sandbox"). The suite does
+not write or maintain kernel-level security code of its own.
+
 ## Terms
 
 These words have one meaning in this subject. Where a word is already used elsewhere in the suite for something else, the table says so.
@@ -759,29 +770,6 @@ administrator's trust, and runs keep using 1.4.0. A Sync replication shows "Prov
 Which jobs run when is set by CI.
 
 ## Proposed decisions
-
-### SANDBOX-P1: build the sandbox on MXC, or call each platform directly (awaiting the owner)
-
-Scenario: Ana runs one Runner as a Windows service on Windows Server 2022 and another on Ubuntu 24.04. Ben publishes an integration written for
-hosted connections, and both Runners run it.
-
-- **A. MXC on every platform.** The Linux Runner sandboxes Ben's run with Bubblewrap through MXC, which adds its seccomp filter. A Windows 11
-  Runner would use ProcessContainer. The Windows Server Runner has no backend: Ben's run is refused until Ana sets `sandbox.missing: allow`, and then
-  it runs Unsandboxed (allowed). To send no diagnostic events, the release job builds MXC's Windows library from source with the Rust toolchain;
-  otherwise the privacy documentation says the events are sent. Each platform's package carries 8 to 18 MB of native files.
-- **B. Each platform called directly.** The Linux Runner starts `bwrap` with the arguments the library writes, as `DbDataKit.Sandbox.Tests` does.
-  Both Windows Runners start the run in a plain AppContainer (`CreateAppContainerProfile`, Windows 8 and Windows Server 2012 and later), with a job
-  object for the limits and access-list entries for the run's folders, so the Windows Server Runner sandboxes Ben's run too. No native library and
-  no diagnostic events. The suite writes and maintains the Windows code, and a seccomp filter on Linux if it wants one. A host list ("Later") then
-  needs a proxy on the loopback, or firewall filters the suite writes itself. SANDBOX-2's example of a Runner without a backend then names another
-  machine (a Linux without Bubblewrap, or one with user namespaces off) instead of Windows Server 2022.
-- **C. Bubblewrap directly on Linux, MXC's ProcessContainer on Windows 11** (built from source), and no backend on Windows Server until MXC
-  supports it.
-
-Recommendation: B. It is the one option that sandboxes on Windows Server, where most Windows Runners run. The early version needs no host list, so
-ProcessContainer's main addition, firewall filters per container, is not needed yet. The policy stays the same for every backend, so MXC can become
-a backend later (macOS, or host lists on Windows 11). SANDBOX-2 starts its Windows work by starting a plain AppContainer from a service under
-`NT SERVICE\…` in session 0; if that fails, the recommendation becomes C.
 
 ### SANDBOX-P2: the sandbox account on Linux (awaiting the owner)
 
