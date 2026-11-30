@@ -19,6 +19,22 @@ The effect class is the line between "reads" and "changes" (`CommandSpec.cs`): o
 - **The Gateway offers the `semantic` noun** (`describe`, `query`, `explain`, `members`) so an agent can read a published semantic model and ask it questions as the person whose token it holds; see [semantic/architecture.md](semantic/architecture.md).
 - **Tests:** `DbDataKit.Cli.Tests/McpServerTests.cs`.
 
+**Each service's list of tools is a file in its tests.** The console, the Gateway, the Runner and the Workspace each have a test that checks every verb
+of their command line (a summary, a usage line, a schema and a trait) and compares what the verbs offer to an agent with a file, one line per tool and
+its traits. A change that offers a new command to an agent, or changes what one may touch, therefore changes that file, and the reviewer sees the line.
+
+| Service | Test | File |
+| --- | --- | --- |
+| console | `ConsoleCommandSurfaceTests` | `DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt` |
+| Gateway | `GatewayCommandSurfaceTests` | `DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt` |
+| Runner | `RunnerCommandSurfaceTests` | `DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt` |
+| Workspace | `WorkspaceCommandSurfaceTests` | `DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt` |
+
+Example: the verb `dbdatarunner runs list` only reads, so the Runner's file has the line `runs_list  reads-definitions`. When someone adds a
+verb, or a verb starts to write, the Runner's test fails until the file has the new or changed line. To write the file again, run the test with `DBDATAKIT_UPDATE_GOLDEN=true`
+(`tests/DbDataRunner.Tests/bin/Debug/net10.0/DbDataRunner.Tests -class DbDataRunner.Tests.RunnerCommandSurfaceTests`), then read the diff before
+committing it. An operation's line has the same form (`OperationSurface.Golden` in `DbDataKit.Operations`).
+
 DbDataBuild has its own MCP server (`dbdatabuild ui mcp`: tools, plus the JSON Schemas, the support matrix and the explanation of every diagnostic code as resources, and the workflows of its skill as prompts). It is described in [DbDataBuild/docs/agents.md](../DbDataBuild/docs/agents.md) and [DbDataBuild/docs/interfaces.md](../DbDataBuild/docs/interfaces.md); tests are `AgentKitTests.cs` and `McpServerTests.cs` in `DbDataBuild.Tests.Unit`.
 
 **Why traits beside effect classes.** The six effect classes stay the names a person sees and map to traits by a fixed table, so no command changed
