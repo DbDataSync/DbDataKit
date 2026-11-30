@@ -266,4 +266,69 @@ public sealed class OutboundTests
         await using (await gate.ConnectAsync("db.connect", "127.0.0.1", listed.Port)) { }
         await Assert.ThrowsAsync<OutboundRefusedException>(async () => await gate.ConnectAsync("db.connect", "127.0.0.1", listed.Port + 1));
     }
+
+    [Fact]
+    public void A_destination_the_service_adds_itself_passes_and_survives_an_edit_of_the_setting()
+    {
+        var gate = new OutboundGate(List("https://api.nuget.org"), "runner");
+        Assert.Throws<OutboundRefusedException>(() => gate.Check("console.join", "console.internal", 8443));
+
+        gate.Add("the console this server joined", new Uri("https://Console.Internal:8443/api/join?token=x"));
+        gate.Add("the console this server joined", D("console.internal", 8443));
+        gate.Check("console.join", "console.internal", 8443);
+        Assert.Equal([new OutboundAddition("the console this server joined", D("console.internal", 8443))], gate.Additions);
+        Assert.Equal(["https://api.nuget.org", "tcp://console.internal:8443"], gate.List.Entries);
+        Assert.Equal(["https://api.nuget.org"], gate.Configured.Entries);
+
+        gate.Replace(List("ssh://github.com"));
+        Assert.Throws<OutboundRefusedException>(() => gate.Check("package.fetch", "api.nuget.org", 443));
+        gate.Check("git.fetch", "github.com", 22);
+        gate.Check("console.join", "console.internal", 8443);
+
+        gate.Replace(OutboundList.Unrestricted);
+        Assert.False(gate.List.Restricted);
+        gate.Check("package.fetch", "api.nuget.org", 443);
+    }
+
+    [Fact]
+    public void Writing_the_setting_keeps_the_rest_of_the_file_and_reads_back()
+    {
+        var folder = Directory.CreateTempSubdirectory("outbound-write-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "server.yaml");
+            File.WriteAllText(path, "# the runner\nlisten: https://0.0.0.0:7840   # every address\noutbound:\n  - https://old.example.com\ntelemetry:\n  enabled: false\n");
+
+            var written = OutboundSettings.Write(path, ["https://api.nuget.org", "https://*.githubusercontent.com", "tcp://db.internal:5432"]);
+            Assert.True(written.Allows(D("raw.githubusercontent.com", 443)));
+            var text = File.ReadAllText(path);
+            Assert.Contains("# the runner", text);
+            Assert.Contains("listen: https://0.0.0.0:7840   # every address", text);
+            Assert.Contains("telemetry:\n  enabled: false", text);
+            Assert.DoesNotContain("old.example.com", text);
+            Assert.Equal(["https://api.nuget.org", "https://*.githubusercontent.com", "tcp://db.internal:5432"], OutboundSettings.Load(path).Entries);
+
+            OutboundSettings.Write(path, []);
+            Assert.True(OutboundSettings.Load(path).Restricted);
+            Assert.Empty(OutboundSettings.Load(path).Entries);
+
+            OutboundSettings.Write(path, null);
+            Assert.False(OutboundSettings.Load(path).Restricted);
+            Assert.DoesNotContain("outbound", File.ReadAllText(path));
+            Assert.Contains("telemetry:", File.ReadAllText(path));
+
+            var before = File.ReadAllText(path);
+            var refused = Assert.Throws<OutboundSettingsException>(() => OutboundSettings.Write(path, ["https://api.nuget.org/v3/index.json"]));
+            Assert.Contains("server.yaml", refused.Message);
+            Assert.Equal(before, File.ReadAllText(path));
+
+            var fresh = Path.Combine(folder, "settings.yaml");
+            OutboundSettings.Write(fresh, ["ssh://github.com"]);
+            Assert.Equal(["ssh://github.com"], OutboundSettings.Load(fresh).Entries);
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
 }

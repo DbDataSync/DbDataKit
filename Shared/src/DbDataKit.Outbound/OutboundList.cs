@@ -130,6 +130,23 @@ public sealed class OutboundList
         return (text.Trim(), host, wildcard, port);
     }
 
+    /// <summary>
+    /// This list and an exact entry for each destination (<c>tcp://host:port</c>), for the destinations a service adds itself. <see cref="Unrestricted"/> stays unrestricted.
+    /// </summary>
+    public OutboundList With(IEnumerable<OutboundDestination> destinations)
+    {
+        if (!Restricted) return this;
+        var more = new List<(string, string, bool, int)>(entries);
+        foreach (var d in destinations)
+        {
+            var host = OutboundDestination.NormalizeHost(d.Host);
+            if (d.Port is < 1 or > 65535 || host.Length == 0 || more.Any(e => !e.Item3 && e.Item2 == host && e.Item4 == d.Port)) continue;
+            more.Add(("tcp://" + new OutboundDestination(host, d.Port), host, false, d.Port));
+        }
+
+        return more.Count == entries.Count ? this : new OutboundList(more, false);
+    }
+
     /// <summary>Whether the destination matches an entry. Always true for <see cref="Unrestricted"/>.</summary>
     public bool Allows(OutboundDestination destination)
     {

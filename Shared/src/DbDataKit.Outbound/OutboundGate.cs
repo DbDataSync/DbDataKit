@@ -23,15 +23,64 @@ public interface IOutboundAudit
     void Refused(OutboundRefusal refusal);
 }
 
+/// <summary>A destination the service added to its own list, and why (<c>the console this server joined</c>, <c>the telemetry endpoint</c>).</summary>
+public sealed record OutboundAddition(string Reason, OutboundDestination Destination);
+
 /// <summary>
 /// The one door of a service's own code to the network: <see cref="Check(string, OutboundDestination)"/> before any connection, or a handler or connect helper that checks for it. A destination that is not on the
-/// <see cref="OutboundList"/> is refused before anything connects, logged as a warning and written to the audit with the operation and the destination. The gate sees the code of the service itself: a program the
+/// <see cref="List"/> is refused before anything connects, logged as a warning and written to the audit with the operation and the destination. The gate sees the code of the service itself: a program the
 /// service starts (git, <c>dotnet restore</c>) opens its own connections, so the destinations of its operation are checked by the caller with <see cref="Check(string, OutboundDestination)"/> before it starts.
+/// <para>
+/// The list the gate checks is the <c>outbound:</c> setting (<see cref="Configured"/>) and the destinations the service adds itself (<see cref="Additions"/>): the console it joined and its telemetry endpoint, which a
+/// person does not have to list. An edit of the setting while the service runs is applied with <see cref="Replace"/>; the additions stay.
+/// </para>
 /// </summary>
 public sealed class OutboundGate(OutboundList list, string service, IOutboundAudit? audit = null, ILogger? logger = null, TimeProvider? time = null)
 {
-    public OutboundList List { get; } = list;
+    private readonly Lock sync = new();
+    private OutboundList configured = list;
+    private List<OutboundAddition> additions = [];
+    private OutboundList effective = list;
+
+    /// <summary>What the gate checks: the setting and the additions. <see cref="OutboundList.Unrestricted"/> when the service has no setting.</summary>
+    public OutboundList List => Volatile.Read(ref effective);
+
+    /// <summary>The <c>outbound:</c> setting as it was read or last replaced, without the additions.</summary>
+    public OutboundList Configured => Volatile.Read(ref configured);
+
+    /// <summary>The destinations the service added itself, in the order it added them.</summary>
+    public IReadOnlyList<OutboundAddition> Additions => Volatile.Read(ref additions);
+
     public string Service { get; } = service;
+
+    /// <summary>Adds a destination the service itself needs, such as the console it joined; adding the same destination for the same reason twice changes nothing.</summary>
+    public void Add(string reason, OutboundDestination destination)
+    {
+        lock (sync)
+        {
+            var addition = new OutboundAddition(reason, destination with { Host = OutboundDestination.NormalizeHost(destination.Host) });
+            if (additions.Contains(addition)) return;
+            additions = [.. additions, addition];
+            Volatile.Write(ref effective, configured.With(additions.Select(a => a.Destination)));
+        }
+    }
+
+    /// <summary>Adds the host and port of an absolute address (never its path); an address with no usable port adds nothing.</summary>
+    public void Add(string reason, Uri address)
+    {
+        if (OutboundDestination.FromUri(address) is { } destination) Add(reason, destination);
+    }
+
+    /// <summary>Checks against <paramref name="replacement"/> from now on (the setting was edited); the additions stay.</summary>
+    public void Replace(OutboundList replacement)
+    {
+        ArgumentNullException.ThrowIfNull(replacement);
+        lock (sync)
+        {
+            Volatile.Write(ref configured, replacement);
+            Volatile.Write(ref effective, replacement.With(additions.Select(a => a.Destination)));
+        }
+    }
 
     /// <summary>Whether the destination is on the list; nothing is logged or audited.</summary>
     public bool IsAllowed(OutboundDestination destination) => List.Allows(destination);
