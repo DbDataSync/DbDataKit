@@ -47,7 +47,8 @@ public sealed record SandboxLauncherSettings(string Root, IReadOnlyDictionary<st
     /// <summary>The size of the in-memory <c>/tmp</c> of each run, in megabytes; it counts against the run's memory.</summary>
     public int TmpMb { get; init; } = 64;
 
-    internal string RunsFolder => Path.Combine(Root, "runs");
+    // the container platform reads Linux paths, so the parts are joined with / whatever the machine that builds the request
+    internal string RunsFolder => Root.TrimEnd('/') + "/runs";
 
-    internal string SharedFolder => Path.Combine(Root, "shared");
+    internal string SharedFolder => Root.TrimEnd('/') + "/shared";
 }

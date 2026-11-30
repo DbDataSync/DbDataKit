@@ -55,7 +55,7 @@ public sealed class SandboxLauncher(SandboxLauncherSettings settings, DockerApi 
         var image = settings.Runtimes[request.Runtime];
         await EnsureImageAsync(image, cancel);
 
-        var work = Path.Combine(settings.RunsFolder, request.Run);
+        var work = settings.RunsFolder + "/" + request.Run;
         try
         {
             Directory.CreateDirectory(work);
@@ -112,7 +112,7 @@ public sealed class SandboxLauncher(SandboxLauncherSettings settings, DockerApi 
     {
         var binds = new JsonArray { $"{work}:/work:rw" };
         foreach (var path in request.ReadOnly ?? [])
-            binds.Add($"{Path.Combine(settings.SharedFolder, path)}:/input/{path}:ro");
+            binds.Add($"{settings.SharedFolder}/{path}:/input/{path}:ro");
         var memory = request.MemoryMb * 1024L * 1024L;
         return new JsonObject
         {
