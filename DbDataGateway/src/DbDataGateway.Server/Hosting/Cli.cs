@@ -118,6 +118,13 @@ public static class Cli
         // no console, and "Cannot start service" alone says nothing), the event log for a Windows service, and a non-zero exit
         // the switch that skips the folder step's check is not a configuration key on the command line: it becomes the key startup.skip_folder_permissions_check,
         // so the server's settings (and /version) say the check was skipped however it was asked for
+        // --repo names the data folder, as for the other commands; the host reads it as the setting Gateway:DataDirectory
+        if (GatewayConfigFile.RepoAsDataDirectory(args) is not { } withFolder)
+        {
+            await context.Error.WriteLineAsync("--repo needs the data folder after it: dbdatagateway server run --repo <folder>.");
+            return CliExit.Usage;
+        }
+        args = withFolder;
         var skipFlag = args.Contains(DbDataKit.Hosting.Startup.FolderPermissions.Flag);
         string[] hostArgs = skipFlag
             ? [.. args.Where(a => a != DbDataKit.Hosting.Startup.FolderPermissions.Flag), $"--Gateway:Startup:{DbDataKit.Hosting.Startup.FolderPermissions.Key}=true"]
