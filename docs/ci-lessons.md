@@ -470,6 +470,9 @@ How it works, and what to keep true when you add an image or a job that installs
   ```
 
   A job that installs packages on the runner uses it with `packages:` (and `env: ACCEPT_EULA: Y` for `msodbcsql18`), never `sudo apt-get`.
+- **Release jobs use the same weekly cache.** The jobs that build release images restore the saved packages like every other job, so a release
+  never fails because the mirror is down, and its packages can be up to a week old: an update published after the week's first run reaches the
+  images the next week.
 - **The log shows which source was used.** A build that used the cache prints the line `installed ... from the saved packages ..., nothing
   downloaded` in the step that builds the image. A build that went to the mirror prints `using the package mirror` first.
 - **`scripts/check_apt_cache.py`** (run by the `package-versions` job; test in `scripts/tests`) fails a Dockerfile, a workflow step or a composite

@@ -116,23 +116,6 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 
 ## Proposed decisions
 
-### CI-P1: release images install packages up to a week old (default, awaiting the owner)
-
-**Scenario.** On Wednesday a security update of `libodbc2` reaches Ubuntu's servers. On Thursday a stable release builds the Gateway image. The
-image job restores the packages CI saved on Monday (the cache's key changes each ISO week) and installs Monday's `libodbc2`, without the update. The
-next Monday's first run saves the new one.
-
-**Options.**
-
-1. Keep the weekly cache for the release images too (built this way now): a release never fails because Ubuntu's servers are down, and its packages
-   can be up to a week old.
-2. The release jobs refresh the saved packages from the mirror before they build, and use the saved ones only when the mirror cannot be reached:
-   the packages are current whenever the mirror answers, and a release during an outage ships older packages with a warning in its log.
-3. The release jobs skip the cache and install from the mirror: always current, and a release fails while the mirror is down.
-
-**Recommendation.** Option 2: it keeps releases current and still survives an outage. It is a small change to the action (an input that forces the
-refill) and to the two release jobs.
-
 ### CI-P2: the browser stories still install Chromium's libraries from the mirror (default, awaiting the owner)
 
 **Scenario.** Ubuntu's servers are down. The `playwright` jobs of the console and of Build run `npx playwright install --with-deps chromium`, which
@@ -161,6 +144,19 @@ request. The worker did not run it before pushing, because the lists of checks i
 2. Leave the lists as they are: CI still runs the check on every pull request that changes a workflow, an action, a script or a Dockerfile.
 
 **Recommendation.** Option 1, so a worker finds the problem before CI does.
+
+## Open designs
+
+### How fresh the package cache must be for a release
+
+Release images take their Ubuntu packages from the weekly package cache, like every other CI job (`docs/ci-lessons.md`, "Package mirror
+outages"), so a release can miss up to a week of security updates. The owner wants to discuss later whether release jobs fetch fresh packages
+first, refresh the cache more often, or stay as built.
+
+Open questions:
+
+- How fresh must a release's packages be?
+- Does a release build check for newer packages than the ones it installs?
 
 ## Shared areas touched
 
