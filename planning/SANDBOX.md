@@ -685,21 +685,6 @@ Which jobs run when is set by CI.
 
 ## Proposed decisions
 
-### SANDBOX-P9: whether the connection APIs are listed and frozen like a format (awaiting the owner)
-
-Scenario: a worker adds a parameter to `IFilesConnection.ListAsync` in a later pull request. Packages built against `files/1` call the old
-signature and fail at load time on a Runner that has the new one.
-
-- **A. Listed in `docs/formats.json` now.** Each API gets an entry (`files/1`, `database/1`, `http/1`), open while nothing outside the suite calls
-  it, and a repository check fails when a contract package's public surface changes without a new version. `docs/ui-editors.md` gets a row of
-  `none (an interface that code is written against)`.
-- **B. Listed with PLUGINS' SDK.** The APIs wait for PLUGINS' list of SDK contracts and its check, which is planned to work the same way.
-- **C. Frozen when the connector runtime serves them.** They are listed as in A when SANDBOX-4 lands, the first time code in another process
-  calls them.
-
-Recommendation: C. Until SANDBOX-4, the only callers are the suite's own tests, and P6 to P8 may still change the API. From SANDBOX-4 on, a sandboxed
-job calls the API across a process boundary, and a silent change breaks published packages.
-
 ### SANDBOX-P10: what version 1 has beyond the operations of the connection APIs' table (default, awaiting the owner)
 
 Scenario: Ben writes a job against the three APIs and uses everything they offer.

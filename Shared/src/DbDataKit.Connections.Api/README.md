@@ -7,8 +7,13 @@ plugin or an integration can build against them without the rest of the suite. T
 
 ## Versions
 
-Each API has a name and a version, written `files/1`, `database/1`, `http/1` (`FilesApi.Id`, `DatabaseApi.Id`, `HttpApi.Id`). A published version
-does not change. A change to an API is the next version, and a package built against version 1 keeps working while version 2 exists.
+Each API has a name and a version, written `files/1`, `database/1`, `http/1` (`FilesApi.Id`, `DatabaseApi.Id`, `HttpApi.Id`). Once the suite
+publishes a version, it does not change: a change to an API is the next version, and a package built against version 1 keeps working while
+version 2 exists.
+
+The suite is in its first development, and version 1 of each API still changes in place, with no new number. The APIs are not listed in
+`docs/formats.json`, and no repository check freezes their public types yet. Rebuild a package against the current contract packages when they
+change.
 
 ## Failures
 
