@@ -39,31 +39,6 @@ sync definition. The same sample data stands in for real data where an agent or 
 
 ## Proposed decisions
 
-### SAMPLEDATA-P2: how many rows a table file with hints gets (default, awaiting the owner)
-
-**Scenario.** `samples/sales/orders.yaml` has two fixed rows and `hints: {}`, and an author runs `dbdatabuild project sample-data --scale 500`.
-
-**Options.**
-1. (Built) The table gets `scale` rows in all: the two fixed rows and 498 generated. With no `--scale`, the `scale` that `samples/macros.sql` sets, or
-   100 when nothing sets it. A `per_parent` hint sets the count instead (each referenced row gets least to most rows).
-2. The fixed rows plus `scale` generated rows (502).
-3. A count in the file (`hints: {rows: 1000}`), multiplied by `scale`.
-
-**Recommendation.** 1: `scale` reads as the size of the table, the same as in a query's `range(1, getvariable('scale') + 1)`.
-
-### SAMPLEDATA-P3: the hints built first (default, awaiting the owner)
-
-**Scenario.** An author writes `status: {values: [shipped, open], weights: [80, 20]}` and `customer_id: {references: sales.customers, per_parent: [1, 20]}`,
-then tries `email: {pattern: "user{n}@example.com"}`.
-
-**Options.**
-1. (Built) `values`, `weights`, `references` and `per_parent` work; any other hint key is refused naming the file and the line, until a task adds it
-   (pattern, range, distribution, share of NULLs, distinct values). A `~` in `values` is NULL, so a share of NULLs is written with weights. The
-   library reads `hints` in any folder; the seed loader (SEEDS-1) refuses them in `seeds/`, where a seed is rows only.
-2. Accept the other keys now and ignore them until built.
-
-**Recommendation.** 1: a hint that does nothing silently makes data the author did not ask for.
-
 ### SAMPLEDATA-P4: typed columns of a table with no model (default, awaiting the owner)
 
 **Scenario.** The semantic ad hoc table writes `columns: [{name: territory, type: string, key: true}, {name: share, type: "DECIMAL(5,2)", nullable: false}]`.
