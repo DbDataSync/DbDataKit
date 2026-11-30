@@ -112,6 +112,7 @@ are Windows Server), so the Windows 11 checks are made by hand on a Windows 11 m
 | SANDBOX-9 | An app build (`bun install` from the vendored store, then `bun build`) runs in a process sandbox: with a container platform, the build runs in the launcher's container, which may read the draft's copy and the store and write the stage folder, with no network. On a Linux machine with no container platform where `sandbox.missing` is `allow`, the build keeps running in Bun's own network namespace with no route and a cleared environment, as it does today, so an app build never has less isolation than today | SANDBOX-2 | S | the app build tests pass in CI on Linux in both cases: in the launcher's container, a build that tries to read the server's state folder or to connect anywhere fails and says so; with no container platform and `sandbox.missing: allow`, the build runs in Bun's network namespace and a build that tries to connect anywhere fails and says so |
 | SANDBOX-10 | The rest of the launcher spike: the wslc check by hand ("Checking wslc by hand on Windows 11", in "The sandbox"), run by the owner on a Windows 11 machine, and its results written into "wslc on Windows 11". The Linux findings, wslc's facts from its package and source, the prototype launcher and its test in CI (`SandboxLauncherTests`) are done | none | S | the check's probe files are written into "wslc on Windows 11", each Windows answer marked checked, and the session's and a container's start times added to "Start times" |
 | SANDBOX-11 | The sandbox launcher on Windows 11 over wslc ("wslc on Windows 11"): the library of SANDBOX-2 with the same request and checks, served by a Windows service on a named pipe. It keeps one wslc session running and starts a fresh container in it per run, with no network, the run's folder and the read-only folders as volumes, every capability dropped, the sandbox account from the runtime image's `USER`, and the time limit kept by the launcher; the administrator sizes the session's memory and CPU. The Windows install sets up the service and sets `AllowWSLContainerPrivileged` to 0 and `WSLContainerRegistryAllowlist` to our runtime image's registry. Follows SANDBOX-10: if its check shows that wslc does not start from a service, this task goes back to the owner, and Windows 11 machines keep SANDBOX-2's setting | SANDBOX-2, SANDBOX-10 | M | the request checks pass the same tests in CI as on Linux (they need no Windows); by hand on Windows 11, because CI has no Windows 11 runner: a run cannot read outside its folders, cannot connect anywhere, has no capabilities and is stopped at its time limit, and a privileged container is refused by the policy |
+| SANDBOX-12 | The host list of an HTTP connection ("Which hosts an HTTP connection may reach", in "Hosted connections"): the connection file gains the extra hosts, wildcards, deny entries and the hosts the sign-in goes to (its `connection/2` entry in `docs/formats.json` and its row in `docs/ui-editors.md` change with it); the console's connection screen edits them and labels an open connection "Reaches any host"; an open connection is accepted only where an administrator allows it, and refused elsewhere naming the setting. `HttpConnector` checks every request and paging link against the list and adds the sign-in only for a marked host. Today a request whose host is not the base address's is refused | none | M | tests: a request to an extra host goes out without the sign-in, and with it when the host is marked; a host off the list, and a denied host under a wildcard are refused before anything is sent; `*` is refused until an administrator allows it, then carries the label on the screen |
 
 ## What exists today
 
@@ -526,6 +527,24 @@ statement runs, using the SQL parsing the suite already has (polyglot-sql, `DbDa
 Example: Ben's `erp` slot may read `sales.orders` and `sales.lines` and run nothing but `SELECT`. A job that sends `delete from sales.orders` is refused
 before the statement reaches the server.
 
+**Which hosts an HTTP connection may reach.** Each HTTP connection lists the hosts it may reach. The list starts with the host of the
+connection's base address. The author adds an extra host on purpose when the API sends the job elsewhere, such as the storage host that a paging
+or download link points to.
+
+- An entry is a host or a wildcard, such as `*.blob.core.windows.net`.
+- A deny entry carves an exception out of a wildcard: `*.blob.core.windows.net` with `backup.blob.core.windows.net` denied reaches every storage
+  account but that one.
+- `*` makes an open connection that may reach any host. The connector accepts it only when an administrator allows it, and the connection's screen
+  labels it "Reaches any host". An open connection is an ordinary HTTP connection with that one entry.
+- The sign-in goes only to the hosts the author marks for it. By default that is the base address's host alone, so an extra host gets no sign-in
+  unless the author marks it.
+- The connector checks every call against the list: each request and each paging link. A host that is not on the list is refused before
+  anything is sent. The connector runtime audits each call, and each refusal, as part of the outbound list.
+
+Example: Ana's integration calls `api.vendor.com`, which answers with download links on `files.vendor-cdn.net`. Ana adds `files.vendor-cdn.net` to
+the connection as an extra host with no sign-in. The job downloads the files without the API key ever reaching the CDN. A link to any other host is
+refused and audited.
+
 **What the connector runtime does on every call.** It checks the call against the binding (the slot, the channel, read or write access); checks the address against
 the outbound list; traces the call (who, which slot, what operation, how much data, how long); records it in the audit; and classifies failures the same
 way for every kind.
@@ -682,8 +701,6 @@ administrator's trust, and runs keep using 1.4.0. A Sync replication shows "Prov
 - **By hand or on a schedule against a real account:** systems a container can't stand in for (SMB with Kerberos, Entra ID, cloud storage).
 
 Which jobs run when is set by CI.
-
-## Proposed decisions
 
 ## Open designs
 
