@@ -680,6 +680,10 @@ What the early version leaves out, each to be worked out and split into tasks wh
 - **Rootless Docker or Podman:** the launcher drives an engine that runs under the launcher's own account, so no daemon runs as root and an escape
   from the engine lands in that account. It needs cgroup v2 with delegated controllers for the limits, subordinate ids, user namespaces allowed
   for the engine, and an engine and image store kept per account (the Podman finding in "The sandbox").
+- **Removing a shared folder:** a launcher request that removes a folder under `shared` by its path, allowed only to the account that shared
+  it, sent by the Runner's prune of a package version once no run uses that version (until then an administrator removes old versions by hand;
+  `docs/sandbox.md`, "Sharing files with runs" and "Planned changes"). It belongs with the Runner's package cleanup, after SANDBOX-5 makes the
+  Runner share its packages.
 - **Warm containers reused for runs of the same package version**, only if measurements show that start time matters for a kind of work.
 - **Kubernetes Jobs as a second container platform:** the launcher starts each run as a Job in a cluster, for installs that run the suite there.
 - **Windows Server through the same launcher:** plain AppContainers on the same named pipe and with the same request ("Windows Server, later",
@@ -794,17 +798,6 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
   in a channel (`docs/authoring-metadata.md`, "Testing a connection"), without the old test's sample rows.
 
 ## Proposed decisions
-
-### SANDBOX-P14: a shared folder never changes and no request removes it
-
-Default, awaiting the owner. A folder shared into `shared` keeps its contents, a second share of the same path is refused, and no request of a
-caller removes it. Example: the Runner shares `packages/orders/1.4.0` once; a run of 1.4.0 always reads the same files; an administrator removes
-old versions by hand.
-
-- Option 1: as built, with the removal of old versions left to a later task (for example the Runner's package cleanup asking the launcher).
-- Option 2: a request that removes a shared folder by its path, for the account that shared it.
-
-Recommendation: option 1 now, and option 2 with the Runner's package cleanup, which knows when a version is no longer used.
 
 ## Needs from other subjects
 

@@ -145,7 +145,9 @@ await share.SealAsync(cancel);                                          // the l
 When the caller seals the share, the launcher first makes the staging folder and everything in it its own, so the caller can no longer change it.
 It then refuses the share if the folder holds a link or anything that is not a file or a folder. Otherwise it copies the files into
 `shared/<path>`, folders with mode 0755 and files with mode 0644 (0755 when they were executable). A shared folder does not change afterwards: a
-second share of the same path is refused.
+second share of the same path is refused, and no request removes it, so every run of a version reads the same files. Example: the Runner shares
+`packages/orders/1.4.0` once, and each run of 1.4.0 reads it. An administrator removes the folders of old versions by hand, under
+`/var/lib/dbdatakit-sandbox/shared`.
 
 ## The container
 
@@ -208,3 +210,5 @@ An upgraded service has no such line, so it refuses until an administrator sets 
 
 - **Planned:** the Runner and the Workspace will run author code through the launcher. Until then they run it as before, in their own processes.
   They read and check the `sandbox:` section when they start, and `sandbox.missing` takes effect when their runs go through the launcher.
+- **Planned:** a request that removes a shared folder by its path, allowed only to the account that shared it. The Runner will send it when it
+  prunes a package version that no run uses any more, so old versions no longer need removing by hand.
