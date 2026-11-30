@@ -24,8 +24,9 @@ What the install does:
   copies the program to `/opt/dbdatakit-sandbox`, adds the account to the settings file `/etc/dbdatakit-sandbox/sandbox.yaml` (and makes the
   file when it is missing), writes the release's runtimes into it, makes the launcher's folder `/var/lib/dbdatakit-sandbox` and writes the unit
   `/etc/systemd/system/dbdatakit-sandbox.service`. The install then enables and restarts the service.
-- Neither Docker nor Podman answers: the install says so and sets nothing up. Install Docker or Podman and run the install again. What the
-  Runner and the Workspace then do with author code is under "When no sandbox answers".
+- Neither Docker nor Podman answers: the install says so and sets nothing up. It never installs a container platform itself, since one
+  changes the machine for every other program on it. Install Docker or Podman and run the install again. What the Runner and the Workspace
+  then do with author code is under "When no sandbox answers".
 
 Installing the Runner and then the Workspace on the same machine gives one launcher that serves both accounts. A later release runs the same
 command again: it replaces the program in `/opt/dbdatakit-sandbox` and the release's runtime images, and keeps every other line of the settings

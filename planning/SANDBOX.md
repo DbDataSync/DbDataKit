@@ -795,18 +795,6 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
 
 ## Proposed decisions
 
-### SANDBOX-P12: what the Linux install does about Docker and the launcher's program
-
-Default, awaiting the owner. The install uses a Docker or rootful Podman that is already on the machine and does not install one; without either,
-it says so and sets nothing up. It copies the launcher to `/opt/dbdatakit-sandbox`, so the launcher outlives the product it came with, and
-restarts it on every install. Example: Ana installs a Runner on a fresh Ubuntu machine; the install prints that neither Docker nor Podman answers,
-and she installs Docker and runs the install again.
-
-- Option 1: as built.
-- Option 2: the install also installs Docker (Ubuntu's `docker.io`) when neither answers.
-
-Recommendation: option 1; installing a container platform changes the machine for every other program on it, which an administrator chooses.
-
 ### SANDBOX-P13: the run's account has the caller's group
 
 Default, awaiting the owner. A run's folder belongs to the caller's group (mode 2770), and the run's process runs as the sandbox account with the
