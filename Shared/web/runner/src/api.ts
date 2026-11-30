@@ -1,4 +1,4 @@
-import { ApiError, request, type TrustApi, type TrustState } from '@dbdatakit/shell'
+import { ApiError, request, type OutboundState, type TrustApi, type TrustState } from '@dbdatakit/shell'
 
 /** One run as `GET /api/v1/runs` and a task's `last_run` give it. */
 export interface RunRecord {
@@ -252,6 +252,10 @@ export const runnerApi = {
   runUnits: (id: string) => request<RunUnits>(`/api/v1/runs/${enc(id)}/units`),
   runSteps: (id: string) => request<{ run_id: string; steps: RunStep[] }>(`/api/v1/runs/${enc(id)}/steps`).then((r) => r.steps),
   posture: () => request<PostureState>('/api/v1/posture-choices'),
+  /** The runner's outbound list (`GET /api/v1/outbound`): the setting of its server.yaml and the destinations it added itself. */
+  outbound: () => request<OutboundState>('/api/v1/outbound'),
+  /** Writes the list into the runner's server.yaml (an administrator's); `null` removes the line. */
+  setOutbound: (entries: string[] | null) => request<OutboundState>('/api/v1/outbound', { method: 'PUT', body: JSON.stringify({ entries }) }),
   /** An administrator loosens a default (`confirm` says they accepted the effect) or takes the choice back (`revoke`). Audited. */
   choosePosture: (body: { setting: string; scope: string; confirm?: boolean; revoke?: boolean; note?: string }) => request<PostureChoiceRecord | { revoked: boolean }>('/api/v1/posture-choices', { method: 'PUT', body: JSON.stringify(body) }),
   pause: (task: TaskKey) => post<unknown>(`${taskPath(task)}/pause`),

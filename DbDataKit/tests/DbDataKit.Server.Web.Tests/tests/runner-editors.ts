@@ -27,6 +27,8 @@ export interface MockRunner {
   fileCalls: string[]
   /** The instances of the group: their labels (`source` is who set each) and whether they are live. */
   instances: { id: string; host: string; live: boolean; labels: { label: string; source: 'admin' | 'reported' }[] }[]
+  /** The `outbound:` setting of the runner's server.yaml: null when the file has no line. */
+  outbound: string[] | null
   /** What was published from files, by package name: the versions in the order they were made. */
   published: Map<string, { version: number; channel: string; mode: string; manifest: string; content: string }[]>
   lastBody: (key: string) => unknown | undefined
@@ -41,7 +43,7 @@ const SLOTS = [
 /** A runner with the package `orders`: version 1 serves on `prod` and `test`, version 2 is staged on `prod` and wants a second slot (`target`) that nothing binds yet. */
 export async function mockRunner(page: Page): Promise<MockRunner> {
   const mock: MockRunner = {
-    sent: {}, requireSignatures: false, conflictNext: false, deny: false, artifacts: new Set(), fileCalls: [], published: new Map(),
+    sent: {}, requireSignatures: false, conflictNext: false, deny: false, artifacts: new Set(), fileCalls: [], published: new Map(), outbound: null,
     instances: [
       { id: 'a1111111-1111-4111-8111-111111111111', host: 'orders-1', live: true, labels: [{ label: 'os:linux', source: 'reported' }, { label: 'ssd', source: 'admin' }] },
       { id: 'b2222222-2222-4222-8222-222222222222', host: 'orders-2', live: false, labels: [{ label: 'os:linux', source: 'reported' }] },
@@ -97,6 +99,16 @@ export async function mockRunner(page: Page): Promise<MockRunner> {
     }
     if (method === 'GET' && tail === 'connections') {
       return json(route, { connections: ['erp', 'erp-test', 'warehouse'].map((name) => ({ name, kind: 'sqlserver', secret_ref: null, roles: ['run'], used_by: [] })) })
+    }
+    const outbound = () => ({ file: 'server.yaml', restricted: mock.outbound !== null, entries: mock.outbound, additions: [{ reason: 'the console this server joined', destination: 'console.internal:8790' }] })
+    if (method === 'GET' && tail === 'outbound') return json(route, outbound())
+    if (method === 'PUT' && tail === 'outbound') {
+      if (mock.deny) return needsAdmin()
+      const entries = body!.entries as string[] | null
+      const wrong = (entries ?? []).find((e) => !/^(https?|ssh|git|tcp):\/\/[^/?#@\s]+$/.test(e.trim()))
+      if (wrong) return refuse(400, `/var/lib/dbdatakit/runner/server.yaml: outbound entry \`${wrong}\` holds more than a host and a port (no path, query, login or space).`)
+      mock.outbound = entries === null ? null : entries.map((e) => e.trim())
+      return json(route, outbound())
     }
     if (method === 'GET' && tail === 'settings') return json(route, { require_signatures: mock.requireSignatures, max_artifact_bytes: 536870912 })
     if (method === 'PUT' && tail === 'settings/require_signatures') {
@@ -437,5 +449,47 @@ export async function labelsStory(page: Page) {
   await editor.getByTestId('runner-label-input').press('Enter')
   await editor.getByTestId('runner-labels-save').click()
   await expect(editor).toContainText('This needs the admin role.')
+  expect(outside).toEqual([])
+}
+
+/** The outbound list of a runner on its Packages page: from connecting anywhere to a list, a wrong entry named before anything is sent, back to anywhere, and a refusal by role in the runner's words. */
+export async function outboundStory(page: Page) {
+  const outside: string[] = []
+  const origin = new URL(page.url()).origin
+  page.on('request', (request) => { if (/^https?:/.test(request.url()) && !request.url().startsWith(origin)) outside.push(request.url()) })
+  const runner = await mockRunner(page)
+  const card = page.getByTestId('outbound-list')
+
+  // ---- no line in server.yaml: the runner connects anywhere; the console it joined is on its list without an entry
+  await page.goto(`/servers/${RUNNER}/packages`)
+  await expect(card.getByTestId('outbound-now')).toHaveText('server.yaml has no outbound list: the Runner connects anywhere.')
+  await expect(card.getByTestId('outbound-addition')).toHaveAttribute('data-destination', 'console.internal:8790')
+  await expect(card.getByTestId('outbound-entries')).toHaveCount(0)
+
+  // ---- a list: an entry with a path is named before anything is sent, and Save waits for it
+  await card.getByTestId('outbound-mode-listed').check()
+  await card.getByTestId('outbound-entries').fill('https://api.nuget.org/v3/index.json')
+  await expect(card.getByTestId('outbound-problem')).toContainText('no path')
+  await expect(card.getByTestId('outbound-save')).toBeDisabled()
+  await card.getByTestId('outbound-entries').fill('https://api.nuget.org\n\ntcp://db.internal:5432\n')
+  await expect(card.getByTestId('outbound-problem')).toHaveCount(0)
+  await card.getByTestId('outbound-save').click()
+  await expect(card.getByTestId('outbound-done')).toContainText('the Runner connects only to the listed destinations from now on')
+  expect(runner.lastBody('PUT outbound')).toEqual({ entries: ['https://api.nuget.org', 'tcp://db.internal:5432'] })
+  await expect(card.getByTestId('outbound-now')).toContainText('server.yaml lists 2 destinations')
+
+  // ---- back to connecting anywhere: the line is removed
+  await card.getByTestId('outbound-mode-any').check()
+  await card.getByTestId('outbound-save').click()
+  await expect(card.getByTestId('outbound-done')).toContainText('the Runner connects anywhere from now on')
+  expect(runner.lastBody('PUT outbound')).toEqual({ entries: null })
+  await expect(card.getByTestId('outbound-now')).toContainText('has no outbound list')
+
+  // ---- a refusal by role is shown in the runner's words
+  runner.deny = true
+  await card.getByTestId('outbound-mode-listed').check()
+  await card.getByTestId('outbound-entries').fill('ssh://github.com')
+  await card.getByTestId('outbound-save').click()
+  await expect(card).toContainText('This needs the admin role.')
   expect(outside).toEqual([])
 }
