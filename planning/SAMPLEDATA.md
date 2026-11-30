@@ -37,21 +37,6 @@ sync definition. The same sample data stands in for real data where an agent or 
 | SAMPLEDATA-7 | The grid editor, built from Store's grid: `GridView` and the cell parsing of `fields.ts` move from `@dbdatakit/store-ui` into a shared web package `@dbdatakit/data-grid`, which gains editable cells, paste from Excel and a check of each cell against its type; it edits table files (columns from the model or from `columns:`), the Seeds tab (SEEDS-4) and the sample views use it, Store's UI uses it through an adapter and gets paste in its entity grid, and `docs/ui-editors.md` has its row. Adapter removed by SAMPLEDATA-8. | none | M | a browser story pastes three rows from a spreadsheet into a table file, sees a bad date flagged, fixes it and saves, and Store's UI tests pass unchanged, in CI |
 | SAMPLEDATA-8 | `@dbdatakit/store-ui` calls `@dbdatakit/data-grid` directly and the adapter of SAMPLEDATA-7 is deleted. | SAMPLEDATA-7 | S | Store's UI tests pass with the adapter gone, in CI |
 
-## Proposed decisions
-
-### SAMPLEDATA-P6: how a query reaches `samples/files/` (default, awaiting the owner)
-
-**Scenario.** `samples/sales/products.sql` is `SELECT * FROM read_parquet('samples/files/products.parquet')`, run by `project sample` in the
-Workspace; a model in the same run reads `read_csv('samples/files/rates.csv')`.
-
-**Options.**
-1. (Built) A string in a query or in `macros.sql` that starts with `samples/` is made absolute under the project before DuckDB runs it, because
-   DuckDB checks a relative path against the allowed directories as written and resolves it from the process's folder. `project sample`'s DuckDB
-   lets the models read files inside `samples/` too, since they share the connection. The 10 MB warning covers every file in `samples/`.
-2. Queries name a variable (`getvariable('samples') || '/files/products.parquet'`), and models keep external access fully off.
-
-**Recommendation.** 1: the author writes the path the design shows, and reading inside `samples/` is all the run allows either way.
-
 ## Open designs
 
 ### Sample data by query, per model
