@@ -108,10 +108,10 @@ public static class WorkspaceCli
 
     private static async Task<int> RunServerAsync(string[] args, CliContext context, Func<string, string?>? environment)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName }, new HashSet<string> { "repo", "listen", "state-engine", "state-connection" });
+        var parsed = CliArgs.Parse(args, new HashSet<string> { FolderPermissions.FlagName, DevelopmentFlag.FlagName }, new HashSet<string> { "repo", "listen", "state-engine", "state-connection" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0)
         {
-            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <server directory>] [--listen https://<address>:<port>] [--state-engine sqlite|mssql|postgres --state-connection <connection string>] [--skip-folder-permissions-check].");
+            await context.Error.WriteLineAsync($"Unexpected: {string.Join(' ', parsed.Unknown.Concat(parsed.Words))}. Usage: server run [--repo <server directory>] [--listen https://<address>:<port>] [--state-engine sqlite|mssql|postgres --state-connection <connection string>] [--skip-folder-permissions-check] [--development].");
             return CliExit.Usage;
         }
         IReadOnlyList<Uri>? listenFlag = null;
@@ -166,7 +166,9 @@ public static class WorkspaceCli
                     settingsExit = DbDataKit.State.Cli.StateExit.Settings;
                     throw;
                 }
-                settings = new WorkspaceSettings(directory, listen.Address) { ListenAll = listen.Addresses, State = state, StateSources = sources, SkipFolderPermissionsCheck = skip.IsOn, Outbound = outbound, Variables = environment };
+                settings = new WorkspaceSettings(directory, listen.Address) { ListenAll = listen.Addresses, State = state, StateSources = sources, SkipFolderPermissionsCheck = skip.IsOn, Outbound = outbound, Variables = environment, Development = parsed.Has(DevelopmentFlag.FlagName) };
+                // the development flag gives every call without a token a person: only on this machine, and never under a service manager
+                if (settings.Development) DevelopmentFlag.Check(listen.Addresses, DbDataKit.Hosting.DbDataHostExtensions.ServiceManager());
                 step.CheckFolderPermissions(settings.Directory, skip, settingsFile);
                 Directory.CreateDirectory(settings.Directory);
             })

@@ -99,7 +99,9 @@ public static class WorkspaceServer
         app.AnnounceToConsole("dbdataworkspace", instanceId, () => settings.Listen.Port, clients, files.Codes(), settings.Variables);
         app.MapKeyRotation(new KeyRotationService(instanceId, clients, new MemoryReplayCache()));
         app.MapJoinCallback(app.Services.GetRequiredService<PendingJoins>());
-        app.UseManagementAuthentication(new ConsoleTokenValidator(instanceId, clients, new MemoryReplayCache()), refused => log($"A call was refused ({refused.Failure}): {refused.Detail}"));
+        if (settings.Development) log($"Development mode: every management call without a token is the user '{DevelopmentAdministrator.Name}', with every server role.");
+        app.UseManagementAuthentication(new ConsoleTokenValidator(instanceId, clients, new MemoryReplayCache()), refused => log($"A call was refused ({refused.Failure}): {refused.Detail}"),
+            development: settings.Development);
         // maintenance mode (plan 29b, C05): after the token check, so a request from an administrator is known, and before the product's own calls
         var maintenance = new MaintenanceGate();
         app.UseMaintenance(maintenance, context => context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed);

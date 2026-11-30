@@ -12,8 +12,10 @@ namespace DbDataKit.Web.Auth.Controllers;
 /// <param name="Role">The caller's role, or null.</param>
 /// <param name="Methods">Which sign-in methods this deployment offers, so the sign-in screen shows the
 /// ones that exist rather than every one that was ever built.</param>
+/// <param name="Development">The host runs with the development flag: every request without a session is the development administrator, and every page
+/// shows a banner that says so.</param>
 public sealed record AuthStatus(
-    bool Authenticated, string? UserId, string? DisplayName, string? Role, IReadOnlyList<string> Methods);
+    bool Authenticated, string? UserId, string? DisplayName, string? Role, IReadOnlyList<string> Methods, bool Development = false);
 
 /// <summary>
 /// Signing in, signing out, and asking who you are.
@@ -27,7 +29,8 @@ public sealed record AuthStatus(
 [ApiController]
 [Route("api/auth")]
 public sealed class AuthController(
-    AuthOptions options, PasskeyOptions passkeys, IUserAccounts users, ISessionStore sessions, CurrentUser currentUser, IEnumerable<ISignOutHandler> signOutHandlers, IEnumerable<SignInMethod> otherMethods)
+    AuthOptions options, PasskeyOptions passkeys, IUserAccounts users, ISessionStore sessions, CurrentUser currentUser, IEnumerable<ISignOutHandler> signOutHandlers, IEnumerable<SignInMethod> otherMethods,
+    IEnumerable<DevelopmentSignIn> development)
     : ControllerBase
 {
     /// <summary>
@@ -53,7 +56,8 @@ public sealed class AuthController(
             currentUser.Id,
             currentUser.Name,
             currentUser.Role?.ToString(),
-            methods));
+            methods,
+            development.Any()));
     }
 
     /// <summary>

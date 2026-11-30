@@ -19,6 +19,13 @@ public sealed record ConsoleSettings(string Directory, Uri Listen, Uri? PublicUr
     /// <c>startup.skip_folder_permissions_check: true</c> in the settings file): <c>/version</c> says so, and the console's posture page marks the server.
     /// </summary>
     public bool SkipFolderPermissionsCheck { get; init; }
+
+    /// <summary>
+    /// The console runs with the development flag (<c>server run --development</c>): every request without a session is the development administrator,
+    /// made at the start with the role admin, and every page shows a banner that says so. The start refuses the flag on a listener that is not loopback.
+    /// </summary>
+    public bool Development { get; init; }
+
     /// <summary>Where each state setting came from (a flag, the environment, <c>settings.yaml</c>, the default), for <c>GET /api/v1/state</c>; null: not said, the file and the environment are read.</summary>
     public StateSources? StateSources { get; init; }
 

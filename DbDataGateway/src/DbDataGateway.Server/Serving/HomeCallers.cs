@@ -34,7 +34,7 @@ public sealed class HomeCallers(IOptionsMonitor<GatewayOptions> options, StateDa
             if (_callers is { } again && now < _lookAgainAt) return again;
             var current = options.CurrentValue;
             var provider = await ProviderAsync(current, cancellationToken).ConfigureAwait(false);
-            _callers = new StoreCallers(state, () => GatewayStoreModule.ServerIdOf(options.CurrentValue, state), provider);
+            _callers = new StoreCallers(state, () => GatewayStoreModule.ServerIdOf(options.CurrentValue, state), provider) { Development = current.Development };
             // a key held is held for good; without one, ask again soon
             _lookAgainAt = provider is null ? now + Retry : DateTimeOffset.MaxValue;
             return _callers;

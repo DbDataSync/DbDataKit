@@ -291,6 +291,16 @@ address and certificate fingerprint, and the console calls back once to confirm 
 the console calling the server. Users never copy codes between services except by running the generated command. `--token -` reads the token from
 standard input for whoever prefers that. All automation is a subcommand of our programs, never an OS-specific script.
 
+`--no-restart` writes the join request and leaves the program's installed service (a systemd unit or a Windows service) as it is. Use it for a server
+you start yourself on a machine that also has the suite installed, such as a build run from a checkout with its own data folder: that server joins at
+its next `server run`, and the installed service keeps running. `scripts/dev-instance.sh start` pairs its development services this way.
+
+```
+$ dbdatarunner pair --host https://localhost:7800 --token <single-use> --console-thumbprint sha256:<hex> --repo /srv/runner-dev --no-restart
+Wrote the join request /srv/runner-dev/join-request.yaml; the server joins https://localhost:7800 at its next start.
+Did not restart the service (--no-restart). Start the server to join: dbdatarunner server run --repo /srv/runner-dev
+```
+
 ```
 console (CLI or Add a server screen)       remote machine (administrator)                 the service, as itself
  invite: product, role, group  ─────►  dbdatarunner pair --host ... --token ... --console-thumbprint ...
