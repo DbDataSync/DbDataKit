@@ -37,6 +37,11 @@
 - Answered by the owner (the run's folder): the launcher creates the run's folder when it accepts the run, reachable only by the sandbox account
   and the calling service; the caller writes the run's inputs into it before the run starts; the launcher deletes it once the caller says it has
   read the outputs, and when it starts it removes any folder a crash left behind.
+- Answered by the owner (the run as a handle, replacing the delete step and D5): the launcher names the run's folder with an id of its own; the
+  caller's run id is only a label for logs and the audit. The client is `await using var run = await sandbox.CreateRunAsync(request)`: it opens a
+  connection to the launcher that stays open for the run's life, and only that connection writes the inputs, starts the run and reads the outputs.
+  There is no request that deletes a folder by name. When the connection closes, by `DisposeAsync` or because the caller died, the launcher stops
+  the container if it still runs and deletes the folder. At its own start it removes the folders a crash of the launcher left behind.
 
 ## Open questions
 
