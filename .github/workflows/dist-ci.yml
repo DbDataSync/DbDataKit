@@ -14,7 +14,7 @@ on:
       - '.github/actions/apt-cache/**'
       - '!**.md'    # Markdown alone starts nothing (scripts/ci_paths.py); last, since the last match wins
   push:
-    branches: [main]
+    branches: [main, next]
     paths:
       - 'dist/**'
       - '**/dist.json'

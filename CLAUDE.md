@@ -153,3 +153,14 @@ How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the se
   when it merges; a branch that was pushed and then abandoned, or whose work moved into another branch, is deleted by whoever abandoned it, in the same
   session. Sessions cannot delete remote branches themselves: the list `scripts/branches-to-delete.txt` and the workflow `delete-listed-branches.yml`
   (see `docs/branch-cleanup.md`) do it. Bring a branch up to date by merging `main` into it rather than copying it to a new name. `backup/*` branches (`scripts/backup_branches.py`, `docs/agent-workflow.md`) are the exception: pending work is pushed there as a backup and they are deleted automatically as soon as `main` contains them, or when the `work/<slug>` pull request that names their task merges.
+
+**Branches.** Every agent and session uses these names and nothing else:
+
+| Branch | Purpose | Who writes it |
+| --- | --- | --- |
+| `main` | What has passed the full run, and all planning and docs | planning and docs: sessions, straight away; code: only the promotion run |
+| `next` | Code that passed its pull request's tests, waiting for the daily full run; a task's own planning edits travel with it | the reviewer, by merging `work/<slug>` pull requests |
+| `work/<slug>` | One subject's ready task branches, combined for one pull request into `next` | the reviewer |
+| `backup/<slug>-<n>` | One task's work in progress, including its `planning/wip/` file, which never leaves this branch | its worker |
+| `planning/<topic>` | A planning change waiting for the owner's word | a session |
+| `status` | The status page | CI only |

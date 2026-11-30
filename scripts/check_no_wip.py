@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Nothing under planning/wip/ reaches main (planning/ROLES.md).
+"""Nothing under planning/wip/ reaches next or main (planning/ROLES.md).
 
 A worker keeps its work-in-progress notes in planning/wip/<SLUG>/<SLUG>-<n>.md on its task's branch while it works: what is built and what is not,
 open questions, defaults it took, things for other subjects. Before it reports the branch ready it resolves each item (finished work out of the subject
 file, an answer into the product docs, an open question or a default into the subject's proposed decisions, a need into "Needs from other subjects")
 and deletes the file. This check fails while any file exists
 under planning/wip/ and lists each file with its open items (its headings and list lines). It ignores nothing: the folder normally does not exist.
-CI runs it on pull requests into main and on pushes to main only, so a branch may carry wip files.
+CI runs it on pull requests into next or main and on pushes to either only, so a branch may carry wip files.
 Run from anywhere: python3 -I scripts/check_no_wip.py [root]
 """
 import os
@@ -40,7 +40,7 @@ def problems(root):
     out = []
     for path in wip_files(root):
         rel = os.path.relpath(path, root).replace(os.sep, "/")
-        out.append(f"{rel}: a work-in-progress file; resolve its items and delete it before merging into main")
+        out.append(f"{rel}: a work-in-progress file; resolve its items and delete it before merging into next or main")
         for item in items(path):
             out.append(f"  {item}")
     return out

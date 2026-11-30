@@ -39,6 +39,8 @@ that started you gave you the subject, the task ids and what the owner said. You
 
 ## Branch
 
+- The branch names, and who writes each branch, are in `CLAUDE.md`, "Branches"; use those names and no other. Code reaches `main` through
+  `next`: your work goes into `next` by the reviewer's pull request, never straight to `main` or `next`.
 - One task, one branch: `backup/<slug>-<n>`, the slug in lower case (`backup/installer-3` for `INSTALLER-3`), started from the current `origin/main`
   (`git fetch origin main && git checkout -b backup/installer-3 origin/main`), or checked out from the remote when the task is being resumed. If your
   harness started you on a branch of another name, switch to the standard name before your first push and keep pushing there.
@@ -87,7 +89,7 @@ Then the product's build and the suites your change can affect (`CLAUDE.md`, "Bu
 
 To the session that started you: the branch and its head commit; ready or not (and what is left); what was built; the tests run with counts and what was
 not run; every default you took and every open question (as written in the wip file or as the proposals you added); needs from other subjects. Never
-merge into `main` or into `work/<slug>`: the reviewer does.
+merge into `main`, `next` or `work/<slug>`: the reviewer does.
 
 ## Pushing
 

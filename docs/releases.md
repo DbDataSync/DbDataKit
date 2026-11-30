@@ -5,13 +5,15 @@ truth; their header comments say how to dispatch them. What a release contains a
 
 ## Decisions
 
-- **`main` is the only long-lived branch.** Work goes in batches (CLAUDE.md, "Making changes"): one integration branch `suite/batch-<n>`, one
-  pull request, one commit per slice. The merge style (rebase, merge commit or squash) is free; rebase keeps `main` readable and is preferred.
+- **Code reaches `main` through `next`.** The branches and who writes each are in CLAUDE.md, "Branches". A subject's ready tasks are combined on
+  `work/<slug>`, and its pull request goes into `next`, merged with a merge commit. Planning and docs are pushed to `main` straight away, and the
+  workflow **Merge main into next** merges each push to `main` into `next`. **Planned:** a promotion run that fast-forwards
+  `main` to a commit of `next` whose full run passed. Until it exists, code waits on `next` (docs/ci-lessons.md, "The next branch").
 - **No branch protection and no ruleset.** The committers follow the batch model by convention. Revisit if more people commit.
-- **CI is change-based.** Each product has one CI workflow that runs on pull requests into `main` and on pushes to `main`. A first `changes`
+- **CI is change-based.** Each product has one CI workflow that runs on pull requests into `main` or `next` and on pushes to either. A first `changes`
   job diffs the pull request (or the push) and the suites run only when the product's folder, `Shared/`, `testenv/` or the product's
   workflow files changed. A skipped suite still lets the run report success. A newer push to a pull request cancels the older run; runs on
-  `main` always complete.
+  `main` and `next` always complete.
 - **A release is a tag, not a branch move.** A release workflow pushes no branch and merges nothing; it tags a commit that is already on `main`
   and publishes a GitHub Release in this repository.
 - **One version scheme: CalVer `YYYY.M.D.HHmm`** from the UTC clock, for every product. A `-beta` suffix is a beta and `-snapshot.g<sha>` a

@@ -584,6 +584,37 @@ green run rather than run the tests again. `scripts/check_docs_commands.py` keep
 | a required status check stays "Expected — Waiting for status to be reported" and the pull request cannot merge | branch protection requires a check from a workflow whose path filter skipped it: a workflow that does not start reports nothing, so the check never arrives (a job skipped by its `if:` inside a started run does report, as success) | keep required checks to workflows with no trigger filter (Repository checks' `package-versions` job, Planning work in progress), or give the filtered workflow's checks a twin: a small workflow with the inverse filter (`paths` = `PRODUCT_IGNORE`) whose job has the same name and only reports success. Branch protection is not on yet; whoever turns it on picks the required checks with this in mind |
 | a new workflow runs its suite on every planning merge | it triggers on `push`/`pull_request` to `main` without a path filter | give it `PRODUCT_IGNORE` as `paths-ignore` and add it to `PRODUCT_WORKFLOWS` in `scripts/ci_paths.py` (or, if it is fast, to the list in `scripts/tests/test_ci_paths.py`); the test fails until one is done |
 
+### The next branch
+
+Code reaches `main` through `next` (CLAUDE.md, "Branches"). A subject's pull request from `work/<slug>` goes into `next` and merges when its checks
+are green. Planning and docs go to `main` straight away. **Planned:** a promotion run that fast-forwards `main` to a commit of `next` whose full
+run passed. Until it exists, code waits on `next`.
+
+What runs where:
+
+- A pull request into `next`: the same workflows as a pull request into `main` (the product CIs, Shared CI, Distribution files, Distribution MSI,
+  Repository checks, and Planning work in progress, which fails while a file exists under `planning/wip/`).
+- A push to `next` (a pull request merged into it): the same workflows as a push to `main`.
+- A push to `main`: those workflows, and **Merge main into next** (`.github/workflows/merge-main-into-next.yml`). It merges `main` into `next`, or
+  fast-forwards `next` when `next` has nothing of its own, and pushes without forcing. A conflict fails the run: its summary names the files, and
+  `next` stays where it was.
+
+`scripts/check_branches.py` (in Repository checks) fails when a workflow or script pushes to `main`, pushes every branch, or pushes without naming
+a branch, and when a workflow runs for `main` but not for `next`. The one file it allows to push to `main` is the promotion run's,
+`.github/workflows/promotion.yml`, which does not exist yet.
+
+Example: a session pushes a change to `planning/CI.md` to `main`. Within a few minutes **Merge main into next** shows "Merged 'main' (…) into
+'next'", and `git log origin/next -1` is a merge commit with that change.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| **Merge main into next** fails with `Merging 'main' (...) into 'next' (...) conflicts in N file(s)` and lists them | a file changed on `main` (a planning or docs push) and on `next` (a task's own edit to the same file) in the same lines | tell the session. The reviewer merges `main` into a branch made from `next`, resolves the files (a mechanical conflict; a conflict between two designs goes to the owner), and merges it into `next` by a pull request. Until then `next` lacks the newest planning and docs; nothing else is held up |
+| **Merge main into next** fails with `The branch 'next' does not exist` | `next` was deleted or never created | create it from `main`: `git push origin origin/main:refs/heads/next`, then run the workflow by hand (Actions, "Run workflow") |
+| **Merge main into next** fails with `Pushing the merge was refused` three times | `next` kept moving during the run, or branch protection on `next` refuses the push of the workflow's token | rerun it; if the log says `protected branch`, the protection of `next` must let GitHub Actions push (the owner's setting) |
+| a merge commit `Merge main (...) into next` on `next` has no product CI run | the workflow pushes with its own token, and a push made with that token starts no workflow | expected: what it brings from `main` is planning and docs, or code that was tested on `next` already |
+| `check_branches.py`: `<file>:<line>: runs on pull requests into main and not on pull requests into next` | a workflow lists `main` in `branches:` of a trigger and not `next` | add `next` (`branches: [main, next]`); a workflow meant for `main` alone goes in `MAIN_ONLY` of the check, with the reason |
+| `check_branches.py`: `` `git push` writes main `` or `names no destination` | a workflow or script pushes to `main`, or runs a bare `git push` whose branch depends on what is checked out | push code to `next` through a pull request; in a script, name the branch (`git push origin "$SHA:refs/heads/<branch>"`) |
+
 ### Telemetry tests (plan 22a GP28, GP29)
 
 | Signature | Cause | Fix |
