@@ -111,7 +111,6 @@ are Windows Server), so the Windows 11 checks are made by hand on a Windows 11 m
 | SANDBOX-6 | Testing on the Workspace: the test connector runtime answers the same operations from connection fakes (`FakeFileShare` for files, `RecordedHttp` for HTTP, a DuckDB database the test fills for databases). An integration's **Run tests** and a Sync script's **Test** (on generated rows) run in a process sandbox on the Workspace that may read the build folder and write its run's folder, with no network, no secrets and a time limit; the Runner runs that stand in for them today (CLI-8's test run, the Sync set's task `script-test`) are removed. On a machine with no container platform (a Windows 11 laptop before SANDBOX-11, for example) they follow `sandbox.missing` (`docs/sandbox.md`, "When no sandbox answers"), with no Runner to fall back on: at `refuse` the test is refused with a message naming the setting, and at `allow` it runs as before the sandbox, labelled Unsandboxed (allowed), with an audit row | SANDBOX-4, CLI-8 | M | one job passes its test on the Workspace and its run on a Runner with no change to its code; with no launcher, a test is refused naming the setting, and at `allow` it runs, carries the label and has its audit row; a test or a script that opens a socket or reads outside its folders fails; the Workspace starts no Runner run for either |
 | SANDBOX-7 | HTTP recordings from a trial run: with recording on, in a channel that is not production, each request and response is saved with secrets and sign-in headers removed; the run's page offers it to add to the draft | SANDBOX-5, SANDBOX-6 | M | a test: the recording replays in a Workspace test and holds no secret or sign-in header |
 | SANDBOX-8 | The files, database and HTTP connection conformance suites, run weekly and on demand: against testenv's `sftp`, `ftps`, `s3` and `azurite` profiles, the database engines, and a new profile with an HTTP test API that has a known OpenAPI description | SANDBOX-3 | M | every shipped connector passes its suite in the weekly job |
-| SANDBOX-9 | An app build (`bun install` from the vendored store, then `bun build`) runs in a process sandbox: with a container platform, the build runs in the launcher's container, which may read the draft's copy and the store and write the stage folder, with no network. On a Linux machine with no container platform where `sandbox.missing` is `allow`, the build keeps running in Bun's own network namespace with no route and a cleared environment, as it does today, so an app build never has less isolation than today | none | S | the app build tests pass in CI on Linux in both cases: in the launcher's container, a build that tries to read the server's state folder or to connect anywhere fails and says so; with no container platform and `sandbox.missing: allow`, the build runs in Bun's network namespace and a build that tries to connect anywhere fails and says so |
 | SANDBOX-10 | The rest of the launcher spike: the wslc check by hand ("Checking wslc by hand on Windows 11", in "The sandbox"), run by the owner on a Windows 11 machine, and its results written into "wslc on Windows 11". The Linux findings, wslc's facts from its package and source, the prototype launcher and its test in CI (`SandboxLauncherTests`) are done | none | S | the check's probe files are written into "wslc on Windows 11", each Windows answer marked checked, and the session's and a container's start times added to "Start times" |
 | SANDBOX-11 | The sandbox launcher on Windows 11 over wslc ("wslc on Windows 11"): the library `DbDataKit.Sandbox` with the same request and checks, served by a Windows service on a named pipe. It keeps one wslc session running and starts a fresh container in it per run, with no network, the run's folder and the read-only folders as volumes, every capability dropped, the sandbox account from the runtime image's `USER`, and the time limit kept by the launcher; the administrator sizes the session's memory and CPU. The Windows install sets up the service and sets `AllowWSLContainerPrivileged` to 0 and `WSLContainerRegistryAllowlist` to our runtime image's registry. Follows SANDBOX-10: if its check shows that wslc does not start from a service, this task goes back to the owner, and Windows 11 machines follow `sandbox.missing` | SANDBOX-10 | M | the request checks pass the same tests in CI as on Linux (they need no Windows); by hand on Windows 11, because CI has no Windows 11 runner: a run cannot read outside its folders, cannot connect anywhere, has no capabilities and is stopped at its time limit, and a privileged container is refused by the policy |
 | SANDBOX-13 | Removing a package version's shared folder: the launcher takes a request that removes a folder under `shared` by its path, only from the account that shared it, and refuses while a run reads that folder. The Runner's package cleanup asks for it once a version is retired and no channel serves it. Example: Ana retires `orders` 1.3.0; after its last run ends, the Runner asks the launcher to remove `packages/orders/1.3.0`, and the removal is audited | SANDBOX-5 | S | tests: another account's removal is refused; a removal while a run reads the folder is refused; a retired version's folder is gone after its last run and its audit row is written |
@@ -796,6 +795,42 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
   in a channel (`docs/authoring-metadata.md`, "Testing a connection"), without the old test's sample rows.
 
 ## Proposed decisions
+
+### SANDBOX-P15: the image an app build runs Bun in
+
+Default, awaiting the owner. The Workspace runs an app build in the launcher's release runtime `dotnet` (`mcr.microsoft.com/dotnet/runtime:10.0`,
+pinned by digest in `runtimes.yaml`), and brings Bun itself: the Bun the Workspace already uses (`bun.pin`, hash-checked by `BunLocator`) is
+shared read only once under `apps/bun/<sha256 of the program>`, checked again on every build, and run as `/input/apps/bun/<sha256>/bun build ...`.
+Example: Ana's Workspace builds the app `sales`; the launcher starts the `dotnet` image with no network, and the build reads Bun and the store from
+`/input`. No new image or registry is added, and Bun moves with `bun.pin` as it does today.
+
+1. Keep this (recommended): no new registry, one Bun for every way the suite builds an app, and the tests can stand in a script for Bun.
+2. A runtime `bun` with Oven's image from Docker Hub (`oven/bun:1.3.14@sha256:...`): Bun comes with the image, but the release then pulls from a
+   second registry (wslc's `WSLContainerRegistryAllowlist` would list it too), and Bun's version is pinned in two places.
+3. An image of our own, built from `bun.pin` and published to our registry: one more image to build, sign and publish with each release.
+
+### SANDBOX-P16: where an app build's copy of the draft lives
+
+Default, awaiting the owner. The build's copy of the draft (the source without `node_modules`, hidden files and `bunfig.toml`, plus the generated
+views file) is written into the run's own folder, which the launcher deletes when the run closes; only the package store (and Bun, SANDBOX-P15)
+are shared. Example: Ana builds `sales` forty times a day; nothing of her drafts stays under `shared`, which nothing removes. The container could
+write over its copy of the draft, which changes nothing outside the build.
+
+1. Keep this (recommended).
+2. Share each draft's copy read only under `apps/drafts/<hash of the copy>`, as the row first said: the container could not change it, but every
+   build would leave a folder under `shared` until the launcher can remove one (the removal request of SANDBOX-13 is for the Runner's package
+   versions).
+
+### SANDBOX-P17: an app build's limits in the container
+
+Default, awaiting the owner. An app build asks the launcher for 1024 MB of memory, 1 CPU and 256 processes, fixed in `AppBuildSandbox`, and for
+`apps.buildTimeoutSeconds` as its time limit. A time limit over the launcher's ceiling (`limits.timeout_seconds`, 600 by default) is refused by
+the launcher, and the build fails naming the field. Example: Ana sets `apps.buildTimeoutSeconds: 900`; every build fails with the launcher's
+refusal of `timeoutSeconds` until she lowers it or raises the launcher's ceiling.
+
+1. Keep this (recommended): the app template builds within these limits in the tests, and a refusal names what to change.
+2. Add `apps.buildMemoryMb` and `apps.buildCpus` to the Workspace's `server.yaml`, and cap the time limit at the launcher's ceiling instead of
+   failing.
 
 ## Needs from other subjects
 
