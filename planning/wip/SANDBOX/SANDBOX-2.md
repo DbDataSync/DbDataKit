@@ -70,6 +70,9 @@
   no name is refused for what it is (`LD_PRELOAD` is allowed: it reaches only the sandboxed process).
   Accepted by the owner.
 - D3: the launcher keeps at most 1 MiB of each output stream and reads at most 1 MiB of a request.
+  Answered by the owner: no limit is hard-coded; each has a default and an option in the launcher's settings file.
 - D4: the first runtime in a default list is `dotnet`, `mcr.microsoft.com/dotnet/runtime:10.0`, by tag (not yet written into code: the list is the
   settings file's, which the service part adds).
+  Answered by the owner: pinned by digest, not by tag, and updated with each release.
 - D5: a request for a run whose name is already running is refused ("The run 'x' is already running."), instead of sharing its folder.
+  Accepted by the owner.
