@@ -54,6 +54,17 @@ public sealed class GatewayCommandSurfaceTests
     }
 
     [Fact]
+    public void The_semantic_verbs_that_answer_with_data_read_data_so_refusing_data_leaves_them_out()
+    {
+        var refusing = CommandSurface.Golden(Cli.Router(), Offered with { RefuseData = true });
+        var tools = refusing.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split("  ")[0]).ToList();
+        Assert.DoesNotContain("semantic_query", tools);
+        Assert.DoesNotContain("semantic_members", tools);
+        Assert.Contains("semantic_describe", tools);
+        Assert.Contains("semantic_explain", tools);
+    }
+
+    [Fact]
     public void Adding_a_verb_an_agent_may_call_changes_the_golden()
     {
         var before = CommandSurface.Golden(Cli.Router(), Offered);

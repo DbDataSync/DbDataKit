@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using DbDataKit.Cli;
+using DbDataKit.Operations;
 
 namespace DbDataKit.Agents;
 
@@ -49,11 +50,30 @@ public static class PolicyEditing
             if (limits.NotifyAtPercent != 80) text.Append("  notify-at: ").Append(limits.NotifyAtPercent.ToString(CultureInfo.InvariantCulture)).Append('\n');
         }
 
-        if (policy.CloudReadsData != DataRule.Allow || !policy.CloudFallback)
+        if (policy.DataRules.Count > 0 || policy.CloudReadsData != DataRule.Allow || !policy.CloudFallback)
         {
-            text.Append("data-rules:\n  cloud-providers:\n");
-            if (policy.CloudReadsData != DataRule.Allow) text.Append("    reads-data: ").Append(AgentPolicyLoader.DataRuleNames[(int)policy.CloudReadsData]).Append('\n');
-            if (!policy.CloudFallback) text.Append("    fallback: refuse\n");
+            text.Append("data-rules:\n");
+            foreach (var source in policy.DataRules.GroupBy(r => r.Source).OrderBy(g => g.Key))
+            {
+                text.Append("  ").Append(AgentDataRules.SectionOf(source.Key)).Append(":\n");
+                foreach (var name in source.GroupBy(r => r.Name, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
+                {
+                    text.Append("    ").Append(Key(name.Key)).Append(":\n");
+                    foreach (var trait in name.GroupBy(r => r.Trait, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
+                    {
+                        text.Append("      ").Append(trait.Key).Append(':');
+                        if (trait.FirstOrDefault(r => r.Channel is null) is { } every) { text.Append(' ').Append(every.Kind).Append('\n'); continue; }
+                        text.Append('\n');
+                        foreach (var rule in trait.OrderBy(r => r.Channel, StringComparer.Ordinal)) text.Append("        ").Append(Key(rule.Channel!)).Append(": ").Append(rule.Kind).Append('\n');
+                    }
+                }
+            }
+            if (policy.CloudReadsData != DataRule.Allow || !policy.CloudFallback)
+            {
+                text.Append("  cloud-providers:\n");
+                if (policy.CloudReadsData != DataRule.Allow) text.Append("    reads-data: ").Append(AgentPolicyLoader.DataRuleNames[(int)policy.CloudReadsData]).Append('\n');
+                if (!policy.CloudFallback) text.Append("    fallback: refuse\n");
+            }
         }
         if (!policy.PersonMemory || !policy.WorkMemory)
         {
@@ -125,6 +145,8 @@ public static class PolicyEditing
             } + $" (reads-data: {rule})"));
         }
 
+        DescribeRules(changes, before.DataRules, after.DataRules);
+
         foreach (var (kind, was, now) in new[] { ("person", before.PersonMemory, after.PersonMemory), ("work", before.WorkMemory, after.WorkMemory) })
             if (was != now)
                 changes.Add(new PolicyChange($"{kind} memories", now, now
@@ -138,6 +160,39 @@ public static class PolicyEditing
 
         return [.. changes.OrderByDescending(c => c.Loosens).ThenBy(c => c.Setting, StringComparer.Ordinal)];
     }
+
+    /// <summary>Each agent data rule added, removed or changed: a rule that refuses less than before loosens the install.</summary>
+    private static void DescribeRules(List<PolicyChange> changes, IReadOnlyList<AgentDataRule> before, IReadOnlyList<AgentDataRule> after)
+    {
+        static (AgentDataSource, string, string?, string) KeyOf(AgentDataRule r) => (r.Source, r.Name, r.Channel, r.Trait);
+        static int Strictness(AgentDataRule? r) => r?.Kind switch { OperationRules.Refuse => 2, OperationRules.Ask => 1, _ => 0 };
+        var was = before.GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.First());
+        var now = after.GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.First());
+        foreach (var key in was.Keys.Concat(now.Keys).Distinct().OrderBy(k => k.Item1).ThenBy(k => k.Item2, StringComparer.Ordinal).ThenBy(k => k.Item3, StringComparer.Ordinal))
+        {
+            was.TryGetValue(key, out var old);
+            now.TryGetValue(key, out var rule);
+            if (old?.Kind == rule?.Kind) continue;
+            var shown = rule ?? old!;
+            var loosens = Strictness(rule) < Strictness(old);
+            var agents = shown.Source switch
+            {
+                AgentDataSource.Channel => $"an agent in the channel '{shown.Name}'",
+                AgentDataSource.ModelProvider => $"an agent on the model provider '{shown.Name}'" + (shown.Channel is null ? "" : $" in the channel '{shown.Channel}'"),
+                _ => $"an agent through the MCP client '{shown.Name}'" + (shown.Channel is null ? "" : $" in the channel '{shown.Channel}'"),
+            };
+            var path = $"data-rules: {shown.Section}: {shown.Name}: {shown.Trait}{(shown.Channel is null ? "" : $": {shown.Channel}")}";
+            changes.Add(new PolicyChange($"agent data rule of {shown.Subject}", loosens, rule?.Kind == OperationRules.Refuse
+                ? $"Refuses {agents} the tools that read data. ({path}: refuse)"
+                : $"Lets {agents} run the tools that read data, unless another rule refuses them: rows and values can reach its model. ({path}: {rule?.Kind ?? "removed"})"));
+        }
+    }
+
+    /// <summary>A name as a YAML key: as it is when it is plain, quoted otherwise.</summary>
+    private static string Key(string name) =>
+        name.Length > 0 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') && char.IsAsciiLetterOrDigit(name[0])
+            ? name
+            : "\"" + name.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
 
     private static string Effect(Prompting setting, bool has, string trait) => !has
         ? $"agents may then set what any tool with that trait asks, down to the tool's own default."
