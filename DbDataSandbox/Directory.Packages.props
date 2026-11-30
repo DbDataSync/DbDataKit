@@ -1,0 +1,11 @@
+<Project>
+  <!-- the third-party versions are in the root Directory.Packages.props -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Packages.props', '$(MSBuildThisFileDirectory)../'))" />
+  <PropertyGroup>
+    <DbDataKitVersion>0.1.0</DbDataKitVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="DbDataKit.Sandbox" Version="$(DbDataKitVersion)" />
+    <PackageVersion Include="DbDataKit.Config.Yaml" Version="$(DbDataKitVersion)" />
+  </ItemGroup>
+</Project>

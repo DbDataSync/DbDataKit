@@ -1,0 +1,3 @@
+# The runtimes a sandbox request may name, each with its image pinned by digest. `dbdatakit-sandbox install` writes them into the launcher's
+# settings file, so each release brings its own images; an administrator's other runtimes are kept.
+dotnet: mcr.microsoft.com/dotnet/runtime:10.0@sha256:0a0e20d12b84b081fb737fddb92d8d205edce9ac2dc62796d2aab30f03804498
