@@ -123,7 +123,9 @@ services:
   postgres-logical:
     profiles: [postgres-logical]
     build:
-      context: ./postgres-logical
+      # the repository root, cut down by postgres-logical/Dockerfile.dockerignore to the install script and CI's saved packages
+      context: ..
+      dockerfile: testenv/postgres-logical/Dockerfile
       pull: ${DBDATAKIT_TEST_PULL:-true}
     image: dbkit-test-postgres-logical:17
     container_name: dbkit-test-postgres-logical
