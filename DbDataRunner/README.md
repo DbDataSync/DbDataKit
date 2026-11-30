@@ -192,6 +192,34 @@ The suite gives simple options, guardrails and secure defaults, and **administra
 
 An administrator reads and records the choices from the console's Packages screen (the **Security posture** card) or the API: `GET /api/v1/posture-choices` gives every default that can be loosened with what it is today and what loosening it changes, and the choices recorded so far (who, when, for which package or `*`); `PUT /api/v1/posture-choices` with `{"setting", "scope", "confirm": true, "note"}` records one (refused with the effect named when `confirm` is not set) and with `{"setting", "scope", "revoke": true}` takes it back. Both are audited (`runner.posture.choose`, `runner.posture.revoke`). The choice of a production connection in a non-production channel is made where the binding is made, not here.
 
+## Where the Runner connects
+
+The `outbound:` setting of `server.yaml` lists the places the Runner server's own process may connect to:
+
+```yaml
+outbound:
+  - https://gateway.internal:8443
+  - tcp://sql01.internal:1433
+```
+
+- `server.yaml` has no `outbound:` line: the server connects anywhere.
+- `outbound: []`: the server connects nowhere, except to the destinations it adds itself.
+- `outbound:` lists destinations: the server connects only to them and to the destinations it adds itself. A call to any other address fails before it connects. The server logs a warning and writes an entry to its audit with the verb `outbound.refused`, the host and port as the target, and the operation in the detail (for example `gateway.notify`). The entry never holds the address's path, query or login.
+- An entry that is not valid stops the start, and the message names `server.yaml` and the entry.
+
+The list covers these connections of the server's own process:
+
+- the join to a console (`console.join`) and the announcement to a console (`console.announce`);
+- the telemetry export (`telemetry.export`);
+- the data changes the server tells its paired Gateways (`gateway.notify`);
+- the connection a binding test opens (`connection.test`), when the connection names a host. A connection given only as a whole connection string is not checked, because the server cannot see where it goes.
+
+The server adds two destinations to its list itself, so they need no entry: the console it joined, and the telemetry endpoint of the `telemetry:` section when telemetry is on. When the announcement's console is not listed, the server sends no announcement and writes one refusal, not one at every attempt.
+
+The tasks run in processes of their own, and the list does not limit them.
+
+`GET /api/v1/outbound` (viewer) shows the list as written and the destinations the server added. `PUT /api/v1/outbound` (administrator) with `{"entries": ["https://gateway.internal:8443"]}` writes the list into `server.yaml` and uses it at once, with no restart; `{"entries": null}` removes the line. An entry that is not valid is refused with a message naming it, and `server.yaml` is left as it was. Each change is audited as `outbound.set`. The list is the file of the instance that answers: in a group of several instances, each instance has its own `server.yaml`. The full form of an entry is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
+
 ## Tasks that change table structure
 
 A task that creates, alters or drops tables declares the capability `ddl` in its manifest (`capabilities: [ddl]`). It has no schedule and no trigger except `manual`; the manifest is refused otherwise.
