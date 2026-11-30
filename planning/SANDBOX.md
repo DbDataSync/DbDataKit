@@ -771,29 +771,6 @@ Which jobs run when is set by CI.
 
 ## Proposed decisions
 
-### SANDBOX-P3: what a Linux install changes so a service can start a sandbox (awaiting the owner)
-
-Scenario: Ana installs a Runner on Ubuntu 24.04 with `install.sh --system`, and Ben's first sandboxed run starts. With today's unit
-(`RestrictNamespaces=yes`, `ProtectKernelTunables=yes`) and Ubuntu's default AppArmor setting, `bwrap` cannot make its namespaces and the run fails.
-
-The unit of the Runner and of the Workspace (the two services that start author code):
-
-- **A.** The unit allows the namespaces `bwrap` makes (`RestrictNamespaces=user mnt net pid ipc uts cgroup`) and leaves out `ProtectKernelTunables`.
-  The sandbox gets a `/proc` and a process namespace of its own (checked).
-- **B.** The unit allows the namespaces and keeps `ProtectKernelTunables`. The sandbox binds the service's `/proc` and shares its process namespace:
-  Ben's code sees the Runner's processes and their command lines, and reading their environment is refused (checked).
-
-AppArmor, where it limits user namespaces:
-
-- **X.** The install writes an AppArmor profile that allows `userns` for `/usr/bin/bwrap` only, and loads it.
-- **Y.** The install turns `kernel.apparmor_restrict_unprivileged_userns` off for the whole machine, as CI does.
-- **Z.** The install changes nothing; `service check` says the sandbox cannot start and names both fixes.
-
-Recommendation: A and X. A keeps the other processes of the machine out of the sandbox's sight, and X opens user namespaces for one program
-instead of every program on the machine. SANDBOX-2 adds both to the units the install writes and to `install.sh`, and `service check` reports a
-machine where the sandbox cannot start. X is from Ubuntu's documentation, not checked yet; SANDBOX-2 checks it on an Ubuntu 24.04 machine with the
-setting on.
-
 ### SANDBOX-P4: a sandbox launcher that starts containers, and how it reaches the engine (awaiting the owner)
 
 Scenario: Ana runs a Runner on Ubuntu 24.04, as a systemd unit on one machine and in a container on another, and a Workspace on her Windows 11
