@@ -10,7 +10,7 @@ namespace DbDataKit.Sandbox.Tests.Launcher;
 
 /// <summary>
 /// The few calls of the Docker Engine API the launcher prototype makes, over the engine's Unix socket. Podman's service answers the same calls on
-/// its own socket. API version 1.44 is the oldest Docker 29 accepts and is also answered by Docker 25 and later.
+/// its own socket. The calls name API version 1.44 (Docker 25); Docker 29 answers versions from 1.40, and Podman 4.9's service answers them as well.
 /// </summary>
 internal sealed class DockerEngine : IDisposable
 {

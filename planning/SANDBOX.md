@@ -99,7 +99,7 @@ not support today, so the Windows 11 checks are made by hand on a Windows 11 mac
 | SANDBOX-7 | HTTP recordings from a trial run: with recording on, in a channel that is not production, each request and response is saved with secrets and sign-in headers removed; the run's page offers it to add to the draft | SANDBOX-5, SANDBOX-6 | M | a test: the recording replays in a Workspace test and holds no secret or sign-in header |
 | SANDBOX-8 | The files, database and HTTP connection conformance suites, run weekly and on demand: against testenv's `sftp`, `ftps`, `s3` and `azurite` profiles, the database engines, and a new profile with an HTTP test API that has a known OpenAPI description | SANDBOX-3 | M | every shipped connector passes its suite in the weekly job |
 | SANDBOX-9 | An app build (`bun install` from the vendored store, then `bun build`) runs in a process sandbox that may read the draft's copy and the store and write the stage folder, with no network; Bun's own Linux network-namespace code is removed once the tests pass | SANDBOX-2 | S | the app build tests pass in CI on Linux; a build that tries to read the server's state folder or to connect anywhere fails and says so |
-| SANDBOX-10 | Spike: a **sandbox launcher**, a small service on the host (systemd on Linux, a Windows service on Windows) that the Runner and Workspace ask, over a local socket or named pipe, to run author code under a sandbox policy in a container it starts itself. It checks: whether wslc's C# API (`Microsoft.WSL.Containers`) starts a container from a Windows service in session 0 under a service account, or only for a signed-in user; on Linux, a launcher calling the Docker or Podman API against a socket proxy that allows only fixed options, and what each needs; container start time; how folders are mapped when the Runner itself runs in a container; whether the same launcher could later run Windows Server AppContainers. The findings decide whether the plan adopts the launcher in place of MXC (SANDBOX-1's proposals) | none | S | a Linux test in CI: the launcher starts a container with no network and only its folders, and a request for any other option is refused; the Windows answers are checked by hand, with the check written in this file; the recommendation is a proposal for the owner |
+| SANDBOX-10 | The rest of the launcher spike: the wslc check by hand ("Checking wslc by hand on Windows 11", in "The sandbox"), run by the owner on a Windows 11 machine, and its results written into "What the launcher spike found". The Linux findings, wslc's facts from its package and source, the prototype launcher and its test in CI (`SandboxLauncherTests`) are done | none | S | the check's probe files are written into "What the launcher spike found", each Windows answer marked checked, and SANDBOX-P4 and P5 updated with the session's start time |
 
 ## What exists today
 
@@ -194,6 +194,237 @@ product: turned off in our build, or documented.
 the same on every platform, including Windows Server. C# stays on the process sandbox: C# compiled to WebAssembly is experimental, and a Roslyn script
 would need the .NET runtime itself compiled to WebAssembly. Without a worker process, an escape from the WebAssembly runtime lands next to the connector runtime's logins, so
 the WebAssembly runtime may run in a worker process that holds only the run's bindings.
+
+**What the launcher spike found.** The design tested is a **sandbox launcher**: a small service on the host, outside any container, that the Runner
+and the Workspace ask over a local socket (a named pipe on Windows) to run author code. Only the launcher talks to the container platform, and it
+writes every option of the container itself. Each finding says how it is known: *checked* (run on a machine) or *from documentation* (the vendor's
+documentation, package or source, named).
+
+The prototype is in `Shared/tests/DbDataKit.Sandbox.Tests` (`Launcher/SandboxLauncher.cs`, `Launcher/DockerEngine.cs`), with its tests in
+`SandboxLauncherTests`. It answers one JSON request per connection on a Unix socket. A request may name only the run, a runtime from the launcher's
+list, the command, read-only folders under the launcher's `shared` folder, and limits on memory, CPU, processes and time, each under a ceiling the
+administrator sets:
+
+```json
+{"run": "orders-42", "runtime": "shell", "command": ["sh", "-c", "./job"], "readOnly": ["packages/orders"],
+ "memoryMb": 256, "cpus": 1, "processes": 64, "timeoutSeconds": 30}
+```
+
+The launcher creates the run's folder `runs/orders-42` under its root, binds it at `/work`, binds each read-only folder at `/input/<path>`, and
+starts the image the runtime names with no network, a read-only root, an in-memory `/tmp`, no capabilities, `no-new-privileges`, Docker's default
+seccomp profile, account 65534, a small init, and the limits. It waits, collects the output and removes the container. A request with any other
+field (`network`, `privileged`, `image`, `binds`, `capAdd`, `user`, `env`, `securityOpt`), a field given twice, a folder that is absolute, holds
+`..`, `:` or `,`, goes through a link or does not exist, or a limit over its ceiling is refused with a message naming it, before the engine is
+called. The launcher serves only the account it is set to serve, read from the socket's peer credentials (`SO_PEERCRED`), so the socket file's mode
+is not its only gate.
+
+Linux, checked on Ubuntu 24.04 with Docker 29.10 (cgroup v1, runc), as root and as an account in the `docker` group; and by the tests in the Linux
+leg of the Shared CI job (`ubuntu-latest`, which runs Docker and lets the runner's account use it):
+
+- **No network.** The container has only a loopback (`/sys/class/net` lists `lo`). A connection to the loopback is refused, and a connection to an
+  address of the machine or to any outside address fails with "Network unreachable". The test's listener on the machine sees no connection.
+- **Only its folders.** Apart from the engine's own mounts (the image's root, `/proc`, `/dev`, `/sys`, `/tmp`, three files under `/etc` and the
+  init), the container's mount table holds `/work` and the read-only folders the request named. A write to `/etc` or to a read-only folder fails
+  with "Read-only file system"; a file written to `/work` appears in the run's folder on the host.
+- **The account.** The process runs as 65534 with every capability gone (`CapEff` and `CapBnd` 0), `NoNewPrivs: 1` and seccomp in filter mode.
+  As root inside a container started with these options, `unshare` and `mount` are refused.
+- **Limits.** A process limit of 16 stops a shell that starts 40 processes ("can't fork"). Under a 64 MB memory limit, a shell that holds 200 MB is
+  killed (exit 137). A run past its time limit is killed and removed. CPU is limited through the CPU quota (`cpu.cfs_quota_us` 100000 for 1 CPU).
+- **gVisor.** Ubuntu's `runsc` package (release 20230807) runs the same options under Docker as the runtime `runsc` with `--platform=ptrace`: the
+  container sees a kernel of its own (`uname -r` says 4.4.0), only a loopback, account 65534 and no capabilities. Its newer `systrap` platform hung
+  on this machine (a virtual machine with kernel 6.18). The launcher chooses the runtime itself (`ContainerRuntime`), so gVisor can be an
+  administrator's setting.
+- **Podman.** Rootless Podman 4.9.3, started as an ordinary account with `podman system service`, answers the prototype's Docker API calls
+  (`DBDATAKIT_TEST_CONTAINER_SOCKET`): 25 of the 26 tests pass. The one that fails is the limits test: on cgroup v1, rootless Podman ignores memory,
+  CPU and process limits and says so. Rootless limits need cgroup v2 with systemd delegating the controllers (from documentation: Podman and Docker's
+  rootless guides). With a read-only root, Podman also mounts empty in-memory folders at `/run` and `/var/tmp`.
+- **Reaping.** Without an init, a process a run leaves behind stays as a zombie, because the container's first process does not reap it (checked).
+  The launcher starts every container with Docker's init (`Init`).
+
+Start times, mean of 10 or 20 runs on this machine (4 cores), checked:
+
+| Start | Time |
+| --- | --- |
+| `/usr/bin/true` without a container | 1 ms |
+| a .NET program (prints one line) without a container | 25 ms |
+| a fresh container through the launcher (create, start, wait, read the output, remove), `runtime-deps:10.0-alpine`, `true` | 133 to 139 ms |
+| the same with the `docker run --rm` command | 174 to 199 ms |
+| a .NET program in a fresh container (`runtime:10.0` and `runtime:10.0-alpine`, `docker run --rm`) | 206 to 213 ms; 581 ms on the first runs after the pull |
+| a fresh container under gVisor (`ptrace`), `true`; a .NET program | 293 ms; 484 ms |
+| a fresh container on rootless Podman, `true` (command; through the launcher) | 271 ms; 310 ms |
+| a command run in a warm container through the API (`exec`); the same .NET program with `docker exec` | 52 to 59 ms; 99 ms |
+| cleaning a warm container between runs: killing what the run left and emptying `/work` and `/tmp` (2,000 files) | 65 to 90 ms |
+
+**How the launcher reaches the engine.** Three ways were compared (checked where noted, the rest from documentation):
+
+- **The launcher holds the engine's socket.** Access to the Docker socket is equal to root on the machine (Docker's documentation, "Docker daemon
+  attack surface"), so the launcher's account is as trusted as root. The launcher is small and builds the request body itself, so a caller can only
+  fill the fields the launcher reads. This is what the prototype does (checked).
+- **A socket proxy that filters requests.** The common proxies (for example Tecnativa's `docker-socket-proxy`) allow or refuse by path and
+  method. Allowing `POST /containers/create` then allows every option of the body, `Privileged` and host binds included, so they do not fit. A
+  Docker authorization plugin (for example Open Policy Agent's `opa-docker-authz`) sees the body and can check it, but it checks a body the caller
+  wrote, and a fault in that path has let requests past before (CVE-2024-41110: a request sent with an empty length reached the plugin without its body; fixed in
+  Docker 27.1.1 and the supported older lines). The
+  launcher writing the body is less work and closes that class of fault.
+- **Rootless Docker or Podman under the launcher's own account.** No daemon runs as root, and the engine's socket is the launcher's account's,
+  so an escape from the engine lands in that account, not in root. The cost: subordinate ids in `/etc/subuid`, cgroup v2 with delegation for the
+  limits (checked: ignored on cgroup v1), user namespaces allowed for the engine (Ubuntu 24.04 limits them through AppArmor, as the first spike
+  found), and a per-account engine and image store to keep running and updated.
+
+**Folders when the Runner runs in a container.** The engine binds host paths, and the Runner in a container sees its own paths, so a path the
+Runner sends would mean another folder on the host, or nothing. Three ways:
+
+- **The launcher owns the folders and the Runner names them.** The Runner sends the run's name and paths relative to the launcher's `shared`
+  folder, never a path, as in the prototype. The install mounts the launcher's folders into the Runner's container (for example host
+  `/var/lib/dbdatakit-sandbox/runs` at `/sandbox/runs`), and the Runner writes a run's inputs and reads its outputs there. The launcher's socket is
+  mounted into the container too; a Unix socket works across mount namespaces, and its peer credentials report the caller's account as the host
+  sees it. Nothing has to be translated.
+- **Named volumes with a subpath** (Docker 26 and later): the Runner's container and the sandbox both mount one volume, and the launcher binds a
+  subpath of it (from documentation: the API's `VolumeOptions.Subpath`). This needs no host paths but ties the layout to Docker's volumes;
+  whether Podman's compatible API takes it was not checked.
+- **The launcher translates paths** by asking the engine for the calling container's mounts. It has to find which container called (from the peer's
+  process id and its control group), and a mount change breaks it. Not recommended.
+
+In every case the engine follows links when it binds, and its API takes paths, never open handles, so a folder the launcher binds must be in a tree
+only the launcher writes, or a caller could swap a checked folder for a link between the check and the bind. The prototype binds the run's folder
+and the `shared` folder, and the callers write only inside the run's folder, which is bound at `/work` and never followed as a source.
+
+**wslc on Windows**, from the package `Microsoft.WSL.Containers` 3.0.5 (its nuspec, `README.MD`, `include/wslcsdk.h`, activation manifest) and the
+WSL repository `github.com/microsoft/WSL` (documentation under `doc/docs/api-reference`, `intune/WSL.admx`, `msipackage/package.wix.in`, and the
+source of `src/windows/service/exe/WSLCSessionManager.cpp`, commit f753835d of 2026-11-26). Not run: this machine has no Windows.
+
+- **Licence and versions.** MIT, by Microsoft. On NuGet: 2.9.3 (2026-06-26), 2.9.9 (2026-08-25), 3.0.1 (2026-09-29), 3.0.3 (2026-10-13) and 3.0.5
+  (2026-11-10). The package holds a native library per architecture (x64 and ARM64, about 15 MB in all), a C header, a WinRT description and a C#
+  projection for `net8.0-windows10.0.19041.0`. The projection was compiled against the Windows SDK projection 10.0.26100.79, so a project that
+  uses it targets `windows10.0.26100.0` and sets `WindowsSdkPackageVersion` to 10.0.26100.80 or later (checked: it does not build otherwise). It needs the WSL runtime installed (`wsl --install --no-distribution`) and the Virtual Machine
+  Platform feature; `WslcService.GetMissingComponents()` says what is missing, and session features added later fail on an older runtime with
+  `RuntimeUpdateNeeded`. WSL sends diagnostic data through Windows telemetry, which the machine's diagnostic-data setting turns off
+  (`DATA_AND_PRIVACY.md`).
+- **The API's shape.** A `Session` is one lightweight virtual machine with a name, a storage folder, a CPU count and a memory size (2 CPUs and
+  2,000 MB unless set). A session pulls, imports and loads images and creates containers. A container has an image, an init process (command,
+  working folder, environment), a networking mode (`None` or `Bridged`), volumes (a Windows folder, a container path, read-only or not), port
+  mappings, `Privileged`, and capabilities to add or drop. The public API has no account, read-only root, memory, CPU or process limit per
+  container: a container runs as its image's `USER`, and the session's memory and CPU are the limit of everything in it.
+- **Docker's API.** Inside the session's virtual machine, `wslcsession.exe` drives a Docker engine over its socket in the machine
+  (`DockerHTTPClient.cpp`), and the per-container options it holds internally (account, memory, CPU, mounts) are Docker's. That socket is not
+  offered to Windows programs, so the launcher would call wslc's own API on Windows and Docker's on Linux.
+- **From a service in session 0.** The documentation does not say. The source does not refuse it: the session manager runs in `WslService`
+  (session 0, LocalSystem) and starts the per-session process `wslcsession.exe` through COM with the caller's own token, launched as the caller; its
+  launch and access rights allow Authenticated Users, the account itself and SYSTEM. Unlike a WSL distribution, which refuses LocalSystem
+  (`WSL_E_LOCAL_SYSTEM_NOT_SUPPORTED`), the container session manager has no such check, and nothing in it reads the Windows session or asks for a
+  signed-in user. A session's default storage is under the caller's local application data, so a virtual account (`NT SERVICE\…`) needs its
+  profile, which the service manager loads; the launcher can give an explicit storage folder instead. Windows folders are shared into the container
+  by a file server started as the caller, so the container reaches only what the launcher's account may read. An elevated caller can open every
+  session on the machine, and a session's name, its creator's SID and process id are visible to every account, so a session name holds no secret.
+  Whether a session starts under `NT SERVICE\…` is answered only by the check below.
+- **Controls for administrators** (`intune/WSL.admx`, registry `HKLM\Software\Policies\WSL`): `AllowWSLContainer` (0 blocks wslc for every
+  account and program), `AllowWSLContainerPrivileged` (0 refuses privileged containers and added capabilities, with `WSLC_E_CAPABILITY_ADDITIONS_DISABLED`),
+  `WSLContainerRegistryAllowlist` (the registries images may be pulled from), and WSL's own `AllowWSL`. The same settings are offered through Intune.
+  An install that uses wslc should set `AllowWSLContainerPrivileged` to 0 and list the registry of our runtime image.
+
+**Checking wslc by hand on Windows 11.** On a Windows 11 machine with WSL installed (`wsl --install --no-distribution`, then a restart) and the
+.NET 10 SDK, in a PowerShell window run as an administrator:
+
+1. `mkdir C:\wslcprobe\work, C:\wslcprobe\out; Set-Content C:\wslcprobe\secret.txt "do not read"`
+2. `dotnet new worker -o C:\wslcprobe\probe; cd C:\wslcprobe\probe; dotnet add package Microsoft.WSL.Containers --version 3.0.5; dotnet add package
+   Microsoft.Extensions.Hosting.WindowsServices --version 10.0.0`; in `probe.csproj` set
+   `<TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>` and add `<WindowsSdkPackageVersion>10.0.26100.80</WindowsSdkPackageVersion>`;
+   delete `Worker.cs` and replace `Program.cs` with the code below (it builds; checked on Linux with `EnableWindowsTargeting`):
+
+   ```csharp
+   using System.Text;
+   using Microsoft.WSL.Containers;
+
+   var builder = Host.CreateApplicationBuilder(args);
+   builder.Services.AddWindowsService();
+   builder.Services.AddHostedService<Probe>();
+   builder.Build().Run();
+
+   sealed class Probe(IHostApplicationLifetime life) : BackgroundService
+   {
+       protected override async Task ExecuteAsync(CancellationToken stop)
+       {
+           var log = new List<string> { $"account {Environment.UserDomainName}\\{Environment.UserName}, session {System.Diagnostics.Process.GetCurrentProcess().SessionId}" };
+           try
+           {
+               log.Add("missing " + string.Join(",", WslcService.GetMissingComponents()));
+               var v = WslcService.GetVersion();
+               log.Add($"wsl {v.Major}.{v.Minor}.{v.Revision}");
+               var watch = System.Diagnostics.Stopwatch.StartNew();
+               using var session = new Session(new SessionSettings("dbdatakit-probe-" + Environment.UserName, @"C:\wslcprobe\store-" + Environment.UserName));
+               session.Start();
+               log.Add($"session started in {watch.ElapsedMilliseconds} ms");
+               await session.PullImageAsync(new PullImageOptions("mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine"));
+               for (var i = 0; i < 3; i++)
+               {
+                   watch.Restart();
+                   var output = new StringBuilder();
+                   var exited = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+                   var settings = new ContainerSettings("mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine")
+                   {
+                       NetworkingMode = ContainerNetworkingMode.None,
+                       CapabilityDrops = new List<string> { "ALL" },
+                       Volumes = new List<ContainerVolume> { new(@"C:\wslcprobe\work", "/work", false) },
+                       InitProcess = new ProcessSettings
+                       {
+                           CommandLine = new List<string> { "sh", "-c", "id; ls /sys/class/net; wget -T 3 -q -O /dev/null http://1.1.1.1 2>&1; " +
+                               "grep CapEff /proc/self/status; echo ok > /work/ok.txt && echo wrote; ls /mnt /mnt/c 2>&1 | head -3" },
+                           OutputMode = ProcessOutputMode.Event,
+                       },
+                   };
+                   using var container = session.CreateContainer(settings);
+                   container.InitProcess.OutputReceived += data => { lock (output) output.Append(Encoding.UTF8.GetString(data)); };
+                   container.InitProcess.ErrorReceived += data => { lock (output) output.Append(Encoding.UTF8.GetString(data)); };
+                   container.InitProcess.Exited += code => exited.TrySetResult(code);
+                   container.Start();
+                   var code = await exited.Task.WaitAsync(TimeSpan.FromSeconds(60), stop);
+                   container.Delete(DeleteContainerOption.None);
+                   log.Add($"run {i}: exit {code} in {watch.ElapsedMilliseconds} ms: {output.ToString().ReplaceLineEndings(" | ")}");
+               }
+               session.Terminate();
+           }
+           catch (Exception e)
+           {
+               log.Add($"failed: 0x{e.HResult:X8} {e}");
+           }
+           File.WriteAllLines(@"C:\wslcprobe\out\probe-" + Environment.UserName + ".txt", log);
+           life.StopApplication();
+       }
+   }
+   ```
+
+3. `dotnet publish -c Release -r win-x64 -o C:\wslcprobe\bin`
+4. As yourself, in a window that is not elevated: `C:\wslcprobe\bin\probe.exe`. Expected in `C:\wslcprobe\out\probe-<you>.txt`: nothing missing,
+   the session's start time, and three runs that print a uid, only `lo`, "Network unreachable" (or "bad address"), `CapEff: 0000000000000000`,
+   `wrote`, and no `C:` drive under `/mnt`; `C:\wslcprobe\work\ok.txt` exists.
+5. As a service under a virtual account in session 0, as the administrator: `sc.exe create WslcProbe binPath= C:\wslcprobe\bin\probe.exe obj=
+   "NT SERVICE\WslcProbe"`, then `icacls C:\wslcprobe\bin /grant "NT SERVICE\WslcProbe:(OI)(CI)RX"; icacls C:\wslcprobe\work, C:\wslcprobe\out
+   /grant "NT SERVICE\WslcProbe:(OI)(CI)M"; mkdir C:\wslcprobe\store-WslcProbe; icacls C:\wslcprobe\store-WslcProbe /grant
+   "NT SERVICE\WslcProbe:(OI)(CI)F"`, then `sc.exe start WslcProbe`. After a minute, `C:\wslcprobe\out\probe-WslcProbe.txt` should show session 0
+   and the same results as step 4. A `failed:` line with its code is the answer to the service question.
+6. The same under LocalSystem: `sc.exe config WslcProbe obj= LocalSystem`, `sc.exe start WslcProbe`; the file is `probe-SYSTEM.txt`
+   (Environment.UserName is `SYSTEM`).
+7. The policy: `reg add HKLM\Software\Policies\WSL /v AllowWSLContainerPrivileged /t REG_DWORD /d 0 /f`, set `Privileged = true` in the probe's
+   settings, publish and run step 4 again: expected `failed: 0x80040614`. Then `reg delete HKLM\Software\Policies\WSL /v AllowWSLContainerPrivileged /f`.
+8. Clean up: `sc.exe delete WslcProbe; Remove-Item -Recurse C:\wslcprobe`.
+
+Send back the probe files. They answer whether wslc starts from a service under `NT SERVICE\…` and under LocalSystem, how long a session takes to
+start, how long a container takes in a running session, and whether the policy refuses a privileged container.
+
+**Windows Server, later**, from Microsoft's documentation of AppContainer (`CreateAppContainerProfile`, `SECURITY_CAPABILITIES`, job objects): the
+same launcher service, on the same named pipe and with the same request, could start a process in a plain AppContainer instead of a container. A
+process with no capabilities has no network; it reaches only the files whose access lists name its AppContainer SID, so the launcher grants that
+SID on the run's folder and the read-only folders; a job object holds the memory, CPU, process and time limits. AppContainer works on Windows Server
+2012 and later and needs no administrator rights, so a service under a virtual account can use it. The code runs on the host's kernel and its own
+Windows runtime, with no Linux image, so a runtime in the launcher's list would name a Windows program (for example the .NET task host) instead of
+an image. The first spike's proposal on MXC or each platform called directly compares this backend with MXC.
+
+**Reusing containers.** A fresh container per run costs about 140 ms through the launcher on Linux, against about 55 ms to run a command in a warm
+one plus 65 to 90 ms to clean it, so reuse saves little on Linux. A warm container also carries state from one run to the next unless the cleaning
+catches it: processes (an init is needed to reap them), files in `/work`, `/tmp` and `/dev/shm`, and anything an escaped run changed inside the
+container. Limits apply to a container, not to a run, so two runs cannot share one at a time. On Windows a session is a virtual machine and starts
+far slower than a container, so the launcher keeps one session running and starts a fresh container in it per run; the check above measures both.
+SANDBOX-P4.
 
 ## Hosted connections
 
@@ -402,6 +633,52 @@ administrator's trust, and runs keep using 1.4.0. A Sync replication shows "Prov
 - **By hand or on a schedule against a real account:** systems a container can't stand in for (SMB with Kerberos, Entra ID, cloud storage).
 
 Which jobs run when is set by CI.
+
+## Proposed decisions
+
+### SANDBOX-P4: a sandbox launcher that starts containers, and how it reaches the engine (awaiting the owner)
+
+Scenario: Ana runs a Runner on Ubuntu 24.04, as a systemd unit on one machine and in a container on another, and a Workspace on her Windows 11
+laptop for development. Ben publishes an integration written for hosted connections, and its tasks run on both Runners; on the laptop he runs its
+tests.
+
+- **A. A launcher on the host that holds the container engine's socket.** The install adds a small service, `dbdatakit-sandbox`, that alone opens
+  Docker's socket (or rootful Podman's) and answers the Runner and the Workspace on its own socket. Each of Ben's tasks runs in a fresh container
+  of our runtime image with no network, only its run's folder and the package's folder, an account of the sandbox's own, no capabilities, and the
+  limits; any other option is refused (checked in the prototype). The Runner in a container gets the launcher's socket and its `runs` folder
+  mounted, and names folders, never paths, so nothing is translated. The launcher's account is as trusted as root, so it stays small and audited.
+  gVisor (`runsc`) is a setting of the launcher for administrators who want a kernel of the container's own. On the laptop, the same launcher runs
+  as a Windows service over wslc, if the check by hand shows wslc starts from a service; otherwise the Workspace on Windows follows SANDBOX-2's
+  setting (refuse, or run Unsandboxed (allowed)).
+- **B. The same launcher over rootless Podman or Docker under its own account.** No daemon runs as root, so an escape from the engine lands in the
+  launcher's account. Ana's machine then needs cgroup v2 with delegation for the limits (on cgroup v1 they are ignored, checked), subordinate ids,
+  user namespaces allowed for the engine, and an engine and image store kept per account.
+- **C. No launcher: the services start Bubblewrap and AppContainer themselves**, as the first spike proposes. Nothing new is
+  installed beside the services, and starting costs a few milliseconds instead of about 140. The Runner in a container can start sandboxes only
+  with Docker's seccomp profile relaxed for its container (the first spike), and the sandbox account on Linux is the service's own uid.
+
+Recommendation: A, with the engine chosen at install (Docker or Podman, both checked against the prototype). It is the least code of the three for
+the suite: the prototype launcher and its engine client are about 420 lines that fill fixed options, the engine does the isolation, and the same request works for a Runner on the
+host and one in a container. It also keeps the Docker socket out of the services. B is A plus engine setup on every machine, worth it later for
+installs that cannot run a root daemon. The launcher's request names no platform, so a Windows Server backend (a plain AppContainer under the same
+launcher, "Windows Server, later") and MXC stay possible behind it. If A is chosen, SANDBOX-2 becomes the launcher and its Linux container backend,
+and the first spike's proposals are answered for the platforms where no container engine runs.
+
+### SANDBOX-P5: a fresh container for each run, or warm containers reused (awaiting the owner)
+
+Scenario: Ben's integration has a task that runs every minute on Ana's Runner, and each run takes about a second.
+
+- **A. A fresh container per run.** Each run starts with nothing left by the last one: no files, no processes, no changed state inside the
+  container. Starting costs about 140 ms through the launcher on Linux (checked), so a run of one second takes about 1.14 s.
+- **B. Warm containers, reused for runs of the same package version.** A run in a warm container costs about 55 ms to start plus 65 to 90 ms
+  to clean afterwards (checked), so it saves little. The cleaning must stop every process, empty `/work`, `/tmp` and `/dev/shm`, and cannot undo
+  what an escaped run changed inside the container, so a run can leave something behind for the next. Limits hold for a container, so a warm
+  container serves one run at a time.
+- **C. Warm only on Windows**, where a wslc session is a virtual machine that starts slowly: one session stays up and each run gets a fresh
+  container in it.
+
+Recommendation: A on Linux, and C on Windows if wslc is adopted there. The saving of B is under 100 ms per run, and its risk is that one run's code
+can affect the next.
 
 ## Open designs
 
