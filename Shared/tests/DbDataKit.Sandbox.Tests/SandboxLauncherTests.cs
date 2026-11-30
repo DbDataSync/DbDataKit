@@ -56,7 +56,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         var host = HostAddress();
         var script = $"""
-            ls /sys/class/net
+            echo "interfaces: $(ls /sys/class/net | tr '\n' ' ')"
             wget -T 3 -q -O /dev/null http://127.0.0.1:{port}/ 2>&1
             wget -T 3 -q -O /dev/null http://{host}:{port}/ 2>&1
             wget -T 3 -q -O /dev/null http://192.0.2.1/ 2>&1
@@ -67,7 +67,8 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
 
         Ended(result);
         var lines = result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.Equal("lo", lines[0]);
+        // gVisor with its network off lists no interface at all in /sys/class/net; the host's kernel lists the loopback
+        Assert.Contains(lines[0], (string[])(UnderGvisor ? ["interfaces: lo ", "interfaces: "] : ["interfaces: lo "]));
         Assert.Contains("Connection refused", lines[1], StringComparison.Ordinal);
         // gVisor's network stack says "Host is unreachable" where the host's kernel says "Network unreachable"
         var unreachable = UnderGvisor ? "Host is unreachable" : "Network unreachable";
@@ -133,7 +134,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         if (UnderGvisor)
         {
             // under gVisor (ptrace) the container's process limit also counts gVisor's own processes, and passing it ends the whole run
-            var many = await launcher.RunAsync(Request("pids", ["sh", "-c", "for i in $(seq 1 400); do sleep 5 & done; echo started"]), Cancel);
+            var many = await launcher.RunAsync(Request("pids", ["sh", "-c", "for i in $(seq 1 400); do sleep 5 & done; echo started"], processes: 256), Cancel);
             Assert.NotEqual(0, many.ExitCode);
             Assert.DoesNotContain("started", many.Stdout, StringComparison.Ordinal);
         }
@@ -463,14 +464,15 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         Dictionary<string, string>? variables = null) =>
         new SandboxRequest(run, "shell", command, readOnly, variables, memoryMb, 1.0, processes ?? DefaultProcesses, timeoutSeconds).ToJson();
 
-    // gVisor's own processes count against the container's process limit (ptrace platform), so a run under it needs a higher one to start
-    private static int DefaultProcesses => UnderGvisor ? 256 : 64;
+    // gVisor's own processes and threads count against the container's process limit, so a run under it needs a far higher one
+    private static int DefaultProcesses => UnderGvisor ? 1024 : 64;
 
     private static SandboxLauncherSettings Settings(string root) =>
         new(root, new Dictionary<string, string> { ["shell"] = ShellImage, ["dotnet"] = "mcr.microsoft.com/dotnet/runtime:10.0" })
         {
             ServedAccounts = new HashSet<long> { OwnUid() },
             ContainerRuntime = ContainerRuntime,
+            MaxProcesses = UnderGvisor ? 4096 : 256,
         };
 
     private static long OwnUid()

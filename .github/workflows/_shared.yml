@@ -158,7 +158,10 @@ jobs:
             sudo sh -c 'for f in /tmp/runsc/*; do echo "== $f"; grep -m 20 -iE "panic|fatal|error|warn" "$f"; done'
             exit 1
           fi
-          tests/DbDataKit.Sandbox.Tests/bin/Release/net10.0/DbDataKit.Sandbox.Tests --filter-class DbDataKit.Sandbox.Tests.SandboxLauncherTests
+          if ! tests/DbDataKit.Sandbox.Tests/bin/Release/net10.0/DbDataKit.Sandbox.Tests --filter-class DbDataKit.Sandbox.Tests.SandboxLauncherTests; then
+            sudo sh -c 'for f in /tmp/runsc/*boot*; do grep -qiE "panic|fatal" "$f" && { echo "== $f"; grep -m 10 -iE "panic|fatal|limit|resource" "$f"; }; done' || true
+            exit 1
+          fi
 
       - name: Stop the shared engines
         if: always() && runner.os == 'Linux' && inputs.engines
