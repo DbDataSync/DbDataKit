@@ -80,3 +80,37 @@ public sealed class SandboxSettingsFileTests
         Assert.StartsWith("sandbox.yaml: ", e.Message, StringComparison.Ordinal);
     }
 }
+
+/// <summary>The install's edit of the settings file.</summary>
+public sealed class SandboxInstallTests
+{
+    private static readonly Dictionary<string, string> Runtimes = new() { ["dotnet"] = "mcr.microsoft.com/dotnet/runtime:10.0@sha256:ab" };
+
+    [Fact]
+    public void A_new_file_serves_the_account_with_the_releases_runtimes_and_every_default()
+    {
+        var text = SandboxInstall.Settings(null, "sandbox.yaml", "dbdatarunner", Runtimes, null);
+
+        var diagnostics = new List<DbDataKit.Config.Yaml.ConfigDiagnostic>();
+        var read = SandboxSettingsFile.Read(DbDataKit.Config.Yaml.StrictYamlReader.Read(text, "sandbox.yaml", diagnostics), "sandbox.yaml", n => n == "dbdatarunner" ? 998 : null);
+        Assert.Empty(diagnostics);
+        Assert.Equal([998L], read.Launcher.ServedAccounts);
+        Assert.Equal("runc", read.Launcher.ContainerRuntime);
+        Assert.Equal(Runtimes["dotnet"], read.Launcher.Runtimes["dotnet"]);
+    }
+
+    [Fact]
+    public void A_second_service_joins_serve_a_new_release_replaces_its_runtimes_image_and_the_runtime_is_set_when_asked()
+    {
+        var first = SandboxInstall.Settings(null, "sandbox.yaml", "dbdatarunner", new Dictionary<string, string> { ["dotnet"] = "old@sha256:1" }, null);
+
+        var second = SandboxInstall.Settings(first, "sandbox.yaml", "dbdataworkspace", Runtimes, "runsc");
+        var again = SandboxInstall.Settings(second, "sandbox.yaml", "dbdataworkspace", Runtimes, null);
+
+        Assert.Equal(second, again);
+        Assert.Contains("serve: [dbdatarunner, dbdataworkspace]", second, StringComparison.Ordinal);
+        Assert.Contains("mcr.microsoft.com/dotnet/runtime:10.0@sha256:ab", second, StringComparison.Ordinal);
+        Assert.Contains("runtime: runsc", second, StringComparison.Ordinal);
+        Assert.DoesNotContain("old@sha256:1", second, StringComparison.Ordinal);
+    }
+}

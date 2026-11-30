@@ -8,7 +8,7 @@ namespace DbDataKit.Sandbox;
 /// launcher does not know, or a value of the wrong kind, fails naming the file, the line and the key.
 /// <code>
 /// root: /var/lib/dbdatakit-sandbox           # runs/ and shared/ under it
-/// socket: /run/dbdatakit-sandbox/sandbox.sock
+/// socket: /var/lib/dbdatakit-sandbox/sandbox.sock  # in the root, so a caller in a container mounts one folder
 /// platform: /var/run/docker.sock             # Docker's socket, or rootful Podman's (/run/podman/podman.sock)
 /// runtime: runc                              # or runsc (gVisor), registered with the platform
 /// runtimes:                                  # what a request's runtime names; images pinned by digest
@@ -37,8 +37,8 @@ public static class SandboxSettingsFile
     /// <summary>The launcher's root unless the file names one.</summary>
     public const string DefaultRoot = "/var/lib/dbdatakit-sandbox";
 
-    /// <summary>The launcher's socket unless the file names one.</summary>
-    public const string DefaultSocket = "/run/dbdatakit-sandbox/sandbox.sock";
+    /// <summary>The launcher's socket unless the file names one: in the default root, so a caller in a container mounts one folder.</summary>
+    public const string DefaultSocket = "/var/lib/dbdatakit-sandbox/sandbox.sock";
 
     /// <summary>The group that may open the launcher's socket unless the file names another: the group the suite's services run in.</summary>
     public const string DefaultSocketGroup = "dbdatakit";

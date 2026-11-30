@@ -13,4 +13,8 @@
     <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
     <InternalsVisibleTo Include="DbDataSandbox.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- shipped beside the program: the runtimes' images (pinned by digest), gVisor's pinned release and its install -->
+    <None Include="runtimes.yaml;gvisor.pin;install-gvisor.sh" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

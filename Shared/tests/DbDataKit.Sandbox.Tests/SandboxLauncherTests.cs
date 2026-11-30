@@ -70,10 +70,9 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         // gVisor with its network off lists no interface at all in /sys/class/net; the host's kernel lists the loopback
         Assert.Contains(lines[0], (string[])(UnderGvisor ? ["interfaces: lo ", "interfaces: "] : ["interfaces: lo "]));
         Assert.Contains("Connection refused", lines[1], StringComparison.Ordinal);
-        // gVisor's network stack says "Host is unreachable" where the host's kernel says "Network unreachable"
-        var unreachable = UnderGvisor ? "Host is unreachable" : "Network unreachable";
-        Assert.Contains(unreachable, lines[2], StringComparison.Ordinal);
-        Assert.Contains(unreachable, lines[3], StringComparison.Ordinal);
+        // gVisor's network stack said "Host is unreachable" up to its 2023 releases, where the host's kernel says "Network unreachable"
+        foreach (var line in lines[2..4])
+            Assert.True(line.Contains("Network unreachable", StringComparison.Ordinal) || (UnderGvisor && line.Contains("Host is unreachable", StringComparison.Ordinal)), line);
         Assert.False(listener.Pending(), "the listener saw a connection from inside the container");
     }
 
@@ -122,11 +121,12 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
 
         Ended(result);
         var lines = result.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => string.Join(' ', l.Split((char[])['\t', ' '], StringSplitOptions.RemoveEmptyEntries)));
-        // gVisor's /proc shows no NoNewPrivs line, and seccomp 0: the run's system calls go to gVisor's kernel, which filters its own calls
-        // to the host's kernel instead
-        Assert.Equal(UnderGvisor
-            ? ["65534", $"{OwnGid()}", "CapEff: 0000000000000000", "CapBnd: 0000000000000000", "Seccomp: 0"]
-            : ["65534", $"{OwnGid()}", "CapEff: 0000000000000000", "CapBnd: 0000000000000000", "NoNewPrivs: 1", "Seccomp: 2"], lines);
+        // gVisor's /proc shows seccomp 0 (the run's system calls go to gVisor's kernel, which filters its own calls to the host's kernel), and its
+        // 2023 releases no NoNewPrivs line
+        var seen = lines.ToList();
+        Assert.Equal(["65534", $"{OwnGid()}", "CapEff: 0000000000000000", "CapBnd: 0000000000000000"], seen.Take(4));
+        if (UnderGvisor) Assert.Subset(new HashSet<string> { "NoNewPrivs: 1", "Seccomp: 0", "Seccomp: 2" }, seen.Skip(4).ToHashSet());
+        else Assert.Equal(["NoNewPrivs: 1", "Seccomp: 2"], seen.Skip(4));
     }
 
     [Fact]
@@ -358,8 +358,8 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
         var result = await engine.Launcher(root).RunAsync(Request("kernel", ["uname", "-r"]), Cancel);
 
         Ended(result);
-        // gVisor reports a kernel of its own, whatever the host runs
-        if (UnderGvisor) Assert.Equal("4.4.0", result.Stdout.Trim());
+        // gVisor reports a kernel of its own, whatever the host runs: 4.4.0 up to its 2023 releases, 4.19.0-gvisor in later ones
+        if (UnderGvisor) Assert.Contains(result.Stdout.Trim(), (string[])["4.4.0", "4.19.0-gvisor"]);
         else Assert.Equal(File.ReadAllText("/proc/sys/kernel/osrelease").Trim(), result.Stdout.Trim());
     }
 

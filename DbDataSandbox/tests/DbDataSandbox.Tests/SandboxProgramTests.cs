@@ -110,3 +110,54 @@ public sealed class SandboxProgramTests : IDisposable
         Assert.Skip(missing);
     }
 }
+
+/// <summary><c>dbdatakit-sandbox install</c>: what a service's install runs; it needs no container platform.</summary>
+public sealed class SandboxInstallCommandTests : IDisposable
+{
+    private readonly string root = Directory.CreateTempSubdirectory("sandbox-install-").FullName;
+
+    public void Dispose() => Directory.Delete(root, recursive: true);
+
+    [Fact]
+    public async Task Install_adds_the_account_and_the_releases_runtimes_keeps_the_rest_and_writes_the_unit()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the launcher is for Linux");
+        var settings = Path.Combine(root, "etc", "sandbox.yaml");
+        Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
+        File.WriteAllText(settings, $"""
+            # Ana's own runtime stays
+            root: {Path.Combine(root, "data")}
+            runtimes:
+              mine: registry.example/mine@sha256:1
+            serve: [1001]
+            """ + "\n");
+        string[] args = ["install", "--serve", "4242", "--settings", settings, "--to", AppContext.BaseDirectory, "--unit-dir", Path.Combine(root, "units")];
+
+        var output = new StringWriter();
+        var error = new StringWriter();
+        Assert.Equal(0, await SandboxProgram.RunAsync(args, output, error, TestContext.Current.CancellationToken));
+        Assert.Equal(0, await SandboxProgram.RunAsync(args, new StringWriter(), error, TestContext.Current.CancellationToken));
+
+        Assert.Equal("", error.ToString());
+        var text = File.ReadAllText(settings);
+        Assert.Contains("# Ana's own runtime stays", text, StringComparison.Ordinal);
+        var read = DbDataKit.Sandbox.SandboxSettingsFile.Load(settings);
+        Assert.Equal([1001L, 4242L], read.Launcher.ServedAccounts.Order());
+        Assert.Equal("registry.example/mine@sha256:1", read.Launcher.Runtimes["mine"]);
+        Assert.Matches("^mcr.microsoft.com/dotnet/runtime:10.0@sha256:[0-9a-f]{64}$", read.Launcher.Runtimes["dotnet"]);
+        Assert.True(Directory.Exists(Path.Combine(root, "data", "runs")));
+        var unit = File.ReadAllText(Path.Combine(root, "units", "dbdatakit-sandbox.service"));
+        Assert.Contains($"ExecStart={Path.Combine(AppContext.BaseDirectory.TrimEnd('/'), "dbdatakit-sandbox")} serve --settings {settings}", unit, StringComparison.Ordinal);
+        Assert.Contains("CapabilityBoundingSet=CAP_CHOWN CAP_FOWNER CAP_DAC_OVERRIDE", unit, StringComparison.Ordinal);
+        Assert.Contains($"ReadWritePaths={Path.Combine(root, "data")}", unit, StringComparison.Ordinal);
+        Assert.DoesNotContain("RestrictSUIDSGID", unit, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Install_without_an_account_says_what_it_needs()
+    {
+        var error = new StringWriter();
+        Assert.Equal(2, await SandboxProgram.RunAsync(["install"], new StringWriter(), error, TestContext.Current.CancellationToken));
+        Assert.Contains("--serve names the account", error.ToString(), StringComparison.Ordinal);
+    }
+}

@@ -8,6 +8,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
+    <ProjectReference Include="..\DbDataKit.Hosting.Systemd\DbDataKit.Hosting.Systemd.csproj" />
     <InternalsVisibleTo Include="DbDataKit.Sandbox.Tests" />
   </ItemGroup>
 </Project>

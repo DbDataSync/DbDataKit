@@ -55,6 +55,8 @@ Usage: install.sh [options]
                       one): runs '<program> export install' for this release after the install. Without it, run that command later, or use the console's button
   --export-source <s> with --with-pdf-export: where the release's files are, a folder (an offline copy) or an https address, instead of the release on GitHub
   --systemd-dir <d>   where the drop-in goes instead of /etc/systemd/system (writes it without --system; systemd is not asked to reload)
+  --sandbox-gvisor    for a product that runs author code (the Runner, the Workspace), with --system: also install gVisor's pinned release and register it
+                      with Docker as the runtime runsc, which the sandbox launcher then uses. Restarts Docker, which stops the containers it runs
   --repo <owner/repo> --api-base <url>
 USAGE
 }
@@ -72,6 +74,7 @@ while [ $# -gt 0 ]; do
     --with-pdf-export) WITH_PDF_EXPORT=1; shift ;;
     --export-source) [ $# -ge 2 ] || die "--export-source needs a value"; EXPORT_SOURCE="$2"; shift 2 ;;
     --systemd-dir) [ $# -ge 2 ] || die "--systemd-dir needs a value"; SYSTEMD_DIR="$2"; shift 2 ;;
+    --sandbox-gvisor) SANDBOX_GVISOR=1; shift ;;
     --repo) [ $# -ge 2 ] || die "--repo needs a value"; REPO="$2"; shift 2 ;;
     --api-base) [ $# -ge 2 ] || die "--api-base needs a value"; API_BASE="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -278,6 +281,28 @@ if [ "${SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux ]; th
     echo "Start the service with: systemctl enable --now $PRODUCT"
   else
     echo "Note: '$INSTALL_DIR/$EXE service unit' did not run (is the .NET runtime installed?), so no unit was written. Write it later with: $EXE service unit > $UNIT" >&2
+  fi
+  # --- The sandbox launcher (a product that runs author code ships it in sandbox/) ---
+  # It runs author code in containers on Docker or rootful Podman, as a service of its own (dbdatakit-sandbox) that serves this product's user.
+  # Without a container platform it is not set up, and the product's runs of author code follow `sandbox.missing` in its server.yaml (refuse unless
+  # an administrator sets allow). Design: docs/sandbox.md
+  if [ -f "$INSTALL_DIR/sandbox/dbdatakit-sandbox.dll" ]; then
+    if { command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; } || [ -S /run/podman/podman.sock ]; then
+      sandbox_args=(install --serve "$PRODUCT" --unit-dir "$UNIT_DIR")
+      if [ "${SANDBOX_GVISOR:-0}" = 1 ]; then
+        bash "$INSTALL_DIR/sandbox/install-gvisor.sh" || die "gVisor could not be installed (see the message above); the sandbox launcher was not set up."
+        sandbox_args+=(--runtime runsc)
+      fi
+      dotnet "$INSTALL_DIR/sandbox/dbdatakit-sandbox.dll" "${sandbox_args[@]}" || die "the sandbox launcher could not be set up (see the message above)."
+      if [ -z "$SYSTEMD_DIR" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+        systemctl daemon-reload || true
+        # restart, not only start: a new release replaces the program and its runtimes
+        { systemctl enable dbdatakit-sandbox && systemctl restart dbdatakit-sandbox; } ||
+          echo "Note: the sandbox launcher did not start; 'journalctl -u dbdatakit-sandbox' says why (its probe run names the runtime)." >&2
+      fi
+    else
+      echo "Note: neither Docker nor Podman answers on this machine, so the sandbox launcher was not set up. $DISPLAY_NAME refuses to run author code until it is, or until an administrator sets 'sandbox.missing: allow' in its server.yaml. Install Docker or Podman and run this install again." >&2
+    fi
   fi
 fi
 if [ -n "$ANNOUNCE_URL" ]; then

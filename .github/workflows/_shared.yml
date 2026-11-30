@@ -133,13 +133,14 @@ jobs:
         working-directory: .
         run: testenv/testenv.sh down
 
-  # The sandbox launcher's tests again under gVisor: Ubuntu's runsc package, registered with Docker as the runtime runsc, and the launcher sets
-  # runsc on every container it starts; an administrator registers it the same way. On Ubuntu 24.04, because the runsc of ubuntu-latest
-  # (26.04, runsc 20240729 built with Go 1.25) panics at random when a container starts ("running on goroutine ... task goroutine for
-  # kernel.Task ... is 0"); 24.04's runsc 20230807 passes. docs/ci-lessons.md, "Sandbox launcher (containers)".
+  # The sandbox launcher's tests again under gVisor, installed as an administrator installs it: gVisor's own release, pinned and hash-checked
+  # (DbDataSandbox/src/DbDataSandbox/gvisor.pin), registered with Docker as the runtime runsc by install-gvisor.sh; the launcher then sets runsc
+  # on every container it starts. Ubuntu's runsc package is not used: 26.04's (20240729, built with Go 1.25) panics at random when a container
+  # starts. The launcher's program (DbDataSandbox/) is tested here too, on runc before gVisor is registered. docs/ci-lessons.md, "Sandbox
+  # launcher (containers)".
   gvisor:
-    name: Sandbox launcher and its program, under gVisor (ubuntu-24.04)
-    runs-on: ubuntu-24.04
+    name: Sandbox launcher and its program, under gVisor
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
       run:
@@ -151,14 +152,8 @@ jobs:
           dotnet-version: "10.0.x"
           cache: true
           cache-dependency-path: "Shared/**/*.csproj"
-      - name: Install gVisor
-        uses: ./.github/actions/apt-cache
-        with:
-          name: shared-runsc
-          packages: runsc
       - name: Build the sandbox tests
         run: dotnet build tests/DbDataKit.Sandbox.Tests -c Release
-      # the launcher's program (DbDataSandbox/), on runc before gVisor is registered: serve answers a caller, check fails on a broken runtime
       - name: Test the launcher's program
         working-directory: DbDataSandbox
         env:
@@ -166,21 +161,11 @@ jobs:
         run: |
           dotnet build tests/DbDataSandbox.Tests -c Release
           tests/DbDataSandbox.Tests/bin/Release/net10.0/DbDataSandbox.Tests
+      - name: Install gVisor's pinned release
+        working-directory: .
+        run: sudo bash DbDataSandbox/src/DbDataSandbox/install-gvisor.sh
       - name: Test the sandbox launcher under gVisor
         env:
           DBDATAKIT_TEST_REQUIRE_DOCKER: "true"
           DBDATAKIT_TEST_CONTAINER_RUNTIME: runsc
-        run: |
-          # ptrace: the platform the launcher was checked on; runsc needs --network=none, or it refuses a container Docker gives no network
-          # namespace of its own ("cannot run with network enabled in root network namespace"), and --systemd-cgroup where Docker drives
-          # cgroups through systemd, or it cannot create the container. Its logs go to /tmp/runsc, and its panics are printed on a failure.
-          args="--platform=ptrace --network=none --debug-log=/tmp/runsc/"
-          if [ "$(docker info --format '{{.CgroupDriver}}')" = systemd ]; then args="$args --systemd-cgroup"; fi
-          sudo runsc install -- $args
-          sudo systemctl restart docker
-          runsc --version | head -n 1
-          docker info --format 'Runtimes: {{range $name, $_ := .Runtimes}}{{$name}} {{end}}; cgroups {{.CgroupDriver}} v{{.CgroupVersion}}; kernel {{.KernelVersion}}'
-          if ! tests/DbDataKit.Sandbox.Tests/bin/Release/net10.0/DbDataKit.Sandbox.Tests --filter-class DbDataKit.Sandbox.Tests.SandboxLauncherTests; then
-            sudo sh -c 'for f in /tmp/runsc/*boot*; do grep -qiE "panic|fatal" "$f" && { echo "== $f"; grep -m 10 -iE "panic|fatal" "$f"; }; done' || true
-            exit 1
-          fi
+        run: tests/DbDataKit.Sandbox.Tests/bin/Release/net10.0/DbDataKit.Sandbox.Tests --filter-class DbDataKit.Sandbox.Tests.SandboxLauncherTests
