@@ -39,30 +39,6 @@ sync definition. The same sample data stands in for real data where an agent or 
 
 ## Proposed decisions
 
-### SAMPLEDATA-P4: typed columns of a table with no model (default, awaiting the owner)
-
-**Scenario.** The semantic ad hoc table writes `columns: [{name: territory, type: string, key: true}, {name: share, type: "DECIMAL(5,2)", nullable: false}]`.
-
-**Options.**
-1. (Built) `type` takes the descriptor's names (`string`, `integer`, `number`, `boolean`, `date`, `datetime`) or any DuckDB type; `key: true` marks
-   key columns and `nullable: false` refuses NULL. In a table the model declares, a `type` must be the model's type, or the file is refused naming
-   the line.
-2. Only the descriptor's six names; no `key` or `nullable`.
-
-**Recommendation.** 1: the generator needs a key to keep rows unique, and a DuckDB type keeps a decimal's precision.
-
-### SAMPLEDATA-P5: what a table file beside a query, or for an undeclared table, does (default, awaiting the owner)
-
-**Scenario.** An author has `samples/sales/orders.sql` and adds `samples/sales/orders.yaml` with only `hints:`; another adds
-`samples/ref/cities.yaml` (typed `columns`, a list of city names for queries to pick from) where no model declares `ref.cities`.
-
-**Options.**
-1. (Built) Both are refused naming the files: a table has a query or a table file, whatever the table file holds, and a table file needs a table the
-   project declares, as a query does.
-2. Allow hints beside a query (ignored), and allow a typed table file for an undeclared table as a helper table the queries read.
-
-**Recommendation.** 1 now; 2's helper tables are a later choice if authors ask for them.
-
 ### SAMPLEDATA-P6: how a query reaches `samples/files/` (default, awaiting the owner)
 
 **Scenario.** `samples/sales/products.sql` is `SELECT * FROM read_parquet('samples/files/products.parquet')`, run by `project sample` in the
