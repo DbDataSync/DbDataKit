@@ -53,7 +53,7 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-3 | Agent data rules, the first version: one setting on a channel, a model provider definition and an MCP client, `allow` or `refuse`, for the operations whose traits say they read data; combined with the strictest winning; one stage of the pipeline that only narrows what the person may already do, meeting R5, R7, R8 (below), so the permissions model (Open designs) replaces where the stage reads its rules, not the operations or the adapters; replaces `data-rules: cloud-providers` with an adapter that reads the old form. Masking and sample data wait for that model Adapter removed by AGENTTOOLS-15. | none | S | an agent's read in `prod` through a refusing provider is refused naming the rule and where it was set; in `dev` it runs; a person's own call is never affected; the old policy form still reads |
 | AGENTTOOLS-4 | MCP clients as model provider definitions of an external kind: registered by a person (name, owner, the data rules it carries), issued a token as the person; the console's outside-agent token becomes one of them Adapter removed by AGENTTOOLS-13. | AGENTTOOLS-3 | M | a registered client signs in with its token as its person; revoking it ends its calls; the old token keeps working through an adapter |
 | AGENTTOOLS-5 | The console's MCP endpoint over streamable HTTP (`POST /mcp`, as the Gateway's module), signed in with a registered MCP client's token: the console's operations for the person, through the relay to the Workspace, Runner and Gateway with the person's roles there | AGENTTOOLS-4 | M | an MCP test lists the tools, reads as the person, and a change waits for the person's approval and runs once |
-| AGENTTOOLS-6 | The console's embedded agent on operations as the person, replacing the console-authority tools (no console-authority kind is kept; existing agent definitions keep working with the person's reach); the same tools as AGENTTOOLS-5 | AGENTTOOLS-5 | M | `ConsoleAgentsTests`: the chat offers the same tools as the MCP endpoint for the same person; a viewer's agent cannot change anything |
+| AGENTTOOLS-6 | The console's embedded agent on operations as the person, replacing the console-authority tools (no console-authority kind is kept; existing agent definitions keep working with the person's reach); the same tools as AGENTTOOLS-5 | AGENTTOOLS-5 | M | `ConsoleAgentsTests`: the chat offers the same tools as the MCP endpoint for the same person; a viewer's agent cannot change anything; the console's `golden/mcp-tools.txt` lists the writes its agent can now reach |
 | AGENTTOOLS-7 | Console operations, area by area (one task branch each): users and invitations, servers, connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input property that identifies what it acts on (its target, for example a note's id), and its audit entry records that value, as the management API does; nothing else of the input is recorded | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input |
 | AGENTTOOLS-8 | Workspace operations through the console: create, edit, check, build, preview and publish a project of every kind; the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay; the relay to the deleted Build server goes) | AGENTTOOLS-5 | L | an MCP test authors, builds and publishes a build, a sync and a store project as a person; each change waits for an approval; a denied step changes nothing; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
 | AGENTTOOLS-9 | Runner and Gateway configuration through the console: packages, channels, runs; data sources, apps, semantic models | AGENTTOOLS-5 | L | an MCP test publishes a package to `dev` and runs it; adds a data source; each as the person |
@@ -71,32 +71,6 @@ keep that model from being a rework (R1 to R8).
 
 
 ## Proposed decisions
-
-### AGENTTOOLS-P8: what a service's golden of MCP tools lists: reads only, or reads and writes
-
-Default, awaiting the owner. The console's golden lists what its embedded agent is offered, the verbs that only read. The goldens of the Gateway, the
-Runner and the Workspace list what `ui mcp --ask` offers: the verbs that change something too, each with its traits. Example: someone adds a verb
-`datasource rotate` (writes data) to `dbdatagateway`. With the read-only form the Gateway's golden does not change, and `ui mcp --ask` offers the
-new write to an agent without a line in the review. With the form built, the review shows the line `datasource_rotate  reads-data,writes-data`.
-
-- Option 1 (built): reads and writes for the three services, reads only for the console (what its agent can call, since it is given no writes).
-- Option 2: reads only everywhere, like the console; a write offered with `--ask` shows in no golden.
-- Option 3: two files per service, one per setting.
-
-Recommendation: option 1. The golden is for review, and a write an agent can reach with `--ask` is what a reviewer most needs to see.
-
-### AGENTTOOLS-P9: the goldens of the Runner and the Workspace, which serve no MCP
-
-Default, awaiting the owner. `dbdatarunner` and `dbdataworkspace` have no `ui mcp` and no tool source of an embedded agent, so no agent calls their
-commands today. Their goldens list every verb the rule of `ui mcp` (`McpServer.Offered`) would offer with nothing of theirs kept out, each with its
-traits (the Runner's 49 lines, the Workspace's 26). Example: a person adds `dbdatarunner tasks purge` (deletes); its line appears in the Runner's
-golden, although no agent could call it until the verb became an operation of AGENTTOOLS-9.
-
-- Option 1 (built): every verb as the `ui mcp` rule would offer it; the file shows each verb's traits and changes with every new verb.
-- Option 2: each service gets a list of verbs never offered, as the Gateway has (`secret`, `server pair`, ...), and the golden leaves them out.
-- Option 3: empty goldens until the services' operations exist (AGENTTOOLS-8 and -9), whose lines `OperationSurface.Golden` writes.
-
-Recommendation: option 1 until the operations come; their lines then join the same files.
 
 ### AGENTTOOLS-P10: the tools of the Gateway's `mcp` module in a golden
 

@@ -22,6 +22,10 @@ The effect class is the line between "reads" and "changes" (`CommandSpec.cs`): o
 **Each service's list of tools is a file in its tests.** The console, the Gateway, the Runner and the Workspace each have a test that checks every verb
 of their command line (a summary, a usage line, a schema and a trait) and compares what the verbs offer to an agent with a file, one line per tool and
 its traits. A change that offers a new command to an agent, or changes what one may touch, therefore changes that file, and the reviewer sees the line.
+The file lists every tool an agent can reach, writes included: an agent may do whatever the person may, and approval and the agent data rules work
+from each tool's traits, so a write is listed rather than left out. The Runner's and the Workspace's files list every verb of their command lines,
+although they serve no MCP yet, so a new verb is reviewed from the start. The console's file lists reads only, because the console's embedded agent
+is still given only reads; it lists the writes too once that agent works on operations as the person.
 
 | Service | Test | File |
 | --- | --- | --- |
