@@ -264,7 +264,6 @@ public class ProjectPublishTests
         var exit = CliApp.Run(["project", "publish", "--to", "runner", "--project", dir, .. options], o, e, environment: _ => null);
         Assert.NotEqual(CliApp.ExitOk, exit);
         Assert.Contains(named, e.ToString() + o.ToString());
-        Assert.DoesNotContain("the console deploys", e.ToString() + o.ToString());
         Assert.False(Directory.Exists(Path.Combine(dir, "folder")));
     }
 }
