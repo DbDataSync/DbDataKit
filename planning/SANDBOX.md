@@ -105,7 +105,7 @@ are Windows Server), so the Windows 11 checks are made by hand on a Windows 11 m
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SANDBOX-2 | What is left of the sandbox launcher on Linux (`docs/sandbox.md` describes what is built: the library `DbDataKit.Sandbox`, the program `dbdatakit-sandbox` in `DbDataSandbox/`, the Linux install's step, gVisor's pinned release, and the `sandbox:` section the Runner and the Workspace read at start): the label Unsandboxed (allowed) and the audit row of each run at `sandbox.missing: allow`, and the refusal at `refuse`, where the Runner or the Workspace finds no sandbox for a run of author code (see SANDBOX-P6 for where this belongs). Example: on a Runner on a Linux machine with neither Docker nor Podman, Ben's runs fail with "This Runner has no container platform for its sandbox (neither Docker nor Podman answers). To run author code without a sandbox, set `sandbox.missing: allow`" until Ana sets it | none | S | a Runner test and a Workspace test: with no launcher, a run of author code is refused naming the setting; at allow it runs, carries the label and has its audit row |
+| SANDBOX-2 | What is left of the sandbox launcher on Linux (`docs/sandbox.md` describes what is built: the library `DbDataKit.Sandbox`, the program `dbdatakit-sandbox` in `DbDataSandbox/`, the Linux install's step, gVisor's pinned release, and the `sandbox:` section the Runner and the Workspace read at start): the label Unsandboxed (allowed) and the audit row of each run at `sandbox.missing: allow`, and the refusal at `refuse`, where the Runner or the Workspace finds no sandbox for a run of author code (see SANDBOX-P11 for where this belongs). Example: on a Runner on a Linux machine with neither Docker nor Podman, Ben's runs fail with "This Runner has no container platform for its sandbox (neither Docker nor Podman answers). To run author code without a sandbox, set `sandbox.missing: allow`" until Ana sets it | none | S | a Runner test and a Workspace test: with no launcher, a run of author code is refused naming the setting; at allow it runs, carries the label and has its audit row |
 | SANDBOX-3 | The files, database and HTTP connection APIs, version 1, as a shared library, implemented by the shipped connectors over today's code (`Connections.Files`: SFTP, FTPS, SMB, S3, Azure Blob; the database providers; `Connections.Http` with its sign-ins). Database rows are streamed as Arrow record batches. The connection APIs are contract packages that depend on nothing else of the suite, so they join PLUGINS' SDK unchanged (the open design "Shared ground with PLUGINS, PUBLISHING and the Runner") | none | M | the existing connection tests pass unchanged; new tests call each connector through its connection API |
 | SANDBOX-4 | The connector runtime on the Runner: the runner protocol gains the operations of the three connection APIs; a slot returns a connection handle, and a file or a query's result a data handle; every call is checked against the binding and the outbound list, traced and audited. A database binding is read-only or read-write, checked by statement kind with polyglot-sql before the statement reaches the server | SANDBOX-3, TRUSTZONES-14 | L | a Runner test: a sandboxed job reads a file, queries a table and calls an API through handles; a write on a read-only binding and an address outside the binding are refused and audited; the job's process never receives a login, checked across its environment and every protocol message |
 | SANDBOX-5 | Integrations sandboxed on the Runner: a package's manifest says it is written for hosted connections, and its tasks run in a process sandbox with the task host inside it; an executable task gets no logins in its environment. Any other version runs only when an administrator allows it on the Runner's Packages screen, with the label (who allowed it, when) on the package's page, the run's page and the Packages screen, and an audit row for each allowance and each run. Nothing is allowed automatically, an upgrade included: after Ana upgrades the Runner, Ben's `supplier-orders` 2.3, which opens its own SFTP connection, is refused until she allows 2.3, and the release notes and the Packages screen say which versions are waiting. "Sandbox run" becomes **trial run** in the docs, and `package require-sandbox-run` becomes `package require-trial-run` (the old flag warns, naming the new one) | SANDBOX-4 | M | tests: a hosted package's task has no network, no secrets and only its own folders; a version that is neither hosted nor allowed is refused naming the version and the screen, including one published before the upgrade; an allowed version runs with direct connections, its label and its audit row; no doc says "sandbox run" |
@@ -796,7 +796,7 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
 
 ## Proposed decisions
 
-### SANDBOX-P6: where the refusal, the label and the audit row at `sandbox.missing` belong
+### SANDBOX-P11: where the refusal, the label and the audit row at `sandbox.missing` belong
 
 Awaiting the owner. The Runner and the Workspace read `sandbox.missing` at start, but no run of author code goes through the launcher yet:
 SANDBOX-5 (integrations on the Runner) and SANDBOX-6 (tests on the Workspace) route them. Enforcing the setting before then would refuse every
@@ -809,7 +809,7 @@ not have used.
 
 Recommendation: option 1; the refusal, the label and the audit row are part of running a task through the launcher.
 
-### SANDBOX-P7: what the Linux install does about Docker and the launcher's program
+### SANDBOX-P12: what the Linux install does about Docker and the launcher's program
 
 Default, awaiting the owner. The install uses a Docker or rootful Podman that is already on the machine and does not install one; without either,
 it says so and sets nothing up. It copies the launcher to `/opt/dbdatakit-sandbox`, so the launcher outlives the product it came with, and
@@ -821,7 +821,7 @@ and she installs Docker and runs the install again.
 
 Recommendation: option 1; installing a container platform changes the machine for every other program on it, which an administrator chooses.
 
-### SANDBOX-P8: the run's account has the caller's group
+### SANDBOX-P13: the run's account has the caller's group
 
 Default, awaiting the owner. A run's folder belongs to the caller's group (mode 2770), and the run's process runs as the sandbox account with the
 caller's group as its group, so it reaches the folder and the caller reads what it wrote. Inside its container the run sees no other file of
@@ -833,7 +833,7 @@ group, cannot.
 
 Recommendation: option 1; it needs no account management, and the container shows the run nothing else of the group.
 
-### SANDBOX-P9: a shared folder never changes and no request removes it
+### SANDBOX-P14: a shared folder never changes and no request removes it
 
 Default, awaiting the owner. A folder shared into `shared` keeps its contents, a second share of the same path is refused, and no request of a
 caller removes it. Example: the Runner shares `packages/orders/1.4.0` once; a run of 1.4.0 always reads the same files; an administrator removes
