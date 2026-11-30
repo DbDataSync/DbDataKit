@@ -253,7 +253,10 @@ capabilities. gVisor's newer `systrap` platform hung on the machine of the check
 under `runsc` with three differences (checked): a connection fails with "Host is unreachable" instead of "Network unreachable", a write to a
 read-only folder as the sandbox account fails with "Permission denied" instead of "Read-only file system", and the container's process limit also
 counts gVisor's own processes: with a limit of 20 the container does not start, with 64 a two-process pipeline failed at times, and a run that
-passes its limit ends whole (exit 2, no output) instead of failing one fork. The prototype chooses the
+passes its limit ends whole (exit 2, no output) instead of failing one fork. On a hosted runner (Ubuntu 24.04, kernel 7.0) the same runsc passes
+the tests, registered with `--network=none` (otherwise it refuses a container Docker gives no network namespace) and `--systemd-cgroup` (Docker
+drives cgroups through systemd there). Ubuntu 26.04's runsc (20240729, built with Go 1.25) panics at random when a container starts, on both
+the ptrace and the systrap platform. The prototype chooses the
 runtime itself (`ContainerRuntime`), and a request cannot name one. A run under gVisor starts about 150 ms slower than under runc ("Start times").
 
 **Start times**, mean of 10 or 20 runs on the spike's machine (4 cores), checked:

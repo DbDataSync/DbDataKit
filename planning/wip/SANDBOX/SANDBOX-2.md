@@ -19,8 +19,10 @@
   output cut, a run already running, an account not served, no platform, no launcher, the setting.
 - A caller in a container: `DbDataKit.Sandbox.TestCaller` runs in `mcr.microsoft.com/dotnet/runtime:10.0` as the test's account, with the
   launcher's folder mounted at `/sandbox`, sends the same request through the mounted socket and reads the run's output in the mounted `runs`.
-- CI (`.github/workflows/_shared.yml`): after the Shared tests, the Linux leg installs Ubuntu's `runsc` through the apt cache, registers it with
-  Docker on the ptrace platform and runs `SandboxLauncherTests` again under it.
+- CI (`.github/workflows/_shared.yml`): the Shared job runs the new tests on runc; a job of its own, `Sandbox launcher under gVisor
+  (ubuntu-24.04)`, installs Ubuntu 24.04's `runsc` through the apt cache, registers it (ptrace, `--network=none`, `--systemd-cgroup`) and runs
+  `SandboxLauncherTests` under it. Green on run 46438410256 (44 of 44 under gVisor). Ubuntu 26.04's runsc panics at random
+  (`docs/ci-lessons.md`).
 
 ## Not built yet
 
@@ -38,8 +40,8 @@
 - Q1: An existing Runner or Workspace upgraded to this version has no `sandbox.missing` line. Example: Ana upgrades a Runner on a Linux machine
   without Docker; her nightly integration runs. Does it fail (as a new install) or keep running unsandboxed until she sets the line?
   `SandboxMissingSetting.Parse` returns null for a missing line so the caller can decide.
-- Q2: Under gVisor the process limit counts gVisor's own processes. Example: Ben's run asks for 64 processes under `runsc` and a pipeline in it
-  fails, while the same run passes under runc. Options: add an allowance to the limit under `runsc`; tell administrators to raise the ceiling;
+- Q2: Under gVisor the process limit counts gVisor's own processes and threads. Example: Ben's run asks for 64 processes under `runsc` and a
+  pipeline in it fails with exit 2 and no output, while the same run passes under runc; the tests ask for 1024 under gVisor. Options: add an allowance to the limit under `runsc`; tell administrators to raise the ceiling;
   leave the process limit to runc only.
 
 - Q3: Where the program `dbdatakit-sandbox` lives and ships. It is a host of its own, installed beside the Runner and the Workspace, not a
@@ -47,6 +49,11 @@
   a product folder of its own (`DbDataSandbox/`, with its own release entry); a host inside `DbDataRunner/` that the Workspace's install also
   installs; a command of an existing executable (`dbdatarunner sandbox serve`). Recommendation: its own small folder and executable, since the
   launcher's account is as trusted as root and should run the least code.
+
+- Q4: Which gVisor an administrator installs. Ubuntu 24.04's `runsc` works; 26.04's panics at random. Example: Ana sets the launcher's runtime to
+  `runsc` on a new Ubuntu 26.04 machine and some runs end with exit 2. Options: name supported runsc builds in the install docs; install gVisor's
+  own release (pinned and hash-checked) instead of the distribution's; check runsc with a probe run when the launcher starts and refuse to start
+  with a message. Recommendation: the probe at start, plus the pinned release.
 
 ## Defaults taken
 
