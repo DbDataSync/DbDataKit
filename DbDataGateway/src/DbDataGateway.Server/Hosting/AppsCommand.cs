@@ -8,8 +8,7 @@ using DbDataGateway.Server.Configuration;
 namespace DbDataGateway.Server.Hosting;
 
 /// <summary>
-/// <c>dbdatagateway apps ...</c> (plan 26, AP05f): the apps, instances and navigation sets the apps host serves, in the Gateway's state. An app's data is the models published to the group (plan 20 O08c); the <c>store-*</c>
-/// verbs that paired the host with a Store server are gone and say so.
+/// <c>dbdatagateway apps ...</c> (plan 26, AP05f): the apps, instances and navigation sets the apps host serves, in the Gateway's state. An app's data is the models published to the group (plan 20 O08c).
 /// </summary>
 public static class AppsCommand
 {
@@ -81,10 +80,6 @@ public static class AppsCommand
         new Verb("validate", "Check an app folder before publishing: its manifest, its files, and the addresses of other hosts in its built files that the manifest does not ask for (advice; the host's policy is what enforces)", EffectClass.OfflineOnly,
             "--dir <folder> [--manifest <file, default <folder>/app.yaml>]", ValidateAsync,
             DataSchemas.Object([("app", DataSchemas.String), ("outside", DataSchemas.ListOf(DataSchemas.Object([("file", DataSchemas.String), ("line", DataSchemas.Integer), ("origin", DataSchemas.String)], "file", "line", "origin")))], "app", "outside")),
-        // apps reach the group's published models now (plan 20 O08c); the verbs that paired a Store say so rather than vanish
-        new Verb("store-pair", "Gone: an app's data is the group's published models, so the apps host pairs with no Store", EffectClass.OfflineOnly, Where, GoneAsync, DataSchemas.None),
-        new Verb("store-list", "Gone: an app's data is the group's published models, so the apps host pairs with no Store", EffectClass.OfflineOnly, Where, GoneAsync, DataSchemas.None),
-        new Verb("store-remove", "Gone: an app's data is the group's published models, so the apps host pairs with no Store", EffectClass.OfflineOnly, Where, GoneAsync, DataSchemas.None),
     ]);
 
     private static GatewayOptions OptionsOf(CliArgs parsed)
@@ -498,16 +493,5 @@ public static class AppsCommand
             await context.Error.WriteLineAsync(ex.Message);
             return CliExit.Failure;
         }
-    }
-
-    /// <summary>The message of the store-* verbs since the group serves apps' data (plan 20 O08c).</summary>
-    public const string StoresGone =
-        "The apps host no longer pairs with Store servers: an app reads and writes the models published to this group (dbdatastore model publish <model> --proxy <name>), at /apps/<instance>/_data/api/v1/models/<model>/... "
-        + "A pairing made before is not used; remove <data directory>/apps/stores.json, and the host's pairing on the Store (dbdatastore server unpair).";
-
-    private static async Task<int> GoneAsync(string[] args, CliContext context)
-    {
-        await context.Error.WriteLineAsync(StoresGone);
-        return CliExit.Failure;
     }
 }

@@ -25,24 +25,23 @@ public sealed class CliGrammarTests
             Usage: dbdatagateway <noun> <verb> [options]
 
             Commands:
-              server      The long-running process
-              service     Registration of 'server run' with Windows or systemd
-              pair        Join the console that printed this command: writes the join request into the data folder and restarts the service, which joins at its start
-              cert        The server's TLS certificate
-              secret      The encrypted secret store, secret references and protected values
-              identity    The identity home this gateway serves: register consoles and apps, invite people, give them roles
-              access      The access rules: why a person can or cannot see something, the values no rule covers, and the key of the hash mask
-              apps        The apps host this gateway serves: its apps, instances and navigation sets
-              views       The dashboards and reports this gateway's group serves: publish a document, list what is served
-              export      The PDF export component: install it from the release (the pinned Chromium, the bundled fonts, the print page) and show its state
-              config      The server's own configuration
-              state       The state database: where it is, whether it works, and the rights it needs
-              query       A client for smoke-testing a running gateway
-              semantic    A served semantic model: what it offers, a query on it, what a query would run, the values of an attribute
-              datasource  The gateway's data sources (the name the query client's --datasource uses)
-              lineage     What feeds what: the lineage graph, the impact of a change, the provenance of a result
-              health      Is a running gateway answering
-              ui          The local interfaces
+              server    The long-running process
+              service   Registration of 'server run' with Windows or systemd
+              pair      Join the console that printed this command: writes the join request into the data folder and restarts the service, which joins at its start
+              cert      The server's TLS certificate
+              secret    The encrypted secret store, secret references and protected values
+              identity  The identity home this gateway serves: register consoles and apps, invite people, give them roles
+              access    The access rules: why a person can or cannot see something, the values no rule covers, and the key of the hash mask
+              apps      The apps host this gateway serves: its apps, instances and navigation sets
+              views     The dashboards and reports this gateway's group serves: publish a document, list what is served
+              export    The PDF export component: install it from the release (the pinned Chromium, the bundled fonts, the print page) and show its state
+              config    The server's own configuration
+              state     The state database: where it is, whether it works, and the rights it needs
+              query     A client for smoke-testing a running gateway
+              semantic  A served semantic model: what it offers, a query on it, what a query would run, the values of an attribute
+              lineage   What feeds what: the lineage graph, the impact of a change, the provenance of a result
+              health    Is a running gateway answering
+              ui        The local interfaces
 
             Run 'dbdatagateway <noun> help' for the verbs of one.
             Add --format json to any command for a JSON document instead of text.
@@ -153,7 +152,7 @@ public sealed class CliGrammarTests
     [Fact]
     public async Task The_checked_in_mcp_tool_list_is_current()
     {
-        var server = new DbDataKit.Cli.McpServer(Cli.Router(), new DbDataKit.Cli.McpOptions(new HashSet<string>(["secret", "query", "server pair", "server unpair", "datasource adopt", "identity", "apps", "access explain", "access coverage"])), Cli.Program, "0");
+        var server = new DbDataKit.Cli.McpServer(Cli.Router(), new DbDataKit.Cli.McpOptions(new HashSet<string>(["secret", "query", "server pair", "server unpair", "identity", "apps", "access explain", "access coverage"])), Cli.Program, "0");
         var reply = (await server.HandleAsync(System.Text.Json.Nodes.JsonNode.Parse("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""")!)).Single();
         string actual = reply["result"]!.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).Replace("\r\n", "\n") + "\n";
         if (Environment.GetEnvironmentVariable("UPDATE_GOLDEN") == "1") File.WriteAllText(McpToolsPath(), actual);

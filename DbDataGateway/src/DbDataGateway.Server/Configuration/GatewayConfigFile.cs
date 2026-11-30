@@ -29,11 +29,12 @@ public static class GatewayConfigFile
     public static string PathIn(string dataDirectory) => Path.Combine(DirectoryIn(dataDirectory), ServerFileName);
 
     /// <summary>
-    /// The data directory, known before any file is read (the files live in it, so a file cannot say where it is): <c>Gateway:DataDirectory</c> from
-    /// the command line or <c>DBDATAKIT_</c>/plain environment variables, else the default.
+    /// The data directory, known before any file is read (the files live in it, so a file cannot say where it is): <c>--repo &lt;folder&gt;</c> on the
+    /// command line, else <c>Gateway:DataDirectory</c> from the command line or <c>DBDATAKIT_</c>/plain environment variables, else the default.
     /// </summary>
     public static string ResolveDataDirectory(IEnumerable<string>? args = null)
     {
+        if (RepoOption(args) is { } repo) return Path.GetFullPath(repo);
         string? configured = null;
         try
         {
@@ -50,6 +51,39 @@ public static class GatewayConfigFile
         }
 
         return GatewayHost.ResolveDataDirectory(new GatewayOptions { DataDirectory = configured });
+    }
+
+    /// <summary>The folder <c>--repo &lt;folder&gt;</c> or <c>--repo=&lt;folder&gt;</c> names (the last one when it is given twice), or null when the command line has none or it has no value.</summary>
+    public static string? RepoOption(IEnumerable<string>? args)
+    {
+        var list = (args ?? []).ToList();
+        string? repo = null;
+        for (var i = 0; i < list.Count; i++)
+        {
+            if (list[i].StartsWith("--repo=", StringComparison.Ordinal)) repo = list[i]["--repo=".Length..] is { Length: > 0 } v ? v : null;
+            else if (list[i] == "--repo") repo = i + 1 < list.Count && !list[i + 1].StartsWith("--", StringComparison.Ordinal) && list[i + 1].Length > 0 ? list[++i] : null;
+        }
+        return repo;
+    }
+
+    /// <summary>
+    /// The arguments of <c>server run</c> with <c>--repo &lt;folder&gt;</c> written as the setting <c>--Gateway:DataDirectory=&lt;full path&gt;</c>, so the data folder
+    /// is named the same way as for the Gateway's other commands and every server's <c>server run</c>, while the host and the settings read it as the setting.
+    /// The setting goes last, so <c>--repo</c> wins over a <c>--Gateway:DataDirectory</c> also given. Null when <c>--repo</c> has no folder after it.
+    /// </summary>
+    public static string[]? RepoAsDataDirectory(string[] args)
+    {
+        if (!args.Any(a => a == "--repo" || a.StartsWith("--repo=", StringComparison.Ordinal))) return args;
+        if (RepoOption(args) is not { } repo) return null;
+        var rest = new List<string>();
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--repo") { if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal)) i++; continue; }
+            if (args[i].StartsWith("--repo=", StringComparison.Ordinal)) continue;
+            rest.Add(args[i]);
+        }
+        rest.Add($"--Gateway:DataDirectory={Path.GetFullPath(repo)}");
+        return [.. rest];
     }
 
     /// <summary>

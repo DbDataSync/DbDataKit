@@ -240,7 +240,6 @@ repo=""
 prev=""
 for a in "$@"; do
   [ "$prev" = --repo ] && repo="$a"
-  case "$a" in --Gateway:DataDirectory=*) repo="${a#--Gateway:DataDirectory=}" ;; esac
   prev="$a"
 done
 case "$program" in
@@ -346,8 +345,7 @@ class Lifecycle(Checkout):
             if line.startswith("run "):
                 with self.subTest(line):
                     folder = {"dbdatakit": "server", "dbdatagateway": "gateway", "dbdatarunner": "runner", "dbdataworkspace": "workspace"}[line.split()[1]]
-                    option = "--Gateway:DataDirectory=" if folder == "gateway" else "--repo "
-                    self.assertIn(f"server run {option}{self.repo / '.dev' / folder}", line, "the Gateway's server run takes its folder as a setting")
+                    self.assertIn(f"server run --repo {self.repo / '.dev' / folder}", line, "every server run takes its folder as --repo")
                     self.assertEqual(line.startswith("run dbdatakit "), "--web-root" in line, "the console serves the web app prepare built")
         self.assertIn("console is on https://localhost:7800", result.stdout)
         self.assertEqual(4, len([p for p in self.pids().values() if self.alive(p)]))

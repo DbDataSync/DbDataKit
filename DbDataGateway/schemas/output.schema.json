@@ -972,144 +972,6 @@
       "if": {
         "properties": {
           "command": {
-            "const": "apps store-list"
-          },
-          "ok": {
-            "const": true
-          }
-        },
-        "required": [
-          "command",
-          "ok"
-        ]
-      },
-      "then": {
-        "properties": {
-          "data": {
-            "$ref": "#/$defs/data_apps_store_list"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "command": {
-            "const": "apps store-list"
-          },
-          "ok": {
-            "const": false
-          }
-        },
-        "required": [
-          "command",
-          "ok"
-        ]
-      },
-      "then": {
-        "properties": {
-          "data": {
-            "$ref": "#/$defs/data_apps_store_list"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "command": {
-            "const": "apps store-pair"
-          },
-          "ok": {
-            "const": true
-          }
-        },
-        "required": [
-          "command",
-          "ok"
-        ]
-      },
-      "then": {
-        "properties": {
-          "data": {
-            "$ref": "#/$defs/data_apps_store_pair"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "command": {
-            "const": "apps store-pair"
-          },
-          "ok": {
-            "const": false
-          }
-        },
-        "required": [
-          "command",
-          "ok"
-        ]
-      },
-      "then": {
-        "properties": {
-          "data": {
-            "$ref": "#/$defs/data_apps_store_pair"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "command": {
-            "const": "apps store-remove"
-          },
-          "ok": {
-            "const": true
-          }
-        },
-        "required": [
-          "command",
-          "ok"
-        ]
-      },
-      "then": {
-        "properties": {
-          "data": {
-            "$ref": "#/$defs/data_apps_store_remove"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "command": {
-            "const": "apps store-remove"
-          },
-          "ok": {
-            "const": false
-          }
-        },
-        "required": [
-          "command",
-          "ok"
-        ]
-      },
-      "then": {
-        "properties": {
-          "data": {
-            "$ref": "#/$defs/data_apps_store_remove"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "command": {
             "const": "apps store-verify"
           },
           "ok": {
@@ -1470,52 +1332,6 @@
         "properties": {
           "data": {
             "$ref": "#/$defs/data_config_show"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "command": {
-            "const": "datasource adopt"
-          },
-          "ok": {
-            "const": true
-          }
-        },
-        "required": [
-          "command",
-          "ok"
-        ]
-      },
-      "then": {
-        "properties": {
-          "data": {
-            "$ref": "#/$defs/data_datasource_adopt"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "command": {
-            "const": "datasource adopt"
-          },
-          "ok": {
-            "const": false
-          }
-        },
-        "required": [
-          "command",
-          "ok"
-        ]
-      },
-      "then": {
-        "properties": {
-          "data": {
-            "$ref": "#/$defs/data_datasource_adopt_partial"
           }
         }
       }
@@ -5640,18 +5456,6 @@
         }
       }
     },
-    "data_apps_store_list": {
-      "type": "object",
-      "additionalProperties": false
-    },
-    "data_apps_store_pair": {
-      "type": "object",
-      "additionalProperties": false
-    },
-    "data_apps_store_remove": {
-      "type": "object",
-      "additionalProperties": false
-    },
     "data_apps_store_verify": {
       "type": "object",
       "additionalProperties": false,
@@ -5785,47 +5589,6 @@
     "data_config_show": {
       "type": "object",
       "additionalProperties": false
-    },
-    "data_datasource_adopt": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "client": {
-          "type": "string"
-        },
-        "adopted": {
-          "type": "boolean"
-        },
-        "previous_owner": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "name",
-        "client",
-        "adopted"
-      ]
-    },
-    "data_datasource_adopt_partial": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "client": {
-          "type": "string"
-        },
-        "adopted": {
-          "type": "boolean"
-        },
-        "previous_owner": {
-          "type": "string"
-        }
-      }
     },
     "data_export_install": {
       "type": "object",
