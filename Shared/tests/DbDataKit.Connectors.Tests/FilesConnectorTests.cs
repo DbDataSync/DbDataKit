@@ -105,6 +105,19 @@ public sealed class FilesConnectorTests
     }
 
     [Fact]
+    public async Task Scp_keeps_the_files_contract_through_the_api_except_listing_which_it_cannot_do()
+    {
+        const string start = "ssh";
+        ConnectionDefinition Scp(string hostKeys, string extra = "") => Support.Load(
+            $"schema: connection/2\nkind: scp\nname: files\nfile_server:\n  host: {Support.FileVar("DBDATAKIT_TEST_SSH_HOST", start)}\n  port: {Support.FileVar("DBDATAKIT_TEST_SSH_PORT", start)}\n  root: {Support.FileVar("DBDATAKIT_TEST_SSH_ROOT", start)}\n  host_keys: [{hostKeys}]\nsign_in: {{ method: basic, user: foo, password_secret: env:PW }}\n{extra}");
+        var shown = await FileStores.ProbeAsync(Scp("", "tls: { verify: false }\n"));
+        await using var files = await FileConnector.OpenAsync(Scp($"\"{shown}\""), Support.Secrets(new Dictionary<string, string> { ["PW"] = Support.FileVar("DBDATAKIT_TEST_SSH_PASSWORD", start) }));
+        var unsupported = await Assert.ThrowsAsync<ConnectionApiException>(() => files.ListAsync("/"));
+        Assert.Equal(ConnectionApiFailureKind.Unsupported, unsupported.Failure.Kind);
+        await ContractAsync(files, "/" + Guid.NewGuid().ToString("N")[..8], canList: false);
+    }
+
+    [Fact]
     public async Task Ftps_keeps_the_files_contract_through_the_api()
     {
         var pin = Support.FileVar("DBDATAKIT_TEST_FTPS_CERT_SHA256", Start);

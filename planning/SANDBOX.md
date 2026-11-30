@@ -92,8 +92,8 @@ not support today, so the Windows 11 checks are made by hand on a Windows 11 mac
 | --- | --- | --- | --- | --- |
 | SANDBOX-1 | Spike, Linux and Windows 11: whether to build on MXC or call Bubblewrap and AppContainer directly (licence, release state, platforms); whether the sandbox runs from a service under its own account (a systemd unit; `NT SERVICE\…` in session 0 without administrator rights), and nested in the suite's containers; the cost of starting one sandbox per test; whether MXC's diagnostic events can be turned off. The findings and a recommendation are written in this file | none | S | a Linux test in CI starts a process with no network and its connection attempt fails; the Windows answers are checked by hand on Windows 11; the recommendation is a proposal for the owner |
 | SANDBOX-2 | `DbDataKit.Sandbox` with the Linux and Windows 11 sandbox backends: a process starts under a sandbox policy (the files it may read and write, no network, an environment of only the named variables, the sandbox account, limits on memory, CPU, process count and wall time). On a machine with no sandbox backend, a setting per service decides: **refuse** (the start; a new install's value), **allow** (the work runs as today, labelled Unsandboxed (allowed), each run audited). Example: on a Runner on Windows Server 2022, Ben's runs fail with "This Runner has no process sandbox (Windows Server 2022). To run author code without one, set `sandbox.missing: allow`" until Ana sets it | SANDBOX-1 | M | tests in CI on Linux, and by hand on Windows 11: a process cannot read outside its paths, cannot connect anywhere, sees only the named variables and is stopped at its time limit; on a machine with no backend, a start is refused naming the setting, and at allow the run carries the label and its audit row |
-| SANDBOX-3 | The files, database and HTTP connection APIs, version 1, as a shared library, implemented by the shipped connectors over today's code (`Connections.Files`: SFTP, FTPS, SMB, S3, Azure Blob; the database providers; `Connections.Http` with its sign-ins). Database rows are streamed as Arrow record batches. The connection APIs are contract packages that depend on nothing else of the suite, so they join PLUGINS' SDK unchanged (the open design "Shared ground with PLUGINS, PUBLISHING and the Runner") | none | M | the existing connection tests pass unchanged; new tests call each connector through its connection API |
-| SANDBOX-4 | The connector runtime on the Runner: the runner protocol gains the operations of the three connection APIs; a slot returns a connection handle, and a file or a query's result a data handle; every call is checked against the binding and the outbound list, traced and audited. A database binding is read-only or read-write, checked by statement kind with polyglot-sql before the statement reaches the server | SANDBOX-2, SANDBOX-3, TRUSTZONES-14 | L | a Runner test: a sandboxed job reads a file, queries a table and calls an API through handles; a write on a read-only binding and an address outside the binding are refused and audited; the job's process never receives a login, checked across its environment and every protocol message |
+| SANDBOX-3 | The database connection API, version 1, over the Flight SQL and ODBC providers. `DbDataKit.Connectors` has it for SQL Server, PostgreSQL, MySQL and MariaDB, Oracle and DuckDB; Flight SQL is in the database row of the connection APIs' table, and ODBC reaches the engines that have no provider of their own. A query streams Arrow record batches, a write goes through the write gate as batched inserts, and the catalog is read with Flight SQL's metadata calls (`FlightSqlMetadataReader`) and ODBC's catalog functions (`OdbcCatalogReader`) | none | S | tests call both providers through the database connection API: Flight SQL against testenv's `flight` profile, ODBC against SQL Server through ODBC Driver 18 |
+| SANDBOX-4 | The connector runtime on the Runner: the runner protocol gains the operations of the three connection APIs; a slot returns a connection handle, and a file or a query's result a data handle; every call is checked against the binding and the outbound list, traced and audited. A database binding is read-only or read-write, checked by statement kind with polyglot-sql before the statement reaches the server | SANDBOX-2, TRUSTZONES-14 | L | a Runner test: a sandboxed job reads a file, queries a table and calls an API through handles; a write on a read-only binding and an address outside the binding are refused and audited; the job's process never receives a login, checked across its environment and every protocol message |
 | SANDBOX-5 | Integrations sandboxed on the Runner: a package's manifest says it is written for hosted connections, and its tasks run in a process sandbox with the task host inside it; an executable task gets no logins in its environment. Any other version runs only when an administrator allows it on the Runner's Packages screen, with the label (who allowed it, when) on the package's page, the run's page and the Packages screen, and an audit row for each allowance and each run. Nothing is allowed automatically, an upgrade included: after Ana upgrades the Runner, Ben's `supplier-orders` 2.3, which opens its own SFTP connection, is refused until she allows 2.3, and the release notes and the Packages screen say which versions are waiting. "Sandbox run" becomes **trial run** in the docs, and `package require-sandbox-run` becomes `package require-trial-run` (the old flag warns, naming the new one) | SANDBOX-4 | M | tests: a hosted package's task has no network, no secrets and only its own folders; a version that is neither hosted nor allowed is refused naming the version and the screen, including one published before the upgrade; an allowed version runs with direct connections, its label and its audit row; no doc says "sandbox run" |
 | SANDBOX-6 | Testing on the Workspace: the test connector runtime answers the same operations from connection fakes (`FakeFileShare` for files, `RecordedHttp` for HTTP, a DuckDB database the test fills for databases). An integration's **Run tests** and a Sync script's **Test** (on generated rows) run in a process sandbox on the Workspace that may read the build folder and write a scratch folder, with no network, no secrets and a time limit; the Runner runs that stand in for them today (CLI-8's test run, the Sync set's task `script-test`) are removed. On a machine with no sandbox backend they follow SANDBOX-2's setting, with no Runner to fall back on | SANDBOX-2, SANDBOX-4, CLI-8 | M | one job passes its test on the Workspace and its run on a Runner with no change to its code; a test or a script that opens a socket or reads outside its folders fails; the Workspace starts no Runner run for either |
 | SANDBOX-7 | HTTP recordings from a trial run: with recording on, in a channel that is not production, each request and response is saved with secrets and sign-in headers removed; the run's page offers it to add to the draft | SANDBOX-5, SANDBOX-6 | M | a test: the recording replays in a Workspace test and holds no secret or sign-in header |
@@ -115,6 +115,10 @@ not support today, so the Windows 11 checks are made by hand on a Windows 11 mac
 - **Sync's drivers and scripts:** YAML and compiled drivers, `driver.csx` and metadata scripts load from NuGet packages and run inside the Sync
   engine's process, which holds the source's and target's logins.
 - **Test doubles:** `RecordedHttp` (format `http-recording/1`) and `FakeFileShare` in `DbDataKit.Runner.Kit.Testing`.
+- **Connection APIs, version 1:** `files/1`, `database/1` and `http/1` are contract packages (`DbDataKit.Connections.Api` and its `.Files`,
+  `.Database` and `.Http` packages) that reference nothing else of the suite. The shipped connectors in `DbDataKit.Connectors` implement them over
+  the clients above: the file stores of `Connections.Files`, the database providers with Transfer's write gate and bulk writers, and the kit's HTTP
+  client with `Connections.Http`'s sign-ins. Nothing calls them from a job yet: a job's slot still opens its connection in its own process.
 - **A script's Test:** builds and stages the whole Sync set on a Runner, in the channel the Scripts tab presets.
 
 ## Scenarios
@@ -403,6 +407,82 @@ administrator's trust, and runs keep using 1.4.0. A Sync replication shows "Prov
 
 Which jobs run when is set by CI.
 
+## Proposed decisions
+
+### SANDBOX-P6: how the files connection API moves a file (default, awaiting the owner)
+
+Scenario: Ben's job moves `orders-2026-11-30.csv`, 2 GB, from `/inbox` to `/archive` on the supplier's SFTP server once it has loaded it.
+
+- **A. A copy, then a delete, on every kind of store (built).** The connector reads the 2 GB and writes them back under the new name, then deletes
+  the old file. The file appears under its new name only when it is whole. A failure between the two steps leaves it under both names, and running
+  the move again finishes it. The stores of `Connections.Files` are unchanged.
+- **B. The protocol's own rename where it has one.** SFTP renames, FTPS sends `RNFR`/`RNTO`, a share moves the file, and an object store copies on
+  the server and deletes. The 2 GB move is one round trip on SFTP, FTPS and SMB, and nothing crosses the network on S3 and Azure Blob. Each store of
+  `Connections.Files` gains a move.
+
+Recommendation: B, as its own task before the connection conformance suites (SANDBOX-8), which then test the move of every store. A stays until it
+lands, and the API does not change between the two.
+
+### SANDBOX-P7: how a parameter is written in a database command (default, awaiting the owner)
+
+Scenario: Ben writes `select id, total from sales.orders where changed > @since` for the `erp` slot, which is bound to SQL Server in `dev` and to
+Oracle in `prod`.
+
+- **A. Each database's own marker (built).** The text writes `@since` for SQL Server, PostgreSQL and MySQL, `:since` for Oracle and `$since` for
+  DuckDB, and the parameter is given as `since`. Ben's query fails in `prod`: Oracle does not read `@since`. Ben writes the query for each engine,
+  as he already does for the rest of its SQL.
+- **B. One marker for every database.** The text always writes `@since`, and the connector rewrites it to the engine's marker with the suite's SQL
+  lexer (`SqlParameterRewriter`, which `ParameterStyleAdapter` uses for ODBC), leaving strings, comments and quoted names alone. Ben's query runs
+  on both when the rest of its SQL does.
+
+Recommendation: A for version 1. The SQL is the database's own in every other way, and one marker alone does not make a query portable. The open
+design "One SQL dialect everywhere" is where one marker for every database belongs, as the next version of the API.
+
+### SANDBOX-P8: what the HTTP connection API returns for an answer that is not a success (default, awaiting the owner)
+
+Scenario: Ben's job posts an order to `orders`. The supplier's API answers `422` with `{"error": "sku A-17 is discontinued"}`, and Ben wants to
+log the reason and go on to the next order.
+
+- **A. A failure (built).** `SendAsync` throws `ConnectionApiException` with the kind `Syntax` and the code `http-422`. The body is not passed on,
+  so Ben's job knows that the order was refused but not why. This is what the kit's `OutsideHttp` does today.
+- **B. The response, whatever its status.** After the retries of a temporary failure, `SendAsync` returns the status, the headers and the body,
+  and `EnsureSuccess()` throws the classified failure for a caller that wants A. Ben's job reads the reason from the body.
+
+Recommendation: B. An API's error body is often the only place that says what to fix, and it is the API's own answer to the author's request. The
+connector runtime still keeps the sign-in out of what it returns. The API version 1 is not yet called from a sandbox, so the change costs nothing
+now and a new version later.
+
+### SANDBOX-P9: whether the connection APIs are listed and frozen like a format (awaiting the owner)
+
+Scenario: a worker adds a parameter to `IFilesConnection.ListAsync` in a later pull request. Packages built against `files/1` call the old
+signature and fail at load time on a Runner that has the new one.
+
+- **A. Listed in `docs/formats.json` now.** Each API gets an entry (`files/1`, `database/1`, `http/1`), open while nothing outside the suite calls
+  it, and a repository check fails when a contract package's public surface changes without a new version. `docs/ui-editors.md` gets a row of
+  `none (an interface that code is written against)`.
+- **B. Listed with PLUGINS' SDK.** The APIs wait for PLUGINS' list of SDK contracts and its check, which is planned to work the same way.
+- **C. Frozen when the connector runtime serves them.** They are listed as in A when SANDBOX-4 lands, the first time code in another process
+  calls them.
+
+Recommendation: C. Until SANDBOX-4, the only callers are the suite's own tests, and P6 to P8 may still change the API. From SANDBOX-4 on, a sandboxed
+job calls the API across a process boundary, and a silent change breaks published packages.
+
+### SANDBOX-P10: what version 1 has beyond the operations of the connection APIs' table (default, awaiting the owner)
+
+Scenario: Ben writes a job against the three APIs and uses everything they offer.
+
+These were added to the operations the subject lists, each because a caller needs it to use an operation:
+
+- the database API's `Engine` (`sqlserver`, `postgres`, ...), so a job writes its SQL for the database it reaches;
+- `batchRows` on a query, the largest record batch the caller takes;
+- `includeTemporary` on a files list, which shows a producer's `.part` files that are left out by default;
+- `IdempotencyKey` on an HTTP request, which lets a `POST` be retried after a temporary failure.
+
+Options: **A.** Keep all four in version 1 (built). **B.** Remove any of them; a job then cannot tell the engine, chooses no batch size, never sees a
+partial file, or never retries a `POST`.
+
+Recommendation: A.
+
 ## Open designs
 
 ### Later
@@ -429,8 +509,8 @@ What the early version leaves out, each to be worked out and split into tasks wh
 PLUGINS plans an SDK of contract packages, a plugin manifest and loading plugins at run time. Four parts of this subject meet it.
 
 - **Connection APIs are SDK contracts.** PLUGINS' SDK already names a connections contract (`connection/1`, `DbDataKit.Connections.Abstractions`).
-  The connection APIs of SANDBOX-3 are built as contract packages that depend on nothing else of the suite, so they become part of the SDK unchanged
-  and are versioned by its rules.
+  The connection APIs (`DbDataKit.Connections.Api` and its `.Files`, `.Database` and `.Http` packages) are contract packages that depend on nothing
+  else of the suite, so they become part of the SDK unchanged and are versioned by its rules.
 - **An added connector is a plugin.** A connector package and a plugin are both a NuGet package with a manifest, so an added connector is a plugin
   whose one part is a connector, with PLUGINS' manifest format. Shipped connectors in the early version are compiled in and have no manifest.
 - **A load context is not a sandbox.** PLUGINS isolates a plugin in a .NET load context, as the task host does for each package. A load context
