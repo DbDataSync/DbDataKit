@@ -75,8 +75,7 @@ public class SecretKeyBackupTests
         Assert.Empty(empty.KeyIds());
 
         var text = File.ReadAllText(path);
-        var id = ring.ActiveKeyId;
-        File.WriteAllText(path, text.Replace(id + ":", "ffffffffffff:"));          // the key under another id: its associated data no longer fits
+        File.WriteAllText(path, MoveKey(text, ring.ActiveKeyId));          // the key under another id: its associated data no longer fits
         await Assert.ThrowsAsync<SecretStoreException>(() => SecretKeyBackup.RestoreAsync(empty, path, SecretValue.From(Passphrase)));
         Assert.Empty(empty.KeyIds());
 
@@ -85,6 +84,38 @@ public class SecretKeyBackupTests
         Assert.Empty(empty.KeyIds());
 
         Assert.Throws<ArgumentException>(() => source.BackupKeys(System.IO.Path.Combine(t.Path, "short.yaml"), SecretValue.From("too short")));
+    }
+
+    [Theory]
+    [InlineData("123456789012")]   // all digits: YAML would read it as a number
+    [InlineData("12e345678901")]   // a number with an exponent
+    public async Task A_key_whose_id_the_file_quotes_is_refused_when_moved_to_another_id(string id)
+    {
+        using var t = new TempDir();
+        var ring = new KeyRing(System.IO.Path.Combine(t.Path, "a", "keys"));
+        ring.AddKey(id, System.Security.Cryptography.RandomNumberGenerator.GetBytes(KeyRing.KeyLength), activate: true);
+        var store = new EncryptedFileSecretStore(System.IO.Path.Combine(t.Path, "a"), ring);
+        var path = System.IO.Path.Combine(t.Path, "k.yaml");
+        store.BackupKeys(path, SecretValue.From(Passphrase));
+        Assert.Contains($"\"{id}\":", File.ReadAllText(path));
+
+        File.WriteAllText(path, MoveKey(File.ReadAllText(path), id));
+        var empty = new KeyRing(System.IO.Path.Combine(t.Path, "b", "keys"));
+        await Assert.ThrowsAsync<SecretStoreException>(() => SecretKeyBackup.RestoreAsync(empty, path, SecretValue.From(Passphrase)));
+        Assert.Empty(empty.KeyIds());
+    }
+
+    /// <summary>
+    /// The backup text with the key <paramref name="id"/> filed under another id. The key's line is found whether or not the file quotes the id: it
+    /// puts one that YAML would read as a number, such as <c>123456789012</c>, in double quotes. The edit must change the file, or a restore would
+    /// rightly succeed.
+    /// </summary>
+    private static string MoveKey(string text, string id)
+    {
+        var other = id == "ffffffffffff" ? "eeeeeeeeeeee" : "ffffffffffff";
+        var moved = System.Text.RegularExpressions.Regex.Replace(text, $"(?m)^(\\s+)\"?{id}\"?:", m => m.Groups[1].Value + other + ":");
+        Assert.NotEqual(text, moved);
+        return moved;
     }
 
     [Fact]
