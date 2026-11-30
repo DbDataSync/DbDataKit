@@ -16,6 +16,10 @@ Three settings (ask, ask once per conversation, do not ask) and three layers: th
 
 An operation's tool (`OperationTools.From`) is asked about by `OperationPipeline`, which runs the operation. `OperationPrompting.From(policy, agentSettings)` gives that pipeline the same three layers through `PromptingResolver`, so an install policy's minimum applies to an operation whether an MCP client or the built-in agent calls it. A run whose tools are operations has no `AgentRunOptions.Gate` for them: the person would be asked twice.
 
+## Agent data rules (`AgentDataRuleStage`)
+
+`AgentDataRules.From(policy, "agent-policy.yml", providers)` gives the rules of the install policy, the earlier `cloud-providers` rule as a rule of each cloud model provider. `AgentDataRuleStage` is the rule stage (`IOperationRuleStage`) an `OperationPipeline` is given: for an agent's call of an operation that reads data, the strictest rule that applies to its channel, model provider or MCP client wins. Example: with `channels: { prod: { reads-data: refuse } }`, an MCP client's `note search` in `prod` is refused `by the rule 'reads-data: refuse' of the channel 'prod', set in agent-policy.yml`. How the rules are written: [docs/agent-tools.md](../../../docs/agent-tools.md#agent-data-rules).
+
 ## Limits and cost (`RunLimits`)
 
 Per conversation, person and install on turns, tool calls, tokens and cost (`ModelPrice.CostOf`: the provider's reported usage times the price). A limit that is reached stops the run with a sentence that says which; administrators are told once when a scope passes the threshold (`ILimitNotifier`); `Commit` adds a finished run to the `IUsageLedger`.
@@ -23,7 +27,7 @@ Per conversation, person and install on turns, tool calls, tokens and cost (`Mod
 ## Definitions
 
 - `agent/1` (`AgentDefinitionLoader`): name, audience, model slot, instructions, skills, tools (`command:` or `action:` with `prompting:`), scopes, knowledge, memory, subagents, limits, output. Strict, with file and line; the JSON Schema is `schemas/agent.schema.json`.
-- `agent-policy/1` (`AgentPolicyLoader`): prompting minimums per trait and per tool, limits per scope, `notify-at`, the data rule for cloud providers. Policy *text* is a guardrail item of the install knowledge project (`DbDataKit.Knowledge`), not part of this.
+- `agent-policy/1` (`AgentPolicyLoader`): prompting minimums per trait and per tool, limits per scope, `notify-at`, the agent data rules of channels, model providers and MCP clients, and the earlier data rule for cloud providers. Policy *text* is a guardrail item of the install knowledge project (`DbDataKit.Knowledge`), not part of this.
 - `agent check` (`AgentChecker`): every tool, skill and subagent exists, every scope resolves, no tool asks for less than the policy's minimum; each problem at the line where it is written, with "did you mean".
 
 ## Context (`ContextAssembler`, `TurnContext`, `BoundKnowledgeProvider`)

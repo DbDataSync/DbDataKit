@@ -29,9 +29,9 @@ state_test  reads-definitions,reads-data
 state_grants  reads-definitions
 state_init  reads-definitions,reads-data,writes-data,changes-structure
 semantic_describe  reads-definitions
-semantic_query  reads-definitions
+semantic_query  reads-definitions,reads-data
 semantic_explain  reads-definitions
-semantic_members  reads-definitions
+semantic_members  reads-definitions,reads-data
 lineage_graph  reads-definitions
 lineage_impact  reads-definitions
 lineage_provenance  reads-definitions

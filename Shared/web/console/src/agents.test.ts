@@ -98,6 +98,16 @@ describe('the policy form', () => {
     expect(back.errors).toEqual([])
     expect(back.form).toEqual(form)
   })
+  it('keeps the agent data rules of channels, model providers and MCP clients it does not show', () => {
+    const yaml = 'agent-policy: 1\ndata-rules:\n  channels:\n    prod: { reads-data: refuse }\n  model-providers:\n    cloud-model: { reads-data: { prod: refuse } }\n  cloud-providers: { reads-data: ask }\n'
+    const form = policyFromYaml(yaml).form!
+    expect(form.cloudReadsData).toBe('ask')
+    form.notifyAt = '70'
+    const again = policyFromYaml(policyToYaml(form)).form!
+    expect(again.agentDataRules).toEqual({ channels: { prod: { 'reads-data': 'refuse' } }, 'model-providers': { 'cloud-model': { 'reads-data': { prod: 'refuse' } } } })
+    expect(again.cloudReadsData).toBe('ask')
+    expect(again.notifyAt).toBe('70')
+  })
   it('is only the format line when nothing is set', () => {
     expect(policyToYaml(emptyPolicy())).toBe('agent-policy: 1\n')
     expect(policyFromYaml('agent-policy: 1\n').form).toEqual(emptyPolicy())
