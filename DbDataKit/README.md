@@ -1,6 +1,6 @@
 # dbdatakit, the console
 
-The one web interface for the DbData servers (plan 13, U07). It signs people in, holds the users, and manages the Workspace, Runner and Gateway servers paired with it (the Build, Sync and Store servers were deleted, plan 33 SC23: a paired one is answered with where its features went).
+The one web interface for the DbData servers (plan 13, U07). It signs people in, holds the users, and manages the Workspace, Runner and Gateway servers paired with it.
 It is a separate host from the servers: a server runs without it, and it is not needed to run one.
 
 ```

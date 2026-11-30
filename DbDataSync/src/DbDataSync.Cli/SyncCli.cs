@@ -6,7 +6,6 @@ namespace DbDataSync.Cli;
 /// Sync's command line as nouns and verbs on the shared router (plan 13, C07): the same grammar and the same <c>--format json</c> document as the other products. Each verb forwards to the
 /// command class that has always done the work. Those classes write with <see cref="Console"/>, so while a verb runs the console is pointed at the command context (see
 /// <see cref="ContextScope"/>) and the JSON form captures what the text form prints. <c>tool</c> and <c>version</c> are not verbs of a noun and keep their own dispatch in <c>Program.cs</c>.
-/// The Sync server's commands are gone (plan 33 SC23) and answer with where their feature went (<see cref="RemovedServer"/>).
 /// </summary>
 public static class SyncCli
 {

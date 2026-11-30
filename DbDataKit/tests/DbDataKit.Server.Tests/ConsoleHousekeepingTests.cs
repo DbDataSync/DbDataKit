@@ -10,7 +10,7 @@ namespace DbDataKit.Server.Tests;
 
 /// <summary>
 /// Plan 35 I1 and I2: the console keeps its own state in its own process (the shared <see cref="StateHousekeeping"/>): retention and a snapshot on a short interval, each run recorded, over SQLite, PostgreSQL and SQL Server, with no Runner paired
-/// and no runner module in its state. The embedded runner is gone: a <c>runner:</c> section of <c>settings.yaml</c> stops the console naming the file, and the <c>runner</c> commands say where their feature went.
+/// and no runner module in its state. The embedded runner is gone: a <c>runner:</c> section of <c>settings.yaml</c> stops the console naming the file, and <c>runner</c> is not a command of the console.
 /// </summary>
 public sealed class ConsoleHousekeepingTests : IDisposable
 {
@@ -86,7 +86,7 @@ public sealed class ConsoleHousekeepingTests : IDisposable
     }
 
     [Fact]
-    public async Task The_runner_commands_of_the_embedded_runner_say_where_their_feature_went()
+    public async Task The_runner_noun_of_the_embedded_runner_is_answered_as_an_unknown_command()
     {
         var output = new StringWriter();
         var error = new StringWriter();
@@ -94,7 +94,7 @@ public sealed class ConsoleHousekeepingTests : IDisposable
         var exit = await ConsoleCli.RunAsync(["runner", "accept-production", "--yes"], new DbDataKit.Cli.CliContext(output, error, TextReader.Null));
 
         Assert.Equal(DbDataKit.Cli.CliExit.Usage, exit);
-        Assert.Contains("'dbdatakit runner' is gone", error.ToString(), StringComparison.Ordinal);
-        Assert.Contains("DbDataRunner server", error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("dbdatakit: 'runner' is not a command.", error.ToString(), StringComparison.Ordinal);
+        Assert.Empty(output.ToString());
     }
 }

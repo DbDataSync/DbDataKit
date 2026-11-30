@@ -44,40 +44,18 @@ public sealed class RunnerCliTests : IDisposable
         return text.ToString().ReplaceLineEndings("\n");
     }
 
-    [Fact]
-    public async Task Package_pair_is_gone_and_names_the_console_s_deploy()
+    [Theory]
+    [InlineData("pair", "https://runner.example:7840", "--code", "AAAAA-AAAAA")]
+    [InlineData("publish", "package.yaml", "files", "--server", "https://runner.example:7840", "--channel", "dev")]
+    [InlineData("promote", "orders", "--from-server", "https://site-a.example:7840", "--server", "https://site-b.example:7840", "--channel", "prod")]
+    public async Task A_package_verb_the_runner_does_not_have_is_not_a_verb(string verb, params string[] rest)
     {
         var (output, error) = (new StringWriter(), new StringWriter());
-        var exit = await RunnerCli.RunAsync(["package", "pair", "https://runner.example:7840", "--code", "AAAAA-AAAAA"], new CliContext(output, error, TextReader.Null));
+        var exit = await RunnerCli.RunAsync(["package", verb, .. rest], new CliContext(output, error, TextReader.Null));
         Assert.Equal(CliExit.Usage, exit);
-        Assert.Equal($"'dbdatarunner package pair' is gone: {RemovedCommands.ConsoleDeploys}", error.ToString().Trim());
-        Assert.Contains("the console deploys", error.ToString());
+        Assert.Equal($"dbdatarunner package: '{verb}' is not a verb. Run 'dbdatarunner package help' for the list.", error.ToString().Trim());
         Assert.Empty(output.ToString());
-        Assert.DoesNotContain(RunnerCli.Router(_ => null).Nouns.Single(n => n.Name == "package").Verbs, v => v.Name == "pair");
-    }
-
-    [Fact]
-    public async Task Package_publish_is_gone_with_its_code_and_names_the_console_s_deploy()
-    {
-        var (output, error) = (new StringWriter(), new StringWriter());
-        var exit = await RunnerCli.RunAsync(["package", "publish", "package.yaml", "files", "--server", "https://runner.example:7840", "--channel", "dev", "--code", "AAAAA-AAAAA"], new CliContext(output, error, TextReader.Null));
-        Assert.Equal(CliExit.Usage, exit);
-        Assert.Equal($"'dbdatarunner package publish' is gone: {RemovedCommands.ConsoleDeploys}", error.ToString().Trim());
-        Assert.Contains("the console deploys", error.ToString());
-        Assert.Empty(output.ToString());
-        Assert.DoesNotContain(RunnerCli.Router(_ => null).Nouns.Single(n => n.Name == "package").Verbs, v => v.Name == "publish");
-    }
-
-    [Fact]
-    public async Task Package_promote_is_gone_with_its_code_and_names_the_console_s_deploy()
-    {
-        var (output, error) = (new StringWriter(), new StringWriter());
-        var exit = await RunnerCli.RunAsync(["package", "promote", "orders", "--from-server", "https://site-a.example:7840", "--server", "https://site-b.example:7840", "--channel", "prod", "--code", "AAAAA-AAAAA"], new CliContext(output, error, TextReader.Null));
-        Assert.Equal(CliExit.Usage, exit);
-        Assert.Equal($"'dbdatarunner package promote' is gone: {RemovedCommands.ConsoleDeploys}", error.ToString().Trim());
-        Assert.Contains("the console deploys", error.ToString());
-        Assert.Empty(output.ToString());
-        Assert.DoesNotContain(RunnerCli.Router(_ => null).Nouns.Single(n => n.Name == "package").Verbs, v => v.Name == "promote");
+        Assert.DoesNotContain(RunnerCli.Router(_ => null).Nouns.Single(n => n.Name == "package").Verbs, v => v.Name == verb);
     }
 
     [Fact]
