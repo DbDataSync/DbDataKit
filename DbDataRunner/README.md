@@ -218,7 +218,7 @@ The server adds two destinations to its list itself, so they need no entry: the 
 
 The tasks run in processes of their own, and the list does not limit them.
 
-`GET /api/v1/outbound` (viewer) shows the list as written and the destinations the server added. `PUT /api/v1/outbound` (administrator) with `{"entries": ["https://gateway.internal:8443"]}` writes the list into `server.yaml` and uses it at once, with no restart; `{"entries": null}` removes the line. An entry that is not valid is refused with a message naming it, and `server.yaml` is left as it was. Each change is audited as `outbound.set`. The list is the file of the instance that answers: in a group of several instances, each instance has its own `server.yaml`. The full form of an entry is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
+An administrator edits the list in the console, on the Runner's Packages page (the card **Outbound list**), or on the API. `GET /api/v1/outbound` (viewer) shows the list as written and the destinations the server added. `PUT /api/v1/outbound` (administrator) with `{"entries": ["https://gateway.internal:8443"]}` writes the list into `server.yaml` and uses it at once, with no restart; `{"entries": null}` removes the line. An entry that is not valid is refused with a message naming it, and `server.yaml` is left as it was. Each change is audited as `outbound.set`. The list is the file of the instance that answers: in a group of several instances, each instance has its own `server.yaml`. The full form of an entry is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
 
 ## Tasks that change table structure
 

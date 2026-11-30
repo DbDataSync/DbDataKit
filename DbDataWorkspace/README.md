@@ -167,7 +167,7 @@ The server adds two destinations to its list itself, so they need no entry:
 
 The announcement to a console (`DBDATAKIT_ANNOUNCE_URL`) goes through the list like any other connection. When the console's address is not listed, the server sends no announcement, logs a warning and writes one `outbound.refused` line, not one at every attempt.
 
-An administrator edits the list on the console's settings screen of the Workspace, or by `PUT /api/v1/outbound` with `{"entries": ["https://api.nuget.org", "ssh://github.com"]}` (`{"entries": null}` removes the line). The server writes the list into `server.yaml` and uses it at once, with no restart. An entry that is not valid is refused with a message naming it, and `server.yaml` is left as it was. Each change is a line in `management-audit.log` with the command `outbound.set`.
+An administrator edits the list in the console, on the Workspace's page of projects (the card **Outbound list**), or by `PUT /api/v1/outbound` with `{"entries": ["https://api.nuget.org", "ssh://github.com"]}` (`{"entries": null}` removes the line). The server writes the list into `server.yaml` and uses it at once, with no restart. An entry that is not valid is refused with a message naming it, and `server.yaml` is left as it was. Each change is a line in `management-audit.log` with the command `outbound.set`.
 
 ## The server's directory
 
