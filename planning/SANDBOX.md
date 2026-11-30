@@ -90,7 +90,7 @@ not support today, so the Windows 11 checks are made by hand on a Windows 11 mac
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SANDBOX-1 | Spike, Linux and Windows 11: whether to build on MXC or call Bubblewrap and AppContainer directly (licence, release state, platforms); whether the sandbox runs from a service under its own account (a systemd unit; `NT SERVICE\…` in session 0 without administrator rights), and nested in the suite's containers; the cost of starting one sandbox per test; whether MXC's diagnostic events can be turned off. The findings and a recommendation are written in this file | none | S | a Linux test in CI starts a process with no network and its connection attempt fails; the Windows answers are checked by hand on Windows 11; the recommendation is a proposal for the owner |
+| SANDBOX-1 | The rest of the spike: the Windows 11 check by hand ("Checking Windows 11 by hand", in "The sandbox"), run by the owner on a Windows 11 machine, and its results written into "What the first spike found". The Linux findings, MXC's facts and the Linux test in CI (`DbDataKit.Sandbox.Tests`) are done | none | S | the check's two probe files and its event count are written into "What the first spike found", each Windows answer marked checked |
 | SANDBOX-2 | `DbDataKit.Sandbox` with the Linux and Windows 11 sandbox backends: a process starts under a sandbox policy (the files it may read and write, no network, an environment of only the named variables, the sandbox account, limits on memory, CPU, process count and wall time). On a machine with no sandbox backend, a setting per service decides: **refuse** (the start; a new install's value), **allow** (the work runs as today, labelled Unsandboxed (allowed), each run audited). Example: on a Runner on Windows Server 2022, Ben's runs fail with "This Runner has no process sandbox (Windows Server 2022). To run author code without one, set `sandbox.missing: allow`" until Ana sets it | SANDBOX-1 | M | tests in CI on Linux, and by hand on Windows 11: a process cannot read outside its paths, cannot connect anywhere, sees only the named variables and is stopped at its time limit; on a machine with no backend, a start is refused naming the setting, and at allow the run carries the label and its audit row |
 | SANDBOX-3 | The files, database and HTTP connection APIs, version 1, as a shared library, implemented by the shipped connectors over today's code (`Connections.Files`: SFTP, FTPS, SMB, S3, Azure Blob; the database providers; `Connections.Http` with its sign-ins). Database rows are streamed as Arrow record batches. The connection APIs are contract packages that depend on nothing else of the suite, so they join PLUGINS' SDK unchanged (the open design "Shared ground with PLUGINS, PUBLISHING and the Runner") | none | M | the existing connection tests pass unchanged; new tests call each connector through its connection API |
 | SANDBOX-4 | The connector runtime on the Runner: the runner protocol gains the operations of the three connection APIs; a slot returns a connection handle, and a file or a query's result a data handle; every call is checked against the binding and the outbound list, traced and audited. A database binding is read-only or read-write, checked by statement kind with polyglot-sql before the statement reaches the server | SANDBOX-2, SANDBOX-3, TRUSTZONES-14 | L | a Runner test: a sandboxed job reads a file, queries a table and calls an API through handles; a write on a read-only binding and an address outside the binding are refused and audited; the job's process never receives a login, checked across its environment and every protocol message |
@@ -164,30 +164,154 @@ platform:
 Example: an integration's test on the Workspace gets read access to its build folder, write access to its scratch folder, no network and a 5-minute
 limit.
 
-**Backends.** The library maps the policy onto the platform's own sandbox through MXC (Microsoft's sandboxing library, NuGet `Microsoft.Mxc.Sdk`):
+**Backends.** The library maps the policy onto the platform's own sandbox, either through MXC (Microsoft's sandboxing library, NuGet
+`Microsoft.Mxc.Sdk`) or by calling each platform's mechanism itself (SANDBOX-P1):
 
 | Platform | Sandbox backend | No network | Sandbox host list | Files |
 | --- | --- | --- | --- | --- |
-| Linux (systemd service) | Bubblewrap | a new network namespace, enforced by the kernel | through a proxy in the parent process; whether a program can get around it is checked by the first spike | bind mounts, read-only where asked |
-| Windows 11 (service) | ProcessContainer (AppContainer) | no network capability | firewall rules for the container; whether they take host names is checked by the first spike | Brokered File System or access-list entries |
-| Windows Server 2022, 2025 | not supported by MXC today | — | — | — |
-| Linux in a container (Docker) | Bubblewrap, nested | depends on user namespaces in the container; checked by the spike | | |
+| Linux (systemd service) | Bubblewrap | a new network namespace, enforced by the kernel: a connection to the loopback is refused and every other address has no route | through a proxy in the parent process, reached over a Unix socket bound into the sandbox; raw sockets do not get around it | bind mounts, read-only where asked |
+| Windows 11 (service) | ProcessContainer (MXC), or AppContainer called directly | no network capability | per-container firewall filters take addresses and ranges, never host names; a host list goes through a proxy on the loopback | MXC's filesystem policy, or access-list entries for the container |
+| Windows Server 2022, 2025 | AppContainer called directly; MXC's ProcessContainer needs Windows 11 24H2 or later | no network capability | as on Windows 11, without MXC | access-list entries for the container |
+| Linux in a container (Docker) | Bubblewrap, nested | only when the container is started with Docker's seccomp profile relaxed | as on Linux | as on Linux |
 | macOS | Seatbelt | yes | no host names | yes |
 
 **Where a sandbox backend is missing.** A setting per service decides what happens (SANDBOX-2): refuse, the value a new install starts with; or
 allow, which runs the work unsandboxed, labelled Unsandboxed (allowed) and audited. Running in a container where Docker or Podman is present is a
-later third value ("Later"). On Windows Server today, a sandboxed run is refused or runs Unsandboxed (allowed).
+later third value ("Later"). On Windows Server, a sandboxed run is refused or runs Unsandboxed (allowed) unless the Windows backend calls AppContainer
+directly (SANDBOX-P1).
 
-**Telemetry.** On eligible Windows builds, MXC sends four diagnostic events that administrative policy does not block. Settled before MXC ships in the
-product: turned off in our build, or documented.
+**Telemetry.** The Windows native library of MXC's NuGet package sends four Required diagnostic events to Microsoft on eligible Windows builds:
+`MXC.ExecutionStart`, `MXC.ExecutionEnd`, `MXC.Error` and `MXC.ProcessExited`. No request field, setting, consent or administrative policy turns
+them off. A release build of MXC's native library from source with `MXC_TELEMETRY_COMPONENT_PATH` set to an empty value sends none; that build needs
+the Rust toolchain on a Windows build machine. The Linux and macOS libraries send none. If the product ships MXC on Windows, it ships that build of
+its own, or the privacy documentation says the events are sent (SANDBOX-P1).
 
-**Open questions for the first spike.**
+**What the first spike found.** Each finding says how it is known: *checked* (run on a machine) or *from documentation* (MXC's package and
+repository, Microsoft's documentation).
 
-- Whether MXC runs from a Windows service under a virtual service account (`NT SERVICE\…`) in session 0 without administrator rights.
-- Whether a sandbox host list on Linux can be bypassed by a program that opens raw sockets.
-- Whether Windows firewall rules accept host names.
-- Whether Bubblewrap runs nested inside the suite's containers.
-- The cost of starting one sandbox per test or run.
+Bubblewrap on Linux, checked on Ubuntu 24.04 (Bubblewrap 0.9.0, kernel 6.18, as root and as an ordinary account) and by the tests
+`DbDataKit.Sandbox.Tests` in the Linux leg of the Shared CI job (`ubuntu-latest`, Bubblewrap 0.11.1):
+
+- **No network.** A process started with `bwrap --unshare-all` gets a network namespace with only a loopback. Its connection to a listener the
+  machine reaches on `127.0.0.1` is refused, and a connection to any other address fails with "Network is unreachable".
+- **Raw sockets.** Inside the sandbox, with no capabilities, opening a raw or packet socket fails with "Operation not permitted". With capabilities
+  added, a raw packet still has no route. A host list enforced by a proxy in the parent, reached over a Unix socket, cannot be bypassed this way.
+- **A root caller.** Started as root, `bwrap` keeps the capabilities inside the sandbox, and a raw socket opens. The library passes
+  `--cap-drop ALL` on every start.
+- **Under a service account.** An ordinary account starts the sandbox with no root and no capabilities. Two settings that `SystemdUnitGenerator`
+  writes into every unit of the suite stop it (checked under systemd 255): `RestrictNamespaces=yes` refuses the new namespaces ("No permissions to
+  create new namespace"), and `ProtectKernelTunables=yes` stops the sandbox from mounting a `/proc` of its own ("Can't mount proc"). With
+  `RestrictNamespaces=user mnt net pid ipc uts cgroup` and without `ProtectKernelTunables`, the sandbox starts with every other setting of the unit
+  on. A sandbox that binds the service's `/proc` and shares its process namespace starts under `ProtectKernelTunables=yes`; it sees the service's
+  processes and their command lines, and reading their environment is refused. SANDBOX-P3.
+- **AppArmor.** Ubuntu 24.04 limits unprivileged user namespaces by default (`kernel.apparmor_restrict_unprivileged_userns=1`), and its `apparmor`
+  package (4.0.1) has no profile for `bwrap` (checked). Where the setting is on, `bwrap` started by a service fails until the setting is off or a
+  profile allows `userns` for `/usr/bin/bwrap` (from documentation). CI turns the setting off for the job. SANDBOX-P3.
+- **The account.** An ordinary account's sandbox runs as that account, mapped into the sandbox's user namespace: the sandbox account is the
+  service's own uid. Without root, `bwrap` cannot start a process as another account. MXC does the same for an ordinary caller and maps a root
+  caller to subordinate ids reserved in `/etc/subuid` (from documentation). SANDBOX-P2.
+- **Nested in the suite's containers.** In the image `mcr.microsoft.com/dotnet/aspnet:10.0` (Ubuntu 24.04), as user 1654 and as root, under Docker
+  29 (checked): with Docker's defaults the sandbox does not start, because Docker's seccomp profile refuses new user namespaces. With
+  `--security-opt seccomp=unconfined` the namespaces are made, and mounting a `/proc` of its own still fails on Docker's masked paths. The sandbox
+  starts with `seccomp=unconfined` plus `--security-opt systempaths=unconfined`, with `--privileged`, or with `seccomp=unconfined` and a sandbox that
+  binds the container's `/proc`. Adding `CAP_SYS_ADMIN` alone does not help. The Runner and the Workspace, the services that start author code,
+  have no container image today; an image of either would need those settings to start sandboxes.
+- **The cost of a start.** Starting `/usr/bin/true` takes 1.4 ms, and 4.9 ms in a sandbox. A .NET program that opens a socket takes 55 ms, and 66 ms
+  in a sandbox. One sandbox per test or per run costs a few milliseconds.
+
+MXC, from its NuGet package (1.1.0: `LICENSE.md`, the nuspec, `README.md`) and its repository `github.com/microsoft/mxc` (documentation and source,
+2026-11-26):
+
+- **Licence.** MIT, copyright Microsoft Corporation.
+- **Releases.** On NuGet 1.0.0 (2026-10-07), 1.0.1 (2026-10-16) and 1.1.0 (2026-11-15); the Node package went from 0.7.0 (June 2026) to 1.1.0, about
+  one release a month. The public .NET API is the versioned namespace `Microsoft.Mxc.Sdk.V1`, for .NET 8 and .NET 10. The Bubblewrap backend is
+  marked stable; Windows Sandbox, MicroVM and Hyperlight are marked experimental. Support is GitHub issues only.
+- **Platforms.** Windows 11 x64 and ARM64 (ProcessContainer, from 24H2 build 26100.9278 and 25H2 build 26200.9278), Linux x64 and ARM64
+  (Bubblewrap, LXC), macOS (Seatbelt). Windows Server is not listed. The package carries a native library per platform (7.6 MB for Linux x64, 8.3 MB
+  for Windows x64, plus 9.7 MB of WSL container files for Windows x64).
+- **The five parts of the policy.** Files: read-only, read-write and denied paths. Network: denied by default, allow rules by address range and port,
+  or a proxy on the loopback; no host names. Environment: the variables named, the default environment only when asked. Account: none to choose;
+  on Linux an ordinary caller's own uid, on Windows the container's identity under the caller's account. Limits: a time limit only; memory, CPU and
+  process count come from `DbDataKit.Runner.Limits`.
+- **What it adds on Linux.** A seccomp filter that refuses packet and VSOCK sockets, `io_uring` and new user namespaces inside the sandbox, a
+  baseline of the host paths a program needs, and a check of the Bubblewrap version. A sandbox with no network needs only `bwrap`; a host list needs
+  `slirp4netns` and `iptables` as well.
+- **What it adds on Windows 11.** ProcessContainer is built on a Windows API that is new in 2026 (`CreateProcessSecurityEnvironment` in
+  `processmodel.dll`). It gives each container its own firewall filters and filesystem policy without changing the access lists of the files, and
+  MXC is the one library that wraps it. A plain AppContainer (`CreateAppContainerProfile`, Windows 8 and Windows Server 2012 and later) has no
+  network without a capability and reaches the files whose access lists name it.
+- **Running from a Windows service** under a virtual service account (`NT SERVICE\…`) in session 0 without administrator rights: MXC's
+  ProcessContainer code checks neither the session, the account nor elevation, and its documentation does not say (from documentation). Not
+  answered until the check below runs.
+- **Host names in the Windows firewall rules:** MXC's per-container filters take addresses, ranges, protocols and ports; a host name policy belongs to
+  a proxy the caller runs on the loopback (from documentation).
+- **The diagnostic events** cannot be turned off for the package's own Windows library; see "Telemetry" above (from documentation and source). They
+  are written to the ETW provider `Microsoft.MXC`, `{7f10def4-a258-5fea-510e-2c3bb976687f}`.
+
+**Checking Windows 11 by hand.** On a Windows 11 24H2 or 25H2 machine with the August 2026 update or later (`winver` shows build 26100.9278 or
+26200.9278 or higher) and the .NET 10 SDK, in a PowerShell window run as an administrator:
+
+1. Make the folders and a file the sandbox must not read:
+   `mkdir C:\sbx\work, C:\sbx\out; Set-Content C:\sbx\secret.txt "do not read"`.
+2. Make the probe: `dotnet new worker -o C:\sbx\probe; cd C:\sbx\probe; dotnet add package Microsoft.Mxc.Sdk --version 1.1.0; dotnet add package
+   Microsoft.Extensions.Hosting.WindowsServices`, and replace `Program.cs` with:
+
+   ```csharp
+   using Microsoft.Mxc.Sdk.V1;
+   using System.Text.Json;
+
+   var builder = Host.CreateApplicationBuilder(args);
+   builder.Services.AddWindowsService();
+   builder.Services.AddHostedService<Probe>();
+   builder.Build().Run();
+
+   sealed class Probe(IHostApplicationLifetime life) : BackgroundService
+   {
+       protected override async Task ExecuteAsync(CancellationToken stop)
+       {
+           var log = new List<string> { $"account {Environment.UserDomainName}\\{Environment.UserName}, session {System.Diagnostics.Process.GetCurrentProcess().SessionId}, MXC {MxcPlatform.NativeVersion}" };
+           log.Add("support " + JsonSerializer.Serialize(MxcPlatform.GetPlatformSupport()));
+           log.Add("backends " + JsonSerializer.Serialize(MxcPlatform.GetAvailableBackends()));
+           foreach (var (name, command) in new[] {
+               ("network", @"curl.exe -s -m 5 -o NUL https://www.microsoft.com"),
+               ("read outside", @"cmd /c type C:\sbx\secret.txt"),
+               ("write inside", @"cmd /c echo ok> C:\sbx\work\ok.txt") })
+           {
+               try
+               {
+                   var r = await MxcContainer.RunAsync(new ContainerRequest(command)
+                   {
+                       Containment = new Containment.ProcessContainer(),
+                       Filesystem = new FilesystemPolicy { ReadwritePaths = { @"C:\sbx\work" } },
+                       Network = new NetworkPolicy { Egress = new NetworkEgressPolicy { Default = NetworkAction.Deny } },
+                       TimeoutMs = 30_000,
+                   });
+                   log.Add($"{name}: exit {r.ExitCode} {r.Stdout.Trim()} {r.Stderr.Trim()}");
+               }
+               catch (MxcException e) { log.Add($"{name}: {e.Code} {e.Message} {e.Remediation}"); }
+           }
+           File.WriteAllLines(@"C:\sbx\out\probe-" + Environment.UserName + ".txt", log);
+           life.StopApplication();
+       }
+   }
+   ```
+
+3. Build it: `dotnet publish -c Release -r win-x64 -o C:\sbx\bin`.
+4. Run it once as yourself, in a window that is not elevated: `C:\sbx\bin\probe.exe`. Expected in `C:\sbx\out\probe-<you>.txt`: the backends
+   list `processcontainer`; `network` exits with a failure; `read outside` is refused; `write inside` exits 0 and `C:\sbx\work\ok.txt` exists.
+5. Run it as a service under a virtual account, in session 0, as the administrator:
+   `sc.exe create MxcProbe binPath= C:\sbx\bin\probe.exe obj= "NT SERVICE\MxcProbe"`, then
+   `icacls C:\sbx\bin /grant "NT SERVICE\MxcProbe:(OI)(CI)RX"; icacls C:\sbx\work, C:\sbx\out /grant "NT SERVICE\MxcProbe:(OI)(CI)M"; icacls
+   C:\sbx\secret.txt /grant "NT SERVICE\MxcProbe:R"`, then `sc.exe start MxcProbe`. After a few seconds, `C:\sbx\out\probe-MxcProbe.txt` should
+   show session 0 and the same four results as step 4. A failure there, with its error code and remediation, is the answer to the service question.
+6. Diagnostic events: `logman start mxc -p "{7f10def4-a258-5fea-510e-2c3bb976687f}" -o C:\sbx\out\mxc.etl -ets`, run step 4 again, `logman stop
+   mxc -ets`, `tracerpt C:\sbx\out\mxc.etl -o C:\sbx\out\mxc.csv -of CSV`. Rows named `MXC.ExecutionStart` show that the package's library emits
+   the events.
+7. Clean up: `sc.exe delete MxcProbe; Remove-Item -Recurse C:\sbx`.
+
+If `read outside` succeeds, send the output of `icacls C:\sbx\secret.txt` too: an entry for `ALL APPLICATION PACKAGES` grants every container
+read access. Send back the two probe files and the event count. The check covers MXC only; if SANDBOX-P1 chooses AppContainer called directly, SANDBOX-2's
+check covers that.
 
 **WebAssembly (low priority).** A second way to run runtime functions and integrations written in languages with good WebAssembly support
 (Rust, Go, JavaScript, Python). It runs inside the connector runtime through a WebAssembly runtime such as Wasmtime, with the connection APIs as a WIT interface. It is
@@ -635,6 +759,70 @@ administrator's trust, and runs keep using 1.4.0. A Sync replication shows "Prov
 Which jobs run when is set by CI.
 
 ## Proposed decisions
+
+### SANDBOX-P1: build the sandbox on MXC, or call each platform directly (awaiting the owner)
+
+Scenario: Ana runs one Runner as a Windows service on Windows Server 2022 and another on Ubuntu 24.04. Ben publishes an integration written for
+hosted connections, and both Runners run it.
+
+- **A. MXC on every platform.** The Linux Runner sandboxes Ben's run with Bubblewrap through MXC, which adds its seccomp filter. A Windows 11
+  Runner would use ProcessContainer. The Windows Server Runner has no backend: Ben's run is refused until Ana sets `sandbox.missing: allow`, and then
+  it runs Unsandboxed (allowed). To send no diagnostic events, the release job builds MXC's Windows library from source with the Rust toolchain;
+  otherwise the privacy documentation says the events are sent. Each platform's package carries 8 to 18 MB of native files.
+- **B. Each platform called directly.** The Linux Runner starts `bwrap` with the arguments the library writes, as `DbDataKit.Sandbox.Tests` does.
+  Both Windows Runners start the run in a plain AppContainer (`CreateAppContainerProfile`, Windows 8 and Windows Server 2012 and later), with a job
+  object for the limits and access-list entries for the run's folders, so the Windows Server Runner sandboxes Ben's run too. No native library and
+  no diagnostic events. The suite writes and maintains the Windows code, and a seccomp filter on Linux if it wants one. A host list ("Later") then
+  needs a proxy on the loopback, or firewall filters the suite writes itself. SANDBOX-2's example of a Runner without a backend then names another
+  machine (a Linux without Bubblewrap, or one with user namespaces off) instead of Windows Server 2022.
+- **C. Bubblewrap directly on Linux, MXC's ProcessContainer on Windows 11** (built from source), and no backend on Windows Server until MXC
+  supports it.
+
+Recommendation: B. It is the one option that sandboxes on Windows Server, where most Windows Runners run. The early version needs no host list, so
+ProcessContainer's main addition, firewall filters per container, is not needed yet. The policy stays the same for every backend, so MXC can become
+a backend later (macOS, or host lists on Windows 11). SANDBOX-2 starts its Windows work by starting a plain AppContainer from a service under
+`NT SERVICE\…` in session 0; if that fails, the recommendation becomes C.
+
+### SANDBOX-P2: the sandbox account on Linux (awaiting the owner)
+
+Scenario: Ben's job breaks out of its sandbox through a kernel bug, on a Runner that runs as the account `dbdatarunner`.
+
+- **A. The service's own uid, in a user namespace of its own.** This is what `bwrap` and MXC do for a service that is not root. The sandbox has no
+  capabilities and sees only the folders it is given. After the break-out, Ben's code runs as `dbdatarunner` and can read the Runner's state, its
+  certificate and its secret store. Nothing more is installed.
+- **B. An account of its own per service** (`dbdatarunner-sandbox`). The install makes the account and reserves subordinate ids for the service in
+  `/etc/subuid` and `/etc/subgid`, and the sandbox is mapped onto them through `newuidmap` (setuid, package `uidmap`), as MXC does for a root caller.
+  After the break-out, Ben's code runs as an account that cannot open the Runner's folders (mode 0700). The run's own folders are made writable for
+  that account.
+- **C. The service runs as root** so it can start processes as other accounts. The suite's services never run as root, so this is listed only to
+  rule it out.
+
+Recommendation: A for SANDBOX-2, with the policy's account part on Linux reading "the service's uid in a user namespace of its own, with no
+capabilities and only the folders it is given"; B added to "Later". On Windows the AppContainer (or ProcessContainer) is an identity of its own for
+every access check, so the question is Linux's only.
+
+### SANDBOX-P3: what a Linux install changes so a service can start a sandbox (awaiting the owner)
+
+Scenario: Ana installs a Runner on Ubuntu 24.04 with `install.sh --system`, and Ben's first sandboxed run starts. With today's unit
+(`RestrictNamespaces=yes`, `ProtectKernelTunables=yes`) and Ubuntu's default AppArmor setting, `bwrap` cannot make its namespaces and the run fails.
+
+The unit of the Runner and of the Workspace (the two services that start author code):
+
+- **A.** The unit allows the namespaces `bwrap` makes (`RestrictNamespaces=user mnt net pid ipc uts cgroup`) and leaves out `ProtectKernelTunables`.
+  The sandbox gets a `/proc` and a process namespace of its own (checked).
+- **B.** The unit allows the namespaces and keeps `ProtectKernelTunables`. The sandbox binds the service's `/proc` and shares its process namespace:
+  Ben's code sees the Runner's processes and their command lines, and reading their environment is refused (checked).
+
+AppArmor, where it limits user namespaces:
+
+- **X.** The install writes an AppArmor profile that allows `userns` for `/usr/bin/bwrap` only, and loads it.
+- **Y.** The install turns `kernel.apparmor_restrict_unprivileged_userns` off for the whole machine, as CI does.
+- **Z.** The install changes nothing; `service check` says the sandbox cannot start and names both fixes.
+
+Recommendation: A and X. A keeps the other processes of the machine out of the sandbox's sight, and X opens user namespaces for one program
+instead of every program on the machine. SANDBOX-2 adds both to the units the install writes and to `install.sh`, and `service check` reports a
+machine where the sandbox cannot start. X is from Ubuntu's documentation, not checked yet; SANDBOX-2 checks it on an Ubuntu 24.04 machine with the
+setting on.
 
 ### SANDBOX-P4: a sandbox launcher that starts containers, and how it reaches the engine (awaiting the owner)
 
