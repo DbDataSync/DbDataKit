@@ -32,7 +32,7 @@ class CheckNoWip(unittest.TestCase):
     def test_a_wip_file_fails_and_its_open_items_are_listed(self):
         root = tree({"planning/wip/INSTALLER/INSTALLER-3.md": "# INSTALLER-3\n\nBuilt: the library.\n\n## Defaults\n\n- ports by binding\n1. ask the owner\n"})
         found = check.problems(root)
-        self.assertIn("planning/wip/INSTALLER/INSTALLER-3.md: a work-in-progress file; resolve its items and delete it before merging into main", found)
+        self.assertIn("planning/wip/INSTALLER/INSTALLER-3.md: a work-in-progress file; resolve its items and delete it before merging into next or main", found)
         self.assertIn("  ## Defaults", found)
         self.assertIn("  - ports by binding", found)
         self.assertIn("  1. ask the owner", found)
