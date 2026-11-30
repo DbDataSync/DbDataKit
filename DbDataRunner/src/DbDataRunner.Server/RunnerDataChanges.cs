@@ -25,11 +25,13 @@ public sealed class RunnerDataChanges(IDataChangeNotifier notifier, GatewayPairi
 
     /// <summary>
     /// The notifier of a runner whose directory is <paramref name="directory"/>: its own key is opened from the runner's secret store only when there is a pairing to send to.
+    /// With <paramref name="outbound"/>, each call to a Gateway goes through the server's outbound gate.
     /// </summary>
-    public static RunnerDataChanges Create(string directory, RunnerSecretStore secrets, ILogger? log = null, DataChangeNotifierOptions? options = null)
+    public static RunnerDataChanges Create(string directory, RunnerSecretStore secrets, ILogger? log = null, DataChangeNotifierOptions? options = null, DbDataKit.Outbound.OutboundGate? outbound = null)
     {
         var pairings = PairingsIn(directory);
-        return new RunnerDataChanges(new DataChangeNotifier(Product, pairings, ct => Identity(secrets).GetOrCreateAsync(ct), log, options), pairings);
+        return new RunnerDataChanges(new DataChangeNotifier(Product, pairings, ct => Identity(secrets).GetOrCreateAsync(ct), log, options,
+            handler: outbound is null ? null : p => PairingClient.Pinned(p.Fingerprint, outbound, RunnerOutbound.GatewayNotifyOperation)), pairings);
     }
 
     /// <summary>The runner's own identity in its secret store, the key its pairings were made with.</summary>

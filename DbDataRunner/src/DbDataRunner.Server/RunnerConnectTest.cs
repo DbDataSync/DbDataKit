@@ -21,7 +21,9 @@ public static class RunnerConnectTest
     // every engine a Sync set or a Build project runs on (plan 33 SC22h): MariaDB is the MySQL provider
     private static readonly ProviderRegistry Providers = new ProviderRegistry().Register(new SqlServerProvider()).Register(new PostgresProvider()).Register(new MySqlProvider(), "mariadb").Register(new OracleProvider());
 
-    public static RunnerBindingTestApi.ConnectTest Create(IConnectionCatalog catalog) => async (grant, ct) =>
+    /// <param name="catalog">The connections the runner knows.</param>
+    /// <param name="outbound">The server's outbound gate: a connection whose address is not on the list is refused before it is opened.</param>
+    public static RunnerBindingTestApi.ConnectTest Create(IConnectionCatalog catalog, DbDataKit.Outbound.OutboundGate? outbound = null) => async (grant, ct) =>
     {
         if (!Providers.TryGet(grant.Engine, out var provider)) return $"The engine '{grant.Engine}' cannot be tried from this runner yet (sqlserver, postgres, mysql, mariadb and oracle can); the login resolved and no connection was opened.";
         var role = grant.Role switch { "read" => LoginRole.Read, "write" => LoginRole.Write, _ => LoginRole.Default };
@@ -31,6 +33,11 @@ public static class RunnerConnectTest
         // the grant is the truth for what the run would use: engine, address and string come from it
         definition.Engine = grant.Engine;
         definition.ConnectionString ??= grant.ConnectionString;
+        if (outbound is not null && RunnerOutbound.DestinationOf(definition) is { } destination)
+        {
+            try { outbound.Check(RunnerOutbound.ConnectionTestOperation, destination); }
+            catch (DbDataKit.Outbound.OutboundRefusedException ex) { return ex.Message; }
+        }
         var mode = Enum.TryParse<AuthMode>(grant.AuthMode, true, out var m) ? m : AuthMode.None;
         using var login = new ResolvedLogin(role, mode, "runner:" + grant.Connection)
         {

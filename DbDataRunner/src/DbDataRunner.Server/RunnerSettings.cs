@@ -126,6 +126,9 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// <summary>Tells the serving groups this server is paired with what a task's run wrote (plan 24a UC13); null: nothing is sent (a test, a tool).</summary>
     public RunnerDataChanges? DataChanges { get; init; }
 
+    /// <summary>The destinations the server's own code may connect to, when something other than the file says (tests); null: the <c>outbound:</c> setting of <c>server.yaml</c>, read when the server is built (<see cref="RunnerOutbound"/>).</summary>
+    public DbDataKit.Outbound.OutboundList? Outbound { get; init; }
+
     /// <summary>What the engine of <c>DbDataKit.Runner</c> is configured with: this server's directory, group, channels and timing.</summary>
     public DbDataKit.Runner.RunnerHostSettings ToHostSettings() => new(Directory)
     {
