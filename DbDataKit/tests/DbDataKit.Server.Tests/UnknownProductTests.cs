@@ -1,4 +1,5 @@
 using DbDataKit.Server;
+using DbDataKit.Web.Trust;
 
 namespace DbDataKit.Server.Tests;
 
