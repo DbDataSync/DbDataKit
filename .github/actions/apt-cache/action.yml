@@ -1,0 +1,107 @@
+name: Cache the Debian and Ubuntu packages of an image or a job
+description: >
+  Keeps the packages an image build or a job installs with apt in .apt-archives/<name>/ (the package lists and the .deb files, as
+  scripts/apt-install.sh --fill saves them), so an outage of the distribution's servers does not fail the build. The folder is restored from the
+  Actions cache (key apt-<name>-<runner image>-<arch>-<hash of the Dockerfile or the package names, and of apt-install.sh>-<ISO week>). Once a week, or on a
+  miss, it is filled again from the mirror, with retries; when the mirror cannot be reached, last week's packages are kept and used. For an image,
+  the folder is filled from the Dockerfile's stage apt-archives and the build reads it from the build context (.apt-archives/ is inside it); for a
+  job (packages:), the action also installs the packages on the runner from the folder. Needs the repository checked out.
+  docs/ci-lessons.md, "Package mirror outages".
+
+inputs:
+  name:
+    description: The folder under .apt-archives/ (gateway, export, postgres-logical; a job's own name for its packages).
+    required: true
+  dockerfile:
+    description: An image's Dockerfile, which has a stage apt-archives (its packages as files). Empty for a job's packages.
+    default: ''
+  build-args:
+    description: Build arguments for the stage apt-archives, one NAME=value a line (the export layer's BASE_IMAGE).
+    default: ''
+  packages:
+    description: A job's packages, space separated, which the action installs on the runner (sudo). Empty for an image.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Work out the cache key
+      id: key
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        NAME: ${{ inputs.name }}
+        DOCKERFILE: ${{ inputs.dockerfile }}
+        BUILD_ARGS: ${{ inputs.build-args }}
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        set -euo pipefail
+        if [ -n "$DOCKERFILE" ] && [ -n "$PACKAGES" ]; then echo "::error::apt-cache: give dockerfile (an image) or packages (a job), not both"; exit 1; fi
+        if [ -z "$DOCKERFILE" ] && [ -z "$PACKAGES" ]; then echo "::error::apt-cache: give dockerfile (an image) or packages (a job)"; exit 1; fi
+        # what the packages depend on: the Dockerfile (its package names and base) or the job's names, the build arguments, and the install script
+        what="$(if [ -n "$DOCKERFILE" ]; then cat "$DOCKERFILE"; else printf '%s' "$PACKAGES"; fi; printf '%s' "$BUILD_ARGS"; cat scripts/apt-install.sh)"
+        hash="$(printf '%s' "$what" | sha256sum | cut -c1-16)"
+        # a new week is a miss that refreshes the packages (security updates); the restore falls back to the newest older week
+        prefix="apt-${NAME}-${ImageOS:-${RUNNER_OS}}-${RUNNER_ARCH}-${hash}-"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+        echo "key=${prefix}$(date -u +%G-W%V)" >> "$GITHUB_OUTPUT"
+    - name: Restore the saved packages
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: .apt-archives/${{ inputs.name }}
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+    - name: Save the packages again from the mirror (a miss, or a new week)
+      id: fill
+      if: ${{ steps.restore.outputs.cache-hit != 'true' }}
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        NAME: ${{ inputs.name }}
+        DOCKERFILE: ${{ inputs.dockerfile }}
+        BUILD_ARGS: ${{ inputs.build-args }}
+        PACKAGES: ${{ inputs.packages }}
+        RESTORED: ${{ steps.restore.outputs.cache-matched-key }}
+      # A fill that fails (the mirror is down) is not the job's failure: with last week's packages restored the build uses them; with none the build
+      # tries the mirror itself, with retries, and fails there naming the package.
+      run: |
+        set -uo pipefail
+        dir=".apt-archives/$NAME"
+        mkdir -p .apt-archives
+        if [ -n "$DOCKERFILE" ]; then
+          args=()
+          while IFS= read -r line; do [ -n "$line" ] && args+=(--build-arg "$line"); done <<< "$BUILD_ARGS"
+          rm -rf "$dir.new"
+          docker build -f "$DOCKERFILE" ${args[@]+"${args[@]}"} --target apt-archives --no-cache --output "type=local,dest=$dir.new" . \
+            && [ -f "$dir.new/release" ] && rm -rf "$dir" && mv "$dir.new" "$dir"
+        else
+          # shellcheck disable=SC2086
+          sudo --preserve-env=ACCEPT_EULA scripts/apt-install.sh --fill "$dir" $PACKAGES && sudo chown -R "$(id -u):$(id -g)" "$dir"
+        fi
+        status=$?
+        rm -rf "$dir.new"
+        if [ "$status" -eq 0 ]; then
+          echo "filled=true" >> "$GITHUB_OUTPUT"
+          echo "apt-cache: saved the packages of $NAME again from the mirror ($(cat "$dir/release"))"
+        elif [ -n "$RESTORED" ]; then
+          echo "::warning::apt-cache: the package mirror could not be reached for $NAME; using the packages saved under $RESTORED"
+        else
+          echo "::warning::apt-cache: the package mirror could not be reached for $NAME and nothing is saved; the install tries the mirror again"
+        fi
+    - name: Keep the packages
+      if: ${{ steps.fill.outputs.filled == 'true' }}
+      uses: actions/cache/save@v4
+      with:
+        path: .apt-archives/${{ inputs.name }}
+        key: ${{ steps.key.outputs.key }}
+    - name: Install the job's packages
+      if: ${{ inputs.packages != '' }}
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        NAME: ${{ inputs.name }}
+        PACKAGES: ${{ inputs.packages }}
+      run: |
+        # shellcheck disable=SC2086
+        sudo --preserve-env=ACCEPT_EULA scripts/apt-install.sh --archives ".apt-archives/$NAME" $PACKAGES

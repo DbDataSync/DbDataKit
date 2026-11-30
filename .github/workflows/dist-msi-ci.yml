@@ -12,6 +12,8 @@ on:
       - 'DbDataRunner/scripts/**'
       - '**/dist.json'
       - '.github/workflows/dist-msi-ci.yml'
+      - 'scripts/apt-install.sh'
+      - '.github/actions/apt-cache/**'
       - '!**.md'    # Markdown alone starts nothing (scripts/ci_paths.py); last, since the last match wins
   workflow_dispatch:
 
@@ -30,7 +32,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
-      - run: sudo apt-get update -y && sudo apt-get install -y wixl msitools
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: msi-tools
+          packages: wixl msitools
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: DbDataKit/global.json

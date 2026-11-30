@@ -4,22 +4,30 @@
 #   docker build -f dist/export/Dockerfile --build-arg BASE_IMAGE=dbdatagateway -t dbdatagateway-export .      (from the repository root)
 #   --build-arg HOST_FONT_PACKAGES="fonts-noto-cjk"     only for host fonts the image promises in views.export.fonts.required; a host that promises none installs none
 # The layer is a separate image so the base stays small (the browser is about 420 MB installed). Debian packages only: the image of the Gateway is Debian, and the layer
-# does not run a package manager outside apt. The build needs a package mirror (a proxy that blocks one fails here, naming the package).
+# does not run a package manager outside apt. Without saved packages the build needs a package mirror (a proxy that blocks one fails here, naming the package).
 ARG BASE_IMAGE=dbdatagateway
+# The libraries Chromium links against, installed by scripts/apt-install.sh from the build context's .apt-archives/export when it has them (CI's saved
+# packages, filled from the stage apt-archives below by .github/actions/apt-cache), from the package mirror with retries otherwise. The newer Debian and
+# Ubuntu renamed some with a t64 suffix and left the old name virtual; a virtual name with more than one provider (libasound2 on Ubuntu 24.04:
+# libasound2t64 and liboss4-salsa-asound2) is refused by apt, so a package whose t64 name exists is installed by that name (--t64).
+ARG EXPORT_PACKAGES="ca-certificates fontconfig libasound2 libatk-bridge2.0-0 libatk1.0-0 libcairo2 libcups2 libdbus-1-3 libdrm2 libexpat1 libgbm1 libglib2.0-0 libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2"
+ARG HOST_FONT_PACKAGES=""
+
+# The saved packages, as files: `docker build -f dist/export/Dockerfile --build-arg BASE_IMAGE=... --target apt-archives --output type=local,dest=.apt-archives/export .`
+FROM ${BASE_IMAGE} AS apt-fill
+USER root
+ARG EXPORT_PACKAGES
+ARG HOST_FONT_PACKAGES
+RUN --mount=type=bind,source=scripts/apt-install.sh,target=/tmp/apt-install.sh bash /tmp/apt-install.sh --fill /out --t64 $EXPORT_PACKAGES $HOST_FONT_PACKAGES
+FROM scratch AS apt-archives
+COPY --from=apt-fill /out /
+
 FROM ${BASE_IMAGE}
 USER root
-ARG HOST_FONT_PACKAGES=""
-# The libraries Chromium links against. The newer Debian and Ubuntu renamed some with a t64 suffix and left the old name virtual; a virtual name with
-# more than one provider (libasound2 on Ubuntu 24.04: libasound2t64 and liboss4-salsa-asound2) is refused by apt, so a package whose t64 name exists is
-# installed by that name.
-RUN apt-get update \
-    && pkgs="" \
-    && for p in ca-certificates fontconfig libasound2 libatk-bridge2.0-0 libatk1.0-0 libcairo2 libcups2 libdbus-1-3 libdrm2 libexpat1 libgbm1 libglib2.0-0 libnspr4 libnss3 \
-         libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2; do \
-         if apt-cache show "${p}t64" > /dev/null 2>&1; then pkgs="$pkgs ${p}t64"; else pkgs="$pkgs $p"; fi; \
-       done \
-    && apt-get install -y --no-install-recommends $pkgs $HOST_FONT_PACKAGES \
-    && rm -rf /var/lib/apt/lists/*
+ARG EXPORT_PACKAGES
+ARG HOST_FONT_PACKAGES
+# the whole build context is mounted, not copied: the saved packages are no layer of the image, and a context without them is not an error
+RUN --mount=type=bind,target=/ctx bash /ctx/scripts/apt-install.sh --archives /ctx/.apt-archives/export --t64 --clean $EXPORT_PACKAGES $HOST_FONT_PACKAGES
 COPY .export-component /opt/dbdatakit/export
 # A browser that cannot start (a library missing) fails the build, not the first export.
 RUN browser="$(ls /opt/dbdatakit/export/.chromium/linux-x64/chrome-linux64/chrome)" \
