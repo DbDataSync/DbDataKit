@@ -50,6 +50,14 @@ is pushed to **backup branches** too:
 - The test host of an xunit v3 project may not start (`MSB1001`, handshake failures): run the built test executable (`-class`, `-method`).
 - Playwright for the console only needs the console server: the recipe is the `docs/ci-lessons.md` row "run a console-only spec locally".
 
+- **How many agents build at once.** A session by default uses two workers at most to build or run tests at the same time on one machine; the
+  owner may ask for more. If a session needs more work done in parallel, it is recommended to start a new session on another machine rather than
+  more workers here. A test that fails while the machine is loaded (`uptime` above the number of cores) counts only after it fails again when run
+  alone; the report says which tests were rerun that way.
+- **Model and reasoning for diagnosis.** A task that finds the cause of a failure seen only in CI logs, a Windows-only failure, or a pattern sweep
+  across suites runs with high reasoning effort. A cause that cannot be confirmed, by reproducing it here or in the Windows loop job (CI-15), is
+  reported as "cause not confirmed", and its flake entry keeps its fix task open rather than saying "fix merged".
+
 ## Pacing against a usage limit (2026-11-15)
 
 When the owner's plan has a usage window (for example a 5-hour limit), the session paces its workers against it:

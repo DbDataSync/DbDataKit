@@ -78,7 +78,7 @@ When `check_old_plan_refs.py` warns that a file holds fewer references than its 
 lowered `scripts/old_plan_refs_baseline.txt` on your branch.
 
 Then the product's build and the suites your change can affect (`CLAUDE.md`, "Build and test"), through `scripts/build-slot.sh` on a shared machine
-(`docs/agent-workflow.md`). A new CI problem and its fix go into `docs/ci-lessons.md` in the commit that fixes it. Delete your `bin`, `obj` and
+(`docs/agent-workflow.md`, including how many agents build at once and how a failure on a loaded machine is rerun alone). A new CI problem and its fix go into `docs/ci-lessons.md` in the commit that fixes it. Delete your `bin`, `obj` and
 `node_modules` when you finish.
 
 `scripts/check_no_wip.py` fails while your wip file exists; that is expected on your branch until it is ready.
