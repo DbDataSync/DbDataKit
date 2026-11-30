@@ -42,6 +42,12 @@
   fails, while the same run passes under runc. Options: add an allowance to the limit under `runsc`; tell administrators to raise the ceiling;
   leave the process limit to runc only.
 
+- Q3: Where the program `dbdatakit-sandbox` lives and ships. It is a host of its own, installed beside the Runner and the Workspace, not a
+  library. Example: Ana installs a Runner on Ubuntu with the install script; the script also installs `dbdatakit-sandbox` as a systemd unit. Options:
+  a product folder of its own (`DbDataSandbox/`, with its own release entry); a host inside `DbDataRunner/` that the Workspace's install also
+  installs; a command of an existing executable (`dbdatarunner sandbox serve`). Recommendation: its own small folder and executable, since the
+  launcher's account is as trusted as root and should run the least code.
+
 ## Defaults taken
 
 - D1: the request's field for variables is `variables`, a JSON object of name to value. Example: `"variables": {"ORDER": "42"}` sets `ORDER=42`;
