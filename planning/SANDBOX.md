@@ -563,12 +563,15 @@ SID on the run's folder and the read-only folders; a job object holds the memory
 Windows runtime, with no Linux image, so a runtime in the launcher's list would name a Windows program (for example the .NET task host) instead of
 an image. The first spike's proposal on MXC or each platform called directly compares this backend with MXC.
 
-**Reusing containers.** A fresh container per run costs about 140 ms through the launcher on Linux, against about 55 ms to run a command in a warm
-one plus 65 to 90 ms to clean it, so reuse saves little on Linux. A warm container also carries state from one run to the next unless the cleaning
-catches it: processes (an init is needed to reap them), files in `/work`, `/tmp` and `/dev/shm`, and anything an escaped run changed inside the
-container. Limits apply to a container, not to a run, so two runs cannot share one at a time. On Windows a session is a virtual machine and starts
-far slower than a container, so the launcher keeps one session running and starts a fresh container in it per run; the check above measures both.
-SANDBOX-P4.
+**A fresh container for every run.** On Linux, the launcher starts a fresh container for each run and removes it when the run ends, so a run
+starts with nothing left by the one before: no files, no processes and no changed state inside the container. It costs about 140 ms per run
+(checked). On Windows, a wslc session is a virtual machine and starts far slower than a container, so the launcher keeps one session running and
+starts a fresh container in it for each run. Example: Ben's task runs every minute on Ana's Runner and takes about a second; each run gets its own
+container and takes about 1.14 s.
+
+Reusing a warm container saves little on Linux: about 55 ms to run a command in it, plus 65 to 90 ms to clean it afterwards (checked). The cleaning
+would have to stop every process and empty `/work`, `/tmp` and `/dev/shm`, and it cannot undo what an escaped run changed inside the container.
+Limits apply to a container, so a warm container could serve only one run at a time.
 
 ## Hosted connections
 
@@ -778,24 +781,6 @@ administrator's trust, and runs keep using 1.4.0. A Sync replication shows "Prov
 
 Which jobs run when is set by CI.
 
-## Proposed decisions
-
-### SANDBOX-P5: a fresh container for each run, or warm containers reused (awaiting the owner)
-
-Scenario: Ben's integration has a task that runs every minute on Ana's Runner, and each run takes about a second.
-
-- **A. A fresh container per run.** Each run starts with nothing left by the last one: no files, no processes, no changed state inside the
-  container. Starting costs about 140 ms through the launcher on Linux (checked), so a run of one second takes about 1.14 s.
-- **B. Warm containers, reused for runs of the same package version.** A run in a warm container costs about 55 ms to start plus 65 to 90 ms
-  to clean afterwards (checked), so it saves little. The cleaning must stop every process, empty `/work`, `/tmp` and `/dev/shm`, and cannot undo
-  what an escaped run changed inside the container, so a run can leave something behind for the next. Limits hold for a container, so a warm
-  container serves one run at a time.
-- **C. Warm only on Windows**, where a wslc session is a virtual machine that starts slowly: one session stays up and each run gets a fresh
-  container in it.
-
-Recommendation: A on Linux, and C on Windows if wslc is adopted there. The saving of B is under 100 ms per run, and its risk is that one run's code
-can affect the next.
-
 ## Open designs
 
 ### Later
@@ -815,6 +800,7 @@ What the early version leaves out, each to be worked out and split into tasks wh
 - **Rootless Docker or Podman:** the launcher drives an engine that runs under the launcher's own account, so no daemon runs as root and an escape
   from the engine lands in that account. It needs cgroup v2 with delegated controllers for the limits, subordinate ids, user namespaces allowed
   for the engine, and an engine and image store kept per account ("The sandbox").
+- **Warm containers reused for runs of the same package version**, only if measurements show that start time matters for a kind of work.
 - **More platforms:** macOS (Seatbelt), Windows Server once MXC supports it, and **container** as a third value of SANDBOX-2's setting.
 - **The network:** the outbound designs from TRUSTZONES below.
 - **App code on the Gateway:** the child processes APPHOSTING-7 starts for app code run in a process sandbox, as author code.
