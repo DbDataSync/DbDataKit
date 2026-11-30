@@ -248,11 +248,10 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     {
         // a stand-in tenant: discovery, keys, and a token endpoint that signs an RS256 id token with a groups claim for the home's app
         using var tenantKey = RSA.Create(2048);
-        var tenantPort = FreePort();
-        var authority = $"http://127.0.0.1:{tenantPort}/t/v2.0";
+        var authority = "";   // known once the tenant listens: it binds port 0 and its address is read back
         var nonce = "";
         var tenantBuilder = WebApplication.CreateSlimBuilder();
-        tenantBuilder.WebHost.UseUrls($"http://127.0.0.1:{tenantPort}");
+        tenantBuilder.WebHost.UseUrls("http://127.0.0.1:0");
         await using var tenant = tenantBuilder.Build();
         tenant.MapGet("/t/v2.0/.well-known/openid-configuration", () => Results.Json(new { issuer = authority, authorization_endpoint = authority + "/authorize", token_endpoint = authority + "/token", jwks_uri = authority + "/keys" }));
         tenant.MapGet("/t/v2.0/keys", () =>
@@ -272,6 +271,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
             return Results.Json(new { id_token = input + "." + Base64Url.EncodeToString(tenantKey.SignData(Encoding.ASCII.GetBytes(input), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1)) });
         });
         await tenant.StartAsync();
+        authority = tenant.Urls.Single() + "/t/v2.0";
 
         await StartAsync($"--Gateway:Identity:Entra:Authority={authority}", "--Gateway:Identity:Entra:ClientId=home-app", "--Gateway:Identity:Entra:ClientSecret=tenant-secret", "--Gateway:Identity:Windows:Enabled=true");
         var state = app!.Services.GetRequiredService<StateDatabase>();

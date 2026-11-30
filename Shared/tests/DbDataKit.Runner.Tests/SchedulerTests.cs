@@ -434,15 +434,16 @@ public sealed class SchedulerTests
         var scheduler = h.NewScheduler(runner);
         var task = new TaskRef(Package, Channel, "preflight");
         using var stop = new CancellationTokenSource();
-        // ticks far more often than a loop does (a loop waits 200 ms or more), so a tick still falls inside the call often. After each tick the thread waits at
-        // least as long as the tick took: on SQLite's file locks (Windows) a writer that is refused backs off for longer each time, so a thread that ticked again
-        // after a fixed millisecond held the database most of the time and kept the run's own writes waiting longer than the wait below
+        // ticks far more often than a loop does (a loop waits 200 ms or more), so a tick still falls inside the call often. After each tick the thread waits as long
+        // as the tick took, so the run's own writes find the database free half of the time (SQLite on Windows refuses a writer while another holds the file).
+        var ticks = 0L;
         var ticking = Task.Run(async () =>
         {
             while (!stop.IsCancellationRequested)
             {
                 var took = System.Diagnostics.Stopwatch.StartNew();
                 await scheduler.TickAsync();
+                Interlocked.Increment(ref ticks);
                 await Task.Delay(Math.Max(1, (int)took.ElapsedMilliseconds));
             }
         });
@@ -452,7 +453,16 @@ public sealed class SchedulerTests
             {
                 var id = await scheduler.RunVersionAsync(task, "3", requestedBy: "Ada");
                 Assert.NotNull(id);
-                await Until(() => runner.Requests.Any(r => r.RunId == id), $"run {i + 1} ({id}) to be claimed", seconds: 10, h.Explain);
+                // the claim is counted in ticks, not seconds: a tick on SQLite on Windows can take seconds, and how long it takes says nothing about whether it
+                // forgot the run. The tick that was running while the call queued the run may have read the packages before the call pinned this one; the tick
+                // after it starts after the call returned, so it must claim the run. The wait in seconds only keeps a stopped loop from hanging the test.
+                var queuedAt = Interlocked.Read(ref ticks);
+                await Until(() => Interlocked.Read(ref ticks) >= queuedAt + 2 || ticking.IsCompleted, $"two ticks after run {i + 1} ({id}) was queued", seconds: 600, h.Explain);
+                var item = h.Queue.FindByRun(id!.Value);
+                Assert.True(item is { Status: not WorkItemStatus.Pending }, $"Run {i + 1} ({id}) is {item?.Status.ToString() ?? "not on the queue"} two ticks after it was queued.{Environment.NewLine}{h.Explain()}");
+                await Until(() => runner.Requests.Any(r => r.RunId == id), $"run {i + 1} ({id}) to start", seconds: 600, h.Explain);
+                // the run ends before the next is queued, so the loop always has room to claim it (it runs at most four at once)
+                await scheduler.WhenIdleAsync();
             }
         }
         finally
