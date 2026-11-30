@@ -228,10 +228,9 @@ DbDataGateway/src/DbDataGateway.Server/Export/ExportInstaller.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Export/ExportSettingsEdit.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/AccessCommand.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Hosting/AppsBuild.cs: 4
-DbDataGateway/src/DbDataGateway.Server/Hosting/AppsCommand.cs: 8
+DbDataGateway/src/DbDataGateway.Server/Hosting/AppsCommand.cs: 6
 DbDataGateway/src/DbDataGateway.Server/Hosting/AppsRemote.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Hosting/Cli.cs: 4
-DbDataGateway/src/DbDataGateway.Server/Hosting/DataSourceCommand.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/ExportCommand.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayAppsModule.cs: 8
 DbDataGateway/src/DbDataGateway.Server/Hosting/GatewayFeedsModule.cs: 1
@@ -362,7 +361,6 @@ DbDataGateway/tests/DbDataGateway.Tests/Config/IdentityModuleTests.cs: 4
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementAccessRulesTests.cs: 5
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementAccessWarningsTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementActivityTests.cs: 4
-DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementAdoptCliTests.cs: 2
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementAdoptModelTests.cs: 1
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementDefaultTests.cs: 2
 DbDataGateway/tests/DbDataGateway.Tests/Config/ManagementDefinitionsTests.cs: 2

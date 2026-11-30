@@ -105,16 +105,65 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CI-1 | **The pull-request tiers.** `scripts/affected.py` (standard library only) works out from the changed files which .NET projects and web packages to build and test, from their references; a short list in the script names the Windows-specific projects. One pull-request workflow runs tier 1, then tier 2 from the script's answer; the browser stories run when a web package or the console changed. The product workflows lose their `pull_request` trigger | none | M | the script's tests: a change to `DbDataKit.Connections.Http` selects the Runner kit, the console and the Gateway, and not Sync's engine tests; a change to `docs/` selects tier 1 only; a pull request runs only the new workflow |
-| CI-2 | **The weekly run and the release gate.** One workflow runs tier 3 on `main` every week, and by hand on any commit; Build's nightly conformance run moves into it. A failed weekly run opens a tracked item naming the failed suites. The stable release workflow refuses a commit without a green tier 3 run | none | M | a run started by hand covers every suite in tier 3; a stable release on a commit with no green run is refused, naming the missing run |
+| CI-2 | **The promotion run and the release gate.** One workflow runs tier 3 (every suite, Linux and Windows) on `integration` once or twice a day and by hand; when it is green it fast-forwards `main` to that commit, and `scripts/check_no_wip.py` runs here instead of on pull requests into `main`. Build's nightly conformance run moves into it. A red run names the failed suites and the tests the retry report (CI-14) shows. The stable release workflow refuses a commit without a green tier 3 run | CI-13 | M | a run started by hand covers every suite in tier 3 and moves `main` to the tested commit when green; a red run leaves `main` where it was; a stable release on a commit with no green run is refused, naming the missing run |
 | CI-3 | **The flake list.** `docs/ci-flakes.md` holds every flake rerun in the last month, each with its fix task; the weekly run reports the list; the CI docs (`docs/ci-lessons.md`, `docs/agent-workflow.md`, the release docs) describe the tiers | CI-1, CI-2 | S | the list holds every flake rerun in the last month; the docs name the workflows that exist |
 | CI-4 | The compatibility job runs the previous release's programs against the current build (waits for the first stable release); the release workflows write `release.json` with the compatibility generation, so the console's "outside N-1" mark shows for a release from GitHub, not only from a mirror | none | M | the `compatibility` job pairs the previous stable console with the current Gateway and Runner and the reverse, and a publish and a query pass; a snapshot release carries `release.json` with its generation and the console's Upgrades page marks a release outside N-1 from it |
 | CI-6 | Run the other products' suites on the 2025 engines (SQL Server 2025, pgvector PostgreSQL) | none | S | the Gateway, Runner and Build conformance jobs pass on the 2025 profiles |
 | CI-7 | Split the Sync integration CI job: engine suites in one job, pairs and Runner suites in another, each starting only its containers (re-measure first) | none | S | each job finishes in under 25 minutes with a limit of 30; the union of the filters is the old filter |
 | CI-8 | Cache the jars the JDBC test projects download from Maven Central (`DbDataSync.Drivers.Jdbc.Tests` and any other project that fetches jars at build time) in a CI action, as `.github/actions/duckdb-cache` does for DuckDB: a download is tried from the cache folder first, then upstream with retries, and every job that builds those projects uses it, so a Maven Central 429 no longer fails a build. | none | S | a job whose cache is filled builds the JDBC test projects with no request to repo1.maven.org (checked in its log), and the `docs/ci-flakes.md` entry for the 429 leaves the list after four weekly runs, in CI |
 | CI-9 | Fix the flake `workspace-publish.spec.ts:130` that `docs/ci-flakes.md` lists with "fix task: CI-9" (first seen 2026-11-29): the preview's write answered 401 where 403 was expected. Its cause is not found: the 401 comes from the apps host's `_token` (the story does not check that answer, so the token can be missing) or from the data gateway's check of the token; make the story say which, then fix the cause in the test or the code, never by skipping or quarantining the test; the entry's Fix column then says what merged | none | S | the story passes 20 runs in a row (looped by hand or in a job), and its entry says "fix merged", in CI |
-| CI-10 | The Gateway image's `unixodbc` install (and any other `apt-get` in a CI image build) no longer depends on Ubuntu's package servers being reachable: the packages come from a cache CI fills, the way `.github/actions/duckdb-cache` serves DuckDB, with retries before the upstream mirror | none | S | the `compose` job builds the Gateway image with Ubuntu's archive unreachable (a job that blocks it, or the log showing the cache was used), and the `docs/ci-flakes.md` entry leaves the list after four weekly runs, in CI |
-| CI-11 | Delivery's `ConnectionChannelTests` secret-fragment check cannot match by chance: the fragments it looks for are ones a GUID, a timestamp or a run id cannot contain (or the check matches whole tokens), so a failure means a real leak | none | S | the theory passes 20 runs in a row with every failure kind, and a test shows a planted fragment is still found, in CI |
 | CI-12 | Fix the three flakes `docs/ci-flakes.md` lists with "fix task: CI-12": the Secrets key-backup test's edit that can leave the file unchanged; the Runner scheduler test on Windows, where CI-9's fix did not hold; and the Gateway test hosts whose ports are found by binding port 0 and letting it go, which another connection can take on Windows (the hosts bind port 0 themselves and the test reads the port back, or a host that cannot bind retries with new ports), confirming that CLOUDDEV-3's listener change plays no part | none | M | each test passes 20 runs in a row on Linux (the Windows ones with the cause shown from the log and the fix explained), and its entry says "fix merged", in CI |
+| CI-13 | **The `integration` branch.** Code reaches `main` through `integration`: a task's pull request (`work/<slug>`) targets `integration` and merges when its tier-2 tests (CI-1) are green; planning and docs keep going straight to `main`; a workflow merges `main` into `integration` whenever `main` moves; CLAUDE.md, `planning/ROLES.md` and the worker and reviewer briefs name the fixed branches and their purposes, and `scripts/check_branches.py` refuses a workflow or script that pushes code to `main` other than by the promotion (CI-2) | none | M | a test pull request into `integration` merges on its tier-2 run; a planning push to `main` reaches `integration` within minutes; the check fails on a planted direct push |
+| CI-14 | **One automatic retry, reported.** A test that fails is run once more in the same job (xunit v3's retry, VSTest's rerun, Playwright's `retries: 1`); a test that passes on the retry does not fail the job but is written to a retry report the job uploads, and the promotion run (CI-2) and the status page (CI-16) list every test retried in the last week; a test that fails twice fails the job. Nothing is skipped | none | M | a planted test that fails once passes the job and appears in the report; one that fails twice fails it |
+| CI-15 | **A Windows loop job.** A workflow started by hand runs one named test N times (20 by default) on a Windows runner and reports each run's result and the failure output, so a Windows-only fix is confirmed rather than inferred | none | S | a run on a passing test reports N passes; on a planted flaky test it reports the failures with their output |
+| CI-16 | **The status page.** A scheduled job (every few hours, and after each promotion) writes `STATUS.md` to the branch `status`: each plan's merged, in progress, ready and blocked counts (`scripts/plan_status.py`), each subject's open tasks and open proposals, the totals, the tests retried in the last week (CI-14), and charts GitHub draws (Mermaid) of tasks opened and closed per day and the backlog over time, worked out from the history of `planning/` so the trend starts in the past | none | M | the page on `status` is under 6 hours old and its counts match `plan_status.py` and the subject files at that commit; the trend chart has a point per day back to the first commit of `planning/` |
+| CI-17 | **Test hosts bind port 0 themselves**, in every suite: a host that needs a known port before it starts retries with new ports when one is taken (`TestPorts.StartAsync`, CI-12), and the pick-then-bind helpers are removed; a worker with high reasoning effort does it | CI-14 | M | no test outside the helper finds a port by binding port 0 and letting it go (a check, or a test over the sources); each changed suite passes on Linux and in the Windows loop job (CI-15) |
+| CI-18 | **SQLite in tests on Windows:** one setting for the state database in tests (pooling, journal mode, busy timeout) chosen from measurements, so a scheduler tick or a store call does not wait seconds on file locks; a worker with high reasoning effort does it | CI-14, CI-15 | M | the Runner `SchedulerTests` and the state suites pass 20 runs in the Windows loop job |
+| CI-19 | **Waits on events, not wall-clock time,** in tests: a search of the suites for fixed sleeps and timeouts that stand for "long enough", each replaced by waiting on the event or state the test means; a worker with high reasoning effort does it | CI-14 | L | the search finds no fixed sleep used as a wait outside a list of allowed ones, and the changed suites pass on Linux and in the Windows loop job |
+
+## Proposed decisions
+
+### CI-P2: the browser stories still install Chromium's libraries from the mirror (default, awaiting the owner)
+
+**Scenario.** Ubuntu's servers are down. The `playwright` jobs of the console and of Build run `npx playwright install --with-deps chromium`, which
+runs `apt-get update` and `apt-get install` against the mirror, and fail. The cache does not cover them, because Playwright picks the package list
+for its own version.
+
+**Options.**
+
+1. Leave them as they are (now): the browser stories fail during an outage.
+2. Ask Playwright for its list (`npx playwright install-deps --dry-run chromium` prints the `apt-get install` command), install that list through
+   `.github/actions/apt-cache` with `packages:`, then run `npx playwright install chromium` without `--with-deps`.
+3. Run the browser stories in Playwright's own container image (`mcr.microsoft.com/playwright`), which has the libraries, so the job installs none.
+
+**Recommendation.** Option 2: it uses the cache the other jobs use and keeps the jobs on the runner as they are. It needs a task in this subject.
+
+### CI-P3: `scripts/check_apt_cache.py` in the lists of checks to run before a push (default, awaiting the owner)
+
+**Scenario.** A worker adds an image that runs `apt-get install`. CI's `package-versions` job runs `scripts/check_apt_cache.py` and fails the pull
+request. The worker did not run it before pushing, because the lists of checks in `CLAUDE.md` and `.claude/agents/worker.md` name
+`check_duckdb_cache.py` and `check_native_cache.py` and not the new check. Only the owner changes those files.
+
+**Options.**
+
+1. Add `python3 -I scripts/check_apt_cache.py` to the check lists in `CLAUDE.md` ("Build and test") and `.claude/agents/worker.md` ("Before you
+   push"), beside `check_native_cache.py`.
+2. Leave the lists as they are: CI still runs the check on every pull request that changes a workflow, an action, a script or a Dockerfile.
+
+**Recommendation.** Option 1, so a worker finds the problem before CI does.
+
+## Open designs
+
+### How fresh the package cache must be for a release
+
+Release images take their Ubuntu packages from the weekly package cache, like every other CI job (`docs/ci-lessons.md`, "Package mirror
+outages"), so a release can miss up to a week of security updates. The owner wants to discuss later whether release jobs fetch fresh packages
+first, refresh the cache more often, or stay as built.
+
+Open questions:
+
+- How fresh must a release's packages be?
+- Does a release build check for newer packages than the ones it installs?
 
 ## Shared areas touched
 

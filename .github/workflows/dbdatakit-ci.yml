@@ -49,7 +49,7 @@ jobs:
   changes:
     uses: ./.github/workflows/_changes.yml
     with:
-      paths: '^(DbDataKit/|Shared/|DbDataBuild/|DbDataSync/|DbDataGateway/|DbDataStore/|DbDataWorkspace/|dist/compose/|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdatakit-|_)|actions/setup-product))'
+      paths: '^(DbDataKit/|Shared/|DbDataBuild/|DbDataSync/|DbDataGateway/|DbDataStore/|DbDataWorkspace/|dist/compose/|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatakit-|_)|actions/(setup-product|apt-cache)))'
 
   # The host, its sign-in and its command line run on both systems; the Windows service registration is only exercised here against fakes.
   test:
@@ -293,6 +293,11 @@ jobs:
       - uses: ./.github/actions/duckdb-cache
         with:
           rids: linux-x64
+      # the Gateway image's packages (unixodbc) come from .apt-archives/gateway, inside its build context, not from Ubuntu's servers
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: gateway
+          dockerfile: DbDataGateway/Dockerfile
       - name: Gateway and console
         run: dist/compose/check.sh dist/compose/gateway.yml dbdatagateway
       - name: The whole suite (docs/quickstart.md)
