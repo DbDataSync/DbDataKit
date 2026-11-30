@@ -121,6 +121,10 @@ harness no longer refuses them: the password is `DBDATAKIT_TEST_PASSWORD`). GitH
 package is restored. Off by default, so CI is unchanged. Build the Sync projects one by one with it (not a solution that needs the Jdbc projects to produce
 output): `dotnet build DbDataSync/tests/DbDataSync.TaskRunner.Tests`.
 
+With JDBC on, the JDBC test project (`DbDataSync.Drivers.Jdbc.Tests`) downloads its two jars from Maven Central into `obj/jdbc-jars/`.
+`DBDATAKIT_TEST_JDBC_JARS=<folder>` makes it read them from that folder, and download only a jar the folder lacks, into it. CI sets it through
+`.github/actions/jdbc-cache` (`docs/ci-lessons.md`, "Maven Central answers 429").
+
 ## Fast verifier runs
 
 A change is checked by the suites it can affect, not by all of them. What exists, from the cheapest cut to the most precise:

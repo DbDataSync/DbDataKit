@@ -1,0 +1,49 @@
+name: Cache the jars of the JDBC test projects
+description: >
+  Puts the jars the JDBC test projects download from Maven Central (DbDataSync.Drivers.Jdbc.Tests: the PostgreSQL JDBC driver and the decoy jar) into
+  .jdbc-jars/ (restored from the Actions cache, keyed on the hash of the project file that names them, or downloaded once on a miss, with retries and
+  Google's mirror of Maven Central as the second source, and saved), and sets DBDATAKIT_TEST_JDBC_JARS to that folder for the rest of the job, so the
+  build finds the jars there and makes no request to Maven Central. Needs the repository checked out and the .NET SDK set up (the project's own
+  download targets fill the folder). docs/ci-lessons.md, "Maven Central answers 429".
+
+runs:
+  using: composite
+  steps:
+    - name: Work out the cache key
+      id: key
+      shell: bash
+      env:
+        PROJECT_HASH: ${{ hashFiles('DbDataSync/tests/DbDataSync.Drivers.Jdbc.Tests/DbDataSync.Drivers.Jdbc.Tests.csproj') }}
+      run: |
+        # the key is the hash of the project file that names the jars and their versions: a changed version is a miss, never a stale hit
+        echo "key=jdbc-jars-${RUNNER_OS}-${PROJECT_HASH}" >> "$GITHUB_OUTPUT"
+        dir="$GITHUB_WORKSPACE/.jdbc-jars"
+        if command -v cygpath >/dev/null 2>&1; then dir="$(cygpath -m "$dir")"; fi
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
+    - name: Restore the jars
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: .jdbc-jars
+        key: ${{ steps.key.outputs.key }}
+    - name: Download the jars the cache does not have
+      if: ${{ steps.restore.outputs.cache-hit != 'true' }}
+      shell: bash
+      env:
+        DIR: ${{ steps.key.outputs.dir }}
+      working-directory: ${{ github.workspace }}
+      # the project's own targets: each jar from Maven Central, then from Google's mirror, each with retries; nothing is built
+      run: |
+        dotnet msbuild DbDataSync/tests/DbDataSync.Drivers.Jdbc.Tests/DbDataSync.Drivers.Jdbc.Tests.csproj -t:DownloadJdbcJars -p:SkipJdbc=false "-p:JdbcJarFolder=$DIR/" -nologo -v:m
+        ls -l .jdbc-jars
+    - name: Save the jars
+      if: ${{ steps.restore.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@v4
+      with:
+        path: .jdbc-jars
+        key: ${{ steps.key.outputs.key }}
+    - name: Point the JDBC test projects at the jars
+      shell: bash
+      env:
+        DIR: ${{ steps.key.outputs.dir }}
+      run: echo "DBDATAKIT_TEST_JDBC_JARS=$DIR" >> "$GITHUB_ENV"
