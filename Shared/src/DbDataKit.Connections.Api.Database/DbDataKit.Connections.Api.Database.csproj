@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.Connections.Api.Database</RootNamespace>
+    <PackageId>DbDataKit.Connections.Api.Database</PackageId>
+    <Description>The database connection API, version 1: run a query and stream its rows as Arrow record batches, write batches of rows to a table, run a statement, read the catalog. A contract package: it references only DbDataKit.Connections.Api and Apache.Arrow.</Description>
+    <NoWarn>$(NoWarn);CS1573;CS1572</NoWarn>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <PackageReference Include="Apache.Arrow" />
+    <ProjectReference Include="..\DbDataKit.Connections.Api\DbDataKit.Connections.Api.csproj" />
+  </ItemGroup>
+</Project>
