@@ -1,3 +1,6 @@
-# The export layer needs only the staged component (dist/export_component.py stage --out .export-component), nothing else of the repository.
+# The export layer needs only the staged component (dist/export_component.py stage --out .export-component), the package install script and the
+# packages CI saved for it, nothing else of the repository.
 *
 !.export-component
+!scripts/apt-install.sh
+!.apt-archives/export
