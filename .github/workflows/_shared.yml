@@ -128,42 +128,51 @@ jobs:
       - name: Test
         run: dotnet test --solution DbDataKit.Shared.slnx --no-build -c Release
 
-      # The same launcher tests under gVisor: Ubuntu's runsc package, registered with Docker as the runtime runsc, then the launcher sets runsc
-      # on every container it starts. An administrator registers it the same way, with the platform that works on the machine.
-      - name: Install gVisor (sandbox launcher tests under runsc)
-        if: runner.os == 'Linux'
-        uses: ./.github/actions/apt-cache
-        with:
-          name: shared-runsc
-          packages: runsc
-      - name: Test the sandbox launcher under gVisor
-        if: runner.os == 'Linux'
-        env:
-          DBDATAKIT_TEST_CONTAINER_RUNTIME: runsc
-          # gVisor's default platform; ptrace panics on the hosted runners when it starts its first process (runsc 20240729)
-          PLATFORM: systrap
-        run: |
-          # Docker on ubuntu-latest drives cgroups through systemd, and runsc then needs to be told so, or it cannot create the container.
-          # --network=none: runsc's own network stack, which refuses to start a container Docker gives no network namespace of its own
-          # ("cannot run with network enabled in root network namespace"); the launcher's containers have no network either way.
-          # Its logs go to /tmp/runsc, printed when gVisor cannot run a container.
-          if [ "$(docker info --format '{{.CgroupDriver}}')" = systemd ]; then
-            sudo runsc install -- --platform=$PLATFORM --network=none --systemd-cgroup --debug-log=/tmp/runsc/
-          else
-            sudo runsc install -- --platform=$PLATFORM --network=none --debug-log=/tmp/runsc/
-          fi
-          sudo systemctl restart docker
-          docker info --format 'Runtimes: {{range $name, $_ := .Runtimes}}{{$name}} {{end}}; cgroups {{.CgroupDriver}} v{{.CgroupVersion}}'
-          if ! docker run --rm --runtime runsc --network none mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine uname -r; then
-            sudo sh -c 'for f in /tmp/runsc/*; do echo "== $f"; grep -m 20 -iE "panic|fatal|error|warn" "$f"; done'
-            exit 1
-          fi
-          if ! tests/DbDataKit.Sandbox.Tests/bin/Release/net10.0/DbDataKit.Sandbox.Tests --filter-class DbDataKit.Sandbox.Tests.SandboxLauncherTests; then
-            sudo sh -c 'for f in /tmp/runsc/*boot*; do grep -qiE "panic|fatal" "$f" && { echo "== $f"; grep -m 10 -iE "panic|fatal|limit|resource" "$f"; }; done' || true
-            exit 1
-          fi
-
       - name: Stop the shared engines
         if: always() && runner.os == 'Linux' && inputs.engines
         working-directory: .
         run: testenv/testenv.sh down
+
+  # The sandbox launcher's tests again under gVisor: Ubuntu's runsc package, registered with Docker as the runtime runsc, and the launcher sets
+  # runsc on every container it starts; an administrator registers it the same way. On Ubuntu 24.04, because the runsc of ubuntu-latest
+  # (26.04, runsc 20240729 built with Go 1.25) panics at random when a container starts ("running on goroutine ... task goroutine for
+  # kernel.Task ... is 0"); 24.04's runsc 20230807 passes. docs/ci-lessons.md, "Sandbox launcher (containers)".
+  gvisor:
+    name: Sandbox launcher under gVisor (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: Shared
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+          cache: true
+          cache-dependency-path: "Shared/**/*.csproj"
+      - name: Install gVisor
+        uses: ./.github/actions/apt-cache
+        with:
+          name: shared-runsc
+          packages: runsc
+      - name: Build the sandbox tests
+        run: dotnet build tests/DbDataKit.Sandbox.Tests -c Release
+      - name: Test the sandbox launcher under gVisor
+        env:
+          DBDATAKIT_TEST_REQUIRE_DOCKER: "true"
+          DBDATAKIT_TEST_CONTAINER_RUNTIME: runsc
+        run: |
+          # ptrace: the platform the launcher was checked on; runsc needs --network=none, or it refuses a container Docker gives no network
+          # namespace of its own ("cannot run with network enabled in root network namespace"), and --systemd-cgroup where Docker drives
+          # cgroups through systemd, or it cannot create the container. Its logs go to /tmp/runsc, and its panics are printed on a failure.
+          args="--platform=ptrace --network=none --debug-log=/tmp/runsc/"
+          if [ "$(docker info --format '{{.CgroupDriver}}')" = systemd ]; then args="$args --systemd-cgroup"; fi
+          sudo runsc install -- $args
+          sudo systemctl restart docker
+          runsc --version | head -n 1
+          docker info --format 'Runtimes: {{range $name, $_ := .Runtimes}}{{$name}} {{end}}; cgroups {{.CgroupDriver}} v{{.CgroupVersion}}; kernel {{.KernelVersion}}'
+          if ! tests/DbDataKit.Sandbox.Tests/bin/Release/net10.0/DbDataKit.Sandbox.Tests --filter-class DbDataKit.Sandbox.Tests.SandboxLauncherTests; then
+            sudo sh -c 'for f in /tmp/runsc/*boot*; do grep -qiE "panic|fatal" "$f" && { echo "== $f"; grep -m 10 -iE "panic|fatal" "$f"; }; done' || true
+            exit 1
+          fi
