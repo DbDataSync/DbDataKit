@@ -2,10 +2,10 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>dbdatastore</AssemblyName>
-    <Description>DbDataStore: the runtime of a Store model's package on a Runner (deploy and contract of the model's tables) and a command line on a folder of models. The Store server was deleted in plan 33 SC23.</Description>
+    <Description>DbDataStore: the runtime of a Store model's package on a Runner (deploy and contract of the model's tables) and a command line on a folder of models.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <DbDataKitReference Include="Cli" />   <!-- RemovedCommands: the server's commands answer with where their feature went -->
+    <DbDataKitReference Include="Cli" />   <!-- the command line on a folder of models (the shared router) -->
     <DbDataKitReference Include="DataModel.Runner" />   <!-- the deploy and contract tasks, run by this program as the runtime dbdatastore-runtime (dbdatastore with the runner flag); plan 33 SC24 -->
     <DbDataKitReference Include="Connections" />   <!-- the connection a model's tables live on -->
     <DbDataKitReference Include="Connections.SqlServer" />

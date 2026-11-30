@@ -110,13 +110,7 @@ public static class AppsCommand
 
     private static async Task<int> PublishAsync(string[] args, CliContext context)
     {
-        var parsed = CliArgs.Parse(args, new HashSet<string>(), Valued("dir", "manifest", "note"));
-        // publishing to a Gateway elsewhere is the console's deploy: the form that sent an app away answers so, whatever else it was given
-        if (parsed.Get("to") is not null)
-        {
-            await context.Error.WriteLineAsync(RemovedCommands.PublishingGone("dbdatagateway apps publish --to"));
-            return CliExit.Usage;
-        }
+        var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "dir", "manifest", "note", "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0 || parsed.Get("dir") is not { Length: > 0 } dir)
         {
             await context.Error.WriteLineAsync($"Usage: apps publish --dir <folder> [--manifest <file>] [--note <text>] {Where}");

@@ -257,15 +257,14 @@ public class ProjectPublishTests
     [InlineData("--channel", new[] { "--channel", "test", "--promote-from", "dev" })]
     [InlineData("--promote-from", new[] { "--promote-from=dev" })]
     [InlineData("--bind", new[] { "--out", "folder", "--bind", "sqlserver=wh" })]
-    public void Sending_to_a_runner_is_gone_and_names_the_consoles_deploy(string named, string[] options)
+    public void An_option_of_sending_to_a_runner_is_an_unknown_option(string named, string[] options)
     {
         var dir = CompiledProject();
         var o = new StringWriter(); var e = new StringWriter();
-        var exit = CliApp.Run(["project", "publish", "--to", "runner", "--project", dir, .. options], o, e, environment: _ => null);     // the first option of the form that sent is the one named
-        Assert.Equal(CliApp.ExitUsage, exit);
-        Assert.Equal(DbDataKit.Cli.RemovedCommands.PublishingGone($"dbdatabuild project publish --to runner {named}"), e.ToString().Trim());
-        Assert.Contains("the console deploys", e.ToString());
-        Assert.Empty(o.ToString());
+        var exit = CliApp.Run(["project", "publish", "--to", "runner", "--project", dir, .. options], o, e, environment: _ => null);
+        Assert.NotEqual(CliApp.ExitOk, exit);
+        Assert.Contains(named, e.ToString() + o.ToString());
+        Assert.DoesNotContain("the console deploys", e.ToString() + o.ToString());
         Assert.False(Directory.Exists(Path.Combine(dir, "folder")));
     }
 }
