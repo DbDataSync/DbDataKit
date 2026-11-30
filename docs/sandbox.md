@@ -1,0 +1,207 @@
+# The sandbox launcher
+
+The sandbox launcher, `dbdatakit-sandbox`, runs author code in containers on a Linux machine. The Runner and the Workspace ask it for each run.
+It starts a fresh container for the run and removes the container when the run ends. The container has no network, sees only the run's own folder
+and the folders the request names, runs as an unprivileged account with no capabilities, and is held to memory, CPU, process and time limits.
+
+The launcher is the only program that talks to the container platform (Docker, or rootful Podman). Access to that platform's socket amounts to
+root on the machine, so the launcher runs as root, checks every request before it calls the platform, and writes every option of the container
+itself. A caller can only fill in the fields listed under "A request".
+
+## Install it
+
+The launcher ships with the Runner and the Workspace, in the folder `sandbox/` beside each program. The Linux install sets it up as a service of
+its own when it installs one of them with `--system`:
+
+```
+curl -fsSL .../install.sh | sudo bash -s -- --system                    # Docker (or Podman) already installed
+curl -fsSL .../install.sh | sudo bash -s -- --system --sandbox-gvisor   # also gVisor, see "gVisor"
+```
+
+What the install does:
+
+- Docker or rootful Podman answers on the machine: the install runs `dbdatakit-sandbox install --serve <the product's account>`. That command
+  copies the program to `/opt/dbdatakit-sandbox`, adds the account to the settings file `/etc/dbdatakit-sandbox/sandbox.yaml` (and makes the
+  file when it is missing), writes the release's runtimes into it, makes the launcher's folder `/var/lib/dbdatakit-sandbox` and writes the unit
+  `/etc/systemd/system/dbdatakit-sandbox.service`. The install then enables and restarts the service.
+- Neither Docker nor Podman answers: the install says so and sets nothing up. Install Docker or Podman and run the install again. What the
+  Runner and the Workspace then do with author code is under "When no sandbox answers".
+
+Installing the Runner and then the Workspace on the same machine gives one launcher that serves both accounts. A later release runs the same
+command again: it replaces the program in `/opt/dbdatakit-sandbox` and the release's runtime images, and keeps every other line of the settings
+file.
+
+When the launcher starts, it removes the run folders and containers an earlier launcher left behind, then starts a probe container on its
+container runtime. A probe that fails stops the start, and `journalctl -u dbdatakit-sandbox` shows why, for example:
+
+```
+The sandbox launcher's probe run on the container runtime 'runsc' with the image mcr.microsoft.com/dotnet/runtime:10.0@sha256:0a0e… failed
+(exit 2): … Check that the runtime is registered with the container platform and works on this machine.
+```
+
+`dbdatakit-sandbox check` runs the same probe and exits, without serving.
+
+## The settings file
+
+`/etc/dbdatakit-sandbox/sandbox.yaml` holds every setting of the launcher. Every key is optional except `runtimes`, and the launcher refuses
+to start on a key it does not take, naming the file, the line and the key.
+
+```yaml
+root: /var/lib/dbdatakit-sandbox             # runs/ and shared/ live under it
+socket: /var/lib/dbdatakit-sandbox/sandbox.sock
+socket_group: dbdatakit                      # the group that may open the socket (mode 0660)
+platform: /var/run/docker.sock               # rootful Podman: /run/podman/podman.sock
+runtime: runc                                # runsc for gVisor
+runtimes:                                    # what a request's runtime names, each image pinned by digest
+  dotnet: mcr.microsoft.com/dotnet/runtime:10.0@sha256:0a0e20d12b84b081fb737fddb92d8d205edce9ac2dc62796d2aab30f03804498
+serve: [dbdatarunner, dbdataworkspace]       # the accounts (names or uids) the launcher answers
+sandbox_uid: 65534                           # the account runs have inside their containers
+limits:                                      # the ceilings of a request, and the launcher's own limits
+  memory_mb: 2048
+  cpus: 2
+  processes: 512                             # the container's process limit, gVisor's allowance included
+  gvisor_processes: 256                      # added to a run's process limit under runsc
+  timeout_seconds: 600
+  variables: 64
+  variable_bytes: 65536
+  output_bytes: 1048576                      # kept of each output stream; the rest is cut and the result says so
+  request_bytes: 1048576
+  tmp_mb: 64                                 # the in-memory /tmp of each run
+```
+
+The values above are the defaults. The release's own runtimes are written in by the install. An administrator can add a runtime of their own: a
+request can then name it, and the install keeps it.
+
+## Who may call it
+
+The launcher answers on a Unix socket. It serves a caller only when the caller's account is listed under `serve`. It reads that account from the
+socket itself (the peer credentials), so a caller cannot claim another account, and the socket file's group is only the first gate.
+
+A Runner or a Workspace in a container reaches the launcher through its socket and folder mounted into the container, for example the host's
+`/var/lib/dbdatakit-sandbox` at `/sandbox`. Its `server.yaml` then names where they are mounted (see "The service's settings"). The account the
+launcher sees is the container's account as the host sees it.
+
+## A request
+
+A caller sends one JSON request per run:
+
+```json
+{"run": "orders-42", "runtime": "dotnet", "command": ["dotnet", "job.dll"], "readOnly": ["packages/orders/1.4.0"],
+ "variables": {"ORDER": "42"}, "memoryMb": 256, "cpus": 1, "processes": 64, "timeoutSeconds": 30}
+```
+
+- `run`: the caller's name of the run, 1 to 64 lower-case letters, digits and hyphens. It is a label for the logs and the container's labels.
+- `runtime`: a name under `runtimes` in the settings file. A request never names an image.
+- `command`: the program and its arguments. The run's folder is the working folder.
+- `readOnly`: folders under the launcher's `shared` folder. Each is bound read-only at `/input/<path>`.
+- `variables`: the run's environment, name to value. Names are letters, digits and underscores, not starting with a digit.
+- `memoryMb`, `cpus`, `processes`, `timeoutSeconds`: the run's limits, each at most its ceiling under `limits`.
+
+The launcher refuses a request before it calls the container platform when it holds:
+
+- a field outside the list, such as `network`, `privileged`, `image`, `binds`, `capAdd`, `user`, `env` or `securityOpt`;
+- a field given twice, or a variable given twice;
+- a folder that is absolute, holds `..`, `:` or `,`, goes through a link, or does not exist;
+- a limit over its ceiling.
+
+The refusal names the field or the folder: `The launcher does not take the field 'privileged'; a request may name only run, runtime, …`.
+
+## A run and its folder
+
+A run is open for as long as the caller's connection to the launcher is open:
+
+```csharp
+await using var run = await sandbox.CreateRunAsync(request, cancel);
+File.WriteAllText(Path.Combine(run.Folder, "input.json"), input);    // the inputs, before the start
+var result = await run.StartAsync(cancel);                            // exit code, output, timed out
+var output = File.ReadAllText(Path.Combine(run.Folder, "out.json"));  // the outputs, before the run is closed
+```
+
+1. When it accepts the request, the launcher makes the run's folder `runs/<id>` under its root, with an id of its own. The folder belongs to the
+   caller's group with mode 2770, so the caller and the sandbox account reach it, and every other account is kept out.
+2. The caller writes the run's inputs into the folder, then starts the run. A run starts once.
+3. The launcher starts the container and binds the folder at `/work`. The process runs as the sandbox account with the caller's group. When the run
+   ends, or is killed at its time limit, the launcher removes the container and answers with the exit code and the output.
+4. The caller reads the outputs in the folder and closes the run.
+
+When the connection closes, the launcher stops the container if it still runs and deletes the folder. The connection closes when the caller
+disposes the run, and also when the caller's process dies, so a crashed caller leaves nothing behind. No request deletes a folder by name.
+
+`runs` itself has mode 0711. A caller can reach the folder whose id the launcher gave it, and it cannot list `runs` or create anything in it.
+
+## Sharing files with runs
+
+Runs read packages and other files from the launcher's `shared` folder, which callers cannot write. A caller shares a folder in three steps:
+
+```csharp
+await using var share = await sandbox.CreateShareAsync("packages/orders/1.4.0", cancel);
+File.Copy(packageFile, Path.Combine(share.Folder, "job.dll"));          // fill the staging folder
+await share.SealAsync(cancel);                                          // the launcher copies it to shared/packages/orders/1.4.0
+```
+
+When the caller seals the share, the launcher first makes the staging folder and everything in it its own, so the caller can no longer change it.
+It then refuses the share if the folder holds a link or anything that is not a file or a folder. Otherwise it copies the files into
+`shared/<path>`, folders with mode 0755 and files with mode 0644 (0755 when they were executable). A shared folder does not change afterwards: a
+second share of the same path is refused.
+
+## The container
+
+The launcher starts every container with:
+
+- no network: the container has only a loopback interface;
+- a read-only root and an in-memory `/tmp` of `tmp_mb`;
+- no capabilities, `no-new-privileges` and the container platform's default seccomp profile;
+- the account `sandbox_uid` with the caller's group;
+- a small init as its first process, which reaps the processes a run leaves behind;
+- the request's limits on memory (swap included), CPUs and processes;
+- the run's folder at `/work` and each `readOnly` folder at `/input/<path>`;
+- the container runtime `runtime`.
+
+Each run gets a fresh container. Starting one through the launcher takes about 140 ms on a 4-core machine.
+
+## gVisor
+
+With `runtime: runsc`, each container runs on gVisor's own kernel, so a bug in the host's kernel is harder to reach from a run.
+`--sandbox-gvisor` in the install, or `sandbox/install-gvisor.sh` on its own, installs gVisor's release named in `sandbox/gvisor.pin` to
+`/opt/dbdatakit-sandbox/gvisor-<release>` after checking its sha512, and registers it with Docker as the runtime `runsc`. The registration
+uses the ptrace platform and turns gVisor's own network off. Where Docker drives cgroups through systemd, it also tells gVisor so. Docker restarts
+at the end, which stops the containers it runs. Podman is not registered by the script.
+
+Ubuntu's own `runsc` package is not used. The one in Ubuntu 26.04 (20240729) stops at random when a container starts.
+
+Under gVisor, the container's process limit also counts gVisor's own processes and threads. The launcher adds `gvisor_processes` to the limit a
+run asks for, so a run's limit means the same under runc and gVisor. The ceiling `processes` applies to the total: with the defaults, a run may ask
+for at most 256 processes under gVisor.
+
+## The service's settings
+
+The Runner and the Workspace read the section `sandbox:` of their `server.yaml` when they start:
+
+```yaml
+sandbox:
+  missing: refuse                              # or allow
+  socket: /var/lib/dbdatakit-sandbox/sandbox.sock
+  root: /var/lib/dbdatakit-sandbox             # the launcher's folder, where this service sees it
+```
+
+A service on the host leaves out `socket` and `root`. A service in a container names where they are mounted. A value the section does not take
+stops the start, naming the file:
+
+```
+/etc/dbdatarunner/server.yaml: 'sandbox.missing: yes' is not a value of the setting; it takes 'refuse' or 'allow'.
+```
+
+## When no sandbox answers
+
+`sandbox.missing` says what a service does with author code when the launcher, or its container platform, does not answer:
+
+- `refuse`, or no line at all: the run fails, and its message names the setting. Example: "This Runner has no container platform for its
+  sandbox (neither Docker nor Podman answers). To run author code without a sandbox, set `sandbox.missing: allow`."
+- `allow`: the work runs as author code ran before the sandbox, and the run is labelled Unsandboxed (allowed).
+
+An upgraded service has no such line, so it refuses until an administrator sets `allow`.
+
+## Planned changes
+
+- **Planned:** the Runner and the Workspace will run author code through the launcher. Until then they run it as before, in their own processes.
+  They read and check the `sandbox:` section when they start, and `sandbox.missing` takes effect when their runs go through the launcher.
