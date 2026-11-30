@@ -13,7 +13,7 @@ public sealed record ApplyPlanInput(string Connection, string Plan, string PlanT
 public sealed record AckInput(string Connection, string Kind, string Name, string Reason);
 
 /// <summary>What the sample data task is started with: the connection, the variables the sample queries read and whether a sample table that exists is dropped and recreated.</summary>
-public sealed record SeedInput(string Connection, int Seed = 1, string Scale = "", bool Replace = false);
+public sealed record SampleDataInput(string Connection, int Seed = 1, string Scale = "", bool Replace = false);
 
 /// <summary>
 /// The person-driven writes of Build as manual-only runner tasks (plan 28c E21, owner decision of 2026-11-12: no write login in a Build server, every person-driven write a manual runner task). What each task runs is the command
@@ -25,9 +25,9 @@ internal static class BuildOperations
 {
     public const string ApplyPlan = "apply_plan";
     public const string Ack = "ack";
-    public const string Seed = "sample_data";
+    public const string SampleData = "sample_data";
 
-    public static IReadOnlyList<string> All { get; } = [ApplyPlan, Ack, Seed];
+    public static IReadOnlyList<string> All { get; } = [ApplyPlan, Ack, SampleData];
 
     /// <summary>The package of a project's operations on a runner: its refresh package's name with `-ops` (the project folder's name, as `project publish --operations` names it when `--package` is not given).</summary>
     public static string PackageOf(string projectId) => Cap(RunnerProject.NameOf(projectId), 64 - 4) + "-ops";
@@ -60,7 +60,7 @@ internal static class BuildOperations
             new("name", ProgressType.Text, Required: true, Description: "The object (drift), the model (definition) or `model.column` (history)"),
             new("reason", ProgressType.Text, Required: true, Description: "Why the change is accepted; recorded with the person"),
         ],
-        Seed =>
+        SampleData =>
         [
             new("connection", ProgressType.Text, Required: true, Description: "The connection to create and fill the sample tables on"),
             new("seed", ProgressType.Int, Default: "1", Description: "The variable `seed` the sample queries read"),
@@ -89,7 +89,7 @@ internal static class BuildOperations
                 if (!ObjectName.IsMatch(Get("name"))) return "`name` is the object, the model or `model.column` that is acknowledged.";
                 if (string.IsNullOrWhiteSpace(Get("reason"))) return "`reason` is required: an acknowledgement is recorded with who made it and why.";
                 return null;
-            case Seed:
+            case SampleData:
                 if (Get("seed").Length > 0 && !int.TryParse(Get("seed"), out _)) return "`seed` is a whole number.";
                 if (Get("scale").Length > 0 && !int.TryParse(Get("scale"), out _)) return "`scale` is a whole number.";
                 return null;
@@ -104,7 +104,7 @@ internal static class BuildOperations
     public static string[] Arguments(string task, IReadOnlyDictionary<string, string> inputs, string project, string? planFile, bool dryRun)
     {
         string Get(string name) => inputs.TryGetValue(name, out var v) ? v : "";
-        var args = new List<string> { "connection", task == Seed ? "sample-data" : "deploy", Get("connection") };
+        var args = new List<string> { "connection", task == SampleData ? "sample-data" : "deploy", Get("connection") };
         switch (task)
         {
             case ApplyPlan:
@@ -235,8 +235,8 @@ public sealed class AckJob : OperationJob<AckInput>
 }
 
 /// <summary>Creates the sample tables on a connection and fills them (`connection sample-data --apply`); a dry run prints what it would do and connects to nothing (plan 28c E21).</summary>
-[RunnerTask(BuildOperations.Seed)]
-public sealed class SeedJob : OperationJob<SeedInput>
+[RunnerTask(BuildOperations.SampleData)]
+public sealed class SampleDataJob : OperationJob<SampleDataInput>
 {
-    internal override string Operation => BuildOperations.Seed;
+    internal override string Operation => BuildOperations.SampleData;
 }

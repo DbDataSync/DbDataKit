@@ -1,6 +1,7 @@
 using DbDataBuild.Cli;
 using DbDataBuild.Models;
 using DbDataBuild.Sample;
+using DbDataKit.SampleData;
 using static DbDataBuild.Tests.Unit.TestSupport;
 
 namespace DbDataBuild.Tests.Unit;
@@ -17,23 +18,23 @@ public class SampleTests
     [Fact]
     public void The_same_seed_gives_the_same_rows_and_another_seed_gives_others()
     {
-        var a = SampleGenerator.Rows(Orders("order_id"), 30, 1);
-        Assert.Equal(a.Select(r => string.Join("|", r)), SampleGenerator.Rows(Orders("order_id"), 30, 1).Select(r => string.Join("|", r)));
-        Assert.NotEqual(a.Select(r => string.Join("|", r)), SampleGenerator.Rows(Orders("order_id"), 30, 2).Select(r => string.Join("|", r)));
+        var a = SampleShapes.GeneratedRows(Orders("order_id"), 30, 1);
+        Assert.Equal(a.Select(r => string.Join("|", r)), SampleShapes.GeneratedRows(Orders("order_id"), 30, 1).Select(r => string.Join("|", r)));
+        Assert.NotEqual(a.Select(r => string.Join("|", r)), SampleShapes.GeneratedRows(Orders("order_id"), 30, 2).Select(r => string.Join("|", r)));
     }
 
     [Fact]
     public void Grain_columns_are_unique_not_null_columns_never_null_and_nullable_ones_sometimes_are()
     {
         var src = Orders("order_id");
-        var rows = SampleGenerator.Rows(src, 200, 7);
+        var rows = SampleShapes.GeneratedRows(src, 200, 7);
         Assert.Equal(200, rows.Select(r => r[0]).Distinct().Count());
         Assert.DoesNotContain(rows, r => r[0] == "NULL" || r[5] == "NULL");
         Assert.Contains(rows, r => r[1] == "NULL");
         Assert.Contains(rows, r => r[2] == "NULL");
 
         var composite = new DeclaredModel("s.t", [new ColumnDefinition("a", "INTEGER", false), new ColumnDefinition("b", "INTEGER", false)], ["a", "b"]);
-        var crows = SampleGenerator.Rows(composite, 100, 1);
+        var crows = SampleShapes.GeneratedRows(composite, 100, 1);
         Assert.Equal(100, crows.Select(r => r[0] + "," + r[1]).Distinct().Count());
         Assert.True(crows.Select(r => r[0]).Distinct().Count() < 100);                // the first grain column repeats, so groups and joins find matches
     }
@@ -41,11 +42,11 @@ public class SampleTests
     [Fact]
     public void Strings_include_the_cases_the_string_profile_cares_about_and_respect_the_declared_length()
     {
-        var rows = SampleGenerator.Rows(new DeclaredModel("s.t", [new ColumnDefinition("w", "VARCHAR(3)", false)], []), 300, 1).Select(r => r[0]).ToList();
+        var rows = SampleShapes.GeneratedRows(new DeclaredModel("s.t", [new ColumnDefinition("w", "VARCHAR(3)", false)], []), 300, 1).Select(r => r[0]).ToList();
         Assert.All(rows, r => Assert.True(r[1..^1].Replace("''", "'").Length <= 3));        // the declared length, after unquoting
         Assert.Contains("'Alp'", rows); Assert.Contains("'alp'", rows);                  // differ only by case
         Assert.Contains("''", rows);                                                    // empty
-        var wide = SampleGenerator.Rows(new DeclaredModel("s.t", [new ColumnDefinition("w", "VARCHAR(50)", false)], []), 300, 1).Select(r => r[0]).ToList();
+        var wide = SampleShapes.GeneratedRows(new DeclaredModel("s.t", [new ColumnDefinition("w", "VARCHAR(50)", false)], []), 300, 1).Select(r => r[0]).ToList();
         Assert.Contains("'alpha '", wide);                                              // trailing space
         Assert.Contains("'été'", wide); Assert.Contains("'ete'", wide);                 // accent
         Assert.Contains("'O''Brien'", wide);                                            // quoting
@@ -54,7 +55,7 @@ public class SampleTests
     [Fact]
     public void A_type_with_no_generator_says_so_and_how_to_supply_rows()
     {
-        var ex = Assert.Throws<SampleException>(() => SampleGenerator.Rows(new DeclaredModel("s.t", [new ColumnDefinition("p", "GEOMETRY", false)], []), 5, 1));
+        var ex = Assert.Throws<SampleDataException>(() => SampleShapes.GeneratedRows(new DeclaredModel("s.t", [new ColumnDefinition("p", "GEOMETRY", false)], []), 5, 1));
         Assert.Contains("column `p` of type GEOMETRY", ex.Message);
         Assert.Contains("--data", ex.Message);
     }

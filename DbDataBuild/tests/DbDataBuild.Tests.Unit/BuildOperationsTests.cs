@@ -84,9 +84,9 @@ public sealed class BuildOperationsTests : IDisposable
         Assert.Equal(["connection", "deploy", "wh", "--ack", "drift:marts.fct", "--reason=it was me", "--project", "/p", "--format", "json"],
             BuildOperations.Arguments(BuildOperations.Ack, Inputs(("connection", "wh"), ("kind", "drift"), ("name", "marts.fct"), ("reason", "it was me")), "/p", null, dryRun: false));
 
-        var seed = BuildOperations.Arguments(BuildOperations.Seed, Inputs(("connection", "wh"), ("seed", "7"), ("scale", "100"), ("replace", "true")), "/p", null, dryRun: false);
+        var seed = BuildOperations.Arguments(BuildOperations.SampleData, Inputs(("connection", "wh"), ("seed", "7"), ("scale", "100"), ("replace", "true")), "/p", null, dryRun: false);
         Assert.Equal(["connection", "sample-data", "wh", "--seed", "7", "--scale", "100", "--replace", "--apply", "--project", "/p", "--format", "json"], seed);
-        Assert.DoesNotContain("--apply", BuildOperations.Arguments(BuildOperations.Seed, Inputs(("connection", "wh")), "/p", null, dryRun: true));
+        Assert.DoesNotContain("--apply", BuildOperations.Arguments(BuildOperations.SampleData, Inputs(("connection", "wh")), "/p", null, dryRun: true));
     }
 
     [Theory]

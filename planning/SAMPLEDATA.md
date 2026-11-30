@@ -17,24 +17,89 @@ sync definition. The same sample data stands in for real data where an agent or 
   generated data.
 - **The shared library `DbDataKit.SampleData`** (`Shared/src/DbDataKit.SampleData/README.md`) holds the query format, its loader (the folder is a
   parameter), its runner (two sets run one after the other on one connection see each other's tables) and the generator, over a table shape of its
-  own (columns, types, NOT NULL, key). DbDataBuild reaches it through forwarding types in `DbDataBuild.Sample` (`SeedSet`, `SeedLoader`, `SeedRun`,
-  `SeededData`, `SampleGenerator`, `SampleException`) that map a mapped model to the shape and the shared errors to Build's.
+  own (columns, types, NOT NULL, key). DbDataBuild calls it directly; its `SampleShapes` maps a mapped model to the shape (the grain as the key) and words Build's
+  two refusals (a sample query or table file for a table that is no mapped model; a type with no generator, with the way out `--data`).
 - **Build's model tests** run in DuckDB on given rows.
 - Nothing for Store models, sync definitions or agents.
-- Not built from the design below: data files under `samples/files/` and the warning for a file over 10 MB; a sample run that reads only files
-  inside `samples/` (sample queries run with external access off, so they read no file).
+- **Table files and data files** (`Shared/src/DbDataKit.SampleData/README.md`, "Table files" and "Data files"): a table's rows in
+  `<folder>/<schema>/<table>.yaml` (`columns`, `rows`, `hints`; the format `table-file` in `docs/formats.json`), typed by the model or by typed
+  `columns`; with `hints`, the generator adds rows up to `scale` with keys unique. The hints built are `values` (with `weights`) and `references`
+  (with `per_parent`). A query reads files under `samples/files/` by a relative path and nothing outside `samples/`; a file over 10 MB is warned
+  about. Build's `project sample-data`, `project sample` and `connection sample-data` read them.
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SAMPLEDATA-2 | DbDataBuild calls `DbDataKit.SampleData` directly and the adapter of SAMPLEDATA-1 is deleted: the forwarding types `SeedSet`, `SeedLoader`, `SeedRun`, `SeededData`, `SampleGenerator` and `SampleException` of `DbDataBuild.Sample` go, and the Build names that still say seed for sample data (`SeedCommand`, `LoadSeedsCommand`, `BuildOperations.Seed`, `SeedInput`, `SeedJob`, `SampleOptions.Seeds`, `LoadSeedsTests`) are renamed. | none | S | Build's sample tests pass with the forwarding types gone, in CI |
 | SAMPLEDATA-3 | A store project has sample data per entity, from its queries in `samples/` or from the generator: a Sample command and a Sample button in the store project's Designer that shows the rows. | none | M | A browser story runs Sample on a two-entity model and sees the same rows on two runs with the same seed, in CI |
 | SAMPLEDATA-4 | A sync project has sample data per source table, and a replication runs on it with no live system: sample source tables in, target rows out. | none | M | A test runs a replication on sample data and checks the target rows, in CI |
 | SAMPLEDATA-5 | Sample deployments: deploying a version can choose "with sample data", a seed number and a scale; it loads the version's `samples/` into the source tables and the seeds as usual, and when the tables already hold rows it warns plainly and asks for a second confirmation, in every channel. | SEEDS-2 | M | a test deploys a demo build project with sample data, and a browser story sees the warning and the second confirmation, in CI |
-| SAMPLEDATA-6 | Table files in the shared library: seeds and samples read `<schema>/<table>.yaml` (`columns`, `rows`, and `hints` for samples), a table with both a query and rows is refused naming the two files, and a sample's fixed rows are topped up by the generator at the run's `scale`; the format is registered in `docs/formats.json`. Data files of any format DuckDB reads go under `samples/files/`, a query reading them by a relative path; a sample run reads only files inside `samples/`, through DuckDB's allowed directories as `DbDataKit.Connections.DuckDb` sets them; a file over 10 MB gets a warning, not a refusal. | none | M | the library's tests cover each case: rows typed by the model, typed `columns` with no model, NULL rules, both files refused, fixed rows plus generated, a query that reads a file in `samples/files/`, a query refused reading a file outside `samples/`, a file over 10 MB warned about, in CI |
-| SAMPLEDATA-7 | The grid editor, built from Store's grid: `GridView` and the cell parsing of `fields.ts` move from `@dbdatakit/store-ui` into a shared web package `@dbdatakit/data-grid`, which gains editable cells, paste from Excel and a check of each cell against its type; it edits table files (columns from the model or from `columns:`), the Seeds tab (SEEDS-4) and the sample views use it, Store's UI uses it through an adapter and gets paste in its entity grid, and `docs/ui-editors.md` has its row. Adapter removed by SAMPLEDATA-8. | SAMPLEDATA-6 | M | a browser story pastes three rows from a spreadsheet into a table file, sees a bad date flagged, fixes it and saves, and Store's UI tests pass unchanged, in CI |
+| SAMPLEDATA-7 | The grid editor, built from Store's grid: `GridView` and the cell parsing of `fields.ts` move from `@dbdatakit/store-ui` into a shared web package `@dbdatakit/data-grid`, which gains editable cells, paste from Excel and a check of each cell against its type; it edits table files (columns from the model or from `columns:`), the Seeds tab (SEEDS-4) and the sample views use it, Store's UI uses it through an adapter and gets paste in its entity grid, and `docs/ui-editors.md` has its row. Adapter removed by SAMPLEDATA-8. | none | M | a browser story pastes three rows from a spreadsheet into a table file, sees a bad date flagged, fixes it and saves, and Store's UI tests pass unchanged, in CI |
 | SAMPLEDATA-8 | `@dbdatakit/store-ui` calls `@dbdatakit/data-grid` directly and the adapter of SAMPLEDATA-7 is deleted. | SAMPLEDATA-7 | S | Store's UI tests pass with the adapter gone, in CI |
+
+## Proposed decisions
+
+### SAMPLEDATA-P2: how many rows a table file with hints gets (default, awaiting the owner)
+
+**Scenario.** `samples/sales/orders.yaml` has two fixed rows and `hints: {}`, and an author runs `dbdatabuild project sample-data --scale 500`.
+
+**Options.**
+1. (Built) The table gets `scale` rows in all: the two fixed rows and 498 generated. With no `--scale`, the `scale` that `samples/macros.sql` sets, or
+   100 when nothing sets it. A `per_parent` hint sets the count instead (each referenced row gets least to most rows).
+2. The fixed rows plus `scale` generated rows (502).
+3. A count in the file (`hints: {rows: 1000}`), multiplied by `scale`.
+
+**Recommendation.** 1: `scale` reads as the size of the table, the same as in a query's `range(1, getvariable('scale') + 1)`.
+
+### SAMPLEDATA-P3: the hints built first (default, awaiting the owner)
+
+**Scenario.** An author writes `status: {values: [shipped, open], weights: [80, 20]}` and `customer_id: {references: sales.customers, per_parent: [1, 20]}`,
+then tries `email: {pattern: "user{n}@example.com"}`.
+
+**Options.**
+1. (Built) `values`, `weights`, `references` and `per_parent` work; any other hint key is refused naming the file and the line, until a task adds it
+   (pattern, range, distribution, share of NULLs, distinct values). A `~` in `values` is NULL, so a share of NULLs is written with weights. The
+   library reads `hints` in any folder; the seed loader (SEEDS-1) refuses them in `seeds/`, where a seed is rows only.
+2. Accept the other keys now and ignore them until built.
+
+**Recommendation.** 1: a hint that does nothing silently makes data the author did not ask for.
+
+### SAMPLEDATA-P4: typed columns of a table with no model (default, awaiting the owner)
+
+**Scenario.** The semantic ad hoc table writes `columns: [{name: territory, type: string, key: true}, {name: share, type: "DECIMAL(5,2)", nullable: false}]`.
+
+**Options.**
+1. (Built) `type` takes the descriptor's names (`string`, `integer`, `number`, `boolean`, `date`, `datetime`) or any DuckDB type; `key: true` marks
+   key columns and `nullable: false` refuses NULL. In a table the model declares, a `type` must be the model's type, or the file is refused naming
+   the line.
+2. Only the descriptor's six names; no `key` or `nullable`.
+
+**Recommendation.** 1: the generator needs a key to keep rows unique, and a DuckDB type keeps a decimal's precision.
+
+### SAMPLEDATA-P5: what a table file beside a query, or for an undeclared table, does (default, awaiting the owner)
+
+**Scenario.** An author has `samples/sales/orders.sql` and adds `samples/sales/orders.yaml` with only `hints:`; another adds
+`samples/ref/cities.yaml` (typed `columns`, a list of city names for queries to pick from) where no model declares `ref.cities`.
+
+**Options.**
+1. (Built) Both are refused naming the files: a table has a query or a table file, whatever the table file holds, and a table file needs a table the
+   project declares, as a query does.
+2. Allow hints beside a query (ignored), and allow a typed table file for an undeclared table as a helper table the queries read.
+
+**Recommendation.** 1 now; 2's helper tables are a later choice if authors ask for them.
+
+### SAMPLEDATA-P6: how a query reaches `samples/files/` (default, awaiting the owner)
+
+**Scenario.** `samples/sales/products.sql` is `SELECT * FROM read_parquet('samples/files/products.parquet')`, run by `project sample` in the
+Workspace; a model in the same run reads `read_csv('samples/files/rates.csv')`.
+
+**Options.**
+1. (Built) A string in a query or in `macros.sql` that starts with `samples/` is made absolute under the project before DuckDB runs it, because
+   DuckDB checks a relative path against the allowed directories as written and resolves it from the process's folder. `project sample`'s DuckDB
+   lets the models read files inside `samples/` too, since they share the connection. The 10 MB warning covers every file in `samples/`.
+2. Queries name a variable (`getvariable('samples') || '/files/products.parquet'`), and models keep external access fully off.
+
+**Recommendation.** 1: the author writes the path the design shows, and reading inside `samples/` is all the run allows either way.
 
 ## Open designs
 
