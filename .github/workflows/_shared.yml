@@ -48,19 +48,28 @@ jobs:
           cache-dependency-path: "Shared/**/*.csproj"
       - name: Install unixODBC
         if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q unixodbc
+        uses: ./.github/actions/apt-cache
+        with:
+          name: shared-unixodbc
+          packages: unixodbc
 
       - name: Start the shared engines (SQL Server, PostgreSQL)
         if: runner.os == 'Linux' && inputs.engines
         working-directory: .
         run: testenv/testenv.sh up mssql postgres
-      - name: Install the SQL Server ODBC driver
+      - name: Add Microsoft's package source
         if: runner.os == 'Linux' && inputs.engines
         run: |
-          curl -sSL -O "https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/packages-microsoft-prod.deb"
+          curl -fsSL --retry 5 --retry-all-errors -O "https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/packages-microsoft-prod.deb"
           sudo dpkg -i packages-microsoft-prod.deb
-          sudo apt-get update -q
-          sudo ACCEPT_EULA=Y apt-get install -y -q msodbcsql18
+      - name: Install the SQL Server ODBC driver
+        if: runner.os == 'Linux' && inputs.engines
+        uses: ./.github/actions/apt-cache
+        env:
+          ACCEPT_EULA: Y
+        with:
+          name: shared-msodbcsql18
+          packages: msodbcsql18
       - name: Point the suite at the engines
         if: runner.os == 'Linux' && inputs.engines
         working-directory: .
