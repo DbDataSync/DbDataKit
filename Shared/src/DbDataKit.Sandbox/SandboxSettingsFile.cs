@@ -14,6 +14,7 @@ namespace DbDataKit.Sandbox;
 /// runtimes:                                  # what a request's runtime names; images pinned by digest
 ///   dotnet: mcr.microsoft.com/dotnet/runtime:10.0@sha256:…
 /// serve: [dbdatarunner, dbdataworkspace]     # the accounts (names or uids) the launcher answers
+/// socket_group: dbdatakit                    # the group that may open the socket (mode 0660)
 /// sandbox_uid: 65534
 /// limits:
 ///   memory_mb: 2048
@@ -39,7 +40,10 @@ public static class SandboxSettingsFile
     /// <summary>The launcher's socket unless the file names one.</summary>
     public const string DefaultSocket = "/run/dbdatakit-sandbox/sandbox.sock";
 
-    private static readonly string[] Keys = ["root", "socket", "platform", "runtime", "runtimes", "serve", "sandbox_uid", "limits"];
+    /// <summary>The group that may open the launcher's socket unless the file names another: the group the suite's services run in.</summary>
+    public const string DefaultSocketGroup = "dbdatakit";
+
+    private static readonly string[] Keys = ["root", "socket", "platform", "runtime", "runtimes", "serve", "socket_group", "sandbox_uid", "limits"];
     private static readonly string[] LimitKeys =
         ["memory_mb", "cpus", "processes", "gvisor_processes", "timeout_seconds", "variables", "variable_bytes", "output_bytes", "request_bytes", "tmp_mb"];
 
@@ -112,7 +116,10 @@ public static class SandboxSettingsFile
         };
         if (!Path.IsPathRooted(settings.Root)) throw new SandboxSettingsException($"{source}: `root` must be an absolute folder, like {DefaultRoot}.");
         if (serve.Contains(settings.SandboxUid)) throw new SandboxSettingsException($"{source}: `serve` names the sandbox account {settings.SandboxUid}; a run's account never calls the launcher.");
-        return new SandboxProgramSettings(settings, Optional(root, "socket", source) ?? DefaultSocket, Optional(root, "platform", source) ?? DockerApi.DockerSocket);
+        return new SandboxProgramSettings(settings, Optional(root, "socket", source) ?? DefaultSocket, Optional(root, "platform", source) ?? DockerApi.DockerSocket)
+        {
+            SocketGroup = Optional(root, "socket_group", source) ?? DefaultSocketGroup,
+        };
     }
 
     private static void Known(YamlMapping mapping, string[] keys, string source, string prefix)
@@ -145,21 +152,30 @@ public static class SandboxSettingsFile
             : throw new SandboxSettingsException($"{source}: `limits.{key}` (line {node.Line}) must be a number above 0, not '{text}'.");
     }
 
-    // name:password:uid:gid:... in /etc/passwd; an account from a directory service is not found here, so the file names it by its uid
-    private static long? PasswdAccount(string name)
+    // name:password:uid:... in /etc/passwd; an account from a directory service is not found here, so the file names it by its uid
+    private static long? PasswdAccount(string name) => IdOf("/etc/passwd", name);
+
+    /// <summary>The id of a group in <c>/etc/group</c>, or null when the machine has no such group.</summary>
+    public static long? GroupId(string name) => IdOf("/etc/group", name);
+
+    private static long? IdOf(string file, string name)
     {
-        if (!File.Exists("/etc/passwd")) return null;
-        foreach (var line in File.ReadLines("/etc/passwd"))
+        if (!File.Exists(file)) return null;
+        foreach (var line in File.ReadLines(file))
         {
             var parts = line.Split(':');
-            if (parts.Length > 2 && parts[0] == name && long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var uid)) return uid;
+            if (parts.Length > 2 && parts[0] == name && long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var id)) return id;
         }
         return null;
     }
 }
 
 /// <summary>What the program reads from its settings file: the launcher's settings, its own socket and the container platform's.</summary>
-public sealed record SandboxProgramSettings(SandboxLauncherSettings Launcher, string Socket, string Platform);
+public sealed record SandboxProgramSettings(SandboxLauncherSettings Launcher, string Socket, string Platform)
+{
+    /// <summary>The group the socket file belongs to, with mode 0660; the launcher still serves only the accounts it lists.</summary>
+    public string SocketGroup { get; init; } = SandboxSettingsFile.DefaultSocketGroup;
+}
 
 /// <summary>The launcher's settings file is missing or holds a value the launcher does not take; the message names the file and the key.</summary>
 public sealed class SandboxSettingsException(string message) : Exception(message);

@@ -307,6 +307,12 @@
   <Folder Name="/DbDataGateway/tests/">
     <Project Path="DbDataGateway/tests/DbDataGateway.Tests/DbDataGateway.Tests.csproj" />
   </Folder>
+  <Folder Name="/DbDataSandbox/src/">
+    <Project Path="DbDataSandbox/src/DbDataSandbox/DbDataSandbox.csproj" />
+  </Folder>
+  <Folder Name="/DbDataSandbox/tests/">
+    <Project Path="DbDataSandbox/tests/DbDataSandbox.Tests/DbDataSandbox.Tests.csproj" />
+  </Folder>
   <Folder Name="/DbDataRunner/src/">
     <Project Path="DbDataRunner/src/DbDataRunner.Server/DbDataRunner.Server.csproj" />
   </Folder>

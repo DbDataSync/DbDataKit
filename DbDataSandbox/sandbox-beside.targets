@@ -1,0 +1,26 @@
+<Project>
+  <!--
+    The sandbox launcher's program, dbdatakit-sandbox, is packaged with the Runner and the Workspace: a service that runs author code imports this
+    file, and the program is published into sandbox/ beside the service on every build, and into the publish output with it. The install runs it
+    as a service of its own (sandbox/dbdatakit-sandbox serve); the service never starts it.
+  -->
+  <PropertyGroup>
+    <_SandboxProject>$(MSBuildThisFileDirectory)src/DbDataSandbox/DbDataSandbox.csproj</_SandboxProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- built first, for its files only: nothing of it is copied to the service's own output root -->
+    <ProjectReference Include="$(_SandboxProject)" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+  <Target Name="CopySandboxLauncher" AfterTargets="Build">
+    <PropertyGroup>
+      <_SandboxDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)', 'sandbox'))</_SandboxDir>
+    </PropertyGroup>
+    <MSBuild Projects="$(_SandboxProject)" Targets="Publish" Properties="NoBuild=true;PublishDir=$(_SandboxDir);SelfContained=false;Configuration=$(Configuration)" />
+  </Target>
+  <Target Name="SandboxLauncherIntoPublish" AfterTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="CopySandboxLauncher">
+    <ItemGroup>
+      <_SandboxFile Include="$(_SandboxDir)**\*" />
+      <ResolvedFileToPublish Include="@(_SandboxFile)" RelativePath="sandbox\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -16,6 +16,7 @@ dotnet publish src/DbDataRunner.Server -c Release -r "$RID" --self-contained fal
   -p:Version="${VERSION%%-*}" -p:InformationalVersion="$VERSION" \
   -p:DebugType=none -p:DebugSymbols=false -o "$STAGE"
 [ -f "$STAGE/taskhost/dbdatakit-taskhost.dll" ] || { echo "the package has no task host (taskhost/dbdatakit-taskhost.dll)" >&2; exit 1; }
+[ -f "$STAGE/sandbox/dbdatakit-sandbox.dll" ] || { echo "the package has no sandbox launcher (sandbox/dbdatakit-sandbox.dll)" >&2; exit 1; }
 case "$RID" in
   win-*) [ -f "$STAGE/dbdatarunner.exe" ] || { echo "the package has no dbdatarunner.exe" >&2; exit 1; } ;;
   *)     [ -f "$STAGE/dbdatarunner" ] || { echo "the package has no dbdatarunner" >&2; exit 1; } ;;

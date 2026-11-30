@@ -59,6 +59,9 @@ public static partial class SandboxFolders
         }
     }
 
+    /// <summary>Gives a file or folder to a group, keeping its owner; false when the system refuses.</summary>
+    public static bool SetGroup(string path, int gid) => OperatingSystem.IsWindows() || Chown(path, -1, gid) == 0;
+
     /// <summary>This process's effective group, the caller's group when the launcher runs a request in its own process.</summary>
     public static int OwnGid() => OperatingSystem.IsWindows() ? -1 : (int)GetEffectiveGid();
 

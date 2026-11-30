@@ -94,4 +94,6 @@
       <ResolvedFileToPublish Include="@(_MetadataPackageFile)" RelativePath="builtin\dbdatakit-metadata\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     </ItemGroup>
   </Target>
+  <!-- dbdatakit-sandbox, the sandbox launcher's program, in sandbox/ beside this one -->
+  <Import Project="$(MSBuildThisFileDirectory)../../../DbDataSandbox/sandbox-beside.targets" />
 </Project>

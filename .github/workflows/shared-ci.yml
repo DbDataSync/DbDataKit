@@ -11,6 +11,7 @@ on:
     branches: [main]
     paths:
       - "Shared/**"
+      - "DbDataSandbox/**"   # the sandbox launcher's program, tested in the job that tests its library under gVisor
       - "testenv/**"
       - "duckdb.pin"
       - "scripts/fetch-duckdb.*"
@@ -35,6 +36,7 @@ on:
     branches: [main]
     paths:
       - "Shared/**"
+      - "DbDataSandbox/**"   # the sandbox launcher's program, tested in the job that tests its library under gVisor
       - "testenv/**"
       - "duckdb.pin"
       - "scripts/fetch-duckdb.*"

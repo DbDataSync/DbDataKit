@@ -138,7 +138,7 @@ jobs:
   # (26.04, runsc 20240729 built with Go 1.25) panics at random when a container starts ("running on goroutine ... task goroutine for
   # kernel.Task ... is 0"); 24.04's runsc 20230807 passes. docs/ci-lessons.md, "Sandbox launcher (containers)".
   gvisor:
-    name: Sandbox launcher under gVisor (ubuntu-24.04)
+    name: Sandbox launcher and its program, under gVisor (ubuntu-24.04)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -158,6 +158,14 @@ jobs:
           packages: runsc
       - name: Build the sandbox tests
         run: dotnet build tests/DbDataKit.Sandbox.Tests -c Release
+      # the launcher's program (DbDataSandbox/), on runc before gVisor is registered: serve answers a caller, check fails on a broken runtime
+      - name: Test the launcher's program
+        working-directory: DbDataSandbox
+        env:
+          DBDATAKIT_TEST_REQUIRE_DOCKER: "true"
+        run: |
+          dotnet build tests/DbDataSandbox.Tests -c Release
+          tests/DbDataSandbox.Tests/bin/Release/net10.0/DbDataSandbox.Tests
       - name: Test the sandbox launcher under gVisor
         env:
           DBDATAKIT_TEST_REQUIRE_DOCKER: "true"

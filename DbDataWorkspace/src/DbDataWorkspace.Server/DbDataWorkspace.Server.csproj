@@ -31,4 +31,6 @@
     <DbDataKitReference Include="Web" />   <!-- pairing, key rotation, the version header and the token check -->
     <DbDataKitReference Include="Outbound" />   <!-- the outbound list: package sources and the projects' git remotes -->
   </ItemGroup>
+  <!-- dbdatakit-sandbox, the sandbox launcher's program, in sandbox/ beside this one -->
+  <Import Project="$(MSBuildThisFileDirectory)../../../DbDataSandbox/sandbox-beside.targets" />
 </Project>

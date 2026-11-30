@@ -1,0 +1,9 @@
+{
+  "solution": {
+    "path": "../DbDataKit.slnx",
+    "projects": [
+      "DbDataSandbox/src/DbDataSandbox/DbDataSandbox.csproj",
+      "DbDataSandbox/tests/DbDataSandbox.Tests/DbDataSandbox.Tests.csproj"
+    ]
+  }
+}
