@@ -145,14 +145,18 @@ jobs:
           # Docker on ubuntu-latest drives cgroups through systemd, and runsc then needs to be told so, or it cannot create the container.
           # --network=none: runsc's own network stack, which refuses to start a container Docker gives no network namespace of its own
           # ("cannot run with network enabled in root network namespace"); the launcher's containers have no network either way.
+          # Its logs go to /tmp/runsc, printed when gVisor cannot run a container.
           if [ "$(docker info --format '{{.CgroupDriver}}')" = systemd ]; then
-            sudo runsc install -- --platform=ptrace --network=none --systemd-cgroup
+            sudo runsc install -- --platform=ptrace --network=none --systemd-cgroup --debug-log=/tmp/runsc/
           else
-            sudo runsc install -- --platform=ptrace --network=none
+            sudo runsc install -- --platform=ptrace --network=none --debug-log=/tmp/runsc/
           fi
           sudo systemctl restart docker
           docker info --format 'Runtimes: {{range $name, $_ := .Runtimes}}{{$name}} {{end}}; cgroups {{.CgroupDriver}} v{{.CgroupVersion}}'
-          docker run --rm --runtime runsc --network none mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine uname -r
+          if ! docker run --rm --runtime runsc --network none mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine uname -r; then
+            sudo sh -c 'for f in /tmp/runsc/*; do echo "== $f"; tail -n 40 "$f"; done'
+            exit 1
+          fi
           tests/DbDataKit.Sandbox.Tests/bin/Release/net10.0/DbDataKit.Sandbox.Tests --filter-class DbDataKit.Sandbox.Tests.SandboxLauncherTests
 
       - name: Stop the shared engines
