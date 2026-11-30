@@ -21,16 +21,77 @@ SELECT i AS order_id, 1 + pick(i, 'customer', getvariable('scale')) AS customer_
 FROM range(1, getvariable('scale') * 5 + 1) AS t(i)
 ```
 
-- `TableQueryLoader.Load(root)` reads the folder into a `TableQuerySet`. The folder is a parameter, so another folder of the same layout reads
-  the same way.
+- `TableQueryLoader.Load(root)` reads the folder into a `TableQuerySet`: the queries, the table files (below) and a warning for each file over
+  10 MB. The folder is a parameter, so another folder of the same layout (`seeds/`) reads the same way.
 - `TableQueryRunner.Load(connection, tables, set, only, seed, scale)` runs the set on an open DuckDB connection. Each table is created from the
   `TableShape` the project declares for it (columns, types, NOT NULL) and filled with the query's rows cast to those types. A query that returns
   another column than its table declares, a query for a table the project does not declare and a query DuckDB refuses each fail with a
   `SampleDataException` that names the file. Two sets loaded one after the other on the same connection see each other's tables, so a sample query
   can read a table filled first.
 - `TableQueryRunner.WriteFile(path, ...)` writes the tables to a DuckDB file; `TableQueryData.Run(...)` keeps them in memory and reads them back in
-  batches (`Batches`), for loading into another engine. Both run with extension loading and external access off, so a query cannot read a file or
-  an address.
+  batches (`Batches`), for loading into another engine. Both run under `TableQueryRunner.SettingsFor(set)`: extension loading is off, and a query
+  reads only the files inside the set's folder (data files, below). A caller that opens its own connection applies the same settings before
+  `Load`.
+
+## Table files
+
+A table's rows can be kept in a table file, `samples/<schema>/<table>.yaml`, instead of a query. `columns` names the columns once; each row of
+`rows` is a list of values in that order; `hints` tells the generator how to make more rows. JSON is YAML, so the same block can come as JSON from
+an API or a paste.
+
+```yaml
+# samples/sales/orders.yaml
+columns: [order_id, customer_id, status]
+rows:
+  - [1, 10, shipped]
+  - [2, 10, ~]
+hints:
+  customer_id: {references: sales.customers, per_parent: [1, 20]}
+  status: {values: [shipped, open, cancelled], weights: [80, 15, 5]}
+```
+
+How a table file fills its table:
+
+- `rows` and no `hints`: the table holds exactly those rows.
+- `rows` and `hints`: the fixed rows load first, then the generator adds rows until the table has `scale` rows (the run's `scale` variable, after
+  `macros.sql`; 100 when nothing sets it). A generated row never takes the key of a row already in the table.
+- `hints` and no `rows`: every row is generated.
+
+Values are read as text and cast to the column's type. A plain `null`, `~` or empty value is NULL; the quoted text `"null"` is the string. A row
+gives every column (`null` where it has none). A value that does not cast, a NULL in a NOT NULL column and two rows with the same key each fail
+with the file and the line, such as ``samples/sales/orders.yaml, line 4: `many` is not a value of `order_id` (BIGINT).``
+
+Where the types come from:
+
+- The project declares the table: from its model. `columns` names some or all of the model's columns; a column it leaves out is NULL in the
+  fixed rows.
+- No model declares it (an ad hoc table): from `columns` written as `{name, type}`, with `key: true` on the key columns and `nullable: false` where
+  NULL is not allowed. `string`, `integer`, `number`, `boolean`, `date` and `datetime` are the descriptor's names; any other type is DuckDB's
+  (`DECIMAL(10,2)`). `TableFile.Shape(name, null)` makes the table shape from them.
+
+The hints of a column:
+
+- `values: [a, b]` picks from the list; `weights: [80, 20]` (one number per value) makes some values more frequent. A `~` in the list is NULL.
+- `references: sales.customers` picks a key of that table, which the run fills first; the table needs a key of one column.
+- `per_parent: [1, 20]` with `references` gives each row of the referenced table 1 to 20 rows of this one, and sets the row count instead of
+  `scale`. One column of a table can have it.
+
+A table has a query or a table file, never both: `samples/sales/orders.sql` beside `samples/sales/orders.yaml` fails naming the two files. A table
+file for a table the project does not declare fails as a query for one does.
+
+`TableFile.Read(text, file, diagnostics)` gives each problem as a diagnostic with its line, for an editor; `TableFile.Parse` throws them as one
+`SampleDataException`. `TableRows.InsertFixed` and `TableRows.TopUp` load a parsed file into a DuckDB table of its shape, for code that keeps rows
+in the same format elsewhere.
+
+## Data files
+
+A query can read a data file of any format DuckDB reads (CSV, JSON, Parquet and the rest) kept under `samples/files/`, by a path relative to the
+project: `SELECT * FROM read_parquet('samples/files/products.parquet')`. The files are versioned in git with the project. A run reads only the files
+inside `samples/` (DuckDB's `allowed_directories`, set as `DbDataKit.Connections.DuckDb` sets them); any other path fails with DuckDB's
+`Permission Error`, `samples/../secret.csv` included. A file in `samples/` over 10 MB is listed in `TableQuerySet.Warnings`: the repository keeps
+every version of it, so each clone gets slower. The run still reads it.
+
+A set made in memory (`new TableQuerySet(...)`, no `Root`) reads no file at all.
 
 ## The generator
 

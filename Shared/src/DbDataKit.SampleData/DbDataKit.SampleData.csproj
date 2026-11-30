@@ -9,5 +9,7 @@
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
     <PackageReference Include="DuckDB.NET.Data" />
+    <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connections.DuckDb\DbDataKit.Connections.DuckDb.csproj" />
   </ItemGroup>
 </Project>
