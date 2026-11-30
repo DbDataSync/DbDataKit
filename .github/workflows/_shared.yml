@@ -129,7 +129,8 @@ jobs:
         run: dotnet test --solution DbDataKit.Shared.slnx --no-build -c Release
 
       # The same launcher tests under gVisor: Ubuntu's runsc package, registered with Docker as the runtime runsc on the ptrace platform (its
-      # systrap platform hung on a virtual machine with kernel 6.18), then the launcher sets runsc on every container it starts.
+      # systrap platform hung on a virtual machine with kernel 6.18), then the launcher sets runsc on every container it starts. An
+      # administrator registers it the same way.
       - name: Install gVisor (sandbox launcher tests under runsc)
         if: runner.os == 'Linux'
         uses: ./.github/actions/apt-cache
@@ -141,11 +142,13 @@ jobs:
         env:
           DBDATAKIT_TEST_CONTAINER_RUNTIME: runsc
         run: |
-          # Docker on ubuntu-latest drives cgroups through systemd, and runsc then needs to be told so, or it cannot create the container
+          # Docker on ubuntu-latest drives cgroups through systemd, and runsc then needs to be told so, or it cannot create the container.
+          # --network=none: runsc's own network stack, which refuses to start a container Docker gives no network namespace of its own
+          # ("cannot run with network enabled in root network namespace"); the launcher's containers have no network either way.
           if [ "$(docker info --format '{{.CgroupDriver}}')" = systemd ]; then
-            sudo runsc install -- --platform=ptrace --systemd-cgroup
+            sudo runsc install -- --platform=ptrace --network=none --systemd-cgroup
           else
-            sudo runsc install -- --platform=ptrace
+            sudo runsc install -- --platform=ptrace --network=none
           fi
           sudo systemctl restart docker
           docker info --format 'Runtimes: {{range $name, $_ := .Runtimes}}{{$name}} {{end}}; cgroups {{.CgroupDriver}} v{{.CgroupVersion}}'
