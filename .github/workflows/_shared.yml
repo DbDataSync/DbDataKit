@@ -92,6 +92,14 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           echo "DBDATAKIT_TEST_REQUIRE_NETNS=true" >> "$GITHUB_ENV"
+      # The sandbox launcher tests (DbDataKit.Sandbox.Tests) start containers on the runner's Docker engine, which ubuntu-latest runs and lets the
+      # runner's account use; required here, so a runner without it fails instead of skipping.
+      - name: Require the Docker engine (sandbox launcher tests)
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: |
+          docker version --format 'Docker engine {{.Server.Version}}, API {{.Server.APIVersion}}'
+          echo "DBDATAKIT_TEST_REQUIRE_DOCKER=true" >> "$GITHUB_ENV"
 
       - name: Restore
         run: dotnet restore DbDataKit.Shared.slnx
