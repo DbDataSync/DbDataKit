@@ -34,6 +34,9 @@ does not is a sign that something ran outside the sandbox.
 suite's code checks each request and fills in the options, and an established container platform enforces them ("The sandbox"). The suite does
 not write or maintain kernel-level security code of its own.
 
+**Earlier research.** The first spike compared the ways to isolate a process on Linux and Windows (Bubblewrap, MXC, AppContainers and others),
+with its findings and the reasons for each option. It is kept in git at commit `0e65d0cc4`, in `planning/SANDBOX.md` of that commit.
+
 ## Terms
 
 These words have one meaning in this subject. Where a word is already used elsewhere in the suite for something else, the table says so.
