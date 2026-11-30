@@ -164,7 +164,7 @@ Tests: `BuildRuntimePackageTests` (no database: the manifest the script prints i
 
 `dbdatabuild project publish --to runner --out <folder>` writes the committed files of a project as a runner's definition package: `package.yaml` and `files/`. It compiles nothing: it reads `rendered/` as committed, so run `project compile` and commit first. The engine is not in the package; the package names the runtime package (section 9) by range, by default the minor line of this tool (`0.4.x`; `--runtime-range` says another).
 
-The command line never sends the package to a runner. The console deploys it: the Workspace publishes a build project to a Runner, and "Publish a package from files" on the Runner's Packages screen publishes the folder the command wrote. Files the runner already has are not sent again, and the version is staged or served. `--server`, `--code`, `--promote-from`, `--channel`, `--bind`, `--serve`, `--expected-version` and `--client-dir` belonged to sending: each exits with code 2 and says that the console deploys.
+The command line never sends the package to a runner. The console deploys it: the Workspace publishes a build project to a Runner, and "Publish a package from files" on the Runner's Packages screen publishes the folder the command wrote. Files the runner already has are not sent again, and the version is staged or served.
 
 ```
 dbdatabuild project publish --to runner --out ./package       # write package.yaml and files/
