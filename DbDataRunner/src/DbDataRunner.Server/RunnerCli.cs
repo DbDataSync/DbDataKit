@@ -35,20 +35,9 @@ public static class RunnerCli
         ConsoleCancelEventHandler onCancel = (_, e) => { e.Cancel = true; stop.Cancel(); };
         Console.CancelKeyPress += onCancel;
         using var terminate = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, c => { c.Cancel = true; stop.Cancel(); });
-        try { return await Removed.TryAnswerAsync(args, context.Error) ?? await Router().RunAsync(args, context with { Cancellation = context.Cancellation.CanBeCanceled ? context.Cancellation : stop.Token }); }
+        try { return await Router().RunAsync(args, context with { Cancellation = context.Cancellation.CanBeCanceled ? context.Cancellation : stop.Token }); }
         finally { Console.CancelKeyPress -= onCancel; }
     }
-
-    /// <summary>
-    /// The commands that are gone, each answering the sentence that names what replaced it (exit code 2): publishing a package to a runner's API, pairing
-    /// this machine as a publisher for it, and promoting a version from one runner group to another went from the command line, since the console deploys.
-    /// </summary>
-    public static RemovedCommands Removed { get; } = new(Program, new Dictionary<string, string>
-    {
-        ["package pair"] = RemovedCommands.ConsoleDeploys,
-        ["package publish"] = RemovedCommands.ConsoleDeploys,
-        ["package promote"] = RemovedCommands.ConsoleDeploys,
-    });
 
     public static NounRouter Router(Func<string, string?>? environment = null) => new(Program,
     [

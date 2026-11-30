@@ -45,10 +45,6 @@ public static class Help
                   for what a descriptor can and can't do.
 
               dbdatasync version
-
-            The Sync server and its commands (server, service, cert, secret, config, state, health,
-            gateway, update, launcher) were deleted (plan 33 SC23): the Runner runs the replications,
-            and each of those commands says where its feature went.
             """);
     }
 }

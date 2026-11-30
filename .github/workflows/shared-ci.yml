@@ -1,14 +1,14 @@
 name: Shared CI
 
 # The shared libraries' own suite (Shared/), run once on Linux and Windows against the shared engines from testenv/, on a pull request
-# into `main` and on every push to it that touches the shared code or the test environment. Each product's CI also runs when Shared/
+# into `main` or `next` and on every push to either that touches the shared code or the test environment. Each product's CI also runs when Shared/
 # changes, so a shared change is proven against every product; this is the libraries' own tests, which used to run once per product.
 # The job itself is _shared.yml, which can also be dispatched on its own. A change to Markdown alone (a library's README) starts nothing: scripts/check_doc_inputs.py
 # in Repository checks reads what a build takes from Markdown.
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, next]
     paths:
       - "Shared/**"
       - "testenv/**"
@@ -23,6 +23,8 @@ on:
       - "global.json"
       - ".github/workflows/shared-ci.yml"
       - ".github/workflows/_shared.yml"
+      - "scripts/apt-install.sh"
+      - ".github/actions/apt-cache/**"
       # sources of other products that shared tests read: the command-timeout scan of Sync's drivers and engine (DbDataKit.Sync.Drivers.Abstractions.Tests),
       # the transfer gate's scan of Build (DbDataKit.Transfer.Tests), the Gateway's engine list (DbDataKit.Connections.Descriptor.Tests)
       - "DbDataSync/src/**"
@@ -30,7 +32,7 @@ on:
       - "DbDataGateway/src/DbDataGateway.Server/Data/GatewaySources.cs"
       - "!**.md"    # Markdown alone starts nothing (scripts/ci_paths.py); the last match wins, so this is last
   push:
-    branches: [main]
+    branches: [main, next]
     paths:
       - "Shared/**"
       - "testenv/**"
@@ -45,6 +47,8 @@ on:
       - "global.json"
       - ".github/workflows/shared-ci.yml"
       - ".github/workflows/_shared.yml"
+      - "scripts/apt-install.sh"
+      - ".github/actions/apt-cache/**"
       # sources of other products that shared tests read: the command-timeout scan of Sync's drivers and engine (DbDataKit.Sync.Drivers.Abstractions.Tests),
       # the transfer gate's scan of Build (DbDataKit.Transfer.Tests), the Gateway's engine list (DbDataKit.Connections.Descriptor.Tests)
       - "DbDataSync/src/**"
@@ -70,7 +74,7 @@ on:
         type: boolean
         default: false
 
-# A newer push to a PR supersedes the older run; runs on main always complete.
+# A newer push to a PR supersedes the older run; runs on main and next always complete.
 concurrency:
   group: shared-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

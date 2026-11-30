@@ -10,14 +10,18 @@ on:
       - '**/dist.json'
       - '.github/actions/publish-dist/**'
       - '.github/workflows/dist-ci.yml'
+      - 'scripts/apt-install.sh'
+      - '.github/actions/apt-cache/**'
       - '!**.md'    # Markdown alone starts nothing (scripts/ci_paths.py); last, since the last match wins
   push:
-    branches: [main]
+    branches: [main, next]
     paths:
       - 'dist/**'
       - '**/dist.json'
       - '.github/actions/publish-dist/**'
       - '.github/workflows/dist-ci.yml'
+      - 'scripts/apt-install.sh'
+      - '.github/actions/apt-cache/**'
       - '!**.md'    # Markdown alone starts nothing (scripts/ci_paths.py); last, since the last match wins
   workflow_dispatch:
 
@@ -34,7 +38,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - run: sudo apt-get update -y && sudo apt-get install -y wixl msitools
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: msi-tools
+          packages: wixl msitools
       - run: python3 -I -m unittest discover -s dist/tests -v
         env:
           PWSH: pwsh

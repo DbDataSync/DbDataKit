@@ -11,7 +11,7 @@ Master data models kept in your own databases: entities, attributes, keys, refer
 | Change requests | the Gateway's store module, decided on the console's Approvals page |
 | Publishing a model to a Gateway | the Workspace's publish of the store project (an `entity-model` definition) |
 
-The program `dbdatastore` is that runtime and a command line on a folder of models (`--repo`, by default `DBDATAKIT_DATA_STORE` or the folder `store` under `DBDATAKIT_DATA`). The commands of the server (`server`, `service`, `health`, `state`, `secret`) answer with the sentence that names where their feature went.
+The program `dbdatastore` is that runtime and a command line on a folder of models (`--repo`, by default `DBDATAKIT_DATA_STORE` or the folder `store` under `DBDATAKIT_DATA`).
 
 ```
 dbdatastore --runner                                                                          # what a Runner starts for a model's task (deploy, contract)

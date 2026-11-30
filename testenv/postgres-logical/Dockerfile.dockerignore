@@ -1,0 +1,4 @@
+# The build context of this image is the repository root; it needs only the install script and the saved packages CI fills.
+*
+!scripts/apt-install.sh
+!.apt-archives/postgres-logical

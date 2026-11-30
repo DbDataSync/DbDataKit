@@ -39,9 +39,12 @@ public sealed class ManagementDefaultTests : IDisposable
     public async Task A_host_started_with_no_management_settings_answers_health_and_version_on_the_management_https_port_and_never_serves_its_paths_on_the_flight_port()
     {
         // only the ports are chosen (the Flight port and a free management port, so a parallel test cannot hold 8816); nothing says the management API is on
-        var managementPort = FreePort();
-        await using var app = GatewayHost.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Listen=https://127.0.0.1:0", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}"]);
-        await app.StartAsync();
+        var managementPort = 0;
+        await using var app = await TestPorts.StartAsync(() =>
+        {
+            managementPort = FreePort();
+            return GatewayHost.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Listen=https://127.0.0.1:0", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}"]);
+        });
         var flight = new Uri(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First(a => !a.Contains($":{managementPort}")));
         var management = new Uri($"https://127.0.0.1:{managementPort}");
         using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true });

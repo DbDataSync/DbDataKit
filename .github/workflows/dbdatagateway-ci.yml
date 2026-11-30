@@ -3,6 +3,7 @@ name: DbDataGateway CI
 # DbDataGateway on the trunk model (docs/releases.md): short feature branches, a pull request
 # into `main` that runs this, and a rebase merge. There is no dev/test lane and nothing here moves a branch. A rebase merge makes new
 # commits, so the run on `main` is the one that validates what landed, and it is what dbdatagateway-release.yml looks for.
+# Code reaches `main` through `next`, so pull requests into `next` and pushes to it run this too (docs/ci-lessons.md, "The next branch").
 #
 # A `changes` job skips the suites when nothing of DbDataGateway's, of the Shared/ code it builds against, or of the test
 # environment changed; the run then still reports success. The shared libraries' own suite is shared-ci.yml, run once, not per product.
@@ -11,7 +12,7 @@ on:
   # Planning, documentation and Markdown alone start nothing here (scripts/ci_paths.py, PRODUCT_IGNORE): scripts/check_doc_inputs.py in
   # Repository checks reads what the build takes from them. The two lists are the same, so a pull request and its merge agree.
   pull_request:
-    branches: [main]
+    branches: [main, next]
     paths-ignore:
       - 'planning/**'
       - '.claude/**'
@@ -22,7 +23,7 @@ on:
       - 'DbDataBuild/docs/**'
       - 'DbDataGateway/docs/**'
   push:
-    branches: [main]
+    branches: [main, next]
     paths-ignore:
       - 'planning/**'
       - '.claude/**'
@@ -36,7 +37,7 @@ on:
   workflow_dispatch:
   workflow_call:
 
-# A newer push to a PR supersedes the older run; runs on main always complete.
+# A newer push to a PR supersedes the older run; runs on main and next always complete.
 concurrency:
   group: dbdatagateway-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -52,7 +53,7 @@ jobs:
   changes:
     uses: ./.github/workflows/_changes.yml
     with:
-      paths: '^(DbDataGateway/|Shared/|testenv/|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdatagateway-|_)|actions/setup-product))'
+      paths: '^(DbDataGateway/|Shared/|testenv/|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatagateway-|_)|actions/(setup-product|apt-cache)))'
 
   # The Windows service, DPAPI, ACLs, the 32-bit worker and the text ODBC driver only exist here, so this is the only job that
   # exercises them; it also packages the release zip as a smoke test.
@@ -113,12 +114,17 @@ jobs:
       # the suite starts many hosts in one process, each with file watchers: the runner's 128 inotify instances ran out once (ConfigWatchTests)
       - name: Raise the inotify instance limit
         run: sudo sysctl -w fs.inotify.max_user_instances=1024
-      - name: Install the SQL Server ODBC driver
+      - name: Add Microsoft's package source
         run: |
-          curl -sSL -O "https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/packages-microsoft-prod.deb"
+          curl -fsSL --retry 5 --retry-all-errors -O "https://packages.microsoft.com/config/ubuntu/$(lsb_release -rs)/packages-microsoft-prod.deb"
           sudo dpkg -i packages-microsoft-prod.deb
-          sudo apt-get update
-          sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18 unixodbc-dev
+      - name: Install the SQL Server ODBC driver
+        uses: ./.github/actions/apt-cache
+        env:
+          ACCEPT_EULA: Y
+        with:
+          name: gateway-odbc
+          packages: msodbcsql18 unixodbc-dev
       # The app template builds with the pinned Bun from the vendored package store (plan 22a GP32, GP33): the store is made from the web workspace's packages, so Node and
       # `npm ci` are needed, and the tests that build apps fail rather than skip without them.
       - uses: actions/setup-node@v7

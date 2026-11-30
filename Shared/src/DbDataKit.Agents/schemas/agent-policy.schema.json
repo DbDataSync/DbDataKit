@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:dbdatakit:schemas:agent-policy:1",
   "title": "agent-policy/1: the install policy for agents",
-  "description": "The settings that are not text (plan 27 section 3.5): prompting minimums, limits and the data rule for agents on a cloud provider. What agents should read is a guardrail item of the install knowledge project, not part of this. The reader (AgentPolicyLoader) is the authority; a test keeps the keys equal.",
+  "description": "The settings that are not text (plan 27 section 3.5): prompting minimums, limits and the agent data rules. What agents should read is a guardrail item of the install knowledge project, not part of this. The reader (AgentPolicyLoader) is the authority; a test keeps the keys equal.",
   "type": "object",
   "additionalProperties": false,
   "required": ["agent-policy"],
@@ -47,9 +47,14 @@
     },
     "data-rules": {
       "type": "object",
+      "description": "The agent data rules: per channel, per model provider and per MCP client, whether an agent may run the tools that read data. The strictest rule that applies to a call wins.",
       "additionalProperties": false,
       "properties": {
+        "channels": { "type": "object", "description": "A channel's name and its rule, for every agent in that channel.", "additionalProperties": { "$ref": "#/$defs/channelRule" } },
+        "model-providers": { "type": "object", "description": "A model provider's name and its rule, for an agent the product runs on it.", "additionalProperties": { "$ref": "#/$defs/sourceRule" } },
+        "mcp-clients": { "type": "object", "description": "An MCP client's name and its rule, for an agent that connects through it.", "additionalProperties": { "$ref": "#/$defs/sourceRule" } },
         "cloud-providers": {
+          "description": "The earlier form: reads-data holds for every model provider whose definition is a cloud one. fallback: refuse keeps cloud providers out of a slot's fallback.",
           "type": "object",
           "additionalProperties": false,
           "properties": { "reads-data": { "enum": ["allow", "ask", "refuse"] }, "fallback": { "enum": ["allow", "refuse"] } }
@@ -59,6 +64,22 @@
   },
   "$defs": {
     "setting": { "enum": ["ask", "ask-once", "do-not-ask"] },
+    "ruleKind": { "enum": ["allow", "refuse"] },
+    "channelRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "reads-data": { "$ref": "#/$defs/ruleKind" } }
+    },
+    "sourceRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reads-data": {
+          "description": "allow or refuse in every channel, or one of them per channel: { prod: refuse }.",
+          "oneOf": [ { "$ref": "#/$defs/ruleKind" }, { "type": "object", "additionalProperties": { "$ref": "#/$defs/ruleKind" } } ]
+        }
+      }
+    },
     "limitSet": {
       "type": "object",
       "additionalProperties": false,

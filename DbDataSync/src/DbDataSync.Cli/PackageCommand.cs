@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using DbDataKit.Cli;
 using DbDataSync.Libraries;
 using DbDataSync.TaskRunner.Runner;
 
@@ -10,20 +9,22 @@ namespace DbDataSync.Cli;
 /// fail at its first run: a bad schedule, a mapping with no column cache); <see cref="DriverLibrariesPart"/> restores the libraries and compiled drivers for the platform the runner is on. <c>--out</c> writes the package
 /// (<c>package.yaml</c> and <c>files/</c>) and sends nothing. The package holds no secret: a connection's login is a slot, bound in a channel on the Runner. <c>--check</c> builds the manifest and says what the package would hold (the
 /// replications, their tasks and slots) or what refuses it, restoring no library and contacting nothing; <c>--json</c> prints the outcome as one JSON object on stdout (the Workspace's sync project runs this verb with it and relays
-/// the words of a refusal unchanged). Sending the package to a runner is the console's deploy: <c>--server</c> (and <c>--code</c>) answer the sentence that says so and exit 2.
+/// the words of a refusal unchanged). Sending the package to a runner is the console's deploy. An option the verb does not take is refused, naming it, with exit code 2.
 /// </summary>
 public static class PackageCommand
 {
-    /// <summary>The words a person typed for the removed form: the package sent to a runner from the command line.</summary>
-    public const string SendToRunner = "dbdatasync package publish --to runner --server";
+    /// <summary>The options <c>package publish</c> takes; any other is refused before anything is built.</summary>
+    private static readonly HashSet<string> Options = new(StringComparer.OrdinalIgnoreCase) { "--to", "--out", "--check", "--json", "--package", "--runtime-range", "--platform", "--source", "--repo" };
+
+    private const string Usage = "Usage: package publish --to runner (--out <directory> | --check) [--json] [--package <name>] [--runtime-range <range>] [--platform <rid>] [--source <feed>] [--repo <folder>]";
 
     public static async Task<int> RunAsync(string[] args)
     {
         if (args.Length == 0 || args[0] != "publish") { Console.Error.WriteLine("Usage: package publish --to runner ..."); return 2; }
         var rest = args[1..];
-        if (CliOptions.Read(rest, "--server") is not null || CliOptions.Read(rest, "--code") is not null)
+        if (rest.FirstOrDefault(a => a.StartsWith("--", StringComparison.Ordinal) && !Options.Contains(a)) is { } unknown)
         {
-            Console.Error.WriteLine(RemovedCommands.PublishingGone(SendToRunner));
+            Console.Error.WriteLine($"Unknown option {unknown}. {Usage}");
             return 2;
         }
         var repoRoot = DbDataSyncRoot.Resolve(rest);

@@ -1,7 +1,8 @@
 # DbDataKit.SampleData
 
 Sample data for the tables of a project: rows that look like the real ones and keep the table's columns, types and key, made the same way for every
-kind of project. Build uses it for its sources (`dbdatabuild project sample-data`, `project sample`, `connection sample-data`).
+kind of project. Build uses it for its sources (`dbdatabuild project sample-data`, `project sample`, `connection sample-data`). It also loads a
+project's seeds, the real rows of reference tables, into a target (Seeds, below).
 
 ## Sample queries
 
@@ -92,6 +93,41 @@ inside `samples/` (DuckDB's `allowed_directories`, set as `DbDataKit.Connections
 every version of it, so each clone gets slower. The run still reads it.
 
 A set made in memory (`new TableQuerySet(...)`, no `Root`) reads no file at all.
+
+## Seeds
+
+Seeds are the real rows of reference tables (country codes, units of measure, a status list) that a project keeps in its `seeds/` folder and
+loads into a target, the same in every channel. They use the layout of sample data: `seeds/<schema>/<table>.sql` (a query) or
+`seeds/<schema>/<table>.yaml` (a table file of rows), `seeds/macros.sql`, and data files under `seeds/files/`, read by a path relative to the
+project.
+
+```sql
+-- seeds/ref/country.sql
+SELECT code, name FROM read_csv('seeds/files/country.csv')
+```
+
+A seed supplies rows only. The table's columns, types and key come from the project's model, and the target table already exists when the seeds
+are loaded. A seed owns its whole table: after a load, the table holds exactly the seed's rows.
+
+- `Seeds.Load(root)` reads `seeds/` as `TableQueryLoader.Load` reads `samples/`, with the same warning for a file over 10 MB.
+- `Seeds.Run(set, tables)` runs the seeds into an in-memory DuckDB under the same settings as a sample run: no extension, and no file outside
+  `seeds/`. It fails with a `SampleDataException` that names the file when a seed reads the variable `seed` or `scale` (a seed's rows are the same
+  on every deploy), when a seed's table file has `hints:` (a seed is its rows only), when a seed's table is not in the model or has no key there, when a query returns other columns than its table, and when two
+  rows have one key or a row has no key.
+- `SeedTarget.PlanAsync(gate, dialect, data)` counts, per table, the rows a load would insert, update and delete, and leaves the target as it was.
+- `SeedTarget.ApplyAsync(gate, dialect, data)` makes each table match its seed by key. A row whose key the table lacks is inserted. A row whose key
+  the table holds with other values is updated. A row of the table whose key the seed does not have is deleted. All tables change in one
+  transaction, so a load that fails changes nothing.
+
+Both run every statement through the caller's `WriteGate` from `DbDataKit.Transfer`, on DuckDB, SQL Server or PostgreSQL. For example, a target
+whose `ref.country` holds `US`, `CA` and `XX`, loaded from a seed with `US` (a new population), `CA` (unchanged) and `MX`:
+
+```
+ref.country: 3 rows, 1 inserted (MX), 1 updated (US), 1 deleted (XX)
+```
+
+A load fails, naming the seed's file and its table, when the target has no table for a seed or the target refuses a row (a constraint the model
+does not know, for example).
 
 ## The generator
 

@@ -1,5 +1,4 @@
 using DbDataBuild.Core;
-using DbDataKit.Cli;
 
 namespace DbDataBuild.Cli.Runner;
 
@@ -9,31 +8,10 @@ internal sealed record PublishOptions(string To, string? Package, string? Runtim
 /// <summary>
 /// `dbdatabuild project publish --to gateway --out` writes the models and data sources a Gateway publish would send, with no login (<see cref="ProjectPublishGateway"/>).
 /// `dbdatabuild project publish --to runner --out` writes the committed files of the project as a definition package (`package.yaml` and `files/`). Nothing is compiled here (see <see cref="RunnerProject"/>) and nothing is sent:
-/// the package reaches a runner through the console's deploy (a Workspace build project's publish, or "Publish a package from files" on the Runner's Packages screen). The options that sent it (<see cref="SendingOptions"/>)
-/// answer the sentence that says so, before the command is parsed.
+/// the package reaches a runner through the console's deploy (a Workspace build project's publish, or "Publish a package from files" on the Runner's Packages screen).
 /// </summary>
 internal static class ProjectPublishCommand
 {
-    /// <summary>The options of the form that sent the package to a runner (paired it, bound a channel's slots, staged or served the version, or promoted one): each answers <see cref="RemovedCommands.ConsoleDeploys"/>.</summary>
-    public static readonly IReadOnlyList<string> SendingOptions = ["--server", "--code", "--promote-from", "--channel", "--bind", "--serve", "--expected-version", "--client-dir"];
-
-    /// <summary>The answer of `project publish` given an option of <see cref="SendingOptions"/>: <c>'dbdatabuild project publish --to runner --server' is gone: ...</c>, naming the first such option given; null otherwise.</summary>
-    public static string? SendingGone(string[] args)
-    {
-        var words = args.Where(a => !a.StartsWith('-')).Take(2).ToArray();
-        if (words is not ["project", "publish"]) return null;
-        var given = args.FirstOrDefault(a => SendingOptions.Any(o => a == o || a.StartsWith(o + "=", StringComparison.Ordinal)));
-        if (given is null) return null;
-        var to = "runner";
-        for (var i = 0; i < args.Length; i++)
-        {
-            if (args[i] == "--to" && i + 1 < args.Length) to = args[i + 1];
-            else if (args[i].StartsWith("--to=", StringComparison.Ordinal)) to = args[i]["--to=".Length..];
-        }
-
-        return RemovedCommands.PublishingGone($"dbdatabuild project publish --to {to} {given.Split('=')[0]}");
-    }
-
     public static int Run(CommandSpec spec, string root, PublishOptions o, TextWriter output, TextWriter error, Func<string, string?> environment)
     {
         output.WriteLine($"{ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}  |  connection: none");

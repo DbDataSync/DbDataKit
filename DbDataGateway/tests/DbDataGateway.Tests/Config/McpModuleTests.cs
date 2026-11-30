@@ -54,7 +54,6 @@ public sealed class McpModuleTests : IAsyncLifetime
 
     private async Task<(HttpClient Http, StateDatabase State, string Ada, string Bob, string Agent, string Bea, string Linus)> StartAsync(string minutes = "60")
     {
-        port = FreePort();
         var warehouse = Path.Combine(dataDirectory, "warehouse.duckdb");
         using (var c = new DuckDBConnection($"Data Source={warehouse}"))
         {
@@ -66,7 +65,7 @@ public sealed class McpModuleTests : IAsyncLifetime
         var settings = new Dictionary<string, string?>
         {
             ["Gateway:DataDirectory"] = dataDirectory, ["Gateway:Management:Enabled"] = "false", ["Gateway:Modules:0"] = "mcp", ["Gateway:Listen"] = "https://127.0.0.1:0",
-            ["Gateway:Mcp:Listen"] = $"https://127.0.0.1:{port}", ["Gateway:Mcp:ApprovalMinutes"] = minutes,
+            ["Gateway:Mcp:ApprovalMinutes"] = minutes,
             ["Gateway:DataSources:warehouse:Provider"] = "duckdb", ["Gateway:DataSources:warehouse:ConnectionString"] = $"Data Source={warehouse}",
             ["Gateway:DataSources:other:Provider"] = "duckdb", ["Gateway:DataSources:other:ConnectionString"] = "Data Source=:memory:",
             ["Gateway:Semantic:Models:0:Catalog"] = Path.Combine(AppContext.BaseDirectory, "semantic", "catalog.yaml"),
@@ -74,8 +73,12 @@ public sealed class McpModuleTests : IAsyncLifetime
         };
         HomeSeed.Open(settings, ["warehouse"], group: "analysts");
         HomeSeed.Open(settings, ["other"], group: "others");
-        app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
-        await app.StartAsync();
+        app = await TestPorts.StartAsync(() =>
+        {
+            port = FreePort();
+            settings["Gateway:Mcp:Listen"] = $"https://127.0.0.1:{port}";
+            return GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+        });
 
         var state = app.Services.GetRequiredService<StateDatabase>();
         var serverId = GatewayStoreModule.ServerIdOf(app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, state);

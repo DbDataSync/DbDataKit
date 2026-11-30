@@ -1,6 +1,6 @@
 name: DbDataKit CI
 
-# The dbdatakit console on the trunk model (docs/releases.md): a pull request into `main` runs this.
+# The dbdatakit console on the trunk model (docs/releases.md): a pull request into `main` or `next` runs this, and so does a push to either.
 # A `changes` job skips the suites when nothing of the console's, of the Shared/ code it builds against, or of the build
 # settings changed; the run then still reports success. The shared libraries' own suite is shared-ci.yml, run once, not per product.
 
@@ -8,7 +8,7 @@ on:
   # Planning, documentation and Markdown alone start nothing here (scripts/ci_paths.py, PRODUCT_IGNORE): scripts/check_doc_inputs.py in
   # Repository checks reads what the build takes from them. The two lists are the same, so a pull request and its merge agree.
   pull_request:
-    branches: [main]
+    branches: [main, next]
     paths-ignore:
       - 'planning/**'
       - '.claude/**'
@@ -19,7 +19,7 @@ on:
       - 'DbDataBuild/docs/**'
       - 'DbDataGateway/docs/**'
   push:
-    branches: [main]
+    branches: [main, next]
     paths-ignore:
       - 'planning/**'
       - '.claude/**'
@@ -33,7 +33,7 @@ on:
   workflow_dispatch:
   workflow_call:
 
-# A newer push to a PR supersedes the older run; runs on main always complete.
+# A newer push to a PR supersedes the older run; runs on main and next always complete.
 concurrency:
   group: dbdatakit-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -49,7 +49,7 @@ jobs:
   changes:
     uses: ./.github/workflows/_changes.yml
     with:
-      paths: '^(DbDataKit/|Shared/|DbDataBuild/|DbDataSync/|DbDataGateway/|DbDataStore/|DbDataWorkspace/|dist/compose/|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdatakit-|_)|actions/setup-product))'
+      paths: '^(DbDataKit/|Shared/|DbDataBuild/|DbDataSync/|DbDataGateway/|DbDataStore/|DbDataWorkspace/|dist/compose/|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatakit-|_)|actions/(setup-product|apt-cache)))'
 
   # The host, its sign-in and its command line run on both systems; the Windows service registration is only exercised here against fakes.
   test:
@@ -293,6 +293,11 @@ jobs:
       - uses: ./.github/actions/duckdb-cache
         with:
           rids: linux-x64
+      # the Gateway image's packages (unixodbc) come from .apt-archives/gateway, inside its build context, not from Ubuntu's servers
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: gateway
+          dockerfile: DbDataGateway/Dockerfile
       - name: Gateway and console
         run: dist/compose/check.sh dist/compose/gateway.yml dbdatagateway
       - name: The whole suite (docs/quickstart.md)

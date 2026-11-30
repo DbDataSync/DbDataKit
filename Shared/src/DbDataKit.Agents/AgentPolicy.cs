@@ -25,6 +25,12 @@ public sealed record AgentPolicy(PromptingPolicy Prompting, PolicyLimits Limits,
 {
     public static readonly AgentPolicy None = new(PromptingPolicy.None, PolicyLimits.None, DataRule.Allow);
 
+    /// <summary>
+    /// The agent data rules set on channels, model providers and MCP clients (<c>data-rules: channels</c>, <c>model-providers</c>, <c>mcp-clients</c>). The earlier <see cref="CloudReadsData"/> is kept
+    /// apart; <see cref="AgentDataRules.From"/> gives both as rules.
+    /// </summary>
+    public IReadOnlyList<AgentDataRule> DataRules { get; init; } = [];
+
     /// <summary>Whether a slot's list may fall through to a cloud provider after its first model (plan 27a AG21): a tenant-only install says <c>fallback: refuse</c> and a failing local model never sends the conversation to a cloud one.</summary>
     public bool AllowsFallbackTo(bool cloud) => !cloud || CloudFallback;
 }
@@ -59,7 +65,7 @@ public static class AgentPolicyLoader
 
     public static readonly string[] LimitKeys = ["conversation", "person", "install", "notify-at"];
 
-    public static readonly string[] DataRuleKeys = ["cloud-providers"];
+    public static readonly string[] DataRuleKeys = ["channels", "model-providers", "mcp-clients", "cloud-providers"];
 
     public static readonly string[] CloudKeys = ["reads-data", "fallback"];
 
@@ -95,7 +101,7 @@ public static class AgentPolicyLoader
             CheckKeys(map, Keys, "the install policy");
             var rule = CloudRule(map, out var fallback);
             var (person, work) = MemoryPart(map);
-            return new AgentPolicy(PromptingPart(map), Limits(map), rule, fallback, person, work);
+            return new AgentPolicy(PromptingPart(map), Limits(map), rule, fallback, person, work) { DataRules = Rules(map) };
         }
 
         private bool CheckFormat(YamlMapping map)
@@ -181,11 +187,59 @@ public static class AgentPolicyLoader
             return (Kind("person"), Kind("work"));
         }
 
+        /// <summary>The rules of <c>channels</c>, <c>model-providers</c> and <c>mcp-clients</c>: a name, then <c>reads-data: allow|refuse</c>, or for a model provider or an MCP client a rule per channel.</summary>
+        private List<AgentDataRule> Rules(YamlMapping map)
+        {
+            var rules = new List<AgentDataRule>();
+            if (map.Get("data-rules") is not YamlMapping m) return rules;
+            foreach (var source in Enum.GetValues<AgentDataSource>())
+            {
+                var section = AgentDataRules.SectionOf(source);
+                if (m.Get(section) is not { } node) continue;
+                if (node is not YamlMapping names) { Bad(node, $"`{section}` is a mapping of a name to its rule: `{Example(source)}`."); continue; }
+                foreach (var entry in names.Entries)
+                {
+                    var name = entry.Key.Value;
+                    if (string.IsNullOrWhiteSpace(name)) { Bad(entry.Key, $"A rule in `{section}` names what it is set on."); continue; }
+                    if (entry.Value is not YamlMapping traits) { Bad(entry.Value, $"The rule of `{name}` is a mapping: `{Example(source)}`."); continue; }
+                    CheckKeys(traits, AgentDataRules.TraitNames, $"the rule of `{name}`");
+                    foreach (var trait in AgentDataRules.TraitNames)
+                    {
+                        if (traits.Get(trait) is not { } value) continue;
+                        if (value is YamlScalar && Kind(value) is { } kind) rules.Add(new AgentDataRule(source, name, trait, kind));
+                        else if (value is YamlMapping channels && source != AgentDataSource.Channel)
+                        {
+                            foreach (var c in channels.Entries)
+                                if (string.IsNullOrWhiteSpace(c.Key.Value)) Bad(c.Key, $"A rule of `{name}` per channel names the channel.");
+                                else if (Kind(c.Value) is { } perChannel) rules.Add(new AgentDataRule(source, name, trait, perChannel) { Channel = c.Key.Value });
+                        }
+                        else if (value is not YamlScalar)
+                            Bad(value, $"`{trait}` of `{name}` is `allow` or `refuse`{(source == AgentDataSource.Channel ? "" : ", or one of them per channel: `{ prod: refuse }`")}.");
+                    }
+                }
+            }
+            return rules;
+
+            static string Example(AgentDataSource source) => source switch
+            {
+                AgentDataSource.Channel => "prod: { reads-data: refuse }",
+                AgentDataSource.ModelProvider => "cloud-model: { reads-data: refuse }",
+                _ => "claude-desktop: { reads-data: refuse }",
+            };
+        }
+
+        private string? Kind(YamlNode node)
+        {
+            if (node is YamlScalar s && Array.IndexOf(AgentDataRules.Kinds, s.Value) >= 0) return s.Value;
+            Bad(node, $"`{(node as YamlScalar)?.Value}` is not an agent data rule.", $"Use one of: {string.Join(", ", AgentDataRules.Kinds)}.");
+            return null;
+        }
+
         private DataRule CloudRule(YamlMapping map, out bool fallback)
         {
             fallback = true;
             if (map.Get("data-rules") is not { } node) return DataRule.Allow;
-            if (node is not YamlMapping m) { Bad(node, "`data-rules` is a mapping: `cloud-providers: { reads-data: refuse }`."); return DataRule.Allow; }
+            if (node is not YamlMapping m) { Bad(node, "`data-rules` is a mapping: `channels`, `model-providers` and `mcp-clients`, each a name and its rule: `channels: { prod: { reads-data: refuse } }`."); return DataRule.Allow; }
             CheckKeys(m, DataRuleKeys, "`data-rules`");
             if (m.Get("cloud-providers") is not { } cloud) return DataRule.Allow;
             if (cloud is not YamlMapping c) { Bad(cloud, "`cloud-providers` is a mapping: `{ reads-data: refuse }`."); return DataRule.Allow; }

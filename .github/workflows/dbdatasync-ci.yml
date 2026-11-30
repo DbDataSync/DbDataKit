@@ -3,6 +3,7 @@ name: DbDataSync CI
 # DbDataSync on the trunk model (docs/releases.md): short feature branches, a pull request
 # into `main` that runs this, and a rebase merge. There is no dev/test lane and nothing here moves a branch. A rebase merge makes new
 # commits, so the run on `main` is the one that validates what landed, and it is what dbdatasync-release.yml looks for.
+# Code reaches `main` through `next`, so pull requests into `next` and pushes to it run this too (docs/ci-lessons.md, "The next branch").
 #
 # Ported from .github/workflows/ci.yml as of DbDataSync/DbDataSync@f1d76ee (kept in this repo's history), whose own comments explain most
 # of the decisions here. Every step runs inside DbDataSync/ (defaults.run.working-directory, and explicit paths for actions).
@@ -14,7 +15,7 @@ on:
   # Planning, documentation and Markdown alone start nothing here (scripts/ci_paths.py, PRODUCT_IGNORE): scripts/check_doc_inputs.py in
   # Repository checks reads what the build takes from them. The two lists are the same, so a pull request and its merge agree.
   pull_request:
-    branches: [main]
+    branches: [main, next]
     paths-ignore:
       - 'planning/**'
       - '.claude/**'
@@ -25,7 +26,7 @@ on:
       - 'DbDataBuild/docs/**'
       - 'DbDataGateway/docs/**'
   push:
-    branches: [main]
+    branches: [main, next]
     paths-ignore:
       - 'planning/**'
       - '.claude/**'
@@ -39,7 +40,7 @@ on:
   workflow_dispatch:
   workflow_call:
 
-# A newer push to a PR supersedes the older run; runs on main always complete.
+# A newer push to a PR supersedes the older run; runs on main and next always complete.
 concurrency:
   group: dbdatasync-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -55,7 +56,7 @@ jobs:
   changes:
     uses: ./.github/workflows/_changes.yml
     with:
-      paths: '^(DbDataSync/|DbDataKit/|Shared/|testenv/|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdatasync-|_)|actions/setup-product))'
+      paths: '^(DbDataSync/|DbDataKit/|Shared/|testenv/|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatasync-|_)|actions/(setup-product|apt-cache|jdbc-cache)))'
 
   # ---- ported jobs ----
   dotnet:
@@ -68,6 +69,8 @@ jobs:
       - uses: ./.github/actions/setup-product
         with:
           product: DbDataSync
+      # the JDBC test project's jars from the Actions cache, so its build makes no request to Maven Central
+      - uses: ./.github/actions/jdbc-cache
       - name: Restore
         run: dotnet restore DbDataSync.slnf
       - name: Build
@@ -99,6 +102,8 @@ jobs:
       - uses: ./.github/actions/setup-product
         with:
           product: DbDataSync
+      # the JDBC test project's jars from the Actions cache, so its build makes no request to Maven Central
+      - uses: ./.github/actions/jdbc-cache
       - name: Restore
         run: dotnet restore DbDataSync.slnf
       - name: Build
@@ -141,6 +146,13 @@ jobs:
         with:
           product: DbDataSync
           duckdb: 'false'
+      # the JDBC test project's jars from the Actions cache, so its build makes no request to Maven Central
+      - uses: ./.github/actions/jdbc-cache
+      # postgres-logical installs wal2json from .apt-archives/postgres-logical (its build context), not from Debian's and PGDG's servers
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: postgres-logical
+          dockerfile: testenv/postgres-logical/Dockerfile
       - name: Start the databases
         # Every engine Sync's suites use: both SQL Servers (the first with Agent on, for CDC), the PostgreSQL with logical decoding
         # (built from testenv/postgres-logical, with a fresh postgres:17 base), MySQL, MariaDB, Oracle. `up` waits on each one's own

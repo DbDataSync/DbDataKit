@@ -306,6 +306,49 @@ public sealed class ConfigStartupTests
     }
 
     [Fact]
+    public async Task Server_run_with_repo_keeps_its_state_and_logs_in_that_folder()
+    {
+        var dir = NewDataDirectory(null);
+        using var stop = new CancellationTokenSource();
+        var run = Cli.RunAsync(["server", "run", "--repo", dir, "--Gateway:Listen=http://127.0.0.1:0", "--Gateway:Public:Listen=https://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"],
+            new DbDataKit.Cli.CliContext(TextWriter.Null, TextWriter.Null, TextReader.Null, stop.Token));
+        var logs = Path.Combine(SuiteServices.LogsRootFor(SuiteServices.Gateway, dir), SuiteServices.Gateway.LogFolder);
+        var state = DbDataGateway.Server.State.GatewayState.PathIn(dir);
+        var file = SuiteServices.Gateway.FailureFileIn(SuiteServices.LogsRootFor(SuiteServices.Gateway, dir));
+
+        var deadline = DateTime.UtcNow.AddSeconds(90);
+        while (!run.IsCompleted && !(Directory.Exists(logs) && File.Exists(state) && !File.Exists(file)) && DateTime.UtcNow < deadline)
+            await Task.Delay(100);
+        Assert.False(run.IsCompleted, "the gateway stopped instead of serving: " + (File.Exists(file) ? File.ReadAllText(file) : ""));
+        Assert.True(Directory.Exists(logs), $"no logs folder in {dir}");
+        Assert.True(File.Exists(state), $"no state in {dir}");
+        Assert.True(File.Exists(GatewayConfigFile.PathIn(dir)), "the starter settings were not written in the folder --repo names");
+        stop.Cancel();
+        Assert.Equal(0, await run);
+        TryDelete(dir);
+    }
+
+    [Theory]
+    [InlineData(new[] { "--repo", "a" }, "a")]
+    [InlineData(new[] { "--repo=a" }, "a")]
+    [InlineData(new[] { "--Gateway:DataDirectory=b", "--repo", "a" }, "a")]
+    public void Repo_becomes_the_data_directory_setting_and_wins_over_one_given_beside_it(string[] args, string folder)
+    {
+        var rewritten = GatewayConfigFile.RepoAsDataDirectory(args)!;
+        Assert.DoesNotContain(rewritten, a => a.StartsWith("--repo", StringComparison.Ordinal));
+        Assert.Equal($"--Gateway:DataDirectory={Path.GetFullPath(folder)}", rewritten[^1]);
+        Assert.Equal(Path.GetFullPath(folder), GatewayConfigFile.ResolveDataDirectory(args));
+    }
+
+    [Fact]
+    public async Task Server_run_with_repo_and_no_folder_is_a_usage_error()
+    {
+        var error = new StringWriter();
+        Assert.Equal(DbDataKit.Cli.CliExit.Usage, await Cli.RunAsync(["server", "run", "--repo"], new DbDataKit.Cli.CliContext(TextWriter.Null, error, TextReader.Null)));
+        Assert.Contains("--repo needs the data folder", error.ToString());
+    }
+
+    [Fact]
     public async Task A_folder_every_account_can_write_fails_the_folder_step_naming_the_switch_and_starts_with_a_warning_when_it_is_skipped()
     {
         var dir = NewDataDirectory(null);
