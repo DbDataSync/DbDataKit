@@ -1,6 +1,7 @@
 # Deletes the branch of a pull request once it is merged, so branches do not pile up.
 # (The repository setting "Automatically delete head branches" does the same; this keeps the rule in the repository where it can be read and does not depend on the setting.)
-# It leaves the branch alone when another open pull request is based on it, and never touches a branch of a fork or the default branch.
+# It leaves the branch alone when another open pull request is based on it, and never touches a branch of a fork, the default branch, `next`
+# or `status` (the long-lived branches of CLAUDE.md, "Branches").
 # When the merged branch is a subject's `work/<slug>`, it also deletes the task branches `backup/<slug>-<n>` of the task ids its commits start with
 # (`INSTALLER-3: ...`), when the pull request carried their tip (scripts/backup_branches.py tasks; docs/branch-cleanup.md, "Task branches").
 name: Delete merged branch
@@ -18,7 +19,9 @@ jobs:
     if: >-
       github.event.pull_request.merged == true &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.head.ref != github.event.repository.default_branch
+      github.event.pull_request.head.ref != github.event.repository.default_branch &&
+      github.event.pull_request.head.ref != 'next' &&
+      github.event.pull_request.head.ref != 'status'
     runs-on: ubuntu-latest
     steps:
       - name: Delete the head branch
