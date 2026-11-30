@@ -2,5 +2,6 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\DbDataKit.Sandbox\DbDataKit.Sandbox.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sandbox.TestCaller\DbDataKit.Sandbox.TestCaller.csproj" />
   </ItemGroup>
 </Project>

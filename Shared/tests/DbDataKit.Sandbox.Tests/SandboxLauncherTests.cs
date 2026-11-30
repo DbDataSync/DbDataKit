@@ -274,6 +274,60 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
     }
 
     [Fact]
+    public async Task A_caller_in_a_container_gets_the_same_results_through_the_mounted_socket_and_folders()
+    {
+        engine.Need();
+        const string callerImage = "mcr.microsoft.com/dotnet/runtime:10.0";
+        if (!await engine.Docker.ImageExistsAsync(callerImage, Cancel)) await engine.Docker.PullAsync(callerImage, Cancel);
+        var socket = Path.Combine(root, "launcher.sock");
+        using var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        listener.Bind(new UnixDomainSocketEndPoint(socket));
+        listener.Listen();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        var serving = engine.Launcher(root).ServeAsync(listener, stop.Token);
+        // the same request a caller on the host sends: a run's name and folders relative to the launcher's shared folder, never a host path
+        File.WriteAllText(Path.Combine(root, "request.json"),
+            Request("from-container", ["sh", "-c", "cat /input/packages/orders/job.txt > /work/out.txt; id -u"], readOnly: ["packages/orders"]));
+        // the caller runs as this test's account, as the Runner's container runs as the Runner's, with the launcher's folder mounted at /sandbox
+        var id = await engine.Docker.CreateAsync(new System.Text.Json.Nodes.JsonObject
+        {
+            ["Image"] = callerImage,
+            ["Cmd"] = new System.Text.Json.Nodes.JsonArray("sh", "-c",
+                "dotnet /caller/DbDataKit.Sandbox.TestCaller.dll /sandbox/launcher.sock < /sandbox/request.json; echo; cat /sandbox/runs/from-container/out.txt"),
+            ["User"] = $"{OwnUid()}",
+            ["Env"] = new System.Text.Json.Nodes.JsonArray("HOME=/tmp", "DOTNET_CLI_TELEMETRY_OPTOUT=1"),
+            ["Labels"] = new System.Text.Json.Nodes.JsonObject { [SandboxLauncher.RunLabel] = "caller" },
+            ["HostConfig"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["NetworkMode"] = "none",
+                ["Binds"] = new System.Text.Json.Nodes.JsonArray($"{root}:/sandbox:rw", $"{AppContext.BaseDirectory}:/caller:ro"),
+            },
+        }, Cancel);
+        try
+        {
+            await engine.Docker.StartAsync(id, Cancel);
+            Assert.Equal(0, await engine.Docker.WaitAsync(id, Cancel));
+            var (stdout, stderr, _) = await engine.Docker.LogsAsync(id, 1 << 20, Cancel);
+            var lines = stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.True(lines.Length == 2, $"the caller printed: {stdout}{stderr}");
+            var result = JsonSerializer.Deserialize<SandboxResult>(lines[0], new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+            Assert.Null(result.Refused);
+            Assert.Null(result.Unavailable);
+            Assert.Null(result.Failure);
+            Assert.Equal(0, result.ExitCode);
+            Assert.Equal("65534\n", result.Stdout);
+            // the caller reads the run's output in the mounted runs folder
+            Assert.Equal("the package", lines[1]);
+        }
+        finally
+        {
+            await engine.Docker.RemoveAsync(id, CancellationToken.None);
+            await stop.CancelAsync();
+            await serving;
+        }
+    }
+
+    [Fact]
     public async Task A_run_sees_only_the_variables_its_request_names()
     {
         engine.Need();

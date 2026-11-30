@@ -17,6 +17,8 @@
     and `Decide` (a result whose sandbox was unavailable is refused at `refuse`, labelled Unsandboxed (allowed) at `allow`).
 - Tests (`DbDataKit.Sandbox.Tests`): the prototype's tests on the library, plus variables, the container body, the runtime (gVisor's kernel),
   output cut, a run already running, an account not served, no platform, no launcher, the setting.
+- A caller in a container: `DbDataKit.Sandbox.TestCaller` runs in `mcr.microsoft.com/dotnet/runtime:10.0` as the test's account, with the
+  launcher's folder mounted at `/sandbox`, sends the same request through the mounted socket and reads the run's output in the mounted `runs`.
 - CI (`.github/workflows/_shared.yml`): after the Shared tests, the Linux leg installs Ubuntu's `runsc` through the apt cache, registers it with
   Docker on the ptrace platform and runs `SandboxLauncherTests` again under it.
 
@@ -27,7 +29,6 @@
 - The owners and modes of the launcher's folders: today a run's folder is open to every account (the prototype's mode). How a package's files reach
   `shared`, and how a caller writes a run's inputs before the run, when callers may not create folders under `runs` (a link there would be bound
   at `/work`).
-- A caller in a container through the mounted socket and folders, and its test.
 - The Runner and the Workspace calling the launcher: reading `sandbox.missing` from `server.yaml`, the label on the run and the audit row at
   `allow`.
 - Removing a run's folder after the run (files the sandbox account wrote are its own).

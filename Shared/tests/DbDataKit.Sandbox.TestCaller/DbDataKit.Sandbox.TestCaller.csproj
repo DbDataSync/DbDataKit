@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A caller of the sandbox launcher that DbDataKit.Sandbox.Tests runs inside a container, to check that a service in a container reaches the
+       launcher through its mounted socket and folders. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <UseMicrosoftTestingPlatformRunner>false</UseMicrosoftTestingPlatformRunner>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Remove="xunit.v3" />
+    <ProjectReference Include="..\..\src\DbDataKit.Sandbox\DbDataKit.Sandbox.csproj" />
+  </ItemGroup>
+</Project>

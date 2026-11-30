@@ -235,6 +235,7 @@
     <Project Path="tests/DbDataKit.Runner.TestPackage/DbDataKit.Runner.TestPackage.csproj" />
     <Project Path="tests/DbDataKit.Runner.Execution.Tests/DbDataKit.Runner.Execution.Tests.csproj" />
     <Project Path="tests/DbDataKit.Sandbox.Tests/DbDataKit.Sandbox.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Sandbox.TestCaller/DbDataKit.Sandbox.TestCaller.csproj" />
     <Project Path="tests/DbDataKit.Scheduling.Tests/DbDataKit.Scheduling.Tests.csproj" />
     <Project Path="tests/DbDataKit.Delivery.Tests/DbDataKit.Delivery.Tests.csproj" />
     <Project Path="tests/DbDataKit.Deploy.Tests/DbDataKit.Deploy.Tests.csproj" />
