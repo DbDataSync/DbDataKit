@@ -59,13 +59,16 @@
   `runsc` on a new Ubuntu 26.04 machine and some runs end with exit 2. Options: name supported runsc builds in the install docs; install gVisor's
   own release (pinned and hash-checked) instead of the distribution's; check runsc with a probe run when the launcher starts and refuse to start
   with a message. Recommendation: the probe at start, plus the pinned release.
+  Answered by the owner: the probe run at start, plus gVisor's own release, pinned and hash-checked.
 
 ## Defaults taken
 
 - D1: the request's field for variables is `variables`, a JSON object of name to value. Example: `"variables": {"ORDER": "42"}` sets `ORDER=42`;
   `env`, Docker's own name, stays refused by name.
+  Accepted by the owner.
 - D2: a variable's name is letters, digits and underscores, not starting with a digit, up to 128 characters; at most 64 variables and 64 KiB in all;
   no name is refused for what it is (`LD_PRELOAD` is allowed: it reaches only the sandboxed process).
+  Accepted by the owner.
 - D3: the launcher keeps at most 1 MiB of each output stream and reads at most 1 MiB of a request.
 - D4: the first runtime in a default list is `dotnet`, `mcr.microsoft.com/dotnet/runtime:10.0`, by tag (not yet written into code: the list is the
   settings file's, which the service part adds).
