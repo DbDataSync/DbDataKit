@@ -448,6 +448,57 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
     }
 
     [Fact]
+    [System.Runtime.Versioning.SupportedOSPlatform("linux")]
+    public async Task A_caller_shares_a_folder_runs_read_it_and_the_caller_can_no_longer_change_it()
+    {
+        engine.Need();
+        await using var served = await ServeAsync();
+        var client = new SandboxClient(served.Socket, root);
+
+        await using (var share = await client.CreateShareAsync("packages/orders/2.0", Cancel))
+        {
+            Directory.CreateDirectory(Path.Combine(share.Folder, "bin"));
+            File.WriteAllText(Path.Combine(share.Folder, "job.txt"), "version 2");
+            File.WriteAllText(Path.Combine(share.Folder, "bin", "job.sh"), "echo from the job");
+            File.SetUnixFileMode(Path.Combine(share.Folder, "bin", "job.sh"), (UnixFileMode)0x1ED);
+            await share.SealAsync(Cancel);
+        }
+
+        var shared = Path.Combine(root, "shared", "packages", "orders", "2.0");
+        Assert.Equal((UnixFileMode)0x1ED, File.GetUnixFileMode(shared));
+        Assert.Equal((UnixFileMode)0x1A4, File.GetUnixFileMode(Path.Combine(shared, "job.txt")));
+        Assert.Equal((UnixFileMode)0x1ED, File.GetUnixFileMode(Path.Combine(shared, "bin", "job.sh")));
+        await WaitUntil(() => Task.FromResult(!Directory.EnumerateFileSystemEntries(Path.Combine(root, "runs")).Any()));
+        var result = await client.RunAsync(Parse(Request("reads-shared", ["sh", "-c", "cat job.txt; echo; sh bin/job.sh"], readOnly: ["packages/orders/2.0"]))
+            with { Command = ["sh", "-c", "cd /input/packages/orders/2.0 && cat job.txt && echo && sh bin/job.sh"] }, Cancel);
+        Ended(result);
+        Assert.Equal("version 2\nfrom the job\n", result.Stdout);
+
+        var again = await Assert.ThrowsAsync<SandboxRefusedException>(() => client.CreateShareAsync("packages/orders/2.0", Cancel));
+        Assert.Contains("is shared already", again.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_share_that_holds_a_link_is_refused_and_nothing_is_shared()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the launcher is for Linux");
+        await using var served = await ServeAsync();
+        var client = new SandboxClient(served.Socket, root);
+
+        await using (var share = await client.CreateShareAsync("packages/linked/1.0", Cancel))
+        {
+            File.CreateSymbolicLink(Path.Combine(share.Folder, "secret"), Path.Combine(root, "secret.txt"));
+            var refused = await Assert.ThrowsAsync<SandboxRefusedException>(() => share.SealAsync(Cancel));
+            Assert.Contains("holds secret, which is a link or not a file or a folder", refused.Message, StringComparison.Ordinal);
+        }
+
+        Assert.False(Directory.Exists(Path.Combine(root, "shared", "packages", "linked")));
+        await WaitUntil(() => Task.FromResult(!Directory.EnumerateFileSystemEntries(Path.Combine(root, "runs")).Any()));
+        foreach (var path in new[] { "../escape", "packages/.hidden", "/etc" })
+            await Assert.ThrowsAsync<SandboxRefusedException>(() => client.CreateShareAsync(path, Cancel));
+    }
+
+    [Fact]
     public async Task A_caller_whose_account_the_launcher_does_not_serve_is_refused()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("the launcher is for Linux");
@@ -498,6 +549,29 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
 
     private Task<SandboxResult> ThroughTheSocketAsync(string request) => ThroughTheSocketAsync(Parse(request), Settings(root));
+
+    private sealed record Served(string Socket, CancellationTokenSource Stop, Task Serving, Socket Listener) : IAsyncDisposable
+    {
+        public async ValueTask DisposeAsync()
+        {
+            await Stop.CancelAsync();
+            await Serving;
+            Listener.Dispose();
+            Stop.Dispose();
+        }
+    }
+
+    // the launcher on a socket in the test's folder, until the returned value is disposed
+    private Task<Served> ServeAsync()
+    {
+        var path = Path.Combine(root, "launcher.sock");
+        File.Delete(path);
+        var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        listener.Bind(new UnixDomainSocketEndPoint(path));
+        listener.Listen();
+        var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        return Task.FromResult(new Served(path, stop, engine.Launcher(root).ServeAsync(listener, stop.Token), listener));
+    }
 
     private static SandboxRequest Parse(string request) => JsonSerializer.Deserialize<SandboxRequest>(request, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
 

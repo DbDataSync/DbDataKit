@@ -68,6 +68,49 @@ public static partial class SandboxFolders
     [LibraryImport("libc", EntryPoint = "chown", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
     private static partial int Chown(string path, int owner, int group);
 
+    /// <summary>What an entry is, read without following a link: a regular file, a folder, or anything else.</summary>
+    public enum EntryKind
+    {
+        File,
+        Folder,
+        Other,
+    }
+
+    /// <summary>The entry's kind and whether any execute bit is set, read with <c>statx</c> without following a link.</summary>
+    public static (EntryKind Kind, bool Executable) Stat(string path)
+    {
+        if (OperatingSystem.IsWindows()) return (Directory.Exists(path) ? EntryKind.Folder : EntryKind.File, false);
+        // struct statx: stx_mode (u16) at offset 28; the struct is the same on every architecture
+        Span<byte> buffer = stackalloc byte[256];
+        if (Statx(-100 /* AT_FDCWD */, path, 0x100 /* AT_SYMLINK_NOFOLLOW */, 0x3 /* STATX_TYPE | STATX_MODE */, ref buffer[0]) != 0)
+            throw new IOException($"The launcher could not read {path} (errno {Marshal.GetLastPInvokeError()}).");
+        var mode = BitConverter.ToUInt16(buffer[28..30]);
+        var kind = (mode & 0xF000) switch { 0x8000 => EntryKind.File, 0x4000 => EntryKind.Folder, _ => EntryKind.Other };
+        return (kind, (mode & 0x49) != 0);
+    }
+
+    /// <summary>
+    /// Makes an entry the launcher's own, without following a link: its owner and group become the launcher's, and its mode
+    /// <paramref name="mode"/>, so the account that made it can no longer change it or what it holds.
+    /// </summary>
+    public static void TakeOver(string path, UnixFileMode mode)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        if (Stat(path).Kind == EntryKind.Other) throw new IOException($"{path} is not a file or a folder.");
+        if (Lchown(path, (int)GetEffectiveUid(), (int)GetEffectiveGid()) != 0)
+            throw new IOException($"The launcher could not take {path} over (errno {Marshal.GetLastPInvokeError()}).");
+        File.SetUnixFileMode(path, mode);
+    }
+
+    [LibraryImport("libc", EntryPoint = "statx", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int Statx(int directory, string path, int flags, uint mask, ref byte buffer);
+
+    [LibraryImport("libc", EntryPoint = "lchown", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int Lchown(string path, int owner, int group);
+
+    [LibraryImport("libc", EntryPoint = "geteuid")]
+    private static partial uint GetEffectiveUid();
+
     [LibraryImport("libc", EntryPoint = "getegid")]
     private static partial uint GetEffectiveGid();
 }

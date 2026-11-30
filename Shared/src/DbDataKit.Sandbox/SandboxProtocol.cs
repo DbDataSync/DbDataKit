@@ -43,6 +43,11 @@ public static class SandboxProtocol
                     await WriteAsync(stream, SandboxResult.Refuse($"The request is longer than {launcher.Settings.MaxRequestBytes} bytes."), cancel);
                     return;
                 }
+                if (SandboxShare.IsShare(request, out var sharePath))
+                {
+                    await ShareAsync(launcher, stream, reader, sharePath!, (int)gid, log, cancel);
+                    return;
+                }
                 var (run, answer) = await launcher.OpenAsync(request, (int)gid, cancel);
                 if (run is null)
                 {
@@ -78,6 +83,53 @@ public static class SandboxProtocol
         {
             // the caller went away, or the launcher is stopping: there is no one to answer, and the run was closed above
             log.LogWarning(e, "The sandbox launcher lost a caller.");
+        }
+    }
+
+    private static async Task ShareAsync(SandboxLauncher launcher, Stream stream, LineReader reader, string path, int gid, ILogger log, CancellationToken cancel)
+    {
+        string? id, folder, refusal;
+        try
+        {
+            (id, folder, refusal) = SandboxShare.Open(launcher.Settings, path, gid);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            log.LogError(e, "The sandbox launcher could not make a staging folder to share {Path}.", path);
+            await WriteAsync(stream, SandboxResult.Failed($"The launcher could not make the staging folder: {e.Message}"), cancel);
+            return;
+        }
+        if (refusal is not null)
+        {
+            await WriteAsync(stream, SandboxResult.Refuse(refusal), cancel);
+            return;
+        }
+        try
+        {
+            await WriteAsync(stream, new JsonObject { ["id"] = id }, cancel);
+            var seal = await reader.ReadAsync(cancel);
+            if (seal is null) return;
+            if (!SandboxShare.IsSeal(seal))
+            {
+                await WriteAsync(stream, SandboxResult.Refuse("The launcher expected {\"seal\":true}."), cancel);
+                return;
+            }
+            string? why;
+            try
+            {
+                why = SandboxShare.Seal(launcher.Settings, folder!, path, log);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                log.LogError(e, "The sandbox launcher could not share {Path}.", path);
+                why = $"The launcher could not share the folder '{path}': {e.Message}";
+            }
+            await WriteAsync(stream, why is null ? new SandboxResult(0, "", "", false) : SandboxResult.Refuse(why), cancel);
+            await reader.ReadToEndAsync(cancel);
+        }
+        finally
+        {
+            SandboxFolders.Delete(folder!, log);
         }
     }
 

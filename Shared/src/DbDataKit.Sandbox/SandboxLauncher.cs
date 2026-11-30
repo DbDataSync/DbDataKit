@@ -46,6 +46,8 @@ public sealed class SandboxLauncher(SandboxLauncherSettings settings, DockerApi 
             log.LogInformation("Removing the run folder {Folder}, left behind by an earlier launcher.", leftover);
             SandboxFolders.Delete(leftover, log);
         }
+        foreach (var leftover in Directory.EnumerateDirectories(settings.SharedFolder, ".sharing-*"))
+            SandboxFolders.Delete(leftover, log);
         var runtime = settings.Runtimes.First();
         try
         {

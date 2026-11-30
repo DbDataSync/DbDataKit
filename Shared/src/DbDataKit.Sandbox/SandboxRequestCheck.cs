@@ -102,6 +102,15 @@ public static partial class SandboxRequestCheck
             : null;
     }
 
+    /// <summary>Why <paramref name="path"/> cannot be shared under the launcher's <c>shared</c> folder, or null.</summary>
+    public static string? CheckSharedPath(string root, string path)
+    {
+        if (CheckFolder(root, "shared/" + path, path, mustExist: false) is { } why) return why;
+        return path.Split('/').Any(s => s.StartsWith('.'))
+            ? $"The folder '{path}' must not hold a part that starts with '.'."
+            : null;
+    }
+
     // A folder is bound only when it lies under the launcher's root with no link on the way: the container platform follows links when it binds a
     // folder, so a link would bind whatever it points at. Callers cannot write the shared folder or the runs folder itself, so no link can be put
     // there between this check and the bind.
