@@ -112,19 +112,6 @@ Awaiting the owner. The goldens list the command line's tools (`ui mcp`). The Ga
 Recommendation: option 2, since CLOUDDEV-5 depends on AGENTTOOLS-5 and lands after the module's tools could be operations; CLOUDDEV-5 then names
 AGENTTOOLS-10 as the source of the Gateway's list.
 
-### AGENTTOOLS-P11: the traits of `semantic query` and `semantic members`
-
-Awaiting the owner; found while writing the Gateway's golden. `semantic query` returns rows and `semantic members` returns the values of an
-attribute, but both declare the effect class offline only, so their traits are `reads-definitions` alone. `ui mcp --refuse-data`, and the
-first data rules of AGENTTOOLS-3 that read the trait `reads-data`, do not leave them out. Example: an agent through a cloud provider whose rule refuses
-data calls `semantic_query` on the Gateway and receives the revenue per customer.
-
-- Option 1: both verbs declare `reads-data` (`EffectClass.TargetReadOnly`, or the trait added), so the Gateway's golden changes to
-  `semantic_query  reads-definitions,reads-data` and the data rules leave them out.
-- Option 2: keep them as they are, as aggregates the person may already see.
-
-Recommendation: option 1, in AGENTTOOLS-3 or a task of SEMANTICS; a data rule that a semantic query passes is not a data rule.
-
 ## Requirements for the permissions model
 
 The full model of roles and permissions is later (Open designs). The first version meets these, so that model is an addition, not a rework:
