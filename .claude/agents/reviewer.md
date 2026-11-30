@@ -28,20 +28,21 @@ For the subject `<SLUG>` (slug in lower case `<slug>`):
      merge and report it to the session as a question for the owner.
 3. Push `work/<slug>`.
 
-## Step 2: merge into main
+## Step 2: merge
 
-One pull request at a time across the whole repository.
+One pull request at a time across the repository. The target is `main` until the `next` branch exists (CI-13 in `planning/CI.md`), and `next` after that.
 
-1. Open or update the pull request from `work/<slug>` into `main`; its title starts with the slug (`INSTALLER: ...`) and its description lists the tasks
-   and the proposals it adds or removes.
-2. With branch protection and the merge queue on, enqueue it: they prove it merges cleanly and CI is green on the combined result. Until they are on,
-   merge `origin/main` into `work/<slug>`, push, wait until CI is green on that head, then merge. If `main` moves meanwhile, repeat.
-   When a job fails, compare its failure with `docs/ci-flakes.md`:
+1. Open or update the pull request from `work/<slug>` into the target. Its title starts with the slug (`INSTALLER: ...`), and its description lists
+   the tasks and the proposals it adds or removes.
+2. Merge the target into `work/<slug>`, push, and wait until CI is green on that head. If the target moved since then only in `planning/`, `docs/`
+   or `*.md` files, and merging it in gives no conflict, the green run still counts: merge it in without waiting again.
+3. When a job fails, compare the failure with `docs/ci-flakes.md`:
    - It matches an entry: rerun that job once. If it fails again, treat it as real.
-   - It matches no entry: treat it as real. Report it to the session with the failing test and the log excerpt, and do not rerun it.
-   - A test that failed and then passed on a rerun the reviewer made anyway (for example, before this rule): report it to the session as a new
-     flake, so it gets an entry and a fix task.
-3. Merge with a merge commit (not a squash), so the task branches stay contained in `main`.
+   - It matches no entry, and the failing test is in code the pull request does not change: add an entry with a new fix task in `planning/CI.md`,
+     rerun the job once, and name the new entry in your report.
+   - Anything else: treat it as real and report it with the failing test and the log excerpt.
+4. When CI is green, report "ready" to the session with the pull request number and head commit. The session makes the merge call, with a merge
+   commit (not a squash, so the task branches stay contained), and tells you when it has merged. Then start the next pull request from the new target.
 
 ## Checklist (before the merge)
 

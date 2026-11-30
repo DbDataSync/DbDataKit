@@ -13,8 +13,18 @@ namespace DbDataKit.Delivery.Tests;
 /// </summary>
 public sealed class ConnectionChannelTests : IDisposable
 {
-    private const string Part = "CANARY-token-9f3a/part2-77aa";
+    private const string Part = "CANARY-token-qx7k/part2-77aa";
     private const string Sig = "CANARY-sig+value=7f";
+
+    /// <summary>
+    /// The pieces of <see cref="Part"/> and <see cref="Sig"/> (raw and URL-encoded) whose presence anywhere means the address leaked. Each holds a
+    /// character that no GUID, timestamp or generated id carries (a letter past 'f', '&amp;', '=' or '%'), so the GUIDs and times in a log line cannot
+    /// match one by chance; a hex-only piece such as "9f3a" would match a random GUID about once in a thousand runs, since every log line carries the message id.
+    /// </summary>
+    private static readonly string[] SecretFragments = ["CANARY", "qx7k", "part2-77aa", "7f" + "&", "value=7f", "value%3D7f", "sig%3D"];
+
+    /// <summary>The fragments of <see cref="SecretFragments"/> found in a text, in list order.</summary>
+    private static List<string> LeakedFragments(string text) => SecretFragments.Where(f => text.Contains(f, StringComparison.Ordinal)).ToList();
 
     private readonly List<IDisposable> _disposables = [];
 
@@ -279,9 +289,31 @@ public sealed class ConnectionChannelTests : IDisposable
         Assert.NotEqual("sent", row.Status);
         Assert.False(string.IsNullOrEmpty(row.LastDetail));
         var everything = string.Join('\n', new[] { row.Subject, row.BodyText, row.BodyHtml, row.Link, row.LastDetail, row.Source }.Concat(row.Recipients).Concat(h.Store.Attempts(id).Select(a => a.Detail)).Concat(log.Lines));
-        foreach (var secret in new[] { "CANARY", "9f3a", "part2-77aa", "7f" + "&", "value=7f", "value%3D7f", "sig%3D" })
-            Assert.DoesNotContain(secret, everything, StringComparison.Ordinal);
+        Assert.Empty(LeakedFragments(everything));
         Assert.NotEmpty(log.Lines);
+    }
+
+    [Fact]
+    public void A_secret_fragment_is_found_when_planted_and_no_guid_or_timestamp_matches_one_by_chance()
+    {
+        var noise = new System.Text.StringBuilder();
+        var start = DateTimeOffset.UtcNow;
+        for (var i = 0; i < 20_000; i++)
+        {
+            var id = i % 2 == 0 ? Guid.NewGuid() : Guid.CreateVersion7(start.AddMilliseconds(i));
+            noise.Append($"delivery: message {id} for channel alerts at {start.AddSeconds(i):O} ({id:N}) sender host:{i}:{id.ToString("N")[..6]}\n");
+        }
+        var text = noise.ToString();
+        Assert.Empty(LeakedFragments(text));
+
+        foreach (var fragment in SecretFragments)
+        {
+            var planted = text.Insert(text.Length / 2, fragment);
+            Assert.Equal(new[] { fragment }, LeakedFragments(planted));
+        }
+        // each fragment holds a character outside what a GUID or an ISO timestamp is written with, so the empty answer above is not luck
+        const string idAndTimeCharacters = "0123456789abcdefABCDEF-{}():.TZ+ ";
+        Assert.All(SecretFragments, f => Assert.Contains(f, c => !idAndTimeCharacters.Contains(c)));
     }
 
     [Fact]
@@ -296,7 +328,7 @@ public sealed class ConnectionChannelTests : IDisposable
         await service.RunOnceAsync();
         var row = h.Store.Find(id)!;
         Assert.Equal("sent", row.Status);
-        Assert.Equal("/hook/CANARY-token-9f3a/part2-77aa", Assert.Single(http.Seen).Path);          // the call went to the composed address
+        Assert.Equal("/hook/CANARY-token-qx7k/part2-77aa", Assert.Single(http.Seen).Path);          // the call went to the composed address
         Assert.DoesNotContain("CANARY", row.LastDetail);                                            // the far side's echo of it is scrubbed
         Assert.Contains("200 OK from 127.0.0.1", row.LastDetail);
     }

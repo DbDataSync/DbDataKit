@@ -23,13 +23,7 @@ public static class ConsoleCli
 
     public static Task<int> RunAsync(string[] args) => RunAsync(args, CliContext.Console());
 
-    public static async Task<int> RunAsync(string[] args, CliContext context) => await Removed.TryAnswerAsync(args, context.Error) ?? await Router().RunAsync(args, context);
-
-    /// <summary>The commands that went with the console's embedded runner (plan 35 I2): each answers with where its feature went.</summary>
-    public static RemovedCommands Removed { get; } = new(Program, new Dictionary<string, string>
-    {
-        ["runner"] = "the console no longer embeds a runner (plan 35 I2). Packages, production ones included, run on a DbDataRunner server paired with the console, whose own posture choices an administrator records there; the console's own retention and backup are state.housekeeping in settings.yaml.",
-    });
+    public static Task<int> RunAsync(string[] args, CliContext context) => Router().RunAsync(args, context);
 
     public static NounRouter Router(Func<string, string?>? environment = null, Func<DbDataKit.State.Engines.Snapshots.MoveOptions, DbDataKit.State.Engines.Snapshots.MoveOptions>? configureMove = null) => new(Program,
     [

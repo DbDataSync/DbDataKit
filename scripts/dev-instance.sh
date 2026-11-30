@@ -279,8 +279,6 @@ pair() { # service: a single-use token from the console and the service's own pa
 run_args() { # service -> the arguments of its `server run`
   case "$1" in
     console) echo "server run --repo $(folder_of console) --web-root $ROOT/Shared/web/console/dist" ;;
-    # the Gateway's server run takes its data folder as a setting; --repo is what its other commands take
-    gateway) echo "server run --Gateway:DataDirectory=$(folder_of gateway)" ;;
     *) echo "server run --repo $(folder_of "$1")" ;;
   esac
 }

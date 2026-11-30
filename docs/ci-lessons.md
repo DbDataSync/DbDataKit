@@ -276,6 +276,14 @@ The CI runners are small (two cores, Windows and Linux), run many jobs at once, 
 | a built app's page shows nothing; the browser console says a module script was blocked | the app's `index.html` loads `main.js` with `type="module"`; a sandboxed document has an opaque origin and a module script is fetched with CORS, which the host does not answer | a plain `<script src="main.js">`: the bundle of one entry carries no `import` or `export` (`AppsBuildTests` checks) |
 | `BuildChildIsolationTests.A_real_child_started_by_the_bundler_sees_none_of_the_hosts_variables` (Shared, Linux) fails now and then with `The bundler '/tmp/child-.../fake-bun' could not be started` | ETXTBSY ("Text file busy"): the test wrote its fake bundler script and ran it while other tests of the same assembly started processes; a process started on another thread holds a copy of the test process's open descriptors from its fork until its exec, so the script's write descriptor was still open somewhere when it was executed. Writing to a temporary name and renaming does not help (the copy refers to the same file); a stress run of 1,500 starts with four threads starting processes failed 24 times written in place and 33 times renamed | a test writes a script or program it runs **before** the tests of its assembly run in parallel: an assembly fixture (`FakeBundlerFixture`, `[assembly: AssemblyFixture(...)]`), not the test body. The bundler now says the system's reason when the cause is not a missing program (`... could not be started: ... Text file busy`), so the next such failure names itself |
 
+### Process sandboxes (Bubblewrap)
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| a `DbDataKit.Sandbox.Tests` test fails with "Bubblewrap is required but bwrap is not installed" on a Linux runner | the machine has no `bwrap` (the `ubuntu-latest` image carries it today; a container or another image may not) | the Linux leg of `_shared.yml` installs `bubblewrap` through the apt cache (`.github/actions/apt-cache`, name `shared-bubblewrap`) and sets `DBDATAKIT_TEST_REQUIRE_BWRAP=true`; a new job that runs these tests needs both, or the tests skip |
+| the same tests fail with "bwrap could not start a sandbox here" and the error bwrap gave | Ubuntu 24.04 limits unprivileged user namespaces through AppArmor (`kernel.apparmor_restrict_unprivileged_userns=1`), and Ubuntu 24.04 ships no AppArmor profile for `bwrap` | the job runs `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` before the tests (the step "Allow user namespaces" of `_shared.yml`) |
+| `bwrap: No permissions to create new namespace` in a Docker container, or `Can't mount proc on /newroot/proc: Operation not permitted` | Docker's default seccomp profile refuses new user namespaces; Docker's masked `/proc` paths stop a fresh `/proc` mount | run the sandbox on the runner itself, not in a container; inside a container it needs `--security-opt seccomp=unconfined` and either `--security-opt systempaths=unconfined` or a sandbox that binds the container's `/proc` instead of mounting its own |
+
 ### Console image / publish
 
 | Signature | Cause | Fix |
@@ -427,6 +435,96 @@ How it works now, and what to keep true when you add a job:
 | `COPY failed` or `not found` for `.native-archives` in the Build image build | the `COPY ... .native-archive[s] /native-archives/` lost its pattern, or a `.dockerignore` excludes the folder | keep the pattern and keep the folder out of every ignore list |
 | `ReplicationChecksIntegrationTests` ... `Collections differ ... [Pass, Pass, Fail]` (history of a check has one more entry than the test made) | the test host also evaluates checks on its clock (FQ10), so an evaluation with no run can fall between the test's own; read a check's history by what each entry is for (its run id), never by position |
 
+### Package mirror outages (apt in image builds and jobs)
+
+Ubuntu's and Debian's package servers are unreachable now and then. The `compose` job once failed for that reason: the Gateway image's
+`apt-get install unixodbc` could not reach `archive.ubuntu.com` or `security.ubuntu.com` and ended with `exit code: 100`. CI image builds and jobs now
+install their packages from a cache CI keeps, and use the mirror only when the cache cannot serve them.
+
+How it works, and what to keep true when you add an image or a job that installs packages:
+
+- **`scripts/apt-install.sh`** installs packages. Given `--archives <folder>`, it copies the package lists and the `.deb` files saved there into
+  place and installs with `apt-get install --no-download`. When the folder is missing, was saved on another release (`ubuntu-noble-amd64`,
+  `debian-trixie-amd64`), or cannot install the packages, it runs `apt-get update` and the download against the mirror: apt's own five retries per
+  file, three rounds with 10 s and 30 s waits between them, and an index that cannot be fetched counts as a failure. With `--fill <folder>` it
+  saves what the packages need into the folder. `--t64` installs a package by its t64 name where the release has one (`libasound2t64` on Ubuntu
+  24.04). Its last line names the source it used:
+
+  ```
+  apt-install: installed unixodbc from the saved packages in /ctx/.apt-archives/gateway (saved on ubuntu-noble-amd64), nothing downloaded
+  apt-install: no saved packages in /ctx/.apt-archives/gateway; using the package mirror
+  apt-install: installed unixodbc from the package mirror
+  ```
+
+- **A Dockerfile** that installs packages has a stage `apt-archives` that saves them with `--fill`, on the image's own base, and installs with
+  `RUN --mount=type=bind,target=/ctx bash /ctx/scripts/apt-install.sh --archives /ctx/.apt-archives/<name> --clean <packages>`. The bind mount
+  reads the build context without copying it, so the saved packages never become a layer of the image, and a local build without them installs
+  from the mirror. The Gateway image (`gateway`), the export layer (`export`) and testenv's `postgres-logical` (`postgres-logical`) work this way.
+  An image whose build context is cut down by a `Dockerfile.dockerignore` lists `scripts/apt-install.sh` and `.apt-archives/<name>` in it
+  (`dist/export`, `testenv/postgres-logical`).
+- **The action `.github/actions/apt-cache`** restores `.apt-archives/<name>/` from the Actions cache. Its key holds the runner image, a hash of the
+  Dockerfile (or of the job's package names) and of `apt-install.sh`, and the ISO week. In a new week the action restores last week's folder and
+  saves the packages again from the mirror (`docker build --target apt-archives --output type=local,...` for an image, `apt-install.sh --fill` on
+  the runner for a job), so the packages pick up security updates. When the mirror cannot be reached it keeps last week's folder and writes a
+  warning, `apt-cache: the package mirror could not be reached for <name>; using the packages saved under <key>`. Given `packages:`, it also
+  installs them on the runner. A job that builds such an image uses the action, with `dockerfile:`, before the build:
+
+  ```yaml
+  - uses: ./.github/actions/apt-cache
+    with:
+      name: gateway
+      dockerfile: DbDataGateway/Dockerfile
+  - run: dist/compose/check.sh dist/compose/gateway.yml dbdatagateway
+  ```
+
+  A job that installs packages on the runner uses it with `packages:` (and `env: ACCEPT_EULA: Y` for `msodbcsql18`), never `sudo apt-get`.
+- **Release jobs use the same weekly cache.** The jobs that build release images restore the saved packages like every other job, so a release
+  never fails because the mirror is down, and its packages can be up to a week old: an update published after the week's first run reaches the
+  images the next week.
+- **The log shows which source was used.** A build that used the cache prints the line `installed ... from the saved packages ..., nothing
+  downloaded` in the step that builds the image. A build that went to the mirror prints `using the package mirror` first.
+- **`scripts/check_apt_cache.py`** (run by the `package-versions` job; test in `scripts/tests`) fails a Dockerfile, a workflow step or a composite
+  action that calls `apt-get` or `apt` to install, update or upgrade, a Dockerfile that installs from `.apt-archives` without a stage `apt-archives`,
+  and a job that builds such an image (`docker build`, a compose file, `testenv.sh up` with an engine built from it) without the action before it.
+  It is the third check of the same kind, beside `check_duckdb_cache.py` and `check_native_cache.py`, and reuses their workflow parsing.
+- **Cloud sessions are unchanged.** A testenv engine is still pulled whole where it can be. `postgres-logical` is still built, and a cloud session,
+  where the proxy refuses package repositories, has no saved packages, so its build still fails there as before.
+- **`npx playwright install --with-deps`** (the browser stories of the console and of Build) runs apt itself and still goes to the mirror.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| `apt-install: apt-get update failed 3 times; the package mirror is not reachable or does not have the packages` in an image build, after `apt-install: no saved packages in ...` | the mirror is down and the Actions cache has no folder for this image yet (its Dockerfile or `apt-install.sh` changed, or the cache was evicted) | re-run once the mirror is back; the first green run saves the folder |
+| `::warning::apt-cache: the package mirror could not be reached for <name>; using the packages saved under ...` | a weekly refresh during an outage | none: the build used last week's packages |
+| `apt-install: the packages in ... were saved on ubuntu-jammy-amd64, this is ubuntu-noble-amd64; using the package mirror` | an image's base moved to another release, and the folder came from the old one | none while the mirror answers: the build installs from it; the next week's fill saves packages of the new release |
+| `ERROR: failed to calculate checksum of ref ...: "/scripts/apt-install.sh": not found` | the image's `Dockerfile.dockerignore` keeps the script out of the build context | add `!scripts/apt-install.sh` and `!.apt-archives/<name>` to it |
+| `check_apt_cache.py`: `job X, step N: it builds <Dockerfile>, but no step before it uses ./.github/actions/apt-cache` | a new job builds an image that installs packages | add the action with that `dockerfile:` before the build |
+
+### Maven Central answers 429 (the JDBC test project's jars)
+
+The JDBC test project (`DbDataSync/tests/DbDataSync.Drivers.Jdbc.Tests`) needs two jars, the PostgreSQL JDBC driver and `commons-logging` (a
+second jar on the class path). It downloads them when it builds, unless JDBC is left out (`DBDATAKIT_TEST_SKIP_JDBC=true`). Maven Central answers
+`429 Too Many Requests` to a runner that downloads too often, and the build then failed with `error MSB3923: Failed to download file
+"https://repo1.maven.org/maven2/..."`. CI now keeps the jars in the Actions cache.
+
+- **The project** reads the jars from the folder `DBDATAKIT_TEST_JDBC_JARS` names, else from `obj/jdbc-jars/`, and downloads a jar only when that
+  folder does not have it: from Maven Central, then from Google's mirror of it (`maven-central.storage-download.googleapis.com`), each with five
+  retries 5 s apart. Its target `DownloadJdbcJars` fills a folder without building:
+  `dotnet msbuild <project> -t:DownloadJdbcJars -p:JdbcJarFolder=<folder>/`.
+- **The action `.github/actions/jdbc-cache`** restores `.jdbc-jars/` from the Actions cache, keyed on the hash of the project file (a new jar
+  version is a miss). On a miss it fills the folder with that target and saves it. It then sets `DBDATAKIT_TEST_JDBC_JARS` for the rest of the job.
+  It needs the .NET SDK, so it comes after `setup-product` or `actions/setup-dotnet`.
+- **The log shows it.** A build with the cache filled has no `Downloading from "https://repo1.maven.org/..."` line; the jars are copied from
+  `.jdbc-jars/` into the test project's output.
+- **`scripts/check_jdbc_cache.py`** (run by the `package-versions` job; test in `scripts/tests`) fails a job whose step runs `dotnet build`, `test`,
+  `publish` or `msbuild` on something that holds the JDBC test project (`DbDataKit.slnx`, `DbDataSync.slnf`, the project or `DbDataSync/tests`)
+  with JDBC on, and no earlier step uses the action. The jobs that do today: `dotnet`, `dotnet-windows` and `dotnet-integration` of
+  `dbdatasync-ci.yml`, and `solution` of `repo-checks.yml`.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| `error MSB3923: Failed to download file "https://repo1.maven.org/maven2/..."`, `429 (Too Many Requests)` in the step `Download the jars the cache does not have` of `jdbc-cache` | a cache miss (a new jar version, or the cache was evicted) while Maven Central limits the runner, and Google's mirror failed too | re-run the job; the next run that fills the cache saves it for every job after |
+| `check_jdbc_cache.py`: `job X, step N: it runs dotnet build ..., which builds the JDBC test project, but no step before it uses ./.github/actions/jdbc-cache` | a new job builds the Sync solution or the whole solution with JDBC on | add `- uses: ./.github/actions/jdbc-cache` after the .NET SDK is set up and before the build |
+
 ### Sync's planner and the runner's engine work (plan 28c E11)
 
 | Signature | Cause | Fix |
@@ -511,6 +609,13 @@ green run rather than run the tests again. `scripts/check_docs_commands.py` keep
 | `suite-single-server-e2e.ps1` fails at "the Runner's startup-failure file is printed", and the Application log says `the logs folder 'C:\ProgramData\DbDataKit\logs\dbdatarunner' cannot be made by NT SERVICE\DbDataRunner ... Access to the path ... is denied` (the same for the Gateway and the Workspace) | the console started first and made the shared `logs` folder, granting each service's account by its name; the other services were not registered yet, their names did not resolve, and they were left out of the folder's access list (the Scoop install registered all four before starting any, so it never showed) | the shared logs folder names each service's account by the SID computed from its name (`WindowsServiceAccounts.VirtualAccountSid`), which needs no registration, and `setup single-server` gives a service its grant on a `logs` folder an earlier start made (`SharedLogsFolder.AllowWriter`); a test that starts the services one after another, registering each just before it starts, is the one that shows it |
 | `setup single-server --skip-folder-permissions-check` (or `service install` over a registered service whose command line changed) prints `Service Control Manager: configure (level 2) 'DbDataKit' failed (AccessDenied, Win32 5)`, and `sc qc` shows the new command line | `WindowsServiceControlManager.Reconfigure` opened the service with change and query access only; setting failure actions that restart the service needs `SERVICE_START` on the handle too, so the first part of the change was made and the failure actions were refused (`Create` opens with full access, and the Scoop install deleted and created the services, so it never showed) | `Reconfigure` opens the service with `SERVICE_START` as well; a test that changes a registered service's command line on a real Windows machine (`suite-single-server-e2e.ps1`, the run with the switch) is the one that shows it |
 
+### Sandbox launcher (containers)
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| a `SandboxLauncherTests` test fails with "Docker is required but no Docker engine socket at /var/run/docker.sock" (or "did not answer or could not pull") on a Linux runner | the job sets `DBDATAKIT_TEST_REQUIRE_DOCKER=true` and the machine has no Docker engine the job's account can use, or it cannot pull `mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine` | GitHub's `ubuntu-latest` runs Docker and puts the runner's account in the `docker` group; a self-hosted runner or a job in a container needs the same, or leaves the variable out so the tests skip. Docker Hub is not used, so its pull limit does not apply |
+| `A_run_is_held_to_its_process_memory_and_time_limits` fails ("can't fork" not found, or the memory run survives) when the tests run on rootless Podman (`DBDATAKIT_TEST_CONTAINER_SOCKET`) | rootless Podman on a machine with cgroup v1 ignores memory, CPU and process limits and says so ("Resource limits are not supported and ignored on cgroups V1 rootless systems") | run rootless Podman only on cgroup v2 with systemd's delegation of the controllers; the CI runners use Docker, which is not rootless |
+
 ### Infrastructure (not your change; re-run once, then look closer)
 
 | Signature | What it is |
@@ -584,6 +689,7 @@ green run rather than run the tests again. `scripts/check_docs_commands.py` keep
 | `ReplicationPairsTests.A_runner_owned_replication_keeping_its_state_on_the_target_is_followed_...` fails for the pairs (sqlserver, mysql), (postgres, mariadb) and (sqlserver, oracle): the copy is never made | `tracking: target\|both` is checked at save by `TrackingResolution.Validate` (the API's save, with the connection's engine; `ConfigRepository.SaveReplicationTask` itself does not) and resolves to the runner's state for a target whose state-table writer has never run (`TargetWriterEngines` is SQL Server and PostgreSQL), and the test expected the copy for every pair | the test follows only for the engines with a writer and asserts `Validate`'s refusal naming plan 28c E17 and the resolved `state` for the others (never a removed or skipped row); the E17 row says the rows follow again when the engine joins `TargetWriterEngines` |
 | `ConsoleHousekeepingTests...(engine: "mssql")` (or another test that opens a state database on the testenv SQL Server) fails with `SqlException: Execution Timeout Expired` / `Unknown error 258` at `SqlTransaction.Commit()` in `StateMigrator.InTransaction`, under `StateDatabase.EnsureSchema` | the engine was slow, not the migration: the test's database is new and its own (`ScratchStateDatabase`), so no other test migrates it, and a commit takes no locks; it only waits for its log write. As far as this reading of SqlClient goes, that wait is bounded by the connection's `Connect Timeout` (15 s by default), and the test ended after 24 s. Re-run once; listed in `docs/ci-flakes.md` |
 | `Repository checks` fails in `test_check_plans.CheckPlans.test_the_repository_is_consistent` with `planning/plans/<NAME>.md: names <TASK>, which is neither a task of a subject nor merged ...; the git history is missing or shallow` (on `main` since the first plans, AGENTDEV and SYNCDONE) | the job checks out a shallow clone (fetch-depth 1); the workflow step runs `check_plans.py --history-optional`, but the unittest that checks the repository called `check.problems(root)` without it, so every plan entry whose task had left its subject failed | the repository test passes `history_optional=True`, as the step does; `CheckPlanFiles` keeps proving the history check on a small git repository of its own; a check run on the repository both by a workflow step and by a unittest gets the same options in both, tried on a `git clone --depth 1` |
+| `ConnectionChannelTests.No_secret_part_of_the_address_is_in_the_failure_the_row_or_the_log(failure: "dns")` fails once in a while with `Assert.DoesNotContain() Failure: Sub-string found`, `Found: "9f3a"` inside `...-009fd86c9f3a for channel alerts` | the test searched the log for the hex fragment `9f3a` of a secret, and every log line carries the message's random GUID, which holds a given four-hex-digit run about once in a thousand runs | a fragment a test searches for to prove a leak holds a character no GUID, timestamp or generated id is written with (a letter past `f`, `&`, `=`, `%`); `ConnectionChannelTests.A_secret_fragment_is_found_when_planted...` checks each fragment that way and that a planted one is still found |
 
 ## Working in a session (not CI, but it costs the same time)
 

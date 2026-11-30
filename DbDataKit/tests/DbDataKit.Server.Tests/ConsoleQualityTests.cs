@@ -124,7 +124,7 @@ public sealed class ConsoleQualityTests : IAsyncLifetime
     public void Only_the_runner_has_a_path_for_its_checks()
     {
         Assert.Equal("/api/v1/quality", ConsoleQuality.PathOf(ServerProducts.Runner));
-        foreach (var product in new[] { ServerProducts.Gateway, ServerProducts.Workspace, RemovedProducts.Build, RemovedProducts.Sync, RemovedProducts.Store, null })
+        foreach (var product in new[] { ServerProducts.Gateway, ServerProducts.Workspace, "dbdatabuild", null })
             Assert.Null(ConsoleQuality.PathOf(product));
     }
 }

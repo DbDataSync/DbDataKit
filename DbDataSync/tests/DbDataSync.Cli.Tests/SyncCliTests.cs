@@ -4,7 +4,7 @@ using Json.Schema;
 
 namespace DbDataSync.Cli.Tests;
 
-/// <summary>Sync's command line on the shared router: every verb has a schema, and a command's JSON document satisfies the checked-in schema (plan 13, C07). The Sync server's nouns are gone (plan 33 SC23, <c>RemovedServerTests</c>).</summary>
+/// <summary>Sync's command line on the shared router: every verb has a schema, and a command's JSON document satisfies the checked-in schema (plan 13, C07).</summary>
 public sealed class SyncCliTests
 {
     private static string SchemaPath()

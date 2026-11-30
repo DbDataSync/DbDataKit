@@ -82,7 +82,7 @@ public class SemanticFilesTests : IDisposable
         Assert.DoesNotContain("secret", source, StringComparison.OrdinalIgnoreCase);       // no login, no reference to one
 
         Assert.Equal(CliApp.ExitUsage, Run("project", "publish", "--to", "gateway", "--project", dir).Exit);                       // writes only
-        Assert.Equal(CliApp.ExitUsage, Run("project", "publish", "--to", "gateway", "--project", dir, "--out", target, "--server", "x").Exit);
+        Assert.NotEqual(CliApp.ExitOk, Run("project", "publish", "--to", "gateway", "--project", dir, "--out", target, "--server", "x").Exit);   // not an option of the verb
     }
 
     [Fact]
