@@ -710,7 +710,7 @@ function samplesPanel(d) {
 }
 
 // ---- sample data ----------------------------------------------------------------------------------------------------------------------------------------
-// `sample` runs models in DuckDB on generated rows (the project's seeds, or its own sample data) and shows what they give. Offline: no target is read.
+// `sample` runs models in DuckDB on generated rows (the project's sample queries, or its own sample data) and shows what they give. Offline: no target is read.
 
 async function sampleView() {
   const meta = (await run("project_show_metadata")).data;
@@ -732,7 +732,7 @@ async function sampleView() {
     } catch (e) { out.replaceChildren(h("div", { class: "err" }, e.message)); }
   }
   return h("div", null, list, h("div", { class: "panel" }, h("h2", null, "Run models on sample data"),
-    h("div", { class: "muted" }, "Offline, in DuckDB, on generated rows: nothing is read from a target. The rows are made up by the project's seeds."),
+    h("div", { class: "muted" }, "Offline, in DuckDB, on generated rows: nothing is read from a target. The rows are made up by the project's sample queries."),
     h("div", { class: "bar", style: "margin-top:8px" }, models, h("label", null, "rows ", rows), h("label", null, "seed ", seed), h("label", null, "show ", limit), h("label", null, "scale ", scale), h("label", null, declared, " declared models too"), h("button", { onclick: go1 }, "Run"))), out);
 }
 

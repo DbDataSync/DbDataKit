@@ -79,7 +79,8 @@ offers the running instance's MCP endpoints to the session through a development
 ## Needs from other subjects
 
 - AGENTTOOLS-5: the console's MCP endpoint, the forwarder's second target.
-- AGENTTOOLS-14: the goldens of MCP tools of every product, which CLOUDDEV-5's tool list is generated from (the console's golden exists today).
+- The goldens of MCP tools that CLOUDDEV-5's tool list is generated from exist for the console, the Gateway, the Runner and the Workspace (each
+  product's command-surface test and its `mcp-tools.txt`); the Gateway's `mcp` module tools are in none of them yet (AGENTTOOLS-P10).
 
 ## Shared areas touched
 
