@@ -80,7 +80,8 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
 | AGENTTOOLS-15 | Remove the adapter of AGENTTOOLS-3 that reads the old `data-rules: cloud-providers` form; a file in the old form is refused with a message naming the file and the new setting. | none | S | the data rules tests pass with the adapter gone, and a test reads an old-form file and sees the message, in CI |
 | AGENTTOOLS-16 | An install policy that does not read stops agents, not people (`docs/agent-tools.md`, "Agent data rules"): the console refuses to start while `agent-policy.yml` has an error, naming the file and the error; while it runs, every agent's call of an operation (through an MCP client or a model provider) is refused while the file does not read, naming the file and its first error; a person's own calls are not affected. Today a policy that does not read is read as no policy | none | S | a test starts the console with a broken file and sees it refuse, naming the file; a test breaks the file while the console runs and sees an MCP client's read and write refused while a person's call works; fixing the file restores the agent's calls |
-| AGENTTOOLS-17 | The agent data rules as a list (`docs/agent-tools.md`, "Agent data rules"): `data-rules:` in `agent-policy.yml` (still `agent-policy: 1`, an open format changed in place) becomes a list of rules, each a `match` (`channel`, `model-provider`, `mcp-client`; a rule applies when every key fits the call) and `actions` (a trait to `allow`, `ask` or `refuse`), every applying rule read and the strictest winning; the reader (`AgentPolicy`, `AgentDataRules`, `PolicyEditing` in `DbDataKit.Agents`), `AgentDataRuleStage` and the client listing that shows each client's rules (`McpClientsController`) change to it, and their tests; a `data-rules:` mapping (the earlier nested form) is refused with a message naming the file, a clean break said in `docs/release-notes-pending.md` | none | M | the existing data-rule tests pass rewritten to the list; a test shows a combined match (an MCP client in one channel) holding in that channel and not in another; a test reads the earlier nested form and sees it refused naming the file |
+| AGENTTOOLS-17 | The agent data rules as a list (`docs/agent-tools.md`, "Agent data rules"): `data-rules:` in `agent-policy.yml` (still `agent-policy: 1`, an open format changed in place) becomes a list of rules, each a `match` (`channel`, `model-provider`, `model-location`, `mcp-client`; a rule applies when every key fits the call; `model-location: cloud` holds for every model provider whose connection is a cloud one, now or added later, and not for MCP clients) and `actions` (a trait to `allow`, `ask` or `refuse`), every applying rule read and the strictest winning; the reader (`AgentPolicy`, `AgentDataRules`, `PolicyEditing` in `DbDataKit.Agents`), `AgentDataRuleStage` and the client listing that shows each client's rules (`McpClientsController`) change to it, and their tests; the Agents page's cloud setting (`policy-cloud-reads-data`) writes the rule `match: { model-location: cloud }`; a `data-rules:` mapping (the earlier nested form, `cloud-providers:` with it) is refused with a message naming the file (for `cloud-providers:`, saying to use `match: { model-location: cloud }`), a clean break said in `docs/release-notes-pending.md` | none | M | the existing data-rule tests pass rewritten to the list; a test shows a combined match (an MCP client in one channel) holding in that channel and not in another; a test reads the earlier nested form and sees it refused naming the file; a test sets `match: { model-location: cloud }`, adds a cloud model provider after it and sees that provider's agent held to the rule, and an MCP client not |
+| AGENTTOOLS-18 | An agent's call that names no model provider or MCP client is refused (`docs/agent-tools.md`, "Agent data rules"): the operation pipeline refuses every agent's call whose `OperationCaller.Via` is empty, whatever the operation and the rules, naming the fault; today such a call is held to every provider and client rule | none | S | a test builds an agent's caller with no `Via` and sees an operation that reads nothing refused with that sentence, and a person's call with no `Via` run; the tests of the earlier behaviour are changed to it |
 
 ## Needs from other subjects
 
@@ -90,48 +91,6 @@ keep that model from being a rework (R1 to R8).
 
 
 ## Proposed decisions
-
-### AGENTTOOLS-P13: an agent's call that names no model provider or MCP client
-
-Default, awaiting the owner. `OperationCaller.Via` is null when the adapter that made an agent's caller did not name what the agent runs through.
-Example: a host forgets to pass the model provider to `OperationTools.From`; Ana's built-in agent searches the notes of `prod`; the policy has
-the rule `match: { model-provider: cloud-model }`, `actions: { reads-data: refuse }`.
-
-- Option 1 (built): such a call is held to every rule whose `match` names a model provider (an embedded agent) or an MCP client (an outside
-  agent), so it is refused; the refusal says `of a model provider, which holds for an agent that does not name its model provider` and does not name `cloud-model`.
-- Option 2: only the rules whose `match` names nothing but a channel apply to it, so the read runs.
-- Option 3: the pipeline refuses every agent's call without a `Via`, as a fault of the host.
-
-Recommendation: option 1. It fails closed without a new refusal, and a host that names the provider is never affected.
-
-### AGENTTOOLS-P14: a call with no channel
-
-Default, awaiting the owner. An operation that has no channel (the console's users, its servers) gives a caller with no channel. Example: an
-operation `user list` that declared `reads-data` is called by an MCP client in an install whose policy has the rules `match: { channel: prod }`
-and `match: { mcp-client: claude-desktop, channel: prod }`, each with `actions: { reads-data: refuse }`.
-
-- Option 1 (built): neither rule applies, because the call is in no channel and each `match` names one; a rule matching only
-  `mcp-client: claude-desktop` would.
-- Option 2: a call with no channel is treated as `prod`, as a binding treats a caller with no release channel (`docs/channel-bindings.md`).
-
-Recommendation: option 1. A rule on `prod` is about the data of `prod`; an operation with no channel reads the server's own records.
-
-### AGENTTOOLS-P15: the earlier `cloud-providers` rule, now that `data-rules:` is a list
-
-Default, awaiting the owner. Built today: `data-rules: cloud-providers: { reads-data: refuse }` is read as a rule of each model provider whose
-connection is a cloud one, for the built-in agent on it, and the policy form of the Agents page edits it (`policy-cloud-reads-data`). With
-`data-rules:` a list of `match` and `actions`, a mapping under `data-rules:` is refused, this form with it, and no `match` key says "every cloud
-model provider". Example: an install has that rule; after the change its file is refused naming `agent-policy.yml`, and the administrator must
-name each cloud provider in a rule of its own (`match: { model-provider: cloud-model }`), or the policy has nothing that covers a cloud provider
-added later. `ask` is one of the actions of the list, so an install that used `ask` keeps it.
-
-- Option 1: the earlier form is refused with the rest of the nested form; a rule names each provider; the form's cloud setting goes, and
-  AGENTTOOLS-15 has nothing left to remove.
-- Option 2: `match` takes a key for the provider's locality (`match: { model-provider-locality: cloud }`), the form's cloud setting writes that rule,
-  and the earlier form is refused naming it.
-- Option 3: option 2, and the key also covers every MCP client (its model runs outside the product, so it may be a cloud one).
-
-Recommendation: option 2. It keeps what the earlier rule said, for providers added later too, in the list's shape.
 
 ### AGENTTOOLS-P16: what an MCP client is, and where it is kept
 
@@ -357,6 +316,37 @@ hide, null, mask, by person and group); the prompting settings of `agent-policy/
   servers, and whether a server's own roles for a person decide what they see there.
 - What Home shows: today it lists nothing and says no server is paired even when servers are. What a person lands on (their waiting approvals,
   failed runs, recent projects), and whether there is one Home for everyone or one per role.
+
+### Which command-line verbs an agent is offered
+
+Each service's MCP tools today include every verb of its command line, because the first MCP servers offered the command router verb by verb. The
+console's list starts with `bundle_show`, `knowledge_check`, `service_status`, `service_check` and `service_unit`: install and maintenance commands
+for whoever runs the console's machine, some of which mean little to an agent (`service_unit` prints a service definition file). Operations written
+with `DbDataKit.Operations` (`user_update`, `invite_create`) are written for people and agents alike. Tool names stay the operation's noun and verb,
+so a rule, an approval and an audit entry name the same thing a person sees on the command line.
+
+Open questions:
+
+- Which verbs of each service's command line an agent is offered, and which stay on the command line only (the console's install and maintenance
+  commands are the first candidates).
+- Whether a verb an agent needs later becomes an operation, or the command router keeps offering verbs as tools.
+- Whether the tool goldens keep listing every verb, or only what an agent is offered.
+
+### Matching calls that belong to no channel
+
+**What.** An operation that belongs to no channel (the console's users, servers, invitations) makes a call with no channel, and a rule whose
+`match` names a channel does not apply to it (`docs/agent-tools.md`, "Agent data rules"). The owner wants to decide whether rules can reach such
+calls in other ways too (2026-12-01: "with an open design item to decide if we should have wildcard matches, and/or other specific ways for
+matching those types of server/service tool calls"). Example: an install refuses every agent's reads in `prod` with `match: { channel: prod }`;
+an MCP client's `user list` still runs, and today the only rule that reaches it is one that names the client, the model provider or
+`model-location`, in every channel at once.
+
+**Open questions.**
+
+- Whether `match` takes wildcards: `channel: "*"` for any channel, or a pattern on names.
+- Whether there are keys for a server's or service's own operations: matching calls with no channel, or matching by the service (console,
+  Workspace, Runner, Gateway) or by an operation's noun.
+- How such keys combine with "every key of `match` must fit the call" and "the strictest rule wins".
 
 ## Shared areas touched
 
