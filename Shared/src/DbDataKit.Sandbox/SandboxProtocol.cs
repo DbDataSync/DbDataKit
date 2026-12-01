@@ -16,6 +16,8 @@ namespace DbDataKit.Sandbox;
 /// <item>The launcher answers the run's <see cref="SandboxResult"/> when the run ends.</item>
 /// <item>The caller reads the outputs in the folder, then closes the connection.</item>
 /// </list>
+/// A caller may instead send <c>{"limits":true}</c>; the launcher answers <c>{"limits":{...}}</c> with the ceilings of a request
+/// (<see cref="SandboxLimits"/>) and closes, so a caller can fit its request to them before it asks for a run.
 /// However the connection closes, by the caller or because the caller died, the launcher then stops the container if it still runs and deletes
 /// the run's folder. No message names a folder: a caller reaches only the run it opened, for as long as it keeps the connection.
 /// </summary>
@@ -41,6 +43,11 @@ public static class SandboxProtocol
                 if (reader.TooLong)
                 {
                     await WriteAsync(stream, SandboxResult.Refuse($"The request is longer than {launcher.Settings.MaxRequestBytes} bytes."), cancel);
+                    return;
+                }
+                if (IsLimits(request))
+                {
+                    await WriteAsync(stream, new JsonObject { ["limits"] = JsonSerializer.SerializeToNode(SandboxLimits.Of(launcher.Settings), SandboxRequest.Json) }, cancel);
                     return;
                 }
                 if (SandboxShare.IsShare(request, out var sharePath))
@@ -130,6 +137,18 @@ public static class SandboxProtocol
         finally
         {
             SandboxFolders.Delete(folder!, log);
+        }
+    }
+
+    internal static bool IsLimits(string line)
+    {
+        try
+        {
+            return JsonNode.Parse(line) is JsonObject { Count: 1 } o && o["limits"] is JsonValue v && v.TryGetValue<bool>(out var limits) && limits;
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 

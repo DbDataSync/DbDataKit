@@ -66,3 +66,13 @@ public sealed record SandboxResult(int ExitCode, string Stdout, string Stderr, b
 
     internal static SandboxResult Failed(string why) => new(-1, "", "", false) { Failure = why };
 }
+
+/// <summary>
+/// The ceilings of a request, as the launcher answers <c>{"limits":true}</c>: a request whose limit is over one of them is refused naming the
+/// field. <see cref="Processes"/> is what a request may ask for, the allowance for gVisor's own processes already taken off.
+/// </summary>
+public sealed record SandboxLimits(int MemoryMb, double Cpus, int Processes, int TimeoutSeconds)
+{
+    internal static SandboxLimits Of(SandboxLauncherSettings settings) => new(settings.MaxMemoryMb, settings.MaxCpus,
+        settings.MaxProcesses - (settings.ContainerRuntime == "runsc" ? settings.GvisorProcessAllowance : 0), settings.MaxTimeoutSeconds);
+}

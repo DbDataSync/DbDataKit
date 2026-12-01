@@ -107,6 +107,11 @@ The launcher refuses a request before it calls the container platform when it ho
 
 The refusal names the field or the folder: `The launcher does not take the field 'privileged'; a request may name only run, runtime, …`.
 
+A caller can ask for the ceilings before it sends a request: it sends `{"limits":true}` instead, and the launcher answers with the ceilings of the
+settings file and closes the connection, for example `{"limits":{"memoryMb":2048,"cpus":2,"processes":512,"timeoutSeconds":600}}`. Under gVisor,
+`processes` is what a request may ask for, with `gvisor_processes` already taken off. The Workspace asks before each app build and lowers a time
+limit that is over the ceiling.
+
 ## A run and its folder
 
 A run is open for as long as the caller's connection to the launcher is open:
@@ -134,7 +139,9 @@ disposes the run, and also when the caller's process dies, so a crashed caller l
 
 ## Sharing files with runs
 
-Runs read packages and other files from the launcher's `shared` folder, which callers cannot write. A caller shares a folder in three steps:
+Runs read packages and other files from the launcher's `shared` folder, which callers cannot write. Example: the Workspace shares the Bun
+program its app builds run under `apps/bun/<sha256 of the program>`, and each package store under `apps/package-store/<digest of store.json>`.
+A caller shares a folder in three steps:
 
 ```csharp
 await using var share = await sandbox.CreateShareAsync("packages/orders/1.4.0", cancel);
@@ -150,6 +157,11 @@ second share of the same path is refused, and no request removes it, so every ru
 `/var/lib/dbdatakit-sandbox/shared`.
 
 ## The container
+
+The image is the one the request's runtime names in the settings file. The release's runtime `dotnet` (`mcr.microsoft.com/dotnet/runtime:10.0`,
+pinned by digest) also runs the Workspace's app builds: the image has no Bun, and the Workspace shares the Bun that `bun.pin` names into the run
+([apps.md](apps.md#where-the-bun-that-builds-an-app-comes-from) says where that program comes from and how a build record names it).
+
 
 The launcher starts every container with:
 
@@ -208,7 +220,8 @@ An upgraded service has no such line, so it refuses until an administrator sets 
 
 ## Planned changes
 
-- **Planned:** the Runner and the Workspace will run author code through the launcher. Until then they run it as before, in their own processes.
-  They read and check the `sandbox:` section when they start, and `sandbox.missing` takes effect when their runs go through the launcher.
+- **In progress:** the Runner and the Workspace will run author code through the launcher. The Workspace runs its app builds through it now
+  ([apps.md](apps.md#offline-builds-the-package-store-and-the-allow-list)), and `sandbox.missing` applies to them. Other author code still runs
+  as before, in the services' own processes. Both services read and check the `sandbox:` section when they start.
 - **Planned:** a request that removes a shared folder by its path, allowed only to the account that shared it. The Runner will send it when it
   prunes a package version that no run uses any more, so old versions no longer need removing by hand.

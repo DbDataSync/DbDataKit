@@ -1,5 +1,6 @@
 using DbDataKit.Apps.Bundling;
 using DbDataKit.Config.Yaml;
+using DbDataKit.Sandbox;
 
 namespace DbDataKit.Authoring.Server;
 
@@ -12,12 +13,24 @@ namespace DbDataKit.Authoring.Server;
 ///   allowedPackages: [left-pad]                             # further packages an app may import; they must be in the store
 ///   packageStoreSha256: 3f2a...                              # optional: the digest `apps store-verify` prints
 ///   isolation: required                                      # required (default): no network namespace, no build; auto: build anyway and say so
-///   buildTimeoutSeconds: 300
+///   buildTimeoutSeconds: 300                                 # over the sandbox launcher's ceiling, the build runs with the ceiling and says so
+///   buildMemoryMb: 1024                                      # the limits of a build in the sandbox launcher's container
+///   buildCpus: 1
+///   buildProcesses: 256
 /// </code>
 /// </summary>
 public sealed record WorkspaceAppSettings(string? PackageStore = null, IReadOnlyList<string>? AllowedPackages = null, string? PackageStoreSha256 = null, NetworkIsolation Isolation = NetworkIsolation.Required, int BuildTimeoutSeconds = 300, string? Bun = null)
 {
-    public static readonly IReadOnlyList<string> Keys = ["packageStore", "allowedPackages", "packageStoreSha256", "isolation", "buildTimeoutSeconds", "bun"];
+    public static readonly IReadOnlyList<string> Keys = ["packageStore", "allowedPackages", "packageStoreSha256", "isolation", "buildTimeoutSeconds", "bun", "buildMemoryMb", "buildCpus", "buildProcesses"];
+
+    /// <summary>The memory limit of a build in the sandbox launcher's container, in megabytes, swap included (<c>apps.buildMemoryMb</c>).</summary>
+    public int BuildMemoryMb { get; init; } = 1024;
+
+    /// <summary>The CPU limit of a build in the sandbox launcher's container (<c>apps.buildCpus</c>); a fraction is allowed.</summary>
+    public double BuildCpus { get; init; } = 1;
+
+    /// <summary>The most processes and threads a build may have at once in the sandbox launcher's container (<c>apps.buildProcesses</c>).</summary>
+    public int BuildProcesses { get; init; } = 256;
 
     public IReadOnlyList<string> Allowed => AllowedPackages ?? [];
 
@@ -53,11 +66,29 @@ public sealed record WorkspaceAppSettings(string? PackageStore = null, IReadOnly
         var seconds = 300;
         if (Scalar("buildTimeoutSeconds") is { } text && (!int.TryParse(text, out seconds) || seconds is < 5 or > 3600))
             throw new InvalidOperationException($"{path}: apps.buildTimeoutSeconds is a number of seconds from 5 to 3600, not '{text}'.");
-        return new WorkspaceAppSettings(Scalar("packageStore"), allowed, Scalar("packageStoreSha256"), isolation, seconds, Scalar("bun"));
+        int Whole(string key, int fallback, int min, int max, string what)
+        {
+            if (Scalar(key) is not { } value) return fallback;
+            return int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n >= min && n <= max
+                ? n : throw new InvalidOperationException($"{path}: apps.{key} is {what} from {min} to {max}, not '{value}'.");
+        }
+        var cpus = 1.0;
+        if (Scalar("buildCpus") is { } cpuText && (!double.TryParse(cpuText, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out cpus) || cpus is <= 0 or > 256))
+            throw new InvalidOperationException($"{path}: apps.buildCpus is a number of CPUs above 0 and at most 256, such as 1 or 0.5, not '{cpuText}'.");
+        return new WorkspaceAppSettings(Scalar("packageStore"), allowed, Scalar("packageStoreSha256"), isolation, seconds, Scalar("bun"))
+        {
+            BuildMemoryMb = Whole("buildMemoryMb", 1024, 16, 1048576, "a number of megabytes"),
+            BuildCpus = cpus,
+            BuildProcesses = Whole("buildProcesses", 256, 1, 65536, "a number of processes"),
+        };
     }
 
-    /// <summary>What a build needs and whether this machine has it, in words a person can act on: the store, Bun, and how isolated a build is.</summary>
-    public WorkspaceBuildReadiness Check()
+    /// <summary>
+    /// What a build needs and whether this machine has it, in words a person can act on: the store, Bun, and how isolated a build is. With the
+    /// server's <paramref name="sandbox"/> section, a build runs in the sandbox launcher's container; a machine whose launcher's socket is not there
+    /// is refused at <c>sandbox.missing: refuse</c>, and at <c>allow</c> needs a network namespace as a build without the sandbox does.
+    /// </summary>
+    public WorkspaceBuildReadiness Check(SandboxServiceSettings? sandbox = null)
     {
         var problems = new List<string>();
         VendoredPackageStore? store = null;
@@ -75,9 +106,16 @@ public sealed record WorkspaceAppSettings(string? PackageStore = null, IReadOnly
         }
         var bun = BunLocator.Locate(Bun);
         if (!bun.Found) problems.Add(bun.Problem!);
-        if (Isolation == NetworkIsolation.Required && !NetworkIsolator.IsAvailable)
+        // the launcher's socket is the first thing a build asks for; whether its container platform answers, only a build finds out
+        var launcher = sandbox is not null && File.Exists(sandbox.Socket);
+        if (sandbox is { Missing: SandboxMissing.Refuse } && !launcher)
+            problems.Add(SandboxMissingSetting.RefusalMessage(WorkspaceBuilds.WorkspaceService, $"No sandbox launcher answers on {sandbox.Socket}: the socket is not there."));
+        else if (!launcher && Isolation == NetworkIsolation.Required && !NetworkIsolator.IsAvailable)
             problems.Add($"Builds are set to run with no network (apps.isolation: required), and {NetworkIsolator.WhyNot}. Allow user namespaces, or set apps.isolation to auto in server.yaml to build anyway (the build then says it was not isolated).");
-        return new WorkspaceBuildReadiness(problems, store, bun.Found ? bun.Path : null, bun.Source, Isolation == NetworkIsolation.Required ? "required" : "auto", NetworkIsolator.IsAvailable);
+        return new WorkspaceBuildReadiness(problems, store, bun.Found ? bun.Path : null, bun.Source, Isolation == NetworkIsolation.Required ? "required" : "auto", NetworkIsolator.IsAvailable)
+        {
+            Sandbox = sandbox is null ? null : new WorkspaceBuildSandbox(sandbox.Missing == SandboxMissing.Allow ? "allow" : "refuse", sandbox.Socket, launcher),
+        };
     }
 }
 
@@ -85,4 +123,10 @@ public sealed record WorkspaceAppSettings(string? PackageStore = null, IReadOnly
 public sealed record WorkspaceBuildReadiness(IReadOnlyList<string> Problems, VendoredPackageStore? Store, string? BunPath, string? BunSource, string Isolation, bool CanIsolate)
 {
     public bool Ready => Problems.Count == 0;
+
+    /// <summary>The server's sandbox for builds; null when builds run without one.</summary>
+    public WorkspaceBuildSandbox? Sandbox { get; init; }
 }
+
+/// <summary>The sandbox a build runs in: the setting <c>sandbox.missing</c> (<c>refuse</c> or <c>allow</c>), the launcher's socket, and whether that socket is there.</summary>
+public sealed record WorkspaceBuildSandbox(string Missing, string Socket, bool Launcher);

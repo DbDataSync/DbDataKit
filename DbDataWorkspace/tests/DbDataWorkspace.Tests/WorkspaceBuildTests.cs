@@ -111,6 +111,19 @@ public sealed class WorkspaceBuildTests
             Assert.Contains("apps.isolaton is not a setting", wrong.Message);
             File.WriteAllText(Path.Combine(directory, "server.yaml"), "apps:\n  isolation: sometimes\n");
             Assert.Contains("required or auto", Assert.Throws<InvalidOperationException>(() => WorkspaceAppSettings.Load(directory)).Message);
+
+            // the limits of a build in the sandbox launcher's container: each a setting with a default
+            var defaults = WorkspaceAppSettings.Load(Path.Combine(directory, "none"));
+            Assert.Equal((1024, 1.0, 256, 300), (defaults.BuildMemoryMb, defaults.BuildCpus, defaults.BuildProcesses, defaults.BuildTimeoutSeconds));
+            File.WriteAllText(Path.Combine(directory, "server.yaml"), "apps:\n  buildMemoryMb: 1536\n  buildCpus: 0.5\n  buildProcesses: 128\n  buildTimeoutSeconds: 900\n");
+            var limits = WorkspaceAppSettings.Load(directory);
+            Assert.Equal((1536, 0.5, 128, 900), (limits.BuildMemoryMb, limits.BuildCpus, limits.BuildProcesses, limits.BuildTimeoutSeconds));
+            File.WriteAllText(Path.Combine(directory, "server.yaml"), "apps:\n  buildMemoryMb: lots\n");
+            Assert.EndsWith("apps.buildMemoryMb is a number of megabytes from 16 to 1048576, not 'lots'.", Assert.Throws<InvalidOperationException>(() => WorkspaceAppSettings.Load(directory)).Message);
+            File.WriteAllText(Path.Combine(directory, "server.yaml"), "apps:\n  buildCpus: 0\n");
+            Assert.Contains("apps.buildCpus is a number of CPUs above 0", Assert.Throws<InvalidOperationException>(() => WorkspaceAppSettings.Load(directory)).Message);
+            File.WriteAllText(Path.Combine(directory, "server.yaml"), "apps:\n  buildProcesses: 0\n");
+            Assert.Contains("apps.buildProcesses is a number of processes from 1 to 65536", Assert.Throws<InvalidOperationException>(() => WorkspaceAppSettings.Load(directory)).Message);
         }
         finally { Directory.Delete(directory, true); }
         await Task.CompletedTask;
@@ -141,6 +154,13 @@ public sealed class WorkspaceBuildTests
         Assert.Contains(result["notes"]!.AsArray(), n => ((string)n!).Contains("nothing was installed", StringComparison.Ordinal));
         // the isolation is said either way: in a network namespace, or (where the machine cannot make one and the setting allows it) that it was not
         Assert.Equal(NetworkIsolator.IsAvailable, (bool)result["isolated"]!);
+        // the harness's server has no sandbox launcher and sandbox.missing: allow, so the build ran as before the sandbox, and says so
+        Assert.Equal("unsandboxed-allowed", (string?)result["sandbox"]);
+        // the record names the Bun the build used: its SHA-256, and its version when bun.pin records that program
+        var bun = BunLocator.Identify(BunLocator.Locate(settings.Bun).Path!);
+        Assert.Equal((bun.Sha256, bun.Version, bun.Path), ((string)result["bun"]!["sha256"]!, (string?)result["bun"]!["version"], (string)result["bun"]!["path"]!));
+        Assert.Equal(bun.Describe(BunLocator.Locate(settings.Bun).Source), (string)result["notes"]!.AsArray()[0]!);
+        Assert.Contains(result["notes"]!.AsArray(), n => ((string)n!).StartsWith("Unsandboxed (allowed): ", StringComparison.Ordinal));
 
         // the table has it, from queued through running to succeeded, with who asked
         var row = Assert.Single(server.Store().Builds("orders", workspace));
@@ -267,6 +287,105 @@ public sealed class WorkspaceBuildTests
         Assert.Equal("succeeded", (string)done["build"]!["status"]!);
         Assert.False((bool)done["result"]!["isolated"]!);
         Assert.Contains(done["result"]!["notes"]!.AsArray(), n => ((string)n!).Contains("without network isolation", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task With_a_sandbox_launcher_the_template_is_built_in_its_container_and_the_result_says_so()
+    {
+        var settings = Real(NetworkIsolation.Required);
+        var docker = NeedDocker();
+        var launcher = Directory.CreateTempSubdirectory("ddw-launcher-").FullName;
+        Directory.CreateDirectory(Path.Combine(launcher, "runs"));
+        Directory.CreateDirectory(Path.Combine(launcher, "shared"));
+        var socket = Path.Combine(launcher, "launcher.sock");
+        using var listener = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+        listener.Bind(new System.Net.Sockets.UnixDomainSocketEndPoint(socket));
+        listener.Listen();
+        using var stop = new CancellationTokenSource();
+        var launcherSettings = new DbDataKit.Sandbox.SandboxLauncherSettings(launcher, new Dictionary<string, string> { ["dotnet"] = SandboxImage })
+        {
+            MaxTimeoutSeconds = 60,
+            ServedAccounts = new HashSet<long> { long.Parse(File.ReadLines("/proc/self/status").First(l => l.StartsWith("Uid:", StringComparison.Ordinal)).Split('\t', StringSplitOptions.RemoveEmptyEntries)[1], System.Globalization.CultureInfo.InvariantCulture) },
+        };
+        var serving = new DbDataKit.Sandbox.SandboxLauncher(launcherSettings, docker).ServeAsync(listener, stop.Token);
+        try
+        {
+            await using var server = await WorkspaceHarness.StartAsync(apps: settings,
+                sandbox: new DbDataKit.Sandbox.SandboxServiceSettings(DbDataKit.Sandbox.SandboxMissing.Refuse, socket, launcher));
+            var (_, workspace) = await DraftAsync(server);
+            Assert.True((bool)(await server.AsAda(HttpMethod.Get, "/api/v1/app-build")).Body!["sandbox"]!["launcher"]!);
+
+            var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{workspace}/builds")).Body!["id"]!;
+            var done = await FinishedAsync(server, workspace, id);
+
+            var result = done["result"]!;
+            Assert.True("succeeded" == (string)done["build"]!["status"]!, result.ToJsonString());
+            Assert.Contains("main.js", result["bundled"]!.AsArray().Select(f => (string)f!));
+            Assert.Equal("sandboxed", (string?)result["sandbox"]);
+            Assert.True((bool)result["isolated"]!);
+            Assert.Contains(result["notes"]!.AsArray(), n => (string)n! == BunAppBundler.SandboxedNote);
+            // apps.buildTimeoutSeconds (120 here) is over the launcher's ceiling of 60 seconds: the build ran with 60, and its notes say so
+            Assert.Contains(result["notes"]!.AsArray(), n => ((string)n!).StartsWith("The build's time limit of 120 seconds is over the sandbox launcher's ceiling of 60 seconds", StringComparison.Ordinal));
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await serving;
+            docker.Dispose();
+            try { Directory.Delete(launcher, true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { TestContext.Current.TestOutputHelper?.WriteLine($"could not delete {launcher}: {e.Message}"); }
+        }
+    }
+
+    // the image the launcher's release runtime "dotnet" names
+    private const string SandboxImage = "mcr.microsoft.com/dotnet/runtime:10.0";
+
+    // the Docker engine on this machine with the image pulled; the test skips without it, and fails with DBDATAKIT_TEST_REQUIRE_DOCKER=true
+    private static DbDataKit.Sandbox.DockerApi NeedDocker()
+    {
+        var socket = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_CONTAINER_SOCKET") is { Length: > 0 } named ? named : DbDataKit.Sandbox.DockerApi.DockerSocket;
+        string? missing = null;
+        var docker = new DbDataKit.Sandbox.DockerApi(socket);
+        if (!OperatingSystem.IsLinux()) missing = "the sandbox launcher is for Linux";
+        else if (!File.Exists(socket)) missing = $"no Docker engine socket at {socket}";
+        else
+        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+                if (!docker.ImageExistsAsync(SandboxImage, timeout.Token).GetAwaiter().GetResult()) docker.PullAsync(SandboxImage, timeout.Token).GetAwaiter().GetResult();
+            }
+            catch (Exception e) when (e is HttpRequestException or System.Net.Sockets.SocketException or InvalidOperationException or OperationCanceledException or DbDataKit.Sandbox.ContainerPlatformUnavailableException)
+            {
+                missing = $"the Docker engine at {socket} did not answer or could not pull {SandboxImage}: {e}";
+            }
+        }
+        if (missing is null) return docker;
+        docker.Dispose();
+        Assert.False(string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_REQUIRE_DOCKER"), "true", StringComparison.OrdinalIgnoreCase), "Docker is required but " + missing);
+        Assert.Skip(missing);
+        return null!;
+    }
+
+    [Fact]
+    public async Task With_no_sandbox_launcher_and_sandbox_missing_refuse_the_server_refuses_to_build_naming_the_setting()
+    {
+        var socket = Path.Combine(Path.GetTempPath(), "ddw-no-launcher-" + Guid.NewGuid().ToString("N")[..8] + ".sock");
+        await using var server = await WorkspaceHarness.StartAsync(apps: Real(NetworkIsolation.IfAvailable),
+            sandbox: new DbDataKit.Sandbox.SandboxServiceSettings(DbDataKit.Sandbox.SandboxMissing.Refuse, socket, Path.GetTempPath()));
+        var (_, workspace) = await DraftAsync(server);
+
+        var status = (await server.AsAda(HttpMethod.Get, "/api/v1/app-build")).Body!;
+        Assert.False((bool)status["ready"]!);
+        var problems = string.Join(" ", status["problems"]!.AsArray().Select(p => (string)p!));
+        Assert.Contains("This Workspace has no container platform for its sandbox", problems);
+        Assert.Contains("set `sandbox.missing: allow`", problems);
+        Assert.Equal(("refuse", false), ((string)status["sandbox"]!["missing"]!, (bool)status["sandbox"]!["launcher"]!));
+
+        var asked = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{workspace}/builds");
+        Assert.Equal(HttpStatusCode.Conflict, asked.Response.StatusCode);
+        Assert.Contains("sandbox.missing: allow", asked.Body!.ToJsonString());
+        Assert.Empty(server.Store().Builds("orders", workspace));
     }
 
     [Fact]
