@@ -30,7 +30,8 @@ public sealed class SessionAuthenticationHandler(
     AuthOptions authOptions,
     ConsoleTokenValidator? tokens = null,
     IPasswordCredentials? passwords = null,
-    DevelopmentSignIn? development = null)
+    DevelopmentSignIn? development = null,
+    IAgentClientCredentials? agentClients = null)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -42,6 +43,11 @@ public sealed class SessionAuthenticationHandler(
         // a client that can send only a user name and password (a personal access token at the identity home, plan 13a U20); no Basic challenge is ever sent, so a browser never offers it on its own
         if (passwords is not null && Request.Headers.Authorization.FirstOrDefault() is { } authorization && authorization.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
             return Task.FromResult(FromPassword(authorization["Basic ".Length..].Trim()));
+
+        // an outside agent that connects through a registered MCP client: its token signs in as the person who registered the client, and the principal names the client
+        if (agentClients is not null && Request.Headers.Authorization.FirstOrDefault() is { } bearer && bearer.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            && bearer["Bearer ".Length..].Trim() is var clientToken && clientToken.StartsWith(agentClients.Prefix, StringComparison.Ordinal))
+            return Task.FromResult(FromAgentClient(clientToken));
 
         var sessionId = Request.Cookies[authOptions.CookieName];
         if (string.IsNullOrEmpty(sessionId))
@@ -105,6 +111,18 @@ public sealed class SessionAuthenticationHandler(
         if (user is null) return AuthenticateResult.Fail("The credentials are not valid.");
         var ticket = Ticket(user);
         ((ClaimsIdentity)ticket.Principal.Identity!).AddClaim(new Claim(PasswordCredentials.MethodClaim, PasswordCredentials.Method));
+        return AuthenticateResult.Success(ticket);
+    }
+
+    private AuthenticateResult FromAgentClient(string token)
+    {
+        if (agentClients!.Verify(token) is not { } signIn) return AuthenticateResult.Fail("The token is not valid.");
+        var ticket = Ticket(signIn.User);
+        ((ClaimsIdentity)ticket.Principal.Identity!).AddClaims([
+            new Claim(PasswordCredentials.MethodClaim, AgentClientClaims.Method),
+            new Claim(AgentClientClaims.Client, signIn.ClientName),
+            new Claim(AgentClientClaims.ClientId, signIn.ClientId),
+        ]);
         return AuthenticateResult.Success(ticket);
     }
 
