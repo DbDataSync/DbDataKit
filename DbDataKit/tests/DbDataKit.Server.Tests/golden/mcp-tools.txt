@@ -10,3 +10,4 @@ user_update  reads-definitions,writes-definitions
 user_credential_remove  reads-definitions,writes-definitions,deletes
 invite_create  reads-definitions,writes-definitions
 invite_list  reads-definitions
+approval_status  reads-definitions

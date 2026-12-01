@@ -12,6 +12,9 @@ public sealed class OperationMcp(OperationCatalog catalog, OperationPipeline pip
 {
     public static readonly string[] ProtocolVersions = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
+    /// <summary>What <c>initialize</c> tells the agent about the server; null says each tool is an operation run as the person, and that a change waits for their approval.</summary>
+    public string? Instructions { get; init; }
+
     /// <summary>One tool as <c>tools/list</c> gives it.</summary>
     public static JsonObject Describe(Operation operation) => new()
     {
@@ -47,7 +50,7 @@ public sealed class OperationMcp(OperationCatalog catalog, OperationPipeline pip
                     ["protocolVersion"] = asked is not null && ProtocolVersions.Contains(asked) ? asked : ProtocolVersions[0],
                     ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = false } },
                     ["serverInfo"] = new JsonObject { ["name"] = serverName, ["version"] = version },
-                    ["instructions"] = $"Each tool is one {serverName} operation, run as the person who connected you. A step that changes something waits for that person's approval.",
+                    ["instructions"] = Instructions ?? $"Each tool is one {serverName} operation, run as the person who connected you. A step that changes something waits for that person's approval.",
                 });
             case "ping":
                 return Result(id, new JsonObject());

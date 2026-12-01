@@ -9,7 +9,8 @@ namespace DbDataKit.Server;
 /// Writes the console's operation calls into the install's audit, one entry each: the operation as the verb (<c>user.update</c>), the person, how the call came (an MCP client, the built-in agent, the
 /// command line, with the client or model provider), how it ended, and the target the operation names (<see cref="OperationAuditEntry.Target"/>) as the entry's target. Nothing else of the input.
 /// A call from a web page is left out here: the console's audit trail records it from the request (<see cref="ConsoleAuditTrail"/>), so a person's click is one entry, not two. A failure to write
-/// is logged and never fails the call, as for the trail. The sentence the caller read is left out too: a handler's refusal may repeat a value the input gave.
+/// is logged and never fails the call, as for the trail. The sentence the caller read is left out too: a handler's refusal may repeat a value the input gave. A step that waits in the person's inbox
+/// is left out until it runs.
 /// </summary>
 public sealed class ConsoleOperationAudit(AuditLog audit, ILogger<ConsoleOperationAudit> logger) : IOperationAudit
 {
@@ -17,6 +18,8 @@ public sealed class ConsoleOperationAudit(AuditLog audit, ILogger<ConsoleOperati
     {
         ArgumentNullException.ThrowIfNull(entry);
         if (entry.Caller.Connection == OperationConnection.Web) return;
+        // a step put in the person's inbox has not happened: the agents' record says it was asked, and the call that runs it after the person's yes is the entry here
+        if (entry.Outcome == OperationErrorKinds.Pending) return;
         var verb = VerbOf(entry.Operation);
         try { audit.Record(EventOf(entry)); }
         catch (Exception ex)

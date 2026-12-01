@@ -18,7 +18,14 @@ public static class OperationActions
     {
         ArgumentNullException.ThrowIfNull(user);
         if (user.Id is not { } id || user.Role is not { } role) return null;
-        return new OperationCaller(id, OperationEndpoints.RoleNames(role == UserRole.Admin ? ServerRole.Admin : ServerRole.Viewer), OperationConnection.Web);
+        return CallerOf(id, role, OperationConnection.Web);
+    }
+
+    /// <summary>A person of this server as an operation's caller, with the role names their role stands for, as they connected.</summary>
+    public static OperationCaller CallerOf(string id, UserRole role, OperationConnection connection)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        return new OperationCaller(id, OperationEndpoints.RoleNames(role == UserRole.Admin ? ServerRole.Admin : ServerRole.Viewer), connection);
     }
 
     /// <summary>Runs one call for the signed-in person; the result's <see cref="OperationResult.Value"/> is the typed output the controller answers with.</summary>
