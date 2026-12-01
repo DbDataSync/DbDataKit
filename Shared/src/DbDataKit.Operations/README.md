@@ -14,6 +14,7 @@ then offers it as a web endpoint, an MCP tool, a tool of the built-in agent and 
 | Effect class and traits | `RepoFilesOnly`: reads definitions, writes definitions | the help, the golden list of tools, when an agent's step waits for the person |
 | Role | `author` | the decision point, which refuses a caller without it |
 | Rule kinds | none | which rules other than allow, refuse and ask can be set on it |
+| Target | `TargetInput = ["id"]` on `note remove` | the audit entry, which records the value of the first of those input properties that the call gives, and nothing else of the input |
 
 Both schemas are made from the types: property names in snake_case, every object closed (a property the type does not have is refused), and
 a property whose constructor parameter has no default is required. A `[property: Description("...")]` on a parameter becomes the property's
@@ -33,6 +34,9 @@ var add = new Operation<NoteAddInput, Note>("note", "add", "Adds a note", Effect
 ```
 
 A handler that ran and has to say no throws `OperationFailedException` with the sentence the caller reads (`There is no note 'n9'.`).
+It may give a reason: `Reason = OperationFailures.NotFound` when what the input names is not there, `OperationFailures.Conflict` when it clashes
+with what is there (an address another account holds). A web endpoint answers those with 404 and 409; the other adapters answer every failure
+the same way.
 
 ## One path for every call
 
@@ -46,11 +50,16 @@ A handler that ran and has to say no throws `OperationFailedException` with the 
    names the rule and where it was set. A person's own call never reaches this step.
 4. The approval, when an agent makes the call: the person is asked as the operation's traits, the host's prompting and the rules say. Reading
    never asks. Writing definitions asks once per conversation or MCP session. Writing data, changing structure, deleting, sending something
-   outside the suite and elevated steps ask every time. A rule that answers ask makes the step ask every time.
+   outside the suite and elevated steps ask every time. An operation may also declare that an agent's call of it asks every time, for a change
+   no trait describes (the console's `user update`, which changes a person's role or disables an account). A rule that answers ask makes the step ask every time. An approver that cannot wait for
+   the answer (`IOperationApprovalQueue`, such as an inbox) puts the step where the person answers it later: the call ends as `pending` with the
+   request's id, and nothing runs. When the person approves, the host calls the operation again with an approver that gives their yes, so the
+   step runs once, with the role, the input and the rules checked again.
 5. The handler.
 6. The result stages, in order, for every caller. Each gets the output as JSON and returns the output to give. The output still has to fit the
    operation's closed output schema; a stage that adds a property is a fault.
-7. The record: one audit entry per call, refused, run or failed.
+7. The record: one audit entry per call, refused, run or failed, whether a person, an agent or a command made it; a person's own call of an
+   operation that only reads definitions is not recorded ([The record of every call](#the-record-of-every-call)).
 
 The caller (`OperationCaller`) is made by the adapter. It holds the person's account name, their role names with what each role implies (an
 `admin` is also `operator` and `viewer`), their group names, the scope (the server, or a project or an app on it), the channel, how the call came
@@ -105,11 +114,24 @@ The rule stage writes the words after "by". A stage that refuses or asks without
 
 ### The record of every call
 
-The pipeline gives the host's audit (`IOperationAudit`) one `OperationAuditEntry` per call: the time, the operation, the whole caller, how the call ended
-(`ran`, `fault`, or the kind of refusal: `role`, `input`, `rule`, `not-approved`, `no-approver`, `failed`), the sentence the caller read, the agent
-data rule that refused or asked, and whether the person approved (`approved`, `denied`, `approved-earlier`). The entry never holds the input or the
-output, so a secret or a row of data is never written to the audit. A host writes the entries to its own audit store; `OperationAuditLog` keeps
-them in memory.
+Which calls are recorded: every call of an agent, reads included; every call of a person that changes something or reads data (the trait
+`reads-data`), on a screen as well as on the command line. A person's call of an operation whose only trait is `reads-definitions` is not
+recorded, so a person browsing a server's own records leaves no entries, while their agent's same call does. Example: Ana opens the Users screen
+(`user list`): no entry; her agent calls `user list`: one entry. A host that records a person's web requests itself leaves out the routes that call
+an operation, so a call is never recorded twice or in two shapes.
+
+The pipeline gives the host's audit (`IOperationAudit`) one `OperationAuditEntry` per recorded call: the time, the operation, the whole caller, how the call ended
+(`ran`, `fault`, or the kind of refusal: `role`, `input`, `rule`, `not-approved`, `no-approver`, `pending`, `failed`), the sentence the caller read, the agent
+data rule that refused or asked, whether the person approved (`approved`, `denied`, `approved-earlier`, or `asked` for a step put in an inbox), and the target: the value of the input
+property the operation names in `TargetInput`. Example: `note remove` with `{"id":"n7"}` is recorded with the target `n7`.
+
+`TargetInput` is an ordered list of input properties, for an operation that is called with one of several ways to name what it acts on: the
+first property the call gives is the target. `invite create` names `email`, then `for_user_id`, so an invitation of a new person is recorded with
+its address and an invitation of an existing account with the account's id. The catalog refuses an operation whose `TargetInput` names a property
+the input does not have, or one that is not text or a number. The entry holds nothing
+else of the input and never the output, so a secret or a row of data is never written to the audit. An operation that acts on no one thing (a list)
+names no target, and its entries have none; so does a call refused before its input was read. A host writes the entries to its own audit store;
+`OperationAuditLog` keeps them in memory.
 
 When the handler or a result stage throws anything other than `OperationFailedException`, the call is recorded as a `fault` with the exception's
 type, and the exception goes on to the adapter's host unchanged. The record leaves out the exception's message, because it may hold a value.
@@ -119,7 +141,7 @@ type, and the exception goes on to the adapter's host unchanged. The record leav
 | Adapter | Where | How a call answers |
 | --- | --- | --- |
 | Command-line verb | `OperationVerbs.Verb` or `OperationVerbs.Noun`, added to a product's router | the output's text (or the output as JSON), exit 0; a refusal on standard error, exit 2 for the input, 1 otherwise; `--format json` puts the output in `data` |
-| Web endpoint | `MapOperations(prefix, ...)` or `MapOperation(pattern, ...)` in `DbDataKit.Web` | 200 and the output; `{ error, kind }` with 400 for the input, 403 for the role, a rule or the approval, 422 when the handler failed, 401 with no caller |
+| Web endpoint | `MapOperations(prefix, ...)` or `MapOperation(pattern, ...)` in `DbDataKit.Web` | 200 and the output; `{ error, kind }` with 400 for the input, 403 for the role, a rule or the approval, 404 or 409 for a failure with that reason, 422 for any other failure, 401 with no caller |
 | MCP tool | `OperationMcp.HandleAsync`, whatever carries the JSON-RPC messages | `structuredContent` and the output as text; a refusal as a text with `isError` |
 | Agent tool | `OperationTools.From` in `DbDataKit.Agents` | the output as JSON text; a refusal as an error the model reads |
 
@@ -137,7 +159,10 @@ list empty. It reports:
   listed as the operation's own, a channel input the input does not have, two operations with one name;
 - an output schema with an open part (`/properties/extra/additionalProperties`);
 - a handler that checks a role itself. The audit reads the code of the handler and of the methods of its assembly that it calls, and reports a read
-  of `OperationCaller.Roles`, a call to `ServerRoles`, `ManagementAuthorization` or `IsInRole`, and any use of `ServerRole`.
+  of `OperationCaller.Roles`, a call to `ServerRoles`, `ManagementAuthorization` or `IsInRole`, and any use of `ServerRole`. An operation that
+  stores roles as data and checks none (the roles an identity home assigns to a person or maps to a group, the role ceiling of a join token) is
+  marked as storing roles where it is defined. For that operation alone the audit skips the type `ServerRole`, and it still reports every other
+  role check. The marked operations can be listed, so each exemption can be found and reviewed.
 
 `OperationSurface.Golden(operations)` writes one line per tool, `note_add  reads-definitions,writes-definitions`, the same lines
 `CommandSurface.Golden` writes for commands, so a product's golden file of tools keeps its form when a command becomes an operation.

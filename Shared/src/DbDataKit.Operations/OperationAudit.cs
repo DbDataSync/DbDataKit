@@ -2,8 +2,8 @@ namespace DbDataKit.Operations;
 
 /// <summary>
 /// One call as the audit records it: when, which operation, the whole caller (the person, their roles and groups, the scope, the channel, how they connected, the model provider or MCP client), how it
-/// ended, the sentence the caller was given for a refusal or a failure, the agent data rule that refused it or asked for it, and whether the person was asked. Never the input or the output: a secret
-/// or a row of data has no place in an audit line.
+/// ended, the sentence the caller was given for a refusal or a failure, the agent data rule that refused it or asked for it, whether the person was asked, and the value of the input property that names
+/// what it acts on (<see cref="Target"/>). Nothing else of the input, and never the output: a secret or a row of data has no place in an audit line.
 /// </summary>
 /// <param name="At">When the call ended.</param>
 /// <param name="Operation">The operation's name (<c>note add</c>).</param>
@@ -12,7 +12,14 @@ namespace DbDataKit.Operations;
 /// <param name="Message">The sentence the caller read for a refusal or a failure; for a fault, the exception's type; null when the call ran.</param>
 /// <param name="Rule">The agent data rule that refused the call or asked for it, in words; null when no rule did.</param>
 /// <param name="Approval">Whether the person was asked: <see cref="OperationApprovals"/>; null when they were not.</param>
-public sealed record OperationAuditEntry(DateTimeOffset At, string Operation, OperationCaller Caller, string Outcome, string? Message, string? Rule, string? Approval);
+public sealed record OperationAuditEntry(DateTimeOffset At, string Operation, OperationCaller Caller, string Outcome, string? Message, string? Rule, string? Approval)
+{
+    /// <summary>
+    /// What the call acted on: the value of the input property the operation names as its target (<see cref="DbDataKit.Operations.Operation.TargetInput"/>), as text (<c>n7</c> for
+    /// <c>{"id":"n7","title":"Q3"}</c>). Null when the operation names none, the input did not give it, or the call was refused before the input was read.
+    /// </summary>
+    public string? Target { get; init; }
+}
 
 /// <summary>The outcomes of a call besides the kinds of refusal.</summary>
 public static class OperationAuditOutcomes
@@ -30,6 +37,9 @@ public static class OperationApprovals
     public const string Approved = "approved";
 
     public const string Denied = "denied";
+
+    /// <summary>The step was put in the person's inbox and waits for their answer (<see cref="IOperationApprovalQueue"/>).</summary>
+    public const string Asked = "asked";
 
     /// <summary>The step asks once per session and the person approved it earlier in this one.</summary>
     public const string Earlier = "approved-earlier";

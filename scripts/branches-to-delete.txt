@@ -225,3 +225,6 @@ planning/sandbox-rule
 backup/cli-1
 # --- group 31: planning/ci-22-metadata-flake (2026-11-30), contained in main at 1d96a1d41 (git rev-list <branch> --not main is empty); no pull request deletes it
 planning/ci-22-metadata-flake
+# --- group 32: planning/agenttools-p13 and backup/agenttools-answers (2026-12-01), both contained in next at 65f2ceee8 (#533, git rev-list <branch> --not next is empty); neither is a pull request's head and neither carries a task id, so no workflow deletes them
+planning/agenttools-p13
+backup/agenttools-answers
