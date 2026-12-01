@@ -123,20 +123,6 @@ Registering a client sets no rule. Example: Tess registers `claude-desktop` thro
 
 Recommendation: option 1, for the owner to confirm.
 
-### AGENTTOOLS-P19: what a client's token reaches
-
-Default, awaiting the owner. A client's token, as a bearer token, reaches the console's MCP endpoint `/mcp`, `GET /api/agents/whoami` and
-`/api/agents/outside/`, and gets 403 anywhere else. Example: an agent with Tess's client token calls `GET /api/agents/definitions` and gets "A token made for an outside agent reaches only what an
-outside agent needs"; the same call in Tess's browser works. "Anything a person can do, an agent can do for them" holds through the operations
-`/mcp` offers, as each area becomes operations (`AgentTokenCredentials.Allows`).
-
-- Option 1 (built): only what goes through operations (and the outside endpoints while `ui mcp` exists), so every agent's call meets the agent data
-  rules and an agent's approvals.
-- Option 2: the whole web API as the person. Most controllers are not operations yet, so such calls would skip the data rules and approvals and be
-  recorded as the person's own.
-
-Recommendation: option 1.
-
 ### AGENTTOOLS-P20: removing a client, and tokens made before clients
 
 Default, awaiting the owner. Removing a client deletes its row and revokes its tokens; the record keeps `mcp-client-registered` and

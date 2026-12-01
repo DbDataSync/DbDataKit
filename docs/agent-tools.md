@@ -126,6 +126,9 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
 - You see and remove your own clients. An administrator lists everyone's with `GET /api/agents/clients?all=true` and can remove any of them.
 - A request signed in with a client's token reaches the console's MCP endpoint (`/mcp`), `/api/agents/whoami` and the outside endpoints, and gets
   403 anywhere else. An agent therefore cannot register a client or issue itself a token; the person does that with their own sign-in.
+  An agent reaches an area of the console once that area's calls are operations, through `/mcp`, so every call an agent makes meets the agent
+  data rules, the approvals and the audit. Example: an agent with Tess's client token calls `GET /api/agents/definitions` and gets 403 ("A token
+  made for an outside agent reaches only what an outside agent needs"); the same call in Tess's browser works.
 
 There is no screen for clients yet: use the API with your signed-in session. The token that "Connect an outside agent" on the Agents page makes
 is a token of your client with the token's name: naming it `ui mcp` registers the client `ui mcp` if you have none, through an external connection like any client.
