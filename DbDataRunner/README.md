@@ -217,7 +217,16 @@ The list covers these connections of the server's own process:
 - the join to a console (`console.join`) and the announcement to a console (`console.announce`);
 - the telemetry export (`telemetry.export`);
 - the data changes the server tells its paired Gateways (`gateway.notify`);
-- the connection a binding test opens (`connection.test`), when the connection names a host. A connection given only as a whole connection string is not checked, because the server cannot see where it goes.
+- the connection a binding test opens (`connection.test`).
+
+Before a binding test opens a connection, the Runner works out where it goes:
+
+- The connection has an `address:` with a host: that host and port (the engine's usual port when none is given).
+- The connection is a whole connection string (a secret, or a string in the connection's file): the engine's own provider reads the host and port from it. SQL Server, PostgreSQL, MySQL, MariaDB and Oracle can be read; an Oracle TNS alias and a SQL Server named pipe name no address.
+- The connection has both: the two must be the same. When the secret names another address than the one stored with the connection, the test is refused, the message names both addresses, and the audit entry `outbound.refused` holds the secret's address as the target and the stored one as `stored`.
+- The address cannot be read and the group has a list: the test is refused, because the Runner cannot check where the connection goes.
+
+Example: the connection `erp` stores `address: { host: sql01.internal, port: 5432 }`, and its secret now says `Host=sql09.internal`. The binding test answers that the secret names `sql09.internal:5432` and the connection was saved with `sql01.internal:5432`.
 
 Each instance adds the destinations it needs for its own work to its own checks, so they need no entry:
 

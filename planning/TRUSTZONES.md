@@ -45,20 +45,6 @@ reads through it as a person (path 2). Structural tasks run only when Control st
 
 ## Proposed decisions
 
-### TRUSTZONES-P11: a binding test's connection given as a whole connection string
-
-Default, awaiting the owner. The Runner checks a binding test's connection against its list by the host and port of the connection's `address:`. A
-connection given only as a connection string (a secret) names no address the Runner reads, so it is not checked. Example: the connection `erp` is
-`connection_string_secret: erp-string`, and the string names `sql09.internal`; the Runner's list has no entry for it, and the binding test still
-connects.
-
-- Option 1 (built): such a connection is not checked; the Runner's README says so.
-- Option 2: each engine's provider reads the host and port from the string (`SqlConnectionStringBuilder` and its kind) before it connects, and the
-  gate checks them.
-- Option 3: a connection with no `address:` is refused while the server has a list.
-
-Recommendation: option 2, done with SANDBOX-4, which checks every connection a job opens against the same list.
-
 ### TRUSTZONES-P12: the Gateway's data sources and the console's servers on their lists
 
 Question, awaiting the owner. The Gateway connects to every database of its data sources, and the console connects to every server it manages.
