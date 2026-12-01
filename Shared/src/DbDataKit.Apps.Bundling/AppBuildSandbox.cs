@@ -18,13 +18,14 @@ namespace DbDataKit.Apps.Bundling;
 /// </summary>
 /// <param name="Launcher">The client of the sandbox launcher, from the service's <c>sandbox:</c> section.</param>
 /// <param name="Missing">What the build does when the sandbox is unavailable.</param>
-/// <param name="Service">The service's name in a refusal ("This Workspace has no container platform for its sandbox ...").</param>
-/// <param name="Runtime">The launcher's runtime the build runs in: an image with the C library Bun's Linux build needs (glibc).</param>
 /// <param name="MemoryMb">The build's memory limit, swap included.</param>
 /// <param name="Cpus">The build's CPU limit.</param>
 /// <param name="Processes">The most processes and threads the build may have at once.</param>
-public sealed record AppBuildSandbox(SandboxClient Launcher, SandboxMissing Missing, string Service = "Workspace", string Runtime = "dotnet",
-    int MemoryMb = 1024, double Cpus = 1, int Processes = 256)
+/// <param name="Service">The service's name in a refusal ("This Workspace has no container platform for its sandbox ...").</param>
+/// <param name="Runtime">The launcher's runtime the build runs in: an image with the C library Bun's Linux build needs (glibc).</param>
+/// <remarks>The time limit is the request's; one over the launcher's ceiling is lowered to the ceiling, and the build's notes say so.</remarks>
+public sealed record AppBuildSandbox(SandboxClient Launcher, SandboxMissing Missing, int MemoryMb, double Cpus, int Processes, string Service = "Workspace",
+    string Runtime = "dotnet")
 {
     /// <summary>The folder under the launcher's <c>shared</c> folder that holds the shared copies of Bun, one folder per program hash.</summary>
     public const string BunShares = "apps/bun";

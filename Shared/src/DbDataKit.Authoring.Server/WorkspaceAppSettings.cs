@@ -13,12 +13,24 @@ namespace DbDataKit.Authoring.Server;
 ///   allowedPackages: [left-pad]                             # further packages an app may import; they must be in the store
 ///   packageStoreSha256: 3f2a...                              # optional: the digest `apps store-verify` prints
 ///   isolation: required                                      # required (default): no network namespace, no build; auto: build anyway and say so
-///   buildTimeoutSeconds: 300
+///   buildTimeoutSeconds: 300                                 # over the sandbox launcher's ceiling, the build runs with the ceiling and says so
+///   buildMemoryMb: 1024                                      # the limits of a build in the sandbox launcher's container
+///   buildCpus: 1
+///   buildProcesses: 256
 /// </code>
 /// </summary>
 public sealed record WorkspaceAppSettings(string? PackageStore = null, IReadOnlyList<string>? AllowedPackages = null, string? PackageStoreSha256 = null, NetworkIsolation Isolation = NetworkIsolation.Required, int BuildTimeoutSeconds = 300, string? Bun = null)
 {
-    public static readonly IReadOnlyList<string> Keys = ["packageStore", "allowedPackages", "packageStoreSha256", "isolation", "buildTimeoutSeconds", "bun"];
+    public static readonly IReadOnlyList<string> Keys = ["packageStore", "allowedPackages", "packageStoreSha256", "isolation", "buildTimeoutSeconds", "bun", "buildMemoryMb", "buildCpus", "buildProcesses"];
+
+    /// <summary>The memory limit of a build in the sandbox launcher's container, in megabytes, swap included (<c>apps.buildMemoryMb</c>).</summary>
+    public int BuildMemoryMb { get; init; } = 1024;
+
+    /// <summary>The CPU limit of a build in the sandbox launcher's container (<c>apps.buildCpus</c>); a fraction is allowed.</summary>
+    public double BuildCpus { get; init; } = 1;
+
+    /// <summary>The most processes and threads a build may have at once in the sandbox launcher's container (<c>apps.buildProcesses</c>).</summary>
+    public int BuildProcesses { get; init; } = 256;
 
     public IReadOnlyList<string> Allowed => AllowedPackages ?? [];
 
@@ -54,7 +66,21 @@ public sealed record WorkspaceAppSettings(string? PackageStore = null, IReadOnly
         var seconds = 300;
         if (Scalar("buildTimeoutSeconds") is { } text && (!int.TryParse(text, out seconds) || seconds is < 5 or > 3600))
             throw new InvalidOperationException($"{path}: apps.buildTimeoutSeconds is a number of seconds from 5 to 3600, not '{text}'.");
-        return new WorkspaceAppSettings(Scalar("packageStore"), allowed, Scalar("packageStoreSha256"), isolation, seconds, Scalar("bun"));
+        int Whole(string key, int fallback, int min, int max, string what)
+        {
+            if (Scalar(key) is not { } value) return fallback;
+            return int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n >= min && n <= max
+                ? n : throw new InvalidOperationException($"{path}: apps.{key} is {what} from {min} to {max}, not '{value}'.");
+        }
+        var cpus = 1.0;
+        if (Scalar("buildCpus") is { } cpuText && (!double.TryParse(cpuText, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out cpus) || cpus is <= 0 or > 256))
+            throw new InvalidOperationException($"{path}: apps.buildCpus is a number of CPUs above 0 and at most 256, such as 1 or 0.5, not '{cpuText}'.");
+        return new WorkspaceAppSettings(Scalar("packageStore"), allowed, Scalar("packageStoreSha256"), isolation, seconds, Scalar("bun"))
+        {
+            BuildMemoryMb = Whole("buildMemoryMb", 1024, 16, 1048576, "a number of megabytes"),
+            BuildCpus = cpus,
+            BuildProcesses = Whole("buildProcesses", 256, 1, 65536, "a number of processes"),
+        };
     }
 
     /// <summary>

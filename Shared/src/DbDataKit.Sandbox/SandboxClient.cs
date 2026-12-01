@@ -38,6 +38,27 @@ public sealed class SandboxClient(string socketPath, string root)
 
     private async Task<(NetworkStream Stream, SandboxProtocol.LineReader Reader, string Id)> OpenAsync(object first, CancellationToken cancel)
     {
+        var (stream, reader) = await ConnectAsync(first, cancel);
+        try
+        {
+            var line = await reader.ReadAsync(cancel)
+                ?? throw new SandboxRefusedException($"The sandbox launcher on {SocketPath} closed the connection without an answer.");
+            if (JsonNode.Parse(line) is JsonObject { Count: 1 } opened && opened["id"]?.GetValue<string>() is { } id)
+                return (stream, reader, id);
+            var answer = Parse(line);
+            if (answer.Unavailable is { } unavailable) throw new SandboxUnavailableException(unavailable);
+            throw new SandboxRefusedException(answer.Refused ?? answer.Failure ?? line);
+        }
+        catch
+        {
+            await stream.DisposeAsync();
+            throw;
+        }
+    }
+
+    // connects to the launcher and sends the first message
+    private async Task<(NetworkStream Stream, SandboxProtocol.LineReader Reader)> ConnectAsync(object first, CancellationToken cancel)
+    {
         if (!File.Exists(SocketPath))
             throw new SandboxUnavailableException($"No sandbox launcher answers on {SocketPath}: the socket is not there.");
         var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
@@ -54,19 +75,32 @@ public sealed class SandboxClient(string socketPath, string root)
         try
         {
             await SandboxProtocol.WriteAsync(stream, first, cancel);
-            var reader = new SandboxProtocol.LineReader(stream, int.MaxValue);
-            var line = await reader.ReadAsync(cancel)
-                ?? throw new SandboxRefusedException($"The sandbox launcher on {SocketPath} closed the connection without an answer.");
-            if (JsonNode.Parse(line) is JsonObject { Count: 1 } opened && opened["id"]?.GetValue<string>() is { } id)
-                return (stream, reader, id);
-            var answer = Parse(line);
-            if (answer.Unavailable is { } unavailable) throw new SandboxUnavailableException(unavailable);
-            throw new SandboxRefusedException(answer.Refused ?? answer.Failure ?? line);
+            return (stream, new SandboxProtocol.LineReader(stream, int.MaxValue));
         }
         catch
         {
             await stream.DisposeAsync();
             throw;
+        }
+    }
+
+    /// <summary>
+    /// The launcher's ceilings of a request. Throws <see cref="SandboxUnavailableException"/> when no launcher answers, and
+    /// <see cref="SandboxRefusedException"/> when it does not answer the question (a launcher of a release before the question was added).
+    /// </summary>
+    public async Task<SandboxLimits> LimitsAsync(CancellationToken cancel)
+    {
+        var (stream, reader) = await ConnectAsync(new JsonObject { ["limits"] = true }, cancel);
+        await using (stream)
+        {
+            var line = await reader.ReadAsync(cancel)
+                ?? throw new SandboxRefusedException($"The sandbox launcher on {SocketPath} closed the connection without an answer.");
+            if (JsonNode.Parse(line) is JsonObject { Count: 1 } answer && answer["limits"] is JsonObject limits)
+                return limits.Deserialize<SandboxLimits>(SandboxRequest.Json)
+                    ?? throw new SandboxRefusedException($"The sandbox launcher on {SocketPath} answered its limits with nothing.");
+            var refused = Parse(line);
+            if (refused.Unavailable is { } unavailable) throw new SandboxUnavailableException(unavailable);
+            throw new SandboxRefusedException(refused.Refused ?? refused.Failure ?? line);
         }
     }
 

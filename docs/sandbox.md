@@ -107,6 +107,11 @@ The launcher refuses a request before it calls the container platform when it ho
 
 The refusal names the field or the folder: `The launcher does not take the field 'privileged'; a request may name only run, runtime, …`.
 
+A caller can ask for the ceilings before it sends a request: it sends `{"limits":true}` instead, and the launcher answers with the ceilings of the
+settings file and closes the connection, for example `{"limits":{"memoryMb":2048,"cpus":2,"processes":512,"timeoutSeconds":600}}`. Under gVisor,
+`processes` is what a request may ask for, with `gvisor_processes` already taken off. The Workspace asks before each app build and lowers a time
+limit that is over the ceiling.
+
 ## A run and its folder
 
 A run is open for as long as the caller's connection to the launcher is open:

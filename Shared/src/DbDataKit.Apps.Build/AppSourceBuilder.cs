@@ -88,6 +88,7 @@ public static class AppSourceBuilder
                 var result = await choice.Bundler.BundleAsync(new AppBundleRequest(source, entry, temporary, Minify: options.Minify, Timeout: options.Timeout, Offline: options.Offline, PackageStore: options.Store, AllowedPackages: options.Allowed, Isolation: options.Isolation, GeneratedFiles: generated), ct);
                 if (!result.Succeeded)
                 {
+                    foreach (var note in result.Notes ?? []) Say(note);   // what the bundler said about how it ran (a lowered time limit, the sandbox) holds for a failed build too
                     lines.Add(new AppBuildLine(true, "The build failed:"));
                     foreach (var d in result.Diagnostics) lines.Add(new AppBuildLine(true, "  " + d.Message));
                     return new AppBuildOutcome(false, lines, load.Manifest, 0, 0, [], [.. result.Diagnostics.Select(d => d.Message)], entry);

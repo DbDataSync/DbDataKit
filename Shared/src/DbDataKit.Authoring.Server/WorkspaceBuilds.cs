@@ -212,7 +212,7 @@ public sealed partial class WorkspaceBuilds : IDisposable
             {
                 outcome = await AppSourceBuilder.BuildAsync(
                     new AppBuildOptions(root, Path.Combine(folder, "app"), Timeout: timeout, Store: packages, Allowed: current.Allowed, Isolation: current.Isolation),
-                    _ => bun.Found ? new AppBundlerChoice(new BunAppBundler(bun.Path!) { Sandbox = Sandbox() }) : new AppBundlerChoice(null, bun.Problem), limit.Token);
+                    _ => bun.Found ? new AppBundlerChoice(new BunAppBundler(bun.Path!) { Sandbox = Sandbox(current) }) : new AppBundlerChoice(null, bun.Problem), limit.Token);
             }
             catch (OperationCanceledException)
             {
@@ -236,7 +236,8 @@ public sealed partial class WorkspaceBuilds : IDisposable
         }
     }
 
-    private AppBuildSandbox? Sandbox() => sandbox is null ? null : new AppBuildSandbox(sandbox.Client(), sandbox.Missing, WorkspaceService);
+    private AppBuildSandbox? Sandbox(WorkspaceAppSettings current) => sandbox is null ? null
+        : new AppBuildSandbox(sandbox.Client(), sandbox.Missing, current.BuildMemoryMb, current.BuildCpus, current.BuildProcesses, WorkspaceService);
 
     /// <summary>This server's name in a refusal of a build that has no sandbox ("This Workspace has no container platform for its sandbox ...").</summary>
     public const string WorkspaceService = "Workspace";

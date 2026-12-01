@@ -232,12 +232,30 @@ public sealed class BunAppBundler(string bunPath = "bun") : IAppBundler
             return AppBundleResult.Failed(started.Elapsed, [$"The shared copy of the package store ({sharedStore}) does not match {VendoredPackageStore.ManifestName}; nothing was built. Remove the folder as the launcher's administrator and build again.", .. damaged]);
 
         var timeout = request.Timeout ?? DefaultTimeout;
+        var timeoutSeconds = (int)Math.Ceiling(timeout.TotalSeconds);
+        var said = new List<string>();
+        // a time limit over the launcher's ceiling would be refused; the build runs with the ceiling instead, and its notes say so
+        try
+        {
+            var limits = await sandbox.Launcher.LimitsAsync(cancellationToken);
+            if (timeoutSeconds > limits.TimeoutSeconds)
+            {
+                said.Add($"The build's time limit of {timeoutSeconds} seconds is over the sandbox launcher's ceiling of {limits.TimeoutSeconds} seconds (limits.timeout_seconds in the launcher's settings file), so the build ran with a time limit of {limits.TimeoutSeconds} seconds.");
+                timeoutSeconds = limits.TimeoutSeconds;
+            }
+        }
+        catch (SandboxRefusedException ex)
+        {
+            said.Add($"The sandbox launcher did not say its limits ({ex.Message}), so the build asked for a time limit of {timeoutSeconds} seconds as set.");
+        }
+        AppBundleResult WithNotes(AppBundleResult result) => result with { Notes = [.. result.Notes ?? [], .. said] };
+
         var entry = Work + "/" + request.EntryPoint.Replace('\\', '/');
         var command = new List<string> { $"/input/{bunShare}/bun" };
         command.AddRange(BuildArguments(entry, Work + "/" + BundleFolder, request.Minify));
         var variables = new Dictionary<string, string> { ["HOME"] = "/tmp", ["TMPDIR"] = "/tmp", ["CI"] = "1", ["NO_COLOR"] = "1" };
         var run = new SandboxRequest("app-build-" + Guid.NewGuid().ToString("N")[..12], sandbox.Runtime, command, [bunShare, storeShare], variables,
-            sandbox.MemoryMb, sandbox.Cpus, sandbox.Processes, (int)Math.Ceiling(timeout.TotalSeconds));
+            sandbox.MemoryMb, sandbox.Cpus, sandbox.Processes, timeoutSeconds);
 
         SandboxRun open;
         try
@@ -246,7 +264,7 @@ public sealed class BunAppBundler(string bunPath = "bun") : IAppBundler
         }
         catch (SandboxRefusedException ex)
         {
-            return AppBundleResult.Failed(started.Elapsed, $"The sandbox launcher did not run the build: {ex.Message}");
+            return WithNotes(AppBundleResult.Failed(started.Elapsed, $"The sandbox launcher did not run the build: {ex.Message}"));
         }
         await using (open)
         {
@@ -258,11 +276,11 @@ public sealed class BunAppBundler(string bunPath = "bun") : IAppBundler
 
             var result = await open.StartAsync(cancellationToken);
             if (result.Unavailable is { } gone) throw new SandboxUnavailableException(gone);
-            if ((result.Refused ?? result.Failure) is { } why) return AppBundleResult.Failed(started.Elapsed, $"The sandbox launcher did not run the build: {why}");
-            if (result.TimedOut) return AppBundleResult.Failed(started.Elapsed, $"The build took longer than {timeout.TotalSeconds:N0} seconds and was stopped.");
+            if ((result.Refused ?? result.Failure) is { } why) return WithNotes(AppBundleResult.Failed(started.Elapsed, $"The sandbox launcher did not run the build: {why}"));
+            if (result.TimedOut) return WithNotes(AppBundleResult.Failed(started.Elapsed, $"The build took longer than {timeoutSeconds} seconds and was stopped."));
             // Bun names the files as the container sees them (/work/src/main.ts); the person reads them relative to the app's folder
-            var said = (result.Stdout + "\n" + result.Stderr).Replace(Work + "/", "", StringComparison.Ordinal);
-            if (result.ExitCode != 0) return Failure(started, "The bundler refused the source.", (result.ExitCode, said));
+            var bunOutput = (result.Stdout + "\n" + result.Stderr).Replace(Work + "/", "", StringComparison.Ordinal);
+            if (result.ExitCode != 0) return WithNotes(Failure(started, "The bundler refused the source.", (result.ExitCode, bunOutput)));
 
             var bundle = Path.Combine(open.Folder, BundleFolder);
             if (Directory.Exists(bundle))
@@ -276,15 +294,16 @@ public sealed class BunAppBundler(string bunPath = "bun") : IAppBundler
 
         var files = Directory.EnumerateFiles(output, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(output, f).Replace('\\', '/')).Order(StringComparer.Ordinal).ToList();
         var total = files.Sum(f => new FileInfo(Path.Combine(output, f)).Length);
-        if (total > request.MaxBundleBytes) return AppBundleResult.Failed(started.Elapsed, $"The bundle is {total:N0} bytes, over the {request.MaxBundleBytes:N0} allowed.");
+        if (total > request.MaxBundleBytes) return WithNotes(AppBundleResult.Failed(started.Elapsed, $"The bundle is {total:N0} bytes, over the {request.MaxBundleBytes:N0} allowed."));
         var notes = new List<string>
         {
             $"Built from the package store {store.Folder} ({store.Packages.Count} packages, {VendoredPackageStore.ManifestName} {store.Digest[..12]}); nothing was installed.",
             SandboxedNote,
             $"Bun ran from the launcher's shared folder {bunShare}, read only; its SHA-256 was checked against {bunHash} before the build.",
         };
+        notes.AddRange(said);
         return files.Count == 0
-            ? AppBundleResult.Failed(started.Elapsed, "The bundler wrote nothing.")
+            ? WithNotes(AppBundleResult.Failed(started.Elapsed, "The bundler wrote nothing."))
             : new AppBundleResult(true, files, total, [], started.Elapsed, notes);
     }
 

@@ -799,17 +799,6 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
 
 ## Proposed decisions
 
-### SANDBOX-P17: an app build's limits in the container
-
-Default, awaiting the owner. An app build asks the launcher for 1024 MB of memory, 1 CPU and 256 processes, fixed in `AppBuildSandbox`, and for
-`apps.buildTimeoutSeconds` as its time limit. A time limit over the launcher's ceiling (`limits.timeout_seconds`, 600 by default) is refused by
-the launcher, and the build fails naming the field. Example: Ana sets `apps.buildTimeoutSeconds: 900`; every build fails with the launcher's
-refusal of `timeoutSeconds` until she lowers it or raises the launcher's ceiling.
-
-1. Keep this (recommended): the app template builds within these limits in the tests, and a refusal names what to change.
-2. Add `apps.buildMemoryMb` and `apps.buildCpus` to the Workspace's `server.yaml`, and cap the time limit at the launcher's ceiling instead of
-   failing.
-
 ## Needs from other subjects
 
 - CLI-8: the Workspace builds integrations in process, and starts the Runner test run that SANDBOX-6 replaces.

@@ -448,6 +448,20 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
     }
 
     [Fact]
+    public async Task A_caller_asks_for_the_ceilings_of_a_request_and_gets_them_without_a_run()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("the launcher is for Linux");
+        await using var served = await ServeAsync();
+
+        var limits = await new SandboxClient(served.Socket, root).LimitsAsync(Cancel);
+
+        // the defaults of the settings file; under gVisor, what a request may ask for leaves out the allowance for gVisor's own processes
+        Assert.Equal(new SandboxLimits(2048, 2, UnderGvisor ? 256 : 512, 600), limits);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(root, "runs")));
+        await Assert.ThrowsAsync<SandboxUnavailableException>(() => new SandboxClient(Path.Combine(root, "none.sock"), root).LimitsAsync(Cancel));
+    }
+
+    [Fact]
     [System.Runtime.Versioning.SupportedOSPlatform("linux")]
     public async Task A_caller_shares_a_folder_runs_read_it_and_the_caller_can_no_longer_change_it()
     {

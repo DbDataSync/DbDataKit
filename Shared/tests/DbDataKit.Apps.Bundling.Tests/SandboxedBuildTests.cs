@@ -80,6 +80,27 @@ public sealed class SandboxedBuildTests : IClassFixture<SandboxedBuildTests.Engi
     }
 
     [Fact]
+    public async Task A_time_limit_over_the_launchers_ceiling_runs_with_the_ceiling_and_the_notes_say_so_and_the_build_limits_reach_the_launcher()
+    {
+        engine.Need();
+        var bun = NeedBun();
+        Write("src/main.ts", "import { greeting } from 'lib';\ndocument.title = greeting('apps');\n");
+
+        await using var served = await ServeAsync(timeoutCeiling: 120);
+        var result = await new BunAppBundler(bun) { Sandbox = Sandboxed(served.Socket, SandboxMissing.Refuse) }
+            .BundleAsync(new AppBundleRequest(Source, "src/main.ts", Output, PackageStore: VendoredPackageStore.Load(Store), Timeout: TimeSpan.FromSeconds(900)), Cancel);
+
+        Assert.True(result.Succeeded, string.Join("; ", result.Diagnostics.Select(d => d.Message)));
+        Assert.Contains("The build's time limit of 900 seconds is over the sandbox launcher's ceiling of 120 seconds (limits.timeout_seconds in the launcher's settings file), so the build ran with a time limit of 120 seconds.", result.Notes!);
+
+        // the memory limit is the caller's setting; one over the launcher's ceiling (2048 MB by default) is refused naming the field
+        var tooBig = await new BunAppBundler(bun) { Sandbox = Sandboxed(served.Socket, SandboxMissing.Refuse, memoryMb: 4096) }
+            .BundleAsync(new AppBundleRequest(Source, "src/main.ts", Output, PackageStore: VendoredPackageStore.Load(Store)), Cancel);
+        Assert.False(tooBig.Succeeded);
+        Assert.Contains(tooBig.Diagnostics, d => d.Message.Contains("The sandbox launcher did not run the build: The field 'memoryMb' must be between 16 and 2048.", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task In_the_launchers_container_a_build_cannot_read_the_servers_state_folder_or_connect_anywhere_and_says_so()
     {
         engine.Need();
@@ -151,7 +172,7 @@ public sealed class SandboxedBuildTests : IClassFixture<SandboxedBuildTests.Engi
         Assert.DoesNotContain(BunAppBundler.SandboxedNote, result.Notes!);
     }
 
-    private AppBuildSandbox Sandboxed(string socket, SandboxMissing missing) => new(new SandboxClient(socket, Launcher), missing, MemoryMb: 512);
+    private AppBuildSandbox Sandboxed(string socket, SandboxMissing missing, int memoryMb = 512) => new(new SandboxClient(socket, Launcher), missing, memoryMb, 1, 256);
 
     private static string Line(string text, string start) => text.Split('\n').FirstOrDefault(l => l.StartsWith(start, StringComparison.Ordinal)) ?? $"(no line starts with '{start}' in: {text})";
 
@@ -213,14 +234,14 @@ public sealed class SandboxedBuildTests : IClassFixture<SandboxedBuildTests.Engi
     }
 
     // the launcher on a socket in the test's folder, serving this process's account, until the returned value is disposed
-    private Task<Served> ServeAsync()
+    private Task<Served> ServeAsync(int timeoutCeiling = 600)
     {
         var path = Path.Combine(root, "launcher.sock");
         var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         listener.Bind(new UnixDomainSocketEndPoint(path));
         listener.Listen();
         var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
-        var settings = new SandboxLauncherSettings(Launcher, new Dictionary<string, string> { ["dotnet"] = Image }) { ServedAccounts = new HashSet<long> { OwnUid() } };
+        var settings = new SandboxLauncherSettings(Launcher, new Dictionary<string, string> { ["dotnet"] = Image }) { ServedAccounts = new HashSet<long> { OwnUid() }, MaxTimeoutSeconds = timeoutCeiling };
         return Task.FromResult(new Served(path, stop, new SandboxLauncher(settings, engine.Docker).ServeAsync(listener, stop.Token), listener));
     }
 

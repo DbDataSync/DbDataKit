@@ -111,6 +111,19 @@ public sealed class WorkspaceBuildTests
             Assert.Contains("apps.isolaton is not a setting", wrong.Message);
             File.WriteAllText(Path.Combine(directory, "server.yaml"), "apps:\n  isolation: sometimes\n");
             Assert.Contains("required or auto", Assert.Throws<InvalidOperationException>(() => WorkspaceAppSettings.Load(directory)).Message);
+
+            // the limits of a build in the sandbox launcher's container: each a setting with a default
+            var defaults = WorkspaceAppSettings.Load(Path.Combine(directory, "none"));
+            Assert.Equal((1024, 1.0, 256, 300), (defaults.BuildMemoryMb, defaults.BuildCpus, defaults.BuildProcesses, defaults.BuildTimeoutSeconds));
+            File.WriteAllText(Path.Combine(directory, "server.yaml"), "apps:\n  buildMemoryMb: 1536\n  buildCpus: 0.5\n  buildProcesses: 128\n  buildTimeoutSeconds: 900\n");
+            var limits = WorkspaceAppSettings.Load(directory);
+            Assert.Equal((1536, 0.5, 128, 900), (limits.BuildMemoryMb, limits.BuildCpus, limits.BuildProcesses, limits.BuildTimeoutSeconds));
+            File.WriteAllText(Path.Combine(directory, "server.yaml"), "apps:\n  buildMemoryMb: lots\n");
+            Assert.EndsWith("apps.buildMemoryMb is a number of megabytes from 16 to 1048576, not 'lots'.", Assert.Throws<InvalidOperationException>(() => WorkspaceAppSettings.Load(directory)).Message);
+            File.WriteAllText(Path.Combine(directory, "server.yaml"), "apps:\n  buildCpus: 0\n");
+            Assert.Contains("apps.buildCpus is a number of CPUs above 0", Assert.Throws<InvalidOperationException>(() => WorkspaceAppSettings.Load(directory)).Message);
+            File.WriteAllText(Path.Combine(directory, "server.yaml"), "apps:\n  buildProcesses: 0\n");
+            Assert.Contains("apps.buildProcesses is a number of processes from 1 to 65536", Assert.Throws<InvalidOperationException>(() => WorkspaceAppSettings.Load(directory)).Message);
         }
         finally { Directory.Delete(directory, true); }
         await Task.CompletedTask;
@@ -291,6 +304,7 @@ public sealed class WorkspaceBuildTests
         using var stop = new CancellationTokenSource();
         var launcherSettings = new DbDataKit.Sandbox.SandboxLauncherSettings(launcher, new Dictionary<string, string> { ["dotnet"] = SandboxImage })
         {
+            MaxTimeoutSeconds = 60,
             ServedAccounts = new HashSet<long> { long.Parse(File.ReadLines("/proc/self/status").First(l => l.StartsWith("Uid:", StringComparison.Ordinal)).Split('\t', StringSplitOptions.RemoveEmptyEntries)[1], System.Globalization.CultureInfo.InvariantCulture) },
         };
         var serving = new DbDataKit.Sandbox.SandboxLauncher(launcherSettings, docker).ServeAsync(listener, stop.Token);
@@ -310,6 +324,8 @@ public sealed class WorkspaceBuildTests
             Assert.Equal("sandboxed", (string?)result["sandbox"]);
             Assert.True((bool)result["isolated"]!);
             Assert.Contains(result["notes"]!.AsArray(), n => (string)n! == BunAppBundler.SandboxedNote);
+            // apps.buildTimeoutSeconds (120 here) is over the launcher's ceiling of 60 seconds: the build ran with 60, and its notes say so
+            Assert.Contains(result["notes"]!.AsArray(), n => ((string)n!).StartsWith("The build's time limit of 120 seconds is over the sandbox launcher's ceiling of 60 seconds", StringComparison.Ordinal));
         }
         finally
         {
