@@ -153,24 +153,6 @@ request. The worker did not run it before pushing, because the lists of checks i
 
 **Recommendation.** Option 1, so a worker finds the problem before CI does.
 
-### CI-P6: CLAUDE.md lines and check lists that still describe pull requests into `main` (awaiting the owner)
-
-**Scenario.** After CI-13, a worker reads CLAUDE.md. "Build and test" still says `check_no_wip.py` runs "before a pull request into `main` merges"
-and in CI "on pull requests into `main` and on pushes to `main`"; "Making changes" says the reviewer "merges its pull request ... into `main`" and
-that "a pull request into `main` cannot merge while any file exists under `planning/wip/`". The lists of checks to run before a push (CLAUDE.md
-"Build and test", `.claude/agents/worker.md` "Before you push") do not name `scripts/check_branches.py`, which Repository checks runs. ROLES.md and
-the reviewer's brief also use `backup/<topic>` for a commit waiting to reach `main`, a name the "Branches" table does not list. CI-13 changed only
-the section "Branches" in CLAUDE.md, as approved.
-
-**Options.**
-
-1. Change those CLAUDE.md lines to say `next` (`check_no_wip.py`: "on pull requests into `next` or `main` and on pushes to either"; the reviewer
-   merges its pull request into `next`), add `python3 -I scripts/check_branches.py` to both check lists beside `check_old_plan_refs.py`, and add a
-   row `backup/<topic>` ("a commit for `main` waiting for CI or a review", written by a session or the reviewer) to the "Branches" table.
-2. Leave them until CI-2 changes where `check_no_wip.py` runs, and fix all the lines then.
-
-**Recommendation.** Option 1, so an agent reading CLAUDE.md is not sent to `main`.
-
 ## Open designs
 
 ### How fresh the package cache must be for a release
