@@ -146,7 +146,10 @@ list empty. It reports:
   listed as the operation's own, a channel input the input does not have, two operations with one name;
 - an output schema with an open part (`/properties/extra/additionalProperties`);
 - a handler that checks a role itself. The audit reads the code of the handler and of the methods of its assembly that it calls, and reports a read
-  of `OperationCaller.Roles`, a call to `ServerRoles`, `ManagementAuthorization` or `IsInRole`, and any use of `ServerRole`.
+  of `OperationCaller.Roles`, a call to `ServerRoles`, `ManagementAuthorization` or `IsInRole`, and any use of `ServerRole`. An operation that
+  stores roles as data and checks none (the roles an identity home assigns to a person or maps to a group, the role ceiling of a join token) is
+  marked as storing roles where it is defined. For that operation alone the audit skips the type `ServerRole`, and it still reports every other
+  role check. The marked operations can be listed, so each exemption can be found and reviewed.
 
 `OperationSurface.Golden(operations)` writes one line per tool, `note_add  reads-definitions,writes-definitions`, the same lines
 `CommandSurface.Golden` writes for commands, so a product's golden file of tools keeps its form when a command becomes an operation.
