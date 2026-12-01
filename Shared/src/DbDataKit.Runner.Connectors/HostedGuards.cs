@@ -11,9 +11,11 @@ namespace DbDataKit.Runner.Connectors;
 /// <summary>The refusals the connector runtime makes itself, each a <see cref="ConnectionApiFailureKind.Permission"/> failure with a code and a sentence that names the binding, never a value.</summary>
 internal static class Refusals
 {
-    public static ConnectionApiException ReadOnly(HostedBinding binding, string what) =>
-        new(new ConnectionApiFailure(ConnectionApiFailureKind.Permission, "binding-read-only"),
-            $"The slot '{binding.Slot}' is bound to the connection '{binding.Connection}' for reading only, so {what} is refused before it reaches the system.");
+    public static ConnectionApiException ReadOnly(HostedBinding binding, string what) => binding.ReadOnly
+        ? new(new ConnectionApiFailure(ConnectionApiFailureKind.Permission, "binding-read-only"),
+            $"The slot '{binding.Slot}' is bound to the connection '{binding.Connection}' for reading only, so {what} is refused before it reaches the system.")
+        : new(new ConnectionApiFailure(ConnectionApiFailureKind.Permission, "dry-run"),
+            $"The run is a dry run, so {what} on the slot '{binding.Slot}' is refused before it reaches the system.");
 }
 
 /// <summary>
@@ -35,7 +37,7 @@ internal sealed class HostedFilesConnection(IFilesConnection inner, HostedCalls 
         var counted = new CountedRead(content, null, path);
         return calls.Run("files.write", path, async () =>
         {
-            if (Binding.ReadOnly) throw Refusals.ReadOnly(Binding, $"writing '{path}'");
+            if (Binding.WritesRefused) throw Refusals.ReadOnly(Binding, $"writing '{path}'");
             await inner.WriteAsync(path, counted, cancellationToken).ConfigureAwait(false);
             return counted.Bytes;
         }, bytes => new CallMeasure(Bytes: bytes));
@@ -44,14 +46,14 @@ internal sealed class HostedFilesConnection(IFilesConnection inner, HostedCalls 
     public Task<FileMoved> MoveAsync(string from, string to, FileMoveOptions? options = null, CancellationToken cancellationToken = default) =>
         calls.Run("files.move", $"{from} -> {to}", () =>
         {
-            if (Binding.ReadOnly) throw Refusals.ReadOnly(Binding, $"moving '{from}'");
+            if (Binding.WritesRefused) throw Refusals.ReadOnly(Binding, $"moving '{from}'");
             return inner.MoveAsync(from, to, options, cancellationToken);
         });
 
     public Task DeleteAsync(string path, CancellationToken cancellationToken = default) =>
         calls.Run("files.delete", path, () =>
         {
-            if (Binding.ReadOnly) throw Refusals.ReadOnly(Binding, $"deleting '{path}'");
+            if (Binding.WritesRefused) throw Refusals.ReadOnly(Binding, $"deleting '{path}'");
             return inner.DeleteAsync(path, cancellationToken);
         });
 
@@ -139,7 +141,7 @@ internal sealed class HostedDatabaseConnection(IDatabaseConnection inner, Hosted
         calls.Run("database.query", null, async () =>
         {
             ArgumentNullException.ThrowIfNull(command);
-            if (Binding.ReadOnly)
+            if (Binding.WritesRefused)
             {
                 var decision = ReadOnlyPolicy.Check(command.Text, dialect, parser);
                 if (!decision.Allowed) throw Refusals.ReadOnly(Binding, $"a statement that is not a single SELECT ({decision.Reason})");
@@ -151,14 +153,14 @@ internal sealed class HostedDatabaseConnection(IDatabaseConnection inner, Hosted
     public Task<long> ExecuteAsync(DatabaseCommand command, CancellationToken cancellationToken = default) =>
         calls.Run("database.execute", null, () =>
         {
-            if (Binding.ReadOnly) throw Refusals.ReadOnly(Binding, "a statement that changes the database");
+            if (Binding.WritesRefused) throw Refusals.ReadOnly(Binding, "a statement that changes the database");
             return inner.ExecuteAsync(command, cancellationToken);
         }, rows => new CallMeasure(Rows: rows));
 
     public Task<long> WriteAsync(DatabaseTable table, IAsyncEnumerable<RecordBatch> batches, CancellationToken cancellationToken = default) =>
         calls.Run("database.write", table?.ToString(), () =>
         {
-            if (Binding.ReadOnly) throw Refusals.ReadOnly(Binding, $"writing to {table}");
+            if (Binding.WritesRefused) throw Refusals.ReadOnly(Binding, $"writing to {table}");
             return inner.WriteAsync(table!, batches, cancellationToken);
         }, rows => new CallMeasure(Rows: rows));
 
@@ -221,7 +223,7 @@ internal sealed class HostedHttpConnection(IHttpConnection inner, HostedCalls ca
         ArgumentNullException.ThrowIfNull(request);
         return calls.Run("http.send", Target(request.Method, request.Path), () =>
         {
-            if (Binding.ReadOnly && request.Method.ToUpperInvariant() is not ("GET" or "HEAD" or "OPTIONS"))
+            if (Binding.WritesRefused && request.Method.ToUpperInvariant() is not ("GET" or "HEAD" or "OPTIONS"))
                 throw Refusals.ReadOnly(Binding, $"a {request.Method} request");
             return inner.SendAsync(request, cancellationToken);
         }, response => new CallMeasure(Bytes: response.Body.Length, Status: response.Status));

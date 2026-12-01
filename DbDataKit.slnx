@@ -206,6 +206,7 @@
     <Project Path="Shared/tests/DbDataKit.Connections.Http.Tests/DbDataKit.Connections.Http.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Connections.Api.Tests/DbDataKit.Connections.Api.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Connectors.Tests/DbDataKit.Connectors.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Runner.Connectors.Tests/DbDataKit.Runner.Connectors.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Connections.DuckDb.Tests/DbDataKit.Connections.DuckDb.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Connections.Odbc.Tests/DbDataKit.Connections.Odbc.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Connections.Postgres.Tests/DbDataKit.Connections.Postgres.Tests.csproj" />

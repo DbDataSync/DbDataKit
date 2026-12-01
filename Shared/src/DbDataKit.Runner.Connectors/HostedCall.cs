@@ -6,8 +6,15 @@ using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Runner.Connectors;
 
-/// <summary>A slot of a run as the connector runtime opened it: which run and task, the slot, the connection the channel binds it to, the connection API, the engine or kind, and whether the binding allows reads only.</summary>
-public sealed record HostedBinding(Guid RunId, TaskRef Task, string Slot, string Connection, ConnectionApiId Api, string Engine, bool ReadOnly);
+/// <summary>
+/// A slot of a run as the connector runtime opened it: which run and task, the slot, the connection the channel binds it to, the connection API, the engine or kind, whether the binding allows reads only, and whether the run is a
+/// dry run (which carries out no write either).
+/// </summary>
+public sealed record HostedBinding(Guid RunId, TaskRef Task, string Slot, string Connection, ConnectionApiId Api, string Engine, bool ReadOnly, bool DryRun = false)
+{
+    /// <summary>Whether a call that changes the system is refused: on a read-only binding, and in a dry run.</summary>
+    public bool WritesRefused => ReadOnly || DryRun;
+}
 
 public enum HostedCallOutcome
 {

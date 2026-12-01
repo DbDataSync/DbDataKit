@@ -127,7 +127,9 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
 
         // connection slots (plan 28c E02): the bindings are the publisher's, the connections a directory of connection/1 files, the secrets the runner's own providers; every secret the resolver reveals is registered with the redactor the run log uses
         var redactor = new Redactor();
-        var slots = new RunnerSlotResolver(publisher, settings.Connections ?? new LayeredConnectionCatalog(new DirectoryConnectionCatalog(settings.ConnectionsDirectory), new StoredConnectionCatalog(new ConnectionCopies(state))), settings.Secrets ?? RunnerHostSettings.DefaultSecrets(settings.SecretStore), redactor, new PostureChoices(state));
+        var catalog = settings.Connections ?? new LayeredConnectionCatalog(new DirectoryConnectionCatalog(settings.ConnectionsDirectory), new StoredConnectionCatalog(new ConnectionCopies(state)));
+        var secrets = settings.Secrets ?? RunnerHostSettings.DefaultSecrets(settings.SecretStore);
+        var slots = new RunnerSlotResolver(publisher, catalog, secrets, redactor, new PostureChoices(state));
         Slots = slots;
         Resolver = slots;
         var executor = new TaskExecutor(state, _host, new TaskExecutorOptions
@@ -137,6 +139,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
             Service = RunnerNames.EngineService,
             Redactor = redactor,
             Slots = slots,
+            Connectors = settings.Connectors?.Invoke(catalog, secrets, slots),
             Logger = _log,
             InheritedVariables = [.. new TaskExecutorOptions { DataDirectory = settings.Directory }.InheritedVariables, .. settings.TaskEnvironment],
         });

@@ -53,11 +53,15 @@ dry run, as `DbDataKit.Runner.Kit.Http` describes. A request for a full address,
 status once the kit's retries are over (`OutsideHttp.SendForAnyStatusAsync`), and the job calls `EnsureSuccess()` to fail on one that is not a
 success.
 
+## On the Runner
+
+The Runner's connector runtime (`DbDataKit.Runner.Connectors`) opens these connectors for a job whose slot is typed as a connection API, and the
+job holds a handle (`docs/integrations.md`, "Hosted connections").
+
 ## Planned changes
 
-- **Planned:** the Runner will open these connectors for a sandboxed job and hand the job a connection handle, so the job's process never holds the
-  login (`planning/SANDBOX.md`, "Hosted connections"). Today a job's slot still opens its connection in the job's own process, and nothing in the
-  suite calls the connectors from a job.
+- **Planned:** the Runner will run such a job in a process sandbox with no network, so its hosted connections are the only way it reaches a
+  system (`planning/SANDBOX.md`).
 
 ## Tests
 

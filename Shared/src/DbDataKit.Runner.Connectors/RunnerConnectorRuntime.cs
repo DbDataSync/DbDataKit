@@ -71,7 +71,7 @@ public sealed class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretRe
         var kind = definition?.KindName;
         var engine = kind == ConnectionKinds.Database ? definition!.Engine : kind ?? "";
         var readOnly = definition?.Access == AccessMode.Readonly || request.Role == "read";
-        var binding = new HostedBinding(request.RunId, request.Task, request.Slot, request.Connection, request.Api, engine, readOnly);
+        var binding = new HostedBinding(request.RunId, request.Task, request.Slot, request.Connection, request.Api, engine, readOnly, request.DryRun);
         var calls = new HostedCalls(binding, _options.Audit, _options.Log, _options.Time);
         var started = _options.Time.GetTimestamp();
         try
