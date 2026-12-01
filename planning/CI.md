@@ -125,20 +125,6 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 
 ## Proposed decisions
 
-### CI-P3: `scripts/check_apt_cache.py` in the lists of checks to run before a push (default, awaiting the owner)
-
-**Scenario.** A worker adds an image that runs `apt-get install`. CI's `package-versions` job runs `scripts/check_apt_cache.py` and fails the pull
-request. The worker did not run it before pushing, because the lists of checks in `CLAUDE.md` and `.claude/agents/worker.md` name
-`check_duckdb_cache.py` and `check_native_cache.py` and not the new check. Only the owner changes those files.
-
-**Options.**
-
-1. Add `python3 -I scripts/check_apt_cache.py` to the check lists in `CLAUDE.md` ("Build and test") and `.claude/agents/worker.md` ("Before you
-   push"), beside `check_native_cache.py`.
-2. Leave the lists as they are: CI still runs the check on every pull request that changes a workflow, an action, a script or a Dockerfile.
-
-**Recommendation.** Option 1, so a worker finds the problem before CI does.
-
 ## Open designs
 
 ### How fresh the package cache must be for a release
