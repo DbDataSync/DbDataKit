@@ -1,11 +1,28 @@
+# wslc (WSL's containers) on GitHub's Windows Server 2025 runner, which has WSL 3.0.5 and wslc installed: the probe
+# (Shared/tests/DbDataKit.Sandbox.WslcProbe) starts a wslc session through wslc's own API and runs containers with the options the sandbox launcher
+# gives a run, as the job's account, as a Windows service under a local account with a profile and under a virtual service account, and with the
+# policy AllowWSLContainerPrivileged set to 0. wslc-check.ps1 prints what each run saw and fails when a required check did not pass.
+# Design: docs/sandbox.md. docs/ci-lessons.md, "Sandbox launcher (containers)".
+
 name: Sandbox wslc check (Windows Server 2025)
 
 on:
+  pull_request:
+    branches: [main, next]
+    paths:
+      - ".github/workflows/sandbox-wslc.yml"
+      - "Shared/tests/DbDataKit.Sandbox.WslcProbe/**"
+      - "Shared/src/DbDataKit.Sandbox/**"
+      - "Directory.Packages.props"
+      - "!**.md"    # Markdown alone starts nothing (scripts/ci_paths.py); the last match wins, so this is last
   push:
     branches: [main, next, backup/sandbox-10]
     paths:
       - ".github/workflows/sandbox-wslc.yml"
       - "Shared/tests/DbDataKit.Sandbox.WslcProbe/**"
+      - "Shared/src/DbDataKit.Sandbox/**"
+      - "Directory.Packages.props"
+      - "!**.md"    # Markdown alone starts nothing (scripts/ci_paths.py); the last match wins, so this is last
   workflow_dispatch:
 
 permissions:

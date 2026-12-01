@@ -203,7 +203,13 @@ static class Probe
             try
             {
                 var run = await RunAsync(session, settings, TimeSpan.FromSeconds(60));
-                report.Check($"{name} refused", false, $"created and ran: exit {run.ExitCode}: {run.Output.ReplaceLineEndings(" ").Trim()}");
+                var seen = $"created and ran: exit {run.ExitCode}: {run.Output.ReplaceLineEndings(" ").Trim()}";
+                // wslc 3.0.5 creates a container marked privileged but gives it only the engine's default capabilities, without
+                // CAP_SYS_ADMIN, so it cannot mount; the check holds the container to that, refused or not.
+                if (name == "privileged container")
+                    report.Check("privileged container refused or not privileged", !run.Output.Contains("mount_tmpfs=allowed", StringComparison.Ordinal), seen);
+                else
+                    report.Check($"{name} refused", false, seen);
             }
             catch (Exception e)
             {

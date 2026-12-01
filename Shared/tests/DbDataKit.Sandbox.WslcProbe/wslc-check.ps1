@@ -1,7 +1,7 @@
 # Checks wslc on this machine with the probe (wslc-probe.exe), run as an administrator:
 #   1. as the account that runs this script;
 #   2. as a Windows service under a local account with a profile, which the script creates;
-#   3. as the same service under a virtual service account (NT SERVICE\WslcProbeVa);
+#   3. as the same service under a virtual service account (NT SERVICE\WslcProbeVa), which is recorded and not required;
 #   4. with the policy AllowWSLContainerPrivileged set to 0, a privileged container and an added capability (and once without the policy).
 # Each run writes <Root>\out\<mode>-<account>.txt; the script prints every file and fails when a run that must pass did not.
 # The script removes the services, the account and the policy value it set when it ends.
@@ -141,7 +141,7 @@ try {
     Grant-Folders 'NT SERVICE\WslcProbeVa'
     foreach ($storage in 'folder', 'profile') {
         if (Invoke-ServiceProbe WslcProbeVa WslcProbeVa $storage) {
-            "::warning::wslc ran under the virtual service account NT SERVICE\WslcProbeVa (storage in its $storage)"
+            "wslc ran under the virtual service account NT SERVICE\WslcProbeVa (storage in its $storage)"
         }
     }
     $profilePath = 'C:\Windows\ServiceProfiles\WslcProbeVa'
@@ -152,11 +152,12 @@ try {
     & $Probe privileged $Root
     $file = Join-Path $Root "out\privileged-$env:USERNAME.txt"
     Show $file
+    "(without the policy both are expected to be created: this run shows what they get)"
     Move-Item $file (Join-Path $Root "out\privileged-without-policy-$env:USERNAME.txt") -Force
     reg.exe add HKLM\Software\Policies\WSL /v AllowWSLContainerPrivileged /t REG_DWORD /d 0 /f | Out-Host
     & $Probe privileged $Root
     Show $file
-    if ((Result $file) -ne 'pass') { $failures.Add('the policy refusing a privileged container') }
+    if ((Result $file) -ne 'pass') { $failures.Add('the policy refusing an added capability and a privileged container') }
 }
 finally {
     reg.exe delete HKLM\Software\Policies\WSL /v AllowWSLContainerPrivileged /f 2>&1 | Out-Null
