@@ -173,7 +173,9 @@ What happens to a call:
 - The agent asks `approval_status` with the request's id. The answer is `pending`, `approved` (with `ran` and what the step gave), `denied` or
   `expired`. The console keeps what an approved step gave in memory until it restarts; it never writes it to the record.
 
-The install's audit has one entry for each step that ran, naming you, the client and the step's target. The Agents page's Record has the request, your
+The install's audit has one entry for each step that ran, naming you, the client and the step's target. The target is the first of the inputs
+the operation names for it that the call gives: `invite create` names `email`, then `for_user_id`, so Ana's agent's invitation of `bo@example.com`
+is recorded with that address, and an invitation of an existing account with the account's id. Nothing else of the input is recorded. The Agents page's Record has the request, your
 answer and whether the step ran. A step that the install policy asks about once per conversation asks every time here, because the endpoint keeps no
 session.
 

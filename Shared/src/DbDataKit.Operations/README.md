@@ -14,7 +14,7 @@ then offers it as a web endpoint, an MCP tool, a tool of the built-in agent and 
 | Effect class and traits | `RepoFilesOnly`: reads definitions, writes definitions | the help, the golden list of tools, when an agent's step waits for the person |
 | Role | `author` | the decision point, which refuses a caller without it |
 | Rule kinds | none | which rules other than allow, refuse and ask can be set on it |
-| Target | `TargetInput = "id"` on `note remove` | the audit entry, which records the value of that input property and nothing else of the input |
+| Target | `TargetInput = ["id"]` on `note remove` | the audit entry, which records the value of the first of those input properties that the call gives, and nothing else of the input |
 
 Both schemas are made from the types: property names in snake_case, every object closed (a property the type does not have is refused), and
 a property whose constructor parameter has no default is required. A `[property: Description("...")]` on a parameter becomes the property's
@@ -115,7 +115,12 @@ The rule stage writes the words after "by". A stage that refuses or asks without
 The pipeline gives the host's audit (`IOperationAudit`) one `OperationAuditEntry` per call: the time, the operation, the whole caller, how the call ended
 (`ran`, `fault`, or the kind of refusal: `role`, `input`, `rule`, `not-approved`, `no-approver`, `pending`, `failed`), the sentence the caller read, the agent
 data rule that refused or asked, whether the person approved (`approved`, `denied`, `approved-earlier`, or `asked` for a step put in an inbox), and the target: the value of the input
-property the operation names in `TargetInput`. Example: `note remove` with `{"id":"n7"}` is recorded with the target `n7`. The entry holds nothing
+property the operation names in `TargetInput`. Example: `note remove` with `{"id":"n7"}` is recorded with the target `n7`.
+
+`TargetInput` is an ordered list of input properties, for an operation that is called with one of several ways to name what it acts on: the
+first property the call gives is the target. `invite create` names `email`, then `for_user_id`, so an invitation of a new person is recorded with
+its address and an invitation of an existing account with the account's id. The catalog refuses an operation whose `TargetInput` names a property
+the input does not have, or one that is not text or a number. The entry holds nothing
 else of the input and never the output, so a secret or a row of data is never written to the audit. An operation that acts on no one thing (a list)
 names no target, and its entries have none; so does a call refused before its input was read. A host writes the entries to its own audit store;
 `OperationAuditLog` keeps them in memory.
