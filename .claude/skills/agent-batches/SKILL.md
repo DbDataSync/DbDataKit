@@ -33,7 +33,7 @@ works in the session's checkout.
 
 **Merging.** Only when the owner says so (until branch protection and the merge queue are on), start the `reviewer` subagent with the subject and its
 ready branches (a branch is ready when its head has no wip file). It merges them into `work/<slug>` one at a time, building and testing after each, then
-merges the pull request into `main`, one pull request at a time, after its checklist: no wip, CI green on the combined result, consistency across
+merges the pull request into `next`, one pull request at a time, after its checklist: no wip, CI green on the combined result, consistency across
 subjects and docs, every removed proposal backed by a recorded owner answer, every removed design text saying where it went, shared files only
 appended, the index changed only on the owner's word. Mechanical conflicts it resolves; a design conflict comes back to you for the owner.
 

@@ -590,7 +590,12 @@ green run rather than run the tests again. `scripts/check_docs_commands.py` keep
 
 Code reaches `main` through `next` (CLAUDE.md, "Branches"). A subject's pull request from `work/<slug>` goes into `next` and merges when its checks
 are green. Planning and docs go to `main` straight away. **Planned:** a promotion run that fast-forwards `main` to a commit of `next` whose full
-run passed. Until it exists, code waits on `next`.
+run passed. Until it exists, code reaches `main` by hand: when the owner says so, a session or the reviewer fast-forwards `main` to a commit
+of `next` whose runs on `next` are green (`git push origin <sha>:refs/heads/main`, a fast-forward only, never forced). The first such push brings
+`promotion.yml` to `main`, so its schedule can run.
+
+Every task branch and every `work/<slug>` starts from `origin/next` and merges `next` when it moves, so it is tested against the code it will merge
+into. `next` always contains `main`, so a branch made from it has every planning and docs change too.
 
 What runs where:
 

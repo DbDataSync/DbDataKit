@@ -41,12 +41,12 @@ that started you gave you the subject, the task ids and what the owner said. You
 
 - The branch names, and who writes each branch, are in `CLAUDE.md`, "Branches"; use those names and no other. Code reaches `main` through
   `next`: your work goes into `next` by the reviewer's pull request, never straight to `main` or `next`.
-- One task, one branch: `backup/<slug>-<n>`, the slug in lower case (`backup/installer-3` for `INSTALLER-3`), started from the current `origin/main`
-  (`git fetch origin main && git checkout -b backup/installer-3 origin/main`), or checked out from the remote when the task is being resumed. If your
+- One task, one branch: `backup/<slug>-<n>`, the slug in lower case (`backup/installer-3` for `INSTALLER-3`), started from the current `origin/next`
+  (`git fetch origin next && git checkout -b backup/installer-3 origin/next`), or checked out from the remote when the task is being resumed. If your
   harness started you on a branch of another name, switch to the standard name before your first push and keep pushing there.
 - Commit often; every commit message starts with the task id (`INSTALLER-3: ...`). Push at every stopping point: the pushed branch is the backup and
   the handover if your session or machine goes away.
-- When `main` moves, merge it into your branch (`git fetch origin main && git merge origin/main`). Never rewrite a pushed branch: no amend, squash,
+- When `next` moves, merge it into your branch (`git fetch origin next && git merge origin/next`); `next` always contains `main`. Never rewrite a pushed branch: no amend, squash,
   rebase or reset of pushed commits.
 - Several workers may run on separate tasks of the same subject; stay inside your task's code. If you find you must change code another task of the
   subject is changing, stop and report it.
