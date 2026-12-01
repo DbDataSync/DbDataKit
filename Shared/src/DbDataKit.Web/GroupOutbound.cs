@@ -31,7 +31,7 @@ public sealed class GroupOutboundList(IGroupSettings settings)
         if (text is null) return OutboundList.Unrestricted;
         JsonNode? entries;
         try { entries = (JsonNode.Parse(text) as JsonObject)?["entries"]; }
-        catch (JsonException ex) { throw new OutboundSettingsException($"{Source} in the group's state cannot be read ({ex.Message}); set it again with the service's `outbound set` command."); }
+        catch (JsonException ex) { throw new OutboundSettingsException($"{Source} in the group's state cannot be read ({ex.Message}); set it again with the service's `outbound set` command.", ex); }
         if (entries is null) return OutboundList.Unrestricted;
         if (entries is not JsonArray array) throw new OutboundSettingsException($"{Source} in the group's state is not a list; set it again with the service's `outbound set` command.");
         return OutboundList.Parse([.. array.Select(e => e?.GetValue<string>() ?? "")], Source);

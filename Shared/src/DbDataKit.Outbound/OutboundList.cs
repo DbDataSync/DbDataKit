@@ -4,7 +4,7 @@ using System.Net;
 namespace DbDataKit.Outbound;
 
 /// <summary>The <c>outbound:</c> setting is wrong; the message names the file, the line and the entry.</summary>
-public sealed class OutboundSettingsException(string message) : Exception(message);
+public sealed class OutboundSettingsException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>A place a service connects to: a host (a name or an address, lower case, no trailing dot) and a TCP port.</summary>
 public readonly record struct OutboundDestination(string Host, int Port)
