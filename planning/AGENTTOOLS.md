@@ -81,6 +81,7 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-15 | Remove the adapter of AGENTTOOLS-3 that reads the old `data-rules: cloud-providers` form; a file in the old form is refused with a message naming the file and the new setting. | none | S | the data rules tests pass with the adapter gone, and a test reads an old-form file and sees the message, in CI |
 | AGENTTOOLS-16 | An install policy that does not read stops agents, not people (`docs/agent-tools.md`, "Agent data rules"): the console refuses to start while `agent-policy.yml` has an error, naming the file and the error; while it runs, every agent's call of an operation (through an MCP client or a model provider) is refused while the file does not read, naming the file and its first error; a person's own calls are not affected. Today a policy that does not read is read as no policy | none | S | a test starts the console with a broken file and sees it refuse, naming the file; a test breaks the file while the console runs and sees an MCP client's read and write refused while a person's call works; fixing the file restores the agent's calls |
 | AGENTTOOLS-17 | The agent data rules as a list (`docs/agent-tools.md`, "Agent data rules"): `data-rules:` in `agent-policy.yml` (still `agent-policy: 1`, an open format changed in place) becomes a list of rules, each a `match` (`channel`, `model-provider`, `mcp-client`; a rule applies when every key fits the call) and `actions` (a trait to `allow`, `ask` or `refuse`), every applying rule read and the strictest winning; the reader (`AgentPolicy`, `AgentDataRules`, `PolicyEditing` in `DbDataKit.Agents`), `AgentDataRuleStage` and the client listing that shows each client's rules (`McpClientsController`) change to it, and their tests; a `data-rules:` mapping (the earlier nested form) is refused with a message naming the file, a clean break said in `docs/release-notes-pending.md` | none | M | the existing data-rule tests pass rewritten to the list; a test shows a combined match (an MCP client in one channel) holding in that channel and not in another; a test reads the earlier nested form and sees it refused naming the file |
+| AGENTTOOLS-18 | An agent's call that names no model provider or MCP client is refused (`docs/agent-tools.md`, "Agent data rules"): the operation pipeline refuses every agent's call whose `OperationCaller.Via` is empty, whatever the operation and the rules, naming the fault; today such a call is held to every provider and client rule | none | S | a test builds an agent's caller with no `Via` and sees an operation that reads nothing refused with that sentence, and a person's call with no `Via` run; the tests of the earlier behaviour are changed to it |
 
 ## Needs from other subjects
 
@@ -90,19 +91,6 @@ keep that model from being a rework (R1 to R8).
 
 
 ## Proposed decisions
-
-### AGENTTOOLS-P13: an agent's call that names no model provider or MCP client
-
-Default, awaiting the owner. `OperationCaller.Via` is null when the adapter that made an agent's caller did not name what the agent runs through.
-Example: a host forgets to pass the model provider to `OperationTools.From`; Ana's built-in agent searches the notes of `prod`; the policy has
-the rule `match: { model-provider: cloud-model }`, `actions: { reads-data: refuse }`.
-
-- Option 1 (built): such a call is held to every rule whose `match` names a model provider (an embedded agent) or an MCP client (an outside
-  agent), so it is refused; the refusal says `of a model provider, which holds for an agent that does not name its model provider` and does not name `cloud-model`.
-- Option 2: only the rules whose `match` names nothing but a channel apply to it, so the read runs.
-- Option 3: the pipeline refuses every agent's call without a `Via`, as a fault of the host.
-
-Recommendation: option 1. It fails closed without a new refusal, and a host that names the provider is never affected.
 
 ### AGENTTOOLS-P14: a call with no channel
 
