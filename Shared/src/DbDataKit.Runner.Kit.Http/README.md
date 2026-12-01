@@ -31,7 +31,7 @@ A test, or any code that has its own client, uses `new OutsideHttp(httpClient, o
 
 ## Bodies and downloads
 
-`SendAsync`/`GetAsync` read the response whole up to `MaxBufferedBytes` (64 MiB; a larger one is refused with the advice to stream); `OpenReadAsync` gives a download as a stream, classified and retried until the headers are in, for a streaming step (`DbDataKit.Runner.Kit`) and the readers of `DbDataKit.Runner.Kit.Formats`.
+`SendAsync`/`GetAsync` read the response whole up to `MaxBufferedBytes` (64 MiB; a larger one is refused with the advice to stream). `SendForAnyStatusAsync` waits and retries the same way, then returns the last response whatever its status instead of throwing, for a caller that reads an API's error body, such as a `422` that names the field to fix. A failure with no response, such as the network or a timeout, still throws. `OpenReadAsync` gives a download as a stream, classified and retried until the headers are in, for a streaming step (`DbDataKit.Runner.Kit`) and the readers of `DbDataKit.Runner.Kit.Formats`.
 
 ## Dry run
 

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.Connections.Api.Files</RootNamespace>
+    <PackageId>DbDataKit.Connections.Api.Files</PackageId>
+    <Description>The files connection API, version 1: list a folder, read a file, write a file without leaving a partial one, move, delete. A contract package: it references only DbDataKit.Connections.Api.</Description>
+    <NoWarn>$(NoWarn);CS1573;CS1572</NoWarn>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <ProjectReference Include="..\DbDataKit.Connections.Api\DbDataKit.Connections.Api.csproj" />
+  </ItemGroup>
+</Project>
