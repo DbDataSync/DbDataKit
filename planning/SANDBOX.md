@@ -687,8 +687,9 @@ What the early version leaves out, each to be worked out and split into tasks wh
   for the engine, and an engine and image store kept per account (the Podman finding in "The sandbox").
 - **Warm containers reused for runs of the same package version**, only if measurements show that start time matters for a kind of work.
 - **Kubernetes Jobs as a second container platform:** the launcher starts each run as a Job in a cluster, for installs that run the suite there.
-- **Windows Server before 2025 through the same launcher:** plain AppContainers on the same named pipe and with the same request ("Windows Server,
-  later", in "The sandbox"), if anyone needs it; Windows Server 2025 uses wslc (SANDBOX-11).
+- **Windows Server in production through the same launcher:** plain AppContainers on the same named pipe and with the same request ("Windows
+  Server, later", in "The sandbox"). AppContainers are supported for production on Windows Server 2025 and every other supported version, where
+  wslc (SANDBOX-11) is supported only for development and test.
 - **Bubblewrap directly**, for installs with no container platform, if it is ever wanted ("Why not Bubblewrap or MXC", in "The sandbox").
 - **More platforms:** macOS (Seatbelt).
 - **The network:** the outbound designs from TRUSTZONES below.
