@@ -809,18 +809,6 @@ Example: Ana's Workspace builds the app `sales`; the launcher starts the `dotnet
    second registry (wslc's `WSLContainerRegistryAllowlist` would list it too), and Bun's version is pinned in two places.
 3. An image of our own, built from `bun.pin` and published to our registry: one more image to build, sign and publish with each release.
 
-### SANDBOX-P16: where an app build's copy of the draft lives
-
-Default, awaiting the owner. The build's copy of the draft (the source without `node_modules`, hidden files and `bunfig.toml`, plus the generated
-views file) is written into the run's own folder, which the launcher deletes when the run closes; only the package store (and Bun, SANDBOX-P15)
-are shared. Example: Ana builds `sales` forty times a day; nothing of her drafts stays under `shared`, which nothing removes. The container could
-write over its copy of the draft, which changes nothing outside the build.
-
-1. Keep this (recommended).
-2. Share each draft's copy read only under `apps/drafts/<hash of the copy>`, as the row first said: the container could not change it, but every
-   build would leave a folder under `shared` until the launcher can remove one (the removal request of SANDBOX-13 is for the Runner's package
-   versions).
-
 ### SANDBOX-P17: an app build's limits in the container
 
 Default, awaiting the owner. An app build asks the launcher for 1024 MB of memory, 1 CPU and 256 processes, fixed in `AppBuildSandbox`, and for
