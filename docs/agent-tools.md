@@ -72,7 +72,7 @@ Two guardrails already hold **outside the model**, as the design wants: a Build 
 The console runs `DbDataKit.Agents` for back-end agents (`ConsoleAgents`, `AgentsController`, the page `Agents` of the console). What a person can do there today:
 
 - **Define an agent** as files in the console's directory: `agents/<name>/agent.yml` (read strictly, with `agent check` as you type) and the instruction files beside it, `skills/<name>/SKILL.md` for skills, `agent-policy.yml` for the install policy. The agent's page says what each tool will ask and from which layer (the strictest of the tool's own default, the install policy and the agent), the model's space (what is always given against its budget, the largest part named when it is over) and each skill (description, body size against the room left, an export as `.claude/skills/<name>/SKILL.md`).
-- **Edit the install policy** with a form: minimums per trait, limits per scope, the data rule for cloud providers. A change that makes the install less strict is listed with its effect in a sentence and is saved only after a confirmation; every change is in the record, naming who made it.
+- **Edit the install policy** with a form: minimums per trait, limits per scope, the data rule for cloud providers (it writes the rule `match: { model-location: cloud }`, "Agent data rules"). A change that makes the install less strict is listed with its effect in a sentence and is saved only after a confirmation; every change is in the record, naming who made it.
 - **Talk to an agent** (an administrator): the conversation, the step that waits for you with the command's own preview and traits, what each turn was given and what it used. The tools are the console's own commands **that only read**, run in this process, so they hold the console's authority and not the person's: writes are not offered, and `user`, `identity`, `instance`, `server`, `state`, `runner`, `secret` and `health` are left out. A step is answered only by the person it is for.
 - **The build helper** (`build-helper`, AG14): made on the Agents tab from what a Build server offered an agent. The Build server was deleted (plan 33 SC23), so it is not made and cannot run today: the console refuses its calls, until AG14 points it at a build project of the Workspace. It works on one Build project as **you**: its tools are Build's commands run on that server through the console's relay with a token that names you and the roles you hold there, never the console's own authority. It is offered only what you may run and only commands that read or change the project's own files; a command that touches a database (deploy, refresh, init, seeds, publish of metadata) and `project publish` are never offered, whatever your role. It changes files only in a workspace you name when you start the conversation (a branch of the project that is yours), and each such step waits for you (asked once per conversation by default); a denied step is not sent, so the workspace is unchanged. The skill it is given is the one of the Build server's own version.
 - **See the record**: per session who (the person), which agent and version, and each step asked, approved, denied, refused or run; usage per person, agent and install. The words of a conversation are kept 30 days; the audit rows stay (the `agents` state module).
@@ -169,14 +169,22 @@ data-rules:
     actions: { reads-data: allow }
   - match: { mcp-client: claude-desktop }                # an outside agent through claude-desktop, in every channel
     actions: { reads-data: refuse }
+  - match: { model-location: cloud }                     # the built-in agent on any cloud model provider, in every channel
+    actions: { reads-data: ask }
 ```
 
-- The keys of `match` are `channel`, `model-provider` (for the built-in agent on that provider) and `mcp-client` (for an outside agent that
-  connects through that client); each value names one. A rule applies to a call when every key of its `match` fits the call:
+- The keys of `match` are `channel`, `model-provider` (for the built-in agent on that provider), `model-location` (for the built-in agent on
+  any model provider whose connection is of that kind) and `mcp-client` (for an outside agent that connects through that client); each value names
+  one. A rule applies to a call when every key of its `match` fits the call:
   `{ mcp-client: claude-desktop, channel: prod }` holds for an outside agent through `claude-desktop` in `prod`, and not in `dev`.
 - `actions` maps a trait to `allow`, `ask` or `refuse`. `reads-data` is the one trait a rule acts on today; `ask` makes the call wait for the
   person every time.
 - The order of the list does not matter: every rule that applies is read, and the strictest wins.
+- `match: { model-location: cloud }` holds for the built-in agent on every model provider whose connection is a cloud one, including a provider
+  added after the rule was written. The policy form of the Agents page writes this rule for its cloud setting. It does not hold for an outside
+  agent: an MCP client runs its own model, so a rule names the client with `mcp-client`. Example: Ana adds the cloud provider `cloud-model-2` a month
+  after the rule `match: { model-location: cloud }`, `actions: { reads-data: refuse }` was set; her agent on `cloud-model-2` is refused the read
+  like the agents on the earlier cloud providers.
 
 How a call is decided:
 
@@ -213,7 +221,8 @@ A refused call names the rule and where it was set, and nothing runs:
 The same words are in the call's audit entry.
 
 A `data-rules:` that is not a list (the earlier form, with `channels:`, `model-providers:`, `mcp-clients:` or `cloud-providers:` under it)
-is refused, naming `agent-policy.yml`; write each rule as an item of the list.
+is refused, naming `agent-policy.yml`; write each rule as an item of the list. For `cloud-providers:` the message says to write the rule
+`match: { model-location: cloud }`.
 
 Changing a rule is a change of the install policy: removing a `refuse` or changing it to `allow` is listed as making the install less strict, and is
 saved only after a confirmation. The policy form of the Agents page keeps the rules when it saves; change them in `agent-policy.yml` in the
