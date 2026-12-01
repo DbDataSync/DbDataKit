@@ -186,6 +186,12 @@ The rules hold for operations (`Shared/src/DbDataKit.Operations`), through `Agen
 console's MCP endpoint. The console reads `agent-policy.yml` again on every call. The console's built-in agent and `ui mcp` call commands, which do
 not read these rules: `ui mcp --refuse-data` leaves out the commands that read data.
 
+When `agent-policy.yml` has an error, the console does not start: it names the file and the error, and starts once the file is fixed. When the file
+stops reading while the console runs, every agent's call of an operation is refused, through an MCP client or a model provider, whether it reads
+data or not, naming the file and its first error; nothing runs. A person's own calls are not affected. Once the file reads again, agents' calls
+are decided by it as before. Example: an administrator saves the file by hand with a tab in it; Ana's agent's `user_list` through `claude-desktop`
+is refused with the sentence naming `agent-policy.yml` and the line of the tab, while Ana lists the people on the Users screen as usual.
+
 Names are compared without regard to case: a rule on `prod` holds for a call in `PROD`. `prod` is a channel like any other: it has no rule
 unless the policy sets one.
 

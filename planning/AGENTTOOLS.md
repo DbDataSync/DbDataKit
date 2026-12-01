@@ -79,6 +79,7 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-13 | Remove `ui mcp` from every product (Build's own MCP server included) once the console's and the Gateway's MCP endpoints serve operations; with it `--ask`, `--report-to` and the console's `/api/agents/outside/` and the adapter of AGENTTOOLS-4 for the old token. The commands answer with the sentence naming the console's and the Gateway's MCP; voids `docs/agent-tools.md` ("Model Context Protocol: `ui mcp`", "Recording and asking in the console"), `DbDataBuild/docs/agents.md` (its MCP server), `McpServerTests`, `McpApprovalTests`, `McpReportTests` and Build's `McpServerTests`, each updated or deleted in the same pull request | AGENTTOOLS-10 | M | `RemovedCommands` tests: `ui mcp` in each product answers naming the replacement; no code path starts a stdio MCP server; the goldens are of operations |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
 | AGENTTOOLS-15 | Remove the adapter of AGENTTOOLS-3 that reads the old `data-rules: cloud-providers` form; a file in the old form is refused with a message naming the file and the new setting. | none | S | the data rules tests pass with the adapter gone, and a test reads an old-form file and sees the message, in CI |
+| AGENTTOOLS-16 | An install policy that does not read stops agents, not people (`docs/agent-tools.md`, "Agent data rules"): the console refuses to start while `agent-policy.yml` has an error, naming the file and the error; while it runs, every agent's call of an operation (through an MCP client or a model provider) is refused while the file does not read, naming the file and its first error; a person's own calls are not affected. Today a policy that does not read is read as no policy | none | S | a test starts the console with a broken file and sees it refuse, naming the file; a test breaks the file while the console runs and sees an MCP client's read and write refused while a person's call works; fixing the file restores the agent's calls |
 
 ## Needs from other subjects
 
@@ -307,17 +308,6 @@ console restarts; the agents' record keeps only whether it ran or why not. Examp
   personal data.
 
 Recommendation: option 1.
-
-### AGENTTOOLS-P29: an install policy that does not read
-
-Awaiting the owner. The console reads `agent-policy.yml` on every agent's call; when the file has an error, the console reads it as no policy, so
-no agent data rule holds and the traits' defaults decide the asking (as for the built-in agent today). Example: an administrator edits the file by
-hand and leaves a tab in it; until it is fixed, a `reads-data: refuse` on `prod` in that file no longer refuses an outside agent's read.
-
-- Option 1 (built): a policy that does not read is no policy; the Agents page shows its errors.
-- Option 2: while the file does not read, every agent's call of an operation that reads data is refused, naming the file and its first error.
-
-Recommendation: option 2. A broken file should not loosen what the file says; the save on the Agents page already refuses a file with errors.
 
 ## Requirements for the permissions model
 
