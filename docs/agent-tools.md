@@ -186,8 +186,9 @@ is recorded with that address, and an invitation of an existing account with the
 person's own click on a screen calls the same operation and is recorded the same way, refused, run or failed, as one entry. Every call of an agent is
 recorded, reads included; a person's read is recorded only when the operation reads data, so Ana browsing the Users screen leaves no entry, while
 her agent's `user list` does. The Agents page's Record has the request, your
-answer and whether the step ran. A step that the install policy asks about once per conversation asks every time here, because the endpoint keeps no
-session.
+answer and whether the step ran. A step that the install policy asks about once per conversation or session asks every time here, because the endpoint
+keeps no session: no `Mcp-Session-Id` is given, and each call stands alone. Example: an agent that invites three people in a row through `/mcp`
+puts three requests in your inbox, where the built-in agent in one conversation would ask about a step that asks once only the first time.
 
 An agent's change to people waits for the person every time, in a conversation with the built-in agent as well as here: each invitation, each
 role changed and each account disabled or enabled is shown to the person on its own. `invite create` carries the trait `outward`, because the

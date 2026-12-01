@@ -123,18 +123,6 @@ Registering a client sets no rule. Example: Tess registers `claude-desktop` thro
 
 Recommendation: option 1, for the owner to confirm.
 
-### AGENTTOOLS-P26: steps asked about once per session, with no MCP session
-
-Default, awaiting the owner. The console's endpoint keeps no MCP session (as the Gateway's), so a step the policy asks about once per
-conversation or session (writes of definitions) asks every time over `/mcp`. Example: Ana's agent makes three invitations in a row; each one waits
-in her inbox, where the built-in agent would ask once.
-
-- Option 1 (built): every such step asks every time over `/mcp`.
-- Option 2: the endpoint gives an `Mcp-Session-Id` on `initialize`, keeps the session in memory for the person and client, and a yes to a step that
-  asks once covers the same operation for the rest of that session (lost when the console restarts, so it then asks again).
-
-Recommendation: option 2 if the repeated asks bother people in practice; option 1 until then, since asking more often is the safe side.
-
 ### AGENTTOOLS-P27: the Workspace's, the Runner's and the Gateway's tools on the console's endpoint
 
 Default, awaiting the owner. The row asked for the console's operations "through the relay to the Workspace, Runner and Gateway with the person's
@@ -309,6 +297,24 @@ today; the same overlaps as [Batches of agent changes](#batches-of-agent-changes
 - How it relates to batches: whether it replaces them, sits beside them, or a selection of waiting requests can be turned into a batch.
 - Whether some operations are excluded from approval in bulk and must still be approved one by one.
 - What the audit records for each request approved this way (one entry per request, and whether it says it was approved in bulk with others).
+
+### Sessions for outside agents
+
+**What.** Whether MCP sessions are useful for outside agents and should be added. The console's MCP endpoint keeps no session, so a step the policy
+asks about once per conversation or session asks every time over `/mcp` (`docs/agent-tools.md`, "The console's MCP endpoint"). With a session,
+the endpoint would give an `Mcp-Session-Id` on `initialize` and keep it for the person and the client, and a yes to a step that asks once would
+cover the same operation for the rest of that session. The owner (2026-12-01): "Yes, option 1, with an open design asking if agent sessions are
+useful and should be added." Example: an outside agent edits three project settings in a row, and each waits in the person's inbox; with a session,
+the person's yes to the first would cover the other two.
+
+**Open questions.**
+
+- Whether batches and approving several requests at once ([Batches of agent changes](#batches-of-agent-changes),
+  [Approving several waiting requests at once](#approving-several-waiting-requests-at-once)) already remove the need.
+- Where a session is kept: in memory, or in the console's state, so that a restart does not end it.
+- How long a session lives.
+- Whether the person can see and end their agents' sessions.
+- What a session adds to the audit.
 
 ## Shared areas touched
 
