@@ -121,69 +121,10 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-20 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-20" (first seen 2026-11-30): Views.Hosting `ViewsActionsTests.Thirty_staged_edits_are_one_call_to_the_store_of_thirty_changes_as_the_viewer` asserts that the audit's detail does not contain `"300"`, and the detail holds a random batch id, which can contain those digits (`"batch_id":"df5300cf..."`). The assertion checks that no value is in the audit by a sub-string a random id can hold, as the Delivery test `ConnectionChannelTests` ("dns") did | none | S | the test checks the detail's fields (no field holds a value of the changes) rather than a sub-string of the whole text, and passes 20 runs in a row on Linux; its entry says "fix merged" |
 | CI-21 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-21" (first seen 2026-11-30): Runner.Kit `ProtocolTests.A_job_that_ignores_the_cancel_is_ended_by_the_task_when_the_grace_period_is_over` (SQLite, Windows) gives a job that ignores the cancel a grace period of 300 ms and asserts the run ended within 3.5 s of the cancel; on the Windows runner it took 3.66 s. Find where the time goes (the task's wait, the process end, the store's write) and make the test wait on the run's end and assert on what the task recorded, not on wall-clock time | none | S | the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the cause is shown from the log; its entry says "fix merged" |
 | CI-22 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-22" (first seen 2026-11-30): Gateway `Flight.MetadataTests.Metadata_requires_authentication_and_respects_data_source_access` on Windows answers `Unavailable` where `PermissionDenied` is expected. Its cause is not confirmed: the port changes merged for it (a host binds port 0 itself; `TestPorts.StartAsync`) did not explain the `Unavailable`, and the test now names the status detail and the transport failure when it sees another status, so the next failure's log is where to start; a worker with high reasoning effort does it | none | S | the cause is shown from a failure's log and fixed, and the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the fix is explained from the log; its entry says "fix merged" |
+| CI-23 | **Chromium's libraries from the package cache:** the `playwright` jobs of the console and of Build ask Playwright for the packages it needs (`npx playwright install-deps --dry-run chromium` prints the `apt-get install` command), install that list through `.github/actions/apt-cache` with `packages:`, and run `npx playwright install chromium` without `--with-deps`, so an outage of Ubuntu's servers does not fail the browser stories; `scripts/check_apt_cache.py` refuses `--with-deps` in a workflow | none | S | both `playwright` jobs pass with the cache filled, their logs show no request to Ubuntu's servers, and the check's test refuses a workflow that runs `--with-deps` |
+| CI-24 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-24" (first seen 2026-12-01, on the pull request of `work/agenttools`, which changes neither the spec nor the Runner): the console's Playwright story `runner.spec.ts:38` writes a gone instance's row straight into the running Runner's SQLite `state.db` with Node's `DatabaseSync` and no busy timeout, so a write of the Runner on the same file at that moment fails the insert at once with `database is locked`. Inferred from the log: the failure came 1.2 s into the test, at that insert. Give the test's connection a busy timeout (or retry the insert while the file is busy), or have the Runner write the row through what it already offers | none | S | the story passes in CI, and a test of the helper that writes the row shows it waiting for a lock another connection holds instead of failing |
 
 ## Proposed decisions
-
-### CI-P2: the browser stories still install Chromium's libraries from the mirror (default, awaiting the owner)
-
-**Scenario.** Ubuntu's servers are down. The `playwright` jobs of the console and of Build run `npx playwright install --with-deps chromium`, which
-runs `apt-get update` and `apt-get install` against the mirror, and fail. The cache does not cover them, because Playwright picks the package list
-for its own version.
-
-**Options.**
-
-1. Leave them as they are (now): the browser stories fail during an outage.
-2. Ask Playwright for its list (`npx playwright install-deps --dry-run chromium` prints the `apt-get install` command), install that list through
-   `.github/actions/apt-cache` with `packages:`, then run `npx playwright install chromium` without `--with-deps`.
-3. Run the browser stories in Playwright's own container image (`mcr.microsoft.com/playwright`), which has the libraries, so the job installs none.
-
-**Recommendation.** Option 2: it uses the cache the other jobs use and keeps the jobs on the runner as they are. It needs a task in this subject.
-
-### CI-P3: `scripts/check_apt_cache.py` in the lists of checks to run before a push (default, awaiting the owner)
-
-**Scenario.** A worker adds an image that runs `apt-get install`. CI's `package-versions` job runs `scripts/check_apt_cache.py` and fails the pull
-request. The worker did not run it before pushing, because the lists of checks in `CLAUDE.md` and `.claude/agents/worker.md` name
-`check_duckdb_cache.py` and `check_native_cache.py` and not the new check. Only the owner changes those files.
-
-**Options.**
-
-1. Add `python3 -I scripts/check_apt_cache.py` to the check lists in `CLAUDE.md` ("Build and test") and `.claude/agents/worker.md` ("Before you
-   push"), beside `check_native_cache.py`.
-2. Leave the lists as they are: CI still runs the check on every pull request that changes a workflow, an action, a script or a Dockerfile.
-
-**Recommendation.** Option 1, so a worker finds the problem before CI does.
-
-### CI-P5: the branch on which a conflict of **Merge main into next** is resolved (default, awaiting the owner)
-
-**Scenario.** A session pushes an edit of `planning/CI.md` to `main` while `next` holds a task's own edit of the same lines. **Merge main into next**
-fails and names `planning/CI.md`. Someone has to merge `main` into a branch made from `next`, resolve the file and merge that branch into `next` by a
-pull request. CLAUDE.md, "Branches", lists the names every agent uses, and none of them is meant for this.
-
-**Options.**
-
-1. The reviewer does it on `work/<slug>` of the subject whose change on `next` conflicts (`work/ci` here), made fresh from `next`, and merges it
-   by a pull request like any other (now: `docs/ci-lessons.md`, "The next branch", says the reviewer resolves it, without naming the branch).
-2. A name of its own, such as `work/next-sync`, added to the table in CLAUDE.md.
-
-**Recommendation.** Option 1: no new name, and the subject's own reviewer knows the change that conflicts.
-
-### CI-P6: CLAUDE.md lines and check lists that still describe pull requests into `main` (awaiting the owner)
-
-**Scenario.** After CI-13, a worker reads CLAUDE.md. "Build and test" still says `check_no_wip.py` runs "before a pull request into `main` merges"
-and in CI "on pull requests into `main` and on pushes to `main`"; "Making changes" says the reviewer "merges its pull request ... into `main`" and
-that "a pull request into `main` cannot merge while any file exists under `planning/wip/`". The lists of checks to run before a push (CLAUDE.md
-"Build and test", `.claude/agents/worker.md` "Before you push") do not name `scripts/check_branches.py`, which Repository checks runs. ROLES.md and
-the reviewer's brief also use `backup/<topic>` for a commit waiting to reach `main`, a name the "Branches" table does not list. CI-13 changed only
-the section "Branches" in CLAUDE.md, as approved.
-
-**Options.**
-
-1. Change those CLAUDE.md lines to say `next` (`check_no_wip.py`: "on pull requests into `next` or `main` and on pushes to either"; the reviewer
-   merges its pull request into `next`), add `python3 -I scripts/check_branches.py` to both check lists beside `check_old_plan_refs.py`, and add a
-   row `backup/<topic>` ("a commit for `main` waiting for CI or a review", written by a session or the reviewer) to the "Branches" table.
-2. Leave them until CI-2 changes where `check_no_wip.py` runs, and fix all the lines then.
-
-**Recommendation.** Option 1, so an agent reading CLAUDE.md is not sent to `main`.
 
 ## Open designs
 
@@ -197,6 +138,24 @@ Open questions:
 
 - How fresh must a release's packages be?
 - Does a release build check for newer packages than the ones it installs?
+
+### Which CI jobs take the JDBC jars from the cache
+
+**Later** (the owner, 2026-12-01). The owner allowed the JDBC jar cache for CI only, and only where the JDBC tests run. Today the cache is used by
+every job that builds the JDBC test project (`docs/ci-lessons.md`, "Maven Central answers 429"), and `scripts/check_jdbc_cache.py` requires it there.
+Nothing outside CI uses it: local builds leave JDBC out (`DBDATAKIT_TEST_SKIP_JDBC=true`, set by `scripts/build-slot.sh`).
+
+| Job | Builds the JDBC project | Runs its tests |
+| --- | --- | --- |
+| Sync `dotnet-integration` | yes | yes, with the engines |
+| Sync `dotnet`, `dotnet-windows` | yes | the tests outside `Category=Integration` only |
+| Repository checks `solution` | yes (`DbDataKit.slnx`) | no |
+
+Open questions:
+
+- Do the JDBC tests outside `Category=Integration` need the jars? If not, `dotnet` and `dotnet-windows` build with JDBC left out.
+- Should `solution` build with JDBC left out and no cache, so the jars are fetched only where their tests run?
+- Should `check_jdbc_cache.py` change from "a job that builds the project uses the cache" to "only a job that runs the JDBC tests builds it"?
 
 ## Shared areas touched
 

@@ -346,6 +346,21 @@ hide, null, mask, by person and group); the prompting settings of `agent-policy/
 - What Home shows: today it lists nothing and says no server is paired even when servers are. What a person lands on (their waiting approvals,
   failed runs, recent projects), and whether there is one Home for everyone or one per role.
 
+### Which command-line verbs an agent is offered
+
+Each service's MCP tools today include every verb of its command line, because the first MCP servers offered the command router verb by verb. The
+console's list starts with `bundle_show`, `knowledge_check`, `service_status`, `service_check` and `service_unit`: install and maintenance commands
+for whoever runs the console's machine, some of which mean little to an agent (`service_unit` prints a service definition file). Operations written
+with `DbDataKit.Operations` (`user_update`, `invite_create`) are written for people and agents alike. Tool names stay the operation's noun and verb,
+so a rule, an approval and an audit entry name the same thing a person sees on the command line.
+
+Open questions:
+
+- Which verbs of each service's command line an agent is offered, and which stay on the command line only (the console's install and maintenance
+  commands are the first candidates).
+- Whether a verb an agent needs later becomes an operation, or the command router keeps offering verbs as tools.
+- Whether the tool goldens keep listing every verb, or only what an agent is offered.
+
 ## Shared areas touched
 
 `Shared/src/DbDataKit.Operations` (the operation, built), `Shared/src/DbDataKit.Agents` (data rules, MCP clients), `Shared/src/DbDataKit.Web` (the web adapter), the
