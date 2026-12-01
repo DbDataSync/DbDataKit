@@ -121,23 +121,9 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-20 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-20" (first seen 2026-11-30): Views.Hosting `ViewsActionsTests.Thirty_staged_edits_are_one_call_to_the_store_of_thirty_changes_as_the_viewer` asserts that the audit's detail does not contain `"300"`, and the detail holds a random batch id, which can contain those digits (`"batch_id":"df5300cf..."`). The assertion checks that no value is in the audit by a sub-string a random id can hold, as the Delivery test `ConnectionChannelTests` ("dns") did | none | S | the test checks the detail's fields (no field holds a value of the changes) rather than a sub-string of the whole text, and passes 20 runs in a row on Linux; its entry says "fix merged" |
 | CI-21 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-21" (first seen 2026-11-30): Runner.Kit `ProtocolTests.A_job_that_ignores_the_cancel_is_ended_by_the_task_when_the_grace_period_is_over` (SQLite, Windows) gives a job that ignores the cancel a grace period of 300 ms and asserts the run ended within 3.5 s of the cancel; on the Windows runner it took 3.66 s. Find where the time goes (the task's wait, the process end, the store's write) and make the test wait on the run's end and assert on what the task recorded, not on wall-clock time | none | S | the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the cause is shown from the log; its entry says "fix merged" |
 | CI-22 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-22" (first seen 2026-11-30): Gateway `Flight.MetadataTests.Metadata_requires_authentication_and_respects_data_source_access` on Windows answers `Unavailable` where `PermissionDenied` is expected. Its cause is not confirmed: the port changes merged for it (a host binds port 0 itself; `TestPorts.StartAsync`) did not explain the `Unavailable`, and the test now names the status detail and the transport failure when it sees another status, so the next failure's log is where to start; a worker with high reasoning effort does it | none | S | the cause is shown from a failure's log and fixed, and the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the fix is explained from the log; its entry says "fix merged" |
+| CI-23 | **Chromium's libraries from the package cache:** the `playwright` jobs of the console and of Build ask Playwright for the packages it needs (`npx playwright install-deps --dry-run chromium` prints the `apt-get install` command), install that list through `.github/actions/apt-cache` with `packages:`, and run `npx playwright install chromium` without `--with-deps`, so an outage of Ubuntu's servers does not fail the browser stories; `scripts/check_apt_cache.py` refuses `--with-deps` in a workflow | none | S | both `playwright` jobs pass with the cache filled, their logs show no request to Ubuntu's servers, and the check's test refuses a workflow that runs `--with-deps` |
 
 ## Proposed decisions
-
-### CI-P2: the browser stories still install Chromium's libraries from the mirror (default, awaiting the owner)
-
-**Scenario.** Ubuntu's servers are down. The `playwright` jobs of the console and of Build run `npx playwright install --with-deps chromium`, which
-runs `apt-get update` and `apt-get install` against the mirror, and fail. The cache does not cover them, because Playwright picks the package list
-for its own version.
-
-**Options.**
-
-1. Leave them as they are (now): the browser stories fail during an outage.
-2. Ask Playwright for its list (`npx playwright install-deps --dry-run chromium` prints the `apt-get install` command), install that list through
-   `.github/actions/apt-cache` with `packages:`, then run `npx playwright install chromium` without `--with-deps`.
-3. Run the browser stories in Playwright's own container image (`mcr.microsoft.com/playwright`), which has the libraries, so the job installs none.
-
-**Recommendation.** Option 2: it uses the cache the other jobs use and keeps the jobs on the runner as they are. It needs a task in this subject.
 
 ### CI-P3: `scripts/check_apt_cache.py` in the lists of checks to run before a push (default, awaiting the owner)
 
