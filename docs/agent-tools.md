@@ -80,13 +80,30 @@ The console runs `DbDataKit.Agents` for back-end agents (`ConsoleAgents`, `Agent
 
 ## MCP clients
 
-An MCP client is the program an outside agent connects through, such as Claude Desktop, Claude Code or Cursor. The console treats it as a
-model provider whose model runs outside the product, so it has a name and an owner but no address or key.
+An MCP client is the program an outside agent connects through, such as Claude Desktop, Claude Code or Cursor. Its model runs outside the
+product, so the console knows it through an **external model connection**: a connection file of kind `model-provider` with `provider: external`,
+which an administrator defines like any other model provider, with no address or key and with the properties the administrator gives it, such as
+its `locality`:
 
-A person registers a client in the console and owns it. Each token issued for the client signs in as that person, through that client:
+```yaml
+# connections/outside-agents.yml
+kind: model-provider
+provider: external
+locality: cloud
+```
+
+A person registers a client by picking one of the external connections available to them, and owns the client. Until access to connections by
+role exists, every signed-in person may use every external connection, so the administrator decides whether outside agents can connect at all by
+whether such a connection exists. With none, a person cannot register a client:
 
 ```
-POST /api/agents/clients               {"name": "claude-desktop", "description": "Claude Desktop on my laptop"}
+The client was not registered: there is no external model connection for an outside agent to connect through. Ask an administrator to add one.
+```
+
+Each token issued for the client signs in as that person, through that client:
+
+```
+POST /api/agents/clients               {"name": "claude-desktop", "connection": "outside-agents", "description": "Claude Desktop on my laptop"}
 POST /api/agents/clients/<id>/tokens   {"days": 30}
   -> {"token": "ddka_3f9c...", "user": "<account id>", "client": "claude-desktop", "record": {...}}
 ```
@@ -99,17 +116,19 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
 ```
 
 - A person has one client of a name, compared without regard to case. Two people may each register `claude-desktop`.
-- An agent data rule whose `match` names a client (`mcp-client: claude-desktop`) holds for every client of that name. `GET /api/agents/clients` lists
-  your clients, each with the rules that hold for it and its tokens; the secret of a token is never listed again.
+- A client's calls are matched by the agent data rules through its connection: a rule on `model-provider: outside-agents`, or on
+  `model-location: cloud` when the connection's `locality` is `cloud`, holds for every client registered through it. A rule whose `match` names a
+  client (`mcp-client: claude-desktop`) holds for every client of that name. `GET /api/agents/clients` lists your clients, each with its connection,
+  the rules that hold for it and its tokens; the secret of a token is never listed again.
 - A token lasts 90 days unless `days` says otherwise, and at most 365 days.
 - Revoking a token (`DELETE /api/agents/tokens/<id>`) refuses its next call. Removing the client (`DELETE /api/agents/clients/<id>`) revokes every
-  token issued for it.
+  token issued for it. Removing an external connection revokes every client registered through it, and their tokens.
 - You see and remove your own clients. An administrator lists everyone's with `GET /api/agents/clients?all=true` and can remove any of them.
 - A request signed in with a client's token reaches the console's MCP endpoint (`/mcp`), `/api/agents/whoami` and the outside endpoints, and gets
   403 anywhere else. An agent therefore cannot register a client or issue itself a token; the person does that with their own sign-in.
 
 There is no screen for clients yet: use the API with your signed-in session. The token that "Connect an outside agent" on the Agents page makes
-is a token of your client with the token's name: naming it `ui mcp` registers the client `ui mcp` if you have none.
+is a token of your client with the token's name: naming it `ui mcp` registers the client `ui mcp` if you have none, through an external connection like any client.
 
 ## The console's MCP endpoint
 
