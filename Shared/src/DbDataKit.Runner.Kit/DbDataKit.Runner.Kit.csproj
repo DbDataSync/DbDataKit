@@ -10,6 +10,11 @@
     <ProjectReference Include="..\DbDataKit.Runner.Abstractions\DbDataKit.Runner.Abstractions.csproj" />
     <ProjectReference Include="..\DbDataKit.State\DbDataKit.State.csproj" />
     <ProjectReference Include="..\DbDataKit.Runner.Protocol\DbDataKit.Runner.Protocol.csproj" />
+    <!-- a slot typed as a connection API opens as a hosted connection: the contracts only, which reference nothing else of the suite -->
+    <ProjectReference Include="..\DbDataKit.Connections.Api\DbDataKit.Connections.Api.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connections.Api.Files\DbDataKit.Connections.Api.Files.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connections.Api.Database\DbDataKit.Connections.Api.Database.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connections.Api.Http\DbDataKit.Connections.Api.Http.csproj" />
     <InternalsVisibleTo Include="DbDataKit.Runner.Protocol.Server" />
     <!-- the analyzer is built first and travels in the package, under analyzers/ -->
     <ProjectReference Include="..\DbDataKit.Runner.Kit.Analyzers\DbDataKit.Runner.Kit.Analyzers.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />

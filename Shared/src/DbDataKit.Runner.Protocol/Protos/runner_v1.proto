@@ -88,6 +88,28 @@ service RunnerApi {
   // the answer of a run a person waits for on a screen (rows of a preview, a strategy's candidates): kept in the runner's memory for the console that
   // started the run, never in the state, a step, the log or the audit (additive)
   rpc Answer(AnswerRequest) returns (AnswerReply);
+
+  // hosted connections (additive): the runner opens the connection a slot is bound to and the task holds a handle to it. Every call is checked against
+  // the binding and the outbound list, traced and audited by the runner; the login never leaves the runner. A file or a query's result is a data handle
+  // that the task reads with ReadData only when its own code needs the bytes or the rows.
+  rpc OpenConnection(OpenConnectionRequest) returns (OpenConnectionReply);
+  rpc CloseHandle(HandleRef) returns (CloseHandleReply);
+  // server streaming: the bytes of a data handle, in chunks of at most 1 MiB (a file's content; a query's rows as an Arrow IPC stream)
+  rpc ReadData(HandleRef) returns (stream DataChunk);
+  rpc FilesList(FilesListRequest) returns (FilesListReply);
+  rpc FilesOpen(FilesPathRequest) returns (DataHandleReply);
+  // client streaming: a header, the content in chunks of at most 1 MiB (or a data handle of this run as the source), then complete
+  rpc FilesWrite(stream FilesWriteRequest) returns (FilesWriteReply);
+  rpc FilesMove(FilesMoveRequest) returns (FilesMoveReply);
+  rpc FilesDelete(FilesPathRequest) returns (FilesDeleteReply);
+  rpc DatabaseQuery(DatabaseCommandMessage) returns (DataHandleReply);
+  rpc DatabaseExecute(DatabaseCommandMessage) returns (DatabaseExecuteReply);
+  // client streaming: a header naming the table, the rows as an Arrow IPC stream in chunks of at most 1 MiB, then complete
+  rpc DatabaseWrite(stream DatabaseWriteRequest) returns (DatabaseWriteReply);
+  rpc DatabaseCatalog(DatabaseCatalogQuery) returns (stream DatabaseCatalogItem);
+  rpc HttpSend(HttpSendRequest) returns (HttpSendReply);
+  // one page of a GET that pages; the reply's resume asks for the next one
+  rpc HttpPage(HttpPageRequest) returns (HttpPageReply);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------
@@ -765,3 +787,217 @@ message AnswerRequest {
 }
 
 message AnswerReply {}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------
+// hosted connections (additive, new calls and new messages)
+//
+// A refused or failed call ends with a gRPC status whose trailer "x-dbdatakit-connection-failure" holds the classified failure as "<kind>:<code>" (the
+// kind a member of the connection APIs' failure kinds, such as Permission or NotFound); the status's detail is a message that holds no login.
+
+// A slot of the run, opened as one connection API ("files/1", "database/1", "http/1") with the login of one role ("default", "read" or "write").
+message OpenConnectionRequest {
+  string slot = 1;
+  string api = 2;
+  string role = 3;
+}
+
+message OpenConnectionReply {
+  string handle = 1;
+  string api = 2;
+  string connection = 3;   // the connection the channel binds the slot to
+  string engine = 4;       // a database connection's engine (sqlserver, postgres, ...), the kind of a files connection (sftp, s3, ...), or http
+  bool read_only = 5;      // the binding allows reads only
+}
+
+message HandleRef {
+  string handle = 1;
+}
+
+message CloseHandleReply {
+}
+
+message DataChunk {
+  bytes data = 1;   // at most 1 MiB
+}
+
+message DataHandleReply {
+  string handle = 1;
+  int64 size = 2;          // a file's size in bytes, -1 when the store does not say; -1 for rows
+  bytes arrow_schema = 3;  // rows: the result's columns, an Arrow IPC stream that holds the schema only; empty for a file
+}
+
+message FileItemMessage {
+  string path = 1;
+  string name = 2;
+  int64 size = 3;
+  int64 modified_unix_ms = 4;
+  bool is_folder = 5;
+}
+
+message FilesListRequest {
+  string handle = 1;
+  string folder = 2;
+  bool include_temporary = 3;
+}
+
+message FilesListReply {
+  repeated FileItemMessage items = 1;
+}
+
+message FilesPathRequest {
+  string handle = 1;
+  string path = 2;
+}
+
+message FilesWriteHeader {
+  string handle = 1;
+  string path = 2;
+  string source = 3;   // a data handle of this run whose bytes are written, so they never pass through the task; empty: the chunks that follow
+}
+
+message FilesWriteRequest {
+  oneof part {
+    FilesWriteHeader header = 1;   // first
+    bytes data = 2;                // at most 1 MiB
+    bool complete = 3;             // last: without it nothing is written
+  }
+}
+
+message FilesWriteReply {
+  int64 size = 1;
+}
+
+enum FileMoveMethodMessage {
+  FILE_MOVE_METHOD_MESSAGE_UNSPECIFIED = 0;   // rename or copy
+  FILE_MOVE_METHOD_MESSAGE_RENAME_OR_COPY = 1;
+  FILE_MOVE_METHOD_MESSAGE_RENAME_ONLY = 2;
+  FILE_MOVE_METHOD_MESSAGE_COPY_THEN_DELETE = 3;
+}
+
+message FilesMoveRequest {
+  string handle = 1;
+  string from = 2;
+  string to = 3;
+  FileMoveMethodMessage method = 4;
+  bool log_copy = 5;
+}
+
+message FilesMoveReply {
+  bool copied = 1;   // false: renamed
+}
+
+message FilesDeleteReply {
+}
+
+// A parameter's value: one member, or none for null.
+message DatabaseValue {
+  oneof value {
+    bool is_null = 1;
+    int32 int32_value = 2;
+    int64 int64_value = 3;
+    string decimal_value = 4;        // invariant text
+    string text_value = 5;
+    string date_time_value = 6;      // ISO 8601 round trip ("o")
+    string date_value = 7;           // yyyy-MM-dd
+    bytes bytes_value = 8;
+    bool bool_value = 9;
+    double double_value = 10;
+    string guid_value = 11;
+    string date_time_offset_value = 12;   // ISO 8601 round trip ("o")
+  }
+}
+
+message DatabaseCommandMessage {
+  string handle = 1;
+  string text = 2;
+  map<string, DatabaseValue> parameters = 3;
+  int64 timeout_ms = 4;    // 0: the connection's own
+  int32 batch_rows = 5;    // a query's most rows per record batch; 0: 8192
+}
+
+message DatabaseExecuteReply {
+  int64 rows = 1;
+}
+
+message DatabaseWriteHeader {
+  string handle = 1;
+  string schema = 2;   // empty: the connection's default schema
+  string table = 3;
+}
+
+message DatabaseWriteRequest {
+  oneof part {
+    DatabaseWriteHeader header = 1;   // first
+    bytes data = 2;                   // the rows as an Arrow IPC stream, in chunks of at most 1 MiB
+    bool complete = 3;                // last: without it the write is abandoned
+  }
+}
+
+message DatabaseWriteReply {
+  int64 rows = 1;
+}
+
+message DatabaseCatalogQuery {
+  string handle = 1;
+  optional string schema = 2;
+  optional string table = 3;
+}
+
+message DatabaseCatalogItem {
+  optional string catalog = 1;
+  optional string schema = 2;
+  string name = 3;
+  bool is_view = 4;
+  bytes arrow_schema = 5;   // the columns, an Arrow IPC stream that holds the schema only
+  repeated string primary_key = 6;
+}
+
+message HttpQueryParameter {
+  string name = 1;
+  optional string value = 2;
+}
+
+message HttpHeaderValues {
+  repeated string values = 1;
+}
+
+message HttpSendRequest {
+  string handle = 1;
+  string method = 2;
+  string path = 3;
+  repeated HttpQueryParameter query = 4;
+  map<string, string> headers = 5;
+  optional bytes body = 6;
+  optional string content_type = 7;
+  optional string idempotency_key = 8;
+}
+
+message HttpSendReply {
+  int32 status = 1;
+  map<string, HttpHeaderValues> headers = 2;
+  bytes body = 3;
+}
+
+message HttpPagingMessage {
+  string style = 1;                     // offset, cursor or link
+  optional string items_path = 2;
+  int32 page_size = 3;                  // offset, and cursor when set
+  string offset_parameter = 4;
+  string limit_parameter = 5;           // offset; cursor when set
+  string cursor_parameter = 6;
+  string next_cursor_path = 7;
+}
+
+message HttpPageRequest {
+  string handle = 1;
+  string path = 2;
+  HttpPagingMessage paging = 3;
+  repeated HttpQueryParameter query = 4;
+  optional string resume = 5;
+}
+
+message HttpPageReply {
+  bool has_page = 1;             // false: there are no more pages
+  repeated string items_json = 2;
+  optional string resume = 3;    // absent on the last page
+}
