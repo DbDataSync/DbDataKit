@@ -71,7 +71,7 @@ keep that model from being a rework (R1 to R8).
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | AGENTTOOLS-6 | The console's embedded agent on operations as the person, replacing the console-authority tools (no console-authority kind is kept; existing agent definitions keep working with the person's reach); the same tools as the console's MCP endpoint | none | M | `ConsoleAgentsTests`: the chat offers the same tools as the MCP endpoint for the same person; a viewer's agent cannot change anything; the console's `golden/mcp-tools.txt` lists the writes its agent can now reach |
-| AGENTTOOLS-7 | Console operations, area by area (one task branch each): the rest of users and invitations, which is the identity home's administration through the relay (people, groups, role assignments, clients, group and attribute mappings, tokens, service accounts: `IdentityAdminApi`, called by the console's `IdentityHost` and the Gateway's management; the `identity` verbs of planning/CLI.md; the console's own users and invitations are built; this slice first adds the mark of an operation that stores roles as data, which exempts it from the audit's `ServerRole` check (`Shared/src/DbDataKit.Operations/README.md`, "The audit and the golden list"), and uses it for `identity assign`, `identity map-group` and the join tokens' role ceiling; beside it, `TargetInput` becomes an ordered list of input properties whose first one present is the target, the catalog refusing a name that is not a text or number property, and `invite create` names `email` then `for_user_id` (`Shared/src/DbDataKit.Operations/README.md`, "The record of every call")), servers (with the join tokens), connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input property that identifies what it acts on (its target, for example a note's id), and its audit entry records that value, as the management API does; nothing else of the input is recorded | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; a test calls `invite create` with `for_user_id` and sees the account's id recorded as the target, and with `email` the address |
+| AGENTTOOLS-7 | Console operations, area by area (one task branch each): the rest of users and invitations, which is the identity home's administration through the relay (people, groups, role assignments, clients, group and attribute mappings, tokens, service accounts: `IdentityAdminApi`, called by the console's `IdentityHost` and the Gateway's management; the `identity` verbs of planning/CLI.md; the console's own users and invitations are built; this slice first adds the mark of an operation that stores roles as data, which exempts it from the audit's `ServerRole` check (`Shared/src/DbDataKit.Operations/README.md`, "The audit and the golden list"), and uses it for `identity assign`, `identity map-group` and the join tokens' role ceiling; beside it, `TargetInput` becomes an ordered list of input properties whose first one present is the target, the catalog refusing a name that is not a text or number property, and `invite create` names `email` then `for_user_id` (`Shared/src/DbDataKit.Operations/README.md`, "The record of every call"); and an agent's change to people asks every time (`docs/agent-tools.md`, "The console's MCP endpoint"): `invite create` gains the trait `outward`, and `user update` declares on the operation that an agent's call of it asks every time, read by the pipeline's prompting with the traits (`Shared/src/DbDataKit.Operations/README.md`, "One path for every call")), servers (with the join tokens), connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input property that identifies what it acts on (its target, for example a note's id), and its audit entry records that value, as the management API does; nothing else of the input is recorded | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; a test calls `invite create` with `for_user_id` and sees the account's id recorded as the target, and with `email` the address; a test makes an agent's second `user update` in the same session and sees it wait again, the same for a second `invite create`, and the console's `golden/mcp-tools.txt` lists `invite_create` with `outward` |
 | AGENTTOOLS-8 | Workspace operations through the console: create, edit, check, build, preview and publish a project of every kind; the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay; the relay to the deleted Build server goes) | none | L | an MCP test authors, builds and publishes a build, a sync and a store project as a person; each change waits for an approval; a denied step changes nothing; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
 | AGENTTOOLS-9 | Runner and Gateway configuration through the console: packages, channels, runs; data sources, apps, semantic models | none | L | an MCP test publishes a package to `dev` and runs it; adds a data source; each as the person |
 | AGENTTOOLS-10 | The Gateway's `mcp` module tools as operations, with the agent data rules; the operations the end user's app calls offered as tools (front end). Once they are operations, the module's tools write their lines through `OperationSurface.Golden` into the Gateway's existing `mcp-tools.txt`, in the same form as its other lines; CLOUDDEV-5's tool list for the Gateway comes from that file | none | M | the module's tests pass unchanged; a read through a client whose rule refuses data is refused naming the rule; the person's column masks still apply |
@@ -122,20 +122,6 @@ Registering a client sets no rule. Example: Tess registers `claude-desktop` thro
   policy's list as a rule with `match: { mcp-client: <name> }`.
 
 Recommendation: option 1, for the owner to confirm.
-
-### AGENTTOOLS-P22: how often an agent's change to people waits for the person
-
-Default, awaiting the owner. The operations of users and invitations take their traits from their effect class: `user update` and `invite
-create` write definitions, so an agent's call waits for the person once per conversation or MCP session; `user credential-remove` also deletes,
-so it waits every time. Example: Ana's agent makes an invitation for Bo as an administrator and Ana approves; later in the same session the agent
-makes a second administrator's invitation for Cy, and Ana is not asked again.
-
-- Option 1 (built): the traits of the effect class, `deletes` added to the removal of a credential.
-- Option 2: `invite create` also has `outward` (the link is a way in that leaves the suite through the agent's answer), so every invitation waits
-  for the person.
-- Option 3: option 2, and `user update` also asks every time (a role change or a disabled account).
-
-Recommendation: option 2. An invitation link is a credential handed to the agent; a person should see each one.
 
 ### AGENTTOOLS-P24: which record an operation's call is in, when a person calls it on a screen
 
@@ -298,6 +284,60 @@ an MCP client's `user list` still runs, and today the only rule that reaches it 
 - Whether there are keys for a server's or service's own operations: matching calls with no channel, or matching by the service (console,
   Workspace, Runner, Gateway) or by an operation's noun.
 - How such keys combine with "every key of `match` must fit the call" and "the strictest rule wins".
+
+### Batches of agent changes
+
+**What.** An agent drafts its changes as one batch, which the person reviews and approves once. People use an agent for changes to people because
+there are many of them and they do not want to make each by hand, and each such change waits for the person (`docs/agent-tools.md`, "The console's
+MCP endpoint"). The owner (2026-12-01): "the real question is can the agent make these changes and associate them with a batch that can be
+reviewed, modified, and approved or denied. And can the agent modify its batched changes because the first pass was "all users in group x", but
+the second pass was "not bob though"".
+
+- The agent drafts its changes as one batch: each line is one call of an operation with its input, and nothing runs while the batch is a draft.
+- The agent can revise its own draft: add, remove or change lines.
+- The person reviews the batch, can remove or edit lines, and approves or denies it as a whole.
+- One approval covers the batch.
+
+Examples:
+
+- A new center of excellence is set up: Ana asks her agent to invite its forty members. The agent drafts one batch of forty `invite create` lines;
+  Ana reviews it, removes a line for someone already in the console, and approves once.
+- A team's responsibilities are removed for a separation of duties: Ana asks her agent to change the role of everyone in group X. The agent drafts
+  one `user update` line per member ("all users in group X"); Ana says "not Bob though", and the agent revises its draft, removing Bob's line;
+  Ana reviews the revised batch and approves it.
+
+**What it builds on, to reuse or extend rather than repeat.**
+
+- Views' staged batches (`docs/views.md`, "Batches of changes: stage, review once, submit as one"): changes are staged, reviewed once in one list
+  where a line can be removed, and submitted as one transaction or one change request.
+- The approval inbox and `IOperationApprovalQueue` (built; `Shared/src/DbDataKit.Operations/README.md`, "One path for every call", and the inbox on the Agents page): a step that waits for the person is put in their inbox and runs once when they
+  approve it; a batch would be one entry there in place of one per call.
+- The Store's change requests (`DbDataStore/README.md`, "Approval of changes"): a write that waits as a request that is approved or rejected whole,
+  and that an agent never decides.
+
+**Open questions.**
+
+- When an approved batch runs: all or nothing (every line runs, or none does), or line by line, with each line's outcome reported.
+- Whether the person can approve part of a batch (some lines approved, the rest denied), beside removing lines before approving.
+- How long a draft lives, and who can see it: only the agent's person, or also other approvers.
+- How a revised draft shows what changed since the person last reviewed it (lines added, removed or changed by the agent).
+- Whether one batch can hold operations of several areas (users and connections) or of several servers (the console and a Runner).
+
+### Approving several waiting requests at once
+
+**What.** An alternative or a complement to batches, for requests that were not drafted as a batch: the person selects several waiting requests in
+the inbox and approves or denies them in one action. The owner (2026-12-01): "possibly an alternative, or complimentary open design where a list of
+unbatched requests can also be approved in bulk." Example: Ana's agent made twelve `user update` calls on the console's MCP endpoint, each waiting
+in Ana's inbox; Ana selects the twelve and approves them with one click, or selects three of them and denies those.
+
+**What it builds on.** The approval inbox and `IOperationApprovalQueue` (built; `Shared/src/DbDataKit.Operations/README.md`, "One path for every call", and the inbox on the Agents page), where each waiting request is approved or denied on its own
+today; the same overlaps as [Batches of agent changes](#batches-of-agent-changes).
+
+**Open questions.**
+
+- How it relates to batches: whether it replaces them, sits beside them, or a selection of waiting requests can be turned into a batch.
+- Whether some operations are excluded from approval in bulk and must still be approved one by one.
+- What the audit records for each request approved this way (one entry per request, and whether it says it was approved in bulk with others).
 
 ## Shared areas touched
 

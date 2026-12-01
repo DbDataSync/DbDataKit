@@ -50,7 +50,8 @@ the same way.
    names the rule and where it was set. A person's own call never reaches this step.
 4. The approval, when an agent makes the call: the person is asked as the operation's traits, the host's prompting and the rules say. Reading
    never asks. Writing definitions asks once per conversation or MCP session. Writing data, changing structure, deleting, sending something
-   outside the suite and elevated steps ask every time. A rule that answers ask makes the step ask every time. An approver that cannot wait for
+   outside the suite and elevated steps ask every time. An operation may also declare that an agent's call of it asks every time, for a change
+   no trait describes (the console's `user update`, which changes a person's role or disables an account). A rule that answers ask makes the step ask every time. An approver that cannot wait for
    the answer (`IOperationApprovalQueue`, such as an inbox) puts the step where the person answers it later: the call ends as `pending` with the
    request's id, and nothing runs. When the person approves, the host calls the operation again with an approver that gives their yes, so the
    step runs once, with the role, the input and the rules checked again.

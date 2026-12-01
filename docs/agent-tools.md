@@ -179,6 +179,13 @@ is recorded with that address, and an invitation of an existing account with the
 answer and whether the step ran. A step that the install policy asks about once per conversation asks every time here, because the endpoint keeps no
 session.
 
+An agent's change to people waits for the person every time, in a conversation with the built-in agent as well as here: each invitation, each
+role changed and each account disabled or enabled is shown to the person on its own. `invite create` carries the trait `outward`, because the
+invitation's link is a way into the console that leaves the suite in the agent's answer. `user update` declares on the operation that an agent's
+call of it asks every time, since no trait describes a change of who may do what. `user credential-remove` asks every time through its trait
+`deletes`. Example: Ana's agent invites Bo as an administrator and Ana approves; when the agent then invites Cy in the same conversation, Ana is
+asked again, and when it changes Dee's role and then Eli's, Ana is asked about each.
+
 A request to `/mcp` signed in any other way is refused: with no sign-in it gets 401 and a bearer challenge, and with your own browser session it
 gets 403.
 
