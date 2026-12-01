@@ -14,7 +14,7 @@ $ErrorActionPreference = 'Stop'
 $failures = [System.Collections.Generic.List[string]]::new()
 
 function Show([string] $file) {
-    if (Test-Path $file) { "--- $file"; Get-Content $file } else { "--- $file: not written" }
+    if (Test-Path $file) { "--- $file"; Get-Content $file } else { "--- ${file}: not written" }
 }
 
 function Result([string] $file) {
