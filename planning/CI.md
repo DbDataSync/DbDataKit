@@ -153,20 +153,6 @@ request. The worker did not run it before pushing, because the lists of checks i
 
 **Recommendation.** Option 1, so a worker finds the problem before CI does.
 
-### CI-P5: the branch on which a conflict of **Merge main into next** is resolved (default, awaiting the owner)
-
-**Scenario.** A session pushes an edit of `planning/CI.md` to `main` while `next` holds a task's own edit of the same lines. **Merge main into next**
-fails and names `planning/CI.md`. Someone has to merge `main` into a branch made from `next`, resolve the file and merge that branch into `next` by a
-pull request. CLAUDE.md, "Branches", lists the names every agent uses, and none of them is meant for this.
-
-**Options.**
-
-1. The reviewer does it on `work/<slug>` of the subject whose change on `next` conflicts (`work/ci` here), made fresh from `next`, and merges it
-   by a pull request like any other (now: `docs/ci-lessons.md`, "The next branch", says the reviewer resolves it, without naming the branch).
-2. A name of its own, such as `work/next-sync`, added to the table in CLAUDE.md.
-
-**Recommendation.** Option 1: no new name, and the subject's own reviewer knows the change that conflicts.
-
 ### CI-P6: CLAUDE.md lines and check lists that still describe pull requests into `main` (awaiting the owner)
 
 **Scenario.** After CI-13, a worker reads CLAUDE.md. "Build and test" still says `check_no_wip.py` runs "before a pull request into `main` merges"
