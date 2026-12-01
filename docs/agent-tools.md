@@ -121,6 +121,11 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
   `model-location: cloud` when the connection's `locality` is `cloud`, holds for every client registered through it. A rule whose `match` names a
   client (`mcp-client: claude-desktop`) holds for every client of that name. `GET /api/agents/clients` lists your clients, each with its connection,
   the rules that hold for it and its tokens; the secret of a token is never listed again.
+- A client carries the rules of the connection it was registered through, which an administrator sets in the install policy. Registering a
+  client sets no rule, and a person cannot add one to their client. An administrator who wants people to choose defines two external
+  connections, such as `outside-agents` and `outside-agents-no-data`, with the rule `match: { model-provider: outside-agents-no-data }`,
+  `actions: { reads-data: refuse }` on the second; a person picks one of them when registering a client, and the client's agent may read data
+  through the first and not through the second.
 - A token lasts 90 days unless `days` says otherwise, and at most 365 days.
 - Revoking a token (`DELETE /api/agents/tokens/<id>`) refuses its next call. Removing the client (`DELETE /api/agents/clients/<id>`) revokes every
   token issued for it. Removing an external connection removes every client registered through it in the same way, and their tokens. The record

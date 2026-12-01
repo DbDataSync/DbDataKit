@@ -94,21 +94,6 @@ keep that model from being a rework (R1 to R8).
 
 ## Proposed decisions
 
-### AGENTTOOLS-P18: the data rules a client carries, and who sets them
-
-Default, awaiting the owner's confirmation. The owner's answer of 2026-12-01 on what an MCP client is (`docs/agent-tools.md`, "MCP clients") decides
-this in the way of option 1: a client carries the rules of the external connection it was registered through (the policy's rules whose `match`
-names that connection or its location), and the administrator sets them in the install policy, as the administrator defines the connection.
-Registering a client sets no rule. Example: Tess registers `claude-desktop` through `outside-agents`, whose `locality` is `cloud`; the answer lists
-`reads-data: refuse` from the rule `match: { model-location: cloud }`; Tess cannot add a rule of her own.
-
-- Option 1 (the answer's consequence): rules only in the policy, set by an administrator, reaching a client through its connection; AGENTTOOLS-11's
-  screen shows a client's rules beside it.
-- Option 2: the owner may also add a `refuse` for their own client when registering it (a narrowing, so no confirmation), written into the
-  policy's list as a rule with `match: { mcp-client: <name> }`.
-
-Recommendation: option 1, for the owner to confirm.
-
 ## Requirements for the permissions model
 
 The full model of roles and permissions is later (Open designs). The first version meets these, so that model is an addition, not a rework:
