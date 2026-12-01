@@ -190,11 +190,25 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
         return Named(agents.Store.Approvals(pending, all && IsAdmin ? null : PersonId));
     }
 
-    /// <summary>The person's own answer. Only the person a step is for may give it; there is no override.</summary>
+    /// <summary>
+    /// The person's own answer. Only the person a step is for may give it; there is no override. A step an agent asked for on the console's MCP endpoint runs here, once, when the answer is yes; the answer
+    /// then says whether it ran (<c>ran</c>) and, when it did not, why (<c>error</c>).
+    /// </summary>
     [HttpPost("approvals/{id:guid}")]
     [Authorize(Policies.Viewer)]
-    public IActionResult Answer(Guid id, [FromBody] AnswerBody body) =>
-        agents.Answer(id, body.Approve, PersonId, body.Note, anyPerson: false) ? Named(agents.Store.Approval(id)!) : Conflict(new { error = "That step is not waiting for you (it was answered, it expired, or it is another person's)." });
+    public async Task<IActionResult> Answer(Guid id, [FromBody] AnswerBody body, [FromServices] ConsoleMcp mcp)
+    {
+        if (!agents.Answer(id, body.Approve, PersonId, body.Note, anyPerson: false))
+            return Conflict(new { error = "That step is not waiting for you (it was answered, it expired, or it is another person's)." });
+        var row = agents.Store.Approval(id)!;
+        if (!body.Approve || !ConsoleMcp.Owns(row)) return Named(row);
+        // the step is not cut short when the page that answered goes away: it was approved, and it runs to its end
+        var (ran, error) = await mcp.RunApprovedAsync(row, CancellationToken.None);
+        var answer = JsonSerializer.SerializeToNode(row, Web)!.AsObject();
+        answer["ran"] = ran;
+        answer["error"] = error;
+        return Named(answer);
+    }
 
     // ---- the record (AG29) ----
 

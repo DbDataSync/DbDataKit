@@ -72,23 +72,10 @@ public sealed class GatewayMcpModule(IOptionsMonitor<GatewayOptions> options, St
             return await call(caller);
         }
 
-        app.MapPost(endpoint, (Func<HttpContext, Task<IResult>>)(context => As(context, async caller =>
-        {
-            JsonNode? body;
-            try { body = await JsonNode.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted); }
-            catch (System.Text.Json.JsonException) { body = null; }
-            if (body is null) return Results.Json(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = null, ["error"] = new JsonObject { ["code"] = -32700, ["message"] = "The body is not JSON." } }, statusCode: StatusCodes.Status400BadRequest);
-            if (body is JsonArray batch)
-            {
-                var answers = new JsonArray();
-                foreach (var message in batch)
-                    if (message is not null && await server.HandleAsync(caller, message, context.RequestAborted) is { } answer) answers.Add(answer);
-                return answers.Count == 0 ? Results.StatusCode(StatusCodes.Status202Accepted) : Results.Json(answers);
-            }
-            return await server.HandleAsync(caller, body, context.RequestAborted) is { } one ? Results.Json(one) : Results.StatusCode(StatusCodes.Status202Accepted);
-        })));
+        app.MapPost(endpoint, (Func<HttpContext, Task<IResult>>)(context => As(context, caller =>
+            DbDataKit.Web.McpHttp.AnswerAsync(context, (message, cancellation) => server.HandleAsync(caller, message, cancellation)))));
         // no stream is offered: a client that asks for one is told so
-        app.MapGet(endpoint, () => Results.StatusCode(StatusCodes.Status405MethodNotAllowed));
+        app.MapGet(endpoint, DbDataKit.Web.McpHttp.NoStream);
 
         const string prefix = "/api/v1/mcp/approvals";
         app.MapGet(prefix, (Func<HttpContext, Task<IResult>>)(context => As(context, caller =>

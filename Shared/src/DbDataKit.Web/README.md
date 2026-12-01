@@ -218,4 +218,11 @@ Nothing in it is one product's. `AuthProduct("DbDataKit")` derives the configura
 product's own changes are attributed to, so two products on one machine never share a cookie. A product passes its `AuthProduct` to `AuthOptions.FromConfiguration` and `PasskeyOptions.FromConfiguration` and registers
 the handler under `AuthProduct.SchemeName`.
 
+An MCP client's token (`IAgentClientCredentials`): a host that registers one has the handler accept `Authorization: Bearer <token>` for tokens
+that start with its `Prefix`. The token signs in as the person who registered the client, and the principal carries the client's name
+(`AgentClientClaims`). A host that makes an operation's caller passes the person's caller through `AgentClientClaims.Caller(user, caller)`:
+for a principal signed in with a client's token it becomes an agent's call through that client (`OperationConnection.McpClient`, `Via` the
+client's name), so the agent data rules and an agent's approvals hold for it. The console registers one (`McpClientCredentials`, over the
+`agents` state module's clients; docs/agent-tools.md, "MCP clients").
+
 `CertificateStatusEndpoint` (UI10): `app.MapCertificateStatus(() => certificate)` maps `GET /api/v1/certificate` for a server that presents one certificate (Build, Store, Runner; the Workspace server still has to add it): the subject, issuer, thumbprint, names, `days_left` and `needs_renewal` (inside 30 days of the end), in the shape of the Gateway's route, never the key. A paired console's token with any role is enough. The console's Monitoring reads it for every server and for the console itself.

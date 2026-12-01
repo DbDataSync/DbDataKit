@@ -87,6 +87,17 @@ public static class ConsoleHost
         builder.Services.AddSingleton(SessionSettingsFile.Load(settings.SettingsPath));
         // how long the setup link of a new install lives: the setup: section (plan 23a FQ19, QF5)
         builder.Services.AddSingleton(SetupLinkSettingsFile.Load(settings.SettingsPath));
+        // where the console's operations record a call an agent or a command made (a person's web call is the audit trail's)
+        builder.Services.AddSingleton<DbDataKit.Operations.IOperationAudit, ConsoleOperationAudit>();
+        // the console's one path for its operations: an agent's call meets the install policy's agent data rules and its prompting, read again on every call; registered before the sign-in's default
+        builder.Services.AddSingleton(sp => new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions
+        {
+            Audit = sp.GetRequiredService<DbDataKit.Operations.IOperationAudit>(),
+            Rules = [new DbDataKit.Agents.AgentDataRuleStage(() => DbDataKit.Agents.AgentDataRules.From(sp.GetRequiredService<ConsoleAgents>().Policy(out _), "agent-policy.yml",
+                sp.GetRequiredService<ConsoleModels>().ReadProviders().Where(p => p.Result.Ok).Select(p => p.Result.Definition!)))],
+            Prompting = (operation, caller) => DbDataKit.Agents.OperationPrompting.From(sp.GetRequiredService<ConsoleAgents>().Policy(out _).Prompting)(operation, caller),
+        }));
+        builder.Services.AddSingleton<ConsoleMcp>();
         builder.Services.AddSessionAuth(Auth,
             sp => sp.GetRequiredService<StateDatabase>(),
             sp => PasskeyOptions.FromConfiguration(sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(), Auth, settings.Public.GetLeftPart(UriPartial.Authority), [], []),
@@ -146,6 +157,8 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleEvaluation>();   // the evaluation sets of the agents (plan 27a AG23, AG24)
         // an outside agent (`ui mcp --report-to`) signs in as the person with a token made on the Agents page, as Basic credentials, and reaches the outside endpoints only
         builder.Services.AddSingleton<IPasswordCredentials>(sp => new AgentTokenCredentials(sp.GetRequiredService<ConsoleAgents>().Store, sp.GetRequiredService<IUserAccounts>()));
+        // an outside agent that connects through a registered MCP client signs in as the person who registered it, with the client's token as a bearer token
+        builder.Services.AddSingleton<IAgentClientCredentials>(sp => new McpClientCredentials(sp.GetRequiredService<ConsoleAgents>().Store, sp.GetRequiredService<IUserAccounts>()));
         builder.Services.AddSingleton<ConsoleQuality>();
         builder.Services.AddSingleton(sp => new ConsoleBacklog(sp.GetRequiredService<StateDatabase>()));   // the backlog (plan 27a BK01, BK03, BK04): DbDataKit.Backlog over the backlog module
         // delivery: the channels of settings.yaml, the outbox, the subscriptions and the sender that works through the outbox (plan 22a GP07 to GP09, GP17, GP18)
@@ -232,10 +245,11 @@ public static class ConsoleHost
         // A session that came from the identity home asks the home again for the person's roles when the last answer is old (plan 13a U17); before authentication, so a session the home ended is refused on this very request.
         if (settings.Home is not null) app.UseFederationRefresh();
         app.UseAuthentication();
-        // a request signed in with an outside agent's token is not a person at a screen: it reaches the outside endpoints and nothing else
+        // a request signed in with an outside agent's token is not a person at a screen: it reaches the outside endpoints and the answer to who it is, nothing else
         app.Use(async (context, next) =>
         {
-            if (context.User.HasClaim(PasswordCredentials.MethodClaim, PasswordCredentials.Method) && !AgentTokenCredentials.Allows(context.Request.Path))
+            if ((context.User.HasClaim(PasswordCredentials.MethodClaim, PasswordCredentials.Method) || context.User.HasClaim(PasswordCredentials.MethodClaim, AgentClientClaims.Method))
+                && !AgentTokenCredentials.Allows(context.Request.Path))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 await context.Response.WriteAsJsonAsync(new { error = "A token made for an outside agent reaches only what an outside agent needs. Sign in to use the rest of the console." });
@@ -251,6 +265,9 @@ public static class ConsoleHost
         app.UseAuthorization();
         app.MapControllers();
         MapState(app, settings, maintenance);
+        // the console's MCP endpoint: an MCP client's token signs the agent in as its person; the endpoint answers anyone else itself (401 with the bearer challenge, or 403)
+        app.MapPost(ConsoleMcp.Path, (Func<HttpContext, Task<IResult>>)(context => context.RequestServices.GetRequiredService<ConsoleMcp>().PostAsync(context))).AllowAnonymous();
+        app.MapGet(ConsoleMcp.Path, DbDataKit.Web.McpHttp.NoStream).AllowAnonymous();
         // the certificate this console presents: days left and subject, for its own Monitoring row (UI10); the shape of every server's `GET /api/v1/certificate`
         app.MapGet(CertificateStatusEndpoint.Path, () => Results.Json(CertificateStatusEndpoint.Describe(certificate, "self-signed", TimeProvider.System.GetUtcNow()))).RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
         // a joining server has no sign-in, only the signature its token makes: the route is outside the sign-in, and the join checks the signature itself
