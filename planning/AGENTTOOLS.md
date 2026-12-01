@@ -94,22 +94,6 @@ keep that model from being a rework (R1 to R8).
 
 ## Proposed decisions
 
-### AGENTTOOLS-P17: one client name per person, and rules on a name for everyone's client of that name
-
-Default, awaiting the owner's confirmation. The owner's answer of 2026-12-01 on what an MCP client is (`docs/agent-tools.md`, "MCP clients") replaces the
-part of this proposal about rules: every client is registered through an administrator's external model connection, and a rule that names the
-connection (`model-provider: <connection>`) or its location (`model-location: cloud`) holds for every client registered through it, whatever the
-client is called. A rule on a client's name (`mcp-client: claude-desktop`) is then no longer the way to cover outside agents; whether the key stays
-at all is the open question in AGENTTOOLS-19. What is left is the names: built, a person has one client of a name (compared without regard to
-case), and two people may each register `claude-desktop`. Example: Tess and Bob each register `claude-desktop` through the connection
-`outside-agents`; the rule `match: { model-provider: outside-agents }`, `actions: { reads-data: refuse }` holds for both, and Bob's naming his
-`my-desktop` changes nothing.
-
-- Option 1 (built): names unique per person.
-- Option 2: names unique in the install, the first person to register a name owns it.
-
-Recommendation: option 1. With rules on the connection, a client's name only tells its owner's clients apart.
-
 ### AGENTTOOLS-P18: the data rules a client carries, and who sets them
 
 Default, awaiting the owner's confirmation. The owner's answer of 2026-12-01 on what an MCP client is (`docs/agent-tools.md`, "MCP clients") decides

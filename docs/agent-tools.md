@@ -115,8 +115,9 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
 {"person": "<account id>", "personName": "Tess", "role": "Viewer", "connection": "mcp-client", "client": "claude-desktop", "clientId": "<id>"}
 ```
 
-- A person has one client of a name, compared without regard to case. Two people may each register `claude-desktop`.
-- A client's calls are matched by the agent data rules through its connection: a rule on `model-provider: outside-agents`, or on
+- A client's name is unique per person, compared without regard to case, and only tells that person's clients apart. Two people may each
+  register `claude-desktop`, and Tess's `Claude-Desktop` is the same name as her `claude-desktop`.
+- The rules reach a client through its connection, not its name. A client's calls are matched by the agent data rules through its connection: a rule on `model-provider: outside-agents`, or on
   `model-location: cloud` when the connection's `locality` is `cloud`, holds for every client registered through it. A rule whose `match` names a
   client (`mcp-client: claude-desktop`) holds for every client of that name. `GET /api/agents/clients` lists your clients, each with its connection,
   the rules that hold for it and its tokens; the secret of a token is never listed again.
