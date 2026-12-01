@@ -25,6 +25,21 @@ public interface IOperationApprover
     Task<ApprovalDecision> AskAsync(OperationApprovalPrompt prompt, CancellationToken cancellation);
 }
 
+/// <summary>
+/// An approver that does not wait for the answer: it puts the agent's step where the person answers it later (an inbox) and gives the request's id. The pipeline then ends the call as
+/// <see cref="OperationErrorKinds.Pending"/>, and nothing runs. Once the person approved, the host calls the operation again with an approver that gives their answer, so the step runs once, with the
+/// roles and rules as they are then. A transport that cannot hold a call open while the person decides (MCP over plain HTTP posts) uses it.
+/// </summary>
+public interface IOperationApprovalQueue : IOperationApprover
+{
+    /// <summary>Puts the step where the person answers it and returns the request's id, as the agent asks about it later.</summary>
+    Task<string> QueueAsync(OperationApprovalPrompt prompt, CancellationToken cancellation);
+
+    /// <summary>A queue is never asked to wait: the pipeline queues the step instead.</summary>
+    Task<ApprovalDecision> IOperationApprover.AskAsync(OperationApprovalPrompt prompt, CancellationToken cancellation) =>
+        throw new NotSupportedException("An approval queue does not wait for the person: the pipeline queues the step with QueueAsync.");
+}
+
 /// <summary>One conversation or MCP session: what the person approved once for the rest of it (a step whose setting is ask once).</summary>
 public sealed class OperationSession
 {
@@ -40,6 +55,9 @@ public sealed record OperationError(string Kind, string Message)
 {
     /// <summary>For a failure (<see cref="OperationErrorKinds.Failed"/>), the reason the handler gave (<see cref="OperationFailures"/>); null otherwise.</summary>
     public string? Reason { get; init; }
+
+    /// <summary>For a step that waits for the person (<see cref="OperationErrorKinds.Pending"/>), the id of the approval request; null otherwise.</summary>
+    public string? Request { get; init; }
 }
 
 public static class OperationErrorKinds
@@ -58,6 +76,9 @@ public static class OperationErrorKinds
 
     /// <summary>The agent's step needs the person's approval and nobody can be asked. Nothing ran.</summary>
     public const string NoApprover = "no-approver";
+
+    /// <summary>The agent's step waits in the person's inbox (<see cref="IOperationApprovalQueue"/>). Nothing ran yet; it runs once when they approve it.</summary>
+    public const string Pending = "pending";
 
     /// <summary>The operation ran and the answer is no, or it could not do what was asked (<see cref="OperationFailedException"/>).</summary>
     public const string Failed = "failed";
@@ -127,7 +148,7 @@ public sealed record OperationPipelineOptions
 /// The one path every adapter calls an operation through. The decision point is here and nowhere else. It checks a call in this order and stops at the first refusal: the role the operation names against
 /// the caller's role names; the input against the operation's schema (and sets the caller's channel from it when the operation's input names one); for an agent's call, the agent data rules
 /// (<see cref="IOperationRuleStage"/>); for an agent's call, the person's approval as the operation's traits, the host's prompting and the rules say (reads do not ask, writes of definitions ask once per
-/// session, writes of data, structure changes, deletes, outward and elevated steps ask every time). Then the handler runs, the result stages shape its output (<see cref="IOperationResultStage"/>), and
+/// session, writes of data, structure changes, deletes, outward and elevated steps ask every time; an approver that queues the step ends the call there, as pending). Then the handler runs, the result stages shape its output (<see cref="IOperationResultStage"/>), and
 /// the audit records the call with the whole caller and how it ended. A refusal says why in a sentence that is the same whichever adapter the call came through.
 /// </summary>
 public sealed class OperationPipeline
@@ -196,6 +217,14 @@ public sealed class OperationPipeline
                     Channel = caller.Channel,
                     Rule = rule.Kind == OperationRules.Ask ? rule.Rule : null,
                 };
+                if (approver is IOperationApprovalQueue queue)
+                {
+                    var request = await queue.QueueAsync(prompt, cancellation).ConfigureAwait(false);
+                    call.Approval = OperationApprovals.Asked;
+                    var waiting = $"'{operation.Name}' waits for {caller.Person}'s approval (request {request}). It runs once when they approve it. Nothing ran yet.";
+                    Record(call, OperationErrorKinds.Pending, waiting);
+                    return new OperationResult(null, null, new OperationError(OperationErrorKinds.Pending, waiting) { Request = request });
+                }
                 var decision = await approver.AskAsync(prompt, cancellation).ConfigureAwait(false);
                 if (!decision.Approved)
                 {

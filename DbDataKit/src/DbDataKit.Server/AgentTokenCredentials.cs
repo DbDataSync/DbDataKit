@@ -17,11 +17,12 @@ public sealed class AgentTokenCredentials(AgentStore store, IUserAccounts users)
     public const string WhoAmIPath = "/api/agents/whoami";
 
     /// <summary>
-    /// True for the paths a request signed in with an agent's token may use: the outside endpoints and the answer to who it is. The rest of the console is the person's own: an agent's calls reach it through
-    /// operations, where the agent data rules and the approvals of an agent hold.
+    /// True for the paths a request signed in with an agent's token may use: the console's MCP endpoint, the outside endpoints and the answer to who it is. The rest of the console is the person's own: an
+    /// agent's calls reach it through operations on the MCP endpoint, where the agent data rules and the approvals of an agent hold.
     /// </summary>
     public static bool Allows(PathString path) =>
-        path.StartsWithSegments(AllowedPrefix.TrimEnd('/'), StringComparison.OrdinalIgnoreCase) || path.Equals(WhoAmIPath, StringComparison.OrdinalIgnoreCase);
+        path.StartsWithSegments(AllowedPrefix.TrimEnd('/'), StringComparison.OrdinalIgnoreCase) || path.Equals(WhoAmIPath, StringComparison.OrdinalIgnoreCase)
+        || path.Equals(ConsoleMcp.Path, StringComparison.OrdinalIgnoreCase);
 
     public UserRecord? Verify(string userName, string password)
     {

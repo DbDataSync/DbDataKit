@@ -38,6 +38,9 @@ public static class OperationApprovals
 
     public const string Denied = "denied";
 
+    /// <summary>The step was put in the person's inbox and waits for their answer (<see cref="IOperationApprovalQueue"/>).</summary>
+    public const string Asked = "asked";
+
     /// <summary>The step asks once per session and the person approved it earlier in this one.</summary>
     public const string Earlier = "approved-earlier";
 }

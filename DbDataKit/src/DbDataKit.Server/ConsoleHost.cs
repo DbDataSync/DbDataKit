@@ -89,6 +89,15 @@ public static class ConsoleHost
         builder.Services.AddSingleton(SetupLinkSettingsFile.Load(settings.SettingsPath));
         // where the console's operations record a call an agent or a command made (a person's web call is the audit trail's)
         builder.Services.AddSingleton<DbDataKit.Operations.IOperationAudit, ConsoleOperationAudit>();
+        // the console's one path for its operations: an agent's call meets the install policy's agent data rules and its prompting, read again on every call; registered before the sign-in's default
+        builder.Services.AddSingleton(sp => new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions
+        {
+            Audit = sp.GetRequiredService<DbDataKit.Operations.IOperationAudit>(),
+            Rules = [new DbDataKit.Agents.AgentDataRuleStage(() => DbDataKit.Agents.AgentDataRules.From(sp.GetRequiredService<ConsoleAgents>().Policy(out _), "agent-policy.yml",
+                sp.GetRequiredService<ConsoleModels>().ReadProviders().Where(p => p.Result.Ok).Select(p => p.Result.Definition!)))],
+            Prompting = (operation, caller) => DbDataKit.Agents.OperationPrompting.From(sp.GetRequiredService<ConsoleAgents>().Policy(out _).Prompting)(operation, caller),
+        }));
+        builder.Services.AddSingleton<ConsoleMcp>();
         builder.Services.AddSessionAuth(Auth,
             sp => sp.GetRequiredService<StateDatabase>(),
             sp => PasskeyOptions.FromConfiguration(sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(), Auth, settings.Public.GetLeftPart(UriPartial.Authority), [], []),
@@ -256,6 +265,9 @@ public static class ConsoleHost
         app.UseAuthorization();
         app.MapControllers();
         MapState(app, settings, maintenance);
+        // the console's MCP endpoint: an MCP client's token signs the agent in as its person; the endpoint answers anyone else itself (401 with the bearer challenge, or 403)
+        app.MapPost(ConsoleMcp.Path, (Func<HttpContext, Task<IResult>>)(context => context.RequestServices.GetRequiredService<ConsoleMcp>().PostAsync(context))).AllowAnonymous();
+        app.MapGet(ConsoleMcp.Path, DbDataKit.Web.McpHttp.NoStream).AllowAnonymous();
         // the certificate this console presents: days left and subject, for its own Monitoring row (UI10); the shape of every server's `GET /api/v1/certificate`
         app.MapGet(CertificateStatusEndpoint.Path, () => Results.Json(CertificateStatusEndpoint.Describe(certificate, "self-signed", TimeProvider.System.GetUtcNow()))).RequireAuthorization(DbDataKit.Web.Auth.Policies.Viewer);
         // a joining server has no sign-in, only the signature its token makes: the route is outside the sign-in, and the join checks the signature itself

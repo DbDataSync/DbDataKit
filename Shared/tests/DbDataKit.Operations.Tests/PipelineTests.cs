@@ -245,6 +245,44 @@ public sealed class PipelineTests
     }
 
     [Fact]
+    public async Task A_queued_step_waits_without_running_and_runs_once_when_called_again_with_the_persons_answer()
+    {
+        var audit = new OperationAuditLog();
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Audit = audit });
+        var agent = OperationCaller.Of("ana", ["author", "viewer"], OperationConnection.McpClient, "desk");
+        var notes = new Notes();
+        var inbox = new Inbox();
+
+        var waiting = await pipeline.InvokeAsync(notes.Add, agent, new JsonObject { ["title"] = "Q3" }, inbox);
+
+        Assert.Equal((OperationErrorKinds.Pending, "r1"), (waiting.Error!.Kind, waiting.Error.Request));
+        Assert.Equal("'note add' waits for ana's approval (request r1). It runs once when they approve it. Nothing ran yet.", waiting.Error.Message);
+        Assert.Empty(notes.All);
+        Assert.Equal("note add {\"title\":\"Q3\"}  [reads-definitions, writes-definitions]", Assert.Single(inbox.Queued).Preview);
+        // reads never wait
+        Assert.True((await pipeline.InvokeAsync(notes.List, agent, null, inbox)).Ok);
+
+        // the person approved it: the host calls again with their answer
+        var ran = await pipeline.InvokeAsync(notes.Add, agent, new JsonObject { ["title"] = "Q3" }, new RecordingApprover(true));
+
+        Assert.True(ran.Ok);
+        Assert.Single(notes.All);
+        Assert.Equal([(OperationErrorKinds.Pending, OperationApprovals.Asked), (OperationAuditOutcomes.Ran, null), (OperationAuditOutcomes.Ran, OperationApprovals.Approved)],
+            audit.Entries.Select(e => (e.Outcome, e.Approval)));
+    }
+
+    private sealed class Inbox : IOperationApprovalQueue
+    {
+        public List<OperationApprovalPrompt> Queued { get; } = [];
+
+        public Task<string> QueueAsync(OperationApprovalPrompt prompt, CancellationToken cancellation)
+        {
+            Queued.Add(prompt);
+            return Task.FromResult($"r{Queued.Count}");
+        }
+    }
+
+    [Fact]
     public async Task A_step_approved_once_is_audited_as_approved_earlier()
     {
         var audit = new OperationAuditLog();

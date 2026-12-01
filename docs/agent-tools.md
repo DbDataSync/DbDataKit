@@ -26,8 +26,9 @@ The file lists every tool an agent can reach, writes included: an agent may do w
 from each tool's traits, so a write is listed rather than left out. The Runner's and the Workspace's files list every verb of their command lines,
 although they serve no MCP yet, so a new verb is reviewed from the start. The console's file has two parts. First come the commands its built-in
 agent runs today, which only read and run with the console's own authority. Then come the console's operations, writes included, which an agent
-calls as its person. The operations of the Users screen are there today: `user list`, `user update`, `user credential-remove`, `invite create` and
-`invite list`. The console's other screens follow.
+calls as its person on the console's [MCP endpoint](#the-consoles-mcp-endpoint). The operations of the Users screen are there today: `user list`,
+`user update`, `user credential-remove`, `invite create` and `invite list`, and `approval status`, which tells an agent where a step that waits for
+its person stands. The console's other screens follow.
 
 | Service | Test | File |
 | --- | --- | --- |
@@ -104,11 +105,52 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
 - Revoking a token (`DELETE /api/agents/tokens/<id>`) refuses its next call. Removing the client (`DELETE /api/agents/clients/<id>`) revokes every
   token issued for it.
 - You see and remove your own clients. An administrator lists everyone's with `GET /api/agents/clients?all=true` and can remove any of them.
-- A request signed in with a client's token reaches `/api/agents/whoami` and the outside endpoints, and gets 403 anywhere else. An agent therefore
-  cannot register a client or issue itself a token; the person does that with their own sign-in.
+- A request signed in with a client's token reaches the console's MCP endpoint (`/mcp`), `/api/agents/whoami` and the outside endpoints, and gets
+  403 anywhere else. An agent therefore cannot register a client or issue itself a token; the person does that with their own sign-in.
 
 There is no screen for clients yet: use the API with your signed-in session. The token that "Connect an outside agent" on the Agents page makes
 is a token of your client with the token's name: naming it `ui mcp` registers the client `ui mcp` if you have none.
+
+## The console's MCP endpoint
+
+The console answers MCP at `https://<console>/mcp`, over streamable HTTP: each JSON-RPC message is a `POST`, and each answer is one JSON
+document. The console opens no stream and keeps no session. An agent connects with a token of one of your [MCP clients](#mcp-clients) as a bearer
+token. Example, for Claude Code:
+
+```
+claude mcp add --transport http dbdatakit https://console.example.com/mcp --header "Authorization: Bearer ddka_3f9c..."
+```
+
+The tools are the console's operations: the same lines as the second part of the console's file of tools (`golden/mcp-tools.txt`, below), today
+`user_list`, `user_update`, `user_credential_remove`, `invite_create`, `invite_list` and `approval_status`. Every tool runs as you, with your role
+in the console. An agent of a viewer that calls `user_list` reads:
+
+```
+'user list' needs the role 'admin', and <account id> holds viewer here. Nothing ran.
+```
+
+What happens to a call:
+
+- A tool that only reads runs at once. The agent data rules of the client and of the call's channel apply to it ([Agent data rules](#agent-data-rules)).
+- A tool that changes something does not run at once. It waits in your inbox on the Agents page (Approvals), shown as an outside agent's step
+  through the client, and the agent is told the request's id:
+
+  ```
+  'user update' waits for <account id>'s approval (request 0b7c...). It runs once when they approve it. Nothing ran yet.
+  ```
+
+- You approve it in the inbox: the console runs it then, once, as you are at that moment (your role, your account enabled, the rules as they are
+  then). The answer to your approval says whether it ran.
+- You deny it, or nobody answers it within a day: it never runs.
+- The agent asks `approval_status` with the request's id. The answer is `pending`, `approved` (with `ran` and what the step gave), `denied` or
+  `expired`. The console keeps what an approved step gave in memory until it restarts; it never writes it to the record.
+
+The install's audit has one entry for each step that ran, naming you, the client and the step's target. The Agents page's Record has the request, your
+answer and whether the step ran. A step that the install policy asks about once per conversation asks every time here, because the endpoint keeps no
+session.
+
+A request to `/mcp` signed in any other way is refused: with no sign-in it gets 401 and a bearer challenge, and with your own browser session it
+gets 403.
 
 ## Agent data rules
 
@@ -140,8 +182,9 @@ How a call is decided:
 A rule can refuse a call that the person's roles allow, and never allows a call they refuse. The agent's call still goes through the person's roles,
 the model's `access:` rules and the person's approval.
 
-The rules hold for operations (`Shared/src/DbDataKit.Operations`), through `AgentDataRuleStage` in `DbDataKit.Agents`. The console's built-in agent
-and `ui mcp` call commands, which do not read these rules: `ui mcp --refuse-data` leaves out the commands that read data.
+The rules hold for operations (`Shared/src/DbDataKit.Operations`), through `AgentDataRuleStage` in `DbDataKit.Agents`, so they hold on the
+console's MCP endpoint. The console reads `agent-policy.yml` again on every call. The console's built-in agent and `ui mcp` call commands, which do
+not read these rules: `ui mcp --refuse-data` leaves out the commands that read data.
 
 Names are compared without regard to case: a rule on `prod` holds for a call in `PROD`. `prod` is a channel like any other: it has no rule
 unless the policy sets one.
