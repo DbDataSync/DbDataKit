@@ -50,7 +50,10 @@ the same way.
    names the rule and where it was set. A person's own call never reaches this step.
 4. The approval, when an agent makes the call: the person is asked as the operation's traits, the host's prompting and the rules say. Reading
    never asks. Writing definitions asks once per conversation or MCP session. Writing data, changing structure, deleting, sending something
-   outside the suite and elevated steps ask every time. A rule that answers ask makes the step ask every time.
+   outside the suite and elevated steps ask every time. A rule that answers ask makes the step ask every time. An approver that cannot wait for
+   the answer (`IOperationApprovalQueue`, such as an inbox) puts the step where the person answers it later: the call ends as `pending` with the
+   request's id, and nothing runs. When the person approves, the host calls the operation again with an approver that gives their yes, so the
+   step runs once, with the role, the input and the rules checked again.
 5. The handler.
 6. The result stages, in order, for every caller. Each gets the output as JSON and returns the output to give. The output still has to fit the
    operation's closed output schema; a stage that adds a property is a fault.
@@ -110,8 +113,8 @@ The rule stage writes the words after "by". A stage that refuses or asks without
 ### The record of every call
 
 The pipeline gives the host's audit (`IOperationAudit`) one `OperationAuditEntry` per call: the time, the operation, the whole caller, how the call ended
-(`ran`, `fault`, or the kind of refusal: `role`, `input`, `rule`, `not-approved`, `no-approver`, `failed`), the sentence the caller read, the agent
-data rule that refused or asked, whether the person approved (`approved`, `denied`, `approved-earlier`), and the target: the value of the input
+(`ran`, `fault`, or the kind of refusal: `role`, `input`, `rule`, `not-approved`, `no-approver`, `pending`, `failed`), the sentence the caller read, the agent
+data rule that refused or asked, whether the person approved (`approved`, `denied`, `approved-earlier`, or `asked` for a step put in an inbox), and the target: the value of the input
 property the operation names in `TargetInput`. Example: `note remove` with `{"id":"n7"}` is recorded with the target `n7`. The entry holds nothing
 else of the input and never the output, so a secret or a row of data is never written to the audit. An operation that acts on no one thing (a list)
 names no target, and its entries have none; so does a call refused before its input was read. A host writes the entries to its own audit store;
