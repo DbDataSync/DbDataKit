@@ -1,3 +1,4 @@
+using DbDataKit.Operations;
 using DbDataKit.State;
 using System.Text.Json;
 using Fido2NetLib;
@@ -27,7 +28,8 @@ public sealed record InviteSummary(
 public sealed record RedeemInviteRequest(string Code, string DisplayName, string? Email);
 
 /// <summary>
-/// Invitations: making them, and redeeming one by enrolling a passkey.
+/// Invitations: making them, and redeeming one by enrolling a passkey. Making and listing them run <see cref="UserOperations.CreateInvite"/> and <see cref="UserOperations.ListInvites"/> as the
+/// signed-in person, the same operations an agent calls.
 /// <para>
 /// Redemption is anonymous by necessity — the whole point is that the person redeeming has no way in
 /// yet. What protects it is the code, which is a 256-bit random value that exists in exactly one
@@ -44,7 +46,9 @@ public sealed class InvitesController(
     CurrentUser currentUser,
     AuthOptions authOptions,
     BootstrapInviteLocation bootstrapLocation,
-    IOneTimeValues held) : ControllerBase
+    IOneTimeValues held,
+    UserOperations operations,
+    OperationPipeline pipeline) : ControllerBase
 {
     /// <summary>How long a passkey ceremony may take between its two calls.</summary>
     private static readonly TimeSpan CeremonyLifetime = TimeSpan.FromMinutes(5);
@@ -53,30 +57,19 @@ public sealed class InvitesController(
     private string AssertionStateCookie => authOptions.Product.PasskeyAssertionCookie;
 
     [HttpPost]
-    public ActionResult<CreatedInvite> Create([FromBody] CreateInviteRequest request)
+    public async Task<IActionResult> Create([FromBody] CreateInviteRequest request, CancellationToken cancellation)
     {
-        if (!Enum.TryParse<UserRole>(request.Role, ignoreCase: true, out var role))
-            return BadRequest(new { error = $"'{request.Role}' is not a role. Use Admin or Viewer." });
-
-        if (request.ForUserId is not null && users.Get(request.ForUserId) is null)
-            return NotFound(new { error = "No such user." });
-
-        if (request.ForUserId is null && string.IsNullOrWhiteSpace(request.Email))
-            return BadRequest(new { error = "An invitation for a new user needs the person's email address: it is how the same person is recognised whichever way they sign in." });
-        if (request.ForUserId is not null && !string.IsNullOrWhiteSpace(request.Email))
-            return BadRequest(new { error = "An invitation for an existing user carries no address: the account has its own." });
-
-        MintedInvite minted;
-        try { minted = invites.Create(role, request.ForUserId, currentUser.Id, email: string.IsNullOrWhiteSpace(request.Email) ? null : request.Email); }
-        catch (AccountConflictException ex) { return Conflict(new { error = ex.Message }); }
-        return Ok(new CreatedInvite(UrlFor(minted.Code), minted.Invite.ExpiresAtUtc, role.ToString()));
+        var input = OperationActions.Input(("role", request.Role), ("for_user_id", request.ForUserId), ("email", request.Email));
+        var result = await OperationActions.RunAsync(pipeline, operations.CreateInvite, currentUser, input, cancellation);
+        return result.Error is { } error ? OperationActions.Refused(error) : Ok(result.Value);
     }
 
     [HttpGet]
-    public ActionResult<IReadOnlyList<InviteSummary>> List() =>
-        Ok(invites.ListOutstanding()
-            .Select(i => new InviteSummary(i.Id, i.Role.ToString(), i.UserId, i.CreatedAtUtc, i.ExpiresAtUtc))
-            .ToList());
+    public async Task<IActionResult> List(CancellationToken cancellation)
+    {
+        var result = await OperationActions.RunAsync(pipeline, operations.ListInvites, currentUser, OperationActions.Input(), cancellation);
+        return result.Error is { } error ? OperationActions.Refused(error) : Ok(((InviteList)result.Value!).Invites);
+    }
 
     /// <summary>Whether a code is worth showing a redemption screen for. Deliberately says only yes or
     /// no — "expired" and "already used" and "never existed" are one answer to somebody guessing. <c>emailAsked</c> says whether the redemption screen should ask for an address (the invitation carries none).</summary>
@@ -260,14 +253,6 @@ public sealed class InvitesController(
             Path = "/",
         });
     }
-
-    /// <summary>
-    /// The code goes in the **fragment**, which browsers do not send to a server and access logs
-    /// therefore never record. It is a bearer credential; putting it in the path would write it into
-    /// every gateway log between the inviter and the invitee.
-    /// </summary>
-    private string UrlFor(string code) =>
-        $"{Request.Scheme}://{Request.Host}{Request.PathBase}/invite#{code}";
 
     /// <summary>Best effort, same reasoning as <see cref="BootstrapInvite"/>'s own write: a permissions
     /// problem here should never fail a registration that has already fully succeeded.</summary>

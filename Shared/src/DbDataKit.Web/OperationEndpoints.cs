@@ -46,9 +46,21 @@ public static class OperationEndpoints
         return Results.Json(new JsonObject { ["error"] = error.Message, ["kind"] = error.Kind }, statusCode: error.Kind switch
         {
             OperationErrorKinds.Input => StatusCodes.Status400BadRequest,
-            OperationErrorKinds.Failed => StatusCodes.Status422UnprocessableEntity,
+            OperationErrorKinds.Failed => StatusOf(error),
             _ => StatusCodes.Status403Forbidden,
         });
+    }
+
+    /// <summary>The status of a failure: 404 when what the input names is not there, 409 when it clashes with what is there, 422 otherwise.</summary>
+    public static int StatusOf(OperationError error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        return error.Reason switch
+        {
+            OperationFailures.NotFound => StatusCodes.Status404NotFound,
+            OperationFailures.Conflict => StatusCodes.Status409Conflict,
+            _ => StatusCodes.Status422UnprocessableEntity,
+        };
     }
 
     /// <summary>The role names a <see cref="ServerRole"/> stands for, with what it implies (an admin is also <c>operator</c> and <c>viewer</c>): the roles of an <see cref="OperationCaller"/>.</summary>

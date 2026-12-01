@@ -5,3 +5,8 @@ knowledge_context  reads-definitions
 service_status  reads-definitions
 service_check  reads-definitions
 service_unit  reads-definitions
+user_list  reads-definitions
+user_update  reads-definitions,writes-definitions
+user_credential_remove  reads-definitions,writes-definitions,deletes
+invite_create  reads-definitions,writes-definitions
+invite_list  reads-definitions

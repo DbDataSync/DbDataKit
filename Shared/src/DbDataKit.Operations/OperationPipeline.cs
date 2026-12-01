@@ -36,7 +36,11 @@ public sealed class OperationSession
 }
 
 /// <summary>Why a call gave no output. <see cref="Kind"/> is one of <see cref="OperationErrorKinds"/>; <see cref="Message"/> is the sentence every adapter gives the caller.</summary>
-public sealed record OperationError(string Kind, string Message);
+public sealed record OperationError(string Kind, string Message)
+{
+    /// <summary>For a failure (<see cref="OperationErrorKinds.Failed"/>), the reason the handler gave (<see cref="OperationFailures"/>); null otherwise.</summary>
+    public string? Reason { get; init; }
+}
 
 public static class OperationErrorKinds
 {
@@ -170,6 +174,8 @@ public sealed class OperationPipeline
         catch (JsonException ex) { return Refuse(call, OperationErrorKinds.Input, $"The input of '{operation.Name}' could not be read: {ex.Message} Nothing ran."); }
         if (operation.ChannelInput is { } channelInput && given[channelInput] is JsonValue channelValue && channelValue.TryGetValue<string>(out var channel))
             call.Caller = caller = caller with { Channel = channel };
+        if (operation.TargetInput is { } targetInput && given[targetInput] is JsonValue targetValue)
+            call.Target = targetValue.TryGetValue<string>(out var text) ? text : targetValue.ToJsonString();
 
         if (caller.IsAgent)
         {
@@ -220,7 +226,11 @@ public sealed class OperationPipeline
                 value = operation.ReadOutput(output);
             }
         }
-        catch (OperationFailedException ex) { return Refuse(call, OperationErrorKinds.Failed, ex.Message); }
+        catch (OperationFailedException ex)
+        {
+            Record(call, OperationErrorKinds.Failed, ex.Message);
+            return new OperationResult(null, null, new OperationError(OperationErrorKinds.Failed, ex.Message) { Reason = ex.Reason });
+        }
         catch (Exception ex)
         {
             // the fault goes on to the adapter's host as it was; a failure to record it goes with it, never in its place. The audit gets the exception's type only: its message may hold a value.
@@ -259,7 +269,7 @@ public sealed class OperationPipeline
     }
 
     private void Record(Call call, string outcome, string? message) =>
-        _options.Audit?.Record(new OperationAuditEntry(_options.Time.GetUtcNow(), call.Operation.Name, call.Caller, outcome, message, call.Rule, call.Approval));
+        _options.Audit?.Record(new OperationAuditEntry(_options.Time.GetUtcNow(), call.Operation.Name, call.Caller, outcome, message, call.Rule, call.Approval) { Target = call.Target });
 
     /// <summary>What the audit is told of one call as the decision point goes along.</summary>
     private sealed class Call(Operation operation, OperationCaller caller)
@@ -271,5 +281,7 @@ public sealed class OperationPipeline
         public string? Rule { get; set; }
 
         public string? Approval { get; set; }
+
+        public string? Target { get; set; }
     }
 }

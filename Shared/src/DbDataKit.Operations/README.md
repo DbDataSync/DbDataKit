@@ -14,6 +14,7 @@ then offers it as a web endpoint, an MCP tool, a tool of the built-in agent and 
 | Effect class and traits | `RepoFilesOnly`: reads definitions, writes definitions | the help, the golden list of tools, when an agent's step waits for the person |
 | Role | `author` | the decision point, which refuses a caller without it |
 | Rule kinds | none | which rules other than allow, refuse and ask can be set on it |
+| Target | `TargetInput = "id"` on `note remove` | the audit entry, which records the value of that input property and nothing else of the input |
 
 Both schemas are made from the types: property names in snake_case, every object closed (a property the type does not have is refused), and
 a property whose constructor parameter has no default is required. A `[property: Description("...")]` on a parameter becomes the property's
@@ -33,6 +34,9 @@ var add = new Operation<NoteAddInput, Note>("note", "add", "Adds a note", Effect
 ```
 
 A handler that ran and has to say no throws `OperationFailedException` with the sentence the caller reads (`There is no note 'n9'.`).
+It may give a reason: `Reason = OperationFailures.NotFound` when what the input names is not there, `OperationFailures.Conflict` when it clashes
+with what is there (an address another account holds). A web endpoint answers those with 404 and 409; the other adapters answer every failure
+the same way.
 
 ## One path for every call
 
@@ -107,9 +111,11 @@ The rule stage writes the words after "by". A stage that refuses or asks without
 
 The pipeline gives the host's audit (`IOperationAudit`) one `OperationAuditEntry` per call: the time, the operation, the whole caller, how the call ended
 (`ran`, `fault`, or the kind of refusal: `role`, `input`, `rule`, `not-approved`, `no-approver`, `failed`), the sentence the caller read, the agent
-data rule that refused or asked, and whether the person approved (`approved`, `denied`, `approved-earlier`). The entry never holds the input or the
-output, so a secret or a row of data is never written to the audit. A host writes the entries to its own audit store; `OperationAuditLog` keeps
-them in memory.
+data rule that refused or asked, whether the person approved (`approved`, `denied`, `approved-earlier`), and the target: the value of the input
+property the operation names in `TargetInput`. Example: `note remove` with `{"id":"n7"}` is recorded with the target `n7`. The entry holds nothing
+else of the input and never the output, so a secret or a row of data is never written to the audit. An operation that acts on no one thing (a list)
+names no target, and its entries have none; so does a call refused before its input was read. A host writes the entries to its own audit store;
+`OperationAuditLog` keeps them in memory.
 
 When the handler or a result stage throws anything other than `OperationFailedException`, the call is recorded as a `fault` with the exception's
 type, and the exception goes on to the adapter's host unchanged. The record leaves out the exception's message, because it may hold a value.
@@ -119,7 +125,7 @@ type, and the exception goes on to the adapter's host unchanged. The record leav
 | Adapter | Where | How a call answers |
 | --- | --- | --- |
 | Command-line verb | `OperationVerbs.Verb` or `OperationVerbs.Noun`, added to a product's router | the output's text (or the output as JSON), exit 0; a refusal on standard error, exit 2 for the input, 1 otherwise; `--format json` puts the output in `data` |
-| Web endpoint | `MapOperations(prefix, ...)` or `MapOperation(pattern, ...)` in `DbDataKit.Web` | 200 and the output; `{ error, kind }` with 400 for the input, 403 for the role, a rule or the approval, 422 when the handler failed, 401 with no caller |
+| Web endpoint | `MapOperations(prefix, ...)` or `MapOperation(pattern, ...)` in `DbDataKit.Web` | 200 and the output; `{ error, kind }` with 400 for the input, 403 for the role, a rule or the approval, 404 or 409 for a failure with that reason, 422 for any other failure, 401 with no caller |
 | MCP tool | `OperationMcp.HandleAsync`, whatever carries the JSON-RPC messages | `structuredContent` and the output as text; a refusal as a text with `isError` |
 | Agent tool | `OperationTools.From` in `DbDataKit.Agents` | the output as JSON text; a refusal as an error the model reads |
 

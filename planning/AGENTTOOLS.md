@@ -26,8 +26,13 @@ keep that model from being a rework (R1 to R8).
   output checked against its closed schema) and the audit (`IOperationAudit`, one entry per call with the whole caller, never the input or output).
   `OperationCaller` holds the person, their roles and groups by name, the scope (server, project or app), the channel, how they connected and the
   model provider or MCP client. Four adapters: `OperationVerbs` (command line), `OperationMcp` (MCP messages, no transport), `OperationEndpoints`
-  (`DbDataKit.Web`) and `OperationTools` (`DbDataKit.Agents`). `OperationSurface.Audit` fails an operation whose handler checks a role itself. No
-  product has operations yet. The agent data rules' stage is `AgentDataRuleStage` (`DbDataKit.Agents`, below).
+  (`DbDataKit.Web`) and `OperationTools` (`DbDataKit.Agents`). `OperationSurface.Audit` fails an operation whose handler checks a role itself. An
+  operation names the input property that says what it acts on (`TargetInput`), and its audit entry records that value and nothing else of the
+  input. The agent data rules' stage is `AgentDataRuleStage` (`DbDataKit.Agents`, below).
+- **The console's first operations**: the Users screen's `user list`, `user update`, `user credential-remove`, `invite create` and `invite list`
+  (`UserOperations` in `DbDataKit.Web`, `ConsoleOperations` lists the console's). `UsersController` and `InvitesController` call them as the
+  signed-in person, the console's `golden/mcp-tools.txt` lists them after the commands, and `ConsoleOperationAudit` writes an agent's or a
+  command's call into the install's audit with the target's value only. No adapter offers them to an agent yet (AGENTTOOLS-5, AGENTTOOLS-6).
 - **The command surface** (`Shared/src/DbDataKit.Cli`): a `Noun`/`Verb` per command with a spec, a JSON Schema for its output, an effect class and
   traits. `ui mcp` (stdio) and the embedded agent's tools (`CommandTools.From`) are generated from it. These are command-line verbs, run in process.
 - **Web controllers do not use the command surface.** They call host services (`KnowledgeController` → `ConsoleKnowledge`, `BacklogController` →
@@ -59,7 +64,7 @@ keep that model from being a rework (R1 to R8).
 | --- | --- | --- | --- | --- |
 | AGENTTOOLS-5 | The console's MCP endpoint over streamable HTTP (`POST /mcp`, as the Gateway's module), signed in with a registered MCP client's token (`AgentClientClaims.Caller` makes the caller; `/mcp` joins the paths a client's token reaches, `AgentTokenCredentials.Allows`): the console's operations for the person, through the relay to the Workspace, Runner and Gateway with the person's roles there | none | M | an MCP test lists the tools, reads as the person, and a change waits for the person's approval and runs once |
 | AGENTTOOLS-6 | The console's embedded agent on operations as the person, replacing the console-authority tools (no console-authority kind is kept; existing agent definitions keep working with the person's reach); the same tools as AGENTTOOLS-5 | AGENTTOOLS-5 | M | `ConsoleAgentsTests`: the chat offers the same tools as the MCP endpoint for the same person; a viewer's agent cannot change anything; the console's `golden/mcp-tools.txt` lists the writes its agent can now reach |
-| AGENTTOOLS-7 | Console operations, area by area (one task branch each): users and invitations, servers, connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input property that identifies what it acts on (its target, for example a note's id), and its audit entry records that value, as the management API does; nothing else of the input is recorded | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input |
+| AGENTTOOLS-7 | Console operations, area by area (one task branch each): the rest of users and invitations, which is the identity home's administration through the relay (people, groups, role assignments, clients, group and attribute mappings, tokens, service accounts: `IdentityAdminApi`, called by the console's `IdentityHost` and the Gateway's management; the `identity` verbs of planning/CLI.md; the console's own users and invitations are built), servers (with the join tokens), connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input property that identifies what it acts on (its target, for example a note's id), and its audit entry records that value, as the management API does; nothing else of the input is recorded | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input |
 | AGENTTOOLS-8 | Workspace operations through the console: create, edit, check, build, preview and publish a project of every kind; the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay; the relay to the deleted Build server goes) | AGENTTOOLS-5 | L | an MCP test authors, builds and publishes a build, a sync and a store project as a person; each change waits for an approval; a denied step changes nothing; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
 | AGENTTOOLS-9 | Runner and Gateway configuration through the console: packages, channels, runs; data sources, apps, semantic models | AGENTTOOLS-5 | L | an MCP test publishes a package to `dev` and runs it; adds a data source; each as the person |
 | AGENTTOOLS-10 | The Gateway's `mcp` module tools as operations, with the agent data rules; the operations the end user's app calls offered as tools (front end). Once they are operations, the module's tools write their lines through `OperationSurface.Golden` into the Gateway's existing `mcp-tools.txt`, in the same form as its other lines; CLOUDDEV-5's tool list for the Gateway comes from that file | none | M | the module's tests pass unchanged; a read through a client whose rule refuses data is refused naming the rule; the person's column masks still apply |
@@ -200,6 +205,59 @@ but `GET /api/agents/whoami` with it as a bearer token is 401; Bob makes a new t
 - Option 2: the migration registers a client for each old token's name, so old tokens work as bearer tokens too.
 
 Recommendation: option 1.
+
+### AGENTTOOLS-P21: what an invitation's audit entry names as its target
+
+Default, awaiting the owner. `invite create` names `email` as its target input, so an agent's invitation of a new person is recorded with the
+address it was made for. Example: Ana's agent invites `bo@example.com` as a viewer; the install's audit has `invite.create` by Ana through
+`claude-desktop`, target `bo@example.com`. An invitation for an existing account (`for_user_id`, no address) is recorded with no target.
+
+- Option 1 (built): the address is the target; it is the account's key and the Users screen already shows it to administrators.
+- Option 2: `for_user_id` is the target, so an entry never holds an address and a new person's invitation has none.
+- Option 3: the operation takes the target from whichever of the two is given (a target made of two inputs, which `TargetInput` does not have).
+
+Recommendation: option 1. The address is what an administrator looks for in the audit, and the entry of the redemption names the account made.
+
+### AGENTTOOLS-P22: how often an agent's change to people waits for the person
+
+Default, awaiting the owner. The operations of users and invitations take their traits from their effect class: `user update` and `invite
+create` write definitions, so an agent's call waits for the person once per conversation or MCP session; `user credential-remove` also deletes,
+so it waits every time. Example: Ana's agent makes an invitation for Bo as an administrator and Ana approves; later in the same session the agent
+makes a second administrator's invitation for Cy, and Ana is not asked again.
+
+- Option 1 (built): the traits of the effect class, `deletes` added to the removal of a credential.
+- Option 2: `invite create` also has `outward` (the link is a way in that leaves the suite through the agent's answer), so every invitation waits
+  for the person.
+- Option 3: option 2, and `user update` also asks every time (a role change or a disabled account).
+
+Recommendation: option 2. An invitation link is a credential handed to the agent; a person should see each one.
+
+### AGENTTOOLS-P23: an operation that stores roles as data, and the audit of role checks
+
+Awaiting the owner. `OperationSurface.Audit` reports any use of the type `ServerRole` in a handler as a role check. Some operations store roles
+as data and check nothing: the identity home's `assign` and `map-group` (the roles a person or group gets) and the join tokens' role ceiling
+(`JoinTokensController`). Example: `identity assign` with `{"user": "u7", "server": "runner-1", "roles": ["operator"]}` parses `operator` into
+a `ServerRole` to store it, and the audit refuses the operation, so these areas cannot be built as they are.
+
+- Option 1: the audit reports only what decides access: a read of `OperationCaller.Roles`, `IsInRole`, `ManagementAuthorization`, and the
+  members of `ServerRoles` that compare roles (`Allows`), never the type `ServerRole` used to store or print roles.
+- Option 2: those operations take and give role names as text, and the stores parse them in a library the audit does not read.
+- Option 3: an operation can be marked as storing roles, and the audit skips the type for it.
+
+Recommendation: option 1. It keeps the rule (only the decision point decides) and lets an operation administer roles.
+
+### AGENTTOOLS-P24: which record an operation's call is in, when a person calls it on a screen
+
+Default, awaiting the owner. The console's audit trail records a person's writes on the console's API from the request (`user.update` with the
+account in the route), and the console's operations record the calls of agents and commands. Example: Ana changes Bo's role on the Users screen: one
+entry, written by the trail, `user.update` target Bo's id. Her agent does the same through MCP: one entry, written by the operation, with the
+target, `mcp_client` and the client's name.
+
+- Option 1 (built): the trail keeps the web calls, the operations record the rest, so a click is one entry.
+- Option 2: the operations record every call, web included, and the trail leaves out the routes that call an operation, so every entry of an
+  operation has the same shape (and reads, refusals and failures of a person's click are recorded too).
+
+Recommendation: option 2 once the console's areas are operations; until then option 1 keeps one shape per route.
 
 ## Requirements for the permissions model
 
