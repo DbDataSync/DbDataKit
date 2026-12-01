@@ -184,8 +184,9 @@ How a call is decided:
 - An agent's call of an operation that does not read data: the rules are not read.
 - An agent's call of an operation that reads data: every rule that applies to the call is read, and the strictest wins. One `refuse` refuses the
   call, whatever the other rules allow.
-- An agent whose call does not name its model provider or MCP client: every rule whose `match` names a model provider (or an MCP client) applies to
-  it.
+- An agent's call that does not name its model provider or MCP client is refused, whatever the operation and the rules, because the code that
+  started the agent or signed in the client left it out: `'note search' is refused: this agent's call does not name its model provider or MCP
+  client. Nothing ran.` A person's own call never names one and is not affected.
 
 A rule can refuse a call that the person's roles allow, and never allows a call they refuse. The agent's call still goes through the person's roles,
 the model's `access:` rules and the person's approval.
