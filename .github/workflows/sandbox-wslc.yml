@@ -16,7 +16,7 @@ on:
       - "Directory.Packages.props"
       - "!**.md"    # Markdown alone starts nothing (scripts/ci_paths.py); the last match wins, so this is last
   push:
-    branches: [main, next, backup/sandbox-10]
+    branches: [main, next]
     paths:
       - ".github/workflows/sandbox-wslc.yml"
       - "Shared/tests/DbDataKit.Sandbox.WslcProbe/**"

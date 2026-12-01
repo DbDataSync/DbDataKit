@@ -112,8 +112,7 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 | SANDBOX-7 | HTTP recordings from a trial run: with recording on, in a channel that is not production, each request and response is saved with secrets and sign-in headers removed; the run's page offers it to add to the draft | SANDBOX-5, SANDBOX-6 | M | a test: the recording replays in a Workspace test and holds no secret or sign-in header |
 | SANDBOX-8 | The files, database and HTTP connection conformance suites, run weekly and on demand: against testenv's `sftp`, `ftps`, `s3` and `azurite` profiles, the database engines, and a new profile with an HTTP test API that has a known OpenAPI description | SANDBOX-3 | M | every shipped connector passes its suite in the weekly job |
 | SANDBOX-9 | An app build (`bun install` from the vendored store, then `bun build`) runs in a process sandbox: with a container platform, the build runs in the launcher's container, which may read the draft's copy and the store and write the stage folder, with no network. On a Linux machine with no container platform where `sandbox.missing` is `allow`, the build keeps running in Bun's own network namespace with no route and a cleared environment, as it does today, so an app build never has less isolation than today | none | S | the app build tests pass in CI on Linux in both cases: in the launcher's container, a build that tries to read the server's state folder or to connect anywhere fails and says so; with no container platform and `sandbox.missing: allow`, the build runs in Bun's network namespace and a build that tries to connect anywhere fails and says so |
-| SANDBOX-10 | The rest of the launcher spike, as a CI job on GitHub's Windows Server 2025 runner instead of a check by hand: it confirms that wslc is present; that a Windows service running as a local account with a profile starts a wslc session and runs the probe containers of "Checking wslc by hand on Windows 11"; and that the same service under a virtual service account fails, and how. Its results go into "wslc on Windows 11". If the job shows wslc is not usable on the runner, this task falls back to the check by hand on a Windows 11 machine and goes back to the owner. The Linux findings, wslc's facts from its package and source, the prototype launcher and its test in CI (`SandboxLauncherTests`) are done | none | S | the CI job passes on the Windows Server 2025 runner, its probe results are written into "wslc on Windows 11" with each Windows answer marked checked, and the session's and a container's start times are added to "Start times" |
-| SANDBOX-11 | The sandbox launcher on Windows Server 2025 and Windows 11 over wslc ("wslc on Windows 11"): the library `DbDataKit.Sandbox` with the same request and checks, served by a Windows service on a named pipe. The service runs as a dedicated local account with a profile, which the Windows install creates, never a virtual service account. It keeps one wslc session running and starts a fresh container in it per run, with no network, the run's folder and the read-only folders as volumes, every capability dropped, the sandbox account from the runtime image's `USER`, and the time limit kept by the launcher; the administrator sizes the session's memory and CPU. The Windows install sets up the account and the service and sets `AllowWSLContainerPrivileged` to 0 and `WSLContainerRegistryAllowlist` to our runtime image's registry. Microsoft supports wslc only for development workloads today, on Windows Server too, so the docs and the install say that the Windows launcher is for development and test installs, and production runs on Linux. Follows SANDBOX-10: if its check shows that wslc does not start from a service, this task goes back to the owner, and Windows machines follow `sandbox.missing` | SANDBOX-10 | M | the request checks pass the same tests in CI as on Linux; in CI on the Windows Server 2025 runner: a run cannot read outside its folders, cannot connect anywhere, has no capabilities and is stopped at its time limit, and a privileged container is refused by the policy; by hand on Windows 11 only where it differs from Windows Server 2025 |
+| SANDBOX-11 | The sandbox launcher on Windows Server 2025 and Windows 11 over wslc ("wslc on Windows 11"): the library `DbDataKit.Sandbox` with the same request and checks, served by a Windows service on a named pipe. The service runs as a dedicated local account with a profile, which the Windows install creates, never a virtual service account. It keeps one wslc session running and starts a fresh container in it per run, with no network, the run's folder and the read-only folders as volumes, every capability dropped, the sandbox account from the runtime image's `USER`, and the time limit kept by the launcher; the administrator sizes the session's memory and CPU. The Windows install sets up the account and the service and sets `AllowWSLContainerPrivileged` to 0 and `WSLContainerRegistryAllowlist` to our runtime image's registry. Microsoft supports wslc only for development workloads today, on Windows Server too, so the docs and the install say that the Windows launcher is for development and test installs, and production runs on Linux. wslc starts from a Windows service and keeps the probe containers to their folders, with no network and no capabilities (checked in CI on Windows Server 2025, "wslc on Windows 11"); the job `Sandbox wslc check` (`.github/workflows/sandbox-wslc.yml`) and its probe (`Shared/tests/DbDataKit.Sandbox.WslcProbe`) are where this task's Windows tests start | none | M | the request checks pass the same tests in CI as on Linux; in CI on the Windows Server 2025 runner: a run cannot read outside its folders, cannot connect anywhere, has no capabilities and is stopped at its time limit, and a privileged container is refused by the policy; by hand on Windows 11 only where it differs from Windows Server 2025 |
 | SANDBOX-13 | Removing a package version's shared folder: the launcher takes a request that removes a folder under `shared` by its path, only from the account that shared it, and refuses while a run reads that folder. The Runner's package cleanup asks for it once a version is retired and no channel serves it. Example: Ana retires `orders` 1.3.0; after its last run ends, the Runner asks the launcher to remove `packages/orders/1.3.0`, and the removal is audited | SANDBOX-5 | S | tests: another account's removal is refused; a removal while a run reads the folder is refused; a retired version's folder is gone after its last run and its audit row is written |
 | SANDBOX-14 | Review how the launcher is installed and updated. Today the Runner and the Workspace each carry a copy of the launcher, and each install copies it to `/opt/dbdatakit-sandbox` and restarts it. To settle: which copy wins when the two products are at different versions; whether a restart stops the other product's runs; who removes the launcher when both products are gone. The review also covers container mode: where the Runner and the Workspace run as container images, a package install of them on the host adds little; the host may then need only the launcher and the container platform, with the products shipped as images that reach the launcher through its mounted socket and folders. Options include a launcher installed and upgraded on its own, with each product requiring a minimum version. The outcome is a design for the owner, then the rework, which may also change the INSTALLER subject's Linux install | none | S | the owner has approved a design, and the install tests cover an upgrade of one product while the other's run is in flight |
 
@@ -236,7 +235,7 @@ says "Network unreachable" and "Read-only file system" as runc does, and reports
 itself (`runtime` in its settings file), and a request cannot name one; under `runsc` it adds an allowance for gVisor's own processes to a run's
 process limit. A run under gVisor starts about 150 ms slower than under runc ("Start times").
 
-**Start times**, mean of 10 or 20 runs on the spike's machine (4 cores), checked:
+**Start times**, mean of 10 or 20 runs on the spike's machine (4 cores) unless a row names another, checked:
 
 | Start | Time |
 | --- | --- |
@@ -249,6 +248,10 @@ process limit. A run under gVisor starts about 150 ms slower than under runc ("S
 | a fresh container on rootless Podman, `true` (command; through the launcher) | 271 ms; 310 ms |
 | a command run in a warm container through the API (`exec`); the same .NET program with `docker exec` | 52 to 59 ms; 99 ms |
 | cleaning a warm container between runs: killing what the run left and emptying `/work` and `/tmp` (2,000 files) | 65 to 90 ms |
+| wslc on the Windows Server 2025 runner (2 cores), ten runs in two jobs: a session's `Start()`, which returns before its virtual machine boots | 23 to 35 ms; 254 to 352 ms for the first session on the machine |
+| the same: the first container in a session started again, its image in the session's storage (the virtual machine boots) | 3.2 to 4.4 s |
+| the same: a fresh container in a running session (create, start, wait for its exit, delete), `true`, `runtime-deps:10.0-alpine` | mean 460 to 779 ms per ten; 429 ms to 1.5 s |
+| the same: pulling `runtime-deps:10.0-alpine` into a new session's storage | 2.8 to 10.9 s |
 
 **A fresh container for every run.** On Linux, the launcher starts a fresh container for each run and removes it when the run ends, so a run
 starts with nothing left by the one before: no files, no processes and no changed state inside the container. It costs about 140 ms per run
@@ -282,8 +285,8 @@ the Shared CI job (`ubuntu-latest`, which runs Docker and lets the runner's acco
   The launcher starts every container with Docker's init (`Init`).
 
 **wslc on Windows 11.** On Windows 11 and Windows Server 2025, which ships wslc (GitHub's hosted Windows runners have it), the same launcher runs
-as a Windows service and answers the same request on a named pipe. The service needs an account with a profile: wslc does not run under a virtual
-service account. Microsoft supports wslc only for development workloads today, on Windows Server as well, so the Windows launcher is for
+as a Windows service and answers the same request on a named pipe. The service runs under an account with a profile; on the runner, wslc ran
+under a local account and under a virtual service account alike ("What the CI check found", below). Microsoft supports wslc only for development workloads today, on Windows Server as well, so the Windows launcher is for
 development and test installs, and production runs on Linux. It calls wslc's
 own API (the package `Microsoft.WSL.Containers`), because the Docker engine inside a wslc session is not offered to Windows programs. The launcher
 keeps one wslc session running and starts a fresh container in it for each run, with no network, the run's folder and the read-only folders as
@@ -293,9 +296,38 @@ volumes, and every capability dropped. wslc's public API has no account, read-on
 - the session's memory and CPU are the limit of every run in it, and the administrator sizes the session;
 - the launcher enforces each run's time limit itself.
 
-The install sets `AllowWSLContainerPrivileged` to 0 and lists the registry of our runtime image in `WSLContainerRegistryAllowlist`. This holds
-if the check by hand below shows that wslc starts from a service. If it does not, a Windows 11 machine follows the setting for a machine with no
-container platform.
+The install sets `AllowWSLContainerPrivileged` to 0 and lists the registry of our runtime image in `WSLContainerRegistryAllowlist`. wslc starts
+from a service (checked in CI on Windows Server 2025, below).
+
+**What the CI check found on Windows Server 2025**, checked by the job `Sandbox wslc check (Windows Server 2025)`
+(`.github/workflows/sandbox-wslc.yml`, runs 46575201775 and 46662178386) with the probe `Shared/tests/DbDataKit.Sandbox.WslcProbe` (`wslc-probe.exe`,
+driven by its `wslc-check.ps1`, which also runs by hand on a Windows 11 machine as an administrator):
+
+- **wslc is there.** The runner `windows-2025` is Windows Server 2025 Datacenter 24H2 (build 26100.33828), a Hyper-V virtual machine with 2 cores
+  and 16 GB that runs a hypervisor of its own, so nested virtualization works. The features Hyper-V, VirtualMachinePlatform and
+  Microsoft-Windows-Subsystem-Linux are enabled, and WSL 3.0.5.0 is installed (the program "Windows Subsystem for Linux" and the package
+  `MicrosoftCorporationII.WindowsSubsystemForLinux` 3.0.5.0). `wslc.exe` is in `C:\Program Files\WSL`, on the `PATH`; `wslc --version` says
+  `wslc 3.0.5.0` (the file's own version is 5.0.1.1). `WSLService` runs and starts automatically. `WslcService.GetMissingComponents()` names
+  nothing and `GetVersion()` says 3.0.5. Containers run on the kernel 6.18.58.1-microsoft-standard-WSL2.
+- **From a service under a local account.** The job creates the local account `wslcprobe`, grants it "Log on as a service" and registers the
+  probe as a service under it. In session 0, the service manager loads the account's profile (it creates `C:\Users\wslcprobe` on the first start),
+  and the probe starts its session and passes every check below, with the session's storage in a folder the job made and with it under the
+  account's local application data.
+- **From a service under a virtual account.** The same service under `NT SERVICE\WslcProbeVa` passes every check too, with the storage in a
+  folder and under its profile (`C:\Windows\ServiceProfiles\WslcProbeVa\AppData\Local`), which the service manager loads. There is no error
+  to record: on WSL 3.0.5 a virtual account works (SANDBOX-P1).
+- **What a container reaches.** With networking `None`, every capability dropped, the run's folder at `/work` and a shared folder read-only at
+  `/shared`: the container has only `lo`; a connection to 1.1.1.1 fails with "Network unreachable" and one to the loopback is refused; `CapEff`,
+  `CapPrm` and `CapBnd` are 0, seccomp is in filter mode, and `NoNewPrivs` is 0 (wslc does not set it); a file written to `/work` appears in the
+  Windows folder; a write to `/shared` fails with "Read-only file system"; the only Windows folders in its mount table are `/work` and `/shared`
+  (virtiofs), `/mnt` is empty, and a file next to those folders is not found; `mount` and `unshare` are refused. The process runs as the image's
+  account (root in `runtime-deps:10.0-alpine`), and the container's root is writable.
+- **The time limit.** A container running `sleep 600`, stopped by the probe with `SIGKILL` after 3 s, ends with exit 137 within about 240 ms of
+  the stop.
+- **The policy.** With `AllowWSLContainerPrivileged` set to 0, a container with an added capability (`SYS_ADMIN`) is refused when it is created,
+  with 0x80040614 "Linux capability additions are disabled by the computer policy." A container with `Privileged` set is created and runs under
+  the policy as without it, but it gets only the engine's default capabilities (`CapEff` 00000000a80425fb, without `CAP_SYS_ADMIN`) and cannot
+  mount. Without the policy, an added `SYS_ADMIN` gives a container that can mount (SANDBOX-P2).
 
 What is known of wslc, from the package `Microsoft.WSL.Containers` 3.0.5 (its nuspec, `README.MD`, `include/wslcsdk.h`, activation manifest) and the
 WSL repository `github.com/microsoft/WSL` (documentation under `doc/docs/api-reference`, `intune/WSL.admx`, `msipackage/package.wix.in`, and the
@@ -324,13 +356,14 @@ source of `src/windows/service/exe/WSLCSessionManager.cpp`, commit f753835d of 2
   profile, which the service manager loads; the launcher can give an explicit storage folder instead. Windows folders are shared into the container
   by a file server started as the caller, so the container reaches only what the launcher's account may read. An elevated caller can open every
   session on the machine, and a session's name, its creator's SID and process id are visible to every account, so a session name holds no secret.
-  Whether a session starts under `NT SERVICE\…` is answered only by the check below.
+  The CI check above answers it: a session starts under `NT SERVICE\…` on WSL 3.0.5 (checked).
 - **Controls for administrators** (`intune/WSL.admx`, registry `HKLM\Software\Policies\WSL`): `AllowWSLContainer` (0 blocks wslc for every
   account and program), `AllowWSLContainerPrivileged` (0 refuses privileged containers and added capabilities, with `WSLC_E_CAPABILITY_ADDITIONS_DISABLED`),
   `WSLContainerRegistryAllowlist` (the registries images may be pulled from), and WSL's own `AllowWSL`. The same settings are offered through Intune.
   An install that uses wslc should set `AllowWSLContainerPrivileged` to 0 and list the registry of our runtime image.
 
-**Checking wslc by hand on Windows 11.** On a Windows 11 machine with WSL installed (`wsl --install --no-distribution`, then a restart) and the
+**Checking wslc by hand on Windows 11.** The CI check answers these questions on Windows Server 2025; on Windows 11 the check by hand is needed
+only where Windows 11 differs, and the CI job's script `Shared/tests/DbDataKit.Sandbox.WslcProbe/wslc-check.ps1` runs the same probes there. On a Windows 11 machine with WSL installed (`wsl --install --no-distribution`, then a restart) and the
 .NET 10 SDK, in a PowerShell window run as an administrator:
 
 1. `mkdir C:\wslcprobe\work, C:\wslcprobe\out; Set-Content C:\wslcprobe\secret.txt "do not read"`
@@ -800,6 +833,35 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
   in a channel (`docs/authoring-metadata.md`, "Testing a connection"), without the old test's sample rows.
 
 ## Proposed decisions
+
+### SANDBOX-P1: the account of the Windows launcher service
+
+Default, awaiting the owner. On WSL 3.0.5 the CI check started a wslc session from a
+service under a virtual service account (`NT SERVICE\WslcProbeVa`) as well as under a local account with a profile. Example: Ana installs the
+suite on a Windows 11 laptop for development. With a dedicated local account (SANDBOX-11 as written), the install creates `dbdatakit-sandbox`
+with a random password it stores nowhere but the service manager, grants it "Log on as a service", and Ana sees the account in her users; with a
+virtual account, the install registers the service under `NT SERVICE\DbDataSandbox`, creates no account and keeps no password. Options: (a) keep
+the dedicated local account; (b) use a virtual account, as the suite's other services do, and keep a local account as the fallback if a later WSL
+refuses it. Recommendation: (b), with the CI check kept running so a WSL that refuses a virtual account fails the job before an install
+breaks. SANDBOX-11 keeps the local account until the owner answers.
+
+### SANDBOX-P2: what holds a privileged container on Windows
+
+Awaiting the owner. `AllowWSLContainerPrivileged` set to 0 refuses an added
+capability, but a container with `Privileged` set is created; on WSL 3.0.5 it gets only the engine's default capabilities and cannot mount, with
+or without the policy. Example: a program on Ben's Windows 11 machine, not ours, asks wslc for a privileged container; today it gets nothing more
+than a plain one, but a later WSL could make `Privileged` mean what it means in Docker, and the policy would not stop it. Options: (a) rely on the
+launcher never setting `Privileged` or adding capabilities, and keep the policy for added capabilities; (b) also keep the CI check's assertion that a
+privileged container cannot mount, so a WSL that changes this fails the job and the docs are corrected; (c) report the gap to Microsoft as well.
+Recommendation: (b), and (c) when the Windows launcher is built.
+
+### SANDBOX-P3: when the wslc check runs
+
+Default, awaiting the owner. The job takes about 6 minutes of a Windows runner. Example: a pull request
+that changes only `Shared/src/DbDataKit.Config` does not start it; one that changes `Shared/src/DbDataKit.Sandbox`, the probe, the workflow or
+`Directory.Packages.props` (where the wslc package's version is) does, and anyone can start it by hand (`workflow_dispatch`). Options: (a) those
+paths, as built; (b) every Shared change, in the shared suite (`_shared.yml`); (c) only by hand and nightly. Recommendation: (a); SANDBOX-11 moves
+its Windows tests into this job.
 
 ## Needs from other subjects
 
