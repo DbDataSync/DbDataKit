@@ -99,7 +99,7 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
 ```
 
 - A person has one client of a name, compared without regard to case. Two people may each register `claude-desktop`.
-- The agent data rules set on a client's name under `data-rules: mcp-clients` hold for every client of that name. `GET /api/agents/clients` lists
+- An agent data rule whose `match` names a client (`mcp-client: claude-desktop`) holds for every client of that name. `GET /api/agents/clients` lists
   your clients, each with the rules that hold for it and its tokens; the secret of a token is never listed again.
 - A token lasts 90 days unless `days` says otherwise, and at most 365 days.
 - Revoking a token (`DELETE /api/agents/tokens/<id>`) refuses its next call. Removing the client (`DELETE /api/agents/clients/<id>`) revokes every
@@ -154,30 +154,38 @@ gets 403.
 
 ## Agent data rules
 
-An agent data rule says whether an agent may run the operations that read data (the trait `reads-data`). A rule is set on a channel, on a model
-provider (for the built-in agent on that provider) or on an MCP client (for an outside agent that connects through it). The rules are in the
-install policy, `agent-policy.yml`, under `data-rules:`:
+An agent data rule says whether an agent may run the operations that read data (the trait `reads-data`). The rules are in the install policy,
+`agent-policy.yml`, under `data-rules:`, as a list. Each rule has a `match`, which says which agents' calls it is about, and `actions`, which says
+what happens to them:
 
 ```yaml
 agent-policy: 1
 data-rules:
-  channels:
-    prod: { reads-data: refuse }                     # every agent, in prod
-  model-providers:
-    cloud-model: { reads-data: { prod: refuse } }    # the built-in agent on cloud-model, in prod only
-    local-model: { reads-data: allow }               # in every channel
-  mcp-clients:
-    claude-desktop: { reads-data: refuse }           # an outside agent through claude-desktop, in every channel
+  - match: { channel: prod }                             # every agent, in prod
+    actions: { reads-data: refuse }
+  - match: { model-provider: cloud-model, channel: prod } # the built-in agent on cloud-model, in prod only
+    actions: { reads-data: refuse }
+  - match: { model-provider: local-model }               # the built-in agent on local-model, in every channel
+    actions: { reads-data: allow }
+  - match: { mcp-client: claude-desktop }                # an outside agent through claude-desktop, in every channel
+    actions: { reads-data: refuse }
 ```
+
+- The keys of `match` are `channel`, `model-provider` (for the built-in agent on that provider) and `mcp-client` (for an outside agent that
+  connects through that client); each value names one. A rule applies to a call when every key of its `match` fits the call:
+  `{ mcp-client: claude-desktop, channel: prod }` holds for an outside agent through `claude-desktop` in `prod`, and not in `dev`.
+- `actions` maps a trait to `allow`, `ask` or `refuse`. `reads-data` is the one trait a rule acts on today; `ask` makes the call wait for the
+  person every time.
+- The order of the list does not matter: every rule that applies is read, and the strictest wins.
 
 How a call is decided:
 
 - A person's own call, on the web or the command line: the rules are not read. The person's roles and the model's `access:` rules decide.
 - An agent's call of an operation that does not read data: the rules are not read.
 - An agent's call of an operation that reads data: every rule that applies to the call is read, and the strictest wins. One `refuse` refuses the
-  call, whatever the other rules allow. A rule applies when it is set on the call's channel, or on the agent's model provider or MCP client (in
-  every channel, or in the call's channel).
-- An agent whose call does not name its model provider or MCP client: every rule set on a model provider (or on an MCP client) applies to it.
+  call, whatever the other rules allow.
+- An agent whose call does not name its model provider or MCP client: every rule whose `match` names a model provider (or an MCP client) applies to
+  it.
 
 A rule can refuse a call that the person's roles allow, and never allows a call they refuse. The agent's call still goes through the person's roles,
 the model's `access:` rules and the person's approval.
@@ -203,13 +211,12 @@ A refused call names the rule and where it was set, and nothing runs:
 
 The same words are in the call's audit entry.
 
-The earlier setting `data-rules: cloud-providers: { reads-data: refuse }` still reads. It holds for the built-in agent on every model provider whose
-connection is a cloud one, in every channel, and its refusal ends with `under data-rules: cloud-providers`. Its `ask` makes such a read wait for the
-person every time. Use `model-providers:` for a new rule.
+A `data-rules:` that is not a list (the earlier form, with `channels:`, `model-providers:`, `mcp-clients:` or `cloud-providers:` under it)
+is refused, naming `agent-policy.yml`; write each rule as an item of the list.
 
 Changing a rule is a change of the install policy: removing a `refuse` or changing it to `allow` is listed as making the install less strict, and is
-saved only after a confirmation. The policy form of the Agents page shows the cloud providers' rule; the rules of channels, model providers and MCP
-clients are kept when the form is saved; change them in `agent-policy.yml` in the console's directory.
+saved only after a confirmation. The policy form of the Agents page keeps the rules when it saves; change them in `agent-policy.yml` in the
+console's directory.
 
 ## Where agents run
 

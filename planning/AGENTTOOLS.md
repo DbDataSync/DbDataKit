@@ -80,6 +80,7 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
 | AGENTTOOLS-15 | Remove the adapter of AGENTTOOLS-3 that reads the old `data-rules: cloud-providers` form; a file in the old form is refused with a message naming the file and the new setting. | none | S | the data rules tests pass with the adapter gone, and a test reads an old-form file and sees the message, in CI |
 | AGENTTOOLS-16 | An install policy that does not read stops agents, not people (`docs/agent-tools.md`, "Agent data rules"): the console refuses to start while `agent-policy.yml` has an error, naming the file and the error; while it runs, every agent's call of an operation (through an MCP client or a model provider) is refused while the file does not read, naming the file and its first error; a person's own calls are not affected. Today a policy that does not read is read as no policy | none | S | a test starts the console with a broken file and sees it refuse, naming the file; a test breaks the file while the console runs and sees an MCP client's read and write refused while a person's call works; fixing the file restores the agent's calls |
+| AGENTTOOLS-17 | The agent data rules as a list (`docs/agent-tools.md`, "Agent data rules"): `data-rules:` in `agent-policy.yml` (still `agent-policy: 1`, an open format changed in place) becomes a list of rules, each a `match` (`channel`, `model-provider`, `mcp-client`; a rule applies when every key fits the call) and `actions` (a trait to `allow`, `ask` or `refuse`), every applying rule read and the strictest winning; the reader (`AgentPolicy`, `AgentDataRules`, `PolicyEditing` in `DbDataKit.Agents`), `AgentDataRuleStage` and the client listing that shows each client's rules (`McpClientsController`) change to it, and their tests; a `data-rules:` mapping (the earlier nested form) is refused with a message naming the file, a clean break said in `docs/release-notes-pending.md` | none | M | the existing data-rule tests pass rewritten to the list; a test shows a combined match (an MCP client in one channel) holding in that channel and not in another; a test reads the earlier nested form and sees it refused naming the file |
 
 ## Needs from other subjects
 
@@ -90,30 +91,15 @@ keep that model from being a rework (R1 to R8).
 
 ## Proposed decisions
 
-### AGENTTOOLS-P12: where the agent data rules are written
-
-Default, awaiting the owner. The rules of a channel, a model provider and an MCP client are all in the install policy, `agent-policy.yml`, under
-`data-rules:` (`channels:`, `model-providers:`, `mcp-clients:`), one format (`agent-policy/1`, open) with each rule naming its source, its trait and
-its kind (R7). Example: an administrator writes `model-providers: { cloud-model: { reads-data: { prod: refuse } } }`; the console's policy save lists
-the removal of that `refuse` later as a loosening and asks for a confirmation, as for the other policy settings. A channel has no file of its own,
-and an MCP client's registration is a row of the console's state, which holds no rules.
-
-- Option 1 (built): every rule in the install policy, one file, one reader, the loosening confirmation the policy already has.
-- Option 2: each rule on what it is set on: a `data-rules:` section in the model provider's connection file and in the MCP client's registration,
-  and the channels' rules in the policy. Three places to read "what may this agent see", and a provider's file is changed by whoever edits connections.
-
-Recommendation: option 1; AGENTTOOLS-11 then writes a client's rule into the same section, and the permissions model replaces the
-section, not three of them.
-
 ### AGENTTOOLS-P13: an agent's call that names no model provider or MCP client
 
 Default, awaiting the owner. `OperationCaller.Via` is null when the adapter that made an agent's caller did not name what the agent runs through.
 Example: a host forgets to pass the model provider to `OperationTools.From`; Ana's built-in agent searches the notes of `prod`; the policy has
-`model-providers: { cloud-model: { reads-data: refuse } }`.
+the rule `match: { model-provider: cloud-model }`, `actions: { reads-data: refuse }`.
 
-- Option 1 (built): such a call is held to every rule set on a model provider (an embedded agent) or an MCP client (an outside agent), so it is
-  refused; the refusal says `of a model provider, which holds for an agent that does not name its model provider` and does not name `cloud-model`.
-- Option 2: only the channels' rules apply to it, so the read runs.
+- Option 1 (built): such a call is held to every rule whose `match` names a model provider (an embedded agent) or an MCP client (an outside
+  agent), so it is refused; the refusal says `of a model provider, which holds for an agent that does not name its model provider` and does not name `cloud-model`.
+- Option 2: only the rules whose `match` names nothing but a channel apply to it, so the read runs.
 - Option 3: the pipeline refuses every agent's call without a `Via`, as a fault of the host.
 
 Recommendation: option 1. It fails closed without a new refusal, and a host that names the provider is never affected.
@@ -121,28 +107,31 @@ Recommendation: option 1. It fails closed without a new refusal, and a host that
 ### AGENTTOOLS-P14: a call with no channel
 
 Default, awaiting the owner. An operation that has no channel (the console's users, its servers) gives a caller with no channel. Example: an
-operation `user list` that declared `reads-data` is called by an MCP client in an install whose policy says `channels: { prod: { reads-data: refuse } }`
-and `mcp-clients: { claude-desktop: { reads-data: { prod: refuse } } }`.
+operation `user list` that declared `reads-data` is called by an MCP client in an install whose policy has the rules `match: { channel: prod }`
+and `match: { mcp-client: claude-desktop, channel: prod }`, each with `actions: { reads-data: refuse }`.
 
-- Option 1 (built): neither rule applies, because neither names a channel the call is in; a rule of `claude-desktop` in every channel would.
+- Option 1 (built): neither rule applies, because the call is in no channel and each `match` names one; a rule matching only
+  `mcp-client: claude-desktop` would.
 - Option 2: a call with no channel is treated as `prod`, as a binding treats a caller with no release channel (`docs/channel-bindings.md`).
 
 Recommendation: option 1. A rule on `prod` is about the data of `prod`; an operation with no channel reads the server's own records.
 
-### AGENTTOOLS-P15: the earlier `cloud-providers` rule: MCP clients, and `ask`
+### AGENTTOOLS-P15: the earlier `cloud-providers` rule, now that `data-rules:` is a list
 
-Default, awaiting the owner. `data-rules: cloud-providers: { reads-data: refuse }` is read as a rule of each model provider whose connection is a
-cloud one, for the built-in agent on it. Example: the policy has that rule; Ana's agent in Claude Desktop (an MCP client) reads the notes and is
-allowed, while her built-in agent on `cloud-model` is refused. The earlier form also takes `ask`, which makes such a read wait for the person every
-time; the new settings take `allow` and `refuse` only, so AGENTTOOLS-15, which refuses the earlier form, leaves an install that used `ask` no
-setting that keeps it.
+Default, awaiting the owner. Built today: `data-rules: cloud-providers: { reads-data: refuse }` is read as a rule of each model provider whose
+connection is a cloud one, for the built-in agent on it, and the policy form of the Agents page edits it (`policy-cloud-reads-data`). With
+`data-rules:` a list of `match` and `actions`, a mapping under `data-rules:` is refused, this form with it, and no `match` key says "every cloud
+model provider". Example: an install has that rule; after the change its file is refused naming `agent-policy.yml`, and the administrator must
+name each cloud provider in a rule of its own (`match: { model-provider: cloud-model }`), or the policy has nothing that covers a cloud provider
+added later. `ask` is one of the actions of the list, so an install that used `ask` keeps it.
 
-- Option 1 (built): the earlier rule covers cloud model providers only, as it said; its `ask` is read as ask; the new settings take `allow` and
-  `refuse`.
-- Option 2: the earlier rule also covers every MCP client (its model runs outside the product, so it may be a cloud one).
-- Option 3: the new settings take `ask` too (a generic kind every operation accepts), so AGENTTOOLS-15 can name `reads-data: ask` as the new place.
+- Option 1: the earlier form is refused with the rest of the nested form; a rule names each provider; the form's cloud setting goes, and
+  AGENTTOOLS-15 has nothing left to remove.
+- Option 2: `match` takes a key for the provider's locality (`match: { model-provider-locality: cloud }`), the form's cloud setting writes that rule,
+  and the earlier form is refused naming it.
+- Option 3: option 2, and the key also covers every MCP client (its model runs outside the product, so it may be a cloud one).
 
-Recommendation: option 1 with option 3: the earlier rule keeps what it said, and `ask` stays available when the earlier form goes.
+Recommendation: option 2. It keeps what the earlier rule said, for providers added later too, in the list's shape.
 
 ### AGENTTOOLS-P16: what an MCP client is, and where it is kept
 
@@ -161,14 +150,14 @@ Recommendation: option 1. A client belongs to a person, as their tokens do, and 
 ### AGENTTOOLS-P17: one client name per person, and rules on a name for everyone's client of that name
 
 Default, awaiting the owner. A client is named by its owner; a person has one client of a name (compared without regard to case), and two people may
-each register `claude-desktop`. The stage matches a rule by the client's name, so `mcp-clients: { claude-desktop: { reads-data: refuse } }` holds
+each register `claude-desktop`. The stage matches a rule by the client's name, so the rule `match: { mcp-client: claude-desktop }`, `actions: { reads-data: refuse }` holds
 for Tess's and Bob's `claude-desktop` alike. Example: an administrator refuses data to `claude-desktop`; Bob registers his Claude Desktop as
 `my-desktop` and the rule does not hold for it. The name is the person's choice, so a rule on a name narrows only the people who use that name.
 
 - Option 1 (built): names unique per person; a rule on a name holds for every person's client of that name.
 - Option 2: names unique in the install, the first person to register a name owns it; a rule is about exactly one client, and the second person
   must pick another name (which the rule then does not cover either).
-- Option 3: a rule names the owner and the client (`mcp-clients: { tess/claude-desktop: ... }`), or a channel's rule is the only one that cannot be
+- Option 3: a rule names the owner and the client (`match: { mcp-client: tess/claude-desktop }`), or a channel's rule is the only one that cannot be
   avoided by a name.
 
 Recommendation: option 1, with the docs saying that a rule on a client's name holds only for clients of that name; a rule that must hold for
@@ -177,13 +166,13 @@ every outside agent is a rule of the channel, or waits for the permissions model
 ### AGENTTOOLS-P18: the data rules a client carries, and who sets them
 
 Default, awaiting the owner. The row says a client is registered with "the data rules it carries". Built: the rules a client carries are the
-install policy's rules on its name (AGENTTOOLS-P12), listed with the client by `GET /api/agents/clients`; registering a client sets none, and only an
+install policy's rules whose `match` names it (`mcp-client: <name>`, alone or with a channel), listed with the client by `GET /api/agents/clients`; registering a client sets none, and only an
 administrator changes the policy. Example: Tess registers `claude-desktop` with the description "on my laptop"; the answer lists `reads-data: refuse`
 for `prod` because the policy already had it; Tess cannot add a rule of her own.
 
 - Option 1 (built): rules only in the policy, set by an administrator (in the file today, on AGENTTOOLS-11's screen later).
 - Option 2: the owner may add a `refuse` for their client when registering it (a narrowing, so no confirmation), written into the policy's
-  `mcp-clients` section. Under AGENTTOOLS-P17 option 1 it also narrows every other person's client of that name.
+  list as a rule with `match: { mcp-client: <name> }`. Under AGENTTOOLS-P17 option 1 it also narrows every other person's client of that name.
 
 Recommendation: option 1 now; AGENTTOOLS-11's screen shows the client's rules beside the client and lets an administrator set them.
 
