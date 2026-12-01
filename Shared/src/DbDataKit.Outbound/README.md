@@ -10,12 +10,12 @@ outbound:
   - tcp://db.internal:5432
 ```
 
-- **One list, one setting.** `outbound:` in the service's settings file (`settings.yaml` of the console, `server.yaml` of the others) is a list of `scheme://host[:port]`. The scheme gives the port its default (`http` 80, `https` 443, `ssh` 22, `git` 9418); `tcp` has none, so it needs a port. A host is a name, an address, or `*.suffix` for every name under the suffix (not the suffix itself). A path, a query, a login or an address range (`10.0.0.0/8`) in an entry is refused: an entry names a host and a port.
-- **No setting, no limit.** A settings file without the line connects anywhere. `outbound: []` connects nowhere. A line with no value fails, so an emptied list is never read as either.
+- **One list per group.** A service keeps its list in its group's state (`GroupOutboundList` in `DbDataKit.Web`), so every instance checks the same list; `OutboundSettings.RefuseInFile` stops the start of a service whose settings file still has an `outbound:` line. The list is a list of `scheme://host[:port]`, and the same form can be read from a file (`OutboundSettings.Load`). The scheme gives the port its default (`http` 80, `https` 443, `ssh` 22, `git` 9418); `tcp` has none, so it needs a port. A host is a name, an address, or `*.suffix` for every name under the suffix (not the suffix itself). A path, a query, a login or an address range (`10.0.0.0/8`) in an entry is refused: an entry names a host and a port.
+- **No list, no limit.** A group without a list connects anywhere. An empty list connects only to the destinations the service adds itself. In a file, a line with no value fails, so an emptied list is never read as either.
 - **Strict.** A value that is not a list, or an entry that is not valid, fails at start naming the file, the line and the entry.
 
 ```csharp
-var list = OutboundSettings.Load(Path.Combine(dataFolder, "server.yaml"));
+var list = new GroupOutboundList(new GroupSettings(state)).Load();
 services.AddOutboundGate(list, "workspace");                                   // IOutboundAudit, when the host registered one, receives the refusals
 services.AddHttpClient("packages").AddOutboundGate("package.fetch");           // every connection of the client, redirects included, is checked first
 
@@ -31,10 +31,10 @@ gate.Check("runner.call", new Uri("https://runner.internal:7840/api/v1/runs"));
 
 ```csharp
 gate.Add(OutboundReasons.Console, new Uri("https://console.internal:8790"));   // the console it joined: allowed without an entry
-gate.Replace(OutboundSettings.Write(serverYaml, ["https://api.nuget.org"]));   // an edit from the settings screen, used at once
+gate.Replace(new GroupOutboundList(settings).Save(["https://api.nuget.org"]));  // an edit from the settings screen, used at once
 ```
 
-- **Additions.** `Add` puts a destination on the list the gate checks, with the reason. The shared host code adds the console a server joined (`ServerJoin`) and the telemetry endpoint (`UseDbDataHost`, when the host's options carry the gate). `gate.List` is what the gate checks, the setting and the additions together; `gate.Configured` is the setting alone, and `gate.Additions` names each addition and its reason. An addition to a service with no setting changes nothing: it connects anywhere already.
-- **Editing.** `OutboundSettings.Write` checks the entries, then writes the `outbound:` line into the settings file and keeps the rest of the file, its comments and its order; `null` removes the line, an empty list writes `outbound: []`. A wrong entry fails naming it, and the file is left as it was. `Replace` makes the gate check the new list; the additions stay.
-- **On the management API.** `OutboundApi.Map` (`DbDataKit.Web`) serves `GET` and `PUT {prefix}/outbound` for a server's settings screen: a viewer reads the setting and the additions, an administrator writes the setting.
-- **Shared host code.** The join (`console.join`), the announcement (`console.announce`) and the telemetry export (`telemetry.export`) go through the gate when the host has one. An announcement to a console that is not listed is not sent, and its refusal is written once.
+- **Additions.** `Add` puts a destination on the list the gate checks, with the reason. The shared host code adds the console a server joined (`ServerJoin`) and the telemetry endpoint (`UseDbDataHost`, when the host's options carry the gate). Each instance adds its own; an addition is never stored in the group's list. `gate.List` is what the gate checks, the list and the additions together; `gate.Configured` is the group's list alone, and `gate.Additions` names each addition and its reason. An addition to a service with no list changes nothing: it connects anywhere already.
+- **Editing.** `GroupOutboundList.Save` checks the entries and stores them in the group's settings; `null` removes the list, an empty list stores none. A wrong entry fails naming it, and nothing is stored. `Replace` makes the gate check the new list; the additions stay. `GroupOutboundRefresh` reads the stored list again at an interval, so the other instances of the group apply a change.
+- **On the management API and the command line.** `OutboundApi.Map` (`DbDataKit.Web`) serves `GET` and `PUT {prefix}/outbound` for a server's settings screen: a viewer reads the list and the additions, an administrator stores the list. `OutboundCommand` is the `outbound show|set|clear` noun of a service's command line over the same list.
+- **Shared host code.** The join (`console.join`), the announcement (`console.announce`) and the telemetry export (`telemetry.export`) go through the gate when the host has one.

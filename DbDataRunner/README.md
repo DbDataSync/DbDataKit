@@ -194,18 +194,23 @@ An administrator reads and records the choices from the console's Packages scree
 
 ## Where the Runner connects
 
-The `outbound:` setting of `server.yaml` lists the places the Runner server's own process may connect to:
+A Runner group has one outbound list: the places the Runner server's own process may connect to. The list is kept in the group's state, so every instance of the group checks the same list. An administrator edits it in the console, on the Runner's Packages page (the card **Outbound list**), or with a command for a scripted install:
 
-```yaml
-outbound:
-  - https://gateway.internal:8443
-  - tcp://sql01.internal:1433
+```
+dbdatarunner outbound set https://gateway.internal:8443 tcp://sql01.internal:1433
+dbdatarunner outbound show
+dbdatarunner outbound set --none      # only the destinations the service adds itself
+dbdatarunner outbound clear           # no list: the server connects anywhere
 ```
 
-- `server.yaml` has no `outbound:` line: the server connects anywhere.
-- `outbound: []`: the server connects nowhere, except to the destinations it adds itself.
-- `outbound:` lists destinations: the server connects only to them and to the destinations it adds itself. A call to any other address fails before it connects. The server logs a warning and writes an entry to its audit with the verb `outbound.refused`, the host and port as the target, and the operation in the detail (for example `gateway.notify`). The entry never holds the address's path, query or login.
-- An entry that is not valid stops the start, and the message names `server.yaml` and the entry.
+- The group has no list: the server connects anywhere.
+- The list is empty: the server connects only to the destinations it adds itself.
+- The list names destinations: the server connects only to them and to the destinations it adds itself. A call to any other address fails before it connects. The server logs a warning and writes an entry to its audit with the verb `outbound.refused`, the host and port as the target, and the operation in the detail (for example `gateway.notify`). The entry never holds the address's path, query or login.
+- An entry that is not valid is refused with a message naming it, and nothing is stored.
+
+A change is used at once by the instance that saved it, and by the other instances of the group within 10 seconds. Each change is audited as `outbound.set`, by the person on the screen or, for the command, the person at the machine. The full form of an entry is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
+
+The list is not read from `server.yaml`. A `server.yaml` that still has an `outbound:` line stops the start, and the message says where the list is edited now; remove the line after setting the list with `outbound set`.
 
 The list covers these connections of the server's own process:
 
@@ -214,11 +219,11 @@ The list covers these connections of the server's own process:
 - the data changes the server tells its paired Gateways (`gateway.notify`);
 - the connection a binding test opens (`connection.test`), when the connection names a host. A connection given only as a whole connection string is not checked, because the server cannot see where it goes.
 
-The server adds two destinations to its list itself, so they need no entry: the console it joined, and the telemetry endpoint of the `telemetry:` section when telemetry is on. When the announcement's console is not listed, the server sends no announcement and writes one refusal, not one at every attempt.
+Each instance adds the destinations it needs for its own work to its own checks: the console it joined, and the telemetry endpoint of the `telemetry:` section when telemetry is on. They come from that instance's settings, are never stored in the list, and the card shows them labelled "added by the service". When the announcement's console is not listed, the server sends no announcement and writes one refusal, not one at every attempt.
 
 The tasks run in processes of their own, and the list does not limit them.
 
-An administrator edits the list in the console, on the Runner's Packages page (the card **Outbound list**), or on the API. `GET /api/v1/outbound` (viewer) shows the list as written and the destinations the server added. `PUT /api/v1/outbound` (administrator) with `{"entries": ["https://gateway.internal:8443"]}` writes the list into `server.yaml` and uses it at once, with no restart; `{"entries": null}` removes the line. An entry that is not valid is refused with a message naming it, and `server.yaml` is left as it was. Each change is audited as `outbound.set`. The list is the file of the instance that answers: in a group of several instances, each instance has its own `server.yaml`. The full form of an entry is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
+`GET /api/v1/outbound` (viewer) shows the group's list and the destinations this instance added. `PUT /api/v1/outbound` (administrator) with `{"entries": ["https://gateway.internal:8443"]}` stores the list; `{"entries": null}` removes it.
 
 ## Tasks that change table structure
 

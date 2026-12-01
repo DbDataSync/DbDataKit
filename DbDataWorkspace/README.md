@@ -142,32 +142,33 @@ The Workspace holds no login of a customer database and never opens one. What a 
 
 ## Where the Workspace connects
 
-The `outbound:` setting of `server.yaml` lists the places the Workspace server's own code may connect to. List the package sources and the git remotes of the projects:
+The Workspace's outbound list names the places the Workspace server's own process may connect to: the package sources and the git remotes of the projects. The list is kept in the server's state. An administrator edits it in the console, on the Workspace's page of projects (the card **Outbound list**), or with a command for a scripted install:
 
-```yaml
-outbound:
-  - https://api.nuget.org
-  - https://nuget.example.com
-  - ssh://github.com
+```
+dbdataworkspace outbound set https://api.nuget.org https://nuget.example.com ssh://github.com
+dbdataworkspace outbound show
+dbdataworkspace outbound clear      # no list: the server connects anywhere
 ```
 
-- `server.yaml` has no `outbound:` line: the server connects anywhere.
-- `outbound: []`: the server connects nowhere.
-- `outbound:` lists destinations: the server connects only to them. A call to any other address, such as a Runner's, fails before it connects. The server logs a warning and writes a line to `management-audit.log` with the command `outbound.refused`, the host and port, and the operation (for example `refused: git.push`). The line never holds the address's path, query or login.
-- An entry that is not valid stops the start, and the message names `server.yaml` and the entry.
+- The server has no list: it connects anywhere.
+- The list is empty (`outbound set --none`): the server connects only to the destinations it adds itself.
+- The list names destinations: the server connects only to them and to the destinations it adds itself. A call to any other address, such as a Runner's, fails before it connects. The server logs a warning and writes a line to `management-audit.log` with the command `outbound.refused`, the host and port, and the operation (for example `refused: git.push`). The line never holds the address's path, query or login.
+- An entry that is not valid is refused with a message naming it, and nothing is stored.
+
+A change is used at once when it is saved on the screen, and within 10 seconds when it is set with the command. Each change is a line in `management-audit.log` with the command `outbound.set`.
+
+The list is not read from `server.yaml`. A `server.yaml` that still has an `outbound:` line stops the start, and the message says where the list is edited now; remove the line after setting the list with `outbound set`.
 
 When a project has a git remote, the server pushes a draft only to a listed remote. An entry is `scheme://host[:port]`; the full form is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
 
 The programs the server starts (`dbdatabuild`, `dbdatasync`, `dbdatarunner`, `dotnet` and Bun) open their own connections, and the list does not limit them. The NuGet restores of an integration and of a Sync set's driver libraries run in those programs.
 
-The server adds two destinations to its list itself, so they need no entry:
+The server adds the destinations it needs for its own work to its own checks, so they need no entry:
 
 - the console it joined (`join-request.yaml`), from the join on;
 - the telemetry endpoint of the `telemetry:` section, when telemetry is on.
 
-The announcement to a console (`DBDATAKIT_ANNOUNCE_URL`) goes through the list like any other connection. When the console's address is not listed, the server sends no announcement, logs a warning and writes one `outbound.refused` line, not one at every attempt.
-
-An administrator edits the list in the console, on the Workspace's page of projects (the card **Outbound list**), or by `PUT /api/v1/outbound` with `{"entries": ["https://api.nuget.org", "ssh://github.com"]}` (`{"entries": null}` removes the line). The server writes the list into `server.yaml` and uses it at once, with no restart. An entry that is not valid is refused with a message naming it, and `server.yaml` is left as it was. Each change is a line in `management-audit.log` with the command `outbound.set`.
+They are never stored in the list, and the card shows them labelled "added by the service". The announcement to a console (`DBDATAKIT_ANNOUNCE_URL`) goes through the list like any other connection. When the console's address is not listed, the server sends no announcement, logs a warning and writes one `outbound.refused` line, not one at every attempt.
 
 ## The server's directory
 

@@ -45,20 +45,6 @@ reads through it as a person (path 2). Structural tasks run only when Control st
 
 ## Proposed decisions
 
-### TRUSTZONES-P9: one outbound list per instance, or one per group
-
-Default, awaiting the owner. The list is the `outbound:` line of each instance's own `server.yaml`, and `PUT /api/v1/outbound` writes the file of the
-instance that answers. Example: a Runner group has two instances, `run-1` and `run-2`. Ana adds `tcp://sql01.internal:1433` on the Runner's Packages
-page; the console's call reaches `run-1`, which writes its file and uses the list. `run-2` keeps its old list, so a binding test on `run-2` is still
-refused.
-
-- Option 1 (built): one list per instance, in its file. Each machine can differ, and the card says which file it shows.
-- Option 2: one list per group, kept in the group's state (as the group's settings are); every instance reads it, and `server.yaml` only gives the
-  first value.
-- Option 3: the console sends the change to every instance of the group, each writing its own file.
-
-Recommendation: option 2, so a group behaves the same on every instance and SANDBOX-4 checks one list.
-
 ### TRUSTZONES-P10: the console a server announces itself to
 
 Default, awaiting the owner. The console a server joined and its telemetry endpoint are added to its list without an entry; the announcement
