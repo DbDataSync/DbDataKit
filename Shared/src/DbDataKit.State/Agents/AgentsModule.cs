@@ -10,7 +10,7 @@ namespace DbDataKit.State;
 /// </para>
 /// <para>
 /// <b>Scope.</b> One copy per install (<see cref="Module"/>): the console hosts the back-end agents. A group's front-end agents (AG25) keep <see cref="GroupModule"/>, the same migrations.
-/// Migrations are appended, never edited; the third adds the memories of AG19.
+/// Migrations are appended, never edited; the third adds the memories of AG19, the fifth the MCP clients and the client of a token.
 /// </para>
 /// </summary>
 public static class AgentsModule
@@ -199,6 +199,23 @@ public static class AgentsModule
             set_at     {{time}} NOT NULL,
             PRIMARY KEY (agent, channel)
         );
+        """,
+        """
+        -- An MCP client: what an outside agent connects through, a model provider whose model runs outside the product. A person registers it and owns it, and its tokens sign in as that person. name is the name the agent
+        -- data rules under data-rules: mcp-clients give it; name_key is the name in lower case, so one person has one client of a name whatever its case. Removing a client deletes its row and revokes its tokens; the
+        -- audit rows say it was registered and removed.
+        CREATE TABLE {table:mcp_client} (
+            id          {{key}} PRIMARY KEY,
+            owner       {{key}} NOT NULL,
+            name        {{key}} NOT NULL,
+            name_key    {{key}} NOT NULL,
+            description {{text}} NULL,
+            created_at  {{time}} NOT NULL
+        );
+        CREATE UNIQUE INDEX {index:mcp_client_by_owner_name} ON {table:mcp_client}(owner, name_key);
+
+        -- The client a token was issued for. A token with none (made before clients were kept) signs in only where an outside agent's token always could.
+        ALTER TABLE {table:agent_token} {{addcolumn}} client {{key}} NULL;
         """,
     ];
 

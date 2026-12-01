@@ -444,7 +444,6 @@ DbDataGateway/tests/interop/run-flightsql-e2e.sh: 1
 DbDataKit/README.md: 22
 DbDataKit/docs/first-run.md: 1
 DbDataKit/src/DbDataKit.Server/ActivityController.cs: 1
-DbDataKit/src/DbDataKit.Server/AgentTokenCredentials.cs: 1
 DbDataKit/src/DbDataKit.Server/AgentsController.cs: 21
 DbDataKit/src/DbDataKit.Server/AuditController.cs: 1
 DbDataKit/src/DbDataKit.Server/BacklogController.cs: 3
@@ -1583,7 +1582,7 @@ Shared/src/DbDataKit.State.Engines/StateSettingsWriter.cs: 1
 Shared/src/DbDataKit.State.Engines/SuiteEnvironment.cs: 5
 Shared/src/DbDataKit.State/AccountKey.cs: 1
 Shared/src/DbDataKit.State/AccountLinker.cs: 1
-Shared/src/DbDataKit.State/Agents/AgentStore.cs: 3
+Shared/src/DbDataKit.State/Agents/AgentStore.cs: 2
 Shared/src/DbDataKit.State/Agents/AgentsModule.cs: 9
 Shared/src/DbDataKit.State/Agents/EvaluationStore.cs: 2
 Shared/src/DbDataKit.State/Audit/AuditLog.cs: 2

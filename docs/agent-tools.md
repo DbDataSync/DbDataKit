@@ -50,7 +50,7 @@ and on every engine; the real embedding kinds have tests of their own that need 
 
 **Approvals through MCP** (`ui mcp --ask`, plan 22a GP36): with `--ask` the commands that change something are offered too, and each call waits for the person. The server asks through the client (MCP elicitation, protocol 2025-06-18); only the client's own answer counts, and a client that cannot ask is refused any change. The default setting follows the traits: reads do not ask, writes of definitions or files ask once per tool, writes of data, structure changes, deletes, outward and elevated steps ask every time. A denied step ends the run. Every ask, approval, denial, refusal and run is a JSON line on standard error naming the person, the agent (the client's name and version), the tool and its arguments. `--refuse-data` leaves out the commands that read data. The Gateway's `semantic query` and `semantic members` are among them: they answer with rows and the values of an attribute. Tests: `DbDataKit.Cli.Tests/McpApprovalTests.cs`.
 
-**Recording and asking in the console** (`ui mcp --report-to <console address>`, plan 27a AG29; every product's `ui mcp`, Build's own server included): the server signs in to the console as the person with a token and posts what the gate asked, what the person answered and what ran, so the console's Agents page (Approvals and Record) shows outside agents' sessions. The token is made on that page ("Connect an outside agent": shown once, revocable, acts as the person, reaches only `/api/agents/outside/`) and given to the server in `DBDATAKIT_CONSOLE_USER` (the account id the page shows) and `DBDATAKIT_CONSOLE_TOKEN`, never on the command line. With `--ask`, a client that cannot ask the person (no elicitation) asks in the console's inbox and the step waits for the person's own answer there; a console that cannot be reached means the step is not run. Tests: `McpReportTests.cs`, `ConsoleAgentsTests.cs`.
+**Recording and asking in the console** (`ui mcp --report-to <console address>`, plan 27a AG29; every product's `ui mcp`, Build's own server included): the server signs in to the console as the person with a token and posts what the gate asked, what the person answered and what ran, so the console's Agents page (Approvals and Record) shows outside agents' sessions. The token is made on that page ("Connect an outside agent": shown once, revocable, acts as the person, reaches only `/api/agents/outside/` and `/api/agents/whoami`; it is a token of one of the person's [MCP clients](#mcp-clients)) and given to the server in `DBDATAKIT_CONSOLE_USER` (the account id the page shows) and `DBDATAKIT_CONSOLE_TOKEN`, never on the command line. With `--ask`, a client that cannot ask the person (no elicitation) asks in the console's inbox and the step waits for the person's own answer there; a console that cannot be reached means the step is not run. Tests: `McpReportTests.cs`, `ConsoleAgentsTests.cs`.
 
 ## Telling an agent how to work: Build's agent kit
 
@@ -74,6 +74,39 @@ The console runs `DbDataKit.Agents` for back-end agents (`ConsoleAgents`, `Agent
 - **The build helper** (`build-helper`, AG14): made on the Agents tab from what a Build server offered an agent. The Build server was deleted (plan 33 SC23), so it is not made and cannot run today: the console refuses its calls, until AG14 points it at a build project of the Workspace. It works on one Build project as **you**: its tools are Build's commands run on that server through the console's relay with a token that names you and the roles you hold there, never the console's own authority. It is offered only what you may run and only commands that read or change the project's own files; a command that touches a database (deploy, refresh, init, seeds, publish of metadata) and `project publish` are never offered, whatever your role. It changes files only in a workspace you name when you start the conversation (a branch of the project that is yours), and each such step waits for you (asked once per conversation by default); a denied step is not sent, so the workspace is unchanged. The skill it is given is the one of the Build server's own version.
 - **See the record**: per session who (the person), which agent and version, and each step asked, approved, denied, refused or run; usage per person, agent and install. The words of a conversation are kept 30 days; the audit rows stay (the `agents` state module).
 - **Approvals of outside agents**: `POST /api/agents/outside/ask` puts a step an outside client could not ask its own person about in the inbox, `GET /api/agents/outside/ask/{id}` is polled for the answer, and `POST /api/agents/outside/events` adds what ran to the record.
+
+## MCP clients
+
+An MCP client is the program an outside agent connects through, such as Claude Desktop, Claude Code or Cursor. The console treats it as a
+model provider whose model runs outside the product, so it has a name and an owner but no address or key.
+
+A person registers a client in the console and owns it. Each token issued for the client signs in as that person, through that client:
+
+```
+POST /api/agents/clients               {"name": "claude-desktop", "description": "Claude Desktop on my laptop"}
+POST /api/agents/clients/<id>/tokens   {"days": 30}
+  -> {"token": "ddka_3f9c...", "user": "<account id>", "client": "claude-desktop", "record": {...}}
+```
+
+The token is shown once. The agent sends it as `Authorization: Bearer ddka_...` and acts as the person who registered the client, with that
+person's role. `GET /api/agents/whoami` answers who a token signs in as:
+
+```json
+{"person": "<account id>", "personName": "Tess", "role": "Viewer", "connection": "mcp-client", "client": "claude-desktop", "clientId": "<id>"}
+```
+
+- A person has one client of a name, compared without regard to case. Two people may each register `claude-desktop`.
+- The agent data rules set on a client's name under `data-rules: mcp-clients` hold for every client of that name. `GET /api/agents/clients` lists
+  your clients, each with the rules that hold for it and its tokens; the secret of a token is never listed again.
+- A token lasts 90 days unless `days` says otherwise, and at most 365 days.
+- Revoking a token (`DELETE /api/agents/tokens/<id>`) refuses its next call. Removing the client (`DELETE /api/agents/clients/<id>`) revokes every
+  token issued for it.
+- You see and remove your own clients. An administrator lists everyone's with `GET /api/agents/clients?all=true` and can remove any of them.
+- A request signed in with a client's token reaches `/api/agents/whoami` and the outside endpoints, and gets 403 anywhere else. An agent therefore
+  cannot register a client or issue itself a token; the person does that with their own sign-in.
+
+There is no screen for clients yet: use the API with your signed-in session. The token that "Connect an outside agent" on the Agents page makes
+is a token of your client with the token's name: naming it `ui mcp` registers the client `ui mcp` if you have none.
 
 ## Agent data rules
 
