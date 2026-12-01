@@ -44,7 +44,7 @@ public sealed class WorkspaceOutboundTests
         Assert.DoesNotContain("/api/v1/runs", File.ReadAllText(Path.Combine(server.Directory, "management-audit.log")));
     }
 
-    /// <summary>The console's settings screen of the Workspace reads the list and changes it on the management API; the change is written into server.yaml and used at once.</summary>
+    /// <summary>The console's page of the Workspace reads the list and changes it on the management API; the change is kept in the server's state and used at once.</summary>
     [Fact]
     public async Task The_list_is_read_and_changed_on_the_management_API()
     {
@@ -61,12 +61,13 @@ public sealed class WorkspaceOutboundTests
         Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
         Assert.Equal(2, after!["entries"]!.AsArray().Count);
         server.Outbound.CheckGitRemote("git.fetch", "git@github.com:org/repo.git");
-        Assert.Equal(["https://api.nuget.org", "ssh://github.com"], OutboundSettings.Load(Path.Combine(server.Directory, "server.yaml")).Entries);
+        Assert.Equal(["https://api.nuget.org", "ssh://github.com"],
+            new DbDataKit.Web.Trust.GroupOutboundList(new DbDataKit.Web.Trust.GroupSettings(WorkspaceState.Open(server.Directory, server.Settings.State))).Load().Entries);
         Assert.Contains(server.Audit(), e => e.Command == DbDataKit.Web.Trust.OutboundApi.SetVerb && e.Outcome == "ok" && e.UserId == "root");
     }
 
     [Fact]
-    public async Task A_server_without_the_setting_connects_anywhere_and_a_wrong_entry_fails_the_start_naming_the_file()
+    public async Task A_server_without_a_list_connects_anywhere_and_a_line_left_in_server_yaml_stops_the_start()
     {
         await using (var open = await WorkspaceHarness.StartAsync())
         {
@@ -77,10 +78,10 @@ public sealed class WorkspaceOutboundTests
         var directory = Directory.CreateTempSubdirectory("ddw-outbound-").FullName;
         try
         {
-            File.WriteAllText(Path.Combine(directory, "server.yaml"), "outbound:\n  - https://api.nuget.org/v3/index.json\n");
+            File.WriteAllText(Path.Combine(directory, "server.yaml"), "outbound:\n  - https://api.nuget.org\n");
             var failure = Assert.Throws<OutboundSettingsException>(() => WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")), WorkspaceServer.Certificate(directory), _ => { }));
             Assert.Contains("server.yaml", failure.Message);
-            Assert.Contains("https://api.nuget.org/v3/index.json", failure.Message);
+            Assert.Contains("dbdataworkspace outbound set", failure.Message);
         }
         finally
         {

@@ -25,7 +25,10 @@ public static class RunnerConnectionCopyApi
     public const string PutVerb = RunnerConnectionService.PutVerb;
     public const string DeleteVerb = RunnerConnectionService.DeleteVerb;
 
-    public static void Map(IEndpointRouteBuilder app, StateDatabase state, Func<RunnerHost?> host, string prefix, RunnerCallerResolver callerOf, string serviceId = RunnerNames.ServiceId)
+    /// <param name="admit">Says why a copy may not be kept (its address is not on the runner's outbound list), or null; a refused copy is answered 400 with those words and nothing is kept.</param>
+    /// <param name="changed">Called after a copy was kept or removed (the runner checks its connections again).</param>
+    public static void Map(IEndpointRouteBuilder app, StateDatabase state, Func<RunnerHost?> host, string prefix, RunnerCallerResolver callerOf, string serviceId = RunnerNames.ServiceId,
+        Func<ConnectionDefinition, string?>? admit = null, Action? changed = null)
     {
         var root = prefix.TrimEnd('/');
         var service = new RunnerConnectionService(state, serviceId);
@@ -54,8 +57,15 @@ public static class RunnerConnectionCopyApi
             try { body = await JsonSerializer.DeserializeAsync<JsonObject>(context.Request.Body, cancellationToken: context.RequestAborted); }
             catch (JsonException) { body = null; }
             var definition = body?["definition"] is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
+            if (admit is not null && definition is not null && ConnectionDefinitionLoader.LoadConnectionOfAnyKind(definition, $"the copy of the connection '{name}'") is { Ok: true, Definition: { } loaded }
+                && admit(loaded) is { } refused)
+            {
+                service.Refuse(PutVerb, caller.Actor, name, refused);
+                return Error(400, refused);
+            }
             var result = service.Put(name, definition, caller.Actor);
             if (!result.Ok) return Results.Json(new { error = result.Error, diagnostics = result.Diagnostics }, statusCode: result.Status);
+            changed?.Invoke();
             return Results.Json(await ViewAsync(result.Copy!, host()?.Resolver, host()?.ConnectionsDirectory, UsesOf(publisher), context.RequestAborted));
         });
 
@@ -68,7 +78,9 @@ public static class RunnerConnectionCopyApi
                 return Error(403, "This needs the admin role.");
             }
 
-            return service.Delete(name, caller.Actor) ? Results.Json(new { name, removed = true }) : Error(404, $"This runner keeps no copy of a connection '{name}'.");
+            if (!service.Delete(name, caller.Actor)) return Error(404, $"This runner keeps no copy of a connection '{name}'.");
+            changed?.Invoke();
+            return Results.Json(new { name, removed = true });
         });
     }
 

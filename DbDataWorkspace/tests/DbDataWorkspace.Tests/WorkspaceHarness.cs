@@ -37,10 +37,10 @@ internal sealed class WorkspaceHarness : IAsyncDisposable
     {
         if (Scratch is not null || housekeeping is not null)
             new StateSettingsWriter().Write(Path.Combine(Directory, "server.yaml"), new StateSettings(Scratch?.Engine, Scratch?.Connection) { Housekeeping = housekeeping ?? StateHousekeepingSettings.Defaults });
-        // the outbound list is read from server.yaml, as a started server reads it
-        if (outbound is not null)
-            File.AppendAllText(Path.Combine(Directory, "server.yaml"), "outbound:" + (outbound.Count == 0 ? " []\n" : "\n" + string.Concat(outbound.Select(e => $"  - {e}\n"))));
         var resolved = WorkspaceState.Resolve(Directory, Scratch is null ? null : Scratch.Environment);
+        // the outbound list is kept in the server's state, as `outbound set` stores it
+        if (outbound is not null)
+            new DbDataKit.Web.Trust.GroupOutboundList(new DbDataKit.Web.Trust.GroupSettings(WorkspaceState.Open(Directory, resolved.Settings, Scratch is null ? null : Scratch.Environment))).Save(outbound);
         Settings = new WorkspaceSettings(Directory, new Uri("https://127.0.0.1:0")) { State = resolved.Settings, StateSources = resolved.Sources, Apps = apps, BuildExecutable = buildExecutable, SyncExecutable = syncExecutable, RunnerExecutable = runnerExecutable, DotnetExecutable = dotnetExecutable, IntegrationSources = integrationSources, Development = development };
         app = WorkspaceServer.Build(Settings, WorkspaceServer.Certificate(Directory), Log.Add);
         await app.StartAsync();

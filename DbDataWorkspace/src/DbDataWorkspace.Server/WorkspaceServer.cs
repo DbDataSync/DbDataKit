@@ -66,7 +66,12 @@ public static class WorkspaceServer
         // the outbound list: the destinations the server's own code may connect to (package sources, the projects' git remotes); a refusal is written to the management audit.
         // The console it joins and its telemetry endpoint are added by the host code.
         var audit = new FileAuditLog(Path.Combine(settings.Directory, "management-audit.log"));
-        var outbound = new OutboundGate(settings.Outbound ?? WorkspaceOutbound.Load(settings.ServerYaml), WorkspaceOutbound.Service, new WorkspaceOutbound.Audit(audit), new LogLines(log));
+        OutboundSettings.RefuseInFile(settings.ServerYaml, WorkspaceOutbound.WhereEdited);
+        var groupOutbound = new GroupOutboundList(new GroupSettings(state));
+        var outboundText = groupOutbound.Text();
+        var outbound = new OutboundGate(GroupOutboundList.Read(outboundText), WorkspaceOutbound.Service, new WorkspaceOutbound.Audit(audit), new LogLines(log));
+        var outboundRefresh = new GroupOutboundRefresh(groupOutbound, outbound, settings.OutboundRefresh);
+        outboundRefresh.Saw(outboundText);
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -85,6 +90,8 @@ public static class WorkspaceServer
             foreach (var each in settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen])
                 o.Listen(DbDataKit.Hosting.Startup.ListenPorts.AddressOf(each), each.Port, listen => listen.UseHttps(certificate));
         });
+        // a change of the outbound list made with `outbound set` is applied within the interval
+        builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(outboundRefresh);
         // its own state's retention and snapshot, in this process (plan 35 I1): the housekeeping: part of the state section
         builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(new DbDataKit.State.Engines.Housekeeping.StateHousekeeping(state, WorkspaceState.Modules, WorkspaceState.Scope, WorkspaceState.ServiceId,
             settings.State ?? WorkspaceState.Resolve(settings.Directory).Settings, settings.Directory));
@@ -111,14 +118,23 @@ public static class WorkspaceServer
         var maintenance = new MaintenanceGate();
         app.UseMaintenance(maintenance, context => context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed);
         app.MapState(StateApi(settings, instanceId, maintenance));
-        // the outbound list on the console's settings screen of this server: read by a viewer, changed by an administrator, written into server.yaml and used at once
-        OutboundApi.Map(app, "/api/v1", outbound, settings.ServerYaml, (context, role) => context.ManagementTokenOrNull() is { } caller && ManagementAuthorization.Authorize(caller, role).Allowed,
-            (context, outcome, detail) =>
+        // the outbound list on the console's page of this server: read by a viewer, changed by an administrator, kept in the server's state and used at once
+        OutboundApi.Map(app, "/api/v1", outbound, new OutboundApiOptions
+        {
+            Allowed = (context, role) => context.ManagementTokenOrNull() is { } caller && ManagementAuthorization.Authorize(caller, role).Allowed,
+            Audit = (context, outcome, detail) =>
             {
                 if (context.ManagementTokenOrNull() is not { } token) return;
                 audit.Append(new AuditEntry(TimeProvider.System.GetUtcNow(), token.Client.Id, token.Client.Name, token.SubjectId, token.SubjectName, token.IsConsole, OutboundApi.SetVerb,
-                    Path.GetFileName(settings.ServerYaml), outcome, token.TokenId));
-            });
+                    "the outbound list", outcome, token.TokenId));
+            },
+            Save = entries =>
+            {
+                var saved = groupOutbound.Save(entries);
+                outboundRefresh.Saw(groupOutbound.Text());
+                return saved;
+            },
+        });
         app.MapCertificateStatus(() => certificate);   // days left and subject, for the console's Monitoring (UI10)
         var store = new WorkspaceStore(state);
         var workspaces = new DbDataKit.Authoring.Workspaces(settings.Directory, TimeProvider.System);

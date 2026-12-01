@@ -51,8 +51,8 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
     /// <summary>Where the packages of csx integrations are kept; null: <c>integration-cache</c> in the server's directory.</summary>
     public string? IntegrationCache { get; init; }
 
-    /// <summary>The destinations the server's own code may connect to, when something other than the file says (tests); null: the <c>outbound:</c> setting of <c>server.yaml</c>, read when the server is built (<see cref="WorkspaceOutbound"/>).</summary>
-    public DbDataKit.Outbound.OutboundList? Outbound { get; init; }
+    /// <summary>How often the server reads its outbound list in its state again, to apply a change the command line made (tests shorten it).</summary>
+    public TimeSpan OutboundRefresh { get; init; } = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// Where the server reads the variables that ask it to announce itself to a console (<see cref="DbDataKit.Web.Trust.ConsoleAnnouncer.UrlVariable"/> and the others of

@@ -5,17 +5,31 @@ using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Outbound;
 
-/// <summary>A destination that is not on the service's outbound list; nothing was connected.</summary>
-public sealed class OutboundRefusedException(string service, string operation, OutboundDestination destination)
-    : Exception($"The {service} service may not connect to {destination} for `{operation}`: it is not on the outbound list (the `{OutboundSettings.Key}:` setting of the service's settings file).")
+/// <summary>A destination that is not on the service's outbound list, or a connection that does not go where it says; nothing was connected.</summary>
+public sealed class OutboundRefusedException : Exception
 {
-    public string Service { get; } = service;
-    public string Operation { get; } = operation;
-    public OutboundDestination Destination { get; } = destination;
+    public OutboundRefusedException(string service, string operation, OutboundDestination destination)
+        : this(service, operation, destination, $"The {service} service may not connect to {destination} for `{operation}`: it is not on the service's outbound list. An administrator adds it on the service's settings screen or with its `outbound set` command.")
+    {
+    }
+
+    public OutboundRefusedException(string service, string operation, OutboundDestination destination, string message) : base(message)
+    {
+        Service = service;
+        Operation = operation;
+        Destination = destination;
+    }
+
+    public string Service { get; }
+    public string Operation { get; }
+    public OutboundDestination Destination { get; }
 }
 
-/// <summary>What the audit records for a refusal: when, which service, the operation and the destination. Never a path, a query, a login or a secret.</summary>
-public sealed record OutboundRefusal(DateTimeOffset At, string Service, string Operation, string Host, int Port);
+/// <summary>
+/// What the audit records for a refusal: when, which service, the operation and the destination, and for a connection that does not go where it says, the address it says (<paramref name="Stored"/>).
+/// Never a path, a query, a login or a secret.
+/// </summary>
+public sealed record OutboundRefusal(DateTimeOffset At, string Service, string Operation, string Host, int Port, string? Stored = null);
 
 /// <summary>Where a service writes its refusals to its audit; the host adapts it to the service's audit log.</summary>
 public interface IOutboundAudit
@@ -96,6 +110,20 @@ public sealed class OutboundGate(OutboundList list, string service, IOutboundAud
         throw new OutboundRefusedException(Service, operation, destination);
     }
 
+    /// <summary>
+    /// Refuses a connection whose secret names another address than the one stored with the connection (<paramref name="stored"/>, what the list was checked against): logs it, audits it naming both
+    /// addresses, and throws <see cref="OutboundRefusedException"/>.
+    /// </summary>
+    public void RefuseMismatch(string operation, string connection, OutboundDestination stored, OutboundDestination actual)
+    {
+        var refusal = new OutboundRefusal((time ?? TimeProvider.System).GetUtcNow(), Service, operation, actual.Host, actual.Port, stored.ToString());
+        logger?.LogWarning("Outbound refused: the connection {Connection} of the {Service} service names {Actual} in its secret and {Stored} in its definition ({Operation}).", connection, Service, actual.ToString(), stored.ToString(), operation);
+        try { audit?.Refused(refusal); }
+        catch (Exception ex) { logger?.LogError(ex, "The outbound refusal of {Destination} for {Operation} could not be written to the audit.", actual.ToString(), operation); }
+        throw new OutboundRefusedException(Service, operation, actual,
+            $"The connection '{connection}' was refused: its secret names {actual}, and the connection was saved with {stored}. Save the connection again so its address is read from the secret, then check that address is on the outbound list.");
+    }
+
     public void Check(string operation, string host, int port) => Check(operation, new OutboundDestination(OutboundDestination.NormalizeHost(host), port));
 
     /// <summary>Checks an absolute address (its host and port, never its path or query); an address with no usable port is refused.</summary>
@@ -146,6 +174,12 @@ public static class OutboundReasons
 {
     /// <summary>The addition of the console a server joined (or is joining).</summary>
     public const string Console = "the console this server joined";
+
+    /// <summary>The addition of the console a server announces itself to (<c>DBDATAKIT_ANNOUNCE_URL</c>).</summary>
+    public const string Announce = "the console this server announces itself to";
+
+    /// <summary>The addition of a server a console manages.</summary>
+    public const string ManagedServer = "a server this console manages";
 
     /// <summary>The addition of the telemetry endpoint of the <c>telemetry:</c> section.</summary>
     public const string Telemetry = "the telemetry endpoint";

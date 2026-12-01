@@ -291,44 +291,37 @@ public sealed class OutboundTests
     }
 
     [Fact]
-    public void Writing_the_setting_keeps_the_rest_of_the_file_and_reads_back()
+    public void A_line_left_in_the_settings_file_is_refused_naming_where_the_list_lives()
     {
-        var folder = Directory.CreateTempSubdirectory("outbound-write-").FullName;
+        var folder = Directory.CreateTempSubdirectory("outbound-file-").FullName;
         try
         {
             var path = Path.Combine(folder, "server.yaml");
-            File.WriteAllText(path, "# the runner\nlisten: https://0.0.0.0:7840   # every address\noutbound:\n  - https://old.example.com\ntelemetry:\n  enabled: false\n");
-
-            var written = OutboundSettings.Write(path, ["https://api.nuget.org", "https://*.githubusercontent.com", "tcp://db.internal:5432"]);
-            Assert.True(written.Allows(D("raw.githubusercontent.com", 443)));
-            var text = File.ReadAllText(path);
-            Assert.Contains("# the runner", text);
-            Assert.Contains("listen: https://0.0.0.0:7840   # every address", text);
-            Assert.Contains("telemetry:\n  enabled: false", text);
-            Assert.DoesNotContain("old.example.com", text);
-            Assert.Equal(["https://api.nuget.org", "https://*.githubusercontent.com", "tcp://db.internal:5432"], OutboundSettings.Load(path).Entries);
-
-            OutboundSettings.Write(path, []);
-            Assert.True(OutboundSettings.Load(path).Restricted);
-            Assert.Empty(OutboundSettings.Load(path).Entries);
-
-            OutboundSettings.Write(path, null);
-            Assert.False(OutboundSettings.Load(path).Restricted);
-            Assert.DoesNotContain("outbound", File.ReadAllText(path));
-            Assert.Contains("telemetry:", File.ReadAllText(path));
-
-            var before = File.ReadAllText(path);
-            var refused = Assert.Throws<OutboundSettingsException>(() => OutboundSettings.Write(path, ["https://api.nuget.org/v3/index.json"]));
+            OutboundSettings.RefuseInFile(path, "on the settings screen");   // no file
+            File.WriteAllText(path, "listen: https://0.0.0.0:7840\n");
+            OutboundSettings.RefuseInFile(path, "on the settings screen");
+            File.WriteAllText(path, "listen: https://0.0.0.0:7840\noutbound:\n  - https://api.nuget.org\n");
+            var refused = Assert.Throws<OutboundSettingsException>(() => OutboundSettings.RefuseInFile(path, "on the Runner's Packages page or with `dbdatarunner outbound set`"));
             Assert.Contains("server.yaml", refused.Message);
-            Assert.Equal(before, File.ReadAllText(path));
-
-            var fresh = Path.Combine(folder, "settings.yaml");
-            OutboundSettings.Write(fresh, ["ssh://github.com"]);
-            Assert.Equal(["ssh://github.com"], OutboundSettings.Load(fresh).Entries);
+            Assert.Contains("line 2", refused.Message);
+            Assert.Contains("group's state", refused.Message);
+            Assert.Contains("dbdatarunner outbound set", refused.Message);
         }
         finally
         {
             Directory.Delete(folder, true);
         }
+    }
+
+    [Fact]
+    public void A_connection_whose_secret_names_another_address_is_refused_and_audited_naming_both()
+    {
+        var audit = new Audit();
+        var gate = new OutboundGate(OutboundList.Unrestricted, "runner", audit);
+        var refused = Assert.Throws<OutboundRefusedException>(() => gate.RefuseMismatch("connection.test", "erp", D("sql01.internal", 1433), D("sql09.internal", 1433)));
+        Assert.Contains("sql01.internal:1433", refused.Message);
+        Assert.Contains("sql09.internal:1433", refused.Message);
+        var entry = Assert.Single(audit.Entries);
+        Assert.Equal(("sql09.internal", 1433, "sql01.internal:1433", "connection.test"), (entry.Host, entry.Port, entry.Stored, entry.Operation));
     }
 }

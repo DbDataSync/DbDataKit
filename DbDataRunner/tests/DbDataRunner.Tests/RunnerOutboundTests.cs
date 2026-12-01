@@ -1,7 +1,9 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using DbDataKit.Cli;
 using DbDataKit.Hosting.Certificates;
 using DbDataKit.Outbound;
+using DbDataKit.Runner.Kit;
 using DbDataKit.Serving.Notify;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
@@ -15,8 +17,9 @@ using Microsoft.Extensions.Logging;
 namespace DbDataRunner.Tests;
 
 /// <summary>
-/// The Runner server's outbound list (the <c>outbound:</c> setting of <c>server.yaml</c>) on a real server: a run's data change reaches a Gateway whose address is listed, and the same Gateway at an address
-/// that is not listed is refused before anything connects and written to the runner's audit with the destination and the operation. The list is read and changed on the management API.
+/// The Runner group's outbound list, kept in the group's state, on a real server: a run's data change reaches a Gateway whose address is listed, and the same Gateway at an address that is not listed is
+/// refused before anything connects and audited; the list is read and changed on the management API and with `outbound set`; the runner's connections are checked against it when it starts and when it
+/// changes, a list that cuts one off needs a confirmation, a copy on an unlisted host is refused, and a connection whose secret names another address than the one stored with it is refused naming both.
 /// </summary>
 public sealed class RunnerOutboundTests : IAsyncDisposable
 {
@@ -29,6 +32,8 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
         if (gateway is not null) await gateway.DisposeAsync();
         try { Directory.Delete(gatewayDirectory, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* temp */ }
     }
+
+    private static GroupOutboundList ListOf(RunnerHarness h) => new(new GroupSettings(h.State));
 
     /// <summary>A Gateway's cache route over HTTPS on this machine: it takes a data change and says it served it.</summary>
     private async Task<(int Port, string Fingerprint)> StartGatewayAsync()
@@ -50,12 +55,21 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
         return (new Uri(gateway.Urls.First()).Port, PairingProof.CertificateFingerprint(certificate));
     }
 
+    private List<string> Snapshot() { lock (received) return [.. received]; }
+
+    private static void WriteConnection(RunnerHarness h, string name, string host, int port)
+    {
+        var folder = Path.Combine(h.Directory, "connections");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, name + ".yaml"), $"schema: connection/2\nname: {name}\nengine: postgres\naddress: {{ host: {host}, port: {port}, database: d }}\n");
+    }
+
     [Fact]
     public async Task A_listed_Gateway_is_told_and_the_same_Gateway_at_an_unlisted_address_is_refused_and_audited()
     {
         var (port, fingerprint) = await StartGatewayAsync();
         await using var h = new RunnerHarness(StateEngineIds.Sqlite);
-        h.Settings = h.Settings with { Outbound = OutboundList.Parse([$"https://127.0.0.1:{port}"], "server.yaml") };
+        ListOf(h).Save([$"https://127.0.0.1:{port}"]);
         var pairings = RunnerDataChanges.PairingsIn(h.Directory);
         pairings.Add(new GatewayPairing("listed", $"https://127.0.0.1:{port}", "gw", fingerprint, DateTimeOffset.UnixEpoch));
         pairings.Add(new GatewayPairing("unlisted", $"https://localhost:{port}", "gw", fingerprint, DateTimeOffset.UnixEpoch));
@@ -73,65 +87,150 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
         Assert.Contains(h.Log, l => l.Contains($"may not connect to localhost:{port}", StringComparison.Ordinal));
     }
 
-    private List<string> Snapshot() { lock (received) return [.. received]; }
-
     [Fact]
-    public async Task The_list_is_read_by_a_viewer_and_changed_by_an_administrator_without_a_restart()
+    public async Task The_groups_list_is_read_by_a_viewer_and_changed_by_an_administrator_who_confirms_a_list_that_cuts_off_a_connection()
     {
         await using var h = new RunnerHarness(StateEngineIds.Sqlite);
-        File.WriteAllText(h.Settings.ServerYaml, "# the runner\noutbound:\n  - https://api.nuget.org\n");
+        ListOf(h).Save(["https://api.nuget.org", "tcp://sql01.internal:5432"]);
+        WriteConnection(h, "erp", "sql01.internal", 5432);
         await h.StartAsync();
         var gate = h.Services.GetRequiredService<OutboundGate>();
 
         var (status, body) = await h.GetAsync("/api/v1/outbound", ServerRole.Viewer);
         Assert.Equal(HttpStatusCode.OK, status);
-        Assert.Equal(("server.yaml", true), ((string)body!["file"]!, (bool)body["restricted"]!));
-        Assert.Equal(["https://api.nuget.org"], body["entries"]!.AsArray().Select(e => (string)e!));
-        Assert.Empty(body["additions"]!.AsArray());
+        Assert.True((bool)body!["restricted"]!);
+        Assert.Equal(["https://api.nuget.org", "tcp://sql01.internal:5432"], body["entries"]!.AsArray().Select(e => (string)e!));
+        Assert.Empty(body["connections"]!.AsArray());
 
         Assert.Equal(HttpStatusCode.Forbidden, (await h.CallAsync(HttpMethod.Put, "/api/v1/outbound", ServerRole.Operator, new { entries = new[] { "ssh://github.com" } })).Status);
-
         var (wrong, why) = await h.CallAsync(HttpMethod.Put, "/api/v1/outbound", ServerRole.Admin, new { entries = new[] { "https://api.nuget.org/v3/index.json" } });
         Assert.Equal(HttpStatusCode.BadRequest, wrong);
         Assert.Contains("https://api.nuget.org/v3/index.json", (string)why!["error"]!);
-        Assert.Contains("https://api.nuget.org", File.ReadAllText(h.Settings.ServerYaml));
 
-        Assert.Throws<OutboundRefusedException>(() => gate.Check("git.fetch", "github.com", 22));
-        var (changed, after) = await h.CallAsync(HttpMethod.Put, "/api/v1/outbound", ServerRole.Admin, new { entries = new[] { "ssh://github.com", "tcp://db.internal:5432" } });
+        // a list without the database's address: the check names the connection it cuts off, and a save without the confirmation is refused with nothing stored
+        var (checkedStatus, check) = await h.CallAsync(HttpMethod.Post, "/api/v1/outbound/check", ServerRole.Admin, new { entries = new[] { "ssh://github.com" } });
+        Assert.Equal(HttpStatusCode.OK, checkedStatus);
+        Assert.Equal("erp", (string)check!["cut_off"]![0]!["connection"]!);
+        var (unconfirmed, asked) = await h.CallAsync(HttpMethod.Put, "/api/v1/outbound", ServerRole.Admin, new { entries = new[] { "ssh://github.com" } });
+        Assert.Equal(HttpStatusCode.Conflict, unconfirmed);
+        Assert.Contains("erp", (string)asked!["error"]!);
+        Assert.Equal(["https://api.nuget.org", "tcp://sql01.internal:5432"], ListOf(h).Load().Entries);
+
+        var (changed, after) = await h.CallAsync(HttpMethod.Put, "/api/v1/outbound", ServerRole.Admin, new { entries = new[] { "ssh://github.com" }, confirm = true });
         Assert.Equal(HttpStatusCode.OK, changed);
-        Assert.Equal(["ssh://github.com", "tcp://db.internal:5432"], after!["entries"]!.AsArray().Select(e => (string)e!));
+        Assert.Equal(["ssh://github.com"], ListOf(h).Load().Entries);
         gate.Check("git.fetch", "github.com", 22);
         Assert.Throws<OutboundRefusedException>(() => gate.Check("package.fetch", "api.nuget.org", 443));
-        Assert.Equal(["ssh://github.com", "tcp://db.internal:5432"], OutboundSettings.Load(h.Settings.ServerYaml).Entries);
-        Assert.Contains("# the runner", File.ReadAllText(h.Settings.ServerYaml));
+        // the connection the list now leaves out is flagged on the card, in the status's problems and in the audit
+        Assert.Equal("sql01.internal:5432", (string)after!["connections"]![0]!["destination"]!);
+        var (_, runnerStatus) = await h.GetAsync("/api/v1/status", ServerRole.Viewer);
+        Assert.Contains(runnerStatus!["problems"]!.AsArray(), p => (string)p!["subject"]! == "connection erp");
+        Assert.Contains(h.Audit.Read(new AuditQuery(Verb: RunnerOutbound.ConnectionCheckVerb, Limit: 20)), r => r.Entry.TargetId == "erp");
 
         var (open, opened) = await h.CallAsync(HttpMethod.Put, "/api/v1/outbound", ServerRole.Admin, new { entries = (string[]?)null });
         Assert.Equal(HttpStatusCode.OK, open);
         Assert.False((bool)opened!["restricted"]!);
         Assert.Null(opened["entries"]);
+        Assert.False(ListOf(h).Load().Restricted);
         gate.Check("package.fetch", "api.nuget.org", 443);
 
         var audited = h.Audit.Read(new AuditQuery(Verb: OutboundApi.SetVerb, Limit: 20));
         Assert.Equal(2, audited.Count(r => r.Entry.Outcome == AuditEvent.Ok));
-        Assert.Equal(2, audited.Count(r => r.Entry.Outcome == AuditEvent.Refused));
+        Assert.Equal(3, audited.Count(r => r.Entry.Outcome == AuditEvent.Refused));
+    }
+
+    /// <summary>`outbound set` changes the group's list in the state; the running server applies it within its refresh interval, as another instance of the group does.</summary>
+    [Fact]
+    public async Task The_command_sets_the_groups_list_and_a_running_server_applies_it()
+    {
+        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        h.Settings = h.Settings with { OutboundRefresh = TimeSpan.FromMilliseconds(200) };
+        WriteConnection(h, "erp", "sql01.internal", 5432);
+        await h.StartAsync();
+        var gate = h.Services.GetRequiredService<OutboundGate>();
+        Assert.False(gate.List.Restricted);
+
+        async Task<(int Exit, string Out, string Error)> Run(params string[] args)
+        {
+            var (output, error) = (new StringWriter(), new StringWriter());
+            var exit = await RunnerCli.Router().RunAsync([.. args, "--repo", h.Directory], new CliContext(output, error, new StringReader(""), CancellationToken.None));
+            return (exit, output.ToString(), error.ToString());
+        }
+
+        var (cut, _, cutError) = await Run("outbound", "set", "ssh://github.com");
+        Assert.NotEqual(0, cut);
+        Assert.Contains("erp (sql01.internal:5432)", cutError);
+        Assert.Null(ListOf(h).Text());
+
+        var (exit, said, error) = await Run("outbound", "set", "ssh://github.com", "tcp://sql01.internal:5432");
+        Assert.True(exit == 0, error);
+        Assert.Contains("2 destinations", said);
+        await h.WaitAsync(() => Task.FromResult(gate.List.Restricted ? gate : null), "the running server to apply the list");
+        gate.Check("git.fetch", "github.com", 22);
+        Assert.Contains("tcp://sql01.internal:5432", (await Run("outbound", "show")).Out);
+        Assert.Contains(h.Audit.Read(new AuditQuery(Verb: OutboundCommand.SetVerb, Limit: 20)), r => r.Entry.ViaKind == "command" && r.Entry.Outcome == AuditEvent.Ok);
+
+        Assert.Equal(0, (await Run("outbound", "clear")).Exit);
+        await h.WaitAsync(() => Task.FromResult(gate.List.Restricted ? null : gate), "the running server to drop the list");
     }
 
     [Fact]
-    public void An_entry_that_is_not_valid_fails_the_build_naming_the_file()
+    public void An_outbound_line_left_in_server_yaml_stops_the_build_naming_where_the_list_lives()
     {
         var directory = Directory.CreateTempSubdirectory("dbdr-ob-").FullName;
         try
         {
-            File.WriteAllText(Path.Combine(directory, "server.yaml"), "outbound:\n  - https://api.nuget.org/v3/index.json\n");
+            File.WriteAllText(Path.Combine(directory, "server.yaml"), "outbound:\n  - https://api.nuget.org\n");
             var failure = Assert.Throws<OutboundSettingsException>(() => RunnerServer.Build(new RunnerSettings(directory, new Uri("https://127.0.0.1:0")), RunnerServer.Certificate(directory), _ => { }));
             Assert.Contains("server.yaml", failure.Message);
-            Assert.Contains("https://api.nuget.org/v3/index.json", failure.Message);
+            Assert.Contains("group's state", failure.Message);
+            Assert.Contains("dbdatarunner outbound set", failure.Message);
         }
         finally
         {
             Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
             try { Directory.Delete(directory, true); } catch (IOException) { }
         }
+    }
+
+    [Fact]
+    public async Task A_copy_of_a_connection_on_an_unlisted_host_is_refused_naming_it()
+    {
+        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        ListOf(h).Save(["tcp://sql01.internal:5432"]);
+        await h.StartAsync();
+        var (refused, why) = await h.CallAsync(HttpMethod.Put, "/api/v1/connection-copies/dwh", ServerRole.Admin,
+            new { definition = "schema: connection/2\nname: dwh\nengine: postgres\naddress: { host: sql09.internal, port: 5432, database: d }\n" });
+        Assert.Equal(HttpStatusCode.BadRequest, refused);
+        Assert.Contains("sql09.internal:5432", (string)why!["error"]!);
+        var (kept, _) = await h.CallAsync(HttpMethod.Put, "/api/v1/connection-copies/erp", ServerRole.Admin,
+            new { definition = "schema: connection/2\nname: erp\nengine: postgres\naddress: { host: sql01.internal, port: 5432, database: d }\n" });
+        Assert.Equal(HttpStatusCode.OK, kept);
+    }
+
+    /// <summary>A connection given as a secret string is checked by the host and port the engine reads from it, compared with the address stored with the connection.</summary>
+    [Fact]
+    public void A_secret_that_names_another_address_than_the_stored_one_is_refused_naming_both()
+    {
+        var audit = new List<OutboundRefusal>();
+        var gate = new OutboundGate(OutboundList.Parse(["tcp://sql01.internal:5432", "tcp://sql09.internal:5432"], "test"), "runner", new Recorder(audit));
+        ConnectionGrant Grant(string secret) => new() { Slot = "source", Connection = "erp", Engine = "postgres", ConnectionStringSecret = secret };
+        var stored = new DbDataKit.Connections.ConnectionDefinition { Name = "erp", Engine = "postgres", Address = new DbDataKit.Connections.AddressSpec { Host = "sql01.internal", Port = 5432 } };
+
+        Assert.Null(RunnerConnectTest.Refusal(gate, Grant("Host=sql01.internal;Port=5432;Database=d"), stored));
+        var mismatch = RunnerConnectTest.Refusal(gate, Grant("Host=sql09.internal;Port=5432;Database=d"), stored);
+        Assert.Contains("sql01.internal:5432", mismatch);
+        Assert.Contains("sql09.internal:5432", mismatch);
+        Assert.Equal("sql01.internal:5432", Assert.Single(audit).Stored);
+
+        var bare = new DbDataKit.Connections.ConnectionDefinition { Name = "erp", Engine = "postgres" };
+        Assert.Contains("not on the service's outbound list", RunnerConnectTest.Refusal(gate, Grant("Host=pg.other;Database=d"), bare));
+        Assert.Contains("no host and port", RunnerConnectTest.Refusal(gate, Grant("Host=/var/run/postgresql;Database=d"), bare));
+    }
+
+    private sealed class Recorder(List<OutboundRefusal> entries) : IOutboundAudit
+    {
+        public void Refused(OutboundRefusal refusal) => entries.Add(refusal);
     }
 
     [Theory]
@@ -143,4 +242,19 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
     public void A_connection_names_its_destination(string engine, string host, int? port, string expectedHost, int expectedPort) =>
         Assert.Equal(new OutboundDestination(expectedHost, expectedPort),
             RunnerOutbound.DestinationOf(new DbDataKit.Connections.ConnectionDefinition { Engine = engine, Address = new DbDataKit.Connections.AddressSpec { Host = host, Port = port } }));
+
+    [Theory]
+    [InlineData("sqlserver", "Data Source=tcp:SQL01.internal,14330;Initial Catalog=x", "sql01.internal", 14330)]
+    [InlineData("sqlserver", @"Server=sql01\Night;Database=x", "sql01", 1433)]
+    [InlineData("postgres", "Host=pg01,pg02;Port=5433", "pg01", 5433)]
+    [InlineData("mysql", "Server=db.internal;Port=3307", "db.internal", 3307)]
+    [InlineData("oracle", "Data Source=tcps://ora.internal:2484/orcl", "ora.internal", 2484)]
+    [InlineData("oracle", "Data Source=(DESCRIPTION=(ADDRESS=(PROTOCOL=TCP)(HOST=ora2)(PORT=1522))(CONNECT_DATA=(SERVICE_NAME=x)))", "ora2", 1522)]
+    public void A_connection_string_names_its_destination_through_the_engines_provider(string engine, string text, string host, int port) =>
+        Assert.Equal(new OutboundDestination(host, port), RunnerOutbound.DestinationOf(engine, text));
+
+    [Theory]
+    [InlineData("oracle", "Data Source=ORCL_ALIAS")]
+    [InlineData("sqlserver", "Data Source=np:\\\\.\\pipe\\sql\\query")]
+    public void A_connection_string_that_names_no_address_gives_none(string engine, string text) => Assert.Null(RunnerOutbound.DestinationOf(engine, text));
 }

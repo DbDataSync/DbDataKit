@@ -71,30 +71,15 @@ public sealed class ConsoleAnnouncer(string product, string instanceId, string n
     }
 
     /// <summary>
-    /// Announces every <see cref="Interval"/> until the host stops. With the server's outbound gate, the announcement goes through it; while the console's address is not on the list,
-    /// nothing is sent and the refusal is logged and audited once, not at every interval.
+    /// Announces every <see cref="Interval"/> until the host stops. With the server's outbound gate, the console's address is added to the server's list (the server announces itself there by the
+    /// administrator's setting) and the announcement goes through the gate.
     /// </summary>
     public async Task RunAsync(CancellationToken stopping, DbDataKit.Outbound.OutboundGate? outbound = null)
     {
+        outbound?.Add(DbDataKit.Outbound.OutboundReasons.Announce, console);
         using var http = new HttpClient(outbound is null ? new SocketsHttpHandler() : outbound.CreateHttpHandler(DbDataKit.Outbound.OutboundReasons.AnnounceOperation)) { Timeout = TimeSpan.FromSeconds(10) };
         using var timer = new PeriodicTimer(Interval);
-        var refused = false;
-        do
-        {
-            if (outbound is not null && DbDataKit.Outbound.OutboundDestination.FromUri(console) is { } destination && !outbound.IsAllowed(destination))
-            {
-                if (!refused)
-                {
-                    refused = true;
-                    try { outbound.Check(DbDataKit.Outbound.OutboundReasons.AnnounceOperation, destination); }
-                    catch (DbDataKit.Outbound.OutboundRefusedException) { /* logged and audited by the gate; the next interval asks the list again */ }
-                }
-                continue;
-            }
-
-            refused = false;
-            await AnnounceOnceAsync(http, stopping).ConfigureAwait(false);
-        }
+        do { await AnnounceOnceAsync(http, stopping).ConfigureAwait(false); }
         while (await WaitAsync(timer, stopping).ConfigureAwait(false));
     }
 

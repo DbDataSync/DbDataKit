@@ -21,6 +21,28 @@ public static class RunnerConnectTest
     // every engine a Sync set or a Build project runs on (plan 33 SC22h): MariaDB is the MySQL provider
     private static readonly ProviderRegistry Providers = new ProviderRegistry().Register(new SqlServerProvider()).Register(new PostgresProvider()).Register(new MySqlProvider(), "mariadb").Register(new OracleProvider());
 
+    /// <summary>
+    /// Checks where the connection goes before it opens. A whole connection string (the secret, or a string in the definition) is read with the engine's provider; when the connection also stores an address,
+    /// the two must be the same, else the connection is refused and audited naming both. The address it goes to must be on the outbound list; while the list limits the server, a connection whose address
+    /// cannot be read is refused too, so nothing connects blind.
+    /// </summary>
+    public static string? Refusal(DbDataKit.Outbound.OutboundGate outbound, ConnectionGrant grant, ConnectionDefinition definition)
+    {
+        var stored = RunnerOutbound.DestinationOf(definition)
+            ?? (grant.Host is { Length: > 0 } host ? RunnerOutbound.DestinationOf(new ConnectionDefinition { Engine = grant.Engine, Address = new AddressSpec { Host = host, Port = grant.Port } }) : null);
+        var text = grant.ConnectionStringSecret ?? definition.ConnectionString;
+        var inString = text is null ? null : RunnerOutbound.DestinationOf(grant.Engine, text);
+        try
+        {
+            if (stored is { } s && inString is { } a && s != a) outbound.RefuseMismatch(RunnerOutbound.ConnectionTestOperation, grant.Connection, s, a);
+            if ((inString ?? stored) is { } destination) outbound.Check(RunnerOutbound.ConnectionTestOperation, destination);
+            else if (text is not null && outbound.List.Restricted)
+                return $"The connection '{grant.Connection}' was not opened: its connection string names no host and port the runner can read, so it cannot be checked against the outbound list. Give the connection an address.";
+            return null;
+        }
+        catch (DbDataKit.Outbound.OutboundRefusedException ex) { return ex.Message; }
+    }
+
     /// <param name="catalog">The connections the runner knows.</param>
     /// <param name="outbound">The server's outbound gate: a connection whose address is not on the list is refused before it is opened.</param>
     public static RunnerBindingTestApi.ConnectTest Create(IConnectionCatalog catalog, DbDataKit.Outbound.OutboundGate? outbound = null) => async (grant, ct) =>
@@ -33,11 +55,7 @@ public static class RunnerConnectTest
         // the grant is the truth for what the run would use: engine, address and string come from it
         definition.Engine = grant.Engine;
         definition.ConnectionString ??= grant.ConnectionString;
-        if (outbound is not null && RunnerOutbound.DestinationOf(definition) is { } destination)
-        {
-            try { outbound.Check(RunnerOutbound.ConnectionTestOperation, destination); }
-            catch (DbDataKit.Outbound.OutboundRefusedException ex) { return ex.Message; }
-        }
+        if (outbound is not null && Refusal(outbound, grant, definition) is { } refused) return refused;
         var mode = Enum.TryParse<AuthMode>(grant.AuthMode, true, out var m) ? m : AuthMode.None;
         using var login = new ResolvedLogin(role, mode, "runner:" + grant.Connection)
         {

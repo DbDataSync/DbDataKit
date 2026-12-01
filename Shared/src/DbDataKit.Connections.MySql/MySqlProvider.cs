@@ -18,6 +18,16 @@ public sealed class MySqlComposer() : BuilderComposer(EngineId.MySql)
     /// <summary>MySQL has no integrated flag: an authentication plugin (LDAP, PAM, Kerberos) is server configuration, and the user name is still written.</summary>
     protected override void SetIntegrated(IKeyBag bag) { }
 
+    /// <summary><c>Server</c> (the first of a list) and <c>Port</c> (3306 by default).</summary>
+    public override ConnectionEndpoint? ReadEndpoint(string connectionString)
+    {
+        MySqlConnectionStringBuilder b;
+        try { b = new MySqlConnectionStringBuilder(connectionString); }
+        catch (Exception e) when (e is ArgumentException or FormatException or KeyNotFoundException) { return null; }
+        var host = (b.Server ?? "").Split(',')[0].Trim();
+        return host.Length == 0 || host.StartsWith('/') ? null : new ConnectionEndpoint(host.ToLowerInvariant(), (int)b.Port);
+    }
+
     protected override void ApplyAddress(IKeyBag bag, AddressSpec a, ConnectionContext ctx)
     {
         if (a.Host is not null) bag.Set("Server", a.Host);

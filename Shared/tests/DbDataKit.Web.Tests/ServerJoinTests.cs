@@ -203,18 +203,35 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         Assert.False(next.IsAllowed(new DbDataKit.Outbound.OutboundDestination("127.0.0.1", 1)));
     }
 
-    /// <summary>An announcement to a console that is not on the list sends nothing and is audited once, not at every interval.</summary>
+    /// <summary>The console a server announces itself to is added to its list, so the announcement goes through the gate and nothing is refused.</summary>
     [Fact]
-    public async Task An_announcement_to_a_console_off_the_list_is_refused_once()
+    public async Task The_console_a_server_announces_itself_to_is_added_to_its_list()
     {
         var audit = new OutboundAudit();
         var gate = new DbDataKit.Outbound.OutboundGate(DbDataKit.Outbound.OutboundList.Nothing, "runner", audit);
-        var announcer = new ConsoleAnnouncer("dbdatarunner", "runner-1", "Runner one", () => 7840, null, new Uri("http://console.internal:8790"),
+        var announcer = new ConsoleAnnouncer("dbdatarunner", "runner-1", "Runner one", () => 7840, null, new Uri("http://127.0.0.1:1"),
             new PairedClientsFile(Path.Combine(_folder.FullName, "server.yaml")), new PairingCodes(Path.Combine(_folder.FullName, "pairing-codes.json")), hostName: "runner-host");
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(1));
         await announcer.RunAsync(stop.Token, gate);
-        var refused = Assert.Single(audit.Entries);
-        Assert.Equal((DbDataKit.Outbound.OutboundReasons.AnnounceOperation, "console.internal", 8790), (refused.Operation, refused.Host, refused.Port));
+        Assert.Equal([new DbDataKit.Outbound.OutboundAddition(DbDataKit.Outbound.OutboundReasons.Announce, new DbDataKit.Outbound.OutboundDestination("127.0.0.1", 1))], gate.Additions);
+        Assert.Empty(audit.Entries);
+    }
+
+    /// <summary>The group's list in its settings: absent is every destination, an empty list is none, a wrong entry is refused and nothing is stored.</summary>
+    [Fact]
+    public void The_groups_list_is_kept_in_its_settings()
+    {
+        var store = new GroupOutboundList(_settings);
+        Assert.False(store.Load().Restricted);
+        Assert.Equal(["https://api.nuget.org", "ssh://github.com"], store.Save(["https://api.nuget.org", " ssh://github.com "]).Entries);
+        Assert.Equal(["https://api.nuget.org", "ssh://github.com"], store.Load().Entries);
+        Assert.Empty(store.Save([]).Entries);
+        Assert.True(store.Load().Restricted);
+        var before = store.Text();
+        Assert.Throws<DbDataKit.Outbound.OutboundSettingsException>(() => store.Save(["https://api.nuget.org/v3/index.json"]));
+        Assert.Equal(before, store.Text());
+        store.Save(null);
+        Assert.False(store.Load().Restricted);
     }
 
     [Fact]

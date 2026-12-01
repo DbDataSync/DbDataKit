@@ -9,6 +9,9 @@ tasks_resume  reads-data,writes-data
 label_add  reads-data,writes-data
 label_remove  reads-data,writes-data
 label_list  reads-definitions
+outbound_show  reads-definitions
+outbound_set  reads-data,writes-data
+outbound_clear  reads-data,writes-data
 lineage_graph  reads-definitions
 lineage_impact  reads-definitions
 lineage_provenance  reads-definitions

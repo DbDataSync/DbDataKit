@@ -4,7 +4,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataWorkspace.Server;
 
 /// <summary>
-/// The Workspace server's outbound list: the <c>outbound:</c> setting of <c>server.yaml</c>, which names the package sources and the projects' git remotes. The server registers one
+/// The Workspace server's outbound list, kept in its state (<see cref="GroupOutboundList"/>), which names the package sources and the projects' git remotes. The server registers one
 /// <see cref="OutboundGate"/> for the code of its own process; a destination that is not listed is refused before anything connects, and the refusal is written to the management audit.
 /// Programs the server starts (<c>dbdatabuild</c>, <c>dbdatasync</c>, <c>dbdatarunner</c>, <c>dotnet</c>, Bun) open their own connections, which the gate does not see.
 /// </summary>
@@ -16,8 +16,8 @@ public static class WorkspaceOutbound
     /// <summary>The audit command of a refusal.</summary>
     public const string AuditCommand = "outbound.refused";
 
-    /// <summary>The list in <paramref name="serverYaml"/>; no file or no line: every destination. A value that is not valid fails naming the file and the entry.</summary>
-    public static OutboundList Load(string serverYaml) => OutboundSettings.Load(serverYaml);
+    /// <summary>Where an administrator edits the list, for a refusal of an <c>outbound:</c> line left in <c>server.yaml</c>.</summary>
+    public const string WhereEdited = "on the Workspace's page of projects in the console, or with `dbdataworkspace outbound set`";
 
     /// <summary>
     /// Writes a refusal to the management audit, as the server itself: the command <c>outbound.refused</c>, the destination (host and port) as the target and the operation in the outcome.

@@ -3,7 +3,8 @@ using DbDataKit.Config.Yaml;
 namespace DbDataKit.Outbound;
 
 /// <summary>
-/// The <c>outbound:</c> setting of a service's settings file (<c>settings.yaml</c> of the console, <c>server.yaml</c> of the others): one list of the destinations the service may connect to.
+/// The text form of an outbound list and its reader. A service keeps its list in its group's state; <see cref="RefuseInFile"/> refuses an <c>outbound:</c> line left in its settings file, and <see cref="Load"/>
+/// and <see cref="Read"/> read the same form from a file for a service that keeps it there.
 /// <code>
 /// outbound:
 ///   - https://api.nuget.org
@@ -42,65 +43,15 @@ public static class OutboundSettings
     }
 
     /// <summary>
-    /// Writes the setting into the settings file at <paramref name="path"/> and returns the list it now holds: <paramref name="entries"/> null removes the line (every destination), an empty list writes <c>outbound: []</c>.
-    /// The entries are checked first, so a wrong one fails with <see cref="OutboundSettingsException"/> and the file is not touched. The rest of the file, its comments and its order stay; the setting is written at the end.
-    /// A file that is not there is made with the setting alone.
+    /// Fails when the settings file at <paramref name="path"/> still has an <c>outbound:</c> line: a service whose list is kept in its group's state does not read the file, and a line left there would look
+    /// like the list. <paramref name="whereNow"/> says where the list is edited now. A file that is absent or not YAML passes; another check reads it.
     /// </summary>
-    public static OutboundList Write(string path, IReadOnlyList<string>? entries)
+    public static void RefuseInFile(string path, string whereNow)
     {
-        var list = entries is null ? OutboundList.Unrestricted : OutboundList.Parse(entries, path);
-        var text = File.Exists(path) ? File.ReadAllText(path) : "";
+        if (!File.Exists(path)) return;
         var diagnostics = new List<ConfigDiagnostic>();
-        var root = StrictYamlReader.Read(text, path, diagnostics) as YamlMapping;
-        if (diagnostics.FirstOrDefault(d => d.Severity == ConfigSeverity.Error) is { } error)
-            throw new OutboundSettingsException($"{path}: the file is not valid YAML ({error.Message}, line {error.Line}); the outbound list was not written.");
-        if (root?.Get(Key) is not null)
-        {
-            var removed = YamlEditor.Remove(text, Key, path);
-            if (!removed.Ok) throw new OutboundSettingsException($"{path}: the `{Key}` setting could not be replaced ({removed.Problem?.Message}); change it by hand.");
-            text = removed.Text!;
-        }
-
-        var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-        if (entries is not null)
-        {
-            if (text.Length > 0 && !text.EndsWith('\n')) text += newline;
-            text += entries.Count == 0
-                ? $"{Key}: []{newline}"
-                : $"{Key}:{newline}" + string.Concat(entries.Select(e => $"  - {Quote(e.Trim())}{newline}"));
-        }
-
-        Replace(path, text);
-        return list;
-    }
-
-    // an entry is scheme://host[:port], never a quote or a comment sign, but `*.` must not start a plain scalar
-    private static string Quote(string entry) => entry.StartsWith('*') ? $"\"{entry}\"" : entry;
-
-    /// <summary>Writes beside the file and moves over it; a reader holding the file open (Windows refuses the move then) is waited for up to five seconds.</summary>
-    private static void Replace(string path, string text)
-    {
-        var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
-        Directory.CreateDirectory(folder);
-        var temporary = Path.Combine(folder, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
-        File.WriteAllText(temporary, text);
-        var until = DateTime.UtcNow.AddSeconds(5);
-        while (true)
-        {
-            try
-            {
-                File.Move(temporary, path, overwrite: true);
-                return;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && DateTime.UtcNow < until)
-            {
-                Thread.Sleep(100);
-            }
-            catch
-            {
-                try { File.Delete(temporary); } catch (IOException) { }
-                throw;
-            }
-        }
+        if (StrictYamlReader.Read(File.ReadAllText(path), path, diagnostics) is YamlMapping root && root.Entries.FirstOrDefault(e => e.Key.Value == Key) is { } entry)
+            throw new OutboundSettingsException($"{path}: the `{Key}:` line (line {entry.Key.Line}) is not read from this file: the outbound list is kept in the group's state, so every instance of the group uses one list. " +
+                $"Edit it {whereNow}, then remove the line.");
     }
 }
