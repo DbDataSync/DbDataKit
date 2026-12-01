@@ -24,8 +24,10 @@ of their command line (a summary, a usage line, a schema and a trait) and compar
 its traits. A change that offers a new command to an agent, or changes what one may touch, therefore changes that file, and the reviewer sees the line.
 The file lists every tool an agent can reach, writes included: an agent may do whatever the person may, and approval and the agent data rules work
 from each tool's traits, so a write is listed rather than left out. The Runner's and the Workspace's files list every verb of their command lines,
-although they serve no MCP yet, so a new verb is reviewed from the start. The console's file lists reads only, because the console's embedded agent
-is still given only reads; it lists the writes too once that agent works on operations as the person.
+although they serve no MCP yet, so a new verb is reviewed from the start. The console's file has two parts. First come the commands its built-in
+agent runs today, which only read and run with the console's own authority. Then come the console's operations, writes included, which an agent
+calls as its person. The operations of the Users screen are there today: `user list`, `user update`, `user credential-remove`, `invite create` and
+`invite list`. The console's other screens follow.
 
 | Service | Test | File |
 | --- | --- | --- |
