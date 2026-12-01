@@ -9,7 +9,7 @@ namespace DbDataKit.Connections.Files;
 /// FTPS (plan 27a IX04), FTP with TLS, with FluentFTP as a thin wrapper. The server's certificate is trusted when its SHA-256 is one of <c>file_server.certificate_sha256</c> (the pin), or when the machine's roots (or <c>tls.ca_file</c>) vouch for it; <c>tls.verify: false</c> takes any certificate on purpose.
 /// A certificate that is neither is refused naming its fingerprint. A write goes to <c>name.part</c> and is renamed when whole. A read is buffered in memory.
 /// </summary>
-public sealed class FtpsFileStore : IFileStore
+public sealed class FtpsFileStore : IRenamingFileStore
 {
     private readonly AsyncFtpClient _client;
     private readonly string _root;
@@ -115,6 +115,17 @@ public sealed class FtpsFileStore : IFileStore
         var status = await _client.UploadStream(content, temporary, FtpRemoteExists.Overwrite, true, null, ct).ConfigureAwait(false);
         if (status == FtpStatus.Failed) throw new ConnectionFailureException(new ConnectionFailure(ConnectionFailureKind.Permission, "ftp-upload", FileFailures.Engine));
         await _client.MoveFile(temporary, target, FtpRemoteExists.Overwrite, ct).ConfigureAwait(false);
+        return 0;
+    }, ct).ConfigureAwait(false);
+
+    public async Task RenameAsync(string from, string to, CancellationToken ct = default) => await Run(async () =>
+    {
+        var source = FileStorePaths.Resolve(_root, from);
+        var target = FileStorePaths.Resolve(_root, to);
+        if (!await _client.FileExists(source, ct).ConfigureAwait(false)) throw FileFailures.Missing();
+        var folder = FileStorePaths.Split(target).Folder;
+        if (folder != "/") await _client.CreateDirectory(folder, true, ct).ConfigureAwait(false);
+        if (!await _client.MoveFile(source, target, FtpRemoteExists.Overwrite, ct).ConfigureAwait(false)) throw FileFailures.Missing();
         return 0;
     }, ct).ConfigureAwait(false);
 

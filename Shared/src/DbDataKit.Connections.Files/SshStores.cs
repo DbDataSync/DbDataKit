@@ -101,8 +101,8 @@ internal static class Ssh
     public static string Quote(string path) => "'" + path.Replace("'", "'\\''", StringComparison.Ordinal) + "'";
 }
 
-/// <summary>SFTP (plan 27a IX04): list, read, write and delete over SSH with SSH.NET, as a thin wrapper. A write goes to <c>name.part</c> and is renamed when whole.</summary>
-public sealed class SftpFileStore : IFileStore
+/// <summary>SFTP (plan 27a IX04): list, read, write, rename and delete over SSH with SSH.NET, as a thin wrapper. A write goes to <c>name.part</c> and is renamed when whole.</summary>
+public sealed class SftpFileStore : IRenamingFileStore
 {
     private readonly SftpClient _client;
     private readonly string _root;
@@ -143,24 +143,43 @@ public sealed class SftpFileStore : IFileStore
     {
         var target = FileStorePaths.Resolve(_root, path);
         var temporary = target + FileNames.PartSuffix;
+        MakeFolders(target);
+        _client.UploadFile(content, temporary, canOverride: true);
+        Replace(temporary, target);
+        return 0;
+    }, ct);
+
+    public Task RenameAsync(string from, string to, CancellationToken ct = default) => Run(() =>
+    {
+        var source = FileStorePaths.Resolve(_root, from);
+        var target = FileStorePaths.Resolve(_root, to);
+        if (!_client.Exists(source)) throw FileFailures.Missing();
+        MakeFolders(target);
+        Replace(source, target);
+        return 0;
+    }, ct);
+
+    private void MakeFolders(string target)
+    {
         var walked = "";
         foreach (var segment in FileStorePaths.Split(target).Folder.Split('/', StringSplitOptions.RemoveEmptyEntries))
         {
             walked += "/" + segment;
             if (!_client.Exists(walked)) _client.CreateDirectory(walked);
         }
+    }
 
-        _client.UploadFile(content, temporary, canOverride: true);
-        try { _client.RenameFile(temporary, target, isPosix: true); }
+    /// <summary>Renames <paramref name="source"/> onto <paramref name="target"/>, replacing it: with posix-rename, which replaces in one step, or on a server without it by deleting the old file first.</summary>
+    private void Replace(string source, string target)
+    {
+        try { _client.RenameFile(source, target, isPosix: true); }
         catch (SshException)
         {
             // a server without posix-rename: replace the old file the plain way
             if (_client.Exists(target)) _client.DeleteFile(target);
-            _client.RenameFile(temporary, target);
+            _client.RenameFile(source, target);
         }
-
-        return 0;
-    }, ct);
+    }
 
     public Task DeleteAsync(string path, CancellationToken ct = default) => Run(() => { _client.DeleteFile(FileStorePaths.Resolve(_root, path)); return 0; }, ct);
 
@@ -178,8 +197,8 @@ public sealed class SftpFileStore : IFileStore
     }
 }
 
-/// <summary>SCP (plan 27a IX04): read and write one file over SSH, and delete it with a command. SCP cannot list a folder, so <see cref="ListAsync"/> says <see cref="ConnectionFailureKind.Unsupported"/>: use <c>sftp</c> to list. A write goes to <c>name.part</c> and is moved when whole.</summary>
-public sealed class ScpFileStore : IFileStore
+/// <summary>SCP (plan 27a IX04): read and write one file over SSH, and rename or delete it with a command. SCP cannot list a folder, so <see cref="ListAsync"/> says <see cref="ConnectionFailureKind.Unsupported"/>: use <c>sftp</c> to list. A write goes to <c>name.part</c> and is moved when whole.</summary>
+public sealed class ScpFileStore : IRenamingFileStore
 {
     private readonly ScpClient _scp;
     private readonly SshClient _ssh;
@@ -228,6 +247,17 @@ public sealed class ScpFileStore : IFileStore
         if (made.ExitStatus != 0) throw new ConnectionFailureException(new ConnectionFailure(ConnectionFailureKind.Permission, "scp-mkdir", FileFailures.Engine));
         _scp.Upload(content, temporary);
         var moved = _ssh.RunCommand($"mv -f -- {Ssh.Quote(temporary)} {Ssh.Quote(target)}");
+        if (moved.ExitStatus != 0) throw new ConnectionFailureException(new ConnectionFailure(ConnectionFailureKind.Permission, "scp-move", FileFailures.Engine));
+        return 0;
+    }, ct);
+
+    public Task RenameAsync(string from, string to, CancellationToken ct = default) => Run(() =>
+    {
+        var source = FileStorePaths.Resolve(_root, from);
+        var target = FileStorePaths.Resolve(_root, to);
+        // exit 3 says the file is not there, so the caller tells a missing file from a refused move
+        var moved = _ssh.RunCommand($"test -f {Ssh.Quote(source)} || exit 3; mkdir -p -- {Ssh.Quote(FileStorePaths.Split(target).Folder)} && mv -f -- {Ssh.Quote(source)} {Ssh.Quote(target)}");
+        if (moved.ExitStatus == 3) throw FileFailures.Missing();
         if (moved.ExitStatus != 0) throw new ConnectionFailureException(new ConnectionFailure(ConnectionFailureKind.Permission, "scp-move", FileFailures.Engine));
         return 0;
     }, ct);

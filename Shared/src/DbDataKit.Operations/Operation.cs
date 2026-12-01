@@ -62,6 +62,12 @@ public abstract class Operation
     public string? ChannelInput { get; init; }
 
     /// <summary>
+    /// The property of its input that names what it acts on (<c>id</c> for a note's id), as the input schema spells it, or null when it acts on no one thing (a list, a search). The audit entry of every
+    /// call records that property's value as <see cref="OperationAuditEntry.Target"/>, and nothing else of the input, as the management API's audit records the target of a command.
+    /// </summary>
+    public string? TargetInput { get; init; }
+
+    /// <summary>
     /// The JSON Schema of its output written by hand (with <see cref="DataSchemas"/>), for an output whose type cannot say its shape (a <see cref="JsonObject"/>). Null: the schema is made from the output type.
     /// </summary>
     public string? DataSchema { get; init; }
@@ -156,4 +162,18 @@ public sealed class OperationInputException(string message, Exception? inner = n
 /// Thrown by a handler when it ran and the answer is no, or it could not do what was asked (the note is not there, the server did not answer): the caller is told the message and the call counts as failed, as a
 /// command that exits with 1. Any other exception is a fault and goes on to the adapter's host.
 /// </summary>
-public sealed class OperationFailedException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class OperationFailedException(string message, Exception? inner = null) : Exception(message, inner)
+{
+    /// <summary>Why it failed, when a web caller is answered with a status of its own: <see cref="OperationFailures.NotFound"/> or <see cref="OperationFailures.Conflict"/>; null for any other failure.</summary>
+    public string? Reason { get; init; }
+}
+
+/// <summary>The reasons a handler may give a failure (<see cref="OperationFailedException.Reason"/>), so a web endpoint answers 404 or 409 as an API of the same thing did before it was an operation.</summary>
+public static class OperationFailures
+{
+    /// <summary>What the input names is not there (the note, the person): a web call is answered 404.</summary>
+    public const string NotFound = "not-found";
+
+    /// <summary>What the input asks for clashes with what is there (an address another account holds): a web call is answered 409.</summary>
+    public const string Conflict = "conflict";
+}

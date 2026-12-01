@@ -1,8 +1,10 @@
+using DbDataKit.Operations;
 using DbDataKit.State;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace DbDataKit.Web.Auth;
 
@@ -38,6 +40,9 @@ public static class SessionAuthRegistration
         services.AddSingleton<IOneTimeValues>(sp => state(sp).Layout is null ? sp.GetRequiredService<OneTimeValues>() : new IdentityOneTimeValues(state(sp)));
         services.AddSingleton(sp => new BootstrapInviteLocation(firstRunDirectory(sp)));
         services.AddHostedService<BootstrapInvite>();
+        // the users and invitations as operations, and the one path they are called through; a host that offers operations to agents registers its own pipeline (its rule stages, its audit) first
+        services.AddSingleton<UserOperations>();
+        services.TryAddSingleton(sp => new OperationPipeline(new OperationPipelineOptions { Audit = sp.GetService<IOperationAudit>() }));
 
         // One scheme for every request, so there is one answer to "who is this".
         var authentication = services

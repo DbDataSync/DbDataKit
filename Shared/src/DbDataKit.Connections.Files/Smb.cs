@@ -6,7 +6,7 @@ namespace DbDataKit.Connections.Files;
 /// A file store over a folder that <c>System.IO</c> can reach (plan 27a IX05): the shared body of <see cref="SmbFileStore"/> (a Windows share as <c>\\host\share\folder</c>) and of any test that wants the same behaviour on a local folder. Every path is under <paramref name="baseFolder"/> and a path that leaves it is refused;
 /// a write goes to <c>name.part</c> and is renamed when whole; a listing leaves out temporary names. What the operating system throws is classified by <see cref="SmbFailures"/>.
 /// </summary>
-public sealed class PathFileStore(string baseFolder) : IFileStore
+public sealed class PathFileStore(string baseFolder) : IRenamingFileStore
 {
     private string Physical(string path)
     {
@@ -42,6 +42,16 @@ public sealed class PathFileStore(string baseFolder) : IFileStore
         var physical = Physical(path);
         if (!File.Exists(physical)) throw FileFailures.Missing();   // File.Delete of a missing file is silent; a connection says so
         File.Delete(physical);
+        return 0;
+    }, ct);
+
+    public Task RenameAsync(string from, string to, CancellationToken ct = default) => Run(() =>
+    {
+        var source = Physical(from);
+        var target = Physical(to);
+        if (!File.Exists(source)) throw FileFailures.Missing();
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        File.Move(source, target, overwrite: true);
         return 0;
     }, ct);
 

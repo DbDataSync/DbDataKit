@@ -14,5 +14,6 @@
     <ProjectReference Include="..\DbDataKit.Connections.Http\DbDataKit.Connections.Http.csproj" />
     <ProjectReference Include="..\DbDataKit.Secrets.Abstractions\DbDataKit.Secrets.Abstractions.csproj" />
     <InternalsVisibleTo Include="DbDataKit.Connections.Files.Tests" />
+    <InternalsVisibleTo Include="DbDataKit.Connectors.Tests" />   <!-- the connector tests make the emulator's container, as the store's own tests do -->
   </ItemGroup>
 </Project>

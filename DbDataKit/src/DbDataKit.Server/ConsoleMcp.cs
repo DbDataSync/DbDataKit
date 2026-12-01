@@ -1,0 +1,166 @@
+using System.Collections.Concurrent;
+using System.ComponentModel;
+using System.Text.Json.Nodes;
+using DbDataKit.Agents;
+using DbDataKit.Cli;
+using DbDataKit.Operations;
+using DbDataKit.State;
+using DbDataKit.Web;
+using DbDataKit.Web.Auth;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+
+namespace DbDataKit.Server;
+
+/// <summary>The input of <c>approval status</c>.</summary>
+public sealed record ApprovalStatusInput([property: Description("The request's id, as the tool that waits for the person gave it.")] string Id);
+
+/// <summary>Where one step that waited for the person stands, and what came of it once it ran.</summary>
+/// <param name="Id">The request's id.</param>
+/// <param name="Status"><c>pending</c>, <c>approved</c>, <c>denied</c> or <c>expired</c>.</param>
+/// <param name="Tool">The tool the agent called.</param>
+/// <param name="Preview">The line the person was shown.</param>
+/// <param name="Ran">Whether the step ran: null while it waits or after a no.</param>
+/// <param name="Output">What the step gave, as JSON text, while the console still holds it (in memory, until it restarts); null otherwise.</param>
+/// <param name="Error">Why the approved step did not run, or how it failed; null otherwise.</param>
+public sealed record ApprovalStatus(string Id, string Status, string Tool, string Preview, bool? Ran, string? Output, string? Error);
+
+/// <summary>
+/// The console's MCP endpoint (<c>POST /mcp</c>): the console's operations as MCP tools over streamable HTTP, for an agent that connects through one of the person's MCP clients. The agent signs in with the
+/// client's token as a bearer token and every tool runs as that person, with their role here, through the console's <see cref="OperationPipeline"/>: the agent data rules of the client and of the
+/// call's channel hold, and a step whose traits ask for the person's approval does not run at once. It waits in the person's inbox on the Agents page and the agent is told the request's id. When the
+/// person approves it there, the console runs the step once, as the person is then; a no, or no answer within a day, means it never runs. <c>approval status</c> tells the agent where its request stands.
+/// The transport is the Gateway's (<see cref="McpHttp"/>): one JSON answer per POST, no stream and no session, so a step the policy asks about once per session asks every time here.
+/// Design: docs/agent-tools.md#the-consoles-mcp-endpoint
+/// </summary>
+public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipeline, ConsoleAgents agents, IUserAccounts users, ILogger<ConsoleMcp> logger)
+{
+    /// <summary>Where the endpoint answers.</summary>
+    public const string Path = "/mcp";
+
+    /// <summary>The origin of the steps the endpoint puts in the inbox: the one of every outside agent's step, so the inbox shows them as an outside agent's.</summary>
+    public const string Origin = "mcp";
+
+    /// <summary>The version the endpoint's steps carry in the inbox; it tells them from a step a <c>ui mcp</c> server asked about, which that server runs itself.</summary>
+    public const string RequestVersion = "mcp/1";
+
+    // what an approved step gave, for the agent's approval status; kept in memory only, so an invitation link or a list of people is never written to the agents' record
+    private readonly ConcurrentDictionary<Guid, string> _outputs = new();
+    private OperationMcp? _mcp;
+
+    /// <summary>The operation that tells an agent where a step it asked for stands.</summary>
+    public Operation<ApprovalStatusInput, ApprovalStatus> Status => new("approval", "status", "Says where a step that waits for your approval stands: waiting, approved (and what it gave), denied or expired",
+        EffectClass.OfflineOnly, (caller, input, _) => Task.FromResult(StatusOf(caller, input.Id)))
+    { Role = OperationRoles.Viewer, TargetInput = "id" };
+
+    /// <summary>Answers one POST to the endpoint.</summary>
+    public async Task<IResult> PostAsync(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (AgentClientClaims.ClientOf(context.User) is not { } client)
+        {
+            if (context.User.Identity?.IsAuthenticated == true)
+                return Results.Json(new { error = "The console's MCP endpoint is for an MCP client: sign in with a token of one of your MCP clients, as a bearer token." }, statusCode: StatusCodes.Status403Forbidden);
+            context.Response.Headers.WWWAuthenticate = "Bearer realm=\"dbdatakit-mcp\"";
+            return Results.Json(new { error = "A token of one of your MCP clients is needed, as a bearer token (Authorization: Bearer ddka_...)." }, statusCode: StatusCodes.Status401Unauthorized);
+        }
+        if (OperationActions.CallerOf(context.RequestServices.GetRequiredService<CurrentUser>()) is not { } person)
+            return Results.Json(new { error = "The token signs in as nobody." }, statusCode: StatusCodes.Status401Unauthorized);
+        var caller = AgentClientClaims.Caller(context.User, person);
+        var inbox = new Inbox(agents.Store, caller.Person, client);
+        var mcp = _mcp ??= new OperationMcp(new OperationCatalog(ConsoleOperations.All(services)), pipeline, "dbdatakit", ConsoleHost.Version)
+        {
+            Instructions = "Each tool is one operation of the dbdatakit console, run as the person who connected you, with their role. A tool that changes something does not run at once: it waits for that person's "
+                + "approval on the console's Agents page, and you are given the request's id. Ask approval_status with that id to see whether it ran and what it gave.",
+        };
+        return await McpHttp.AnswerAsync(context, async (message, cancellation) =>
+        {
+            try { return await mcp.HandleAsync(message, caller, inbox, session: null, cancellation); }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "The console's MCP endpoint failed to answer a message for {Person} through {Client}", caller.Person, client);
+                return new JsonObject
+                {
+                    ["jsonrpc"] = "2.0", ["id"] = (message as JsonObject)?["id"]?.DeepClone(),
+                    ["error"] = new JsonObject { ["code"] = -32603, ["message"] = "The console failed to answer this call. Its log has the details." },
+                };
+            }
+        });
+    }
+
+    /// <summary>True for a step the endpoint put in the inbox: the console runs it when the person approves it.</summary>
+    public static bool Owns(ApprovalRow row) => row is { Origin: Origin, AgentVersion: RequestVersion, ConversationId: null };
+
+    /// <summary>
+    /// Runs a step the person just approved, once: the caller is the person as they are now (their role, their account enabled), through the client that asked, so the role, the agent data rules and the
+    /// input are checked again. What came of it is recorded with the agents' record (the outcome, never the output) and is what <c>approval status</c> answers.
+    /// </summary>
+    public async Task<(bool Ran, string? Error)> RunApprovedAsync(ApprovalRow row, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        (bool, string?) Outcome(string kind, bool ran, string? error)
+        {
+            agents.Store.RecordAudit(null, null, kind, row.Person, row.Agent, row.AgentVersion, Origin, row.Tool, row.Arguments, $"{row.Id:D}: {error ?? "ran"}");
+            return (ran, error);
+        }
+        if (ConsoleOperations.All(services).FirstOrDefault(o => o.ToolName == row.Tool) is not { } operation)
+            return Outcome(AgentEventKinds.ToolFailed, false, $"The console no longer offers '{row.Tool}'. Nothing ran.");
+        if (users.Get(row.Person) is not { Enabled: true } user)
+            return Outcome(AgentEventKinds.ToolRefused, false, "The person who approved it cannot sign in any more. Nothing ran.");
+        var caller = OperationActions.CallerOf(user.Id, user.Role, OperationConnection.McpClient) with { Via = row.Agent };
+        JsonNode? input;
+        try { input = JsonNode.Parse(row.Arguments ?? "{}"); }
+        catch (System.Text.Json.JsonException ex)
+        {
+            logger.LogWarning(ex, "The input kept with the approved step {Request} does not read", row.Id);
+            return Outcome(AgentEventKinds.ToolFailed, false, "The input kept with the step does not read. Nothing ran.");
+        }
+        OperationResult result;
+        try { result = await pipeline.InvokeAsync(operation, caller, input, new Answered(row.Note), session: null, cancellation); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "The approved step {Request} ({Tool}) failed", row.Id, row.Tool);
+            return Outcome(AgentEventKinds.ToolFailed, false, $"'{operation.Name}' failed. The console's log has the details.");
+        }
+        if (result.Error is { } error)
+            return Outcome(error.Kind == OperationErrorKinds.Failed ? AgentEventKinds.ToolFailed : AgentEventKinds.ToolRefused, false, error.Message);
+        _outputs[row.Id] = result.Output!.ToJsonString();
+        return Outcome(AgentEventKinds.ToolCalled, true, null);
+    }
+
+    private ApprovalStatus StatusOf(OperationCaller caller, string id)
+    {
+        agents.ExpireOld();
+        if (!Guid.TryParse(id, out var guid) || agents.Store.Approval(guid) is not { } row || !Owns(row) || !string.Equals(row.Person, caller.Person, StringComparison.Ordinal))
+            throw new OperationFailedException($"There is no request '{id}' of yours.") { Reason = OperationFailures.NotFound };
+        if (row.Status != "approved") return new ApprovalStatus(id, row.Status, row.Tool, row.Preview, null, null, null);
+        var prefix = row.Id.ToString("D") + ": ";
+        var outcome = agents.Store.Audit(person: row.Person, origin: Origin, limit: 500)
+            .Where(a => a.Detail is { } d && d.StartsWith(prefix, StringComparison.Ordinal) && a.Kind is AgentEventKinds.ToolCalled or AgentEventKinds.ToolFailed or AgentEventKinds.ToolRefused)
+            .OrderByDescending(a => a.OccurredAt).FirstOrDefault();
+        if (outcome is null) return new ApprovalStatus(id, row.Status, row.Tool, row.Preview, false, null, "It was approved and did not run: ask for it again.");
+        return outcome.Kind == AgentEventKinds.ToolCalled
+            ? new ApprovalStatus(id, row.Status, row.Tool, row.Preview, true, _outputs.TryGetValue(row.Id, out var output) ? output : null, null)
+            : new ApprovalStatus(id, row.Status, row.Tool, row.Preview, false, null, outcome.Detail![prefix.Length..]);
+    }
+
+    /// <summary>Puts an agent's step in the person's inbox, as an outside agent's step through the client.</summary>
+    private sealed class Inbox(AgentStore store, string person, string client) : IOperationApprovalQueue
+    {
+        public Task<string> QueueAsync(OperationApprovalPrompt prompt, CancellationToken cancellation)
+        {
+            var tool = prompt.Operation.Replace(' ', '_').Replace('-', '_');
+            var preview = prompt.Rule is null ? prompt.Preview : $"{prompt.Preview} (asked by {prompt.Rule})";
+            var arguments = prompt.Input.ToJsonString();
+            var id = store.RequestApproval(null, person, client, RequestVersion, Origin, tool, preview, arguments, string.Join(", ", prompt.Traits.Names()));
+            store.RecordAudit(null, null, AgentEventKinds.Asked, person, client, RequestVersion, Origin, tool, arguments, preview);
+            return Task.FromResult(id.ToString("D"));
+        }
+    }
+
+    /// <summary>The person's yes, given in the inbox before the step runs.</summary>
+    private sealed class Answered(string? note) : IOperationApprover
+    {
+        public Task<ApprovalDecision> AskAsync(OperationApprovalPrompt prompt, CancellationToken cancellation) => Task.FromResult(new ApprovalDecision(true, note));
+    }
+}

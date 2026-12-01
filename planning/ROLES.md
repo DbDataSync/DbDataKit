@@ -44,6 +44,10 @@ subject keep colliding, the subject is split into two subjects (the owner's call
   waits for the owner to ask for the next item. The owner can ask for a summary of what is open at any time.
   The question stands on its own: it names the item it is about and quotes the text or gives the options, so the owner can answer it without
   looking anywhere else. Several questions go in one message only as a question dialog, each one complete;
+- **gives every question its context**, in this order: what it is about, in plain words (not only an id or a file name); why it is in front of the owner
+  now (who raised it and what triggered it); what happens today and what each answer would change, with one concrete example; and the session's
+  recommendation with its reason. Before sending, the session checks that the owner could answer without asking a follow-up; if not, the question is
+  not ready. Being short never removes one of these parts;
 - **keeps one thread**: while a question is waiting for the owner's answer, the session sends nothing else about another item. A worker or
   reviewer result that arrives meanwhile is held, and reported in one line after the answer is handled. A question already asked is not asked
   again, and an answer is handled before anything new is said. Items are always named with their subject (`<SLUG>-P<n>`, never `P<n>` alone);

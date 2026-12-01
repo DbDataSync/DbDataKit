@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.Connectors</RootNamespace>
+    <PackageId>DbDataKit.Connectors</PackageId>
+    <Description>The shipped connectors: the files, database and HTTP connection APIs (version 1) over the suite's own clients. Files: SFTP, SCP, FTPS, SMB, S3 and Azure Blob. Databases: SQL Server, PostgreSQL, MySQL and MariaDB, Oracle, DuckDB, rows as Arrow record batches. HTTP: any API with its connection's sign-in.</Description>
+    <NoWarn>$(NoWarn);CS1573;CS1572</NoWarn>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <PackageReference Include="Apache.Arrow" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <ProjectReference Include="..\DbDataKit.Connections.Api\DbDataKit.Connections.Api.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connections.Api.Files\DbDataKit.Connections.Api.Files.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connections.Api.Database\DbDataKit.Connections.Api.Database.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connections.Api.Http\DbDataKit.Connections.Api.Http.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connections.Files\DbDataKit.Connections.Files.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connections.Http\DbDataKit.Connections.Http.csproj" />
+    <ProjectReference Include="..\DbDataKit.Runner.Kit.Http\DbDataKit.Runner.Kit.Http.csproj" />   <!-- paging, rate limits, Retry-After and retries of an HTTP connection -->
+    <ProjectReference Include="..\DbDataKit.Connections\DbDataKit.Connections.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connections.SqlServer\DbDataKit.Connections.SqlServer.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connections.Postgres\DbDataKit.Connections.Postgres.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connections.MySql\DbDataKit.Connections.MySql.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connections.Oracle\DbDataKit.Connections.Oracle.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connections.DuckDb\DbDataKit.Connections.DuckDb.csproj" />
+    <ProjectReference Include="..\DbDataKit.Metadata\DbDataKit.Metadata.csproj" />
+    <ProjectReference Include="..\DbDataKit.Transfer\DbDataKit.Transfer.csproj" />
+    <ProjectReference Include="..\DbDataKit.Transfer.SqlServer\DbDataKit.Transfer.SqlServer.csproj" />
+    <ProjectReference Include="..\DbDataKit.Transfer.Postgres\DbDataKit.Transfer.Postgres.csproj" />
+    <InternalsVisibleTo Include="DbDataKit.Connectors.Tests" />
+    <Using Include="DbDataKit.Connections" />
+  </ItemGroup>
+</Project>
