@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link as ConsoleLink, useParams } from 'react-router-dom'
-import { ErrorBanner, Link, useIsAdmin, useModule } from '@dbdatakit/shell'
+import { ErrorBanner, Link, OutboundList, useIsAdmin, useModule } from '@dbdatakit/shell'
 import { runnerApi, type ActivationAnswer, type ChannelHead, type DefinitionDetail, type StagingInfo } from '../api'
 import { activationBody, headText, needsAnyway, stagingRows } from '../model'
 import { RunnerShell } from '../RunnerShell'
@@ -177,6 +177,7 @@ export function PackagesPage() {
         <ErrorBanner error={list.error ?? detail.error} />
         {!name && <PublishingSettings canEdit={isAdmin} />}
         {!name && <PostureCard canEdit={isAdmin} />}
+        {!name && <OutboundList api={{ get: runnerApi.outbound, set: runnerApi.setOutbound, check: runnerApi.checkOutbound }} canEdit={isAdmin} server="the Runner" queryKey={['runner']} />}
         {!name && <PublishFromFiles canPublish={isAdmin} />}
         {!name && list.isSuccess && list.data.length === 0 && <div className="empty" data-testid="runner-no-packages">No package has been published to this runner.</div>}
         {!name && (list.data ?? []).map((p) => (

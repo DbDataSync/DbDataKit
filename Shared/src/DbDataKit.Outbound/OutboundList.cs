@@ -4,7 +4,7 @@ using System.Net;
 namespace DbDataKit.Outbound;
 
 /// <summary>The <c>outbound:</c> setting is wrong; the message names the file, the line and the entry.</summary>
-public sealed class OutboundSettingsException(string message) : Exception(message);
+public sealed class OutboundSettingsException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>A place a service connects to: a host (a name or an address, lower case, no trailing dot) and a TCP port.</summary>
 public readonly record struct OutboundDestination(string Host, int Port)
@@ -128,6 +128,23 @@ public sealed class OutboundList
         else if (!int.TryParse(portText, NumberStyles.None, CultureInfo.InvariantCulture, out port) || port is < 1 or > 65535)
             throw new OutboundSettingsException(Bad("has a port that is not a number from 1 to 65535."));
         return (text.Trim(), host, wildcard, port);
+    }
+
+    /// <summary>
+    /// This list and an exact entry for each destination (<c>tcp://host:port</c>), for the destinations a service adds itself. <see cref="Unrestricted"/> stays unrestricted.
+    /// </summary>
+    public OutboundList With(IEnumerable<OutboundDestination> destinations)
+    {
+        if (!Restricted) return this;
+        var more = new List<(string, string, bool, int)>(entries);
+        foreach (var d in destinations)
+        {
+            var host = OutboundDestination.NormalizeHost(d.Host);
+            if (d.Port is < 1 or > 65535 || host.Length == 0 || more.Any(e => !e.Item3 && e.Item2 == host && e.Item4 == d.Port)) continue;
+            more.Add(("tcp://" + new OutboundDestination(host, d.Port), host, false, d.Port));
+        }
+
+        return more.Count == entries.Count ? this : new OutboundList(more, false);
     }
 
     /// <summary>Whether the destination matches an entry. Always true for <see cref="Unrestricted"/>.</summary>

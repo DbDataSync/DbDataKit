@@ -103,6 +103,9 @@ public sealed class OdbcBag : IKeyBag
 /// </summary>
 public abstract class ComposerBase(EngineId engine) : IConnectionStringComposer
 {
+    /// <summary>The host and port a whole connection string connects to; null for an engine that cannot tell (<see cref="IConnectionStringComposer.ReadEndpoint"/>).</summary>
+    public virtual ConnectionEndpoint? ReadEndpoint(string connectionString) => null;
+
     public const int MaxPassThroughLength = 4096;
 
     public EngineId Engine { get; } = engine;

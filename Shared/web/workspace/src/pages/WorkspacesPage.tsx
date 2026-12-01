@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ErrorBanner, Link, useIsAdmin } from '@dbdatakit/shell'
+import { ErrorBanner, Link, OutboundList, useIsAdmin } from '@dbdatakit/shell'
 import { workspaceApi, type ProjectSummary, type WorkspaceSummary } from '../api'
 import { abandonState, createState, describeEvent, publishesTo, templatesOf, templateToSend } from '../model'
 import { WorkspaceShell } from '../WorkspaceShell'
@@ -146,6 +146,7 @@ export function WorkspacesPage() {
         {projects.isLoading && <div className="empty" data-testid="ws-projects-loading">Loading...</div>}
         {projects.data?.length === 0 && <div className="empty" data-testid="ws-projects-empty">This server hosts no project yet.{canWrite ? ' Make one with New project.' : ''}</div>}
         {(projects.data ?? []).map((p) => <ProjectCard key={p.id} project={p} canWrite={canWrite} />)}
+        <OutboundList api={{ get: workspaceApi.outbound, set: workspaceApi.setOutbound }} canEdit={canWrite} server="the Workspace" queryKey={['workspace']} />
       </div>
     </WorkspaceShell>
   )

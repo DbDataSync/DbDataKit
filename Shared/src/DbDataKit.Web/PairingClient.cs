@@ -84,6 +84,10 @@ public static class PairingClient
     public static HttpMessageHandler Pinned(string fingerprint, Action<int>? observedVersion = null, Action<int>? observedGeneration = null) =>
         new ManagementVersionHandler(PinnedSocket(fingerprint, null), observed: observedVersion, observedGeneration: observedGeneration);
 
+    /// <summary>As <see cref="Pinned(string, Action{int}?, Action{int}?)"/>, with every connection checked by the server's outbound gate under <paramref name="operation"/> first.</summary>
+    public static HttpMessageHandler Pinned(string fingerprint, DbDataKit.Outbound.OutboundGate outbound, string operation) =>
+        new ManagementVersionHandler(outbound.CreateHttpHandler(operation, PinnedSocket(fingerprint, null)));
+
     /// <summary>A socket handler that accepts only the certificate with <paramref name="fingerprint"/> (any, when null) and tells <paramref name="observe"/> the fingerprint it saw.</summary>
     internal static SocketsHttpHandler PinnedSocket(string? fingerprint, Action<string>? observe) => new()
     {

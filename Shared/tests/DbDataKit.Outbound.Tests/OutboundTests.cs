@@ -266,4 +266,88 @@ public sealed class OutboundTests
         await using (await gate.ConnectAsync("db.connect", "127.0.0.1", listed.Port)) { }
         await Assert.ThrowsAsync<OutboundRefusedException>(async () => await gate.ConnectAsync("db.connect", "127.0.0.1", listed.Port + 1));
     }
+
+    [Fact]
+    public void A_destination_the_service_adds_itself_passes_and_survives_an_edit_of_the_setting()
+    {
+        var gate = new OutboundGate(List("https://api.nuget.org"), "runner");
+        Assert.Throws<OutboundRefusedException>(() => gate.Check("console.join", "console.internal", 8443));
+
+        gate.Add("the console this server joined", new Uri("https://Console.Internal:8443/api/join?token=x"));
+        gate.Add("the console this server joined", D("console.internal", 8443));
+        gate.Check("console.join", "console.internal", 8443);
+        Assert.Equal([new OutboundAddition("the console this server joined", D("console.internal", 8443))], gate.Additions);
+        Assert.Equal(["https://api.nuget.org", "tcp://console.internal:8443"], gate.List.Entries);
+        Assert.Equal(["https://api.nuget.org"], gate.Configured.Entries);
+
+        gate.Replace(List("ssh://github.com"));
+        Assert.Throws<OutboundRefusedException>(() => gate.Check("package.fetch", "api.nuget.org", 443));
+        gate.Check("git.fetch", "github.com", 22);
+        gate.Check("console.join", "console.internal", 8443);
+
+        gate.Replace(OutboundList.Unrestricted);
+        Assert.False(gate.List.Restricted);
+        gate.Check("package.fetch", "api.nuget.org", 443);
+    }
+
+    [Fact]
+    public void A_line_left_in_the_settings_file_is_refused_naming_where_the_list_lives()
+    {
+        var folder = Directory.CreateTempSubdirectory("outbound-file-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "server.yaml");
+            OutboundSettings.RefuseInFile(path, "on the settings screen");   // no file
+            File.WriteAllText(path, "listen: https://0.0.0.0:7840\n");
+            OutboundSettings.RefuseInFile(path, "on the settings screen");
+            File.WriteAllText(path, "listen: https://0.0.0.0:7840\noutbound:\n  - https://api.nuget.org\n");
+            var refused = Assert.Throws<OutboundSettingsException>(() => OutboundSettings.RefuseInFile(path, "on the Runner's Packages page or with `dbdatarunner outbound set`"));
+            Assert.Contains("server.yaml", refused.Message);
+            Assert.Contains("line 2", refused.Message);
+            Assert.Contains("group's state", refused.Message);
+            Assert.Contains("dbdatarunner outbound set", refused.Message);
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
+    public void A_connection_whose_secret_names_another_address_is_refused_and_audited_naming_both()
+    {
+        var audit = new Audit();
+        var gate = new OutboundGate(OutboundList.Unrestricted, "runner", audit);
+        var refused = Assert.Throws<OutboundRefusedException>(() => gate.RefuseMismatch("connection.test", "erp", D("sql01.internal", 1433), D("sql09.internal", 1433)));
+        Assert.Contains("sql01.internal:1433", refused.Message);
+        Assert.Contains("sql09.internal:1433", refused.Message);
+        var entry = Assert.Single(audit.Entries);
+        Assert.Equal(("sql09.internal", 1433, "sql01.internal:1433", "connection.test"), (entry.Host, entry.Port, entry.Stored, entry.Operation));
+    }
+
+    [Fact]
+    public void The_refresh_interval_is_read_strictly_with_a_default_of_ten_seconds()
+    {
+        var folder = Directory.CreateTempSubdirectory("outbound-refresh-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "server.yaml");
+            Assert.Equal(TimeSpan.FromSeconds(10), OutboundSettings.ReadRefresh(path));
+            File.WriteAllText(path, "listen: https://0.0.0.0:7840\n");
+            Assert.Equal(TimeSpan.FromSeconds(10), OutboundSettings.ReadRefresh(path));
+            File.WriteAllText(path, "outbound_refresh_seconds: 30\n");
+            Assert.Equal(TimeSpan.FromSeconds(30), OutboundSettings.ReadRefresh(path));
+            foreach (var wrong in new[] { "0", "3601", "1.5", "ten", "'10'", "" })
+            {
+                File.WriteAllText(path, $"listen: x\noutbound_refresh_seconds: {wrong}\n");
+                var refused = Assert.Throws<OutboundSettingsException>(() => OutboundSettings.ReadRefresh(path));
+                Assert.Contains("server.yaml", refused.Message);
+                Assert.Contains("line 2", refused.Message);
+            }
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
 }

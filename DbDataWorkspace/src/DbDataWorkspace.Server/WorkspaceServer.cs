@@ -42,7 +42,8 @@ public static class WorkspaceServer
         {
             await ServerJoin.RunAsync(settings.Directory,
                 () => new JoiningServer("workspace", target.InstanceId, Dns.GetHostName(), ServerJoin.AddressFor(settings.Listen), target.Fingerprint, ConsoleSigningKey.Generate()),
-                app.Services.GetRequiredService<PendingJoins>(), target.Clients, new JoinedConsoles(new GroupSettings(target.State)), ct);
+                app.Services.GetRequiredService<PendingJoins>(), target.Clients, new JoinedConsoles(new GroupSettings(target.State)), ct,
+                outbound: app.Services.GetRequiredService<OutboundGate>());
         }
         catch (ServerJoinException ex) { throw DbDataKit.Hosting.Startup.StartupStepException.JoinFailed(ex.Console, ex.Answer, ex.Message, ex); }
     }
@@ -62,11 +63,22 @@ public static class WorkspaceServer
         var clients = files.Clients();
         var fingerprint = PairingProof.CertificateFingerprint(certificate);
 
+        // the outbound list: the destinations the server's own code may connect to (package sources, the projects' git remotes); a refusal is written to the management audit.
+        // The console it joins and its telemetry endpoint are added by the host code.
+        var audit = new FileAuditLog(Path.Combine(settings.Directory, "management-audit.log"));
+        OutboundSettings.RefuseInFile(settings.ServerYaml, WorkspaceOutbound.WhereEdited);
+        var groupOutbound = new GroupOutboundList(new GroupSettings(state));
+        var outboundText = groupOutbound.Text();
+        var outbound = new OutboundGate(GroupOutboundList.Read(outboundText), WorkspaceOutbound.Service, new WorkspaceOutbound.Audit(audit), new LogLines(log));
+        var outboundRefresh = new GroupOutboundRefresh(groupOutbound, outbound, settings.OutboundRefresh ?? OutboundSettings.ReadRefresh(settings.ServerYaml));
+        outboundRefresh.Saw(outboundText);
+
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         // service and systemd modes, draining on stop, /health and /version, request limits: the host every DbData server shares
         builder.UseDbDataHost(host =>
         {
+            host.Outbound = outbound;
             host.Product = WorkspaceSettings.Product;
             host.ServiceName = WorkspaceService.RegistrationName;
             if (settings.SkipFolderPermissionsCheck) host.Loosened.Add(DbDataKit.Hosting.Startup.FolderPermissions.Setting);
@@ -78,14 +90,11 @@ public static class WorkspaceServer
             foreach (var each in settings.ListenAll.Count > 0 ? settings.ListenAll : [settings.Listen])
                 o.Listen(DbDataKit.Hosting.Startup.ListenPorts.AddressOf(each), each.Port, listen => listen.UseHttps(certificate));
         });
+        // a change of the outbound list made with `outbound set` is applied within the interval
+        builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(outboundRefresh);
         // its own state's retention and snapshot, in this process (plan 35 I1): the housekeeping: part of the state section
         builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(new DbDataKit.State.Engines.Housekeeping.StateHousekeeping(state, WorkspaceState.Modules, WorkspaceState.Scope, WorkspaceState.ServiceId,
             settings.State ?? WorkspaceState.Resolve(settings.Directory).Settings, settings.Directory));
-
-        // the outbound list: the destinations the server's own code may connect to (package sources, the projects' git remotes); a refusal is written to the management audit
-        var audit = new FileAuditLog(Path.Combine(settings.Directory, "management-audit.log"));
-        builder.Services.AddSingleton<IOutboundAudit>(new WorkspaceOutbound.Audit(audit));
-        builder.Services.AddOutboundGate(settings.Outbound ?? WorkspaceOutbound.Load(settings.ServerYaml), WorkspaceOutbound.Service);
 
         // the sandbox: section: where the sandbox launcher is and what author code does when it does not answer; a value it does not take stops the start
         builder.Services.AddSingleton(DbDataKit.Sandbox.SandboxServiceSettings.Load(settings.ServerYaml));
@@ -109,6 +118,23 @@ public static class WorkspaceServer
         var maintenance = new MaintenanceGate();
         app.UseMaintenance(maintenance, context => context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed);
         app.MapState(StateApi(settings, instanceId, maintenance));
+        // the outbound list on the console's page of this server: read by a viewer, changed by an administrator, kept in the server's state and used at once
+        OutboundApi.Map(app, "/api/v1", outbound, new OutboundApiOptions
+        {
+            Allowed = (context, role) => context.ManagementTokenOrNull() is { } caller && ManagementAuthorization.Authorize(caller, role).Allowed,
+            Audit = (context, outcome, detail) =>
+            {
+                if (context.ManagementTokenOrNull() is not { } token) return;
+                audit.Append(new AuditEntry(TimeProvider.System.GetUtcNow(), token.Client.Id, token.Client.Name, token.SubjectId, token.SubjectName, token.IsConsole, OutboundApi.SetVerb,
+                    "the outbound list", outcome, token.TokenId));
+            },
+            Save = entries =>
+            {
+                var saved = groupOutbound.Save(entries);
+                outboundRefresh.Saw(groupOutbound.Text());
+                return saved;
+            },
+        });
         app.MapCertificateStatus(() => certificate);   // days left and subject, for the console's Monitoring (UI10)
         var store = new WorkspaceStore(state);
         var workspaces = new DbDataKit.Authoring.Workspaces(settings.Directory, TimeProvider.System);
@@ -117,7 +143,7 @@ public static class WorkspaceServer
         var builds = new WorkspaceBuilds(settings.Directory, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), log, kinds);
         app.Lifetime.ApplicationStopping.Register(builds.Dispose);
         WorkspaceManagement.Map(app, instanceId, WorkspaceSettings.Product, Version, store, new WorkspaceProjects(settings.Directory, store, kinds), audit, log, workspaces, builds,
-            app.Services.GetRequiredService<OutboundGate>());
+            outbound);
         return app;
     }
 
@@ -131,4 +157,17 @@ public static class WorkspaceServer
                 WorkspaceState.SettingsFile(settings.Directory), settings.StateSources ?? resolved.Sources);
         },
         WorkspaceState.Modules, WorkspaceState.Scope, gate, new FileAuditLog(Path.Combine(settings.Directory, "management-audit.log")), instanceId, Version, Move: true));
+}
+
+/// <summary>The gate's warnings as lines of the server's log.</summary>
+internal sealed class LogLines(Action<string> write) : Microsoft.Extensions.Logging.ILogger
+{
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => logLevel >= Microsoft.Extensions.Logging.LogLevel.Warning;
+
+    public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+    {
+        if (IsEnabled(logLevel)) write($"{logLevel}: {formatter(state, exception)}");
+    }
 }

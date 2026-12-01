@@ -70,9 +70,14 @@ public sealed class ConsoleAnnouncer(string product, string instanceId, string n
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    internal async Task RunAsync(CancellationToken stopping)
+    /// <summary>
+    /// Announces every <see cref="Interval"/> until the host stops. With the server's outbound gate, the console's address is added to the server's list (the server announces itself there by the
+    /// administrator's setting) and the announcement goes through the gate.
+    /// </summary>
+    public async Task RunAsync(CancellationToken stopping, DbDataKit.Outbound.OutboundGate? outbound = null)
     {
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+        outbound?.Add(DbDataKit.Outbound.OutboundReasons.Announce, console);
+        using var http = new HttpClient(outbound is null ? new SocketsHttpHandler() : outbound.CreateHttpHandler(DbDataKit.Outbound.OutboundReasons.AnnounceOperation)) { Timeout = TimeSpan.FromSeconds(10) };
         using var timer = new PeriodicTimer(Interval);
         do { await AnnounceOnceAsync(http, stopping).ConfigureAwait(false); }
         while (await WaitAsync(timer, stopping).ConfigureAwait(false));
@@ -103,7 +108,9 @@ public static class ConsoleAnnouncing
     {
         if (ConsoleAnnouncer.FromEnvironment(product, instanceId, port, clients, codes, environment) is not { } announcer) return app;
         var lifetime = app.ServiceProvider.GetRequiredService<IHostApplicationLifetime>();
-        lifetime.ApplicationStarted.Register(() => _ = announcer.RunAsync(lifetime.ApplicationStopping));
+        // the server's outbound gate, when its host registered one (the outbound: setting)
+        var outbound = app.ServiceProvider.GetService<DbDataKit.Outbound.OutboundGate>();
+        lifetime.ApplicationStarted.Register(() => _ = announcer.RunAsync(lifetime.ApplicationStopping, outbound));
         return app;
     }
 }

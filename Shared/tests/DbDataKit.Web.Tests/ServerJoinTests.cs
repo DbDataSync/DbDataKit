@@ -170,6 +170,70 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         Assert.Null(await Step(clients));   // no request: nothing to join
     }
 
+    private sealed class OutboundAudit : DbDataKit.Outbound.IOutboundAudit
+    {
+        public List<DbDataKit.Outbound.OutboundRefusal> Entries { get; } = [];
+        public void Refused(DbDataKit.Outbound.OutboundRefusal refusal) { lock (Entries) Entries.Add(refusal); }
+    }
+
+    /// <summary>
+    /// A server whose outbound list names nothing still joins: the console it joins is added to its list, and the join goes through its gate. At the next start, the console it joined is on the list again.
+    /// </summary>
+    [Fact]
+    public async Task The_join_goes_through_the_gate_and_the_joined_console_is_on_the_list()
+    {
+        var token = Mint();
+        await Pair("--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint));
+        var audit = new OutboundAudit();
+        var gate = new DbDataKit.Outbound.OutboundGate(DbDataKit.Outbound.OutboundList.Nothing, "runner", audit);
+        var clients = new PairedClientsFile(Path.Combine(_folder.FullName, "server.yaml"));
+        var console = new DbDataKit.Outbound.OutboundDestination("127.0.0.1", _consoleHost.Url.Port);
+
+        var joined = await ServerJoin.RunAsync(_folder.FullName,
+            () => new JoiningServer("runner", "runner-1", "Runner one", _serverHost.Url, _serverHost.Fingerprint, ConsoleSigningKey.Generate()),
+            _pending, clients, new JoinedConsoles(_settings), Ct, TimeSpan.FromSeconds(20), outbound: gate);
+
+        Assert.NotNull(joined);
+        Assert.Equal([new DbDataKit.Outbound.OutboundAddition(DbDataKit.Outbound.OutboundReasons.Console, console)], gate.Additions);
+        Assert.Empty(audit.Entries);
+
+        var next = new DbDataKit.Outbound.OutboundGate(DbDataKit.Outbound.OutboundList.Nothing, "runner");
+        Assert.Null(await ServerJoin.RunAsync(_folder.FullName, () => throw new InvalidOperationException("no request, no join"), _pending, clients, new JoinedConsoles(_settings), Ct, outbound: next));
+        Assert.True(next.IsAllowed(console));
+        Assert.False(next.IsAllowed(new DbDataKit.Outbound.OutboundDestination("127.0.0.1", 1)));
+    }
+
+    /// <summary>The console a server announces itself to is added to its list, so the announcement goes through the gate and nothing is refused.</summary>
+    [Fact]
+    public async Task The_console_a_server_announces_itself_to_is_added_to_its_list()
+    {
+        var audit = new OutboundAudit();
+        var gate = new DbDataKit.Outbound.OutboundGate(DbDataKit.Outbound.OutboundList.Nothing, "runner", audit);
+        var announcer = new ConsoleAnnouncer("dbdatarunner", "runner-1", "Runner one", () => 7840, null, new Uri("http://127.0.0.1:1"),
+            new PairedClientsFile(Path.Combine(_folder.FullName, "server.yaml")), new PairingCodes(Path.Combine(_folder.FullName, "pairing-codes.json")), hostName: "runner-host");
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        await announcer.RunAsync(stop.Token, gate);
+        Assert.Equal([new DbDataKit.Outbound.OutboundAddition(DbDataKit.Outbound.OutboundReasons.Announce, new DbDataKit.Outbound.OutboundDestination("127.0.0.1", 1))], gate.Additions);
+        Assert.Empty(audit.Entries);
+    }
+
+    /// <summary>The group's list in its settings: absent is every destination, an empty list is none, a wrong entry is refused and nothing is stored.</summary>
+    [Fact]
+    public void The_groups_list_is_kept_in_its_settings()
+    {
+        var store = new GroupOutboundList(_settings);
+        Assert.False(store.Load().Restricted);
+        Assert.Equal(["https://api.nuget.org", "ssh://github.com"], store.Save(["https://api.nuget.org", " ssh://github.com "]).Entries);
+        Assert.Equal(["https://api.nuget.org", "ssh://github.com"], store.Load().Entries);
+        Assert.Empty(store.Save([]).Entries);
+        Assert.True(store.Load().Restricted);
+        var before = store.Text();
+        Assert.Throws<DbDataKit.Outbound.OutboundSettingsException>(() => store.Save(["https://api.nuget.org/v3/index.json"]));
+        Assert.Equal(before, store.Text());
+        store.Save(null);
+        Assert.False(store.Load().Restricted);
+    }
+
     [Fact]
     public async Task A_spent_token_is_refused_the_request_stays_and_the_failure_names_the_console_and_its_answer()
     {

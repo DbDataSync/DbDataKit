@@ -52,6 +52,7 @@ public static class RunnerCli
         RunsNoun(environment),
         TasksNoun(environment),
         RunnerLabelVerbs.Create(environment),
+        OutboundNoun(environment),
         RunnerLineageNoun.Create(environment),
         // plan 24a UC13: the serving groups this server tells when a task's run wrote datasets
         DbDataKit.Serving.Notify.GatewayNoun.Create(args => RunnerDataChanges.PairingsIn(DirectoryOf(args, environment)),
@@ -63,6 +64,33 @@ public static class RunnerCli
         HealthNoun.Create(new HttpHealthProbe(LoopbackTolerantClient()), HealthUrl,
             repo => ListenPorts.ReadPinned(Path.Combine(Path.GetFullPath(repo ?? RunnerSettings.DefaultDirectory(environment)), "server.yaml"))),
     ], RunnerServer.Version, () => SuiteEnvironment.OldNameProblem(environment));
+
+    /// <summary>
+    /// <c>outbound show|set|clear</c> over the group's outbound list in the runner's state (the list the Packages page edits). A <c>set</c> that would cut off a connection of the runner names it and needs
+    /// <c>--yes</c>; each change is audited as the person at this machine. A running server applies it within its refresh interval.
+    /// </summary>
+    private static Noun OutboundNoun(Func<string, string?>? environment)
+    {
+        StateDatabase Open(CliArgs args)
+        {
+            var directory = DirectoryOf(args, environment);
+            return RunnerState.Open(directory, RunnerSettings.StateFrom(directory, environment), environment, RunnerSettings.GroupFrom(environment, args.Get("group")));
+        }
+
+        return OutboundCommand.Create(new OutboundCommandOptions(Program, ["repo", "group"], "[--repo <server directory>] [--group <name>]",
+            args => new GroupSettings(Open(args)),
+            (args, outcome, detail) => new AuditLog(Open(args), RunnerState.ServiceId).Record(new AuditEvent("person", RunnerActor.Local().Id, OutboundCommand.SetVerb, outcome, ViaKind: "command",
+                TargetKind: "group", TargetId: RunnerSettings.GroupFrom(environment, args.Get("group")), Detail: System.Text.Json.JsonSerializer.Serialize(detail))),
+            (args, list) =>
+            {
+                var directory = DirectoryOf(args, environment);
+                var state = Open(args);
+                var settings = new RunnerSettings(directory, new Uri(RunnerSettings.DefaultListen));
+                var catalog = new DbDataKit.Runner.Connections.LayeredConnectionCatalog(new DbDataKit.Runner.Connections.DirectoryConnectionCatalog(settings.ToHostSettings().ConnectionsDirectory),
+                    new DbDataKit.Runner.Connections.StoredConnectionCatalog(new ConnectionCopies(state)));
+                return RunnerOutbound.Problems(catalog, RunnerOutbound.Names(state, settings.ToHostSettings().ConnectionsDirectory), list);
+            }));
+    }
 
     /// <summary>The shared <c>state show|test|grants</c> verbs over the runner's state: SQLite in <c>state.db</c> in its directory unless the environment names a server engine (<c>--engine</c> overrides the engine), built from <see cref="RunnerState.Modules"/>.</summary>
     private static Noun StateNoun(Func<string, string?>? environment) => DbDataKit.State.Cli.StateVerbs.Create(new DbDataKit.State.Cli.StateVerbContext(
@@ -135,12 +163,14 @@ public static class RunnerCli
                 {
                     skip = SkipFolderPermissions.Read(parsed.Has(FolderPermissions.FlagName), settingsFile);
                     _ = DbDataKit.Sandbox.SandboxServiceSettings.Load(settingsFile);   // the sandbox: section, read strictly before anything starts
+                    DbDataKit.Outbound.OutboundSettings.RefuseInFile(settingsFile, RunnerOutbound.WhereEdited);   // the outbound list is the group's, in its state: a line left in the file stops the start
+                    _ = DbDataKit.Outbound.OutboundSettings.ReadRefresh(settingsFile);   // how often the list is read again, read strictly before anything starts
                     var resolvedState = RunnerState.Resolve(directory, environment);
                     // --listen, else the port pinned in server.yaml, else a free port of the Runner's sub-block (pinned once the server listens on it)
                     listen = ListenPorts.ResolveAll(service, listenFlag, Path.Combine(directory, "server.yaml"), new Uri(RunnerSettings.DefaultListen), step.Options.ExcludedPorts());
                     settings = new RunnerSettings(directory, listen.Address) { ListenAll = listen.Addresses, State = resolvedState.Settings, StateSources = resolvedState.Sources, Channels = RunnerSettings.ChannelsFrom(environment, parsed.Get("channels")), MaxArtifactBytes = RunnerSettings.MaxArtifactBytesFrom(environment), ActivationMaxWait = RunnerSettings.ActivationMaxWaitFrom(environment), Group = RunnerSettings.GroupFrom(environment, parsed.Get("group")), TaskEnvironment = RunnerSettings.TaskEnvironmentFrom(environment), SkipFolderPermissionsCheck = skip.IsOn, Development = parsed.Has(DevelopmentFlag.FlagName) };
                 }
-                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or DbDataKit.Outbound.OutboundSettingsException)
                 {
                     settingsExit = CliExit.Usage;
                     throw;

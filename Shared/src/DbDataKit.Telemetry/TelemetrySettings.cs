@@ -26,6 +26,18 @@ public sealed record TelemetrySettings(bool Enabled = false, Uri? Endpoint = nul
 
     public const string Section = "telemetry";
 
+    /// <summary>
+    /// Where the exporter sends to: <see cref="Endpoint"/>, or when it is unset the exporter's own default (<c>OTEL_EXPORTER_OTLP_ENDPOINT</c>, else <c>http://localhost:4317</c> for gRPC and
+    /// <c>http://localhost:4318</c> for HTTP). Null when telemetry is off. A service adds this address to its outbound list itself.
+    /// </summary>
+    public Uri? ExportEndpoint(Func<string, string?>? environment = null)
+    {
+        if (!Enabled) return null;
+        if (Endpoint is not null) return Endpoint;
+        if (Uri.TryCreate((environment ?? Environment.GetEnvironmentVariable)("OTEL_EXPORTER_OTLP_ENDPOINT"), UriKind.Absolute, out var given)) return given;
+        return new Uri(Protocol == "http" ? "http://localhost:4318" : "http://localhost:4317");
+    }
+
     /// <summary>The <c>telemetry:</c> section of a settings file (<c>server.yaml</c>); <see cref="Off"/> when the file or the section is absent. A file that is not YAML, a section that is not a set of keys and an unknown key fail naming the file.</summary>
     public static TelemetrySettings Load(string path)
     {

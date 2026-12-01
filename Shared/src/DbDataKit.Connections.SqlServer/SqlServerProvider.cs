@@ -18,6 +18,29 @@ public sealed class SqlServerComposer() : BuilderComposer(EngineId.SqlServer)
 
     protected override void SetIntegrated(IKeyBag bag) => bag.Set("Integrated Security", "True");
 
+    /// <summary>The server of <c>Data Source</c>: <c>tcp:host,port</c>, <c>host\instance</c> (the instance's port is the browser's to tell, so 1433 is assumed) or <c>(local)</c>; 1433 when no port is given.</summary>
+    public override ConnectionEndpoint? ReadEndpoint(string connectionString)
+    {
+        string source;
+        try { source = new SqlConnectionStringBuilder(connectionString).DataSource; }
+        catch (Exception e) when (e is ArgumentException or FormatException or KeyNotFoundException) { return null; }
+        source = source.Trim();
+        if (source.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase)) source = source[4..];
+        else if (source.Contains(':', StringComparison.Ordinal) && !source.StartsWith('[')) return null;   // np:, lpc:, admin: name a pipe or this machine's memory
+        var port = 1433;
+        var comma = source.LastIndexOf(',');
+        if (comma >= 0)
+        {
+            if (!int.TryParse(source[(comma + 1)..].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out port) || port is < 1 or > 65535) return null;
+            source = source[..comma];
+        }
+        var slash = source.IndexOf('\\');
+        if (slash >= 0) source = source[..slash];
+        source = source.Trim().Trim('[', ']');
+        if (source is "" or "." or "(local)" or "(localdb)") source = "localhost";
+        return new ConnectionEndpoint(source.ToLowerInvariant(), port);
+    }
+
     protected override void ApplyAddress(IKeyBag bag, AddressSpec a, ConnectionContext ctx)
     {
         if (a.Host is not null) bag.Set("Data Source", a.Port is int p ? $"{a.Host},{p.ToString(CultureInfo.InvariantCulture)}" : a.Host);
