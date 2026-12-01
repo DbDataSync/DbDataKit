@@ -238,7 +238,16 @@ They come from that instance's settings, are never stored in the list, and the c
 
 The tasks run in processes of their own, and the list does not limit them.
 
-`GET /api/v1/outbound` (viewer) shows the group's list and the destinations this instance added. `PUT /api/v1/outbound` (administrator) with `{"entries": ["https://gateway.internal:8443"]}` stores the list; `{"entries": null}` removes it.
+The Runner checks its connections (the files of its `connections` folder and the copies the console handed over) against the list:
+
+- **When a copy arrives.** A copy whose address the list leaves out is refused with a message naming the address (400 on `PUT /api/v1/connection-copies/<name>`), and nothing is kept. A console cannot widen the list by sending a connection.
+- **When the server starts, and after every change of the list.** A connection the list leaves out, or one that stores no host and port while the group has a list, is flagged on the card, listed in the problems of `GET /api/v1/status` and written to the audit as `outbound.connection.check`.
+- **Before a list is saved.** The card shows the connections the new list would cut off and saves it only when the administrator confirms. `POST /api/v1/outbound/check` names them, and `PUT` answers 409 with them unless the body has `"confirm": true`. `outbound set` names them and changes nothing unless `--yes` is given.
+- **When a binding test connects**, as described above.
+
+Example: the group's list has `tcp://sql01.internal:1433` and the connection `erp` is on `sql01.internal`. Ana removes the entry on the card; the card says that `erp` would be cut off. She confirms, and `erp` is then flagged on the card and in the Runner's problems until its address is listed again.
+
+`GET /api/v1/outbound` (viewer) shows the group's list, the destinations this instance added and the connections the list leaves out. `PUT /api/v1/outbound` (administrator) with `{"entries": ["https://gateway.internal:8443"]}` stores the list; `{"entries": null}` removes it.
 
 ## Tasks that change table structure
 
