@@ -143,6 +143,10 @@ public sealed class WorkspaceBuildTests
         Assert.Equal(NetworkIsolator.IsAvailable, (bool)result["isolated"]!);
         // the harness's server has no sandbox launcher and sandbox.missing: allow, so the build ran as before the sandbox, and says so
         Assert.Equal("unsandboxed-allowed", (string?)result["sandbox"]);
+        // the record names the Bun the build used: its SHA-256, and its version when bun.pin records that program
+        var bun = BunLocator.Identify(BunLocator.Locate(settings.Bun).Path!);
+        Assert.Equal((bun.Sha256, bun.Version, bun.Path), ((string)result["bun"]!["sha256"]!, (string?)result["bun"]!["version"], (string)result["bun"]!["path"]!));
+        Assert.Equal(bun.Describe(BunLocator.Locate(settings.Bun).Source), (string)result["notes"]!.AsArray()[0]!);
         Assert.Contains(result["notes"]!.AsArray(), n => ((string)n!).StartsWith("Unsandboxed (allowed): ", StringComparison.Ordinal));
 
         // the table has it, from queued through running to succeeded, with who asked

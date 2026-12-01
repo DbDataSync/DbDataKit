@@ -118,8 +118,10 @@ are Windows Server), so the Windows 11 checks are made by hand on a Windows 11 m
 
 ## What exists today
 
-- **App builds on the Workspace (Linux):** Bun runs in a network namespace with no route and a cleared environment (`docs/apps.md`). It runs as the
-  server's own user, so it can read what that user can. On Windows and macOS the build runs without the namespace and says so.
+- **App builds on the Workspace:** Bun runs in a container of the sandbox launcher, with no network and only the build's own folder, the pinned
+  Bun and the package store (`docs/apps.md`). Where no launcher answers and `sandbox.missing` is `allow`, Bun runs as before: in a network
+  namespace with no route and a cleared environment on Linux, as the server's own user, labelled Unsandboxed (allowed). On Windows and macOS, where no launcher runs,
+  `sandbox.missing` decides the same way, and at `allow` the build runs without a namespace and says so.
 - **Draft SQL on the Workspace:** samples and model tests run in DuckDB with file and network access off.
 - **The outbound list (`DbDataKit.Outbound`):** the destinations a service's own code may connect to. Programs the service starts can ignore it.
 - **Runner tasks:** each task runs in a process of its own, with memory and CPU limits (`DbDataKit.Runner.Limits`). It can reach anything the Runner's
@@ -139,7 +141,8 @@ Each scenario says what code runs, where it runs, and what it may reach. "Today"
 1. **Build tools on the Workspace.** `dotnet restore` and `dotnet build` for integrations and compiled drivers, and `bun install` and `bun build` for
    apps. They read the draft's copy and write its build folder. They reach only the package sources (the NuGet feeds, npm or the vendored app store),
    with those sources' own credentials and no others.
-   Today: Bun runs in a network namespace on Linux. `dotnet` runs with the server's own access.
+   Today: Bun runs in a container of the sandbox launcher (a network namespace on Linux at `sandbox.missing: allow` when no launcher answers).
+   `dotnet` runs with the server's own access.
 2. **Git on the Workspace.** Clone, fetch and push a project's workspace. Git reaches the project's remotes only, with the remote's own credential and
    no others.
    Today: git runs with the server's own access. The Workspace's own code, such as its push of a draft (libgit2, in its process), connects only to
@@ -795,19 +798,6 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
   in a channel (`docs/authoring-metadata.md`, "Testing a connection"), without the old test's sample rows.
 
 ## Proposed decisions
-
-### SANDBOX-P15: the image an app build runs Bun in
-
-Default, awaiting the owner. The Workspace runs an app build in the launcher's release runtime `dotnet` (`mcr.microsoft.com/dotnet/runtime:10.0`,
-pinned by digest in `runtimes.yaml`), and brings Bun itself: the Bun the Workspace already uses (`bun.pin`, hash-checked by `BunLocator`) is
-shared read only once under `apps/bun/<sha256 of the program>`, checked again on every build, and run as `/input/apps/bun/<sha256>/bun build ...`.
-Example: Ana's Workspace builds the app `sales`; the launcher starts the `dotnet` image with no network, and the build reads Bun and the store from
-`/input`. No new image or registry is added, and Bun moves with `bun.pin` as it does today.
-
-1. Keep this (recommended): no new registry, one Bun for every way the suite builds an app, and the tests can stand in a script for Bun.
-2. A runtime `bun` with Oven's image from Docker Hub (`oven/bun:1.3.14@sha256:...`): Bun comes with the image, but the release then pulls from a
-   second registry (wslc's `WSLContainerRegistryAllowlist` would list it too), and Bun's version is pinned in two places.
-3. An image of our own, built from `bun.pin` and published to our registry: one more image to build, sign and publish with each release.
 
 ### SANDBOX-P17: an app build's limits in the container
 

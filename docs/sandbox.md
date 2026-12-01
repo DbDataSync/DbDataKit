@@ -134,8 +134,9 @@ disposes the run, and also when the caller's process dies, so a crashed caller l
 
 ## Sharing files with runs
 
-Runs read packages and other files from the launcher's `shared` folder, which callers cannot write. Example: the Workspace shares each
-package store its app builds read under `apps/package-store/<digest of store.json>`. A caller shares a folder in three steps:
+Runs read packages and other files from the launcher's `shared` folder, which callers cannot write. Example: the Workspace shares the Bun
+program its app builds run under `apps/bun/<sha256 of the program>`, and each package store under `apps/package-store/<digest of store.json>`.
+A caller shares a folder in three steps:
 
 ```csharp
 await using var share = await sandbox.CreateShareAsync("packages/orders/1.4.0", cancel);
@@ -151,6 +152,11 @@ second share of the same path is refused, and no request removes it, so every ru
 `/var/lib/dbdatakit-sandbox/shared`.
 
 ## The container
+
+The image is the one the request's runtime names in the settings file. The release's runtime `dotnet` (`mcr.microsoft.com/dotnet/runtime:10.0`,
+pinned by digest) also runs the Workspace's app builds: the image has no Bun, and the Workspace shares the Bun that `bun.pin` names into the run
+([apps.md](apps.md#where-the-bun-that-builds-an-app-comes-from) says where that program comes from and how a build record names it).
+
 
 The launcher starts every container with:
 

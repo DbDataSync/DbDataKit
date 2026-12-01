@@ -68,6 +68,7 @@ public sealed class SandboxedBuildTests : IClassFixture<SandboxedBuildTests.Engi
         Assert.True(result.Succeeded, string.Join("; ", result.Diagnostics.Select(d => d.Message)));
         Assert.Contains("Hello, ", File.ReadAllText(Path.Combine(Output, "main.js")));
         Assert.Contains(BunAppBundler.SandboxedNote, result.Notes!);
+        Assert.Contains($"Bun ran from the launcher's shared folder {AppBuildSandbox.BunShares}/{Sha(bun)}, read only; its SHA-256 was checked against {Sha(bun)} before the build.", result.Notes!);
         Assert.DoesNotContain(result.Notes!, n => n.StartsWith(BunAppBundler.UnsandboxedNote, StringComparison.Ordinal));
         // Bun and the store were shared once, under their hashes, and a second build reads the same folders
         var bunShare = Path.Combine(Launcher, "shared", AppBuildSandbox.BunShares, Sha(bun));

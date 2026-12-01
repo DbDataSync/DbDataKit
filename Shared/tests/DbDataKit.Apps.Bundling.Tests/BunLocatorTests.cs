@@ -38,6 +38,25 @@ public sealed class BunLocatorTests : IDisposable
     }
 
     [Fact]
+    public void A_bun_is_identified_by_its_hash_with_the_version_the_pin_records_and_another_program_has_no_known_version()
+    {
+        var pinned = Fake(".bun/linux-x64/bun", "the program");
+        Fake("bun.pin", $"VERSION=1.3.14\nBIN_SHA256_linux_x64={Sha("the program")}\n");
+        var elsewhere = Path.Combine(root, "elsewhere");
+        Directory.CreateDirectory(elsewhere);
+
+        var known = BunLocator.Identify(pinned, [elsewhere]);
+        Assert.Equal(("1.3.14", Sha("the program"), Path.Combine(root, "bun.pin")), (known.Version, known.Sha256, known.Pin));
+        Assert.Equal($"Bun 1.3.14 (SHA-256 {Sha("the program")}, the program {Path.Combine(root, "bun.pin")} records) at {pinned}, found by .bun.", known.Describe(".bun"));
+
+        var other = Fake("elsewhere/bin/bun", "another program");
+        var unknown = BunLocator.Identify(other, [elsewhere]);
+        Assert.Null(unknown.Version);
+        Assert.Equal(Sha("another program"), unknown.Sha256);
+        Assert.Contains("no bun.pin records this program, so its version is not known", unknown.Describe());
+    }
+
+    [Fact]
     public void A_bun_named_by_the_caller_or_the_environment_comes_first_and_a_missing_one_is_said_so()
     {
         var named = Fake("mine/bun", "x");

@@ -114,6 +114,11 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
             {notIsolated(result.notes ?? []) && (
               <div className="empty" data-testid="wsp-build-not-isolated">Not isolated: this build ran without a network namespace (this machine cannot make one and the server is set to build anyway). Nothing was installed and no proxy was configured, but the bundler could have opened a socket.</div>
             )}
+            {result.bun && (
+              <div className="hint mono" data-testid="wsp-build-bun">
+                {result.bun.version ? `Bun ${result.bun.version}` : 'Bun of unknown version (not a program bun.pin records)'}, SHA-256 {result.bun.sha256}
+              </div>
+            )}
             {result.sandbox === 'sandboxed' && <div className="hint" data-testid="wsp-build-sandboxed">The bundler ran in a container of the sandbox launcher, with no network and no file of the machine but the build's own.</div>}
             {result.sandbox === 'unsandboxed-allowed' && (
               <div className="empty" data-testid="wsp-build-unsandboxed">Unsandboxed (allowed): no sandbox launcher answered, and the server is set to build without one (sandbox.missing: allow).</div>

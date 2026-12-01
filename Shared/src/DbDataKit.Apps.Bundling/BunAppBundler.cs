@@ -281,6 +281,7 @@ public sealed class BunAppBundler(string bunPath = "bun") : IAppBundler
         {
             $"Built from the package store {store.Folder} ({store.Packages.Count} packages, {VendoredPackageStore.ManifestName} {store.Digest[..12]}); nothing was installed.",
             SandboxedNote,
+            $"Bun ran from the launcher's shared folder {bunShare}, read only; its SHA-256 was checked against {bunHash} before the build.",
         };
         return files.Count == 0
             ? AppBundleResult.Failed(started.Elapsed, "The bundler wrote nothing.")

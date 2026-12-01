@@ -207,9 +207,9 @@ public sealed partial class WorkspaceBuilds : IDisposable
             limit.CancelAfter(timeout + TimeSpan.FromSeconds(15));      // the bundler stops itself at the timeout; this is the cap on everything around it
             var started = DateTimeOffset.UtcNow;
             AppBuildOutcome outcome;
+            var bun = BunLocator.Locate(current.Bun);
             try
             {
-                var bun = BunLocator.Locate(current.Bun);
                 outcome = await AppSourceBuilder.BuildAsync(
                     new AppBuildOptions(root, Path.Combine(folder, "app"), Timeout: timeout, Store: packages, Allowed: current.Allowed, Isolation: current.Isolation),
                     _ => bun.Found ? new AppBundlerChoice(new BunAppBundler(bun.Path!) { Sandbox = Sandbox() }) : new AppBundlerChoice(null, bun.Problem), limit.Token);
@@ -217,13 +217,13 @@ public sealed partial class WorkspaceBuilds : IDisposable
             catch (OperationCanceledException)
             {
                 var why = stopping.IsCancellationRequested ? "The server stopped while this build ran." : $"The build took longer than {current.BuildTimeoutSeconds} seconds and was stopped (apps.buildTimeoutSeconds in server.yaml).";
-                Finish(row, folder, started, dirty, current, null, stopping.IsCancellationRequested ? "canceled" : "failed", why);
+                Finish(row, folder, started, dirty, current, null, stopping.IsCancellationRequested ? "canceled" : "failed", why, bun);
                 return;
             }
             var summary = outcome.Succeeded
                 ? $"Built {outcome.Manifest!.Name} {outcome.Manifest.Version}: {outcome.Files} files."
                 : outcome.Errors.FirstOrDefault(e => !e.StartsWith("The build failed", StringComparison.Ordinal))?.Trim() ?? "The build failed.";
-            Finish(row, folder, started, dirty, current, outcome, outcome.Succeeded ? "succeeded" : "failed", summary);
+            Finish(row, folder, started, dirty, current, outcome, outcome.Succeeded ? "succeeded" : "failed", summary, bun);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -241,9 +241,12 @@ public sealed partial class WorkspaceBuilds : IDisposable
     /// <summary>This server's name in a refusal of a build that has no sandbox ("This Workspace has no container platform for its sandbox ...").</summary>
     public const string WorkspaceService = "Workspace";
 
-    private void Finish(WorkspaceBuildRow row, string folder, DateTimeOffset started, bool dirty, WorkspaceAppSettings current, AppBuildOutcome? outcome, string status, string message)
+    private void Finish(WorkspaceBuildRow row, string folder, DateTimeOffset started, bool dirty, WorkspaceAppSettings current, AppBuildOutcome? outcome, string status, string message, BunLocation? bun = null)
     {
         var notes = outcome?.Notes.ToList() ?? [];
+        // which Bun the build used, so an administrator can tell it from the build's record: its version from bun.pin and its SHA-256
+        var identity = bun?.Path is { } bunPath && File.Exists(bunPath) ? BunLocator.Identify(bunPath) : null;
+        if (identity is not null) notes.Insert(0, identity.Describe(bun!.Source));
         // what the bundler said when it failed (a file, a line, a reason), else the build's own errors (a manifest that is not valid)
         var diagnostics = new JsonArray();
         foreach (var line in outcome is null ? [] : outcome.Bundler.Count > 0 ? outcome.Bundler : outcome.Errors.ToList()) diagnostics.Add(Diagnostic(line));
@@ -264,6 +267,10 @@ public sealed partial class WorkspaceBuilds : IDisposable
             ["isolated"] = isolated,
             // how the bundler ran: in the sandbox launcher's container, or without it because none answered and sandbox.missing is allow
             ["sandbox"] = sandboxed ? "sandboxed" : unsandboxed ? "unsandboxed-allowed" : null,
+            ["bun"] = identity is null ? null : new JsonObject
+            {
+                ["path"] = identity.Path, ["found_by"] = bun!.Source, ["version"] = identity.Version, ["sha256"] = identity.Sha256, ["pin"] = identity.Pin,
+            },
             ["isolation_setting"] = current.Isolation == NetworkIsolation.Required ? "required" : "auto",
             ["uncommitted_changes"] = dirty,
             ["commit"] = row.CommitSha,

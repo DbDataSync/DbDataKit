@@ -105,7 +105,7 @@ What a build from the store does, in order:
 
 **A build on the Workspace server runs in the sandbox.** The Workspace server asks the sandbox launcher ([sandbox.md](sandbox.md)) for a container for each app build. Where the server reaches the launcher, and what it does without one, is the `sandbox:` section of its `server.yaml`:
 
-- The launcher answers: Bun runs in a container with no network, as the launcher's sandbox account. The container reads the package store, shared read only in the launcher's `shared` folder, and the build's copy of the source, and it writes the bundle into the run's folder. It sees no other file of the machine, the server's state folder included.
+- The launcher answers: Bun runs in a container with no network, as the launcher's sandbox account. The container reads the pinned Bun and the package store, both shared read only in the launcher's `shared` folder, and the build's copy of the source, and it writes the bundle into the run's folder. "Where the Bun that builds an app comes from" below says how Bun gets there and which image it runs in. It sees no other file of the machine, the server's state folder included.
 
   The build's copy of the source (the draft without its `node_modules`, hidden files and `bunfig.toml`, plus the generated views file) is written into the run's own folder, which the launcher deletes when the run closes. Only the package store and Bun are shared, because they are the same for many builds, and a shared folder stays until an administrator removes it. Example: Ana builds `sales` forty times a day, and none of those copies remains on the machine afterwards. The container can change its own copy of the source, which changes nothing outside the build.
 
@@ -128,6 +128,40 @@ The Workspace server's check of an app draft shows the same finding as an error,
 * Without the sandbox launcher, it does **not** make the build a sandbox for a hostile program. The bundler is a child process of the server **as the same operating-system user**: it can read the files that user can read and write where that user can write (the stage folder is its working directory, nothing stops it going further), and it is not limited in memory or processes beyond the timeout and the size limit of the bundle. The package store is the supply chain: a file in it is trusted as the administrator vendored it, and the hashes detect a change since, not a bad package to begin with. Keep the store's folder writable by the administrator only.
 * The import check reads **literal** specifiers. It is a policy and a courtesy (a named refusal before the build), not the barrier: what makes a package that is not in the store unreachable is that the build's `node_modules` is a copy of the store.
 * Where a machine cannot make a network namespace (Windows, macOS, a Linux without `unshare` or with user namespaces off) `--isolation auto` (the default) builds anyway and **says so** in the build's output; `--isolation required` refuses the build; `--isolation none` skips it. The Workspace server builds with `required`. Without a namespace the build is still given no installer, no proxy and a cleared environment, but the program could open a socket. On Ubuntu 24.04 and later unprivileged user namespaces are limited by AppArmor (`kernel.apparmor_restrict_unprivileged_userns`); CI turns that off for the job.
+
+### Where the Bun that builds an app comes from
+
+Every app build runs the same Bun program: the release of Bun (github.com/oven-sh/bun) that the file `bun.pin` at the root of the repository names. Today that is Bun 1.3.14. The pin records, for each platform, the address of the release's archive, the SHA-256 of the archive and the SHA-256 of the `bun` program inside it.
+
+**Getting it onto the machine.** The release packages of the Workspace and the Gateway do not include Bun, and no build downloads it. An administrator fetches it once, before the first build, from a checkout of the repository:
+
+```
+scripts/fetch-bun.sh            # the current platform; `scripts/fetch-bun.sh linux-x64 linux-arm64` names others
+```
+
+The script downloads the archive from the address in `bun.pin`, checks the archive and then the program against the two SHA-256 values in the pin, and puts the program in `.bun/<platform>/bun` (`.bun/linux-x64/bun` on a 64-bit Intel or AMD Linux machine). A changed byte in either fails the script, and nothing is installed. CI runs the same script in each job that builds an app.
+
+**How a build finds it.** The Workspace server (and `dbdatagateway apps build`) takes the first of these:
+
+- `apps.bun` in the Workspace's `server.yaml` (`--bun <path>` for `apps build`): that program, as it is.
+- The variable `DBDATAKIT_BUN`: that program, as it is.
+- `.bun/<platform>/bun` in a folder above the server's working folder or its program folder: that program, checked against the `bun.pin` beside the `.bun` folder each time it is found. A program that does not match is refused, and the message says to fetch it again.
+- `bun` on the `PATH`: that program, as it is.
+
+Example: Ana copies `.bun/linux-x64/bun` and `bun.pin` from a checkout to `/opt/dbdatakit-bun/.bun/linux-x64/bun` and `/opt/dbdatakit-bun/bun.pin`, and sets `apps.bun: /opt/dbdatakit-bun/.bun/linux-x64/bun` in the Workspace's `server.yaml`. The build record then names Bun 1.3.14, because the pin above the program records its hash.
+
+**How it reaches the sandbox.** With the sandbox launcher, the Workspace copies the program it found into the launcher's `shared` folder once, under the program's SHA-256: `apps/bun/<sha256>/bun`. The launcher owns that folder, and no caller can change it. Before each build the Workspace computes the SHA-256 of the shared copy again and refuses to build when it differs. The container reads the program at `/input/apps/bun/<sha256>/bun`, read only.
+
+**The image it runs in.** The container runs the launcher's runtime `dotnet`, the image `mcr.microsoft.com/dotnet/runtime:10.0` pinned by digest in the launcher's `runtimes.yaml`. That image has no Bun of its own. The Workspace uses it because the launcher ships it already, and it carries the C library (glibc) that Bun's Linux program needs. So the app build adds no second image and no second registry, and its Bun is always the program `bun.pin` names, whether the build runs in the sandbox or without it.
+
+**Checking which Bun a build used.** Each build's record names the program:
+
+- The first line of the build's notes (the Builds tab, under "What the build said"), for example: `Bun 1.3.14 (SHA-256 9fd36f87..., the program /opt/dbdatakit-bun/bun.pin records) at /opt/dbdatakit-bun/.bun/linux-x64/bun, found by --bun.`
+- The Builds tab line "Bun 1.3.14, SHA-256 9fd36f87...".
+- `bun` in the build's `result.json` (`builds/<project>/<id>/result.json` in the Workspace's folder): `path`, `found_by`, `version`, `sha256` and `pin`.
+- In the sandbox, the note "Bun ran from the launcher's shared folder apps/bun/<sha256>, read only; its SHA-256 was checked against <sha256> before the build."
+
+To check a program by hand, compare `sha256sum <program>` with `BIN_SHA256_linux_x64` in `bun.pin`. A program that no `bun.pin` records, such as a `bun` from the `PATH`, is named by its SHA-256, and the note says its version is not known.
 
 ## Building, previewing and publishing in the Workspace server
 
