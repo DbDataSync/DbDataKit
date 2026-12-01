@@ -63,7 +63,7 @@ keep that model from being a rework (R1 to R8).
 - **Data rules for agents** (`docs/agent-tools.md`, "Agent data rules"): the trait `reads-data`; `McpOptions.RefuseData` (drops every command
   that reads data from `ui mcp`); the install policy's `data-rules:` on channels, model providers and MCP clients (`reads-data: allow|refuse`, per
   channel for a provider or a client), enforced for operations by `AgentDataRuleStage`, the strictest winning; the earlier `cloud-providers` rule
-  read as a rule of each cloud model provider (the adapter AGENTTOOLS-15 removes). No masking or sample data for agents. The console's agent and
+  read as a rule of each cloud model provider (the adapter AGENTTOOLS-17 removes by refusing the old form). No masking or sample data for agents. The console's agent and
   `ui mcp` call commands, which do not read the rules.
 
 ## Tasks
@@ -71,17 +71,17 @@ keep that model from being a rework (R1 to R8).
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | AGENTTOOLS-6 | The console's embedded agent on operations as the person, replacing the console-authority tools (no console-authority kind is kept; existing agent definitions keep working with the person's reach); the same tools as the console's MCP endpoint | none | M | `ConsoleAgentsTests`: the chat offers the same tools as the MCP endpoint for the same person; a viewer's agent cannot change anything; the console's `golden/mcp-tools.txt` lists the writes its agent can now reach |
-| AGENTTOOLS-7 | Console operations, area by area (one task branch each): the rest of users and invitations, which is the identity home's administration through the relay (people, groups, role assignments, clients, group and attribute mappings, tokens, service accounts: `IdentityAdminApi`, called by the console's `IdentityHost` and the Gateway's management; the `identity` verbs of planning/CLI.md; the console's own users and invitations are built; this slice first adds the mark of an operation that stores roles as data, which exempts it from the audit's `ServerRole` check (`Shared/src/DbDataKit.Operations/README.md`, "The audit and the golden list"), and uses it for `identity assign`, `identity map-group` and the join tokens' role ceiling), servers (with the join tokens), connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input property that identifies what it acts on (its target, for example a note's id), and its audit entry records that value, as the management API does; nothing else of the input is recorded | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input |
+| AGENTTOOLS-7 | Console operations, area by area (one task branch each): the rest of users and invitations, which is the identity home's administration through the relay (people, groups, role assignments, clients, group and attribute mappings, tokens, service accounts: `IdentityAdminApi`, called by the console's `IdentityHost` and the Gateway's management; the `identity` verbs of planning/CLI.md; the console's own users and invitations are built; this slice first adds the mark of an operation that stores roles as data, which exempts it from the audit's `ServerRole` check (`Shared/src/DbDataKit.Operations/README.md`, "The audit and the golden list"), and uses it for `identity assign`, `identity map-group` and the join tokens' role ceiling; beside it, `TargetInput` becomes an ordered list of input properties whose first one present is the target, the catalog refusing a name that is not a text or number property, and `invite create` names `email` then `for_user_id` (`Shared/src/DbDataKit.Operations/README.md`, "The record of every call")), servers (with the join tokens), connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input property that identifies what it acts on (its target, for example a note's id), and its audit entry records that value, as the management API does; nothing else of the input is recorded | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; a test calls `invite create` with `for_user_id` and sees the account's id recorded as the target, and with `email` the address |
 | AGENTTOOLS-8 | Workspace operations through the console: create, edit, check, build, preview and publish a project of every kind; the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay; the relay to the deleted Build server goes) | none | L | an MCP test authors, builds and publishes a build, a sync and a store project as a person; each change waits for an approval; a denied step changes nothing; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
 | AGENTTOOLS-9 | Runner and Gateway configuration through the console: packages, channels, runs; data sources, apps, semantic models | none | L | an MCP test publishes a package to `dev` and runs it; adds a data source; each as the person |
 | AGENTTOOLS-10 | The Gateway's `mcp` module tools as operations, with the agent data rules; the operations the end user's app calls offered as tools (front end). Once they are operations, the module's tools write their lines through `OperationSurface.Golden` into the Gateway's existing `mcp-tools.txt`, in the same form as its other lines; CLOUDDEV-5's tool list for the Gateway comes from that file | none | M | the module's tests pass unchanged; a read through a client whose rule refuses data is refused naming the rule; the person's column masks still apply |
 | AGENTTOOLS-11 | Screens: the agent data rule of a channel, a model provider and an MCP client; MCP client registration and tokens over `/api/agents/clients` (`docs/ui-editors.md` rows) | none | M | Playwright: register a client, set its rule to refuse, see the refusal in its record |
 | AGENTTOOLS-13 | Remove `ui mcp` from every product (Build's own MCP server included) once the console's and the Gateway's MCP endpoints serve operations; with it `--ask`, `--report-to` and the console's `/api/agents/outside/` and the adapter of AGENTTOOLS-4 for the old token. The commands answer with the sentence naming the console's and the Gateway's MCP; voids `docs/agent-tools.md` ("Model Context Protocol: `ui mcp`", "Recording and asking in the console"), `DbDataBuild/docs/agents.md` (its MCP server), `McpServerTests`, `McpApprovalTests`, `McpReportTests` and Build's `McpServerTests`, each updated or deleted in the same pull request | AGENTTOOLS-10 | M | `RemovedCommands` tests: `ui mcp` in each product answers naming the replacement; no code path starts a stdio MCP server; the goldens are of operations |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
-| AGENTTOOLS-15 | Remove the adapter of AGENTTOOLS-3 that reads the old `data-rules: cloud-providers` form; a file in the old form is refused with a message naming the file and the new setting. | none | S | the data rules tests pass with the adapter gone, and a test reads an old-form file and sees the message, in CI |
 | AGENTTOOLS-16 | An install policy that does not read stops agents, not people (`docs/agent-tools.md`, "Agent data rules"): the console refuses to start while `agent-policy.yml` has an error, naming the file and the error; while it runs, every agent's call of an operation (through an MCP client or a model provider) is refused while the file does not read, naming the file and its first error; a person's own calls are not affected. Today a policy that does not read is read as no policy | none | S | a test starts the console with a broken file and sees it refuse, naming the file; a test breaks the file while the console runs and sees an MCP client's read and write refused while a person's call works; fixing the file restores the agent's calls |
-| AGENTTOOLS-17 | The agent data rules as a list (`docs/agent-tools.md`, "Agent data rules"): `data-rules:` in `agent-policy.yml` (still `agent-policy: 1`, an open format changed in place) becomes a list of rules, each a `match` (`channel`, `model-provider`, `model-location`, `mcp-client`; a rule applies when every key fits the call; `model-location: cloud` holds for every model provider whose connection is a cloud one, now or added later, and not for MCP clients) and `actions` (a trait to `allow`, `ask` or `refuse`), every applying rule read and the strictest winning; the reader (`AgentPolicy`, `AgentDataRules`, `PolicyEditing` in `DbDataKit.Agents`), `AgentDataRuleStage` and the client listing that shows each client's rules (`McpClientsController`) change to it, and their tests; the Agents page's cloud setting (`policy-cloud-reads-data`) writes the rule `match: { model-location: cloud }`; a `data-rules:` mapping (the earlier nested form, `cloud-providers:` with it) is refused with a message naming the file (for `cloud-providers:`, saying to use `match: { model-location: cloud }`), a clean break said in `docs/release-notes-pending.md` | none | M | the existing data-rule tests pass rewritten to the list; a test shows a combined match (an MCP client in one channel) holding in that channel and not in another; a test reads the earlier nested form and sees it refused naming the file; a test sets `match: { model-location: cloud }`, adds a cloud model provider after it and sees that provider's agent held to the rule, and an MCP client not |
+| AGENTTOOLS-17 | The agent data rules as a list (`docs/agent-tools.md`, "Agent data rules"): `data-rules:` in `agent-policy.yml` (still `agent-policy: 1`, an open format changed in place) becomes a list of rules, each a `match` (`channel`, `model-provider`, `model-location`, `mcp-client`; a rule applies when every key fits the call; `model-location: cloud` holds for every model provider whose connection is a cloud one, now or added later, and not for MCP clients) and `actions` (a trait to `allow`, `ask` or `refuse`), every applying rule read and the strictest winning; the reader (`AgentPolicy`, `AgentDataRules`, `PolicyEditing` in `DbDataKit.Agents`), `AgentDataRuleStage` and the client listing that shows each client's rules (`McpClientsController`) change to it, and their tests; the Agents page's cloud setting (`policy-cloud-reads-data`) writes the rule `match: { model-location: cloud }`; a `data-rules:` mapping (the earlier nested form, `cloud-providers:` with it) is refused with a message naming the file (for `cloud-providers:`, saying to use `match: { model-location: cloud }`), a clean break said in `docs/release-notes-pending.md`; this removes the adapter of AGENTTOOLS-3 that read the old `data-rules: cloud-providers` form | none | M | the existing data-rule tests pass rewritten to the list; a test shows a combined match (an MCP client in one channel) holding in that channel and not in another; a test reads the earlier nested form and sees it refused naming the file; a test sets `match: { model-location: cloud }`, adds a cloud model provider after it and sees that provider's agent held to the rule, and an MCP client not |
 | AGENTTOOLS-18 | An agent's call that names no model provider or MCP client is refused (`docs/agent-tools.md`, "Agent data rules"): the operation pipeline refuses every agent's call whose `OperationCaller.Via` is empty, whatever the operation and the rules, naming the fault; today such a call is held to every provider and client rule | none | S | a test builds an agent's caller with no `Via` and sees an operation that reads nothing refused with that sentence, and a person's call with no `Via` run; the tests of the earlier behaviour are changed to it |
+| AGENTTOOLS-19 | MCP clients registered from an external model connection (`docs/agent-tools.md`, "MCP clients"), reworking today's clients (rows of the console's `agents` state module that any signed-in person registers by name): a `connection/2` of kind `model-provider` with `provider: external` (no endpoint and no key; its own properties such as `locality`), read with the other model-provider connections and listed on the Models tab (extend the loader of `model-provider` in `ConnectionDefinitionLoader` and `ModelProviders`, the `connection` entry of `docs/formats.json` and the Model providers row of `docs/ui-editors.md`, rather than a new format); `POST /api/agents/clients` names one of the external connections available to the person and is refused, naming the reason, when there is none (until role-based access to connections exists, every signed-in person may use every external connection); removing the connection revokes its clients and their tokens; a client's calls carry its connection, so the data rules match them by `model-provider` and `model-location`; the MCP clients row of `docs/ui-editors.md` changes with it. Open question for the owner: whether the `mcp-client` key of `match` is still needed once every client runs through a model-provider connection | AGENTTOOLS-17 | M | tests: with no external connection, a registration is refused naming the reason; with one, a person registers a client through it and its token works on `/mcp`; removing the connection ends the client's calls (its next call is refused) and its tokens; a rule `match: { model-location: cloud }`, `actions: { reads-data: refuse }` refuses a client's read through a connection whose `locality` is `cloud` |
 
 ## Needs from other subjects
 
@@ -92,87 +92,36 @@ keep that model from being a rework (R1 to R8).
 
 ## Proposed decisions
 
-### AGENTTOOLS-P16: what an MCP client is, and where it is kept
-
-Default, awaiting the owner. The row asked for MCP clients as "model provider definitions of an external kind". Built: a client is a row of the
-console's `agents` state module (`mcp_client`: name, owner, description), registered by any signed-in person through `POST /api/agents/clients`; it is
-not a connection file and is not listed on the Models tab. Example: Tess, a viewer, registers `claude-desktop` and issues it a token; no
-administrator is involved, and `connections/` is unchanged.
-
-- Option 1 (built): a row of the console's state that any person registers; "external kind" is how the docs describe it (a model provider with a
-  name and an owner, no address or key).
-- Option 2: a connection file `connections/<name>.yml` of kind `model-provider` with `provider: external`, listed on the Models tab; only an
-  administrator edits connections, so a person could not register their own client, and the tokens would still be rows of the state.
-
-Recommendation: option 1. A client belongs to a person, as their tokens do, and a person needs no administrator to connect their own agent.
-
 ### AGENTTOOLS-P17: one client name per person, and rules on a name for everyone's client of that name
 
-Default, awaiting the owner. A client is named by its owner; a person has one client of a name (compared without regard to case), and two people may
-each register `claude-desktop`. The stage matches a rule by the client's name, so the rule `match: { mcp-client: claude-desktop }`, `actions: { reads-data: refuse }` holds
-for Tess's and Bob's `claude-desktop` alike. Example: an administrator refuses data to `claude-desktop`; Bob registers his Claude Desktop as
-`my-desktop` and the rule does not hold for it. The name is the person's choice, so a rule on a name narrows only the people who use that name.
+Default, awaiting the owner's confirmation. The owner's answer of 2026-12-01 on what an MCP client is (`docs/agent-tools.md`, "MCP clients") replaces the
+part of this proposal about rules: every client is registered through an administrator's external model connection, and a rule that names the
+connection (`model-provider: <connection>`) or its location (`model-location: cloud`) holds for every client registered through it, whatever the
+client is called. A rule on a client's name (`mcp-client: claude-desktop`) is then no longer the way to cover outside agents; whether the key stays
+at all is the open question in AGENTTOOLS-19. What is left is the names: built, a person has one client of a name (compared without regard to
+case), and two people may each register `claude-desktop`. Example: Tess and Bob each register `claude-desktop` through the connection
+`outside-agents`; the rule `match: { model-provider: outside-agents }`, `actions: { reads-data: refuse }` holds for both, and Bob's naming his
+`my-desktop` changes nothing.
 
-- Option 1 (built): names unique per person; a rule on a name holds for every person's client of that name.
-- Option 2: names unique in the install, the first person to register a name owns it; a rule is about exactly one client, and the second person
-  must pick another name (which the rule then does not cover either).
-- Option 3: a rule names the owner and the client (`match: { mcp-client: tess/claude-desktop }`), or a channel's rule is the only one that cannot be
-  avoided by a name.
+- Option 1 (built): names unique per person.
+- Option 2: names unique in the install, the first person to register a name owns it.
 
-Recommendation: option 1, with the docs saying that a rule on a client's name holds only for clients of that name; a rule that must hold for
-every outside agent is a rule of the channel, or waits for the permissions model's conditions.
+Recommendation: option 1. With rules on the connection, a client's name only tells its owner's clients apart.
 
 ### AGENTTOOLS-P18: the data rules a client carries, and who sets them
 
-Default, awaiting the owner. The row says a client is registered with "the data rules it carries". Built: the rules a client carries are the
-install policy's rules whose `match` names it (`mcp-client: <name>`, alone or with a channel), listed with the client by `GET /api/agents/clients`; registering a client sets none, and only an
-administrator changes the policy. Example: Tess registers `claude-desktop` with the description "on my laptop"; the answer lists `reads-data: refuse`
-for `prod` because the policy already had it; Tess cannot add a rule of her own.
+Default, awaiting the owner's confirmation. The owner's answer of 2026-12-01 on what an MCP client is (`docs/agent-tools.md`, "MCP clients") decides
+this in the way of option 1: a client carries the rules of the external connection it was registered through (the policy's rules whose `match`
+names that connection or its location), and the administrator sets them in the install policy, as the administrator defines the connection.
+Registering a client sets no rule. Example: Tess registers `claude-desktop` through `outside-agents`, whose `locality` is `cloud`; the answer lists
+`reads-data: refuse` from the rule `match: { model-location: cloud }`; Tess cannot add a rule of her own.
 
-- Option 1 (built): rules only in the policy, set by an administrator (in the file today, on AGENTTOOLS-11's screen later).
-- Option 2: the owner may add a `refuse` for their client when registering it (a narrowing, so no confirmation), written into the policy's
-  list as a rule with `match: { mcp-client: <name> }`. Under AGENTTOOLS-P17 option 1 it also narrows every other person's client of that name.
+- Option 1 (the answer's consequence): rules only in the policy, set by an administrator, reaching a client through its connection; AGENTTOOLS-11's
+  screen shows a client's rules beside it.
+- Option 2: the owner may also add a `refuse` for their own client when registering it (a narrowing, so no confirmation), written into the
+  policy's list as a rule with `match: { mcp-client: <name> }`.
 
-Recommendation: option 1 now; AGENTTOOLS-11's screen shows the client's rules beside the client and lets an administrator set them.
-
-### AGENTTOOLS-P19: what a client's token reaches
-
-Default, awaiting the owner. A client's token, as a bearer token, reaches the console's MCP endpoint `/mcp`, `GET /api/agents/whoami` and
-`/api/agents/outside/`, and gets 403 anywhere else. Example: an agent with Tess's client token calls `GET /api/agents/definitions` and gets "A token made for an outside agent reaches only what an
-outside agent needs"; the same call in Tess's browser works. "Anything a person can do, an agent can do for them" holds through the operations
-`/mcp` offers, as each area becomes operations (`AgentTokenCredentials.Allows`).
-
-- Option 1 (built): only what goes through operations (and the outside endpoints while `ui mcp` exists), so every agent's call meets the agent data
-  rules and an agent's approvals.
-- Option 2: the whole web API as the person. Most controllers are not operations yet, so such calls would skip the data rules and approvals and be
-  recorded as the person's own.
-
-Recommendation: option 1.
-
-### AGENTTOOLS-P20: removing a client, and tokens made before clients
-
-Default, awaiting the owner. Removing a client deletes its row and revokes its tokens; the record keeps `mcp-client-registered` and
-`mcp-client-removed`. A person removes their own; an administrator removes anyone's and lists everyone's (`?all=true`); an administrator cannot issue a
-token for another person's client. A token made on the Agents page before this change belongs to no client: it keeps its Basic sign-in to
-`/api/agents/outside/` and is refused as a bearer token. Example: Bob's token from last week still lets his `ui mcp --report-to` post to the inbox,
-but `GET /api/agents/whoami` with it as a bearer token is 401; Bob makes a new token on the Agents page and it works both ways.
-
-- Option 1 (built): as above; no migration of old tokens (the suite is not released).
-- Option 2: the migration registers a client for each old token's name, so old tokens work as bearer tokens too.
-
-Recommendation: option 1.
-
-### AGENTTOOLS-P21: what an invitation's audit entry names as its target
-
-Default, awaiting the owner. `invite create` names `email` as its target input, so an agent's invitation of a new person is recorded with the
-address it was made for. Example: Ana's agent invites `bo@example.com` as a viewer; the install's audit has `invite.create` by Ana through
-`claude-desktop`, target `bo@example.com`. An invitation for an existing account (`for_user_id`, no address) is recorded with no target.
-
-- Option 1 (built): the address is the target; it is the account's key and the Users screen already shows it to administrators.
-- Option 2: `for_user_id` is the target, so an entry never holds an address and a new person's invitation has none.
-- Option 3: the operation takes the target from whichever of the two is given (a target made of two inputs, which `TargetInput` does not have).
-
-Recommendation: option 1. The address is what an administrator looks for in the audit, and the entry of the redemption names the account made.
+Recommendation: option 1, for the owner to confirm.
 
 ### AGENTTOOLS-P22: how often an agent's change to people waits for the person
 
@@ -304,6 +253,8 @@ hide, null, mask, by person and group); the prompting settings of `agent-policy/
 **Open questions.**
 
 - Where user-defined roles live: the identity home (one place for every server and app) or each server.
+- Role-based access to a connection: which roles may use an external model connection to register MCP clients (until then every signed-in person
+  may use every one; `docs/agent-tools.md`, "MCP clients").
 - Whether a model's `access:` rules and these permissions are one format, or the model's rules stay and are referred to.
 - Sample data as a result treatment: the data itself comes from SAMPLEDATA.
 - Whether columns get a classification (personal, financial, free text) that rules can name instead of naming columns one by one.
