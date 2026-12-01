@@ -58,7 +58,8 @@ the same way.
 5. The handler.
 6. The result stages, in order, for every caller. Each gets the output as JSON and returns the output to give. The output still has to fit the
    operation's closed output schema; a stage that adds a property is a fault.
-7. The record: one audit entry per call, refused, run or failed.
+7. The record: one audit entry per call, refused, run or failed, whether a person, an agent or a command made it; a person's own call of an
+   operation that only reads definitions is not recorded ([The record of every call](#the-record-of-every-call)).
 
 The caller (`OperationCaller`) is made by the adapter. It holds the person's account name, their role names with what each role implies (an
 `admin` is also `operator` and `viewer`), their group names, the scope (the server, or a project or an app on it), the channel, how the call came
@@ -113,7 +114,13 @@ The rule stage writes the words after "by". A stage that refuses or asks without
 
 ### The record of every call
 
-The pipeline gives the host's audit (`IOperationAudit`) one `OperationAuditEntry` per call: the time, the operation, the whole caller, how the call ended
+Which calls are recorded: every call of an agent, reads included; every call of a person that changes something or reads data (the trait
+`reads-data`), on a screen as well as on the command line. A person's call of an operation whose only trait is `reads-definitions` is not
+recorded, so a person browsing a server's own records leaves no entries, while their agent's same call does. Example: Ana opens the Users screen
+(`user list`): no entry; her agent calls `user list`: one entry. A host that records a person's web requests itself leaves out the routes that call
+an operation, so a call is never recorded twice or in two shapes.
+
+The pipeline gives the host's audit (`IOperationAudit`) one `OperationAuditEntry` per recorded call: the time, the operation, the whole caller, how the call ended
 (`ran`, `fault`, or the kind of refusal: `role`, `input`, `rule`, `not-approved`, `no-approver`, `pending`, `failed`), the sentence the caller read, the agent
 data rule that refused or asked, whether the person approved (`approved`, `denied`, `approved-earlier`, or `asked` for a step put in an inbox), and the target: the value of the input
 property the operation names in `TargetInput`. Example: `note remove` with `{"id":"n7"}` is recorded with the target `n7`.

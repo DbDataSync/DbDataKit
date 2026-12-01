@@ -175,7 +175,10 @@ What happens to a call:
 
 The install's audit has one entry for each step that ran, naming you, the client and the step's target. The target is the first of the inputs
 the operation names for it that the call gives: `invite create` names `email`, then `for_user_id`, so Ana's agent's invitation of `bo@example.com`
-is recorded with that address, and an invitation of an existing account with the account's id. Nothing else of the input is recorded. The Agents page's Record has the request, your
+is recorded with that address, and an invitation of an existing account with the account's id. Nothing else of the input is recorded. A
+person's own click on a screen calls the same operation and is recorded the same way, refused, run or failed, as one entry. Every call of an agent is
+recorded, reads included; a person's read is recorded only when the operation reads data, so Ana browsing the Users screen leaves no entry, while
+her agent's `user list` does. The Agents page's Record has the request, your
 answer and whether the step ran. A step that the install policy asks about once per conversation asks every time here, because the endpoint keeps no
 session.
 
