@@ -89,7 +89,7 @@ A subagent (`.claude/agents/worker.md`) limited to one subject, often one task. 
 - reports its defaults and questions back to the session that started it, and **never decides**: a default it takes is a proposal until the owner answers;
 - edits only its subject file and the code and docs its tasks need; it edits another subject's file only to clear references to a task it finished (Task rows), and never edits `planning/README.md`;
 - starts each commit message with the task id (`<SLUG>-<n>: ...`), reads `docs/ci-lessons.md` before it pushes and runs the repository checks;
-- merges `main` into its branch whenever `main` moves; it never rewrites a pushed branch (no amend, squash, rebase or reset of pushed commits).
+- merges `next` into its branch whenever `next` moves (`next` always contains `main`); it never rewrites a pushed branch (no amend, squash, rebase or reset of pushed commits).
 
 ### The reviewer
 
@@ -183,7 +183,7 @@ A session may read anything, and build or run something only to answer a questio
 `.claude/` or `.mcp.json` settings, no settings or setup script of a cloud environment, no long-running services. The tools of a harness that offer to
 change an environment are used the same way: after the plan names the change and the owner has agreed it.
 
-**One worker on a subject.** The session starts a worker on a task. The worker creates `backup/<slug>-<n>` from `main`, builds, commits with the task id,
+**One worker on a subject.** The session starts a worker on a task. The worker creates `backup/<slug>-<n>` from `next`, builds, commits with the task id,
 pushes at every stopping point, keeps the wip file, and reports defaults and questions to the session, which takes them to the owner. When the task is
 done, the worker resolves the wip file and reports the branch ready. When the owner says so, a reviewer merges the branch into `work/<slug>`, builds and
 tests, opens the pull request into `next` and merges it.
