@@ -58,6 +58,7 @@
     <Project Path="Shared/src/DbDataKit.Connections.Api.Database/DbDataKit.Connections.Api.Database.csproj" />
     <Project Path="Shared/src/DbDataKit.Connections.Api.Http/DbDataKit.Connections.Api.Http.csproj" />
     <Project Path="Shared/src/DbDataKit.Connectors/DbDataKit.Connectors.csproj" />
+    <Project Path="Shared/src/DbDataKit.Runner.Connectors/DbDataKit.Runner.Connectors.csproj" />
     <Project Path="Shared/src/DbDataKit.Connections.DuckDb/DbDataKit.Connections.DuckDb.csproj" />
     <Project Path="Shared/src/DbDataKit.Connections.Odbc/DbDataKit.Connections.Odbc.csproj" />
     <Project Path="Shared/src/DbDataKit.Connections.Postgres/DbDataKit.Connections.Postgres.csproj" />

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.Runner.Connectors</RootNamespace>
+    <Description>The connector runtime of the Runner: it opens the connection a slot is bound to with the login the runner holds, and checks every call a task makes on it against the binding and the outbound list, traces it and audits it. The task holds only a handle.</Description>
+    <IsPackable>true</IsPackable>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <NoWarn>$(NoWarn);CS1573;CS1572</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <ProjectReference Include="..\DbDataKit.Connectors\DbDataKit.Connectors.csproj" />
+    <ProjectReference Include="..\DbDataKit.Outbound\DbDataKit.Outbound.csproj" />
+    <ProjectReference Include="..\DbDataKit.Dialect\DbDataKit.Dialect.csproj" />
+    <ProjectReference Include="..\DbDataKit.Runner\DbDataKit.Runner.csproj" />
+    <ProjectReference Include="..\DbDataKit.Runner.Protocol.Server\DbDataKit.Runner.Protocol.Server.csproj" />
+    <InternalsVisibleTo Include="DbDataKit.Runner.Connectors.Tests" />
+  </ItemGroup>
+</Project>
