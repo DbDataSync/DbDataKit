@@ -1,0 +1,65 @@
+using System.Text.Json.Nodes;
+using DbDataKit.Operations;
+using DbDataKit.State;
+using DbDataKit.Web.Trust;
+using Microsoft.AspNetCore.Mvc;
+
+namespace DbDataKit.Web.Auth;
+
+/// <summary>
+/// How a controller that keeps its own routes runs an operation as the signed-in person: the caller from the session, the call through <see cref="OperationPipeline"/>, and a refusal or failure as the
+/// status and <c>{ error }</c> body the controller answered before it called operations: 400 for an input or a refusal of the handler, 403 for the role, 404 when what the input names is not there, 409 when it
+/// clashes with what is there.
+/// </summary>
+public static class OperationActions
+{
+    /// <summary>The signed-in person as an operation's caller on the web, with the role names their console role stands for (an Admin holds every role name; a Viewer holds <c>viewer</c>); null when nobody is signed in.</summary>
+    public static OperationCaller? CallerOf(CurrentUser user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        if (user.Id is not { } id || user.Role is not { } role) return null;
+        return CallerOf(id, role, OperationConnection.Web);
+    }
+
+    /// <summary>A person of this server as an operation's caller, with the role names their role stands for, as they connected.</summary>
+    public static OperationCaller CallerOf(string id, UserRole role, OperationConnection connection)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        return new OperationCaller(id, OperationEndpoints.RoleNames(role == UserRole.Admin ? ServerRole.Admin : ServerRole.Viewer), connection);
+    }
+
+    /// <summary>Runs one call for the signed-in person; the result's <see cref="OperationResult.Value"/> is the typed output the controller answers with.</summary>
+    public static async Task<OperationResult> RunAsync(OperationPipeline pipeline, Operation operation, CurrentUser user, JsonObject input, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(pipeline);
+        if (CallerOf(user) is not { } caller) return OperationResult.Refused(OperationErrorKinds.Role, "Sign in first.");
+        return await pipeline.InvokeAsync(operation, caller, input, cancellation: cancellation).ConfigureAwait(false);
+    }
+
+    /// <summary>The answer to a call that gave no output.</summary>
+    public static IActionResult Refused(OperationError error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        var body = new { error = error.Message };
+        return error.Kind switch
+        {
+            OperationErrorKinds.Input => new BadRequestObjectResult(body),
+            OperationErrorKinds.Failed => error.Reason switch
+            {
+                OperationFailures.NotFound => new NotFoundObjectResult(body),
+                OperationFailures.Conflict => new ConflictObjectResult(body),
+                _ => new BadRequestObjectResult(body),
+            },
+            _ => new ObjectResult(body) { StatusCode = StatusCodes.Status403Forbidden },
+        };
+    }
+
+    /// <summary>An input object with the properties that have a value; a null is left out, as an input property not given.</summary>
+    public static JsonObject Input(params (string Name, JsonNode? Value)[] properties)
+    {
+        var input = new JsonObject();
+        foreach (var (name, value) in properties)
+            if (value is not null) input[name] = value;
+        return input;
+    }
+}

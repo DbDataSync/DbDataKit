@@ -24,8 +24,11 @@ of their command line (a summary, a usage line, a schema and a trait) and compar
 its traits. A change that offers a new command to an agent, or changes what one may touch, therefore changes that file, and the reviewer sees the line.
 The file lists every tool an agent can reach, writes included: an agent may do whatever the person may, and approval and the agent data rules work
 from each tool's traits, so a write is listed rather than left out. The Runner's and the Workspace's files list every verb of their command lines,
-although they serve no MCP yet, so a new verb is reviewed from the start. The console's file lists reads only, because the console's embedded agent
-is still given only reads; it lists the writes too once that agent works on operations as the person.
+although they serve no MCP yet, so a new verb is reviewed from the start. The console's file has two parts. First come the commands its built-in
+agent runs today, which only read and run with the console's own authority. Then come the console's operations, writes included, which an agent
+calls as its person on the console's [MCP endpoint](#the-consoles-mcp-endpoint). The operations of the Users screen are there today: `user list`,
+`user update`, `user credential-remove`, `invite create` and `invite list`, and `approval status`, which tells an agent where a step that waits for
+its person stands. The console's other screens follow.
 
 | Service | Test | File |
 | --- | --- | --- |
@@ -50,7 +53,7 @@ and on every engine; the real embedding kinds have tests of their own that need 
 
 **Approvals through MCP** (`ui mcp --ask`, plan 22a GP36): with `--ask` the commands that change something are offered too, and each call waits for the person. The server asks through the client (MCP elicitation, protocol 2025-06-18); only the client's own answer counts, and a client that cannot ask is refused any change. The default setting follows the traits: reads do not ask, writes of definitions or files ask once per tool, writes of data, structure changes, deletes, outward and elevated steps ask every time. A denied step ends the run. Every ask, approval, denial, refusal and run is a JSON line on standard error naming the person, the agent (the client's name and version), the tool and its arguments. `--refuse-data` leaves out the commands that read data. The Gateway's `semantic query` and `semantic members` are among them: they answer with rows and the values of an attribute. Tests: `DbDataKit.Cli.Tests/McpApprovalTests.cs`.
 
-**Recording and asking in the console** (`ui mcp --report-to <console address>`, plan 27a AG29; every product's `ui mcp`, Build's own server included): the server signs in to the console as the person with a token and posts what the gate asked, what the person answered and what ran, so the console's Agents page (Approvals and Record) shows outside agents' sessions. The token is made on that page ("Connect an outside agent": shown once, revocable, acts as the person, reaches only `/api/agents/outside/`) and given to the server in `DBDATAKIT_CONSOLE_USER` (the account id the page shows) and `DBDATAKIT_CONSOLE_TOKEN`, never on the command line. With `--ask`, a client that cannot ask the person (no elicitation) asks in the console's inbox and the step waits for the person's own answer there; a console that cannot be reached means the step is not run. Tests: `McpReportTests.cs`, `ConsoleAgentsTests.cs`.
+**Recording and asking in the console** (`ui mcp --report-to <console address>`, plan 27a AG29; every product's `ui mcp`, Build's own server included): the server signs in to the console as the person with a token and posts what the gate asked, what the person answered and what ran, so the console's Agents page (Approvals and Record) shows outside agents' sessions. The token is made on that page ("Connect an outside agent": shown once, revocable, acts as the person, reaches only `/api/agents/outside/` and `/api/agents/whoami`; it is a token of one of the person's [MCP clients](#mcp-clients)) and given to the server in `DBDATAKIT_CONSOLE_USER` (the account id the page shows) and `DBDATAKIT_CONSOLE_TOKEN`, never on the command line. With `--ask`, a client that cannot ask the person (no elicitation) asks in the console's inbox and the step waits for the person's own answer there; a console that cannot be reached means the step is not run. Tests: `McpReportTests.cs`, `ConsoleAgentsTests.cs`.
 
 ## Telling an agent how to work: Build's agent kit
 
@@ -75,38 +78,127 @@ The console runs `DbDataKit.Agents` for back-end agents (`ConsoleAgents`, `Agent
 - **See the record**: per session who (the person), which agent and version, and each step asked, approved, denied, refused or run; usage per person, agent and install. The words of a conversation are kept 30 days; the audit rows stay (the `agents` state module).
 - **Approvals of outside agents**: `POST /api/agents/outside/ask` puts a step an outside client could not ask its own person about in the inbox, `GET /api/agents/outside/ask/{id}` is polled for the answer, and `POST /api/agents/outside/events` adds what ran to the record.
 
+## MCP clients
+
+An MCP client is the program an outside agent connects through, such as Claude Desktop, Claude Code or Cursor. The console treats it as a
+model provider whose model runs outside the product, so it has a name and an owner but no address or key.
+
+A person registers a client in the console and owns it. Each token issued for the client signs in as that person, through that client:
+
+```
+POST /api/agents/clients               {"name": "claude-desktop", "description": "Claude Desktop on my laptop"}
+POST /api/agents/clients/<id>/tokens   {"days": 30}
+  -> {"token": "ddka_3f9c...", "user": "<account id>", "client": "claude-desktop", "record": {...}}
+```
+
+The token is shown once. The agent sends it as `Authorization: Bearer ddka_...` and acts as the person who registered the client, with that
+person's role. `GET /api/agents/whoami` answers who a token signs in as:
+
+```json
+{"person": "<account id>", "personName": "Tess", "role": "Viewer", "connection": "mcp-client", "client": "claude-desktop", "clientId": "<id>"}
+```
+
+- A person has one client of a name, compared without regard to case. Two people may each register `claude-desktop`.
+- An agent data rule whose `match` names a client (`mcp-client: claude-desktop`) holds for every client of that name. `GET /api/agents/clients` lists
+  your clients, each with the rules that hold for it and its tokens; the secret of a token is never listed again.
+- A token lasts 90 days unless `days` says otherwise, and at most 365 days.
+- Revoking a token (`DELETE /api/agents/tokens/<id>`) refuses its next call. Removing the client (`DELETE /api/agents/clients/<id>`) revokes every
+  token issued for it.
+- You see and remove your own clients. An administrator lists everyone's with `GET /api/agents/clients?all=true` and can remove any of them.
+- A request signed in with a client's token reaches the console's MCP endpoint (`/mcp`), `/api/agents/whoami` and the outside endpoints, and gets
+  403 anywhere else. An agent therefore cannot register a client or issue itself a token; the person does that with their own sign-in.
+
+There is no screen for clients yet: use the API with your signed-in session. The token that "Connect an outside agent" on the Agents page makes
+is a token of your client with the token's name: naming it `ui mcp` registers the client `ui mcp` if you have none.
+
+## The console's MCP endpoint
+
+The console answers MCP at `https://<console>/mcp`, over streamable HTTP: each JSON-RPC message is a `POST`, and each answer is one JSON
+document. The console opens no stream and keeps no session. An agent connects with a token of one of your [MCP clients](#mcp-clients) as a bearer
+token. Example, for Claude Code:
+
+```
+claude mcp add --transport http dbdatakit https://console.example.com/mcp --header "Authorization: Bearer ddka_3f9c..."
+```
+
+The tools are the console's operations: the same lines as the second part of the console's file of tools (`golden/mcp-tools.txt`, below), today
+`user_list`, `user_update`, `user_credential_remove`, `invite_create`, `invite_list` and `approval_status`. Every tool runs as you, with your role
+in the console. An agent of a viewer that calls `user_list` reads:
+
+```
+'user list' needs the role 'admin', and <account id> holds viewer here. Nothing ran.
+```
+
+What happens to a call:
+
+- A tool that only reads runs at once. The agent data rules of the client and of the call's channel apply to it ([Agent data rules](#agent-data-rules)).
+- A tool that changes something does not run at once. It waits in your inbox on the Agents page (Approvals), shown as an outside agent's step
+  through the client, and the agent is told the request's id:
+
+  ```
+  'user update' waits for <account id>'s approval (request 0b7c...). It runs once when they approve it. Nothing ran yet.
+  ```
+
+- You approve it in the inbox: the console runs it then, once, as you are at that moment (your role, your account enabled, the rules as they are
+  then). The answer to your approval says whether it ran.
+- You deny it, or nobody answers it within a day: it never runs.
+- The agent asks `approval_status` with the request's id. The answer is `pending`, `approved` (with `ran` and what the step gave), `denied` or
+  `expired`. The console keeps what an approved step gave in memory until it restarts; it never writes it to the record.
+
+The install's audit has one entry for each step that ran, naming you, the client and the step's target. The Agents page's Record has the request, your
+answer and whether the step ran. A step that the install policy asks about once per conversation asks every time here, because the endpoint keeps no
+session.
+
+A request to `/mcp` signed in any other way is refused: with no sign-in it gets 401 and a bearer challenge, and with your own browser session it
+gets 403.
+
 ## Agent data rules
 
-An agent data rule says whether an agent may run the operations that read data (the trait `reads-data`). A rule is set on a channel, on a model
-provider (for the built-in agent on that provider) or on an MCP client (for an outside agent that connects through it). The rules are in the
-install policy, `agent-policy.yml`, under `data-rules:`:
+An agent data rule says whether an agent may run the operations that read data (the trait `reads-data`). The rules are in the install policy,
+`agent-policy.yml`, under `data-rules:`, as a list. Each rule has a `match`, which says which agents' calls it is about, and `actions`, which says
+what happens to them:
 
 ```yaml
 agent-policy: 1
 data-rules:
-  channels:
-    prod: { reads-data: refuse }                     # every agent, in prod
-  model-providers:
-    cloud-model: { reads-data: { prod: refuse } }    # the built-in agent on cloud-model, in prod only
-    local-model: { reads-data: allow }               # in every channel
-  mcp-clients:
-    claude-desktop: { reads-data: refuse }           # an outside agent through claude-desktop, in every channel
+  - match: { channel: prod }                             # every agent, in prod
+    actions: { reads-data: refuse }
+  - match: { model-provider: cloud-model, channel: prod } # the built-in agent on cloud-model, in prod only
+    actions: { reads-data: refuse }
+  - match: { model-provider: local-model }               # the built-in agent on local-model, in every channel
+    actions: { reads-data: allow }
+  - match: { mcp-client: claude-desktop }                # an outside agent through claude-desktop, in every channel
+    actions: { reads-data: refuse }
 ```
+
+- The keys of `match` are `channel`, `model-provider` (for the built-in agent on that provider) and `mcp-client` (for an outside agent that
+  connects through that client); each value names one. A rule applies to a call when every key of its `match` fits the call:
+  `{ mcp-client: claude-desktop, channel: prod }` holds for an outside agent through `claude-desktop` in `prod`, and not in `dev`.
+- `actions` maps a trait to `allow`, `ask` or `refuse`. `reads-data` is the one trait a rule acts on today; `ask` makes the call wait for the
+  person every time.
+- The order of the list does not matter: every rule that applies is read, and the strictest wins.
 
 How a call is decided:
 
 - A person's own call, on the web or the command line: the rules are not read. The person's roles and the model's `access:` rules decide.
 - An agent's call of an operation that does not read data: the rules are not read.
 - An agent's call of an operation that reads data: every rule that applies to the call is read, and the strictest wins. One `refuse` refuses the
-  call, whatever the other rules allow. A rule applies when it is set on the call's channel, or on the agent's model provider or MCP client (in
-  every channel, or in the call's channel).
-- An agent whose call does not name its model provider or MCP client: every rule set on a model provider (or on an MCP client) applies to it.
+  call, whatever the other rules allow.
+- An agent whose call does not name its model provider or MCP client: every rule whose `match` names a model provider (or an MCP client) applies to
+  it.
 
 A rule can refuse a call that the person's roles allow, and never allows a call they refuse. The agent's call still goes through the person's roles,
 the model's `access:` rules and the person's approval.
 
-The rules hold for operations (`Shared/src/DbDataKit.Operations`), through `AgentDataRuleStage` in `DbDataKit.Agents`. The console's built-in agent
-and `ui mcp` call commands, which do not read these rules: `ui mcp --refuse-data` leaves out the commands that read data.
+The rules hold for operations (`Shared/src/DbDataKit.Operations`), through `AgentDataRuleStage` in `DbDataKit.Agents`, so they hold on the
+console's MCP endpoint. The console reads `agent-policy.yml` again on every call. The console's built-in agent and `ui mcp` call commands, which do
+not read these rules: `ui mcp --refuse-data` leaves out the commands that read data.
+
+When `agent-policy.yml` has an error, the console does not start: it names the file and the error, and starts once the file is fixed. When the file
+stops reading while the console runs, every agent's call of an operation is refused, through an MCP client or a model provider, whether it reads
+data or not, naming the file and its first error; nothing runs. A person's own calls are not affected. Once the file reads again, agents' calls
+are decided by it as before. Example: an administrator saves the file by hand with a tab in it; Ana's agent's `user_list` through `claude-desktop`
+is refused with the sentence naming `agent-policy.yml` and the line of the tab, while Ana lists the people on the Users screen as usual.
 
 Names are compared without regard to case: a rule on `prod` holds for a call in `PROD`. `prod` is a channel like any other: it has no rule
 unless the policy sets one.
@@ -119,13 +211,12 @@ A refused call names the rule and where it was set, and nothing runs:
 
 The same words are in the call's audit entry.
 
-The earlier setting `data-rules: cloud-providers: { reads-data: refuse }` still reads. It holds for the built-in agent on every model provider whose
-connection is a cloud one, in every channel, and its refusal ends with `under data-rules: cloud-providers`. Its `ask` makes such a read wait for the
-person every time. Use `model-providers:` for a new rule.
+A `data-rules:` that is not a list (the earlier form, with `channels:`, `model-providers:`, `mcp-clients:` or `cloud-providers:` under it)
+is refused, naming `agent-policy.yml`; write each rule as an item of the list.
 
 Changing a rule is a change of the install policy: removing a `refuse` or changing it to `allow` is listed as making the install less strict, and is
-saved only after a confirmation. The policy form of the Agents page shows the cloud providers' rule; the rules of channels, model providers and MCP
-clients are kept when the form is saved; change them in `agent-policy.yml` in the console's directory.
+saved only after a confirmation. The policy form of the Agents page keeps the rules when it saves; change them in `agent-policy.yml` in the
+console's directory.
 
 ## Where agents run
 

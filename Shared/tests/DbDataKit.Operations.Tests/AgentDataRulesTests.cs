@@ -177,6 +177,29 @@ public sealed class AgentDataRulesTests
     }
 
     [Fact]
+    public async Task A_web_call_signed_in_with_an_mcp_clients_token_is_that_clients_agent_and_its_rules_hold()
+    {
+        var pipeline = Pipeline(Rules("  mcp-clients:\n    claude-desktop: { reads-data: { prod: refuse } }\n"));
+        var person = PersonOf("web");
+        var throughClient = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+        [
+            new(DbDataKit.Web.Auth.PasswordCredentials.MethodClaim, DbDataKit.Web.Auth.AgentClientClaims.Method),
+            new(DbDataKit.Web.Auth.AgentClientClaims.Client, "claude-desktop"),
+        ], "test"));
+        var signedIn = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity([], "test"));
+
+        var agent = DbDataKit.Web.Auth.AgentClientClaims.Caller(throughClient, person);
+        Assert.Equal((OperationConnection.McpClient, "claude-desktop", "ana"), (agent.Connection, agent.Via, agent.Person));
+        Assert.Equal("'note search' is refused for ana's agent by the rule 'reads-data: refuse' of the MCP client 'claude-desktop' for the channel 'prod', set in agent-policy.yml. Nothing ran.",
+            (await SearchAsync("web", agent, pipeline, "prod")).Error);
+        Assert.Same(person, DbDataKit.Web.Auth.AgentClientClaims.Caller(signedIn, person));
+        Assert.Null((await SearchAsync("web", person, pipeline, "prod")).Error);
+        // the client's claim counts only on a principal that signed in with a client's token
+        var forged = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity([new(DbDataKit.Web.Auth.AgentClientClaims.Client, "x")], "test"));
+        Assert.Null(DbDataKit.Web.Auth.AgentClientClaims.ClientOf(forged));
+    }
+
+    [Fact]
     public void Every_rule_kind_of_this_version_is_one_every_operation_accepts()
     {
         var search = new Notes().Search;

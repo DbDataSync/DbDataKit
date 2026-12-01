@@ -1,4 +1,4 @@
-using DbDataKit.State;
+using DbDataKit.Operations;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DbDataKit.Web.Auth.Controllers;
@@ -23,106 +23,33 @@ public sealed record UserSummary(
 public sealed record UpdateUserRequest(string? Role, bool? Enabled, string? Email = null);
 
 /// <summary>
-/// Who exists, what they may do, and how they get in. Admin-only by the fallback policy.
+/// Who exists, what they may do, and how they get in. Admin-only by the fallback policy. Each route runs one of <see cref="UserOperations"/> as the signed-in person, the same operation an agent calls.
 /// </summary>
 [ApiController]
 [Route("api/users")]
-public sealed class UsersController(IUserAccounts users, ISessionStore sessions)
+public sealed class UsersController(UserOperations operations, OperationPipeline pipeline, CurrentUser currentUser)
     : ControllerBase
 {
     [HttpGet]
-    public ActionResult<IReadOnlyList<UserSummary>> List() =>
-        Ok(users.List().Select(Summarise).ToList());
+    public async Task<IActionResult> List(CancellationToken cancellation)
+    {
+        var result = await OperationActions.RunAsync(pipeline, operations.List, currentUser, OperationActions.Input(), cancellation);
+        return result.Error is { } error ? OperationActions.Refused(error) : Ok(((UserList)result.Value!).Users);
+    }
 
     [HttpPut("{id}")]
-    public IActionResult Update(string id, [FromBody] UpdateUserRequest request)
+    public async Task<IActionResult> Update(string id, [FromBody] UpdateUserRequest request, CancellationToken cancellation)
     {
-        if (users.Get(id) is not { } user)
-            return NotFound();
-
-        if (request.Email is { } email)
-        {
-            try { users.SetVerifiedEmail(id, email); }
-            catch (AccountConflictException ex) { return Conflict(new { error = ex.Message }); }
-        }
-
-        if (request.Role is { } roleName)
-        {
-            if (!Enum.TryParse<UserRole>(roleName, ignoreCase: true, out var role))
-                return BadRequest(new { error = $"'{roleName}' is not a role. Use Admin or Viewer." });
-
-            if (Demoting(user, role) is { } problem)
-                return BadRequest(new { error = problem });
-
-            users.SetRole(id, role);
-        }
-
-        if (request.Enabled is { } enabled)
-        {
-            if (!enabled && LastAdmin(user))
-            {
-                return BadRequest(new
-                {
-                    error =
-                        "This is the only enabled administrator. Disabling them would lock everybody out " +
-                        "of the tool that manages the lockout — promote somebody else first.",
-                });
-            }
-
-            users.SetEnabled(id, enabled);
-            if (!enabled)
-                sessions.DeleteAllFor(id);
-        }
-
-        return Ok(Summarise(users.Get(id)!));
+        var input = OperationActions.Input(("id", id), ("role", request.Role), ("enabled", request.Enabled), ("email", request.Email));
+        var result = await OperationActions.RunAsync(pipeline, operations.Update, currentUser, input, cancellation);
+        return result.Error is { } error ? OperationActions.Refused(error) : Ok(result.Value);
     }
 
-    /// <summary>
-    /// Removes one way in. Refused when it is the person's last, because an account with no credential
-    /// cannot be signed into and cannot be given a new one except by an invite — which is a support
-    /// call rather than a decision anybody meant to make.
-    /// </summary>
+    /// <summary>Removes one way in; refused when it is the person's last (<see cref="UserOperations.RemoveCredential"/>).</summary>
     [HttpDelete("{id}/credentials/{credentialId}")]
-    public IActionResult RemoveCredential(string id, string credentialId)
+    public async Task<IActionResult> RemoveCredential(string id, string credentialId, CancellationToken cancellation)
     {
-        if (users.Get(id) is null)
-            return NotFound();
-
-        if (users.CredentialsOf(id).Count <= 1)
-        {
-            return BadRequest(new
-            {
-                error =
-                    "This is the only way this user can sign in. Enrol another credential before " +
-                    "removing this one — an account with none can only be recovered with an invitation.",
-            });
-        }
-
-        return users.RemoveCredential(id, credentialId) ? NoContent() : NotFound();
+        var result = await OperationActions.RunAsync(pipeline, operations.RemoveCredential, currentUser, OperationActions.Input(("id", id), ("credential_id", credentialId)), cancellation);
+        return result.Error is { } error ? OperationActions.Refused(error) : NoContent();
     }
-
-    /// <summary>
-    /// Locking every administrator out of the tool that manages the lockout is a real way to lose an
-    /// afternoon, and the check is three lines.
-    /// </summary>
-    private string? Demoting(UserRecord user, UserRole to)
-    {
-        if (to == UserRole.Admin || user.Role != UserRole.Admin)
-            return null;
-
-        return LastAdmin(user)
-            ? "This is the only enabled administrator. Promote somebody else before demoting them."
-            : null;
-    }
-
-    private bool LastAdmin(UserRecord user) =>
-        user.Role == UserRole.Admin
-        && users.List().Count(u => u.Role == UserRole.Admin && u.Enabled && u.Id != user.Id) == 0;
-
-    private UserSummary Summarise(UserRecord user) => new(
-        user.Id, user.DisplayName, user.Email, user.Role.ToString(), user.Enabled,
-        users.CredentialsOf(user.Id)
-            .Select(c => new UserCredentialSummary(c.Id, c.Method, c.Label, c.CreatedAtUtc, c.LastUsedAtUtc))
-            .ToList(),
-        user.EmailVerified);
 }

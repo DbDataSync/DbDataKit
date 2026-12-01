@@ -52,6 +52,8 @@ public sealed partial class OperationCatalog
         catch (ArgumentException ex) { return $"The input of the operation '{operation.Name}': {ex.Message}"; }
         if (operation.ChannelInput is { } channel && !IsText(input["properties"]?[channel]))
             return $"The operation '{operation.Name}' says its input names the channel in '{channel}', and its input has no text property of that name.";
+        if (operation.TargetInput is { } target && !IsScalar(input["properties"]?[target]))
+            return $"The operation '{operation.Name}' says its input names its target in '{target}', and its input has no text or number property of that name.";
         return null;
     }
 
@@ -59,6 +61,13 @@ public sealed partial class OperationCatalog
     {
         System.Text.Json.Nodes.JsonValue one => one.ToString() == "string",
         System.Text.Json.Nodes.JsonArray many => many.Any(t => t?.ToString() == "string"),
+        _ => false,
+    };
+
+    private static bool IsScalar(System.Text.Json.Nodes.JsonNode? schema) => schema?["type"] switch
+    {
+        System.Text.Json.Nodes.JsonValue one => one.ToString() is "string" or "integer" or "number",
+        System.Text.Json.Nodes.JsonArray many => many.Any(t => t?.ToString() is "string" or "integer" or "number"),
         _ => false,
     };
 
