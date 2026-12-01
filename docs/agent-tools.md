@@ -173,6 +173,13 @@ What happens to a call:
 - The agent asks `approval_status` with the request's id. The answer is `pending`, `approved` (with `ran` and what the step gave), `denied` or
   `expired`. The console keeps what an approved step gave in memory until it restarts; it never writes it to the record.
 
+Approvals are given only in the console. The endpoint never takes an approval from the agent's client: no answer that comes back through the
+client, such as an MCP elicitation, counts as your yes, because the client, and the agent that drives it, could give that answer itself. The
+inbox is a page you sign in to yourself, which the agent cannot reach. Example: Ana's agent in Claude Code calls `user_update` to make Bo an
+administrator and reads that the step waits (request 0b7c...); Claude Code shows no question to approve; Ana opens the Agents page, approves, and
+the agent's next `approval_status` answers approved, ran, with Bo's record. A client that the console can reach over a stream may later be told
+that a request waits, with a link to the inbox, and nothing more.
+
 The install's audit has one entry for each step that ran, naming you, the client and the step's target. The target is the first of the inputs
 the operation names for it that the call gives: `invite create` names `email`, then `for_user_id`, so Ana's agent's invitation of `bo@example.com`
 is recorded with that address, and an invitation of an existing account with the account's id. Nothing else of the input is recorded. A

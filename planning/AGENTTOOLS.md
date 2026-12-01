@@ -123,22 +123,6 @@ Registering a client sets no rule. Example: Tess registers `claude-desktop` thro
 
 Recommendation: option 1, for the owner to confirm.
 
-### AGENTTOOLS-P25: how an agent's change on the console's MCP endpoint waits for the person
-
-Default, awaiting the owner. Built: the call answers at once that the step waits (a tool error naming the request's id), the step is a row in the
-person's inbox on the Agents page, and the console runs it, once, in the request that approves it; the agent asks `approval_status` for the outcome.
-Example: Ana's agent in Claude Code calls `user_update` to make Bo an administrator; the agent reads "'user update' waits for <Ana's id>'s
-approval (request 0b7c...)"; Ana opens the Agents page an hour later and approves; Bo is an administrator; the agent's next `approval_status`
-says approved, ran, with Bo's record. The run uses Ana's role and the agent data rules as they are when she approves, as the Gateway's module does.
-
-- Option 1 (built): answer at once, run on the person's yes, the outcome by `approval_status`. Works with any client and any proxy; the agent
-  must ask again for the result.
-- Option 2: hold the POST open until the person answers (or a timeout), then run and answer with the output. The agent gets the result in one
-  call, but most MCP clients give up on a tool call after a minute or so, and a proxy may cut a request held for long.
-- Option 3: ask through the client (MCP elicitation), which needs the server to open a stream (server-sent events) and keep a session.
-
-Recommendation: option 1 now; option 3 when the endpoint gets streams, with the inbox kept for clients that cannot ask.
-
 ### AGENTTOOLS-P26: steps asked about once per session, with no MCP session
 
 Default, awaiting the owner. The console's endpoint keeps no MCP session (as the Gateway's), so a step the policy asks about once per
