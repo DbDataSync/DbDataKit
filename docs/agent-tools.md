@@ -122,8 +122,14 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
   the rules that hold for it and its tokens; the secret of a token is never listed again.
 - A token lasts 90 days unless `days` says otherwise, and at most 365 days.
 - Revoking a token (`DELETE /api/agents/tokens/<id>`) refuses its next call. Removing the client (`DELETE /api/agents/clients/<id>`) revokes every
-  token issued for it. Removing an external connection revokes every client registered through it, and their tokens.
-- You see and remove your own clients. An administrator lists everyone's with `GET /api/agents/clients?all=true` and can remove any of them.
+  token issued for it. Removing an external connection removes every client registered through it in the same way, and their tokens. The record
+  keeps an entry when a client is registered (`mcp-client-registered`) and when it is removed (`mcp-client-removed`).
+- You see and remove your own clients. An administrator lists everyone's with `GET /api/agents/clients?all=true` and can remove any of them, but
+  cannot issue a token for another person's client.
+- A token made on the Agents page before clients existed belongs to no client. It keeps its earlier sign-in to the outside endpoints
+  (`/api/agents/outside/`) while they exist, and is refused at `/mcp` and as a bearer token. Nothing converts it: make a new token. Example: Bob's
+  token from before still lets his `ui mcp --report-to` post to the inbox, but `GET /api/agents/whoami` with it as a bearer token gets 401; a new
+  token works both ways.
 - A request signed in with a client's token reaches the console's MCP endpoint (`/mcp`), `/api/agents/whoami` and the outside endpoints, and gets
   403 anywhere else. An agent therefore cannot register a client or issue itself a token; the person does that with their own sign-in.
   An agent reaches an area of the console once that area's calls are operations, through `/mcp`, so every call an agent makes meets the agent

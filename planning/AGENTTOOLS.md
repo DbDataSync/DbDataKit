@@ -123,19 +123,6 @@ Registering a client sets no rule. Example: Tess registers `claude-desktop` thro
 
 Recommendation: option 1, for the owner to confirm.
 
-### AGENTTOOLS-P20: removing a client, and tokens made before clients
-
-Default, awaiting the owner. Removing a client deletes its row and revokes its tokens; the record keeps `mcp-client-registered` and
-`mcp-client-removed`. A person removes their own; an administrator removes anyone's and lists everyone's (`?all=true`); an administrator cannot issue a
-token for another person's client. A token made on the Agents page before this change belongs to no client: it keeps its Basic sign-in to
-`/api/agents/outside/` and is refused as a bearer token. Example: Bob's token from last week still lets his `ui mcp --report-to` post to the inbox,
-but `GET /api/agents/whoami` with it as a bearer token is 401; Bob makes a new token on the Agents page and it works both ways.
-
-- Option 1 (built): as above; no migration of old tokens (the suite is not released).
-- Option 2: the migration registers a client for each old token's name, so old tokens work as bearer tokens too.
-
-Recommendation: option 1.
-
 ### AGENTTOOLS-P21: what an invitation's audit entry names as its target
 
 Default, awaiting the owner. `invite create` names `email` as its target input, so an agent's invitation of a new person is recorded with the
