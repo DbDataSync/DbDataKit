@@ -290,6 +290,45 @@ public sealed class PipelineTests
     }
 
     [Fact]
+    public async Task An_audit_entry_holds_the_value_of_the_target_input_and_nothing_else_of_the_input()
+    {
+        var audit = new OperationAuditLog();
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Audit = audit });
+        var notes = new Notes();
+        var ana = OperationCaller.Of("ana", ["author"], OperationConnection.Web);
+        await pipeline.InvokeAsync(notes.Add, ana, new JsonObject { ["title"] = "secret plan" });
+
+        await pipeline.InvokeAsync(notes.Remove, ana, new JsonObject { ["id"] = "n1" });
+        await pipeline.InvokeAsync(notes.Remove, ana, new JsonObject { ["id"] = "n9" });
+        await pipeline.InvokeAsync(notes.Remove, OperationCaller.Of("bo", ["viewer"], OperationConnection.Web), new JsonObject { ["id"] = "n1" });
+
+        // the add names no target, so its entry holds none of its input (the title); a remove holds the id it acted on, run or failed; a call refused before its input was read holds none
+        Assert.Equal([null, "n1", "n9", null], audit.Entries.Select(e => e.Target));
+        Assert.DoesNotContain(audit.Entries, e => e.ToString().Contains("secret plan", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_catalog_refuses_a_target_input_the_input_does_not_have()
+    {
+        var bad = new Operation<NoteListInput, NoteList>("note", "find", "Finds notes", EffectClass.OfflineOnly, (_, _, _) => Task.FromResult(new NoteList([]))) { TargetInput = "id" };
+        Assert.Equal("The operation 'note find' says its input names its target in 'id', and its input has no text or number property of that name.", OperationCatalog.Problem(bad));
+        Assert.Null(OperationCatalog.Problem(new Notes().Remove));
+    }
+
+    [Fact]
+    public async Task A_failure_carries_the_reason_its_handler_gave_and_a_web_call_is_answered_with_its_status()
+    {
+        var missing = new Operation<NoteRemoveInput, Removed>("note", "drop", "Drops a note", EffectClass.RepoFilesOnly, (_, input, _) =>
+            throw new OperationFailedException($"There is no note '{input.Id}'.") { Reason = OperationFailures.NotFound });
+        var result = await new OperationPipeline().InvokeAsync(missing, OperationCaller.Of("ana", ["author"], OperationConnection.Web), new JsonObject { ["id"] = "n9" });
+
+        Assert.Equal((OperationErrorKinds.Failed, OperationFailures.NotFound), (result.Error!.Kind, result.Error.Reason));
+        Assert.Equal(404, DbDataKit.Web.Trust.OperationEndpoints.StatusOf(result.Error));
+        Assert.Equal(409, DbDataKit.Web.Trust.OperationEndpoints.StatusOf(new OperationError(OperationErrorKinds.Failed, "taken") { Reason = OperationFailures.Conflict }));
+        Assert.Equal(422, DbDataKit.Web.Trust.OperationEndpoints.StatusOf(new OperationError(OperationErrorKinds.Failed, "no")));
+    }
+
+    [Fact]
     public void A_caller_describes_itself_whole_in_one_line()
     {
         Assert.Equal("ana (roles none) on this server, on the web", OperationCaller.Of("ana", [], OperationConnection.Web).Describe());

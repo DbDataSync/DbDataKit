@@ -40,7 +40,7 @@ public sealed class Notes
     {
         if (All.RemoveAll(n => n.Id == input.Id) == 0) throw new OperationFailedException($"There is no note '{input.Id}'.");
         return Task.FromResult(new Removed(input.Id));
-    }) { Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes };
+    }) { Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes, TargetInput = "id" };
 
     /// <summary>A read of data in a channel: the operation the agent data rules narrow.</summary>
     public Operation<NoteSearchInput, NoteList> Search => new("note", "search", "Searches the notes of a channel", EffectClass.TargetReadOnly, (_, input, _) =>
