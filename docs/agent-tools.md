@@ -179,7 +179,10 @@ What happens to a call:
   then). The answer to your approval says whether it ran.
 - You deny it, or nobody answers it within a day: it never runs.
 - The agent asks `approval_status` with the request's id. The answer is `pending`, `approved` (with `ran` and what the step gave), `denied` or
-  `expired`. The console keeps what an approved step gave in memory until it restarts; it never writes it to the record.
+  `expired`. What an approved step gave (an invitation link, a list of people) is kept only in the console's memory and never written to the
+  agents' record. It is removed as soon as the agent has read it with `approval_status`, or 24 hours after the step ran, whichever comes first;
+  after that, or after the console restarts, `approval_status` says the step ran and gives no output. Example: Ana approves her agent's
+  `invite_create` for Bo; the agent's first `approval_status` gives the invitation link, and a second one says only that the step ran.
 
 Approvals are given only in the console. The endpoint never takes an approval from the agent's client: no answer that comes back through the
 client, such as an MCP elicitation, counts as your yes, because the client, and the agent that drives it, could give that answer itself. The
