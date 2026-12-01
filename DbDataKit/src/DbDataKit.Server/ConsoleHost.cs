@@ -87,6 +87,8 @@ public static class ConsoleHost
         builder.Services.AddSingleton(SessionSettingsFile.Load(settings.SettingsPath));
         // how long the setup link of a new install lives: the setup: section (plan 23a FQ19, QF5)
         builder.Services.AddSingleton(SetupLinkSettingsFile.Load(settings.SettingsPath));
+        // where the console's operations record a call an agent or a command made (a person's web call is the audit trail's)
+        builder.Services.AddSingleton<DbDataKit.Operations.IOperationAudit, ConsoleOperationAudit>();
         builder.Services.AddSessionAuth(Auth,
             sp => sp.GetRequiredService<StateDatabase>(),
             sp => PasskeyOptions.FromConfiguration(sp.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(), Auth, settings.Public.GetLeftPart(UriPartial.Authority), [], []),

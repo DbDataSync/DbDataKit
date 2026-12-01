@@ -1,0 +1,19 @@
+using DbDataKit.Operations;
+using DbDataKit.Web.Auth;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DbDataKit.Server;
+
+/// <summary>
+/// The console's operations, area by area: what a person does on the console's screens and an agent may do as that person. Each area's controller calls its operations through the
+/// <see cref="OperationPipeline"/>, and the console's golden list of tools (<c>golden/mcp-tools.txt</c> in its tests) lists every one, writes included.
+/// </summary>
+public static class ConsoleOperations
+{
+    /// <summary>Every operation of the console, in the order of the golden list: users and invitations first.</summary>
+    public static IReadOnlyList<Operation> All(IServiceProvider services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        return [.. services.GetRequiredService<UserOperations>().All];
+    }
+}
