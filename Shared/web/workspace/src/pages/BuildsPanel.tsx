@@ -26,9 +26,14 @@ function Readiness() {
       )}
       {r?.ready && r.package_store && (
         <div className="hint" data-testid="wsp-build-store">
-          Builds use the package store {r.package_store.folder} ({r.package_store.packages} packages) and install nothing. {r.isolation.setting === 'required'
+          Builds use the package store {r.package_store.folder} ({r.package_store.packages} packages) and install nothing. {r.sandbox?.launcher
+            ? 'Each build runs in a container of the sandbox launcher, with no network.'
+            : r.isolation.setting === 'required'
             ? 'Each build runs in a network namespace with no route.'
             : r.isolation.available ? 'Builds run in a network namespace with no route when this machine can make one.' : 'This machine cannot make a network namespace, so builds run without network isolation (the server is set to allow that).'}
+          {r.sandbox && !r.sandbox.launcher && r.sandbox.missing === 'allow' && (
+            <> No sandbox launcher answers on {r.sandbox.socket}, and the server is set to build without one (sandbox.missing: allow), so builds are Unsandboxed (allowed).</>
+          )}
         </div>
       )}
     </div>
@@ -109,7 +114,16 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
             {notIsolated(result.notes ?? []) && (
               <div className="empty" data-testid="wsp-build-not-isolated">Not isolated: this build ran without a network namespace (this machine cannot make one and the server is set to build anyway). Nothing was installed and no proxy was configured, but the bundler could have opened a socket.</div>
             )}
-            {result.isolated && <div className="hint" data-testid="wsp-build-isolated">The bundler ran in a network namespace with no route.</div>}
+            {result.bun && (
+              <div className="hint mono" data-testid="wsp-build-bun">
+                {result.bun.version ? `Bun ${result.bun.version}` : 'Bun of unknown version (not a program bun.pin records)'}, SHA-256 {result.bun.sha256}
+              </div>
+            )}
+            {result.sandbox === 'sandboxed' && <div className="hint" data-testid="wsp-build-sandboxed">The bundler ran in a container of the sandbox launcher, with no network and no file of the machine but the build's own.</div>}
+            {result.sandbox === 'unsandboxed-allowed' && (
+              <div className="empty" data-testid="wsp-build-unsandboxed">Unsandboxed (allowed): no sandbox launcher answered, and the server is set to build without one (sandbox.missing: allow).</div>
+            )}
+            {result.isolated && result.sandbox !== 'sandboxed' && <div className="hint" data-testid="wsp-build-isolated">The bundler ran in a network namespace with no route.</div>}
             {result.diagnostics.length > 0 && (
               <ul data-testid="wsp-build-diagnostics">
                 {result.diagnostics.map((d, i) => <li key={i} className="mono" data-testid="wsp-build-diagnostic" data-file={d.file ?? ''} data-line={d.line ?? ''}>{diagnosticLine(d)}</li>)}

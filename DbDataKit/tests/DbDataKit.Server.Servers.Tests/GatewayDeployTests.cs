@@ -5,6 +5,7 @@ using DbDataGateway.Tests.Support;
 using DbDataKit.Apps.Bundling;
 using DbDataKit.Authoring.Server;
 using DbDataKit.Deploy;
+using DbDataKit.Sandbox;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
 using DbDataWorkspace.Server;
@@ -122,6 +123,8 @@ public sealed class GatewayDeployTests : IAsyncLifetime
         {
             BuildExecutable = tool,
             Apps = new WorkspaceAppSettings(store, null, null, NetworkIsolator.IsAvailable ? NetworkIsolation.Required : NetworkIsolation.IfAvailable, 180),
+            // this test is about deploying, not sandboxing: no launcher answers on this socket and sandbox.missing is allow, so the app builds unsandboxed, as on a machine whose administrator allowed that
+            Sandbox = new SandboxServiceSettings(SandboxMissing.Allow, Path.Combine(workspaceDirectory, "no-sandbox-launcher.sock"), Path.Combine(workspaceDirectory, "no-sandbox-launcher")),
         }, WorkspaceServer.Certificate(workspaceDirectory), _ => { });
         await workspace.StartAsync();
 
