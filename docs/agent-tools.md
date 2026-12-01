@@ -153,6 +153,14 @@ The tools are the console's operations: the same lines as the second part of the
 `user_list`, `user_update`, `user_credential_remove`, `invite_create`, `invite_list` and `approval_status`. Every tool runs as you, with your role
 in the console. An agent of a viewer that calls `user_list` reads:
 
+The Workspace, the Runner and the Gateway reach the endpoint the same way, with their own operations. Each server writes its operations once,
+with `DbDataKit.Operations`, and its own screens and command line use them. The console learns a paired server's operations through its relay
+and offers them as tools on `/mcp` beside its own. An agent's call of one goes through the console's steps first (the agent data rules, the wait
+for your approval in the console's inbox, the audit), and the console then relays it to the server as you, where the server checks your roles
+on it. So there is one endpoint, one inbox and one audit, and no server's action is written a second time as a console operation. Example: Ana's
+agent publishes a package to `dev` on a Runner; the call waits in Ana's inbox on the console, and when she approves it the console calls the
+Runner as Ana, which runs it if Ana holds the role it needs there. Today no server offers operations yet, so only the console's are listed.
+
 ```
 'user list' needs the role 'admin', and <account id> holds viewer here. Nothing ran.
 ```
