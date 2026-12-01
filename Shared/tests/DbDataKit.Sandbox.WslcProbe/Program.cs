@@ -69,6 +69,8 @@ static class Probe
             watch.Restart();
             await session.PullImageAsync(new PullImageOptions(Image));
             report.Add("image pulled ms", watch.ElapsedMilliseconds.ToString());
+            var firstRun = await RunAsync(session, Settings(new List<string> { "true" }), TimeSpan.FromSeconds(120));
+            report.Add("first container ms", $"{firstRun.Milliseconds} (exit {firstRun.ExitCode})");
 
             if (mode == "privileged")
                 Privileged(session, report);
@@ -78,6 +80,19 @@ static class Probe
             watch.Restart();
             session.Terminate();
             report.Add("session terminated ms", watch.ElapsedMilliseconds.ToString());
+
+            if (mode != "privileged")
+            {
+                // The same session started again, its image already in its storage: the start a launcher pays when it starts its session.
+                watch.Restart();
+                using var again = new Session(new SessionSettings($"dbdatakit-probe-{mode}-{user}", storage));
+                again.Start();
+                report.Add("second start: session started ms", watch.ElapsedMilliseconds.ToString());
+                var first = await RunAsync(again, Settings(new List<string> { "true" }), TimeSpan.FromSeconds(120));
+                report.Add("second start: first container ms", $"{first.Milliseconds} (exit {first.ExitCode})");
+                report.Add("second start: session and first container ms", watch.ElapsedMilliseconds.ToString());
+                again.Terminate();
+            }
         }
         catch (Exception e)
         {

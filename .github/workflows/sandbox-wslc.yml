@@ -45,6 +45,12 @@ jobs:
           "== wslc --version"; wslc --version 2>&1
           "== wslc --help"; wslc --help 2>&1
           "== policy"; Get-ItemProperty HKLM:\Software\Policies\WSL -ErrorAction SilentlyContinue
+      - name: Publish the probe
+        shell: pwsh
+        run: dotnet publish Shared/tests/DbDataKit.Sandbox.WslcProbe -c Release -r win-x64 --self-contained -o C:\wslcprobe\bin
+      - name: Check wslc as the job's account, as a service under a local account and under a virtual account, and the policy
+        shell: pwsh
+        run: ./Shared/tests/DbDataKit.Sandbox.WslcProbe/wslc-check.ps1 -Probe C:\wslcprobe\bin\wslc-probe.exe
       - name: Try a container with the wslc command
         shell: pwsh
         continue-on-error: true
@@ -57,9 +63,3 @@ jobs:
           wslc run --rm mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine true 2>&1
           "exit $LASTEXITCODE in $($w.ElapsedMilliseconds) ms"
           wslc ps -a 2>&1
-      - name: Publish the probe
-        shell: pwsh
-        run: dotnet publish Shared/tests/DbDataKit.Sandbox.WslcProbe -c Release -r win-x64 --self-contained -o C:\wslcprobe\bin
-      - name: Check wslc as the job's account, as a service under a local account and under a virtual account, and the policy
-        shell: pwsh
-        run: ./Shared/tests/DbDataKit.Sandbox.WslcProbe/wslc-check.ps1 -Probe C:\wslcprobe\bin\wslc-probe.exe

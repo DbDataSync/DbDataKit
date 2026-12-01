@@ -108,18 +108,19 @@ try {
     if ($env:GITHUB_ACTIONS) { "::add-mask::$password" }
     $secure = ConvertTo-SecureString $password -AsPlainText -Force
     New-LocalUser -Name $Account -Password $secure -PasswordNeverExpires -AccountNeverExpires -Description 'wslc probe' | Out-Null
-    [ServiceLogonRight]::Grant(".\$Account")
-    Grant-Folders ".\$Account"
-    $credential = [pscredential]::new(".\$Account", $secure)
+    $qualified = "$env:COMPUTERNAME\$Account"
+    [ServiceLogonRight]::Grant($qualified)
+    Grant-Folders $qualified
+    $credential = [pscredential]::new($qualified, $secure)
     New-Service -Name WslcProbe -BinaryPathName "`"$Probe`" probe $Root" -Credential $credential -StartupType Manual | Out-Null
     $since = Start-ProbeService WslcProbe
     $file = Join-Path $Root "out\probe-$Account.txt"
     Wait-Service WslcProbe $file
     Show $file
-    $sid = (New-Object Security.Principal.NTAccount(".\$Account")).Translate([Security.Principal.SecurityIdentifier]).Value
+    $sid = (New-Object Security.Principal.NTAccount($qualified)).Translate([Security.Principal.SecurityIdentifier]).Value
     $profile = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid" -ErrorAction SilentlyContinue).ProfileImagePath
-    "profile of .\$Account ($sid): $profile, exists $(if ($profile) { Test-Path $profile } else { $false })"
-    if ((Result $file) -ne 'pass') { Show-Events $since; $failures.Add("the probe as a service under .\$Account") }
+    "profile of $qualified ($sid): $profile, exists $(if ($profile) { Test-Path $profile } else { $false })"
+    if ((Result $file) -ne 'pass') { Show-Events $since; $failures.Add("the probe as a service under $qualified") }
     sc.exe stop WslcProbe 2>&1 | Out-Null
     sc.exe delete WslcProbe | Out-Null
 
