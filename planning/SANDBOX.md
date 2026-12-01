@@ -332,7 +332,10 @@ driven by its `wslc-check.ps1`, which also runs by hand on a Windows 11 machine 
 - **The policy.** With `AllowWSLContainerPrivileged` set to 0, a container with an added capability (`SYS_ADMIN`) is refused when it is created,
   with 0x80040614 "Linux capability additions are disabled by the computer policy." A container with `Privileged` set is created and runs under
   the policy as without it, but it gets only the engine's default capabilities (`CapEff` 00000000a80425fb, without `CAP_SYS_ADMIN`) and cannot
-  mount. Without the policy, an added `SYS_ADMIN` gives a container that can mount (SANDBOX-P19).
+  mount. Without the policy, an added `SYS_ADMIN` gives a container that can mount. So the policy does not hold a privileged container on its own:
+  the launcher never sets `Privileged` and never adds a capability, and the CI check keeps asserting that a privileged container cannot mount. If a
+  later WSL changes that, the check fails, the failure is shown in testing, and the owner decides what to do; nothing is reported to Microsoft by
+  default.
 
 What is known of wslc, from the package `Microsoft.WSL.Containers` 3.0.5 (its nuspec, `README.MD`, `include/wslcsdk.h`, activation manifest) and the
 WSL repository `github.com/microsoft/WSL` (documentation under `doc/docs/api-reference`, `intune/WSL.admx`, `msipackage/package.wix.in`, and the
@@ -856,16 +859,6 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
   in a channel (`docs/authoring-metadata.md`, "Testing a connection"), without the old test's sample rows.
 
 ## Proposed decisions
-
-### SANDBOX-P19: what holds a privileged container on Windows
-
-Awaiting the owner. `AllowWSLContainerPrivileged` set to 0 refuses an added
-capability, but a container with `Privileged` set is created; on WSL 3.0.5 it gets only the engine's default capabilities and cannot mount, with
-or without the policy. Example: a program on Ben's Windows 11 machine, not ours, asks wslc for a privileged container; today it gets nothing more
-than a plain one, but a later WSL could make `Privileged` mean what it means in Docker, and the policy would not stop it. Options: (a) rely on the
-launcher never setting `Privileged` or adding capabilities, and keep the policy for added capabilities; (b) also keep the CI check's assertion that a
-privileged container cannot mount, so a WSL that changes this fails the job and the docs are corrected; (c) report the gap to Microsoft as well.
-Recommendation: (b), and (c) when the Windows launcher is built.
 
 ### SANDBOX-P26: when the wslc check runs
 
