@@ -1,0 +1,54 @@
+name: Sandbox wslc check (Windows Server 2025)
+
+on:
+  push:
+    branches: [main, next, backup/sandbox-10]
+    paths:
+      - ".github/workflows/sandbox-wslc.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wslc:
+    name: wslc on Windows Server 2025
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Discover
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $ErrorActionPreference = 'Continue'
+          "== OS"; [Environment]::OSVersion; (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion') | Select-Object ProductName, DisplayVersion, CurrentBuild, UBR, EditionID | Format-List
+          "== whoami"; whoami; whoami /groups | Select-String -Pattern 'Mandatory|Administrators'
+          "== CPU"; Get-CimInstance Win32_Processor | Select-Object Name, NumberOfCores, VirtualizationFirmwareEnabled, SecondLevelAddressTranslationExtensions, VMMonitorModeExtensions | Format-List
+          "== Hypervisor"; (Get-CimInstance Win32_ComputerSystem).HypervisorPresent; Get-CimInstance Win32_ComputerSystem | Select-Object Model, Manufacturer, TotalPhysicalMemory | Format-List
+          "== systeminfo"; systeminfo | Select-String -Pattern 'Hyper-V|hypervisor|Virtualization|OS Name|OS Version' -Context 0,4
+          "== features"; Get-WindowsFeature -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'Hyper|Container|Subsystem|VirtualMachine|WSL' } | Format-Table Name, InstallState -AutoSize
+          Get-WindowsOptionalFeature -Online -ErrorAction SilentlyContinue | Where-Object { $_.FeatureName -match 'Hyper|Container|Subsystem|VirtualMachine|WSL' } | Format-Table FeatureName, State -AutoSize
+          "== commands"; foreach ($c in 'wsl','wslc','wslconfig','wslservice') { $f = Get-Command $c -ErrorAction SilentlyContinue; if ($f) { "$c -> $($f.Source) $($f.Version)" } else { "$c: not on PATH" } }
+          where.exe wsl wslc 2>&1
+          "== WSL folders"; Get-ChildItem 'C:\Program Files\WSL' -ErrorAction SilentlyContinue | Select-Object Name, Length, LastWriteTime | Format-Table -AutoSize
+          Get-ChildItem C:\Windows\System32 -Filter 'wsl*' -ErrorAction SilentlyContinue | Select-Object Name, @{n='Version';e={$_.VersionInfo.ProductVersion}} | Format-Table -AutoSize
+          "== packages"; Get-AppxPackage -AllUsers -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'WSL|Subsystem|Linux' } | Select-Object Name, Version | Format-Table -AutoSize
+          Get-CimInstance Win32_Product -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'WSL|Subsystem' } | Select-Object Name, Version | Format-Table -AutoSize
+          "== services"; Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'wsl|vmcompute|hvhost|vmms|LxssManager' } | Format-Table Name, Status, StartType -AutoSize
+          "== wsl --version"; wsl.exe --version 2>&1
+          "== wsl --status"; wsl.exe --status 2>&1
+          "== wslc --version"; wslc --version 2>&1
+          "== wslc --help"; wslc --help 2>&1
+          "== policy"; Get-ItemProperty HKLM:\Software\Policies\WSL -ErrorAction SilentlyContinue
+      - name: Try a container with the wslc command
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $w = [Diagnostics.Stopwatch]::StartNew()
+          wslc run --rm mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine sh -c "id; uname -a; ls /sys/class/net" 2>&1
+          "exit $LASTEXITCODE in $($w.ElapsedMilliseconds) ms"
+          $w.Restart()
+          wslc run --rm mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine true 2>&1
+          "exit $LASTEXITCODE in $($w.ElapsedMilliseconds) ms"
+          wslc ps -a 2>&1
