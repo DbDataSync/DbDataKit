@@ -5,6 +5,7 @@ on:
     branches: [main, next, backup/sandbox-10]
     paths:
       - ".github/workflows/sandbox-wslc.yml"
+      - "Shared/tests/DbDataKit.Sandbox.WslcProbe/**"
   workflow_dispatch:
 
 permissions:
@@ -16,6 +17,10 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 30
     steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
       - name: Discover
         shell: pwsh
         continue-on-error: true
@@ -28,7 +33,7 @@ jobs:
           "== systeminfo"; systeminfo | Select-String -Pattern 'Hyper-V|hypervisor|Virtualization|OS Name|OS Version' -Context 0,4
           "== features"; Get-WindowsFeature -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'Hyper|Container|Subsystem|VirtualMachine|WSL' } | Format-Table Name, InstallState -AutoSize
           Get-WindowsOptionalFeature -Online -ErrorAction SilentlyContinue | Where-Object { $_.FeatureName -match 'Hyper|Container|Subsystem|VirtualMachine|WSL' } | Format-Table FeatureName, State -AutoSize
-          "== commands"; foreach ($c in 'wsl','wslc','wslconfig','wslservice') { $f = Get-Command $c -ErrorAction SilentlyContinue; if ($f) { "$c -> $($f.Source) $($f.Version)" } else { "$c: not on PATH" } }
+          "== commands"; foreach ($c in 'wsl','wslc','wslconfig','wslservice') { $f = Get-Command $c -ErrorAction SilentlyContinue; if ($f) { "${c} -> $($f.Source) $($f.Version)" } else { "${c}: not on PATH" } }
           where.exe wsl wslc 2>&1
           "== WSL folders"; Get-ChildItem 'C:\Program Files\WSL' -ErrorAction SilentlyContinue | Select-Object Name, Length, LastWriteTime | Format-Table -AutoSize
           Get-ChildItem C:\Windows\System32 -Filter 'wsl*' -ErrorAction SilentlyContinue | Select-Object Name, @{n='Version';e={$_.VersionInfo.ProductVersion}} | Format-Table -AutoSize
@@ -52,3 +57,9 @@ jobs:
           wslc run --rm mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine true 2>&1
           "exit $LASTEXITCODE in $($w.ElapsedMilliseconds) ms"
           wslc ps -a 2>&1
+      - name: Publish the probe
+        shell: pwsh
+        run: dotnet publish Shared/tests/DbDataKit.Sandbox.WslcProbe -c Release -r win-x64 --self-contained -o C:\wslcprobe\bin
+      - name: Check wslc as the job's account, as a service under a local account and under a virtual account, and the policy
+        shell: pwsh
+        run: ./Shared/tests/DbDataKit.Sandbox.WslcProbe/wslc-check.ps1 -Probe C:\wslcprobe\bin\wslc-probe.exe
