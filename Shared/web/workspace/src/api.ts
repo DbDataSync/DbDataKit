@@ -100,10 +100,10 @@ const json = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.strin
 
 /** The Workspace server's calls through the console's relay, as the signed-in person; the server checks the role on every call. */
 export const workspaceApi = {
-  /** The server's outbound list (`GET /api/v1/outbound`): the setting of its server.yaml and the destinations it added itself. */
+  /** The server's outbound list (`GET /api/v1/outbound`), kept in its state, and the destinations it added itself. */
   outbound: () => request<OutboundState>('/api/v1/outbound'),
-  /** Writes the list into the server's server.yaml (an administrator's); `null` removes the line. */
-  setOutbound: (entries: string[] | null) => request<OutboundState>('/api/v1/outbound', { method: 'PUT', body: JSON.stringify({ entries }) }),
+  /** Stores the list (an administrator's); `null` removes it. */
+  setOutbound: (entries: string[] | null, confirm = false) => request<OutboundState>('/api/v1/outbound', { method: 'PUT', body: JSON.stringify({ entries, confirm }) }),
   projects: () => request<{ projects: ProjectSummary[] }>('/api/v1/projects').then((r) => r.projects),
   createProject: (id: string, title: string | null, kind?: string, template?: string) => request<ProjectSummary>('/api/v1/projects', json({ id, ...(title ? { title } : {}), ...(kind && kind !== 'app' ? { kind } : {}), ...(template ? { template } : {}) })),
   projectKinds: () => request<{ kinds: ProjectKindInfo[] }>('/api/v1/project-kinds').then((r) => r.kinds),

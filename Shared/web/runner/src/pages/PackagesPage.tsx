@@ -177,7 +177,7 @@ export function PackagesPage() {
         <ErrorBanner error={list.error ?? detail.error} />
         {!name && <PublishingSettings canEdit={isAdmin} />}
         {!name && <PostureCard canEdit={isAdmin} />}
-        {!name && <OutboundList api={{ get: runnerApi.outbound, set: runnerApi.setOutbound }} canEdit={isAdmin} server="the Runner" queryKey={['runner']} />}
+        {!name && <OutboundList api={{ get: runnerApi.outbound, set: runnerApi.setOutbound, check: runnerApi.checkOutbound }} canEdit={isAdmin} server="the Runner" queryKey={['runner']} />}
         {!name && <PublishFromFiles canPublish={isAdmin} />}
         {!name && list.isSuccess && list.data.length === 0 && <div className="empty" data-testid="runner-no-packages">No package has been published to this runner.</div>}
         {!name && (list.data ?? []).map((p) => (

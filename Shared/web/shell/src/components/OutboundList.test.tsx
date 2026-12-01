@@ -4,15 +4,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { OutboundListView, outboundEntries, outboundEntryProblem, type OutboundListViewProps, type OutboundState } from './OutboundList'
 
 const state: OutboundState = {
-  file: 'server.yaml',
   restricted: true,
   entries: ['https://api.nuget.org', 'ssh://github.com'],
   additions: [{ reason: 'the console this server joined', destination: 'console.internal:8790' }],
 }
 
 const props = (over: Partial<OutboundListViewProps> = {}): OutboundListViewProps => ({
-  server: 'the Runner', state, loading: false, error: null, canEdit: true, restricted: true, text: 'https://api.nuget.org\nssh://github.com', busy: false, done: null,
-  onRestricted: () => {}, onText: () => {}, onSave: () => {}, ...over,
+  server: 'the Runner', state, loading: false, error: null, canEdit: true, restricted: true, text: 'https://api.nuget.org\nssh://github.com', busy: false, done: null, cutOff: null,
+  onRestricted: () => {}, onText: () => {}, onSave: () => {}, onConfirm: () => {}, onCancel: () => {}, ...over,
 })
 
 function find(node: ReactNode, testId: string): ReactElement<Record<string, unknown>> | undefined {
@@ -44,11 +43,22 @@ describe('an outbound entry as the server reads it', () => {
 describe('the outbound list of a server', () => {
   it('says what the file holds and shows what the server added itself', () => {
     const text = html()
-    expect(text).toContain('server.yaml lists 2 destinations; the Runner connects only to them')
+    expect(text).toContain('list has 2 destinations; the Runner connects only to them')
     expect(text).toContain('console.internal:8790')
-    expect(text).toContain('the console this server joined')
-    expect(text).toContain('Save to server.yaml')
-    expect(html({ state: { ...state, restricted: false, entries: null }, restricted: false })).toContain('server.yaml has no outbound list: the Runner connects anywhere.')
+    expect(text).toContain('added by the service: the console this server joined')
+    expect(html({ state: { ...state, restricted: false, entries: null }, restricted: false })).toContain('The group has no outbound list: the Runner connects anywhere.')
+  })
+
+  it('flags the connections the list leaves out, and asks before a list that cuts one off is saved', () => {
+    const flagged = html({ state: { ...state, connections: [{ connection: 'erp', destination: 'sql01.internal:1433', problem: 'sql01.internal:1433 is not on the outbound list, so the connection is refused.' }] } })
+    expect(flagged).toContain('data-connection="erp"')
+    expect(flagged).toContain('sql01.internal:1433')
+    const onConfirm = vi.fn()
+    const view = OutboundListView(props({ cutOff: [{ connection: 'erp', destination: 'sql01.internal:1433', problem: 'x' }], onConfirm }))
+    expect(find(view, 'outbound-save')!.props.disabled).toBe(true)
+    ;(find(view, 'outbound-confirm')!.props.onClick as () => void)()
+    expect(onConfirm).toHaveBeenCalled()
+    expect(renderToStaticMarkup(view)).toContain('This list cuts off 1 connection')
   })
 
   it('names a wrong entry and does not save until it is fixed', () => {

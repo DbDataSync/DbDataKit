@@ -8,18 +8,32 @@ export interface OutboundAddition {
   destination: string
 }
 
-/** `GET {prefix}/outbound`: the `outbound:` setting of the server's settings file and the destinations it added itself. `entries` is null when the file has no line. */
+/** A connection of the server that the list leaves out, or whose secret names another address than the one stored with it. */
+export interface OutboundConnectionProblem {
+  connection: string
+  destination: string | null
+  problem: string
+}
+
+/**
+ * `GET {prefix}/outbound`: the group's list and the destinations this instance added for its own work. `entries` is null when the group has no list (it connects anywhere); `connections` are the server's
+ * connections the list leaves out (absent from a server that has none to check).
+ */
 export interface OutboundState {
-  file: string
   restricted: boolean
   entries: string[] | null
   additions: OutboundAddition[]
+  connections?: OutboundConnectionProblem[]
 }
 
-/** The calls of a server's outbound list: read it, and write it (an administrator's). `null` removes the line, so the server connects anywhere. */
+/**
+ * The calls of a server's outbound list: read it, and write it (an administrator's). `null` removes the list, so the server connects anywhere; `confirm` accepts that the list cuts off connections.
+ * `check` (a server with connections) names the connections a list would cut off, before anything is stored.
+ */
 export interface OutboundListApi {
   get: () => Promise<OutboundState>
-  set: (entries: string[] | null) => Promise<OutboundState>
+  set: (entries: string[] | null, confirm?: boolean) => Promise<OutboundState>
+  check?: (entries: string[] | null) => Promise<{ cut_off: OutboundConnectionProblem[] }>
 }
 
 const PORTS: Record<string, number | undefined> = { http: 80, https: 443, ssh: 22, git: 9418, tcp: undefined }
@@ -76,9 +90,13 @@ export interface OutboundListViewProps {
   busy: boolean
   /** What the last save did, shown until the next change. */
   done: string | null
+  /** The connections the list being saved would cut off, while the administrator is asked to confirm; null otherwise. */
+  cutOff: OutboundConnectionProblem[] | null
   onRestricted: (restricted: boolean) => void
   onText: (text: string) => void
   onSave: () => void
+  onConfirm: () => void
+  onCancel: () => void
 }
 
 /** The outbound list of one server without its calls: the setting as a form, the destinations the server added itself, and the save. Hook-free so a test can draw it and press its buttons. */
@@ -96,9 +114,17 @@ export function OutboundListView(p: OutboundListViewProps) {
           <>
             <div className="hint" data-testid="outbound-now" data-restricted={p.state.restricted}>
               {p.state.restricted
-                ? `${p.state.file} lists ${p.state.entries?.length ?? 0} destination${(p.state.entries?.length ?? 0) === 1 ? '' : 's'}; ${p.server} connects only to them and to the destinations it added itself.`
-                : `${p.state.file} has no outbound list: ${p.server} connects anywhere.`}
+                ? `The group's list has ${p.state.entries?.length ?? 0} destination${(p.state.entries?.length ?? 0) === 1 ? '' : 's'}; ${p.server} connects only to them and to the destinations it adds itself.`
+                : `The group has no outbound list: ${p.server} connects anywhere.`}
             </div>
+            {(p.state.connections ?? []).length > 0 && (
+              <div className="banner" role="alert" style={{ marginTop: 6 }} data-testid="outbound-connections">
+                <div>Connections the list leaves out are refused:</div>
+                {p.state.connections!.map((c) => (
+                  <div key={c.connection} data-testid="outbound-connection" data-connection={c.connection}><strong>{c.connection}</strong>{c.destination ? <> (<code>{c.destination}</code>)</> : null}: {c.problem}</div>
+                ))}
+              </div>
+            )}
             <fieldset disabled={!p.canEdit || p.busy} style={{ border: 0, padding: 0, margin: '8px 0 0' }}>
               <label className="row" style={{ gap: 6 }}>
                 <input type="radio" name="outbound-mode" checked={!p.restricted} onChange={() => p.onRestricted(false)} data-testid="outbound-mode-any" />
@@ -119,17 +145,27 @@ export function OutboundListView(p: OutboundListViewProps) {
             {problems.map((problem) => <div key={problem} className="hint" data-testid="outbound-problem">{problem}</div>)}
             {p.state.additions.length > 0 && (
               <div style={{ marginTop: 8 }} data-testid="outbound-additions">
-                <div className="hint">Added by {p.server} itself, without an entry:</div>
+                <div className="hint">Added by the service for its own work, on this instance; they are not stored in the list:</div>
                 {p.state.additions.map((a) => (
                   <div key={`${a.reason}/${a.destination}`} className="row" style={{ gap: 8 }} data-testid="outbound-addition" data-destination={a.destination}>
-                    <code>{a.destination}</code><span className="hint">{a.reason}</span>
+                    <code>{a.destination}</code><span className="hint">added by the service: {a.reason}</span>
                   </div>
                 ))}
               </div>
             )}
+            {p.cutOff && (
+              <div className="banner" role="alert" style={{ marginTop: 8 }} data-testid="outbound-confirm-ask">
+                <div>This list cuts off {p.cutOff.length} connection{p.cutOff.length === 1 ? '' : 's'}; {p.cutOff.length === 1 ? 'it is' : 'they are'} refused once you save:</div>
+                {p.cutOff.map((c) => <div key={c.connection} data-testid="outbound-cut-off" data-connection={c.connection}><strong>{c.connection}</strong>{c.destination ? <> (<code>{c.destination}</code>)</> : null}</div>)}
+                <div className="row" style={{ gap: 8, marginTop: 6 }}>
+                  <button type="button" className="btn btn-sm" onClick={p.onCancel} data-testid="outbound-confirm-cancel">Keep editing</button>
+                  <button type="button" className="btn btn-danger btn-sm" disabled={p.busy} onClick={p.onConfirm} data-testid="outbound-confirm">Save and cut them off</button>
+                </div>
+              </div>
+            )}
             {p.canEdit ? (
               <div className="row" style={{ gap: 10, marginTop: 8 }}>
-                <button type="button" className="btn btn-primary btn-sm" disabled={p.busy || problems.length > 0} onClick={p.onSave} data-testid="outbound-save">{p.busy ? 'Saving…' : `Save to ${p.state.file}`}</button>
+                <button type="button" className="btn btn-primary btn-sm" disabled={p.busy || problems.length > 0 || p.cutOff !== null} onClick={p.onSave} data-testid="outbound-save">{p.busy ? 'Saving…' : 'Save the list'}</button>
                 {p.done && <span className="hint" data-testid="outbound-done">{p.done}</span>}
               </div>
             ) : (
@@ -142,28 +178,44 @@ export function OutboundListView(p: OutboundListViewProps) {
   )
 }
 
-/** The outbound list of a server: read for anyone who may read the server, changed by an administrator, written into its settings file and used at once. The server audits each change. */
+/**
+ * The outbound list of a server's group: read for anyone who may read the server, changed by an administrator, kept in the group's state and used at once. A list that cuts off a connection of the
+ * server is shown first and saved only once the administrator confirms. The server audits each change.
+ */
 export function OutboundList({ api, canEdit, server, queryKey }: { api: OutboundListApi; canEdit: boolean; server: string; queryKey: readonly unknown[] }) {
   const client = useQueryClient()
   const state = useQuery({ queryKey: [...queryKey, 'outbound'], queryFn: api.get, staleTime: 0 })
   const [form, setForm] = useState<{ restricted: boolean; text: string } | null>(null)
   const [done, setDone] = useState<string | null>(null)
+  const [cutOff, setCutOff] = useState<OutboundConnectionProblem[] | null>(null)
   const save = useMutation({
-    mutationFn: (entries: string[] | null) => api.set(entries),
-    onSuccess: (next) => {
+    mutationFn: async ({ entries, confirm }: { entries: string[] | null; confirm: boolean }) => {
+      if (!confirm && api.check) {
+        const checked = await api.check(entries)
+        if (checked.cut_off.length > 0) return { asked: checked.cut_off }
+      }
+      return { saved: await api.set(entries, confirm) }
+    },
+    onSuccess: (result) => {
+      if ('asked' in result) { setCutOff(result.asked ?? []); return }
+      const next = result.saved!
       client.setQueryData([...queryKey, 'outbound'], next)
       setForm(null)
+      setCutOff(null)
       setDone(next.restricted ? `Saved: ${server} connects only to the listed destinations from now on.` : `Saved: ${server} connects anywhere from now on.`)
     },
   })
   const current = form ?? { restricted: state.data?.restricted ?? false, text: (state.data?.entries ?? []).join('\n') }
+  const entries = current.restricted ? outboundEntries(current.text) : null
   return (
     <OutboundListView
       server={server} state={state.data ?? null} loading={state.isLoading} error={state.error ?? save.error} canEdit={canEdit}
-      restricted={current.restricted} text={current.text} busy={save.isPending} done={done}
-      onRestricted={(restricted) => { setForm({ ...current, restricted }); setDone(null); save.reset() }}
-      onText={(text) => { setForm({ ...current, text }); setDone(null); save.reset() }}
-      onSave={() => save.mutate(current.restricted ? outboundEntries(current.text) : null)}
+      restricted={current.restricted} text={current.text} busy={save.isPending} done={done} cutOff={cutOff}
+      onRestricted={(restricted) => { setForm({ ...current, restricted }); setDone(null); setCutOff(null); save.reset() }}
+      onText={(text) => { setForm({ ...current, text }); setDone(null); setCutOff(null); save.reset() }}
+      onSave={() => save.mutate({ entries, confirm: false })}
+      onConfirm={() => save.mutate({ entries, confirm: true })}
+      onCancel={() => setCutOff(null)}
     />
   )
 }
