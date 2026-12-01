@@ -320,7 +320,7 @@ driven by its `wslc-check.ps1`, which also runs by hand on a Windows 11 machine 
   account's local application data.
 - **From a service under a virtual account.** The same service under `NT SERVICE\WslcProbeVa` passes every check too, with the storage in a
   folder and under its profile (`C:\Windows\ServiceProfiles\WslcProbeVa\AppData\Local`), which the service manager loads. There is no error
-  to record: on WSL 3.0.5 a virtual account works (SANDBOX-P1).
+  to record: on WSL 3.0.5 a virtual account works (SANDBOX-P18).
 - **What a container reaches.** With networking `None`, every capability dropped, the run's folder at `/work` and a shared folder read-only at
   `/shared`: the container has only `lo`; a connection to 1.1.1.1 fails with "Network unreachable" and one to the loopback is refused; `CapEff`,
   `CapPrm` and `CapBnd` are 0, seccomp is in filter mode, and `NoNewPrivs` is 0 (wslc does not set it); a file written to `/work` appears in the
@@ -332,7 +332,7 @@ driven by its `wslc-check.ps1`, which also runs by hand on a Windows 11 machine 
 - **The policy.** With `AllowWSLContainerPrivileged` set to 0, a container with an added capability (`SYS_ADMIN`) is refused when it is created,
   with 0x80040614 "Linux capability additions are disabled by the computer policy." A container with `Privileged` set is created and runs under
   the policy as without it, but it gets only the engine's default capabilities (`CapEff` 00000000a80425fb, without `CAP_SYS_ADMIN`) and cannot
-  mount. Without the policy, an added `SYS_ADMIN` gives a container that can mount (SANDBOX-P2).
+  mount. Without the policy, an added `SYS_ADMIN` gives a container that can mount (SANDBOX-P19).
 
 What is known of wslc, from the package `Microsoft.WSL.Containers` 3.0.5 (its nuspec, `README.MD`, `include/wslcsdk.h`, activation manifest) and the
 WSL repository `github.com/microsoft/WSL` (documentation under `doc/docs/api-reference`, `intune/WSL.admx`, `msipackage/package.wix.in`, and the
@@ -857,7 +857,7 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
 
 ## Proposed decisions
 
-### SANDBOX-P1: the account of the Windows launcher service
+### SANDBOX-P18: the account of the Windows launcher service
 
 Default, awaiting the owner. On WSL 3.0.5 the CI check started a wslc session from a
 service under a virtual service account (`NT SERVICE\WslcProbeVa`) as well as under a local account with a profile. Example: Ana installs the
@@ -868,7 +868,7 @@ the dedicated local account; (b) use a virtual account, as the suite's other ser
 refuses it. Recommendation: (b), with the CI check kept running so a WSL that refuses a virtual account fails the job before an install
 breaks. SANDBOX-11 keeps the local account until the owner answers.
 
-### SANDBOX-P2: what holds a privileged container on Windows
+### SANDBOX-P19: what holds a privileged container on Windows
 
 Awaiting the owner. `AllowWSLContainerPrivileged` set to 0 refuses an added
 capability, but a container with `Privileged` set is created; on WSL 3.0.5 it gets only the engine's default capabilities and cannot mount, with
@@ -878,7 +878,7 @@ launcher never setting `Privileged` or adding capabilities, and keep the policy 
 privileged container cannot mount, so a WSL that changes this fails the job and the docs are corrected; (c) report the gap to Microsoft as well.
 Recommendation: (b), and (c) when the Windows launcher is built.
 
-### SANDBOX-P3: when the wslc check runs
+### SANDBOX-P26: when the wslc check runs
 
 Default, awaiting the owner. The job takes about 6 minutes of a Windows runner. Example: a pull request
 that changes only `Shared/src/DbDataKit.Config` does not start it; one that changes `Shared/src/DbDataKit.Sandbox`, the probe, the workflow or
