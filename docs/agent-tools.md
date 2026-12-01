@@ -115,11 +115,17 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
 {"person": "<account id>", "personName": "Tess", "role": "Viewer", "connection": "mcp-client", "client": "claude-desktop", "clientId": "<id>"}
 ```
 
-- A person has one client of a name, compared without regard to case. Two people may each register `claude-desktop`.
-- A client's calls are matched by the agent data rules through its connection: a rule on `model-provider: outside-agents`, or on
+- A client's name is unique per person, compared without regard to case, and only tells that person's clients apart. Two people may each
+  register `claude-desktop`, and Tess's `Claude-Desktop` is the same name as her `claude-desktop`.
+- The rules reach a client through its connection, not its name. A client's calls are matched by the agent data rules through its connection: a rule on `model-provider: outside-agents`, or on
   `model-location: cloud` when the connection's `locality` is `cloud`, holds for every client registered through it. A rule whose `match` names a
   client (`mcp-client: claude-desktop`) holds for every client of that name. `GET /api/agents/clients` lists your clients, each with its connection,
   the rules that hold for it and its tokens; the secret of a token is never listed again.
+- A client carries the rules of the connection it was registered through, which an administrator sets in the install policy. Registering a
+  client sets no rule, and a person cannot add one to their client. An administrator who wants people to choose defines two external
+  connections, such as `outside-agents` and `outside-agents-no-data`, with the rule `match: { model-provider: outside-agents-no-data }`,
+  `actions: { reads-data: refuse }` on the second; a person picks one of them when registering a client, and the client's agent may read data
+  through the first and not through the second.
 - A token lasts 90 days unless `days` says otherwise, and at most 365 days.
 - Revoking a token (`DELETE /api/agents/tokens/<id>`) refuses its next call. Removing the client (`DELETE /api/agents/clients/<id>`) revokes every
   token issued for it. Removing an external connection removes every client registered through it in the same way, and their tokens. The record
@@ -153,6 +159,14 @@ The tools are the console's operations: the same lines as the second part of the
 `user_list`, `user_update`, `user_credential_remove`, `invite_create`, `invite_list` and `approval_status`. Every tool runs as you, with your role
 in the console. An agent of a viewer that calls `user_list` reads:
 
+The Workspace, the Runner and the Gateway reach the endpoint the same way, with their own operations. Each server writes its operations once,
+with `DbDataKit.Operations`, and its own screens and command line use them. The console learns a paired server's operations through its relay
+and offers them as tools on `/mcp` beside its own. An agent's call of one goes through the console's steps first (the agent data rules, the wait
+for your approval in the console's inbox, the audit), and the console then relays it to the server as you, where the server checks your roles
+on it. So there is one endpoint, one inbox and one audit, and no server's action is written a second time as a console operation. Example: Ana's
+agent publishes a package to `dev` on a Runner; the call waits in Ana's inbox on the console, and when she approves it the console calls the
+Runner as Ana, which runs it if Ana holds the role it needs there. Today no server offers operations yet, so only the console's are listed.
+
 ```
 'user list' needs the role 'admin', and <account id> holds viewer here. Nothing ran.
 ```
@@ -171,13 +185,34 @@ What happens to a call:
   then). The answer to your approval says whether it ran.
 - You deny it, or nobody answers it within a day: it never runs.
 - The agent asks `approval_status` with the request's id. The answer is `pending`, `approved` (with `ran` and what the step gave), `denied` or
-  `expired`. The console keeps what an approved step gave in memory until it restarts; it never writes it to the record.
+  `expired`. What an approved step gave (an invitation link, a list of people) is kept only in the console's memory and never written to the
+  agents' record. It is removed as soon as the agent has read it with `approval_status`, or 24 hours after the step ran, whichever comes first;
+  after that, or after the console restarts, `approval_status` says the step ran and gives no output. Example: Ana approves her agent's
+  `invite_create` for Bo; the agent's first `approval_status` gives the invitation link, and a second one says only that the step ran.
+
+Approvals are given only in the console. The endpoint never takes an approval from the agent's client: no answer that comes back through the
+client, such as an MCP elicitation, counts as your yes, because the client, and the agent that drives it, could give that answer itself. The
+inbox is a page you sign in to yourself, which the agent cannot reach. Example: Ana's agent in Claude Code calls `user_update` to make Bo an
+administrator and reads that the step waits (request 0b7c...); Claude Code shows no question to approve; Ana opens the Agents page, approves, and
+the agent's next `approval_status` answers approved, ran, with Bo's record. A client that the console can reach over a stream may later be told
+that a request waits, with a link to the inbox, and nothing more.
 
 The install's audit has one entry for each step that ran, naming you, the client and the step's target. The target is the first of the inputs
 the operation names for it that the call gives: `invite create` names `email`, then `for_user_id`, so Ana's agent's invitation of `bo@example.com`
-is recorded with that address, and an invitation of an existing account with the account's id. Nothing else of the input is recorded. The Agents page's Record has the request, your
-answer and whether the step ran. A step that the install policy asks about once per conversation asks every time here, because the endpoint keeps no
-session.
+is recorded with that address, and an invitation of an existing account with the account's id. Nothing else of the input is recorded. A
+person's own click on a screen calls the same operation and is recorded the same way, refused, run or failed, as one entry. Every call of an agent is
+recorded, reads included; a person's read is recorded only when the operation reads data, so Ana browsing the Users screen leaves no entry, while
+her agent's `user list` does. The Agents page's Record has the request, your
+answer and whether the step ran. A step that the install policy asks about once per conversation or session asks every time here, because the endpoint
+keeps no session: no `Mcp-Session-Id` is given, and each call stands alone. Example: an agent that invites three people in a row through `/mcp`
+puts three requests in your inbox, where the built-in agent in one conversation would ask about a step that asks once only the first time.
+
+An agent's change to people waits for the person every time, in a conversation with the built-in agent as well as here: each invitation, each
+role changed and each account disabled or enabled is shown to the person on its own. `invite create` carries the trait `outward`, because the
+invitation's link is a way into the console that leaves the suite in the agent's answer. `user update` declares on the operation that an agent's
+call of it asks every time, since no trait describes a change of who may do what. `user credential-remove` asks every time through its trait
+`deletes`. Example: Ana's agent invites Bo as an administrator and Ana approves; when the agent then invites Cy in the same conversation, Ana is
+asked again, and when it changes Dee's role and then Eli's, Ana is asked about each.
 
 A request to `/mcp` signed in any other way is refused: with no sign-in it gets 401 and a bearer challenge, and with your own browser session it
 gets 403.

@@ -47,8 +47,8 @@ keep that model from being a rework (R1 to R8).
   token, as the person through the client. The console's `OperationPipeline` is registered with `AgentDataRuleStage` and the install policy's
   prompting, read again on every call. A step that asks for the person's approval waits in their inbox (`IOperationApprovalQueue`: the call ends
   `pending` with the request's id) and runs once when they approve it there, as they are then; `approval status` tells the agent what came of it.
-  Only the console's own operations are offered: the Workspace's, the Runner's and the Gateway's come as console operations that call the relay as
-  the person (AGENTTOOLS-8, AGENTTOOLS-9).
+  Only the console's own operations are offered: the Workspace's, the Runner's and the Gateway's are each server's own operations, which the console
+  learns through the relay and offers on `/mcp` (AGENTTOOLS-20, then AGENTTOOLS-8 and AGENTTOOLS-9).
 - **MCP clients.** A person registers **MCP clients** (`McpClientsController`, `/api/agents/clients`; rows of the `agents` state
   module) and issues each a token; the token, as a bearer token, signs in as that person through that client (`IAgentClientCredentials`,
   `AgentClientClaims` in `DbDataKit.Web`) and reaches only `/mcp`, `/api/agents/whoami` and `/api/agents/outside/` (`docs/agent-tools.md`, "MCP clients").
@@ -71,17 +71,19 @@ keep that model from being a rework (R1 to R8).
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | AGENTTOOLS-6 | The console's embedded agent on operations as the person, replacing the console-authority tools (no console-authority kind is kept; existing agent definitions keep working with the person's reach); the same tools as the console's MCP endpoint | none | M | `ConsoleAgentsTests`: the chat offers the same tools as the MCP endpoint for the same person; a viewer's agent cannot change anything; the console's `golden/mcp-tools.txt` lists the writes its agent can now reach |
-| AGENTTOOLS-7 | Console operations, area by area (one task branch each): the rest of users and invitations, which is the identity home's administration through the relay (people, groups, role assignments, clients, group and attribute mappings, tokens, service accounts: `IdentityAdminApi`, called by the console's `IdentityHost` and the Gateway's management; the `identity` verbs of planning/CLI.md; the console's own users and invitations are built; this slice first adds the mark of an operation that stores roles as data, which exempts it from the audit's `ServerRole` check (`Shared/src/DbDataKit.Operations/README.md`, "The audit and the golden list"), and uses it for `identity assign`, `identity map-group` and the join tokens' role ceiling; beside it, `TargetInput` becomes an ordered list of input properties whose first one present is the target, the catalog refusing a name that is not a text or number property, and `invite create` names `email` then `for_user_id` (`Shared/src/DbDataKit.Operations/README.md`, "The record of every call")), servers (with the join tokens), connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input property that identifies what it acts on (its target, for example a note's id), and its audit entry records that value, as the management API does; nothing else of the input is recorded | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; a test calls `invite create` with `for_user_id` and sees the account's id recorded as the target, and with `email` the address |
-| AGENTTOOLS-8 | Workspace operations through the console: create, edit, check, build, preview and publish a project of every kind; the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay; the relay to the deleted Build server goes) | none | L | an MCP test authors, builds and publishes a build, a sync and a store project as a person; each change waits for an approval; a denied step changes nothing; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
-| AGENTTOOLS-9 | Runner and Gateway configuration through the console: packages, channels, runs; data sources, apps, semantic models | none | L | an MCP test publishes a package to `dev` and runs it; adds a data source; each as the person |
-| AGENTTOOLS-10 | The Gateway's `mcp` module tools as operations, with the agent data rules; the operations the end user's app calls offered as tools (front end). Once they are operations, the module's tools write their lines through `OperationSurface.Golden` into the Gateway's existing `mcp-tools.txt`, in the same form as its other lines; CLOUDDEV-5's tool list for the Gateway comes from that file | none | M | the module's tests pass unchanged; a read through a client whose rule refuses data is refused naming the rule; the person's column masks still apply |
+| AGENTTOOLS-7 | Console operations, area by area (one task branch each): the rest of users and invitations, which is the identity home's administration through the relay (people, groups, role assignments, clients, group and attribute mappings, tokens, service accounts: `IdentityAdminApi`, called by the console's `IdentityHost` and the Gateway's management; the `identity` verbs of planning/CLI.md; the console's own users and invitations are built; this slice first adds the mark of an operation that stores roles as data, which exempts it from the audit's `ServerRole` check (`Shared/src/DbDataKit.Operations/README.md`, "The audit and the golden list"), and uses it for `identity assign`, `identity map-group` and the join tokens' role ceiling; beside it, `TargetInput` becomes an ordered list of input properties whose first one present is the target, the catalog refusing a name that is not a text or number property, and `invite create` names `email` then `for_user_id` (`Shared/src/DbDataKit.Operations/README.md`, "The record of every call"); and an agent's change to people asks every time (`docs/agent-tools.md`, "The console's MCP endpoint"): `invite create` gains the trait `outward`, and `user update` declares on the operation that an agent's call of it asks every time, read by the pipeline's prompting with the traits (`Shared/src/DbDataKit.Operations/README.md`, "One path for every call"); and the users' and invitations' routes move from the console's audit trail to the operations' audit, which every later slice does for its own area: the operation records every call, a person's clicks included (refused, run or failed), the trail stops recording a route once it calls an operation, so no route is recorded twice or in two shapes, and a person's call of an operation that only reads definitions is not recorded while an agent's is (`Shared/src/DbDataKit.Operations/README.md`, "The record of every call"; `DbDataKit/README.md`, "The audit trail")), servers (with the join tokens), connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input property that identifies what it acts on (its target, for example a note's id), and its audit entry records that value, as the management API does; nothing else of the input is recorded | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; a test calls `invite create` with `for_user_id` and sees the account's id recorded as the target, and with `email` the address; a test makes an agent's second `user update` in the same session and sees it wait again, the same for a second `invite create`, and the console's `golden/mcp-tools.txt` lists `invite_create` with `outward`; in each area, a test sees a person's click on its screen recorded as one entry written by the operation and none by the trail, and a test sees a person's `reads-definitions` call not recorded while an agent's same call is |
+| AGENTTOOLS-8 | The Workspace's own operations (`DbDataKit.Operations`, used by its screens and its command line), offered through the console (AGENTTOOLS-20): create, edit, check, build, preview and publish a project of every kind; the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay; the relay to the deleted Build server goes). No Workspace action is written again as a console operation; the Workspace checks the person's roles | AGENTTOOLS-20 | L | an MCP test through the console's `/mcp` authors, builds and publishes a build, a sync and a store project as a person; each change waits for an approval in the console's inbox; a denied step changes nothing; the Workspace's `golden/mcp-tools.txt` lists its operations; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
+| AGENTTOOLS-9 | The Runner's and the Gateway's own operations (`DbDataKit.Operations`, used by their screens and command lines), offered through the console (AGENTTOOLS-20): packages, channels, runs; data sources, apps, semantic models. No server action is written again as a console operation; each server checks the person's roles | AGENTTOOLS-20 | L | an MCP test through the console's `/mcp` publishes a package to `dev` and runs it, and adds a data source, each as the person, each change waiting in the console's inbox; the Runner's and the Gateway's `golden/mcp-tools.txt` list their operations |
+| AGENTTOOLS-10 | The Gateway's `mcp` module tools as the Gateway's own operations, with the agent data rules (the same operations the console offers on its `/mcp` through AGENTTOOLS-20, written once); the operations the end user's app calls offered as tools (front end). Once they are operations, the module's tools write their lines through `OperationSurface.Golden` into the Gateway's existing `mcp-tools.txt`, in the same form as its other lines; CLOUDDEV-5's tool list for the Gateway comes from that file | none | M | the module's tests pass unchanged; a read through a client whose rule refuses data is refused naming the rule; the person's column masks still apply |
 | AGENTTOOLS-11 | Screens: the agent data rule of a channel, a model provider and an MCP client; MCP client registration and tokens over `/api/agents/clients` (`docs/ui-editors.md` rows) | none | M | Playwright: register a client, set its rule to refuse, see the refusal in its record |
-| AGENTTOOLS-13 | Remove `ui mcp` from every product (Build's own MCP server included) once the console's and the Gateway's MCP endpoints serve operations; with it `--ask`, `--report-to` and the console's `/api/agents/outside/` and the adapter of AGENTTOOLS-4 for the old token. The commands answer with the sentence naming the console's and the Gateway's MCP; voids `docs/agent-tools.md` ("Model Context Protocol: `ui mcp`", "Recording and asking in the console"), `DbDataBuild/docs/agents.md` (its MCP server), `McpServerTests`, `McpApprovalTests`, `McpReportTests` and Build's `McpServerTests`, each updated or deleted in the same pull request | AGENTTOOLS-10 | M | `RemovedCommands` tests: `ui mcp` in each product answers naming the replacement; no code path starts a stdio MCP server; the goldens are of operations |
+| AGENTTOOLS-13 | Remove `ui mcp` from every product (Build's own MCP server included) once the console's and the Gateway's MCP endpoints serve operations; with it `--ask`, `--report-to` and the console's `/api/agents/outside/` and the adapter of AGENTTOOLS-4 for the old token. `ui mcp` is simply removed: it is an unknown command, as any other, with no message naming a replacement, and its removal is noted in `docs/release-notes-pending.md` when it lands; voids `docs/agent-tools.md` ("Model Context Protocol: `ui mcp`", "Recording and asking in the console"), `DbDataBuild/docs/agents.md` (its MCP server), `McpServerTests`, `McpApprovalTests`, `McpReportTests` and Build's `McpServerTests`, each updated or deleted in the same pull request | AGENTTOOLS-10 | M | `ui mcp` in each product is refused as an unknown command, as any other, and no test looks for a sentence naming a replacement; `docs/release-notes-pending.md` notes the removal; no code path starts a stdio MCP server; the goldens are of operations |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
 | AGENTTOOLS-16 | An install policy that does not read stops agents, not people (`docs/agent-tools.md`, "Agent data rules"): the console refuses to start while `agent-policy.yml` has an error, naming the file and the error; while it runs, every agent's call of an operation (through an MCP client or a model provider) is refused while the file does not read, naming the file and its first error; a person's own calls are not affected. Today a policy that does not read is read as no policy | none | S | a test starts the console with a broken file and sees it refuse, naming the file; a test breaks the file while the console runs and sees an MCP client's read and write refused while a person's call works; fixing the file restores the agent's calls |
 | AGENTTOOLS-17 | The agent data rules as a list (`docs/agent-tools.md`, "Agent data rules"): `data-rules:` in `agent-policy.yml` (still `agent-policy: 1`, an open format changed in place) becomes a list of rules, each a `match` (`channel`, `model-provider`, `model-location`, `mcp-client`; a rule applies when every key fits the call; `model-location: cloud` holds for every model provider whose connection is a cloud one, now or added later, and not for MCP clients) and `actions` (a trait to `allow`, `ask` or `refuse`), every applying rule read and the strictest winning; the reader (`AgentPolicy`, `AgentDataRules`, `PolicyEditing` in `DbDataKit.Agents`), `AgentDataRuleStage` and the client listing that shows each client's rules (`McpClientsController`) change to it, and their tests; the Agents page's cloud setting (`policy-cloud-reads-data`) writes the rule `match: { model-location: cloud }`; a `data-rules:` mapping (the earlier nested form, `cloud-providers:` with it) is refused with a message naming the file (for `cloud-providers:`, saying to use `match: { model-location: cloud }`), a clean break said in `docs/release-notes-pending.md`; this removes the adapter of AGENTTOOLS-3 that read the old `data-rules: cloud-providers` form | none | M | the existing data-rule tests pass rewritten to the list; a test shows a combined match (an MCP client in one channel) holding in that channel and not in another; a test reads the earlier nested form and sees it refused naming the file; a test sets `match: { model-location: cloud }`, adds a cloud model provider after it and sees that provider's agent held to the rule, and an MCP client not |
 | AGENTTOOLS-18 | An agent's call that names no model provider or MCP client is refused (`docs/agent-tools.md`, "Agent data rules"): the operation pipeline refuses every agent's call whose `OperationCaller.Via` is empty, whatever the operation and the rules, naming the fault; today such a call is held to every provider and client rule | none | S | a test builds an agent's caller with no `Via` and sees an operation that reads nothing refused with that sentence, and a person's call with no `Via` run; the tests of the earlier behaviour are changed to it |
 | AGENTTOOLS-19 | MCP clients registered from an external model connection (`docs/agent-tools.md`, "MCP clients"), reworking today's clients (rows of the console's `agents` state module that any signed-in person registers by name): a `connection/2` of kind `model-provider` with `provider: external` (no endpoint and no key; its own properties such as `locality`), read with the other model-provider connections and listed on the Models tab (extend the loader of `model-provider` in `ConnectionDefinitionLoader` and `ModelProviders`, the `connection` entry of `docs/formats.json` and the Model providers row of `docs/ui-editors.md`, rather than a new format); `POST /api/agents/clients` names one of the external connections available to the person and is refused, naming the reason, when there is none (until role-based access to connections exists, every signed-in person may use every external connection); removing the connection revokes its clients and their tokens; a client's calls carry its connection, so the data rules match them by `model-provider` and `model-location`; the MCP clients row of `docs/ui-editors.md` changes with it. Open question for the owner: whether the `mcp-client` key of `match` is still needed once every client runs through a model-provider connection | AGENTTOOLS-17 | M | tests: with no external connection, a registration is refused naming the reason; with one, a person registers a client through it and its token works on `/mcp`; removing the connection ends the client's calls (its next call is refused) and its tokens; a rule `match: { model-location: cloud }`, `actions: { reads-data: refuse }` refuses a client's read through a connection whose `locality` is `cloud` |
+| AGENTTOOLS-20 | A server's operations offered on the console's `/mcp`: a paired server (Workspace, Runner, Gateway) lists its operations to the console through the relay (name, summary, input and output schemas, traits, target, role); the console offers them as tools on `/mcp` beside its own, and runs an agent's call through its `OperationPipeline` (the agent data rules, the approval in the console's inbox only, the audit) and then relays it to the server as the person, where the server checks the person's roles. Overlaps: `ConsoleRelay` is extended (a route that lists a server's operations and one that calls one, as the person, the way the relay passes a person's calls today); `OperationCatalog` and `OperationSurface` are reused for the server's list (the golden's lines and the schemas a server already writes), extended with a listing a console can read; the Gateway's `mcp` module stays the Gateway's endpoint for its end users and is not what the console calls (its tools become Gateway operations in AGENTTOOLS-10, which this task then offers); the console's pipeline is reused unchanged, with an operation whose handler relays | none | M | a test with a fake paired server offers its operation on the console's `/mcp` as the person; a change waits in the console's inbox and, on approval, runs once on that server with the person's roles there; a read refused by an agent data rule never reaches the server; the console's audit has one entry for the call |
+| AGENTTOOLS-21 | What an approved step gave is kept only until the agent reads it or for 24 hours (`docs/agent-tools.md`, "The console's MCP endpoint"): the console's in-memory store of an approved step's output (read by `approval_status`) removes it on the agent's first read, or 24 hours after the step ran, whichever comes first, on a clock it is given; after that, or after a restart, `approval_status` says the step ran and gives no output. Today the output stays until the console restarts | none | S | tests: a result read once is gone on the second read, which still says the step ran; a result older than 24 hours on a fake clock is gone; the agents' record never holds the output |
 
 ## Needs from other subjects
 
@@ -91,120 +93,6 @@ keep that model from being a rework (R1 to R8).
 
 
 ## Proposed decisions
-
-### AGENTTOOLS-P17: one client name per person, and rules on a name for everyone's client of that name
-
-Default, awaiting the owner's confirmation. The owner's answer of 2026-12-01 on what an MCP client is (`docs/agent-tools.md`, "MCP clients") replaces the
-part of this proposal about rules: every client is registered through an administrator's external model connection, and a rule that names the
-connection (`model-provider: <connection>`) or its location (`model-location: cloud`) holds for every client registered through it, whatever the
-client is called. A rule on a client's name (`mcp-client: claude-desktop`) is then no longer the way to cover outside agents; whether the key stays
-at all is the open question in AGENTTOOLS-19. What is left is the names: built, a person has one client of a name (compared without regard to
-case), and two people may each register `claude-desktop`. Example: Tess and Bob each register `claude-desktop` through the connection
-`outside-agents`; the rule `match: { model-provider: outside-agents }`, `actions: { reads-data: refuse }` holds for both, and Bob's naming his
-`my-desktop` changes nothing.
-
-- Option 1 (built): names unique per person.
-- Option 2: names unique in the install, the first person to register a name owns it.
-
-Recommendation: option 1. With rules on the connection, a client's name only tells its owner's clients apart.
-
-### AGENTTOOLS-P18: the data rules a client carries, and who sets them
-
-Default, awaiting the owner's confirmation. The owner's answer of 2026-12-01 on what an MCP client is (`docs/agent-tools.md`, "MCP clients") decides
-this in the way of option 1: a client carries the rules of the external connection it was registered through (the policy's rules whose `match`
-names that connection or its location), and the administrator sets them in the install policy, as the administrator defines the connection.
-Registering a client sets no rule. Example: Tess registers `claude-desktop` through `outside-agents`, whose `locality` is `cloud`; the answer lists
-`reads-data: refuse` from the rule `match: { model-location: cloud }`; Tess cannot add a rule of her own.
-
-- Option 1 (the answer's consequence): rules only in the policy, set by an administrator, reaching a client through its connection; AGENTTOOLS-11's
-  screen shows a client's rules beside it.
-- Option 2: the owner may also add a `refuse` for their own client when registering it (a narrowing, so no confirmation), written into the
-  policy's list as a rule with `match: { mcp-client: <name> }`.
-
-Recommendation: option 1, for the owner to confirm.
-
-### AGENTTOOLS-P22: how often an agent's change to people waits for the person
-
-Default, awaiting the owner. The operations of users and invitations take their traits from their effect class: `user update` and `invite
-create` write definitions, so an agent's call waits for the person once per conversation or MCP session; `user credential-remove` also deletes,
-so it waits every time. Example: Ana's agent makes an invitation for Bo as an administrator and Ana approves; later in the same session the agent
-makes a second administrator's invitation for Cy, and Ana is not asked again.
-
-- Option 1 (built): the traits of the effect class, `deletes` added to the removal of a credential.
-- Option 2: `invite create` also has `outward` (the link is a way in that leaves the suite through the agent's answer), so every invitation waits
-  for the person.
-- Option 3: option 2, and `user update` also asks every time (a role change or a disabled account).
-
-Recommendation: option 2. An invitation link is a credential handed to the agent; a person should see each one.
-
-### AGENTTOOLS-P24: which record an operation's call is in, when a person calls it on a screen
-
-Default, awaiting the owner. The console's audit trail records a person's writes on the console's API from the request (`user.update` with the
-account in the route), and the console's operations record the calls of agents and commands. Example: Ana changes Bo's role on the Users screen: one
-entry, written by the trail, `user.update` target Bo's id. Her agent does the same through MCP: one entry, written by the operation, with the
-target, `mcp_client` and the client's name.
-
-- Option 1 (built): the trail keeps the web calls, the operations record the rest, so a click is one entry.
-- Option 2: the operations record every call, web included, and the trail leaves out the routes that call an operation, so every entry of an
-  operation has the same shape (and reads, refusals and failures of a person's click are recorded too).
-
-Recommendation: option 2 once the console's areas are operations; until then option 1 keeps one shape per route.
-
-### AGENTTOOLS-P25: how an agent's change on the console's MCP endpoint waits for the person
-
-Default, awaiting the owner. Built: the call answers at once that the step waits (a tool error naming the request's id), the step is a row in the
-person's inbox on the Agents page, and the console runs it, once, in the request that approves it; the agent asks `approval_status` for the outcome.
-Example: Ana's agent in Claude Code calls `user_update` to make Bo an administrator; the agent reads "'user update' waits for <Ana's id>'s
-approval (request 0b7c...)"; Ana opens the Agents page an hour later and approves; Bo is an administrator; the agent's next `approval_status`
-says approved, ran, with Bo's record. The run uses Ana's role and the agent data rules as they are when she approves, as the Gateway's module does.
-
-- Option 1 (built): answer at once, run on the person's yes, the outcome by `approval_status`. Works with any client and any proxy; the agent
-  must ask again for the result.
-- Option 2: hold the POST open until the person answers (or a timeout), then run and answer with the output. The agent gets the result in one
-  call, but most MCP clients give up on a tool call after a minute or so, and a proxy may cut a request held for long.
-- Option 3: ask through the client (MCP elicitation), which needs the server to open a stream (server-sent events) and keep a session.
-
-Recommendation: option 1 now; option 3 when the endpoint gets streams, with the inbox kept for clients that cannot ask.
-
-### AGENTTOOLS-P26: steps asked about once per session, with no MCP session
-
-Default, awaiting the owner. The console's endpoint keeps no MCP session (as the Gateway's), so a step the policy asks about once per
-conversation or session (writes of definitions) asks every time over `/mcp`. Example: Ana's agent makes three invitations in a row; each one waits
-in her inbox, where the built-in agent would ask once.
-
-- Option 1 (built): every such step asks every time over `/mcp`.
-- Option 2: the endpoint gives an `Mcp-Session-Id` on `initialize`, keeps the session in memory for the person and client, and a yes to a step that
-  asks once covers the same operation for the rest of that session (lost when the console restarts, so it then asks again).
-
-Recommendation: option 2 if the repeated asks bother people in practice; option 1 until then, since asking more often is the safe side.
-
-### AGENTTOOLS-P27: the Workspace's, the Runner's and the Gateway's tools on the console's endpoint
-
-Default, awaiting the owner. The row asked for the console's operations "through the relay to the Workspace, Runner and Gateway with the person's
-roles there". None of those servers has operations yet, so `/mcp` offers only the console's own. Built for them: nothing. Example: Ana's agent
-wants to publish a Runner package; `tools/list` has no such tool until AGENTTOOLS-9 adds a console operation `package publish` whose handler calls
-the Runner through the console's relay (`ConsoleRelay`) with a console token naming Ana and her roles on that Runner.
-
-- Option 1 (planned): each server's work is a console operation that calls the relay as the person (AGENTTOOLS-8 for the Workspace,
-  AGENTTOOLS-9 for the Runner and the Gateway). One endpoint, one pipeline and one approval inbox for everything; the person's roles on that
-  server decide there as for their own relayed calls.
-- Option 2: the console forwards an agent's MCP call to each server's own MCP endpoint (the Gateway's `mcp` module), adding that server's tools
-  under a prefix. Two approval paths (the console's inbox and the Gateway's approvers), and the Workspace and the Runner would each need an
-  endpoint of their own.
-
-Recommendation: option 1.
-
-### AGENTTOOLS-P28: what an approved step gave, kept for the agent
-
-Default, awaiting the owner. The output of a step that ran after the person's yes is kept in the console's memory, for `approval_status`, until the
-console restarts; the agents' record keeps only whether it ran or why not. Example: Ana approves her agent's `invite_create` for Bo; the agent's
-`approval_status` gives the invitation link; after a restart of the console it says the step ran and gives no output.
-
-- Option 1 (built): in memory only, so an invitation link or a list of people is never written to the agents' record.
-- Option 2: written with the record's outcome (as the Gateway's module does), so it survives a restart; the record then holds credentials and
-  personal data.
-
-Recommendation: option 1.
 
 ## Requirements for the permissions model
 
@@ -298,6 +186,78 @@ an MCP client's `user list` still runs, and today the only rule that reaches it 
 - Whether there are keys for a server's or service's own operations: matching calls with no channel, or matching by the service (console,
   Workspace, Runner, Gateway) or by an operation's noun.
 - How such keys combine with "every key of `match` must fit the call" and "the strictest rule wins".
+
+### Batches of agent changes
+
+**What.** An agent drafts its changes as one batch, which the person reviews and approves once. People use an agent for changes to people because
+there are many of them and they do not want to make each by hand, and each such change waits for the person (`docs/agent-tools.md`, "The console's
+MCP endpoint"). The owner (2026-12-01): "the real question is can the agent make these changes and associate them with a batch that can be
+reviewed, modified, and approved or denied. And can the agent modify its batched changes because the first pass was "all users in group x", but
+the second pass was "not bob though"".
+
+- The agent drafts its changes as one batch: each line is one call of an operation with its input, and nothing runs while the batch is a draft.
+- The agent can revise its own draft: add, remove or change lines.
+- The person reviews the batch, can remove or edit lines, and approves or denies it as a whole.
+- One approval covers the batch.
+
+Examples:
+
+- A new center of excellence is set up: Ana asks her agent to invite its forty members. The agent drafts one batch of forty `invite create` lines;
+  Ana reviews it, removes a line for someone already in the console, and approves once.
+- A team's responsibilities are removed for a separation of duties: Ana asks her agent to change the role of everyone in group X. The agent drafts
+  one `user update` line per member ("all users in group X"); Ana says "not Bob though", and the agent revises its draft, removing Bob's line;
+  Ana reviews the revised batch and approves it.
+
+**What it builds on, to reuse or extend rather than repeat.**
+
+- Views' staged batches (`docs/views.md`, "Batches of changes: stage, review once, submit as one"): changes are staged, reviewed once in one list
+  where a line can be removed, and submitted as one transaction or one change request.
+- The approval inbox and `IOperationApprovalQueue` (built; `Shared/src/DbDataKit.Operations/README.md`, "One path for every call", and the inbox on the Agents page): a step that waits for the person is put in their inbox and runs once when they
+  approve it; a batch would be one entry there in place of one per call.
+- The Store's change requests (`DbDataStore/README.md`, "Approval of changes"): a write that waits as a request that is approved or rejected whole,
+  and that an agent never decides.
+
+**Open questions.**
+
+- When an approved batch runs: all or nothing (every line runs, or none does), or line by line, with each line's outcome reported.
+- Whether the person can approve part of a batch (some lines approved, the rest denied), beside removing lines before approving.
+- How long a draft lives, and who can see it: only the agent's person, or also other approvers.
+- How a revised draft shows what changed since the person last reviewed it (lines added, removed or changed by the agent).
+- Whether one batch can hold operations of several areas (users and connections) or of several servers (the console and a Runner).
+
+### Approving several waiting requests at once
+
+**What.** An alternative or a complement to batches, for requests that were not drafted as a batch: the person selects several waiting requests in
+the inbox and approves or denies them in one action. The owner (2026-12-01): "possibly an alternative, or complimentary open design where a list of
+unbatched requests can also be approved in bulk." Example: Ana's agent made twelve `user update` calls on the console's MCP endpoint, each waiting
+in Ana's inbox; Ana selects the twelve and approves them with one click, or selects three of them and denies those.
+
+**What it builds on.** The approval inbox and `IOperationApprovalQueue` (built; `Shared/src/DbDataKit.Operations/README.md`, "One path for every call", and the inbox on the Agents page), where each waiting request is approved or denied on its own
+today; the same overlaps as [Batches of agent changes](#batches-of-agent-changes).
+
+**Open questions.**
+
+- How it relates to batches: whether it replaces them, sits beside them, or a selection of waiting requests can be turned into a batch.
+- Whether some operations are excluded from approval in bulk and must still be approved one by one.
+- What the audit records for each request approved this way (one entry per request, and whether it says it was approved in bulk with others).
+
+### Sessions for outside agents
+
+**What.** Whether MCP sessions are useful for outside agents and should be added. The console's MCP endpoint keeps no session, so a step the policy
+asks about once per conversation or session asks every time over `/mcp` (`docs/agent-tools.md`, "The console's MCP endpoint"). With a session,
+the endpoint would give an `Mcp-Session-Id` on `initialize` and keep it for the person and the client, and a yes to a step that asks once would
+cover the same operation for the rest of that session. The owner (2026-12-01): "Yes, option 1, with an open design asking if agent sessions are
+useful and should be added." Example: an outside agent edits three project settings in a row, and each waits in the person's inbox; with a session,
+the person's yes to the first would cover the other two.
+
+**Open questions.**
+
+- Whether batches and approving several requests at once ([Batches of agent changes](#batches-of-agent-changes),
+  [Approving several waiting requests at once](#approving-several-waiting-requests-at-once)) already remove the need.
+- Where a session is kept: in memory, or in the console's state, so that a restart does not end it.
+- How long a session lives.
+- Whether the person can see and end their agents' sessions.
+- What a session adds to the audit.
 
 ## Shared areas touched
 
