@@ -97,7 +97,8 @@ public static class WorkspaceServer
             settings.State ?? WorkspaceState.Resolve(settings.Directory).Settings, settings.Directory));
 
         // the sandbox: section: where the sandbox launcher is and what author code does when it does not answer; a value it does not take stops the start
-        builder.Services.AddSingleton(DbDataKit.Sandbox.SandboxServiceSettings.Load(settings.ServerYaml));
+        var sandbox = settings.Sandbox ?? DbDataKit.Sandbox.SandboxServiceSettings.Load(settings.ServerYaml);
+        builder.Services.AddSingleton(sandbox);
 
         // what the join step of the start needs: the joins this server waits on (the console's callback confirms them) and where the joined console is kept
         builder.Services.AddSingleton<PendingJoins>();
@@ -140,7 +141,7 @@ public static class WorkspaceServer
         var workspaces = new DbDataKit.Authoring.Workspaces(settings.Directory, TimeProvider.System);
         var kinds = StandardProjectKinds.Create(new BuildTool(settings.BuildExecutable), new SyncTool(settings.SyncExecutable, platform: settings.SyncPlatform),
             new RunnerTool(settings.RunnerExecutable, sources: settings.IntegrationSources, cache: settings.IntegrationCache ?? Path.Combine(settings.Directory, "integration-cache")), new DotnetTool(settings.DotnetExecutable));
-        var builds = new WorkspaceBuilds(settings.Directory, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), log, kinds);
+        var builds = new WorkspaceBuilds(settings.Directory, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), log, kinds, sandbox);
         app.Lifetime.ApplicationStopping.Register(builds.Dispose);
         WorkspaceManagement.Map(app, instanceId, WorkspaceSettings.Product, Version, store, new WorkspaceProjects(settings.Directory, store, kinds), audit, log, workspaces, builds,
             outbound);

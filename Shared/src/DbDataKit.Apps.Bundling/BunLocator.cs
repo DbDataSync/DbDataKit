@@ -9,6 +9,19 @@ public sealed record BunLocation(string? Path, string? Source, string? Problem)
     public bool Found => Path is not null;
 }
 
+/// <summary>A Bun program: its path, its SHA-256, and the version and pin file that record that hash (both null when no pin records it).</summary>
+public sealed record BunIdentity(string Path, string Sha256, string? Version, string? Pin)
+{
+    /// <summary>
+    /// One line for a build's notes: "Bun 1.3.14 (SHA-256 9fd3..., the program bun.pin records) at /opt/.../bun", or, for a program no pin
+    /// records, that its version is not known.
+    /// </summary>
+    public string Describe(string? foundBy = null) => (Version is not null
+            ? $"Bun {Version} (SHA-256 {Sha256}, the program {Pin} records) at {Path}"
+            : $"Bun at {Path} (SHA-256 {Sha256}); no bun.pin records this program, so its version is not known")
+        + (foundBy is null ? "." : $", found by {foundBy}.");
+}
+
 /// <summary>
 /// Finds the Bun a build runs (plan 26 AP23): the one the repository pins in <c>bun.pin</c> and <c>scripts/fetch-bun.sh</c> downloads, hash-checked, into <c>.bun/&lt;rid&gt;/</c>. The rules, in order: a path named by the caller
 /// (<c>--bun</c>), the <see cref="EnvironmentVariable"/> variable, <c>.bun/&lt;rid&gt;/</c> in a folder above the start folders (checked against the program hash in the <c>bun.pin</c> beside it, so a changed byte is refused),
@@ -65,6 +78,24 @@ public static class BunLocator
         var version = pinFile is null ? null : PinValue(pinFile, "VERSION");
         return new(null, null, $"Bun is not installed. Building an app uses the Bun pinned in bun.pin{(version is null ? "" : $" (version {version})")}, downloaded and checked against the SHA-256 recorded there by scripts/fetch-bun.sh: "
             + $"run scripts/fetch-bun.sh from a checkout of the repository (it installs .bun/{rid}/{binary}), or name a Bun with --bun <path> or the {EnvironmentVariable} variable.");
+    }
+
+    /// <summary>
+    /// Which Bun the program at <paramref name="path"/> is: its SHA-256, and its version when the hash is one that a <c>bun.pin</c> records (the
+    /// pin beside the <c>.bun</c> folder that holds it, or one above the start folders). A program no pin records has no known version.
+    /// </summary>
+    public static BunIdentity Identify(string path, IEnumerable<string>? startFolders = null)
+    {
+        var full = System.IO.Path.GetFullPath(path);
+        var hash = Sha256(full);
+        var starts = new[] { System.IO.Path.GetDirectoryName(full)! }.Concat(startFolders ?? [Directory.GetCurrentDirectory(), AppContext.BaseDirectory]);
+        foreach (var pin in starts.Select(System.IO.Path.GetFullPath).Distinct().Select(FindPin).OfType<string>().Distinct())
+        {
+            var recorded = File.ReadLines(pin).Select(l => l.Trim()).Where(l => l.StartsWith("BIN_SHA256_", StringComparison.Ordinal))
+                .Any(l => string.Equals(l[(l.IndexOf('=') + 1)..], hash, StringComparison.OrdinalIgnoreCase));
+            if (recorded) return new BunIdentity(full, hash, PinValue(pin, "VERSION"), pin);
+        }
+        return new BunIdentity(full, hash, null, null);
     }
 
     private static string? FindPin(string start)
