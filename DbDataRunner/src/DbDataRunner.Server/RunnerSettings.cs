@@ -126,8 +126,8 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// <summary>Tells the serving groups this server is paired with what a task's run wrote (plan 24a UC13); null: nothing is sent (a test, a tool).</summary>
     public RunnerDataChanges? DataChanges { get; init; }
 
-    /// <summary>How often the server reads the group's outbound list again, to apply a change another instance or the command line made (tests shorten it).</summary>
-    public TimeSpan OutboundRefresh { get; init; } = TimeSpan.FromSeconds(10);
+    /// <summary>How often the server reads its outbound list in its state again, when something other than the file says (tests); null: <c>outbound_refresh_seconds</c> of <c>server.yaml</c> (<see cref="DbDataKit.Outbound.OutboundSettings.ReadRefresh"/>).</summary>
+    public TimeSpan? OutboundRefresh { get; init; }
 
     /// <summary>What the engine of <c>DbDataKit.Runner</c> is configured with: this server's directory, group, channels and timing.</summary>
     public DbDataKit.Runner.RunnerHostSettings ToHostSettings() => new(Directory)

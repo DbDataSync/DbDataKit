@@ -324,4 +324,30 @@ public sealed class OutboundTests
         var entry = Assert.Single(audit.Entries);
         Assert.Equal(("sql09.internal", 1433, "sql01.internal:1433", "connection.test"), (entry.Host, entry.Port, entry.Stored, entry.Operation));
     }
+
+    [Fact]
+    public void The_refresh_interval_is_read_strictly_with_a_default_of_ten_seconds()
+    {
+        var folder = Directory.CreateTempSubdirectory("outbound-refresh-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "server.yaml");
+            Assert.Equal(TimeSpan.FromSeconds(10), OutboundSettings.ReadRefresh(path));
+            File.WriteAllText(path, "listen: https://0.0.0.0:7840\n");
+            Assert.Equal(TimeSpan.FromSeconds(10), OutboundSettings.ReadRefresh(path));
+            File.WriteAllText(path, "outbound_refresh_seconds: 30\n");
+            Assert.Equal(TimeSpan.FromSeconds(30), OutboundSettings.ReadRefresh(path));
+            foreach (var wrong in new[] { "0", "3601", "1.5", "ten", "'10'", "" })
+            {
+                File.WriteAllText(path, $"listen: x\noutbound_refresh_seconds: {wrong}\n");
+                var refused = Assert.Throws<OutboundSettingsException>(() => OutboundSettings.ReadRefresh(path));
+                Assert.Contains("server.yaml", refused.Message);
+                Assert.Contains("line 2", refused.Message);
+            }
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
 }

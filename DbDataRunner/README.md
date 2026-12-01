@@ -208,7 +208,9 @@ dbdatarunner outbound clear           # no list: the server connects anywhere
 - The list names destinations: the server connects only to them and to the destinations it adds itself. A call to any other address fails before it connects. The server logs a warning and writes an entry to its audit with the verb `outbound.refused`, the host and port as the target, and the operation in the detail (for example `gateway.notify`). The entry never holds the address's path, query or login.
 - An entry that is not valid is refused with a message naming it, and nothing is stored.
 
-A change is used at once by the instance that saved it, and by the other instances of the group within 10 seconds. Each change is audited as `outbound.set`, by the person on the screen or, for the command, the person at the machine. The full form of an entry is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
+A change is used at once by the instance that saved it. Each instance reads the group's list again every 10 seconds, so the other instances use it within that time. `outbound_refresh_seconds` in `server.yaml` changes the interval: a whole number of seconds from 1 to 3600 (`outbound_refresh_seconds: 30`). Any other value stops the start and names the file and the line.
+
+The list is kept in the `setting` table of the state's `trust` module, the table that holds the group's other settings, as one JSON value named `outbound-list`: `{"entries": ["https://gateway.internal:8443"]}`. A group with no row has no list. Each change is audited as `outbound.set`, by the person on the screen or, for the command, the person at the machine. The full form of an entry is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
 
 The list is not read from `server.yaml`. A `server.yaml` that still has an `outbound:` line stops the start, and the message says where the list is edited now; remove the line after setting the list with `outbound set`.
 
@@ -241,7 +243,7 @@ The tasks run in processes of their own, and the list does not limit them.
 The Runner checks its connections (the files of its `connections` folder and the copies the console handed over) against the list:
 
 - **When a copy arrives.** A copy whose address the list leaves out is refused with a message naming the address (400 on `PUT /api/v1/connection-copies/<name>`), and nothing is kept. A console cannot widen the list by sending a connection.
-- **When the server starts, and after every change of the list.** A connection the list leaves out, or one that stores no host and port while the group has a list, is flagged on the card, listed in the problems of `GET /api/v1/status` and written to the audit as `outbound.connection.check`.
+- **When the server starts, and after every change of the list.** A connection the list leaves out is flagged on the card, listed in the problems of `GET /api/v1/status` and written to the audit as `outbound.connection.check`. A connection that stores no host and port while the group has a list is flagged the same way, because the Runner cannot check it before it connects; it is refused only when it connects and its connection string names no address the Runner can read. At this check the Runner reads the stored address, not the secret: a secret that names another address is found when the connection connects.
 - **Before a list is saved.** The card shows the connections the new list would cut off and saves it only when the administrator confirms. `POST /api/v1/outbound/check` names them, and `PUT` answers 409 with them unless the body has `"confirm": true`. `outbound set` names them and changes nothing unless `--yes` is given.
 - **When a binding test connects**, as described above.
 

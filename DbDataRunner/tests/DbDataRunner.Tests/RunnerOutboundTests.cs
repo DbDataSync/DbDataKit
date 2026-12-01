@@ -193,6 +193,32 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
         }
     }
 
+    /// <summary>`outbound_refresh_seconds` of server.yaml sets how often the server reads the group's list again; 10 seconds without it; a wrong value stops the build naming the file.</summary>
+    [Fact]
+    public async Task The_refresh_interval_comes_from_server_yaml()
+    {
+        await using (var h = new RunnerHarness(StateEngineIds.Sqlite))
+        {
+            await h.StartAsync();
+            Assert.Equal(TimeSpan.FromSeconds(10), h.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<GroupOutboundRefresh>().Single().Interval);
+        }
+
+        await using (var h = new RunnerHarness(StateEngineIds.Sqlite))
+        {
+            File.WriteAllText(h.Settings.ServerYaml, "outbound_refresh_seconds: 45\n");
+            await h.StartAsync();
+            Assert.Equal(TimeSpan.FromSeconds(45), h.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<GroupOutboundRefresh>().Single().Interval);
+        }
+
+        await using (var h = new RunnerHarness(StateEngineIds.Sqlite))
+        {
+            File.WriteAllText(h.Settings.ServerYaml, "outbound_refresh_seconds: 0\n");
+            var refused = Assert.Throws<OutboundSettingsException>(() => RunnerServer.Build(h.Settings, RunnerServer.Certificate(h.Directory), _ => { }, h.State));
+            Assert.Contains("server.yaml", refused.Message);
+            Assert.Contains("outbound_refresh_seconds", refused.Message);
+        }
+    }
+
     [Fact]
     public async Task A_copy_of_a_connection_on_an_unlisted_host_is_refused_naming_it()
     {

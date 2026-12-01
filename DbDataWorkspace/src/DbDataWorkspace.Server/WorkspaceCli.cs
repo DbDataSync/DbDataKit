@@ -172,7 +172,7 @@ public static class WorkspaceCli
                     throw;
                 }
                 // the outbound list is kept in the server's state: a line left in the file stops the start
-                try { DbDataKit.Outbound.OutboundSettings.RefuseInFile(settingsFile, WorkspaceOutbound.WhereEdited); }
+                try { DbDataKit.Outbound.OutboundSettings.RefuseInFile(settingsFile, WorkspaceOutbound.WhereEdited); _ = DbDataKit.Outbound.OutboundSettings.ReadRefresh(settingsFile); }
                 catch (DbDataKit.Outbound.OutboundSettingsException)
                 {
                     settingsExit = DbDataKit.State.Cli.StateExit.Settings;

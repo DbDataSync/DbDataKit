@@ -94,7 +94,7 @@ public static class RunnerServer
         var connectionChecks = new RunnerConnectionChecks(() => RunnerOutbound.Problems(outboundCatalog, RunnerOutbound.Names(state, settings.ToHostSettings().ConnectionsDirectory), outbound.List),
             new AuditLog(state, RunnerState.ServiceId), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
         connectionChecks.Run();
-        var outboundRefresh = new GroupOutboundRefresh(groupOutbound, outbound, settings.OutboundRefresh, connectionChecks.Run, new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
+        var outboundRefresh = new GroupOutboundRefresh(groupOutbound, outbound, settings.OutboundRefresh ?? DbDataKit.Outbound.OutboundSettings.ReadRefresh(settings.ServerYaml), connectionChecks.Run, new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
         outboundRefresh.Saw(outboundText);
         // the runner's own encrypted store (plan 28c E20d): what a product sends with PUT /api/v1/secrets, the last provider of the chain connection slots resolve against
         var secretStore = new RunnerSecretStore(settings.Directory);

@@ -70,7 +70,7 @@ public static class WorkspaceServer
         var groupOutbound = new GroupOutboundList(new GroupSettings(state));
         var outboundText = groupOutbound.Text();
         var outbound = new OutboundGate(GroupOutboundList.Read(outboundText), WorkspaceOutbound.Service, new WorkspaceOutbound.Audit(audit), new LogLines(log));
-        var outboundRefresh = new GroupOutboundRefresh(groupOutbound, outbound, settings.OutboundRefresh);
+        var outboundRefresh = new GroupOutboundRefresh(groupOutbound, outbound, settings.OutboundRefresh ?? OutboundSettings.ReadRefresh(settings.ServerYaml));
         outboundRefresh.Saw(outboundText);
 
         var builder = WebApplication.CreateSlimBuilder();

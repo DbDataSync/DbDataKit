@@ -54,4 +54,27 @@ public static class OutboundSettings
             throw new OutboundSettingsException($"{path}: the `{Key}:` line (line {entry.Key.Line}) is not read from this file: the outbound list is kept in the group's state, so every instance of the group uses one list. " +
                 $"Edit it {whereNow}, then remove the line.");
     }
+
+    /// <summary>The setting of a service's settings file that says how often an instance reads its group's outbound list again: whole seconds, 1 to 3600.</summary>
+    public const string RefreshKey = "outbound_refresh_seconds";
+
+    /// <summary>How often an instance reads its group's list again when the settings file does not say.</summary>
+    public static readonly TimeSpan DefaultRefresh = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// <see cref="RefreshKey"/> of the settings file at <paramref name="path"/>; <see cref="DefaultRefresh"/> when the file or the line is absent. A value that is not a whole number of seconds from 1 to 3600
+    /// fails with <see cref="OutboundSettingsException"/> naming the file and the line.
+    /// </summary>
+    public static TimeSpan ReadRefresh(string path)
+    {
+        if (!File.Exists(path)) return DefaultRefresh;
+        var diagnostics = new List<ConfigDiagnostic>();
+        var root = StrictYamlReader.Read(File.ReadAllText(path), path, diagnostics) as YamlMapping;
+        if (diagnostics.FirstOrDefault(d => d.Severity == ConfigSeverity.Error) is { } error)
+            throw new OutboundSettingsException($"{path}: the file is not valid YAML ({error.Message}, line {error.Line}).");
+        if (root?.Entries.FirstOrDefault(e => e.Key.Value == RefreshKey) is not { } entry) return DefaultRefresh;
+        if (entry.Value is YamlScalar { Quoted: false } scalar && int.TryParse(scalar.Value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seconds) && seconds is >= 1 and <= 3600)
+            return TimeSpan.FromSeconds(seconds);
+        throw new OutboundSettingsException($"{path}: `{RefreshKey}` (line {entry.Key.Line}) is a whole number of seconds from 1 to 3600, like `{RefreshKey}: 10`.");
+    }
 }

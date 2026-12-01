@@ -155,7 +155,7 @@ dbdataworkspace outbound clear      # no list: the server connects anywhere
 - The list names destinations: the server connects only to them and to the destinations it adds itself. A call to any other address, such as a Runner's, fails before it connects. The server logs a warning and writes a line to `management-audit.log` with the command `outbound.refused`, the host and port, and the operation (for example `refused: git.push`). The line never holds the address's path, query or login.
 - An entry that is not valid is refused with a message naming it, and nothing is stored.
 
-A change is used at once when it is saved on the screen, and within 10 seconds when it is set with the command. Each change is a line in `management-audit.log` with the command `outbound.set`.
+A change is used at once when it is saved on the screen. The server reads its list again every 10 seconds, so a change made with the command is used within that time. `outbound_refresh_seconds` in `server.yaml` changes the interval: a whole number of seconds from 1 to 3600. Any other value stops the start and names the file and the line. The list is one JSON value named `outbound-list` in the `setting` table of the state's `trust` module. Each change is a line in `management-audit.log` with the command `outbound.set`.
 
 The list is not read from `server.yaml`. A `server.yaml` that still has an `outbound:` line stops the start, and the message says where the list is edited now; remove the line after setting the list with `outbound set`.
 
