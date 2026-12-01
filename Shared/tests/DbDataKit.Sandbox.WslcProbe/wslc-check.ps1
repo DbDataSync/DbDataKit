@@ -96,6 +96,21 @@ function Start-ProbeService([string] $name) {
     return $since
 }
 
+# Runs the probe as the service $name (registered under the account $account) with its session's storage in <Root> ("folder") or under the
+# account's profile ("profile"), prints what it wrote, and says whether it passed.
+function Invoke-ServiceProbe([string] $name, [string] $account, [string] $storage) {
+    "-- $name, storage in its $storage" | Out-Host
+    sc.exe config $name binPath= "`"$Probe`" probe $Root $storage" | Out-Null
+    $since = Start-ProbeService $name
+    $file = Join-Path $Root ("out\probe-" + $(if ($storage -eq 'profile') { 'profile-' } else { '' }) + "$account.txt")
+    Wait-Service $name $file | Out-Host
+    Show $file | Out-Host
+    $passed = (Result $file) -eq 'pass'
+    if (-not $passed) { Show-Events $since | Out-Host }
+    sc.exe stop $name 2>&1 | Out-Null
+    return $passed
+}
+
 try {
     "== 1. As $([Security.Principal.WindowsIdentity]::GetCurrent().Name), elevated"
     & $Probe probe $Root
@@ -112,30 +127,25 @@ try {
     [ServiceLogonRight]::Grant($qualified)
     Grant-Folders $qualified
     $credential = [pscredential]::new($qualified, $secure)
-    New-Service -Name WslcProbe -BinaryPathName "`"$Probe`" probe $Root" -Credential $credential -StartupType Manual | Out-Null
-    $since = Start-ProbeService WslcProbe
-    $file = Join-Path $Root "out\probe-$Account.txt"
-    Wait-Service WslcProbe $file
-    Show $file
+    New-Service -Name WslcProbe -BinaryPathName "`"$Probe`" probe $Root folder" -Credential $credential -StartupType Manual | Out-Null
+    foreach ($storage in 'folder', 'profile') {
+        if (-not (Invoke-ServiceProbe WslcProbe $Account $storage)) { $failures.Add("the probe as a service under $qualified, storage in its $storage") }
+    }
     $sid = (New-Object Security.Principal.NTAccount($qualified)).Translate([Security.Principal.SecurityIdentifier]).Value
-    $profile = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid" -ErrorAction SilentlyContinue).ProfileImagePath
-    "profile of $qualified ($sid): $profile, exists $(if ($profile) { Test-Path $profile } else { $false })"
-    if ((Result $file) -ne 'pass') { Show-Events $since; $failures.Add("the probe as a service under $qualified") }
-    sc.exe stop WslcProbe 2>&1 | Out-Null
+    $profilePath = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid" -ErrorAction SilentlyContinue).ProfileImagePath
+    "profile of $qualified ($sid): $profilePath, exists $(if ($profilePath) { Test-Path $profilePath } else { $false })"
     sc.exe delete WslcProbe | Out-Null
 
     "== 3. As a service under the virtual account NT SERVICE\WslcProbeVa"
-    sc.exe create WslcProbeVa binPath= "`"$Probe`" probe $Root" obj= 'NT SERVICE\WslcProbeVa' start= demand | Out-Host
+    sc.exe create WslcProbeVa binPath= "`"$Probe`" probe $Root folder" obj= 'NT SERVICE\WslcProbeVa' start= demand | Out-Host
     Grant-Folders 'NT SERVICE\WslcProbeVa'
-    $since = Start-ProbeService WslcProbeVa
-    $file = Join-Path $Root 'out\probe-WslcProbeVa$.txt'
-    if (-not (Test-Path $file)) { $file = Join-Path $Root 'out\probe-WslcProbeVa.txt' }
-    Wait-Service WslcProbeVa $file
-    Get-ChildItem (Join-Path $Root 'out') | Where-Object Name -like 'probe-WslcProbeVa*' | ForEach-Object { Show $_.FullName; $file = $_.FullName }
-    $va = Result $file
-    "virtual account result: $va"
-    if ($va -eq 'pass') { "::warning::wslc ran under a virtual service account (NT SERVICE\WslcProbeVa); the docs say it does not" } else { Show-Events $since }
-    sc.exe stop WslcProbeVa 2>&1 | Out-Null
+    foreach ($storage in 'folder', 'profile') {
+        if (Invoke-ServiceProbe WslcProbeVa WslcProbeVa $storage) {
+            "::warning::wslc ran under the virtual service account NT SERVICE\WslcProbeVa (storage in its $storage)"
+        }
+    }
+    $profilePath = 'C:\Windows\ServiceProfiles\WslcProbeVa'
+    "profile of NT SERVICE\WslcProbeVa: $profilePath, exists $(Test-Path $profilePath)"
     sc.exe delete WslcProbeVa | Out-Null
 
     "== 4. Privileged containers, first without the policy, then with AllowWSLContainerPrivileged = 0"

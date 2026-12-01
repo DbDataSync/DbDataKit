@@ -5,7 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.WSL.Containers;
 
-// wslc-probe [probe|privileged] [root]
+// wslc-probe [probe|privileged] [root] [folder|profile]
 //
 // probe:      starts a wslc session, runs a container with the options the sandbox launcher gives a run (no network, every capability dropped,
 //             the run's folder writable at /work, a shared folder read-only at /shared) and checks what it can reach; stops a container at a
@@ -17,24 +17,26 @@ using Microsoft.WSL.Containers;
 // program runs from a console and as a Windows service (the job registers it under the accounts it checks).
 var mode = args.Length > 0 ? args[0] : "probe";
 var root = args.Length > 1 ? args[1] : @"C:\wslcprobe";
+// "folder" keeps the session's storage in <root>\store-<account>; "profile" keeps it under the account's local application data.
+var storageKind = args.Length > 2 ? args[2] : "folder";
 
 if (WindowsServiceHelpers.IsWindowsService())
 {
     // The host reads no arguments: the service manager passes the probe's own (mode and folder) on the command line it was registered with.
     var builder = Host.CreateApplicationBuilder();
     builder.Services.AddWindowsService(options => options.ServiceName = "WslcProbe");
-    builder.Services.AddHostedService(services => new ProbeService(mode, root, services.GetRequiredService<IHostApplicationLifetime>()));
+    builder.Services.AddHostedService(services => new ProbeService(mode, root, storageKind, services.GetRequiredService<IHostApplicationLifetime>()));
     builder.Build().Run();
     return 0;
 }
 
-return await Probe.RunAsync(mode, root, isService: false) ? 0 : 1;
+return await Probe.RunAsync(mode, root, storageKind, isService: false) ? 0 : 1;
 
-sealed class ProbeService(string mode, string root, IHostApplicationLifetime life) : BackgroundService
+sealed class ProbeService(string mode, string root, string storageKind, IHostApplicationLifetime life) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await Task.Run(() => Probe.RunAsync(mode, root, isService: true), stoppingToken);
+        await Task.Run(() => Probe.RunAsync(mode, root, storageKind, isService: true), stoppingToken);
         life.StopApplication();
     }
 }
@@ -43,10 +45,11 @@ static class Probe
 {
     const string Image = "mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine";
 
-    public static async Task<bool> RunAsync(string mode, string root, bool isService)
+    public static async Task<bool> RunAsync(string mode, string root, string storageKind, bool isService)
     {
         var user = Environment.UserName;
-        var report = new Report(Path.Combine(root, "out", $"{mode}-{user}.txt"));
+        var label = storageKind == "profile" ? $"{mode}-profile-{user}" : $"{mode}-{user}";
+        var report = new Report(Path.Combine(root, "out", label + ".txt"));
         report.Add("account", $@"{Environment.UserDomainName}\{user}");
         report.Add("windows session", System.Diagnostics.Process.GetCurrentProcess().SessionId.ToString());
         report.Add("service", isService.ToString());
@@ -58,7 +61,10 @@ static class Probe
             var version = WslcService.GetVersion();
             report.Add("wsl", $"{version.Major}.{version.Minor}.{version.Revision}");
 
-            var storage = Path.Combine(root, "store-" + user);
+            var storage = storageKind == "profile"
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "wslc-probe")
+                : Path.Combine(root, "store-" + user);
+            report.Add("session storage", storage);
             Directory.CreateDirectory(storage);
             var watch = Stopwatch.StartNew();
             using var session = new Session(new SessionSettings($"dbdatakit-probe-{mode}-{user}", storage));
@@ -73,7 +79,7 @@ static class Probe
             report.Add("first container ms", $"{firstRun.Milliseconds} (exit {firstRun.ExitCode})");
 
             if (mode == "privileged")
-                Privileged(session, report);
+                await PrivilegedAsync(session, report);
             else
                 await IsolationAsync(session, root, report);
 
@@ -183,24 +189,26 @@ static class Probe
         report.Add("container ms mean, min, max", $"{times.Average():F0}, {times.Min()}, {times.Max()}");
     }
 
-    static void Privileged(Session session, Report report)
+    static async Task PrivilegedAsync(Session session, Report report)
     {
+        // What the container could do if it starts: its capabilities and whether it may mount.
+        var commandLine = new List<string> { "sh", "-c",
+            "echo CapEff=$(grep '^CapEff:' /proc/self/status | cut -f2); echo mount_tmpfs=$(mount -t tmpfs none /mnt 2>&1 && echo allowed); echo devices=$(ls /dev | wc -l)" };
         foreach (var (name, settings) in new[]
         {
-            ("privileged container", new ContainerSettings(Image) { Privileged = true, InitProcess = Process(new List<string> { "true" }) }),
-            ("added capability", new ContainerSettings(Image) { CapabilityAdditions = new List<string> { "SYS_ADMIN" }, InitProcess = Process(new List<string> { "true" }) }),
+            ("privileged container", new ContainerSettings(Image) { Privileged = true, InitProcess = Process(commandLine) }),
+            ("added capability", new ContainerSettings(Image) { CapabilityAdditions = new List<string> { "SYS_ADMIN" }, InitProcess = Process(commandLine) }),
         })
         {
             try
             {
-                using var container = session.CreateContainer(settings);
-                container.Delete(DeleteContainerOption.Force);
-                report.Check($"{name} refused", false, "created");
+                var run = await RunAsync(session, settings, TimeSpan.FromSeconds(60));
+                report.Check($"{name} refused", false, $"created and ran: exit {run.ExitCode}: {run.Output.ReplaceLineEndings(" ").Trim()}");
             }
             catch (Exception e)
             {
                 // 0x80040614 is WSLC_E_CAPABILITY_ADDITIONS_DISABLED (wslcsdk.h).
-                report.Check($"{name} refused", e.HResult == unchecked((int)0x80040614), $"0x{e.HResult:X8} {e.Message}");
+                report.Check($"{name} refused", e.HResult == unchecked((int)0x80040614), $"0x{e.HResult:X8} {e.Message.ReplaceLineEndings(" ")}");
             }
         }
     }
