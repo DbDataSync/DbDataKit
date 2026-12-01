@@ -43,7 +43,8 @@ public static class RunnerServer
                     PairingProof.CertificateFingerprint(certificate), ConsoleSigningKey.Generate(), settings.Group == RunnerState.DefaultGroup ? null : settings.Group),
                 app.Services.GetRequiredService<PendingJoins>(), new PairingFiles(settings.ServerYaml, Group: state).Clients(), new JoinedConsoles(new GroupSettings(state)), ct,
                 // the group's key, made by the console and handed over in the join's answer: every instance of the group resolves the logins sent to any of them
-                keep: joined => { if (joined.GroupKey is { } key) app.Services.GetRequiredService<RunnerGroupSecrets>().Key.Join(key); });
+                keep: joined => { if (joined.GroupKey is { } key) app.Services.GetRequiredService<RunnerGroupSecrets>().Key.Join(key); },
+                outbound: app.Services.GetRequiredService<DbDataKit.Outbound.OutboundGate>());
         }
         catch (ServerJoinException ex) { throw DbDataKit.Hosting.Startup.StartupStepException.JoinFailed(ex.Console, ex.Answer, ex.Message, ex); }
     }
@@ -81,10 +82,24 @@ public static class RunnerServer
     {
         if (settings.Listen.Scheme != Uri.UriSchemeHttps) throw new ArgumentException("A DbDataRunner server listens on HTTPS only.", nameof(settings));
         var instanceId = InstanceId(state);
+        // the outbound list: the group's, kept in its state, so every instance checks the same list; a line left in server.yaml stops the start. A refusal is written to the runner's audit.
+        // The console it joins, the console it announces itself to and its telemetry endpoint are added to this instance's gate by the host code, never stored in the list.
+        DbDataKit.Outbound.OutboundSettings.RefuseInFile(settings.ServerYaml, RunnerOutbound.WhereEdited);
+        var groupOutbound = new GroupOutboundList(new GroupSettings(state));
+        var outboundText = groupOutbound.Text();
+        var outbound = new DbDataKit.Outbound.OutboundGate(GroupOutboundList.Read(outboundText), RunnerOutbound.Service,
+            new StateOutboundAudit(new AuditLog(state, RunnerState.ServiceId), RunnerSettings.Product), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
+        // the runner's connections against the list: at the start, after each change; the ones it leaves out are on the settings card, in the status's problems and in the audit
+        var outboundCatalog = CatalogOf(settings, state);
+        var connectionChecks = new RunnerConnectionChecks(() => RunnerOutbound.Problems(outboundCatalog, RunnerOutbound.Names(state, settings.ToHostSettings().ConnectionsDirectory), outbound.List),
+            new AuditLog(state, RunnerState.ServiceId), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
+        connectionChecks.Run();
+        var outboundRefresh = new GroupOutboundRefresh(groupOutbound, outbound, settings.OutboundRefresh ?? DbDataKit.Outbound.OutboundSettings.ReadRefresh(settings.ServerYaml), connectionChecks.Run, new LineLoggerProvider(log).CreateLogger("DbDataRunner.Outbound"));
+        outboundRefresh.Saw(outboundText);
         // the runner's own encrypted store (plan 28c E20d): what a product sends with PUT /api/v1/secrets, the last provider of the chain connection slots resolve against
         var secretStore = new RunnerSecretStore(settings.Directory);
         // plan 24a UC13: what a task's run reported writing is told to the serving groups this server is paired with (gateways.json), signed as the server itself; no pairing, nothing sent
-        var dataChanges = settings.DataChanges ?? RunnerDataChanges.Create(settings.Directory, secretStore, new LineLoggerProvider(log).CreateLogger("DbDataRunner.DataChanged"));
+        var dataChanges = settings.DataChanges ?? RunnerDataChanges.Create(settings.Directory, secretStore, new LineLoggerProvider(log).CreateLogger("DbDataRunner.DataChanged"), outbound: outbound);
         // plan 28c E20d (group-wide): what is sent to any instance is kept in the group's state under the group's key, which the console hands each instance it joins; the instance's own store keeps the key and what it held before
         var groupSecrets = new RunnerGroupSecrets(state, () => secretStore.Open(), secretStore.Provider, () => secretStore.Exists);
         settings = settings with { SecretStore = settings.SecretStore ?? groupSecrets.Provider, DataChanges = dataChanges };
@@ -103,6 +118,7 @@ public static class RunnerServer
             if (settings.SkipFolderPermissionsCheck) host.Loosened.Add(DbDataKit.Hosting.Startup.FolderPermissions.Setting);
             host.Telemetry = DbDataKit.Telemetry.TelemetrySettings.Load(settings.ServerYaml);   // the telemetry: section; off unless it says enabled (plan 22a GP28)
             host.Version = Version;
+            host.Outbound = outbound;
         });
         // the sandbox: section: where the sandbox launcher is and what author code does when it does not answer; a value it does not take stops the start
         var sandbox = DbDataKit.Sandbox.SandboxServiceSettings.Load(settings.ServerYaml);
@@ -121,6 +137,8 @@ public static class RunnerServer
         builder.Services.AddSingleton(state);
         builder.Services.AddSingleton(sp => new RunnerEngine(settings, state, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataRunner.Engine")));
         builder.Services.AddSingleton<IHostedService>(sp => sp.GetRequiredService<RunnerEngine>());
+        // a change of the group's outbound list made on another instance or with `outbound set` is applied here within the interval
+        builder.Services.AddSingleton<IHostedService>(outboundRefresh);
         // its own state's retention and snapshot, in this process (plan 35 I1): state.housekeeping; the tasks' work on customer data is the engine's
         builder.Services.AddSingleton<IHostedService>(sp => new DbDataKit.State.Engines.Housekeeping.StateHousekeeping(state, RunnerState.Modules, RunnerState.ScopeOf(settings.Group), RunnerState.ServiceId,
             settings.State, settings.Directory, sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataRunner.Housekeeping")));
@@ -147,7 +165,17 @@ public static class RunnerServer
         app.MapCertificateStatus(() => certificate);   // days left and subject, for the console's Monitoring (UI10)
         // the server upgrades itself when the console says so (plan 24a UC09)
         DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, RunnerSettings.Product, Version, RunnerService.RegistrationName, settings.Listen.Port, new FileAuditLog(Path.Combine(settings.Directory, "management-audit.log")), () => [.. clients.All().Select(c => new DbDataKit.Upgrade.PeerGeneration(c.Name, c.Generation))]);
-        RunnerApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), instanceId, new RunnerApiOptions("/api/v1", RunnerCallers.TokenResolver, RunnerSettings.Product, Version) { ControlApprovals = new ControlRunApprovalVerifier(instanceId, clients, new MemoryReplayCache()) });
+        RunnerApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), instanceId, new RunnerApiOptions("/api/v1", RunnerCallers.TokenResolver, RunnerSettings.Product, Version)
+        {
+            ControlApprovals = new ControlRunApprovalVerifier(instanceId, clients, new MemoryReplayCache()),
+            // a connection the outbound list leaves out is a problem of the runner, as the settings card shows it
+            DecorateStatus = status =>
+            {
+                if (status["problems"] is not System.Text.Json.Nodes.JsonArray problems) return;
+                foreach (var p in connectionChecks.Current)
+                    problems.Add(new System.Text.Json.Nodes.JsonObject { ["subject"] = $"connection {p.Connection}", ["message"] = p.Problem, ["at"] = DateTimeOffset.UtcNow.UtcDateTime.ToString("O") });
+            },
+        });
         RunnerPublishApi.Map(app, new RunnerPublishing(state, settings.MaxArtifactBytes, settings.SignatureVerifier, settings.InstanceLease, new DbDataKit.Runner.Staging.ActivationOptions { MaxWait = settings.ActivationMaxWait }));
         RunnerSecretsApi.Map(app, state, () => groupSecrets.Store, "/api/v1", RunnerCallers.TokenResolver,
             connections: () => RunnerConnections.Inventory(state, app.Services.GetRequiredService<RunnerEngine>().Group, RunnerSettings.Product, settings.ToHostSettings().ConnectionsDirectory),
@@ -163,8 +191,35 @@ public static class RunnerServer
                     TargetId: $"{engine.InstanceId?.ToString() ?? instanceId} ({System.Net.Dns.GetHostName()})", Detail: System.Text.Json.JsonSerializer.Serialize(detail)));
             },
             held: () => groupSecrets.Held);
-        RunnerBindingTestApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>().Slots, "/api/v1", RunnerCallers.TokenResolver, RunnerConnectTest.Create(CatalogOf(settings, state)));   // UI08: try a slot's binding, up to the connection
-        RunnerConnectionCopyApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), "/api/v1", RunnerCallers.TokenResolver);   // plan 27a IX23: the connections the console handed over (definition and secret references, never a value)
+        RunnerBindingTestApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>().Slots, "/api/v1", RunnerCallers.TokenResolver, RunnerConnectTest.Create(CatalogOf(settings, state), outbound));   // UI08: try a slot's binding, up to the connection
+        // plan 27a IX23: the connections the console handed over (definition and secret references, never a value); a copy whose address the outbound list leaves out is refused, naming it
+        RunnerConnectionCopyApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), "/api/v1", RunnerCallers.TokenResolver,
+            admit: definition =>
+            {
+                if (RunnerOutbound.DestinationOf(definition) is not { } destination) return null;
+                try { outbound.Check(RunnerOutbound.ConnectionCopyOperation, destination); return null; }
+                catch (DbDataKit.Outbound.OutboundRefusedException ex) { return ex.Message; }
+            },
+            changed: connectionChecks.Run);
+        // the outbound list on the settings screen: read by a viewer; changed by an administrator, who confirms a list that cuts off a connection; kept in the group's state and used at once
+        OutboundApi.Map(app, "/api/v1", outbound, new OutboundApiOptions
+        {
+            Allowed = (context, role) => RunnerCallers.TokenResolver(context).Authorize(role).Allowed,
+            Audit = (context, outcome, detail) =>
+            {
+                var actor = RunnerCallers.TokenResolver(context).Actor;
+                groupAudit.Record(new AuditEvent("person", actor.Id, OutboundApi.SetVerb, outcome, ViaKind: actor.ViaKind, ViaId: actor.ViaId, TargetKind: "group",
+                    TargetId: settings.Group, Detail: System.Text.Json.JsonSerializer.Serialize(detail)));
+            },
+            Save = entries =>
+            {
+                var saved = groupOutbound.Save(entries);
+                outboundRefresh.Saw(groupOutbound.Text());
+                return saved;
+            },
+            Connections = list => RunnerOutbound.Problems(outboundCatalog, RunnerOutbound.Names(state, settings.ToHostSettings().ConnectionsDirectory), list),
+            Changed = connectionChecks.Run,
+        });
         RunnerGroupApi.Map(app, state, () => app.Services.GetRequiredService<RunnerEngine>(), "/api/v1", RunnerCallers.TokenResolver);
         GatewayPairingApi.Map(app, "/api/v1", dataChanges.Pairings, () => Task.FromResult(RunnerDataChanges.Identity(secretStore)), () => dataChanges.Notifier, "DbDataRunner server");
         var lineageCatalog = CatalogOf(settings, state);

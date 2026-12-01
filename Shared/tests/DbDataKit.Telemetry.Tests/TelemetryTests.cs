@@ -99,4 +99,37 @@ public sealed class TelemetryTests
         Assert.Equal(("dbdatakit-test", "9.9.9", "test-1"), ((string)attributes["service.name"], (string)attributes["service.version"], (string)attributes["service.instance.id"]));
         foreach (var hosted in provider.GetServices<IHostedService>()) await hosted.StopAsync(default);
     }
+
+    private sealed class Recording : HttpMessageHandler
+    {
+        public List<Uri> Requests { get; } = [];
+
+        // the HTTP exporter sends synchronously, the gRPC one asynchronously
+        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            lock (Requests) Requests.Add(request.RequestUri!);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable) { RequestMessage = request, Content = new ByteArrayContent([]) };
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => Task.FromResult(Send(request, cancellationToken));
+    }
+
+    /// <summary>The export handler a host gives (its outbound gate) carries the exporter's requests over gRPC and over HTTP.</summary>
+    [Theory]
+    [InlineData("grpc")]
+    [InlineData("http")]
+    public void The_export_goes_through_the_handler_the_host_gives(string protocol)
+    {
+        var recording = new Recording();
+        var services = new ServiceCollection();
+        SuiteTelemetry.Add(services, new TelemetrySettings(Enabled: true, Endpoint: new Uri("http://collector.internal:4317"), Protocol: protocol), "handler-test", "1.0.0", exportHandler: _ => recording);
+        using (var provider = services.BuildServiceProvider())
+        {
+            var tracer = provider.GetRequiredService<TracerProvider>();
+            using (SuiteTelemetry.Source.StartActivity("through-the-handler")) { }
+            tracer.ForceFlush(10_000);
+        }
+
+        Assert.True(recording.Requests.Any(u => u.Host == "collector.internal" && u.Port == 4317), string.Join(", ", recording.Requests));
+    }
 }

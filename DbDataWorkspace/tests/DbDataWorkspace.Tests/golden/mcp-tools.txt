@@ -15,6 +15,9 @@ state_show  reads-definitions,reads-data
 state_test  reads-definitions,reads-data
 state_grants  reads-definitions
 state_init  reads-definitions,reads-data,writes-data,changes-structure
+outbound_show  reads-definitions
+outbound_set  reads-data,writes-data
+outbound_clear  reads-data,writes-data
 service_install  reads-definitions,reads-data,writes-data,changes-structure
 service_uninstall  reads-definitions,reads-data,writes-data,changes-structure
 service_status  reads-definitions

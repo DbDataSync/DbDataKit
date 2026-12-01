@@ -17,6 +17,18 @@ public interface IConnectionStringComposer
     /// user and password through the engine's quoting, and asserts that no integrated key remains.
     /// </summary>
     string ApplyPassThroughCredentials(string baseConnectionString, string user, SecretValue password, ConnectionPolicy? policy = null);
+
+    /// <summary>
+    /// The host and port a whole connection string connects to, read with the engine's own parser, so a connection given as a secret string can be checked against an outbound list and compared with the
+    /// address stored with it. Null when the string names none this engine can tell (a file, a name resolved elsewhere such as an Oracle TNS alias) or does not parse; the text is never in an error.
+    /// </summary>
+    ConnectionEndpoint? ReadEndpoint(string connectionString) => null;
+}
+
+/// <summary>Where a connection goes: a host (lower case) and a TCP port.</summary>
+public sealed record ConnectionEndpoint(string Host, int Port)
+{
+    public override string ToString() => Host.Contains(':') ? $"[{Host}]:{Port}" : $"{Host}:{Port}";
 }
 
 public enum ReadOnlyEnforcement

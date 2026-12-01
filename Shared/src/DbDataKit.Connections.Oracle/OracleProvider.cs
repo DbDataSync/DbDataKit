@@ -21,6 +21,34 @@ public sealed class OracleComposer() : BuilderComposer(EngineId.Oracle)
     protected override void SetIntegrated(IKeyBag bag) =>
         throw new ConnectionPolicyException("integrated authentication is not supported for Oracle; use a password, or a wallet with no login");
 
+    /// <summary>
+    /// The host and port of <c>Data Source</c>: an easy-connect address (<c>[tcps://]host[:port]/service</c>, 1521 by default) or a descriptor's first <c>(HOST=...)(PORT=...)</c>. A TNS alias names none.
+    /// </summary>
+    public override ConnectionEndpoint? ReadEndpoint(string connectionString)
+    {
+        string source;
+        try { source = new OracleConnectionStringBuilder(connectionString).DataSource ?? ""; }
+        catch (Exception e) when (e is ArgumentException or FormatException or KeyNotFoundException or InvalidOperationException) { return null; }
+        source = source.Trim();
+        if (source.StartsWith('('))
+        {
+            var host = System.Text.RegularExpressions.Regex.Match(source, @"\(\s*HOST\s*=\s*([^)\s]+)\s*\)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            var port = System.Text.RegularExpressions.Regex.Match(source, @"\(\s*PORT\s*=\s*(\d+)\s*\)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            return host.Success ? new ConnectionEndpoint(host.Groups[1].Value.ToLowerInvariant(), port.Success ? int.Parse(port.Groups[1].Value, CultureInfo.InvariantCulture) : 1521) : null;
+        }
+
+        var scheme = source.IndexOf("://", StringComparison.Ordinal);
+        if (scheme >= 0) source = source[(scheme + 3)..];
+        var slash = source.IndexOf('/');
+        if (slash < 0) return null;                                   // a TNS alias: the names file says where it goes
+        var address = source[..slash];
+        var colon = address.LastIndexOf(':');
+        var p = 1521;
+        if (colon >= 0 && !int.TryParse(address[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out p)) return null;
+        var name = colon >= 0 ? address[..colon] : address;
+        return name.Length == 0 ? null : new ConnectionEndpoint(name.Trim('[', ']').ToLowerInvariant(), p);
+    }
+
     protected override void ApplyAddress(IKeyBag bag, AddressSpec a, ConnectionContext ctx)
     {
         if (a.Host is null) return;

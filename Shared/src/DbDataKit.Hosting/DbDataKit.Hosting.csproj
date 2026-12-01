@@ -8,6 +8,7 @@
     <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
     <ProjectReference Include="..\DbDataKit.Telemetry\DbDataKit.Telemetry.csproj" />
+    <ProjectReference Include="..\DbDataKit.Outbound\DbDataKit.Outbound.csproj" />
     <ProjectReference Include="..\DbDataKit.Hosting.Abstractions\DbDataKit.Hosting.Abstractions.csproj" />
   </ItemGroup>
 </Project>

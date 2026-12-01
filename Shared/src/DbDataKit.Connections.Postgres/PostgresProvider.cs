@@ -18,6 +18,20 @@ public sealed class PostgresComposer() : BuilderComposer(EngineId.Postgres)
     /// <summary>Npgsql has no integrated flag: GSS/SSPI is attempted when the server asks for it and no password is set, so nothing is written.</summary>
     protected override void SetIntegrated(IKeyBag bag) { }
 
+    /// <summary><c>Host</c> (the first of a list) and <c>Port</c> (5432 by default); a host that is a Unix socket folder names none.</summary>
+    public override ConnectionEndpoint? ReadEndpoint(string connectionString)
+    {
+        Npgsql.NpgsqlConnectionStringBuilder b;
+        try { b = new Npgsql.NpgsqlConnectionStringBuilder(connectionString); }
+        catch (Exception e) when (e is ArgumentException or FormatException or KeyNotFoundException) { return null; }
+        var host = (b.Host ?? "").Split(',')[0].Trim();
+        if (host.Length == 0 || host.StartsWith('/')) return null;
+        var port = b.Port;
+        var colon = host.LastIndexOf(':');
+        if (colon > 0 && !host.EndsWith(']') && int.TryParse(host[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var given)) { port = given; host = host[..colon]; }
+        return new ConnectionEndpoint(host.Trim('[', ']').ToLowerInvariant(), port);
+    }
+
     protected override void ApplyAddress(IKeyBag bag, AddressSpec a, ConnectionContext ctx)
     {
         if (a.Host is not null) bag.Set("Host", a.Host);

@@ -192,6 +192,65 @@ The suite gives simple options, guardrails and secure defaults, and **administra
 
 An administrator reads and records the choices from the console's Packages screen (the **Security posture** card) or the API: `GET /api/v1/posture-choices` gives every default that can be loosened with what it is today and what loosening it changes, and the choices recorded so far (who, when, for which package or `*`); `PUT /api/v1/posture-choices` with `{"setting", "scope", "confirm": true, "note"}` records one (refused with the effect named when `confirm` is not set) and with `{"setting", "scope", "revoke": true}` takes it back. Both are audited (`runner.posture.choose`, `runner.posture.revoke`). The choice of a production connection in a non-production channel is made where the binding is made, not here.
 
+## Where the Runner connects
+
+A Runner group has one outbound list: the places the Runner server's own process may connect to. The list is kept in the group's state, so every instance of the group checks the same list. An administrator edits it in the console, on the Runner's Packages page (the card **Outbound list**), or with a command for a scripted install:
+
+```
+dbdatarunner outbound set https://gateway.internal:8443 tcp://sql01.internal:1433
+dbdatarunner outbound show
+dbdatarunner outbound set --none      # only the destinations the service adds itself
+dbdatarunner outbound clear           # no list: the server connects anywhere
+```
+
+- The group has no list: the server connects anywhere.
+- The list is empty: the server connects only to the destinations it adds itself.
+- The list names destinations: the server connects only to them and to the destinations it adds itself. A call to any other address fails before it connects. The server logs a warning and writes an entry to its audit with the verb `outbound.refused`, the host and port as the target, and the operation in the detail (for example `gateway.notify`). The entry never holds the address's path, query or login.
+- An entry that is not valid is refused with a message naming it, and nothing is stored.
+
+A change is used at once by the instance that saved it. Each instance reads the group's list again every 10 seconds, so the other instances use it within that time. `outbound_refresh_seconds` in `server.yaml` changes the interval: a whole number of seconds from 1 to 3600 (`outbound_refresh_seconds: 30`). Any other value stops the start and names the file and the line.
+
+The list is kept in the `setting` table of the state's `trust` module, the table that holds the group's other settings, as one JSON value named `outbound-list`: `{"entries": ["https://gateway.internal:8443"]}`. A group with no row has no list. Each change is audited as `outbound.set`, by the person on the screen or, for the command, the person at the machine. The full form of an entry is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
+
+The list is not read from `server.yaml`. A `server.yaml` that still has an `outbound:` line stops the start, and the message says where the list is edited now; remove the line after setting the list with `outbound set`.
+
+The list covers these connections of the server's own process:
+
+- the join to a console (`console.join`) and the announcement to a console (`console.announce`);
+- the telemetry export (`telemetry.export`);
+- the data changes the server tells its paired Gateways (`gateway.notify`);
+- the connection a binding test opens (`connection.test`).
+
+Before a binding test opens a connection, the Runner works out where it goes:
+
+- The connection has an `address:` with a host: that host and port (the engine's usual port when none is given).
+- The connection is a whole connection string (a secret, or a string in the connection's file): the engine's own provider reads the host and port from it. SQL Server, PostgreSQL, MySQL, MariaDB and Oracle can be read; an Oracle TNS alias and a SQL Server named pipe name no address.
+- The connection has both: the two must be the same. When the secret names another address than the one stored with the connection, the test is refused, the message names both addresses, and the audit entry `outbound.refused` holds the secret's address as the target and the stored one as `stored`.
+- The address cannot be read and the group has a list: the test is refused, because the Runner cannot check where the connection goes.
+
+Example: the connection `erp` stores `address: { host: sql01.internal, port: 5432 }`, and its secret now says `Host=sql09.internal`. The binding test answers that the secret names `sql09.internal:5432` and the connection was saved with `sql01.internal:5432`.
+
+Each instance adds the destinations it needs for its own work to its own checks, so they need no entry:
+
+- the console it joined;
+- the console it announces itself to (`DBDATAKIT_ANNOUNCE_URL`);
+- the telemetry endpoint of the `telemetry:` section, when telemetry is on.
+
+They come from that instance's settings, are never stored in the list, and the card shows them labelled "added by the service".
+
+The tasks run in processes of their own, and the list does not limit them.
+
+The Runner checks its connections (the files of its `connections` folder and the copies the console handed over) against the list:
+
+- **When a copy arrives.** A copy whose address the list leaves out is refused with a message naming the address (400 on `PUT /api/v1/connection-copies/<name>`), and nothing is kept. A console cannot widen the list by sending a connection.
+- **When the server starts, and after every change of the list.** A connection the list leaves out is flagged on the card, listed in the problems of `GET /api/v1/status` and written to the audit as `outbound.connection.check`. A connection that stores no host and port while the group has a list is flagged the same way, because the Runner cannot check it before it connects; it is refused only when it connects and its connection string names no address the Runner can read. At this check the Runner reads the stored address, not the secret: a secret that names another address is found when the connection connects.
+- **Before a list is saved.** The card shows the connections the new list would cut off and saves it only when the administrator confirms. `POST /api/v1/outbound/check` names them, and `PUT` answers 409 with them unless the body has `"confirm": true`. `outbound set` names them and changes nothing unless `--yes` is given.
+- **When a binding test connects**, as described above.
+
+Example: the group's list has `tcp://sql01.internal:1433` and the connection `erp` is on `sql01.internal`. Ana removes the entry on the card; the card says that `erp` would be cut off. She confirms, and `erp` is then flagged on the card and in the Runner's problems until its address is listed again.
+
+`GET /api/v1/outbound` (viewer) shows the group's list, the destinations this instance added and the connections the list leaves out. `PUT /api/v1/outbound` (administrator) with `{"entries": ["https://gateway.internal:8443"]}` stores the list; `{"entries": null}` removes it.
+
 ## Tasks that change table structure
 
 A task that creates, alters or drops tables declares the capability `ddl` in its manifest (`capabilities: [ddl]`). It has no schedule and no trigger except `manual`; the manifest is refused otherwise.

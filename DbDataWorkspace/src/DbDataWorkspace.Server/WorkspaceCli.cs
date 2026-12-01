@@ -43,6 +43,7 @@ public static class WorkspaceCli
         WorkspaceAdminCommand.Project(environment),
         WorkspaceAdminCommand.Workspace(environment),
         StateNoun(environment),
+        OutboundNoun(environment),
         // the store is opened (and its key made on first use) only for the secret verbs
         .. invocation is ["secret", ..] ? new[] { SecretVerbs(invocation) } : Array.Empty<Noun>(),
         WorkspaceService.Noun(WorkspaceServiceEnvironment.Real()),
@@ -99,6 +100,16 @@ public static class WorkspaceCli
         ServerCertificateCustomValidationCallback = (request, _, _, errors) => errors == System.Net.Security.SslPolicyErrors.None || request.RequestUri is { IsLoopback: true },
     });
 
+    /// <summary><c>outbound show|set|clear</c> over the server's outbound list in its state (the list the console's Workspace page edits); each change is a line of <c>management-audit.log</c>.</summary>
+    private static Noun OutboundNoun(Func<string, string?>? environment)
+    {
+        string Directory(CliArgs args) => Path.GetFullPath(args.Get("repo") ?? WorkspaceSettings.DefaultDirectory(environment));
+        return OutboundCommand.Create(new OutboundCommandOptions(Program, ["repo"], "[--repo <server directory>]",
+            args => new GroupSettings(WorkspaceState.Open(Directory(args), environment: environment)),
+            (args, outcome, _) => new FileAuditLog(Path.Combine(Directory(args), "management-audit.log")).Append(new AuditEntry(TimeProvider.System.GetUtcNow(), "", "", Environment.UserName, null, false,
+                OutboundCommand.SetVerb, "the outbound list", outcome, ""))));
+    }
+
     internal static string DirectoryOf(string[] args, Func<string, string?>? environment)
     {
         // the last one wins, so an option given to the service command after the registered default overrides it
@@ -147,7 +158,6 @@ public static class WorkspaceCli
                 DbDataKit.State.StateSources sources;
                 var settingsFile = Path.Combine(directory, "server.yaml");
                 SkipFolderPermissions skip;
-                DbDataKit.Outbound.OutboundList outbound;
                 try
                 {
                     skip = SkipFolderPermissions.Read(parsed.Has(FolderPermissions.FlagName), settingsFile);
@@ -161,13 +171,14 @@ public static class WorkspaceCli
                     settingsExit = DbDataKit.State.Cli.StateExit.Settings;
                     throw;
                 }
-                try { outbound = WorkspaceOutbound.Load(settingsFile); }
+                // the outbound list is kept in the server's state: a line left in the file stops the start
+                try { DbDataKit.Outbound.OutboundSettings.RefuseInFile(settingsFile, WorkspaceOutbound.WhereEdited); _ = DbDataKit.Outbound.OutboundSettings.ReadRefresh(settingsFile); }
                 catch (DbDataKit.Outbound.OutboundSettingsException)
                 {
                     settingsExit = DbDataKit.State.Cli.StateExit.Settings;
                     throw;
                 }
-                settings = new WorkspaceSettings(directory, listen.Address) { ListenAll = listen.Addresses, State = state, StateSources = sources, SkipFolderPermissionsCheck = skip.IsOn, Outbound = outbound, Variables = environment, Development = parsed.Has(DevelopmentFlag.FlagName) };
+                settings = new WorkspaceSettings(directory, listen.Address) { ListenAll = listen.Addresses, State = state, StateSources = sources, SkipFolderPermissionsCheck = skip.IsOn, Variables = environment, Development = parsed.Has(DevelopmentFlag.FlagName) };
                 // the development flag gives every call without a token a person: only on this machine, and never under a service manager
                 if (settings.Development) DevelopmentFlag.Check(listen.Addresses, DbDataKit.Hosting.DbDataHostExtensions.ServiceManager());
                 step.CheckFolderPermissions(settings.Directory, skip, settingsFile);

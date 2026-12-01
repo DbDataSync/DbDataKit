@@ -215,9 +215,9 @@ restores (`package build`, `package publish --platform`) reach package sources, 
 - PUBLISHING-1: an app version as a manifest and files by hash on the shared publish API, so the control service signs it over its build record and the
   Gateway keeps the record, as it does for the other kinds.
 - CLI-2, CLI-3, CLI-8: the Workspace stops starting `dbdatabuild`, `dbdatasync` and `dbdatarunner`.
-- TRUSTZONES-14: the settings screen that edits the outbound list also edits the Workspace's (`outbound:` in its `server.yaml`, read by
-  `WorkspaceOutbound`); today it is edited by hand. When CLI-8 restores an integration's packages in the Workspace's process, its NuGet client
-  takes the gate's handler (`OutboundGate.CreateHttpHandler("nuget.restore")`), so the restore follows the list.
+- The Workspace's outbound list is kept in its state and edited on the console's Workspace page and with `dbdataworkspace outbound set`
+  (`GroupOutboundList`, built). When CLI-8 restores an integration's packages in the Workspace's process, its NuGet client takes the gate's handler
+  (`OutboundGate.CreateHttpHandler("nuget.restore")`), so the restore follows the list.
 
 ## Shared areas touched
 

@@ -58,6 +58,9 @@ public sealed class RunnerConnectionService(StateDatabase state, string serviceI
 
     public void RefuseRole(string verb, RunnerActor actor, string name) => Record(verb, actor, name, AuditEvent.Refused, new { status = 403 });
 
+    /// <summary>Records a refusal of a copy for a reason of the runner's own (its address is not on the outbound list).</summary>
+    public void Refuse(string verb, RunnerActor actor, string name, string reason) => Record(verb, actor, name, AuditEvent.Refused, new { status = 400, reason });
+
     private void Record(string verb, RunnerActor actor, string target, string outcome, object? detail) =>
         _audit.Record(new AuditEvent("person", actor.Id, verb, outcome, ViaKind: actor.ViaKind, ViaId: actor.ViaId, TargetKind: "connection", TargetId: target, Detail: detail is null ? null : JsonSerializer.Serialize(detail)));
 }

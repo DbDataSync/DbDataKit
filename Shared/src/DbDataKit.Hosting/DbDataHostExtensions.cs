@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Systemd;
 using Microsoft.Extensions.Hosting.WindowsServices;
+using DbDataKit.Outbound;
 
 namespace DbDataKit.Hosting;
 
@@ -30,8 +31,16 @@ public static class DbDataHostExtensions
 
         var services = builder.Services;
         services.AddSingleton(options);
+        // the outbound list: the gate every connection of the service's own code goes through; the telemetry endpoint is on it without being listed
+        if (options.Outbound is { } outbound)
+        {
+            services.AddSingleton(outbound);
+            if (options.Telemetry.ExportEndpoint() is { } telemetryEndpoint) outbound.Add(OutboundReasons.Telemetry, telemetryEndpoint);
+        }
+
         // off (the default) registers nothing: no provider, no exporter, no listener (plan 22a GP28)
-        DbDataKit.Telemetry.SuiteTelemetry.Add(services, options.Telemetry, options.Product, options.Version);
+        DbDataKit.Telemetry.SuiteTelemetry.Add(services, options.Telemetry, options.Product, options.Version,
+            exportHandler: options.Outbound is not { } gate ? null : _ => gate.CreateHttpHandler(OutboundReasons.TelemetryOperation));
         services.AddSingleton<IDrainCoordinator, DrainCoordinator>();
         services.AddHostedService<DrainOnStopService>();
         services.Configure<HostOptions>(h => h.ShutdownTimeout = options.DrainTimeout + TimeSpan.FromSeconds(15));
