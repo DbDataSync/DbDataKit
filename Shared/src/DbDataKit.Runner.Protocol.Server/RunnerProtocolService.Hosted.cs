@@ -71,7 +71,7 @@ internal sealed partial class RunnerProtocolService
                 while ((read = await file.Content.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
                 {
                     session.NoteChunk(upload: false, read);
-                    await responseStream.WriteAsync(new DataChunk { Data = ByteString.CopyFrom(buffer, 0, read) }, ct).ConfigureAwait(false);
+                    await responseStream.WriteAsync(new DataChunk { Data = ByteString.CopyFrom(buffer, 0, read) }).ConfigureAwait(false);
                 }
             }
             else
@@ -80,7 +80,7 @@ internal sealed partial class RunnerProtocolService
                 await HostedWire.WriteBatchesAsync(rows.Result.Schema, rows.Result.ReadBatchesAsync(ct), async chunk =>
                 {
                     session.NoteChunk(upload: false, chunk.Length);
-                    await responseStream.WriteAsync(new DataChunk { Data = ByteString.CopyFrom(chunk.Span) }, ct).ConfigureAwait(false);
+                    await responseStream.WriteAsync(new DataChunk { Data = ByteString.CopyFrom(chunk.Span) }).ConfigureAwait(false);
                 }, disposeBatches: true, ct).ConfigureAwait(false);
             }
 
@@ -279,7 +279,7 @@ internal sealed partial class RunnerProtocolService
                 if (entry.Catalog is not null) item.Catalog = entry.Catalog;
                 if (entry.Schema is not null) item.Schema = entry.Schema;
                 item.PrimaryKey.AddRange(entry.PrimaryKey);
-                await responseStream.WriteAsync(item, context.CancellationToken).ConfigureAwait(false);
+                await responseStream.WriteAsync(item).ConfigureAwait(false);
             }
 
             return Empty.Instance;

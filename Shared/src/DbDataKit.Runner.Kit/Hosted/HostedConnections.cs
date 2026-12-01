@@ -167,19 +167,19 @@ internal sealed class RemoteFilesConnection(HostedChannel channel, string handle
             // a file of this run that the task has not read is copied by the runner: its bytes never enter the task
             if (content is HostedDataStream { Unread: true } data && ReferenceEquals(data.Channel, channel))
             {
-                await call.RequestStream.WriteAsync(new FilesWriteRequest { Header = new FilesWriteHeader { Handle = handle, Path = path, Source = data.Handle } }, cancellationToken).ConfigureAwait(false);
+                await call.RequestStream.WriteAsync(new FilesWriteRequest { Header = new FilesWriteHeader { Handle = handle, Path = path, Source = data.Handle } }).ConfigureAwait(false);
                 data.PassedOn();
             }
             else
             {
-                await call.RequestStream.WriteAsync(new FilesWriteRequest { Header = new FilesWriteHeader { Handle = handle, Path = path } }, cancellationToken).ConfigureAwait(false);
+                await call.RequestStream.WriteAsync(new FilesWriteRequest { Header = new FilesWriteHeader { Handle = handle, Path = path } }).ConfigureAwait(false);
                 var buffer = new byte[HostedWire.MaxChunkBytes];
                 int n;
                 while ((n = await content.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
-                    await call.RequestStream.WriteAsync(new FilesWriteRequest { Data = ByteString.CopyFrom(buffer, 0, n) }, cancellationToken).ConfigureAwait(false);
+                    await call.RequestStream.WriteAsync(new FilesWriteRequest { Data = ByteString.CopyFrom(buffer, 0, n) }).ConfigureAwait(false);
             }
 
-            await call.RequestStream.WriteAsync(new FilesWriteRequest { Complete = true }, cancellationToken).ConfigureAwait(false);
+            await call.RequestStream.WriteAsync(new FilesWriteRequest { Complete = true }).ConfigureAwait(false);
             await call.RequestStream.CompleteAsync().ConfigureAwait(false);
             await call.ResponseAsync.ConfigureAwait(false);
         }
@@ -241,9 +241,9 @@ internal sealed class RemoteDatabaseConnection(HostedChannel channel, string han
         try
         {
             using var call = channel.Client.DatabaseWrite(channel.Headers, cancellationToken: cancellationToken);
-            await call.RequestStream.WriteAsync(new DatabaseWriteRequest { Header = new DatabaseWriteHeader { Handle = handle, Schema = table.Schema ?? "", Table = table.Name } }, cancellationToken).ConfigureAwait(false);
-            await HostedWire.WriteBatchesAsync(first.Schema, Rest(first, rows), chunk => call.RequestStream.WriteAsync(new DatabaseWriteRequest { Data = ByteString.CopyFrom(chunk.Span) }, cancellationToken), disposeBatches: false, cancellationToken).ConfigureAwait(false);
-            await call.RequestStream.WriteAsync(new DatabaseWriteRequest { Complete = true }, cancellationToken).ConfigureAwait(false);
+            await call.RequestStream.WriteAsync(new DatabaseWriteRequest { Header = new DatabaseWriteHeader { Handle = handle, Schema = table.Schema ?? "", Table = table.Name } }).ConfigureAwait(false);
+            await HostedWire.WriteBatchesAsync(first.Schema, Rest(first, rows), chunk => call.RequestStream.WriteAsync(new DatabaseWriteRequest { Data = ByteString.CopyFrom(chunk.Span) }), disposeBatches: false, cancellationToken).ConfigureAwait(false);
+            await call.RequestStream.WriteAsync(new DatabaseWriteRequest { Complete = true }).ConfigureAwait(false);
             await call.RequestStream.CompleteAsync().ConfigureAwait(false);
             return (await call.ResponseAsync.ConfigureAwait(false)).Rows;
         }
