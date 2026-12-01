@@ -105,7 +105,7 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SANDBOX-4 | The connector runtime on the Runner: the runner protocol gains the operations of the three connection APIs; a slot returns a connection handle, and a file or a query's result a data handle; every call is checked against the binding and the outbound list, traced and audited. A database binding is read-only or read-write, checked by statement kind with polyglot-sql before the statement reaches the server | none | L | a Runner test: a sandboxed job reads a file, queries a table and calls an API through handles; a write on a read-only binding and an address outside the binding are refused and audited; the job's process never receives a login, checked across its environment and every protocol message |
+| SANDBOX-4 | The rest of the connector runtime on the Runner: the statement-kind check of a read-only database binding with polyglot-sql. Built: the runner protocol's hosted connection calls, the kit's handles, the connector runtime `DbDataKit.Runner.Connectors` (binding and outbound checks, trace and audit of every call), and a read-only binding checked by statement kind with `DbDataKit.Dialect`'s lexical classifier, which takes a parser as a second opinion (`ConnectorRuntimeOptions.SqlParser`). Left: a parser over polyglot-sql in a shared library and the Runner shipping its native library (SANDBOX-P22) | none | S | a connector runtime test: a statement that the lexical check lets through and polyglot-sql parses as a write is refused on a read-only binding; the Runner's release carries the native library |
 | SANDBOX-5 | Integrations sandboxed on the Runner: a package's manifest says it is written for hosted connections, and its tasks run in a process sandbox with the task host inside it; an executable task gets no logins in its environment. Any other version runs only when an administrator allows it on the Runner's Packages screen, with the label (who allowed it, when) on the package's page, the run's page and the Packages screen, and an audit row for each allowance and each run. Nothing is allowed automatically, an upgrade included: after Ana upgrades the Runner, Ben's `supplier-orders` 2.3, which opens its own SFTP connection, is refused until she allows 2.3, and the release notes and the Packages screen say which versions are waiting. "Sandbox run" becomes **trial run** in the docs, and `package require-sandbox-run` becomes `package require-trial-run` (the old flag warns, naming the new one). When no sandbox answers (`sandbox.missing`, `docs/sandbox.md`, "When no sandbox answers"), a run of a hosted package is refused at `refuse` with a message naming the setting, and at `allow` runs as before the sandbox, labelled Unsandboxed (allowed) on the run's page, with an audit row. Example: on a Runner on a Linux machine with neither Docker nor Podman, Ben's runs fail with "This Runner has no container platform for its sandbox (neither Docker nor Podman answers). To run author code without a sandbox, set `sandbox.missing: allow`" until Ana sets it | SANDBOX-4 | M | tests: a hosted package's task has no network, no secrets and only its own folders; with no launcher, its run is refused naming the setting, and at `allow` it runs, carries the label and has its audit row; a version that is neither hosted nor allowed is refused naming the version and the screen, including one published before the upgrade; an allowed version runs with direct connections, its label and its audit row; no doc says "sandbox run" |
 | SANDBOX-6 | Testing on the Workspace: the test connector runtime answers the same operations from connection fakes (`FakeFileShare` for files, `RecordedHttp` for HTTP, a DuckDB database the test fills for databases). An integration's **Run tests** and a Sync script's **Test** (on generated rows) run in a process sandbox on the Workspace that may read the build folder and write its run's folder, with no network, no secrets and a time limit; the Runner runs that stand in for them today (CLI-8's test run, the Sync set's task `script-test`) are removed. On a machine with no container platform (a Windows 11 laptop before SANDBOX-11, for example) they follow `sandbox.missing` (`docs/sandbox.md`, "When no sandbox answers"), with no Runner to fall back on: at `refuse` the test is refused with a message naming the setting, and at `allow` it runs as before the sandbox, labelled Unsandboxed (allowed), with an audit row | SANDBOX-4, CLI-8 | M | one job passes its test on the Workspace and its run on a Runner with no change to its code; with no launcher, a test is refused naming the setting, and at `allow` it runs, carries the label and has its audit row; a test or a script that opens a socket or reads outside its folders fails; the Workspace starts no Runner run for either |
 | SANDBOX-7 | HTTP recordings from a trial run: with recording on, in a channel that is not production, each request and response is saved with secrets and sign-in headers removed; the run's page offers it to add to the draft | SANDBOX-5, SANDBOX-6 | M | a test: the recording replays in a Workspace test and holds no secret or sign-in header |
@@ -128,6 +128,10 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 - **The outbound list (`DbDataKit.Outbound`):** the destinations a service's own code may connect to. Programs the service starts can ignore it.
 - **Runner tasks:** each task runs in a process of its own, with memory and CPU limits (`DbDataKit.Runner.Limits`). It can reach anything the Runner's
   host can.
+- **Hosted connections on the Runner:** a job's slot typed `IFilesConnection`, `IDatabaseConnection` or `IHttpConnection` opens as a handle the
+  Runner's connector runtime serves over the runner protocol (`DbDataKit.Runner.Connectors`, `docs/integrations.md`, "Hosted connections"). The
+  runtime holds the login, checks every call against the binding and the outbound list, traces it and audits it. The job still runs in an
+  ordinary process of its own, as below.
 - **Connections in a task:** a job opens a slot (`Slots.Warehouse.OpenAsync`). The task host asks the Runner (`ResolveConnection`), receives the
   address and the login, and opens the connection inside the task's own process. The author's code and the password are in the same process. An
   executable task can be given its login in environment variables.
@@ -137,7 +141,7 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 - **Connection APIs, version 1:** `files/1`, `database/1` and `http/1` are contract packages (`DbDataKit.Connections.Api` and its `.Files`,
   `.Database` and `.Http` packages) that reference nothing else of the suite. The shipped connectors in `DbDataKit.Connectors` implement them over
   the clients above: the file stores of `Connections.Files`, the database providers with Transfer's write gate and bulk writers, and the kit's HTTP
-  client with `Connections.Http`'s sign-ins. Nothing calls them from a job yet: a job's slot still opens its connection in its own process.
+  client with `Connections.Http`'s sign-ins. The Runner's connector runtime calls them for a job's hosted connections.
 - **A script's Test:** builds and stages the whole Sync set on a Runner, in the channel the Scripts tab presets.
 
 ## Scenarios
@@ -827,12 +831,60 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
 
 ## Proposed decisions
 
+### SANDBOX-P20: how much of the hosted calls the Runner's audit keeps
+
+Default, awaiting the owner. Ben's job pages through a supplier's API
+2,000 times an hour. Today the Runner writes every call to its audit (`connection.http.page`, one row each), besides the span and the log line.
+Options: (a) every call, as built; (b) the opening of each connection, every refusal and every failure, with the calls that succeed in the trace
+and the log only (`HostedAuditLevel.OpensAndRefusals`, built in the library, not reachable from a setting); (c) a setting in `server.yaml`, for
+example `connections: { audit: all | refusals }`, with (a) as the default. Recommendation: (c), so an administrator who needs every call has it and
+one who watches the audit's size can turn it down.
+
+### SANDBOX-P21: how many handles a run may hold
+
+Default, awaiting the owner. A run may hold 16 connections and 64 open files or query
+results at once; one more is refused with `handle-limit`, naming the limit. Example: a job that opens a file per item of a list of 100 and never
+closes them is refused at the 65th. The numbers are settings of the library (`HostedHandleLimits`), not of `server.yaml`. Options: (a) keep the
+defaults and expose them in `server.yaml` beside P20's setting; (b) keep them fixed. Recommendation: (a).
+
+### SANDBOX-P22: where polyglot-sql's parser lives, so the Runner can use it
+
+Awaiting the owner. A read-only database binding is checked by
+statement kind before the statement reaches the server. Today the check is `DbDataKit.Dialect`'s lexical classifier (`ReadOnlyPolicy`: one
+`SELECT` with no word that writes), with a parser as an optional second opinion. polyglot-sql, the parser the subject names, is in Build's own
+folder (`DbDataBuild/src/DbDataBuild.Sql`, with its native library from `DbDataBuild/scripts/polyglot.pin`). Options: (a) move its managed
+facade to a shared library (for example `Shared/src/DbDataKit.Sql.Polyglot`, with Build keeping an adapter), implement the parser there, and
+ship the native library with the Runner, which needs the native cache in the Shared and Runner CI jobs and in the Runner's release; (b) keep the
+lexical check, since the connector's read-only recipe and the write gate stand behind it. Recommendation: (a), as the rest of SANDBOX-4.
+
+### SANDBOX-P23: what read-only means for an HTTP binding
+
+Default, awaiting the owner. Ana binds Ben's `supplier` slot to an `http` connection
+with `access: readonly`, or Ben opens it with the `read` login. Today the Runner then sends only `GET`, `HEAD` and `OPTIONS` and refuses any other
+method with `binding-read-only`. Options: (a) as built; (b) read-only has no meaning for HTTP, and every method is sent. Recommendation: (a).
+
+### SANDBOX-P24: the "sandboxed job" of SANDBOX-4's test
+
+Default, awaiting the owner. SANDBOX-4's Runner test runs the job through the task host
+in an ordinary process, checks its environment and every protocol message for a login, and does not start it in the sandbox launcher: running a
+package's task inside the launcher is SANDBOX-5. Options: (a) accept that, and SANDBOX-5's test also checks that a hosted package's task reaches
+its slots only through hosted connections; (b) SANDBOX-4 also starts the job in a container with the runner's socket mounted. Recommendation:
+(a).
+
+### SANDBOX-P25: a dry run on hosted connections
+
+Default, awaiting the owner. Ben starts a dry run of his job (`--dry-run`). Today a hosted
+connection refuses every call that changes a system with `dry-run`: a file write, move or delete, a statement, a table write and an HTTP method
+other than `GET`, `HEAD` and `OPTIONS`; the job fails at the first write unless it catches the refusal. The kit's own HTTP client answers a write
+in a dry run with a stand-in response and lists it (`OutsideHttp.WouldSend`). Options: (a) refuse, as built; (b) hosted HTTP follows the kit (the
+write is listed and answered, the job goes on), and files and databases refuse; (c) every write is listed and answered as if it succeeded.
+Recommendation: (b), so a dry run of an API job behaves the same with a hosted slot as with `OutsideHttp`.
+
 ## Needs from other subjects
 
 - CLI-8: the Workspace builds integrations in process, and starts the Runner test run that SANDBOX-6 replaces.
-- The Runner keeps its group's outbound list in its state (`GroupOutboundList`; the gate is `OutboundGate.List`, built). The connector runtime checks every call of a job against that list and, on every connect, compares the host and port in the connection's secret (`IConnectionStringComposer.ReadEndpoint`) with the ones stored in its `address:`; a mismatch or an unlisted address is refused and audited, naming both addresses (`OutboundGate.RefuseMismatch`) (SANDBOX-4).
 - CHANNELS-7: a channel's `production` setting, which decides where trial runs and recordings may happen (SANDBOX-5, SANDBOX-7).
-- RUNNER: the limits a task declares (`DbDataKit.Runner.Limits`), which the Runner passes to the sandbox launcher (`docs/sandbox.md`, "A request"), the task host and the runner protocol SANDBOX-4 and SANDBOX-5 change, and the
+- RUNNER: the limits a task declares (`DbDataKit.Runner.Limits`), which the Runner passes to the sandbox launcher (`docs/sandbox.md`, "A request"), the task host and the runner protocol SANDBOX-5 changes, and the
   Packages screen where a version is allowed (SANDBOX-5).
 - WORKSPACEISOLATION: the Workspace's outbound list and the Runner runs that stand in for tests today; nothing more is needed.
 - PUBLISHING-3, PLUGINS: the open design "Shared ground with PLUGINS, PUBLISHING and the Runner"; nothing in the early version.
