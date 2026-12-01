@@ -8,7 +8,7 @@ a time). This page is the machine side of a session with several workers: worktr
 
 - Each worker works in its own git worktree on its task's branch `backup/<slug>-<n>` (`backup/installer-3`); the reviewer on `work/<slug>`; a session's
   own planning changes on `planning/<topic>`. A harness that names the branch otherwise is switched to the standard name before the first push. A branch
-  starts from the current `main` and merges `main` whenever `main` moves. Nobody rewrites a pushed branch (no amend, squash, rebase or reset of commits
+  starts from the current `next` and merges `next` whenever `next` moves (`next` always contains `main`). Nobody rewrites a pushed branch (no amend, squash, rebase or reset of commits
   already pushed).
 - Commit messages start with the task id (`INSTALLER-3: ...`). Work-in-progress notes go in `planning/wip/<SLUG>/<SLUG>-<n>.md` on the task's branch
   (`planning/ROLES.md`).
@@ -71,9 +71,9 @@ When the owner's plan has a usage window (for example a 5-hour limit), the sessi
 
 | Trap | Fix |
 | --- | --- |
-| A worktree starts from an older commit than `main` | `git merge main` before starting; report the base commit |
+| A worktree starts from an older commit than `next` | `git merge origin/next` before starting; report the base commit |
 | Two agents rewrite the same rows | A worker edits only its own subject file; two tasks that change the same code go to one worker or one after the other (`planning/ROLES.md`) |
-| A verifier was started on an old branch and its all-clear covered an old tree | Start it from the current `main`; check `git log` of its branch against `main` before trusting the report |
+| A verifier was started on an old branch and its all-clear covered an old tree | Start it from the current `next`; check `git log` of its branch against `next` before trusting the report |
 | Specs written without a browser | Run them in CI before the pull request merges; every spec that signs in a new administrator sorts after `first-run` and `identity-home` |
 | Reserved words (`exit`, `identity`) as column names | Only the engine legs find them; run the SQL Server and PostgreSQL legs of a new module before the first push when disk allows |
 | A stop hook nags to push while CI runs | Answer with the run state; push when idle |

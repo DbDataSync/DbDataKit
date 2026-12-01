@@ -18,7 +18,7 @@ ready branches and what the owner said. You report to that session; the owner de
 
 For the subject `<SLUG>` (slug in lower case `<slug>`):
 
-1. `git fetch origin` and check out `work/<slug>`, or create it from `origin/main` when it does not exist. Merge `origin/main` into it first.
+1. `git fetch origin` and check out `work/<slug>`, or create it from `origin/next` when it does not exist. Merge `origin/next` into it first.
 2. For each ready branch `backup/<slug>-<n>`, one at a time, in the order of the subject's tasks:
    - it is ready only when its head has no `planning/wip/<SLUG>/<SLUG>-<n>.md` (and no other file under `planning/wip/`); otherwise send it back;
    - `git merge --no-ff origin/backup/<slug>-<n>` (a merge, never a squash, rebase or cherry-pick);

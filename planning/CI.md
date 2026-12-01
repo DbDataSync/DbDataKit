@@ -153,24 +153,6 @@ request. The worker did not run it before pushing, because the lists of checks i
 
 **Recommendation.** Option 1, so a worker finds the problem before CI does.
 
-### CI-P4: how code reaches `main` before the promotion run exists (awaiting the owner)
-
-**Scenario.** CI-13 has merged and `next` exists. The reviewer merges the pull requests of CI-1 and CI-14 into `next`. The promotion run (CI-2) is
-not built, so `main` takes no code, and a release cut from `main` ships none of it. When CI-2 itself merges into `next`, its scheduled workflow does
-not run either: GitHub runs a schedule only from the default branch, `main`, so the promotion workflow first has to reach `main` some other way.
-CLAUDE.md, "Branches", says only the promotion run writes code to `main`.
-
-**Options.**
-
-1. Until CI-2 has run once, the reviewer fast-forwards `main` to a commit of `next` by hand when the owner says so (`git push origin <sha>:refs/heads/main`,
-   a fast-forward only, never forced), after that commit's runs on `next` are green. The first such push brings `promotion.yml` to `main`.
-   `scripts/check_branches.py` reads files only, so it does not stand in the way.
-2. No code reaches `main` until CI-2 lands; CI-2's first run is started by hand from `next` (`gh workflow run promotion.yml --ref next`, which needs
-   the file on `main` too, so this still needs one push of it to `main`).
-3. Keep pull requests going into `main` until CI-2 is built, and switch the reviewer to `next` only then.
-
-**Recommendation.** Option 1: code keeps reaching `main` at the owner's pace, and the step disappears once the promotion run exists.
-
 ### CI-P5: the branch on which a conflict of **Merge main into next** is resolved (default, awaiting the owner)
 
 **Scenario.** A session pushes an edit of `planning/CI.md` to `main` while `next` holds a task's own edit of the same lines. **Merge main into next**
@@ -202,20 +184,6 @@ the section "Branches" in CLAUDE.md, as approved.
 2. Leave them until CI-2 changes where `check_no_wip.py` runs, and fix all the lines then.
 
 **Recommendation.** Option 1, so an agent reading CLAUDE.md is not sent to `main`.
-
-### CI-P7: where a worker and the reviewer start their branches (awaiting the owner)
-
-**Scenario.** CI-1 has merged into `next` and the promotion run has not moved `main` yet. A worker starts a task from `origin/main`, as
-`.claude/agents/worker.md` says, so its branch lacks CI-1's code; its tests pass there and the combined result on `next` can still fail. The reviewer
-likewise creates `work/<slug>` from `origin/main` and merges `next` in only when it prepares the pull request.
-
-**Options.**
-
-1. A worker starts `backup/<slug>-<n>` from `origin/next` and merges `next` into it when `next` moves; the reviewer creates `work/<slug>` from
-   `origin/next`. `next` always contains `main` (**Merge main into next**), so the branch still has every planning and docs change.
-2. Keep starting from `main` (now): branches carry only promoted code and the reviewer's merge of `next` finds the conflicts.
-
-**Recommendation.** Option 1: a branch is tested against the code it will merge into.
 
 ## Open designs
 
