@@ -45,18 +45,6 @@ reads through it as a person (path 2). Structural tasks run only when Control st
 
 ## Proposed decisions
 
-### TRUSTZONES-P10: the console a server announces itself to
-
-Default, awaiting the owner. The console a server joined and its telemetry endpoint are added to its list without an entry; the announcement
-(`DBDATAKIT_ANNOUNCE_URL`) is checked like any other connection. Example: the Workspace has `outbound: [https://api.nuget.org]` and
-`DBDATAKIT_ANNOUNCE_URL=http://console:8486`; it sends no announcement, logs a warning and writes one `outbound.refused` line, and the console never
-lists it as pending.
-
-- Option 1 (built): an administrator who limits the list and wants the announcement lists `http://console:8486` too.
-- Option 2: the announcement's address is added like the joined console, because the variable is already an administrator's choice.
-
-Recommendation: option 2; an administrator sets the variable on purpose and listing it twice adds nothing.
-
 ### TRUSTZONES-P11: a binding test's connection given as a whole connection string
 
 Default, awaiting the owner. The Runner checks a binding test's connection against its list by the host and port of the connection's `address:`. A

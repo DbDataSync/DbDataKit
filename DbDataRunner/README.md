@@ -219,7 +219,13 @@ The list covers these connections of the server's own process:
 - the data changes the server tells its paired Gateways (`gateway.notify`);
 - the connection a binding test opens (`connection.test`), when the connection names a host. A connection given only as a whole connection string is not checked, because the server cannot see where it goes.
 
-Each instance adds the destinations it needs for its own work to its own checks: the console it joined, and the telemetry endpoint of the `telemetry:` section when telemetry is on. They come from that instance's settings, are never stored in the list, and the card shows them labelled "added by the service". When the announcement's console is not listed, the server sends no announcement and writes one refusal, not one at every attempt.
+Each instance adds the destinations it needs for its own work to its own checks, so they need no entry:
+
+- the console it joined;
+- the console it announces itself to (`DBDATAKIT_ANNOUNCE_URL`);
+- the telemetry endpoint of the `telemetry:` section, when telemetry is on.
+
+They come from that instance's settings, are never stored in the list, and the card shows them labelled "added by the service".
 
 The tasks run in processes of their own, and the list does not limit them.
 

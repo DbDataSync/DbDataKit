@@ -166,9 +166,10 @@ The programs the server starts (`dbdatabuild`, `dbdatasync`, `dbdatarunner`, `do
 The server adds the destinations it needs for its own work to its own checks, so they need no entry:
 
 - the console it joined (`join-request.yaml`), from the join on;
+- the console it announces itself to (`DBDATAKIT_ANNOUNCE_URL`);
 - the telemetry endpoint of the `telemetry:` section, when telemetry is on.
 
-They are never stored in the list, and the card shows them labelled "added by the service". The announcement to a console (`DBDATAKIT_ANNOUNCE_URL`) goes through the list like any other connection. When the console's address is not listed, the server sends no announcement, logs a warning and writes one `outbound.refused` line, not one at every attempt.
+They are never stored in the list, and the card shows them labelled "added by the service".
 
 ## The server's directory
 
