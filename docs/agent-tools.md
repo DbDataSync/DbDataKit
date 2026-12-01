@@ -180,6 +180,10 @@ data-rules:
 - `actions` maps a trait to `allow`, `ask` or `refuse`. `reads-data` is the one trait a rule acts on today; `ask` makes the call wait for the
   person every time.
 - The order of the list does not matter: every rule that applies is read, and the strictest wins.
+- An operation that belongs to no channel (the console's users, servers and invitations) makes a call with no channel. A rule whose `match`
+  names a channel does not apply to it; a rule that names only a model provider, an MCP client or `model-location` does. Example: with the rule
+  `match: { channel: prod }`, `actions: { reads-data: refuse }`, an outside agent's `user list` through `claude-desktop` runs, because it reads the
+  console's own records and is in no channel; the rule `match: { mcp-client: claude-desktop }` with the same action would refuse it.
 - `match: { model-location: cloud }` holds for the built-in agent on every model provider whose connection is a cloud one, including a provider
   added after the rule was written. The policy form of the Agents page writes this rule for its cloud setting. It does not hold for an outside
   agent: an MCP client runs its own model, so a rule names the client with `mcp-client`. Example: Ana adds the cloud provider `cloud-model-2` a month

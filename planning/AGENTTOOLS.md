@@ -92,18 +92,6 @@ keep that model from being a rework (R1 to R8).
 
 ## Proposed decisions
 
-### AGENTTOOLS-P14: a call with no channel
-
-Default, awaiting the owner. An operation that has no channel (the console's users, its servers) gives a caller with no channel. Example: an
-operation `user list` that declared `reads-data` is called by an MCP client in an install whose policy has the rules `match: { channel: prod }`
-and `match: { mcp-client: claude-desktop, channel: prod }`, each with `actions: { reads-data: refuse }`.
-
-- Option 1 (built): neither rule applies, because the call is in no channel and each `match` names one; a rule matching only
-  `mcp-client: claude-desktop` would.
-- Option 2: a call with no channel is treated as `prod`, as a binding treats a caller with no release channel (`docs/channel-bindings.md`).
-
-Recommendation: option 1. A rule on `prod` is about the data of `prod`; an operation with no channel reads the server's own records.
-
 ### AGENTTOOLS-P16: what an MCP client is, and where it is kept
 
 Default, awaiting the owner. The row asked for MCP clients as "model provider definitions of an external kind". Built: a client is a row of the
@@ -343,6 +331,22 @@ Open questions:
   commands are the first candidates).
 - Whether a verb an agent needs later becomes an operation, or the command router keeps offering verbs as tools.
 - Whether the tool goldens keep listing every verb, or only what an agent is offered.
+
+### Matching calls that belong to no channel
+
+**What.** An operation that belongs to no channel (the console's users, servers, invitations) makes a call with no channel, and a rule whose
+`match` names a channel does not apply to it (`docs/agent-tools.md`, "Agent data rules"). The owner wants to decide whether rules can reach such
+calls in other ways too (2026-12-01: "with an open design item to decide if we should have wildcard matches, and/or other specific ways for
+matching those types of server/service tool calls"). Example: an install refuses every agent's reads in `prod` with `match: { channel: prod }`;
+an MCP client's `user list` still runs, and today the only rule that reaches it is one that names the client, the model provider or
+`model-location`, in every channel at once.
+
+**Open questions.**
+
+- Whether `match` takes wildcards: `channel: "*"` for any channel, or a pattern on names.
+- Whether there are keys for a server's or service's own operations: matching calls with no channel, or matching by the service (console,
+  Workspace, Runner, Gateway) or by an operation's noun.
+- How such keys combine with "every key of `match` must fit the call" and "the strictest rule wins".
 
 ## Shared areas touched
 
