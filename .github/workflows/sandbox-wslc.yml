@@ -13,7 +13,7 @@ name: Sandbox wslc check (Windows Server 2025)
 # changed (scripts/affected.py).
 on:
   push:
-    branches: [main, next, backup/sandbox-11]
+    branches: [main, next]
     paths:
       - ".github/workflows/sandbox-wslc.yml"
       - "Shared/tests/DbDataKit.Sandbox.WslcProbe/**"
