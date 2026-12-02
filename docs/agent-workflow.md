@@ -15,7 +15,9 @@ a time). This page is the machine side of a session with several workers: worktr
 - A finished worktree is removed (`git worktree remove -f -f .claude/worktrees/agent-<id>`); its branch stays until the `work/<slug>` pull request that
   carries it merges (`docs/branch-cleanup.md`).
 - `python3 -I scripts/plan_status.py <NAME>` prints the plan `planning/plans/<NAME>.md` with the status of each task: merged, in progress, blocked or not
-  started. It reads the local refs, so run `git fetch origin` first; with `--remote` it asks `origin` for the `backup/*` branches.
+  started. It reads the local refs, so run `git fetch origin` first; with `--remote` it asks `origin` for the `backup/*` branches. A task counts as
+  merged when a commit on `main` names it; with `--base next` a commit on `next` counts too, as on the status page (`docs/ci-lessons.md`, "The status
+  page"), which shows every plan and subject at once.
 - `check_solution.py` and `check_docs_commands.py` also scan `.claude/worktrees`, so in the main checkout they can fail only because agent worktrees exist:
   run them from a clean path or ignore a complaint that names only a worktree path.
 

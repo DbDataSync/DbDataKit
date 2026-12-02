@@ -38,6 +38,9 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
 - **Windows legs** run on every push in seven workflows: the Gateway, Runner, Sync, Shared, `dist`, and two in `dist-msi`. On a pull request they
   run only when a Windows-specific project or file changed.
 - **Flakes:** recorded in `docs/ci-lessons.md` and rerun by the reviewer; `docs/ci-flakes.md` starts the tracked list.
+- **The status page** (`docs/ci-lessons.md`, "The status page"): the workflow **Status page** writes `STATUS.md` to the branch `status` every
+  three hours and after each Promotion run: each plan and subject by status, the totals, the tests retried in the last week, and charts of the
+  backlog since the first commit of `planning/`, counted on `next`.
 
 ## Three tiers
 
@@ -117,7 +120,6 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-7 | Split the Sync integration CI job: engine suites in one job, pairs and Runner suites in another, each starting only its containers (re-measure first) | none | S | each job finishes in under 25 minutes with a limit of 30; the union of the filters is the old filter |
 | CI-9 | Fix the flake `workspace-publish.spec.ts:130` that `docs/ci-flakes.md` lists with "fix task: CI-9" (first seen 2026-11-29): the preview's write answered 401 where 403 was expected. Its cause is not found: the 401 comes from the apps host's `_token` (the story does not check that answer, so the token can be missing) or from the data gateway's check of the token; make the story say which, then fix the cause in the test or the code, never by skipping or quarantining the test; the entry's Fix column then says what merged | none | S | the story passes 20 runs in a row (looped by hand or in a job), and its entry says "fix merged", in CI |
 | CI-15 | **A Windows loop job.** A workflow started by hand runs one named test N times (20 by default) on a Windows runner and reports each run's result and the failure output, so a Windows-only fix is confirmed rather than inferred | none | S | a run on a passing test reports N passes; on a planted flaky test it reports the failures with their output |
-| CI-16 | **The status page.** A scheduled job (every few hours, and after each promotion) writes `STATUS.md` to the branch `status`: each plan's merged, in progress, ready and blocked counts (`scripts/plan_status.py`), each subject's open tasks and open proposals, the totals, the tests retried in the last week (from the jobs' retry reports, `docs/ci-lessons.md`, "Retries and the retry report"), and charts GitHub draws (Mermaid) of tasks opened and closed per day and the backlog over time, worked out from the history of `planning/` so the trend starts in the past | none | M | the page on `status` is under 6 hours old and its counts match `plan_status.py` and the subject files at that commit; the trend chart has a point per day back to the first commit of `planning/` |
 | CI-17 | **Test hosts bind port 0 themselves**, in every suite: a host that needs a known port before it starts retries with new ports when one is taken (`TestPorts.StartAsync`, built), and the pick-then-bind helpers are removed; a worker with high reasoning effort does it | none | M | no test outside the helper finds a port by binding port 0 and letting it go (a check, or a test over the sources); each changed suite passes on Linux and in the Windows loop job (CI-15) |
 | CI-18 | **SQLite in tests on Windows:** one setting for the state database in tests (pooling, journal mode, busy timeout) chosen from measurements, so a scheduler tick or a store call does not wait seconds on file locks; a worker with high reasoning effort does it | CI-15 | M | the Runner `SchedulerTests` and the state suites pass 20 runs in the Windows loop job |
 | CI-19 | **Waits on events, not wall-clock time,** in tests: a search of the suites for fixed sleeps and timeouts that stand for "long enough", each replaced by waiting on the event or state the test means; a worker with high reasoning effort does it | none | L | the search finds no fixed sleep used as a wait outside a list of allowed ones, and the changed suites pass on Linux and in the Windows loop job |
@@ -250,7 +252,7 @@ block. It changes `.claude/agents/reviewer.md` and this subject's "Flakes" secti
 
 ### CI-P11: the retry report's shape and where it is kept (default, awaiting the owner)
 
-**Scenario.** CI-16's status page lists the tests retried in the last week. It lists the repository's artifacts, keeps those named
+**Scenario.** The status page lists the tests retried in the last week. It lists the repository's artifacts, keeps those named
 `retry-report-*` from the last seven days, downloads each and reads its `tests`. A job in which no test failed uploaded nothing, so the page counts
 retried tests but cannot say how many jobs ran without one.
 
@@ -263,8 +265,8 @@ retried tests but cannot say how many jobs ran without one.
 3. As 1, and the promotion run also collects the week's reports into one file on the branch `status`, so readers do not each page through
    the artifacts API.
 
-**Recommendation.** 1 now; 3 if CI-16 finds the artifact listing slow (the promotion run reads the last week's reports in about two seconds
-today, three pages of artifacts).
+**Recommendation.** 1 now; 3 if the status page finds the artifact listing slow (the promotion run reads the last week's reports in about two seconds
+today, three pages of artifacts). The status page reads them on every run with the same reader; its runs take about a minute in all.
 
 ### CI-P12: when the planted-test job runs (default, awaiting the owner)
 
@@ -340,6 +342,64 @@ label does not reach the push, so the push runs less than the pull request did; 
    everything again on its push.
 
 **Recommendation.** 1: the promotion run covers the rest within half a day, and a merged pull request ran its own selection already.
+
+### CI-P17: what the status page counts as merged and as ready (default, awaiting the owner)
+
+**Scenario.** The task of the plan CIFLOW that builds the promotion run is finished: its branch `backup/ci-<n>` has no wip file left, and
+the reviewer has not merged it into `next` yet. The task that made the `next` branch merged into `next` yesterday, and the promotion run has not
+moved `main` since. The owner opens `STATUS.md` on the branch `status`. In the plan CIFLOW it reads the first task as ready and the second as
+merged. `python3 -I scripts/plan_status.py CIFLOW` (which looks at `main`) prints the first as in progress and the second as unknown;
+`plan_status.py CIFLOW --base next` prints the second as merged.
+
+**Options.**
+1. (Built) Merged means a commit on `next` names the task (its row has left the subject). Ready means the task's branch has no wip file
+   (`planning/ROLES.md`, "The wip file"): it waits for the reviewer. In progress means the branch has one.
+2. As 1, but merged means a commit on `main` names it, and a task on `next` and not yet on `main` gets its own column, "on next".
+3. As 1, but ready means a task that is not started and not blocked (it can start now), and the page has no column for a finished branch.
+
+**Recommendation.** 1: `next` holds all planning, so its rows and its commits agree; a task on `next` is merged for planning even before the
+promotion run moves `main`. A task that can start is the "Not started" column.
+
+### CI-P18: how the trend counts a renamed subject (default, awaiting the owner)
+
+**Scenario.** On 2026-11-28 the subjects COMMANDLINES, AGENTACCESS and TASKENGINE were renamed CLI, AGENTS and RUNNER, and their tasks
+renumbered under the new slugs. The trend's numbers for that day say 106 opened and 92 closed. The open-tasks line moves only by the net 14.
+The first commit of `planning/` (2026-11-17) had 169 rows.
+
+**Options.**
+1. (Built) A task is its id. A row whose id changes is closed under the old id and opened under the new one. The rows of the first commit of
+   `planning/` are the starting backlog, not tasks opened that day.
+2. As 1, but a commit in which a subject file disappears and another appears with the same number of rows counts that subject's rows as moved,
+   neither opened nor closed.
+3. As 1, but the first commit's 169 rows count as opened on 2026-11-17.
+
+**Recommendation.** 1: the open-tasks line, the chart that shows the backlog shrinking, is right either way, and a rename is rare. 2 would
+guess, and 3 makes the first bar so tall that every other bar is hard to read.
+
+### CI-P19: what the branch `status` keeps and how often it is written (default, awaiting the owner)
+
+**Scenario.** The workflow **Status page** runs at 00:23, 03:23, 06:23 and so on (UTC), and after each Promotion run. Each run adds one commit with
+the new `STATUS.md` on top of `status`, about 15 KB, so the branch keeps every page: about ten commits a day, a few thousand a year. Each run takes
+about a minute of a Linux runner, about 25 of the 30 seconds in the fetch of `next` with its history and in reading the week's retry reports.
+
+**Options.**
+1. (Built) Every three hours and after each Promotion run; every page is kept as a commit.
+2. As 1, but each run replaces the branch with one commit (a forced push), so `status` holds only the newest page.
+3. Every six hours (the most the page may lag) and after each Promotion run: half the runs.
+
+**Recommendation.** 1: the history lets anyone see the page as it was on a given day with `git log status`, and the runs cost about ten minutes
+of a small runner a day.
+
+### CI-P20: the trend charts as the history grows (default, awaiting the owner)
+
+**Scenario.** In six months the trend has about 200 days. The charts still draw one point per day, so the labels under them crowd together and
+the bars become thin lines. The table under the charts keeps every day.
+
+**Options.**
+1. (Built) One point per day for the whole history.
+2. One point per day for the last 90 days, and a third chart with one point per week since the first commit of `planning/`.
+
+**Recommendation.** 1 until the history passes 90 days, then 2.
 
 ## Open designs
 

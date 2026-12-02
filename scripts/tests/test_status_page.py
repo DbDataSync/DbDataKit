@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import check_plans  # noqa: E402
 import plan_status  # noqa: E402
 import status_page  # noqa: E402
-from gitenv import clean_env  # noqa: E402
+from gitenv import clean_env, run_git  # noqa: E402
 from plan_repo import PlanRepo, git, subject, write  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -118,6 +118,20 @@ class StatusPageOfAPlanningFolder(PlanRepo, unittest.TestCase):
         self.assertIn('line [0, 0, 0, 1, 3, 0, 0]', charts[0])
         self.assertIn('line [4, 4, 4, 4, 1, 1, 1]', charts[1])
 
+    def test_a_partial_clone_fetches_the_old_subject_files_in_one_request(self):
+        git(self.remote, "config", "uploadpack.allowFilter", "true")
+        git(self.remote, "config", "uploadpack.allowAnySHA1InWant", "true")
+        partial = os.path.join(self.tmp.name, "partial")
+        run_git(self.tmp.name, "clone", "-q", "--filter=blob:none", "--no-checkout", "file://" + self.remote, partial)
+        commits = status_page.planning_commits(partial)
+        self.assertEqual(2, len(commits))
+        blobs = {blob for sha, _ in commits for _, blob in status_page.subject_blobs(partial, sha)}
+        shas = [sha for sha, _ in commits]
+        self.assertEqual(2, status_page.fetch_missing(partial, shas, blobs))
+        self.assertEqual(0, status_page.fetch_missing(partial, shas, blobs))
+        self.assertEqual([ids for _, ids in status_page.tasks_at(self.work, status_page.planning_commits(self.work))],
+                         [ids for _, ids in status_page.tasks_at(partial, commits)])
+
     def test_the_retried_tests_come_from_the_promotion_reader_or_say_why_not(self):
         rows = [{"suite": "S", "test": "T.flaky", "runner": "xunit", "flaky": 2, "failed": 0, "where": {"Runner CI / linux"},
                  "last": "2026-01-08T00:00:00Z", "last_run": "https://x/run", "first_failure": "boom"}]
@@ -163,6 +177,9 @@ class StatusPageOfThisRepository(unittest.TestCase):
                              capture_output=True, text=True, check=True, env=clean_env()).stdout.split()
         first = datetime.datetime.fromtimestamp(int(out[0]), datetime.timezone.utc).date()
         self.assertIn(f"From {first.isoformat()}, the first commit of `planning/`", self.page)
+        if subprocess.run(["git", "-C", REPO, "status", "--porcelain", "--", "planning/"], capture_output=True, text=True, check=True,
+                          env=clean_env()).stdout.strip():
+            self.skipTest("planning/ has changes that are not committed, and the trend reads the commits")
         planning = os.path.join(REPO, "planning")
         total = len(check_plans.task_dependencies(planning, check_plans.subject_files(planning)))
         last = table(self.page, "| Day | Opened |")

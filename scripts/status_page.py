@@ -147,18 +147,42 @@ def planning_commits(root, ref="HEAD"):
     return out
 
 
+def subject_blobs(root, sha):
+    """[(slug, blob)] of the subject files directly under planning/ at the commit."""
+    files = []
+    for line in git(root, "ls-tree", sha, "planning/").splitlines():
+        meta, path = line.split("\t", 1)
+        _, kind, blob = meta.split()
+        name = path.split("/", 1)[1]
+        if kind == "blob" and name.endswith(".md") and name not in check_plans.NOT_SUBJECTS:
+            files.append((name[:-3], blob))
+    return files
+
+
+def fetch_missing(root, commits, blobs, remote="origin"):
+    """Fetches, in one request, the blobs of `blobs` that a partial clone lacks; returns how many. actions/checkout with sparse-checkout clones
+    with --filter=blob:none, and reading each old file would otherwise fetch it alone, one request per file. The commits' planning/ trees are
+    listed with --missing=print, which names a missing blob and does not fetch it."""
+    if not blobs:
+        return 0
+    env = {k: v for k, v in os.environ.items() if k not in plan_status.GIT_LOCATION}
+    trees = git(root, "rev-parse", *[f"{sha}:planning" for sha in commits]).split()
+    listed = subprocess.run(["git", "-C", root, "rev-list", "--objects", "--missing=print", "--stdin"], input="\n".join(sorted(set(trees))) + "\n",
+                            capture_output=True, text=True, env=env, check=True).stdout
+    missing = sorted({line[1:].strip() for line in listed.splitlines() if line.startswith("?")} & set(blobs))
+    if missing:
+        subprocess.run(["git", "-C", root, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--recurse-submodules=no", "--filter=blob:none",
+                        "--stdin", remote], input="\n".join(missing) + "\n", text=True, env=env, check=True)
+    return len(missing)
+
+
 def tasks_at(root, commits):
     """[(time, set of task ids)] for each commit: the task rows of the subject files under planning/ at that commit."""
+    listing = [(when, subject_blobs(root, sha)) for sha, when in commits]
+    fetch_missing(root, [sha for sha, _ in commits], {blob for _, files in listing for _, blob in files})
     blobs, parsed, out = Blobs(root), {}, []
     try:
-        for sha, when in commits:
-            files = []
-            for line in git(root, "ls-tree", sha, "planning/").splitlines():
-                meta, path = line.split("\t", 1)
-                mode, kind, blob = meta.split()
-                name = path.split("/", 1)[1]
-                if kind == "blob" and name.endswith(".md") and name not in check_plans.NOT_SUBJECTS:
-                    files.append((name[:-3], blob))
+        for when, files in listing:
             slugs = frozenset(slug for slug, _ in files)
             ids = set()
             for _, blob in files:

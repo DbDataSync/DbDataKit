@@ -879,6 +879,49 @@ it. A beta or a snapshot needs no tier 3 run.
 | a stable release fails at `Require a green tier 3 run` with `no successful 'Promotion' run (promotion.yml) covers ...` | no dispatched Promotion run passed on the commit, or code changed after the nearest one | start one on `main` (`gh workflow run promotion.yml --ref main`) and release again when it is green, or release the commit `main` was promoted to (`-f sha=<commit>`) |
 | a scheduled Promotion run on `main` shows only the job `start` | the schedule only starts the run on `next`; its notice says why it started nothing (no new commit, or a run already green or running) | look at the runs on `next` (`Tier 3 on next`) |
 
+### The status page
+
+`STATUS.md` on the branch `status` shows where every plan and subject stands and how the backlog moves. GitHub draws it, charts included. Open it
+at `https://github.com/DbDataSync/DbDataKit/blob/status/STATUS.md`. It is rewritten every three hours.
+
+The workflow **Status page** (`.github/workflows/status.yml`) writes it every three hours (at 23 minutes past), after each Promotion run, and when
+started by hand (`gh workflow run status.yml`). It checks out `next` with its history, runs `scripts/status_page.py` (Python, standard library
+only; no build and no engine) and adds one commit with the new `STATUS.md` on top of `status`. The run takes about a minute.
+
+The page counts on `next`. `next` holds all planning: a planning push to `main` reaches it through **Merge main into next**, and a subject's task
+branches merge into it. The page shows:
+
+- **Totals:** the open tasks of every subject by status, and the open proposed decisions.
+- **Plans:** each plan of `planning/plans/`, its tasks counted by status.
+- **Subjects:** each subject in the order of `planning/README.md`, with its index status, its open tasks by status and its open proposed decisions.
+- **Trend:** two Mermaid charts with one point per day, from the first commit of `planning/` to today. The first shows the tasks opened and closed
+  each day. The second shows the open tasks at the end of each day. A table under them holds the same numbers.
+- **Tests retried in the last 7 days:** the table the Tier 3 report shows ("The promotion run"), read from the retry reports.
+
+A task's status is the one `scripts/plan_status.py` prints, with two differences:
+
+- **Merged** means a commit on `next` names the task, where `plan_status.py` looks at `main` unless it is given `--base next`.
+- **In progress** is split in two. A task is **ready** when the head of its branch `backup/<slug>-<n>` has no wip file for it
+  (`planning/wip/<SLUG>/<SLUG>-<n>.md`), so it waits for the reviewer. It is **in progress** while the file is there.
+
+The trend reads every first-parent commit of `next` that changed `planning/`, dated by when it landed. A task is opened on the day its row first
+appears in a subject's task table and closed on the day the row leaves it. A row leaves when the task merges, when it moves to another subject under
+a new id, or when it is dropped. The rows of the first commit of `planning/` are the backlog the trend starts with, not tasks opened that day.
+
+To see the page of your own checkout, without the retried tests:
+
+```
+python3 -I scripts/status_page.py --no-retried > /tmp/STATUS.md
+```
+
+`scripts/check_branches.py` lets only `.github/workflows/status.yml` push to `status`, and lets that file push nowhere else and never force.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| **Status page** fails at `Commit the page to the branch status` with `rejected` or `non-fast-forward` | `status` moved between the fetch and the push. The run's concurrency group lets one run at a time, so this happens only when someone pushed to `status` by hand | rerun it. Never push to `status` yourself: the next run builds on what it finds |
+| the page says `The retry reports could not be read: ...` | the artifacts API failed or the run lacked `actions: read` | the next run tries again; the Promotion run's summary has the same table |
+| the trend shows a day where many tasks were both opened and closed | a subject was split, merged or renumbered that day: its rows left under the old ids and came back under new ones | expected; the open-tasks line shows the net change |
+
 ### Workflow files
 
 | Signature | Cause | Fix |
