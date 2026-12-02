@@ -23,6 +23,9 @@
 # neither a browser nor an agent signs in. The Gateway writes that person's personal access token at its start; start copies it to .dev/token (readable
 # by its owner only), the token an agent sends to the Gateway's mcp module.
 #
+# start also makes what the development MCP forwarder (scripts/dev-mcp.py) signs in to the console with: .dev/console-token, a token of the
+# development administrator's MCP client, and .dev/run/console.sha256, the console's certificate it trusts.
+#
 # The services' output is in .dev/run/<service>.log, their logs and startup-failure files under .dev/logs.
 #
 # A step's inputs are the files git sees under its paths (tracked, or untracked and not ignored), so outputs such as bin, obj, node_modules and dist
@@ -303,6 +306,23 @@ copy_token() {
   (umask 077 && rm -f "$TOKEN" && cp "$from" "$TOKEN")
 }
 
+# The development MCP forwarder (scripts/dev-mcp.py, in .mcp.json) signs in to the console's MCP endpoint with a token of an MCP client of the
+# development administrator, .dev/console-token, and trusts the console's certificate by its SHA-256, .dev/run/console.sha256. start makes both while
+# the console runs; with both current it prints nothing.
+console_mcp() {
+  local out
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "dev-instance: python3 is not on the PATH, so the development MCP forwarder has no token for the console (.dev/console-token)" >&2
+    return 0
+  fi
+  if ! out="$(python3 -I "$ROOT/scripts/dev-mcp.py" --console-token 2>&1)"; then
+    echo "dev-instance: the development MCP forwarder has no token for the console:" >&2
+    echo "$out" >&2
+  elif [ -n "$out" ]; then
+    echo "$out"
+  fi
+}
+
 start_service() { # service: starts it unless it runs, and waits until it answers
   local s=$1 pid mark="" args
   if pid="$(pid_of "$s")"; then
@@ -396,6 +416,7 @@ start() {
       [ "$s" = console ] && break
     fi
   done
+  if pid_of console >/dev/null; then console_mcp; fi
   if [ -n "$failed" ]; then
     echo "dev-instance: start failed for:$failed" >&2
     exit 1
