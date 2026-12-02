@@ -43,6 +43,18 @@ public sealed record OperationCaller(string Person, IReadOnlySet<string> Roles, 
     /// </summary>
     public string? Channel { get; init; }
 
+    /// <summary>
+    /// The connection the agent's model is reached through, by name: for an outside agent, the external model connection its MCP client was registered through; null for a person's own call. For the built-in
+    /// agent it is <see cref="Via"/>, its model provider, unless the adapter sets it. The agent data rules on <c>model-provider</c> and <c>model-location</c> match it.
+    /// </summary>
+    public string? ModelConnection
+    {
+        get => _modelConnection ?? (Connection == OperationConnection.EmbeddedAgent ? Via : null);
+        init => _modelConnection = value;
+    }
+
+    private readonly string? _modelConnection;
+
     /// <summary>True when an agent makes the call for the person: the agent data rules apply, and the steps its traits say to ask about wait for the person.</summary>
     public bool IsAgent => Connection is OperationConnection.McpClient or OperationConnection.EmbeddedAgent;
 
@@ -60,7 +72,7 @@ public sealed record OperationCaller(string Person, IReadOnlySet<string> Roles, 
         {
             OperationConnection.Web => ", on the web",
             OperationConnection.CommandLine => ", on the command line",
-            OperationConnection.McpClient => Via is null ? ", through an MCP client" : $", through the MCP client '{Via}'",
+            OperationConnection.McpClient => (Via is null ? ", through an MCP client" : $", through the MCP client '{Via}'") + (ModelConnection is null ? "" : $" of the connection '{ModelConnection}'"),
             _ => Via is null ? ", through the built-in agent" : $", through the built-in agent on the model provider '{Via}'",
         });
         return text.ToString();

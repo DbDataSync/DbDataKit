@@ -307,15 +307,22 @@ public sealed class PriceSpec
     public decimal Output { get; set; }
 }
 
-/// <summary>The <c>model_provider:</c> section of a connection of kind <c>model-provider</c> (plan 27a AG05): which wire it speaks, cloud or local, what it is for and the models it allows. Its key is <c>sign_in.key_secret</c>.</summary>
+/// <summary>
+/// The <c>model_provider:</c> section of a connection of kind <c>model-provider</c> (plan 27a AG05): which wire it speaks, cloud or local, what it is for and the models it allows. Its key is <c>sign_in.key_secret</c>.
+/// The provider <c>external</c> makes an <b>external model connection</b>: the model runs outside the product, in an outside agent that connects through an MCP client registered through this connection, so the
+/// connection has no endpoint, no key and no models, only its <see cref="Locality"/>, which the agent data rules match on. Design: docs/agent-tools.md#mcp-clients
+/// </summary>
 [ConfigSchema(Naming = KeyNaming.SnakeCase, Description = "A model provider (connection kind model-provider).")]
 public sealed class ModelProviderSpec
 {
-    /// <summary>anthropic | openai | foundry | ollama | openai-compatible.</summary>
-    [ConfigKey(Required = true, Pattern = "anthropic|openai|foundry|ollama|openai-compatible")]
+    /// <summary>The provider whose model runs outside the product: an outside agent's, through an MCP client.</summary>
+    public const string External = "external";
+
+    /// <summary>anthropic | openai | foundry | ollama | openai-compatible | external.</summary>
+    [ConfigKey(Required = true, Pattern = "anthropic|openai|foundry|ollama|openai-compatible|external")]
     public string Provider { get; set; } = "";
 
-    /// <summary>cloud | local; required for openai-compatible, otherwise cloud (local for ollama).</summary>
+    /// <summary>cloud | local; required for openai-compatible and external, otherwise cloud (local for ollama).</summary>
     [ConfigKey(Pattern = "cloud|local")]
     public string? Locality { get; set; }
 

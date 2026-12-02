@@ -16,7 +16,7 @@ public sealed record WebhookBody(string Url, int[]? PathSegments = null, string[
 /// </summary>
 [ApiController]
 [Route("api/outside-connections")]
-public sealed class OutsideConnectionsController(ConsoleConnections connections, ConsoleAgents agents) : ControllerBase
+public sealed class OutsideConnectionsController(ConsoleConnections connections, ConsoleAgents agents, McpClientConnections mcpClients) : ControllerBase
 {
     private string PersonId => User.FindFirst(ConsoleHost.Auth.UserIdClaim)?.Value ?? User.Identity?.Name ?? "unknown";
 
@@ -55,6 +55,8 @@ public sealed class OutsideConnectionsController(ConsoleConnections connections,
     {
         if (!connections.Delete(name)) return NotFound(new { error = $"There is no connection named '{name}'." });
         Audit("connection-removed", name, "the connection's file was removed");
+        // an external model connection takes the MCP clients registered through it, and their tokens, with it
+        mcpClients.RemoveClientsOf(name, $"removed by {PersonId}");
         return NoContent();
     }
 
