@@ -8,9 +8,12 @@
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\DbDataKit.Runner\DbDataKit.Runner.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Secrets\DbDataKit.Secrets.csproj" />
+    <!-- the connector runtime that serves hosted connections, and DuckDB for the table a hosted job queries -->
+    <ProjectReference Include="..\..\src\DbDataKit.Runner.Connectors\DbDataKit.Runner.Connectors.csproj" />
     <!-- built for its executable only: the executor starts it as the process of an assembly package -->
     <ProjectReference Include="..\..\src\DbDataKit.Runner.TaskHost\DbDataKit.Runner.TaskHost.csproj" />
     <!-- built, then published by the tests to a directory like a real package -->
     <ProjectReference Include="..\DbDataKit.Runner.TestPackage\DbDataKit.Runner.TestPackage.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <Import Project="..\..\build\DuckDb.Native.targets" />
 </Project>

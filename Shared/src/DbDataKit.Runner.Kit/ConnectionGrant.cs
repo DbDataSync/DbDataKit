@@ -8,6 +8,7 @@ namespace DbDataKit.Runner.Kit;
 /// What the runner hands a task that opens a connection slot (plan 28c section 6, <c>ResolveConnection</c>): the connection the channel binds the slot to, how to reach it, and the login, held in memory for the run. The
 /// secret members are never written to a log by this type (<see cref="ToString"/> names the connection only), and a job that keeps a grant keeps it for its own run: the runner hands out nothing after the run's token ends.
 /// A job whose slot type is <see cref="ConnectionGrant"/> (or <see cref="object"/>) gets this itself from <c>Slot&lt;T&gt;.OpenAsync</c>; any other type needs a <see cref="RemoteRunOptions.SlotFactory"/> that makes the typed handle from it.
+/// A slot typed as a connection API (<c>IFilesConnection</c>, <c>IDatabaseConnection</c>, <c>IHttpConnection</c>) never gets a grant: it opens as a hosted connection, a handle the runner serves.
 /// </summary>
 public sealed class ConnectionGrant
 {
@@ -95,6 +96,8 @@ public sealed class ConnectionGrant
     internal static SlotRoleOpener RoleOpener(RunnerApi.RunnerApiClient client, Metadata headers, Func<ConnectionGrant, Type, object>? factory, bool dryRun = false) =>
         async (slot, role, type, ct) =>
         {
+            // a slot typed as a connection API is a hosted connection: the runner opens it and the task holds a handle, never the login
+            if (Hosted.HostedConnections.ApiOf(type) is { } api) return await Hosted.HostedConnections.OpenAsync(client, headers, slot, role, api, ct).ConfigureAwait(false);
             ConnectionGrant grant;
             try
             {

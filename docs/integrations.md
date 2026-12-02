@@ -25,6 +25,7 @@ An **integration** is ordinary code that moves data between the suite and a syst
 | Change detection with no change feed (a row-hash snapshot kept as a checkpoint, compared with the next run) | **built** (IX13; `DbDataKit.Runner.Kit.Changes`) |
 | Refused-record listing and replay (the kit's surface over the dead letters; the runner's API and screens are plan 28a R25) | **built** in the kit (IX14; `RefusedRecords`) |
 | Outbound patterns: a table, view, query or DbDataStore entity sent to an API or a file, resumable, nothing sent when nothing changed, with idempotency keys | **built** (IX22; `DbDataKit.Runner.Kit.Outbound`; no semantic-query source yet) |
+| Hosted connections: a slot typed as a connection API (`IFilesConnection`, `IDatabaseConnection`, `IHttpConnection`) opens as a handle the Runner serves, so the task never holds the login; every call is checked against the binding and the outbound list, traced and audited (section 5) | **built** (`DbDataKit.Runner.Connectors`); the task still runs in an ordinary process, and the sandbox that runs it with no network is planned |
 | Lineage nodes for outside systems | **not built** (IX12) |
 | Recorded HTTP responses and a fake file share for tests | **built** (IX15; `RecordedHttp` and `FakeFileShare` in `DbDataKit.Runner.Kit.Testing`; the recording format `http-recording/1` is in `docs/formats.json`) |
 | Dry run (`--dry-run`, the kit refuses writes) and the sandbox run before promotion | **built** (IX16; section 8) |
@@ -202,6 +203,53 @@ Each builds with `dbdatarunner package build` and passes `package test` with not
 **What a template does not do for you** (each is said in the generated README and in the code where it matters):
 
 - Open the database connection of the `staging` slot: that needs the engine's driver, which a csx build does not carry offline (add `#r "nuget: Npgsql, <version>"`).
+### Hosted connections
+
+A task whose slot is typed as a connection API asks the Runner to open the slot, and gets a handle. The Runner opens the connection the channel
+binds the slot to, with the login it holds, and carries out every call the task makes on the handle. The task's process never receives the
+connection's address, login or key.
+
+```csharp
+public sealed class OrderSlots : Slots
+{
+    public Slot<IFilesConnection> Inbox { get; } = new("inbox", "sftp");
+    public Slot<IDatabaseConnection> Warehouse { get; } = new("warehouse", "postgres");
+    public Slot<IHttpConnection> Supplier { get; } = new("supplier", "http");
+}
+
+await using var supplier = await Slots.Supplier.OpenAsync(ct);
+var page = (await supplier.SendAsync(HttpApiRequest.Get("orders"), ct)).EnsureSuccess();
+```
+
+A file the task opens and a query's result are data handles. Their bytes and rows reach the task only when its code reads them. A file read
+from one hosted connection and written unread to another is copied by the Runner, so its bytes never pass through the task:
+`await archive.WriteAsync("2026/orders.csv", await inbox.OpenReadAsync("orders.csv", ct), ct)`.
+
+The Runner checks each call before anything reaches the system:
+
+- A slot opens only as the connection API its connection serves: a `database` connection as `IDatabaseConnection`, an `http` connection as
+  `IHttpConnection`, and `sftp`, `scp`, `ftps`, `smb`, `s3` and `azure-blob` connections as `IFilesConnection`.
+- A binding is read-only when the connection says `access: readonly` or the task opens the slot with the `read` login
+  (`Slots.Warehouse.OpenAsync("read", ct)`). On a read-only binding, a query must be a single `SELECT`, and a statement, a write, a file write,
+  move or delete, and an HTTP request other than `GET`, `HEAD` or `OPTIONS` are refused.
+- Before a database connection opens, the host and port in its secret connection string must be the ones saved with the connection. Then the
+  address must be on the Runner's outbound list. A file server and an HTTP API are checked against the list the same way, and every connection
+  an HTTP client opens is checked too, so a redirect or a paging link to a host that is not listed is refused.
+- An HTTP request names a path under the connection's address. A full address such as `https://other.example/orders` is refused.
+
+A refused call fails in the task with a `ConnectionApiException` of kind `Permission` and a code: `binding-read-only`,
+`address-outside-connection`, `outbound-refused` or `outbound-mismatch`. Example: a job that runs `delete from orders` on a read-only
+`warehouse` slot gets "The slot 'warehouse' is bound to the connection 'warehouse_db' for reading only, so a statement that changes the database
+is refused before it reaches the system. [binding-read-only]".
+
+The Runner writes every call to its audit as `connection.<operation>` (`connection.open`, `connection.files.read`, `connection.database.query`,
+`connection.http.send`, ...), with the run, the slot, the connection, the path, table or method and path, the outcome, the HTTP status, the
+bytes and rows and the time taken. A query string, a statement's text, a value and a login are never recorded. Each call is also a span of the
+telemetry source `DbDataKit.Connectors`. A run holds at most 16 connections and 64 open files or results at once.
+
+Slots typed `ConnectionGrant`, `OutsideHttp` or `object` work as before: the task asks for the login with `ResolveConnection` and opens the
+connection in its own process.
+
 - Sign in to the API: the runner hands the task its copy of the `http` connection's definition and the secrets resolved on the runner (`ConnectionGrant.HttpDefinition`, `HttpSecrets`), and `OutsideHttp.Open(grant, run)` signs in as it says (API key, basic, OAuth 2 client credentials or authorization code, client certificate); the template uses it. A rotated OAuth refresh token is not written back from a task.
 - Reach a share other than a folder the Runner's machine can read: SFTP, FTPS, SMB and object storage (IX04 to IX06) implement the template's three-call `IShare`.
 

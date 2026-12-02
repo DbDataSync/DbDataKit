@@ -68,6 +68,9 @@ public sealed class TaskExecutorOptions
     /// <summary>Turns a task's connection slots into logins: the environment of the slots that ask for injection, and the answer to the protocol's <c>ResolveConnection</c>. Null: a runner with no connection bindings (tasks with slots then get no login).</summary>
     public DbDataKit.Runner.Protocol.Server.ISlotResolver? Slots { get; init; }
 
+    /// <summary>The connector runtime that opens a slot as a hosted connection, so the task holds a handle and never the login (the protocol's <c>OpenConnection</c>). Null: the runner hosts no connections, and the call is refused.</summary>
+    public DbDataKit.Runner.Protocol.Server.IConnectorRuntime? Connectors { get; init; }
+
     /// <summary>How limits are applied (the defaults are the real machine; tests make the watchdog quick or forbid a cgroup).</summary>
     public LimitOptions? Limits { get; init; }
 

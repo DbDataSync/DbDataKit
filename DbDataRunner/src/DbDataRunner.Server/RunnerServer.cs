@@ -102,7 +102,13 @@ public static class RunnerServer
         var dataChanges = settings.DataChanges ?? RunnerDataChanges.Create(settings.Directory, secretStore, new LineLoggerProvider(log).CreateLogger("DbDataRunner.DataChanged"), outbound: outbound);
         // plan 28c E20d (group-wide): what is sent to any instance is kept in the group's state under the group's key, which the console hands each instance it joins; the instance's own store keeps the key and what it held before
         var groupSecrets = new RunnerGroupSecrets(state, () => secretStore.Open(), secretStore.Provider, () => secretStore.Exists);
-        settings = settings with { SecretStore = settings.SecretStore ?? groupSecrets.Provider, DataChanges = dataChanges };
+        settings = settings with
+        {
+            SecretStore = settings.SecretStore ?? groupSecrets.Provider,
+            DataChanges = dataChanges,
+            // a slot a task opens as a hosted connection: checked against its binding and this outbound list, traced, and written to the runner's audit
+            Connectors = settings.Connectors ?? RunnerHostedConnections.Create(outbound, new AuditLog(state, RunnerState.ServiceId), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Connectors")),
+        };
         var files = new PairingFiles(settings.ServerYaml, Group: state);
         var clients = files.Clients();
         var fingerprint = PairingProof.CertificateFingerprint(certificate);
