@@ -101,8 +101,9 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         Assert.Contains("(pid ", Text(h, result.RunId));
         var row = Assert.Single(Unsandboxed(h));
         Assert.Equal(result.RunId.ToString("D"), row.Entry.TargetId);
-        Assert.Contains("\"reason\":\"allowed\"", row.Entry.Detail);
-        Assert.Contains("\"allowed_by\":\"ana\"", row.Entry.Detail);
+        // the detail is JSON, which PostgreSQL keeps in its own layout
+        var detail = System.Text.Json.Nodes.JsonNode.Parse(row.Entry.Detail!)!;
+        Assert.Equal(("allowed", "ana", "1.0.0"), ((string)detail["reason"]!, (string)detail["allowed_by"]!, (string)detail["version"]!));
         // the allowance itself is in the audit too, with who chose it
         Assert.Contains(new AuditLog(h.Database, "dbdatarunner").Read(new AuditQuery(Verb: PostureGuard.ChooseVerb, Limit: 20)), r => r.Entry.ActorId == "ana");
 
@@ -155,7 +156,7 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         Assert.StartsWith("no sandbox answered and sandbox.missing is allow", run.IsolationNote);
         Assert.Contains("This run is unsandboxed (allowed)", Text(h, result.RunId));
         var row = Assert.Single(Unsandboxed(h));
-        Assert.Contains("\"reason\":\"no-sandbox\"", row.Entry.Detail);
+        Assert.Equal("no-sandbox", (string)System.Text.Json.Nodes.JsonNode.Parse(row.Entry.Detail!)!["reason"]!);
     }
 
     [Fact]
