@@ -41,6 +41,14 @@ public sealed record FlightSqlLoginValue(
     private static FlightSqlLoginValueException Bad(string what) =>
         new($"The Flight SQL login {what}. It is grpc://host:port or grpc+tls://host:port, then ;option=value parts: {string.Join(", ", Options)}.");
 
+    /// <summary>Reads the value; false when it does not follow the grammar (<see cref="Parse"/> says why).</summary>
+    public static bool TryParse(string value, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out FlightSqlLoginValue? login)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        try { login = Parse(value); return true; }
+        catch (FlightSqlLoginValueException) { login = null; return false; }
+    }
+
     /// <summary>Reads the value. Throws <see cref="FlightSqlLoginValueException"/> (a sentence of ours, no part of the value in it) when it does not follow the grammar.</summary>
     public static FlightSqlLoginValue Parse(string value)
     {

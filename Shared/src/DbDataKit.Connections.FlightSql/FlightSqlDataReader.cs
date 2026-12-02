@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Data.Common;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Apache.Arrow;
 using Apache.Arrow.Flight;
 using Apache.Arrow.Flight.Sql;
@@ -83,6 +84,33 @@ public sealed class FlightSqlDataReader : DbDataReader
     }
 
     public override bool Read() => ReadAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+    /// <summary>The result's columns as the server describes them.</summary>
+    public Schema ArrowSchema => _schema;
+
+    /// <summary>
+    /// The rows not read yet, as the server's own record batches, with no conversion: a caller that wants Arrow takes them as they came. A batch begun with <see cref="ReadAsync(CancellationToken)"/> is handed over from its next row.
+    /// The reader is at its end afterwards.
+    /// </summary>
+    public async IAsyncEnumerable<RecordBatch> ReadBatchesAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        while (!_closed && _current is not null)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var next = _row + 1;
+            var current = _current;
+            _row = current.Length - 1;
+            if (next < current.Length) yield return next == 0 ? current : current.Slice(next, current.Length - next);
+            try
+            {
+                if (!await AdvanceBatchAsync()) yield break;
+            }
+            catch (Exception ex) when (FlightSqlException.TryWrap(ex, out var wrapped))
+            {
+                throw wrapped;
+            }
+        }
+    }
 
     /// <summary>Moves to the next non-empty record batch, across endpoints. False when the result is
     /// exhausted.</summary>

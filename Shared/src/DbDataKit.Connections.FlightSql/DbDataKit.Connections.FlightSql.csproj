@@ -13,6 +13,7 @@
     <PackageReference Include="Apache.Arrow.Compression" />
     <ProjectReference Include="..\DbDataKit.Connections\DbDataKit.Connections.csproj" />
     <InternalsVisibleTo Include="DbDataSync.Drivers.ArrowFlightSql" />
+    <InternalsVisibleTo Include="DbDataKit.Connectors" />
     <InternalsVisibleTo Include="DbDataSync.Drivers.ArrowFlightSql.Tests" />
   </ItemGroup>
 </Project>
