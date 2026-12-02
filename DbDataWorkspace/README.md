@@ -136,6 +136,27 @@ Example: on `dbo.Lines`, Ana opens **Verify**, clicks **Add check**, names it `r
 
 Example: on the replication `orders`, Ana picks the target `dw` and the database `warehouse` on the Overview, opens Table Mappings, ticks `dbo.customers` and `dbo.invoices` and clicks **Create 2 mappings**. Two files appear under `config/replications/orders/table-mappings/` marked not saved; `dbo.invoices` has no key in the source, so on its Column Mapping tab she ticks `invoice_no` under Primary key, presses **Save mapping**, then **Save** in the chrome for the rest.
 
+## A table's rows in the grid
+
+A table file of a draft opens in Files in a grid, with **YAML** one click away: `samples/<schema>/<table>.yaml` in a build, store or sync project,
+and `seeds/<schema>/<table>.yaml` in a build or store project. The format is `DbDataKit.SampleData`'s table file (its README, "Table files"), and the
+grid is `@dbdatakit/data-grid`. A person types in the cells, or copies a range in Excel and pastes it into a cell. Each cell is checked against its
+column's type as it changes, and a cell that does not fit is marked and listed under the grid with its row and column. **Save** writes the rows into
+the file, one row per line; the columns, the hints for generated rows and the comments outside the rows are kept as they are and are edited in the
+YAML.
+
+Where the types come from:
+
+- A build project declares the table (`models/<schema>/<table>.yml`, or `models/<schema>.<table>.yml`): from its `columns`, with its `grain` as the
+  key. The line above the grid names the model file and opens it.
+- No model declares the table, or the project is a store or sync project: from the file's own `columns` written as `{name, type}`. A column with no
+  type is not checked.
+
+Example: Ana opens `samples/staging/customers.yaml` (`columns: [customer_id, name, joined_on]`, no rows yet). She clicks **Add row**, then pastes
+three rows copied from a spreadsheet with its header row into the first cell. The grid leaves out the header, shows three rows and marks
+`2024-02-30` in **Joined on**: "A date as YYYY-MM-DD." She types `2024-02-29`, the mark goes, and **Save** writes
+`- [2, Grace, 2024-02-29]` into the file.
+
 ## Reading a database while authoring
 
 The Workspace holds no login of a customer database and never opens one. What a project's databases hold is read on a Runner, as a task run as the person who asked, with the login a channel binds to the project's slot: discovery of databases, schemas, tables and columns, a query's columns, the connection test, and each package's `preflight` before it is served in production. Before anything is published, **Set up for development** binds a slot in a non-production channel on the Runner with a login the person types once (it is sent to the Runner and kept nowhere in the Workspace). What discovery finds is committed in the draft as `catalog-cache.yaml` with the channel and Runner group it was read from, refreshed only on request with the difference shown, and read offline by the pickers and the draft's check; no row, sample, value statistic, login or address is kept. The design, with what is built and examples: [docs/authoring-metadata.md](../docs/authoring-metadata.md).
