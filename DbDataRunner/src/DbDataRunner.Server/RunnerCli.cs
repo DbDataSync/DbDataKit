@@ -369,7 +369,8 @@ public static class RunnerCli
             {
                 case "run":
                     var dry = parsed.Has("dry-run");
-                    // only a task that declares a dry run gets one; any other would ignore the word and run for real (Design: DbDataRunner/README.md#dry-runs)
+                    // only a task that declares a dry run gets one; any other would ignore the word and run for real
+                    // Design: docs/integrations.md#8-dry-run-and-sandbox-rules
                     var dryDeclared = await control.SupportsDryRunAsync(task);
                     if (dry && dryDeclared == false)
                     {

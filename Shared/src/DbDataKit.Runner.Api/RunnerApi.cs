@@ -408,7 +408,8 @@ public static class RunnerApi
                 }
             }
 
-            // a dry run is only for a task that declares it honours one: any other would ignore the word and run for real (Design: DbDataRunner/README.md#dry-runs)
+            // a dry run is only for a task that declares it honours one: any other would ignore the word and run for real
+            // Design: docs/integrations.md#8-dry-run-and-sandbox-rules
             if (dryRun && engine().Control is { } dryGuard && await dryGuard.SupportsDryRunAsync(reference!, version, context.RequestAborted) == false)
             {
                 dryGuard.Refused(RunnerControl.RunVerb, reference!, caller(context).Actor, "a dry run of a task that does not declare one would run for real");

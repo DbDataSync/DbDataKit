@@ -920,7 +920,8 @@ public sealed partial class RunnerScheduler
         ArgumentNullException.ThrowIfNull(task);
         var served = Find(task);
         // a dry run (plan 27a IX16) is a manual run whose inputs carry the reserved word; the task process takes it out again before the job's input is bound. Only a task that declares it honours the word, so any other is refused here,
-        // whoever asked (Design: DbDataRunner/README.md#dry-run-sandbox-run-and-productions-connection-in-another-channel)
+        // whoever asked
+        // Design: docs/integrations.md#8-dry-run-and-sandbox-rules
         if (dryRun && SupportsDryRunAsync(task, served.Row.Version).GetAwaiter().GetResult() != true) throw new DryRunNotSupportedException(DryRunRefusal(task));
         if (dryRun) inputs = new Dictionary<string, string>(inputs ?? new Dictionary<string, string>(), StringComparer.Ordinal) { [RunnerProtocol.DryRunInput] = "true" };
         return TryEnqueue(served, WorkPayload.ManualTrigger, inputs, requestedBy);
