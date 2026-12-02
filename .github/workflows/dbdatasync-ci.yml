@@ -12,19 +12,9 @@ name: DbDataSync CI
 # still reports success. The shared libraries' own suite is shared-ci.yml, run once, not per product.
 
 on:
-  # Planning, documentation and Markdown alone start nothing here (scripts/ci_paths.py, PRODUCT_IGNORE): scripts/check_doc_inputs.py in
-  # Repository checks reads what the build takes from them. The two lists are the same, so a pull request and its merge agree.
-  pull_request:
-    branches: [main, next]
-    paths-ignore:
-      - 'planning/**'
-      - '.claude/**'
-      - 'docs/**'
-      - '**.md'
-      - 'DbDataKit/docs/**'
-      - 'DbDataSync/docs/**'
-      - 'DbDataBuild/docs/**'
-      - 'DbDataGateway/docs/**'
+  # A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it with the legs scripts/affected.py chose.
+  # Planning, documentation and Markdown alone start nothing on a push (scripts/ci_paths.py, PRODUCT_IGNORE): scripts/check_doc_inputs.py in
+  # Repository checks reads what the build takes from them.
   push:
     branches: [main, next]
     paths-ignore:
@@ -39,6 +29,11 @@ on:
   # Everything, whatever changed.
   workflow_dispatch:
   workflow_call:
+    inputs:
+      selection:
+        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs everything a push runs."
+        type: string
+        default: ''
 
 # A newer push to a PR supersedes the older run; runs on main and next always complete.
 concurrency:
@@ -56,12 +51,14 @@ jobs:
   changes:
     uses: ./.github/workflows/_changes.yml
     with:
+      selection: ${{ inputs.selection }}
+      suite: sync
       paths: '^(DbDataSync/|DbDataKit/|Shared/|testenv/|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatasync-|_)|actions/(setup-product|apt-cache|jdbc-cache)))'
 
   # ---- ported jobs ----
   dotnet:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -80,7 +77,13 @@ jobs:
         # MariaDB, Oracle) — see the dotnet-integration job below, which brings up the shared engines
         # from testenv/ (architecture/implementation/done/phase-007-e2e-validation.md, extended by phases
         # 153/154).
-        run: dotnet test DbDataSync.slnf --no-build --configuration Release --filter "Category!=Integration"
+        run: bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test DbDataSync.slnf --no-build --configuration Release --filter "Category!=Integration"
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: sync-dotnet
 
   # A real windows-latest runner for the `[WindowsOnlyFact]`-gated tests of the solution (real icacls,
   # real DPAPI-backed key storage and the like; the service, certificate and Event Log tests went with the
@@ -94,7 +97,7 @@ jobs:
   # to keep in sync.
   dotnet-windows:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.windows == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -109,11 +112,13 @@ jobs:
       - name: Build
         run: dotnet build DbDataSync.slnf --no-restore --configuration Release
       - name: Test
-        # Plain `--logger trx`, deliberately without LogFileName: `dotnet test` on the solution runs each
+        # scripts/test_retry.sh adds a plain `--logger trx` (one file per test project, each attempt in its own
+        # folder under retry-results/Retries/), deliberately without LogFileName: `dotnet test` on the solution runs each
         # test project separately, and a fixed name makes every one of them overwrite the last — the
         # first version of this step shipped that way and its artifact held one project's 207 results out
         # of the suite's ~1,500. The default name is per-project and timestamped, so they coexist.
-        run: dotnet test DbDataSync.slnf --no-build --configuration Release --filter "Category!=Integration" --logger trx --results-directory TestResults
+        shell: bash
+        run: bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test DbDataSync.slnf --no-build --configuration Release --filter "Category!=Integration"
       # The Windows-only tests — real Event Log write/read-back, the real icacls ownership transfer —
       # report what they actually observed now rather than asserting a bare boolean. But `dotnet test`'s
       # console reporter prints a *passing* test's captured output nowhere, which is precisely why this
@@ -128,8 +133,14 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: dotnet-windows-trx
-          path: DbDataSync/TestResults/
+          path: ${{ runner.temp }}/retry-results/
           retention-days: 7
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: sync-dotnet-windows
 
   # Phase 154, then F15: the shared test engines (testenv/docker-compose.yml, the file every product and a developer uses) rather than a
   # second, hand-maintained set of GitHub Actions `services:` container definitions or a compose file of Sync's own. That duplication is
@@ -137,7 +148,7 @@ jobs:
   # topology, defined once, used everywhere, closes that class of drift for good.
   dotnet-integration:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.engines == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -174,7 +185,7 @@ jobs:
       - name: Test (Integration)
         # The engines from testenv/ (SQL Server 14330 and 14331, PostgreSQL with logical decoding 15433, MySQL 13306,
         # MariaDB 13307, Oracle 15210); the DBDATAKIT_TEST_* variables of the step above say where.
-        run: dotnet test DbDataSync.slnf --no-build --configuration Release --filter "Category=Integration"
+        run: bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test DbDataSync.slnf --no-build --configuration Release --filter "Category=Integration"
         env:
           # The DuckDB extension test downloads httpfs for the pinned engine from DuckDB's extension server (K06).
           DBDATAKIT_TEST_NETWORK: "true"
@@ -182,10 +193,16 @@ jobs:
         if: always()
         working-directory: .
         run: testenv/testenv.sh down
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: sync-dotnet-integration
 
   web:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.web == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:

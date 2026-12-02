@@ -8,7 +8,7 @@ What happens on each call:
 
 - **The binding.** The slot's connection must be of a kind that serves the API asked for (`api-mismatch` otherwise). A binding is read-only when
   the connection says `access: readonly` or the task asked for the `read` login. On a read-only binding, a database query must be one `SELECT`
-  (checked by statement kind with `DbDataKit.Dialect`'s classifier, and the parser given as `ConnectorRuntimeOptions.SqlParser` when there is one),
+  (checked by statement kind with `DbDataKit.Dialect`'s classifier, then by the parser given as `ConnectorRuntimeOptions.SqlParser`; the Runner gives `PolyglotStatementParser` of `DbDataKit.Sql.Polyglot`),
   and a statement, a write, a file write, move or delete, and an HTTP request other than `GET`, `HEAD` or `OPTIONS` are refused with
   `Permission` and the code `binding-read-only`, before anything reaches the system.
 - **The outbound list.** Before a database connection opens, the host and port in its secret connection string are compared with the address
@@ -19,7 +19,16 @@ What happens on each call:
   `IHostedCallAudit` the host gives: the run, the slot, the connection, the operation, a path, table or method and path (never a query string, a
   statement's text, a value or a login), the outcome and its code, the HTTP status, bytes, rows and the time taken.
 
+`StateHostedCallAudit` writes the calls to a service's audit log. At `HostedAuditLevel.All` it keeps every call; at
+`HostedAuditLevel.OpensAndRefusals` it keeps the opening of each connection, every refusal and every failure. `HostedConnectionSettings` reads
+the level and the handle limits (`HostedHandleLimits`: 16 connections and 64 files or query results per run) from the `connections:` section
+of a `server.yaml`, strictly: a value it does not take throws `HostedConnectionSettingsException`, naming the file, the key and the line.
+
 ```csharp
-var runtime = new RunnerConnectorRuntime(catalog, secrets, slotResolver, new ConnectorRuntimeOptions { Outbound = gate, Audit = audit, Log = log });
+var hosted = HostedConnectionSettings.Load(Path.Combine(directory, "server.yaml"));
+var runtime = new RunnerConnectorRuntime(catalog, secrets, slotResolver, new ConnectorRuntimeOptions
+{
+    Outbound = gate, Audit = new StateHostedCallAudit(auditLog, hosted.Audit), Limits = hosted.Limits, Log = log,
+});
 var executor = new TaskExecutor(state, protocolHost, new TaskExecutorOptions { Slots = slotResolver, Connectors = runtime, ... });
 ```

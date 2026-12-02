@@ -1,0 +1,40 @@
+name: Report the tests a job retried
+description: >
+  Writes the job's retry report (scripts/test_retry.py report) from the TRX files the test steps left under `results` (xunit v3's
+  --retry-failed-tests with --report-xunit-trx, and scripts/test_retry.py vstest) and from Playwright's JSON report, and uploads it as the artifact
+  `retry-report-<name>-<run attempt>` (a re-run of the job uploads its own). A job that retried no test uploads nothing. Each retried test is also a warning on the run and a row of the step summary.
+  The job's last step, with `if: always()`, so a job that failed twice still reports. docs/ci-lessons.md, "Retries and the retry report".
+
+inputs:
+  name:
+    description: The job's name in the report and in the artifact's name; unique within a workflow run (a product prefix, and the matrix values).
+    required: true
+  results:
+    description: The folder the test steps gave as --results-directory (xunit v3) or --results (scripts/test_retry.py vstest); empty is the runner's temporary folder's retry-results.
+    default: ''
+  playwright:
+    description: A Playwright JSON report to read too, relative to the repository (empty for none).
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Write the retry report
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        RESULTS: ${{ inputs.results }}
+        PLAYWRIGHT: ${{ inputs.playwright }}
+      run: |
+        py=$(command -v python3 || command -v python)
+        RESULTS="${RESULTS:-$RUNNER_TEMP/retry-results}"
+        args=(report --job "$NAME" --results "$RESULTS" --out "$RUNNER_TEMP/retry-report/retry-report.json")
+        if [ -n "$PLAYWRIGHT" ]; then args+=(--playwright "$GITHUB_WORKSPACE/$PLAYWRIGHT"); fi
+        "$py" -I "$GITHUB_WORKSPACE/scripts/test_retry.py" "${args[@]}"
+    - name: Upload the retry report
+      uses: actions/upload-artifact@v7
+      with:
+        name: retry-report-${{ inputs.name }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/retry-report/retry-report.json
+        if-no-files-found: ignore
+        retention-days: 30

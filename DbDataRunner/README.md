@@ -286,6 +286,42 @@ Example: the group's list has `tcp://sql01.internal:1433` and the connection `er
 
 `GET /api/v1/outbound` (viewer) shows the group's list, the destinations this instance added and the connections the list leaves out. `PUT /api/v1/outbound` (administrator) with `{"entries": ["https://gateway.internal:8443"]}` stores the list; `{"entries": null}` removes it.
 
+## Hosted connections
+
+A task whose slot is typed as a connection API reaches the slot through the Runner. The Runner holds the login, and checks, traces and audits
+every call ([docs/integrations.md](../docs/integrations.md#hosted-connections)). The `connections:` section of `server.yaml` sets how much the
+audit keeps and how many handles one run may hold:
+
+```yaml
+connections:
+  audit: all              # or refusals
+  max_connections: 16
+  max_data_handles: 64
+```
+
+- `audit: all`, the default: the audit has an entry for every call (`connection.open`, `connection.http.page`, `connection.files.write`, ...).
+  Keep it when you need to say what each run read and wrote.
+- `audit: refusals`: the audit has the opening of each connection, every refusal and every failure. A call that succeeds is a span of the trace
+  and a line of the log only. Choose it when jobs make many calls, such as a job that pages through a supplier's API 2,000 times an hour, and
+  the audit grows faster than you want to keep it.
+- `max_connections`, 16 by default: how many connections one run may hold open at once.
+- `max_data_handles`, 64 by default: how many files and query results one run may hold open at once.
+
+A call that would open one handle more than its limit is refused in the task with the code `handle-limit`. Each limit is a whole number from 1
+to 4096. A file without the section, or a key left out, takes the default. The Runner reads the section when it starts. A key the section does
+not take, or a value it does not take, stops the start, and the message names the file, the key and the line:
+
+```
+/var/lib/dbdatakit/runner/server.yaml: `connections.max_connections` (line 3) is a whole number from 1 to 4096, like `max_connections: 16`.
+```
+
+A statement on a read-only database binding is parsed with polyglot-sql before it is sent ([docs/integrations.md](../docs/integrations.md#hosted-connections)).
+The Runner's package carries the library beside the program: `runtimes/linux-x64/native/libpolyglot_sql_ffi.so`, or
+`runtimes\win-x64\native\polyglot_sql_ffi.dll` on Windows. On Windows the library needs the Microsoft Visual C++ 2015-2022 Redistributable
+(x64), and `install.ps1` warns when it is missing. When the library does not load, the Runner writes a warning to its log when it starts, and it
+checks a statement on a read-only binding by its words only. A build from source carries the library when `DbDataBuild/scripts/fetch-native.sh`
+ran before the build.
+
 ## Tasks that change table structure
 
 A task that creates, alters or drops tables declares the capability `ddl` in its manifest (`capabilities: [ddl]`). It has no schedule and no trigger except `manual`; the manifest is refused otherwise.

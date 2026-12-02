@@ -3,25 +3,24 @@ name: Installer (MSI) CI
 # Builds each product's MSI with wixl from its newest published package, on Ubuntu, then installs, upgrades and removes it on a real Windows
 # machine (dist/tests/msi-e2e.ps1). Two MSIs are built per product, the second newer and carrying an extra file, to test the upgrade.
 
+# A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it when a file the MSIs are made from
+# changed (scripts/affected.py), and then runs all of it.
 on:
-  pull_request:
-    paths:
-      - 'dist/msi.py'
-      - 'dist/tests/**'
-      - 'DbDataKit/scripts/**'
-      - 'DbDataRunner/scripts/**'
-      - '**/dist.json'
-      - '.github/workflows/dist-msi-ci.yml'
-      - 'scripts/apt-install.sh'
-      - '.github/actions/apt-cache/**'
-      - '!**.md'    # Markdown alone starts nothing (scripts/ci_paths.py); last, since the last match wins
+  workflow_call:
+    inputs:
+      selection:
+        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs everything a push runs."
+        type: string
+        default: ''
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: dist-msi-ci-${{ github.ref }}
+  # Pushes to a branch take turns; a run called by another workflow (Pull request, Promotion) is grouped by that run, so a push to `next`
+  # cannot leave the promotion run's call waiting or cancelled.
+  group: dist-msi-ci-${{ github.event_name == 'push' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -42,6 +41,13 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      # the polyglot-sql library the Runner's package carries beside the program; DbDataRunner/scripts/package.sh fails without it
+      - uses: ./.github/actions/native-cache
+        with:
+          rids: win-x64
+      - name: Fetch the pinned polyglot library
+        working-directory: DbDataBuild
+        run: scripts/fetch-native.sh win-x64
       - name: Build two MSIs per product from the newest published package
         run: |
           set -euo pipefail

@@ -11,6 +11,7 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <ProjectReference Include="..\DbDataKit.Connectors\DbDataKit.Connectors.csproj" />
     <ProjectReference Include="..\DbDataKit.Outbound\DbDataKit.Outbound.csproj" />
+    <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
     <ProjectReference Include="..\DbDataKit.Dialect\DbDataKit.Dialect.csproj" />
     <ProjectReference Include="..\DbDataKit.Runner\DbDataKit.Runner.csproj" />
     <ProjectReference Include="..\DbDataKit.Runner.Protocol.Server\DbDataKit.Runner.Protocol.Server.csproj" />

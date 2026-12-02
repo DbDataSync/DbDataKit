@@ -232,6 +232,12 @@ The Runner checks each call before anything reaches the system:
 - A binding is read-only when the connection says `access: readonly` or the task opens the slot with the `read` login
   (`Slots.Warehouse.OpenAsync("read", ct)`). On a read-only binding, a query must be a single `SELECT`, and a statement, a write, a file write,
   move or delete, and an HTTP request other than `GET`, `HEAD` or `OPTIONS` are refused.
+- The Runner checks a query on a read-only binding twice before it sends it. First it reads the words: one statement that starts with a word
+  that reads, such as `SELECT` or `WITH`, and has no word that writes. Then it parses the statement with polyglot-sql, the suite's SQL parser,
+  and refuses it when any part of it writes: a common table expression that deletes, `SELECT ... INTO`, a row lock such as `FOR UPDATE` or
+  `FOR SHARE`, or a call that advances a sequence. Example: on SQL Server, `select next value for dbo.order_ids` passes the first check, and
+  the parse refuses it. A statement polyglot-sql cannot parse is refused too. PostgreSQL's `table orders` is one: write
+  `select * from orders` instead.
 - Before a database connection opens, the host and port in its secret connection string must be the ones saved with the connection. Then the
   address must be on the Runner's outbound list. A file server and an HTTP API are checked against the list the same way, and every connection
   an HTTP client opens is checked too, so a redirect or a paging link to a host that is not listed is refused.
@@ -242,10 +248,23 @@ A refused call fails in the task with a `ConnectionApiException` of kind `Permis
 `warehouse` slot gets "The slot 'warehouse' is bound to the connection 'warehouse_db' for reading only, so a statement that changes the database
 is refused before it reaches the system. [binding-read-only]".
 
+In a dry run (`tasks run <task> --dry-run`), a hosted connection refuses every call that changes a system: a file write, move or delete, a
+statement, a table write, and an HTTP request other than `GET`, `HEAD` or `OPTIONS`. Reads go through as usual. The refused call fails in the
+task with a `ConnectionApiException` of kind `Permission` and the code `dry-run`, for example "The run is a dry run, so a statement that changes the database on the slot
+'warehouse' is refused before it reaches the system. [dry-run]". A job that writes therefore fails at its first write, unless it catches the
+refusal. The Runner refuses the write because it has no true answer to give in its place: an answer it made up, such as an order id that was
+never created, would let the job go on with data that does not exist, and the rest of the run would show nothing real. A job that should go on
+in a dry run checks `Run.DryRun` before it writes and calls `Run.WouldDo(...)` to list the write in the run's log.
+
 The Runner writes every call to its audit as `connection.<operation>` (`connection.open`, `connection.files.read`, `connection.database.query`,
 `connection.http.send`, ...), with the run, the slot, the connection, the path, table or method and path, the outcome, the HTTP status, the
 bytes and rows and the time taken. A query string, a statement's text, a value and a login are never recorded. Each call is also a span of the
-telemetry source `DbDataKit.Connectors`. A run holds at most 16 connections and 64 open files or results at once.
+telemetry source `DbDataKit.Connectors`. An administrator who needs a smaller audit sets `audit: refusals` in the `connections:`
+section of the Runner's `server.yaml`: the audit then keeps the opening of each connection, every refusal and every failure, and a call that
+succeeds is only in the trace and the log ([DbDataRunner/README.md](../DbDataRunner/README.md#hosted-connections)).
+
+A run holds at most 16 connections and 64 open files or query results at once. One more is refused in the task with the code `handle-limit`,
+naming the limit. The same section of `server.yaml` changes both numbers (`max_connections`, `max_data_handles`).
 
 Slots typed `ConnectionGrant`, `OutsideHttp` or `object` work as before: the task asks for the login with `ResolveConnection` and opens the
 connection in its own process.
