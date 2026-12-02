@@ -127,6 +127,13 @@ whose `ref.country` holds `US`, `CA` and `XX`, loaded from a seed with `US` (a n
 ref.country: 3 rows, 1 inserted (MX), 1 updated (US), 1 deleted (XX)
 ```
 
+The comparison is done by the database, not by this library: the seed's rows are streamed into a temporary staging table in the target, one
+statement marks the staged rows the table already holds unchanged (`EXISTS (SELECT <target's columns> INTERSECT SELECT <staged columns>)`, so
+NULL equals NULL), and Transfer's set-based statements delete, update and insert. A row is changed when any column differs in its exact value, on
+every engine: on SQL Server text columns are compared under `Latin1_General_100_BIN2` and by their byte length (`DATALENGTH`), so `Canada` to
+`CANADA` and `Canada` to `"Canada "` are both updates, as on PostgreSQL, whatever the database's collation. The key is matched as the target's
+collation matches it.
+
 A load fails, naming the seed's file and its table, when the target has no table for a seed or the target refuses a row (a constraint the model
 does not know, for example).
 

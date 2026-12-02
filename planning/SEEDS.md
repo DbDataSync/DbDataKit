@@ -36,23 +36,9 @@ so a seed differs from a sample only in where it lives and that it is published 
 | SEEDS-3 | Store projects: the same for a store project's entities. | none | M | the same test as SEEDS-2 on a store project, in CI |
 | SEEDS-4 | An editor screen: a Seeds tab in the build and store project Designers lists each seed with its table and rows, runs a seed to preview what a deploy would load, and shows the deploy's planned inserts, updates and deletes against a channel. | SEEDS-2, SEEDS-3 | M | a browser story adds a seed, previews it and sees the planned changes, in CI |
 | SEEDS-5 | **A delete guard on seed loads (low priority):** a seed load takes the delete guard Sync's reconcile and Transfer's `key_reconcile_delete` already have (`DeleteGuard`: `mode: none` or `mode: ratio` with `maxRatio`, default 0.5), set per seed with the same YAML, so a seed that would delete more than its threshold of its table's rows is refused until confirmed. The deploy's review (SEEDS-4) highlights such a seed and asks for a confirmation of that seed, the same in every channel; a deploy by command takes the confirmation as an option. Reuses the guard's types and YAML converter rather than a seed-only setting | SEEDS-4 | S | a test deploys a seed emptied to its header and sees it refused naming the table and the counts, then loaded once confirmed; a seed with `mode: none` loads with no confirmation; SEEDS-4's screen test shows the highlight |
+| SEEDS-6 | **Trailing spaces count as a change on SQL Server:** the statement that marks unchanged seed rows (`SeedTarget.MarkUnchanged`) also compares each text column's `DATALENGTH` on SQL Server, beside the `Latin1_General_100_BIN2` collation, so a seed whose text gains or loses a trailing space is an update there as on PostgreSQL; the comparison stays in the engine | none | S | a test on SQL Server and PostgreSQL loads `"Canada "` over `Canada` and counts one update on both, and a load of an unchanged seed counts none |
 
 ## Proposed decisions
-
-### SEEDS-P2: what counts as a changed row (default, awaiting the owner)
-
-**Scenario.** `seeds/ref/country.csv` changes `Canada` to `CANADA`, or `"Canada "` with a trailing space, and the version is deployed to a SQL Server
-target whose database collation ignores case (the default), and to a PostgreSQL target.
-
-**Options.**
-1. (Built) A row is unchanged when every column is equal to the target's (compared with `INTERSECT`, so NULL equals NULL); on SQL Server text is
-   compared by a binary collation (`Latin1_General_100_BIN2`), so `Canada` to `CANADA` is an update on every engine. A trailing space is still
-   ignored on SQL Server, as SQL Server compares text. The key is matched as the target's collation matches it.
-2. Compare by the target's own collation everywhere: on a case-insensitive SQL Server, a change of case is not loaded.
-3. Update every row whose key matches, changed or not: the counts then say "matched" rather than "changed".
-
-**Recommendation.** 1: a seed's text is what the target should hold, so a change of case reaches every channel, and the counts on the deploy's
-screen say what really changes.
 
 ## Open designs
 
