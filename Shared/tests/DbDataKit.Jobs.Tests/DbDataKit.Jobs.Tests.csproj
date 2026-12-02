@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <Using Include="Xunit" />
+    <None Include="Protocol\runner.v1.snapshot.txt" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="..\..\src\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Runner.Protocol.Server\DbDataKit.Runner.Protocol.Server.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Jobs.Analyzers\DbDataKit.Jobs.Analyzers.csproj" />
+  </ItemGroup>
+</Project>

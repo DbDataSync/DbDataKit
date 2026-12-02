@@ -1,6 +1,6 @@
 // Running the same pages again writes nothing: a page's key is in the table. And a 503 on the way is retried by the client, not by the job.
 using DbDataKit.Monitoring;
-using DbDataKit.Runner.Kit.Http;
+using DbDataKit.Jobs.Http;
 
 var warehouse = new MemoryWarehouse();
 

@@ -1,7 +1,7 @@
 // The runner protocol, version 1 (plan 28 section 4.1; plan 28a DR3, DR4, DR5, slice R03b).
 //
 // How a task's process talks to its runner, over a local socket (a Unix domain socket or a named pipe), the same for every kind of task and every
-// language. Names and keys are strings on the wire: the typed definitions are the .NET kit's convenience (plan 28b section 9).
+// language. Names and keys are strings on the wire: the typed definitions are a convenience of DbDataKit.Jobs (plan 28b section 9).
 //
 // Every call carries the run token in the metadata key "x-dbdatakit-run-token"; the token names the run, and a call can only reach that run's progress,
 // steps, units, payloads and logs. Start is the first call and carries the protocol version of the client.
@@ -117,7 +117,7 @@ service RunnerApi {
 
 message StartRequest {
   string protocol_version = 1;   // "dbdatakit.runner.v1"
-  string client = 2;             // free text: the kit or client that speaks, for the log
+  string client = 2;             // free text: DbDataKit.Jobs or client that speaks, for the log
 }
 
 message StartInfo {

@@ -1,15 +1,15 @@
 using DbDataBuild.Cli.Runner;
 using DbDataKit.Monitoring;
-using DbDataKit.Runner.Kit.Testing;
+using DbDataKit.Jobs.Testing;
 using DbDataKit.State;
 using Xunit;
 
 namespace DbDataBuild.Tests.Conformance;
 
 /// <summary>
-/// (A part of the apply group.) Plan 35 I3 on real engines: the runtime's <c>refresh</c> task, run through the kit's run simulator in this process (the real task entry, the real command, the in-process kit over the simulator's state), evaluates
+/// (A part of the apply group.) Plan 35 I3 on real engines: the runtime's <c>refresh</c> task, run through the DbDataKit.Jobs library's run simulator in this process (the real task entry, the real command, DbDataKit.Jobs in process over the simulator's state), evaluates
 /// the checks of the models it loaded after the loads, with no results directory, and records them in the runner's <c>quality</c> module under the run's own id: a failing block check blocks, and fixing the data and refreshing again clears it.
-/// Over the protocol the same results go through <c>QualityRecord</c> (<c>QualityProtocolTests</c> in the kit's tests).
+/// Over the protocol the same results go through <c>QualityRecord</c> (<c>QualityProtocolTests</c> in the DbDataKit.Jobs library's tests).
 /// </summary>
 public partial class ApplyConformanceTests
 {

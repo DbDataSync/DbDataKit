@@ -1,9 +1,9 @@
 // Picks up the CSV files that appear in a folder of a share and lands their rows in a staging table. The code is yours from here on: change the folders, the columns and the CSV options.
-// What it uses of the kit: Files.ClaimAsync (a file whose content came before is not taken twice, whatever it is called), DelimitedReader, StagingLander (idempotent batches through the write gate).
+// What it uses of DbDataKit.Jobs: Files.ClaimAsync (a file whose content came before is not taken twice, whatever it is called), DelimitedReader, StagingLander (idempotent batches through the write gate).
 using System.Security.Cryptography;
 using DbDataKit.Dialect;
-using DbDataKit.Runner.Kit.Formats;
-using DbDataKit.Runner.Kit.Landing;
+using DbDataKit.Jobs.Formats;
+using DbDataKit.Jobs.Landing;
 using DbDataKit.Transfer;
 
 namespace CsvPickup;
@@ -17,7 +17,7 @@ public sealed class PickUpSlots : Slots
     public Slot<object> Staging { get; } = new("staging", kind: "database");
 }
 
-/// <summary>Named after the job (<c>PickUpCsv</c> + <c>Counters</c>): that is how the kit finds what a job counts, for the manifest and the console.</summary>
+/// <summary>Named after the job (<c>PickUpCsv</c> + <c>Counters</c>): that is how DbDataKit.Jobs finds what a job counts, for the manifest and the console.</summary>
 public static class PickUpCsvCounters
 {
     public static readonly Counter Files = new("files");
@@ -72,7 +72,7 @@ public sealed class PickUpCsv : RunnerJob<NoInput, NoProgress, PickUpSlots>
             }
 
             await claim.CompleteAsync(ct: ct);
-            if (Run.DryRun) Run.WouldDo($"move {file.Path} to {CustomersTable.Done}");        // a write to the share, which the kit does not guard: the job says so itself
+            if (Run.DryRun) Run.WouldDo($"move {file.Path} to {CustomersTable.Done}");        // a write to the share, which DbDataKit.Jobs does not guard: the job says so itself
             else await share.MoveAsync(file.Path, CustomersTable.Done + file.Path[CustomersTable.Drop.Length..], ct);
             Count(PickUpCsvCounters.Files, 1);
         }

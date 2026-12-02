@@ -8,7 +8,7 @@ using DbDataKit.Connections.Files;
 using DbDataKit.Connectors;
 using DbDataKit.Outbound;
 using DbDataKit.Runner.Connections;
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 using DbDataKit.Runner.Protocol.Server;
 using DbDataKit.Secrets;
 using DuckDB.NET.Data;

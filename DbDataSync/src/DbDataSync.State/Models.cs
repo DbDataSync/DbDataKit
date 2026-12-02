@@ -271,7 +271,7 @@ public static class VerificationResultPayload
 
     private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web);
 
-    /// <summary>The record in the text of a step result (the runner's JSON, as the kit stores a step value), or null when the text is not one.</summary>
+    /// <summary>The record in the text of a step result (the runner's JSON, as DbDataKit.Jobs stores a step value), or null when the text is not one.</summary>
     public static VerificationResultRecord? TryParse(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;

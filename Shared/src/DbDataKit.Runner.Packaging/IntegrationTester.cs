@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Reflection;
-using DbDataKit.Runner.Kit;
-using DbDataKit.Runner.Kit.Testing;
+using DbDataKit.Jobs;
+using DbDataKit.Jobs.Testing;
 using DbDataKit.Scripting;
 
 namespace DbDataKit.Runner.Packaging;
@@ -40,8 +40,8 @@ public sealed record TestOutcome(string File, bool Passed, string? Message, Time
 public sealed record PackageTestResult(bool Succeeded, string Message, IReadOnlyList<BuildDiagnostic> Diagnostics, IReadOnlyList<TestOutcome> Tests, PackageBuildResult Build);
 
 /// <summary>
-/// Runs the tests of a csx integration with no SDK (docs/integrations.md): builds the package into a scratch folder, then compiles each <c>tests/**/*.csx</c> as a script against the built assembly, the kit and <c>RunSimulator</c>, and runs it in a
-/// load context of its own beside the integration's packages. The kit's types come from this process, so a job and the simulator agree on them. A test runs trusted code in the tool's process; it is not a sandbox (the Workspace's child process is).
+/// Runs the tests of a csx integration with no SDK (docs/integrations.md): builds the package into a scratch folder, then compiles each <c>tests/**/*.csx</c> as a script against the built assembly, DbDataKit.Jobs and <c>RunSimulator</c>, and runs it in a
+/// load context of its own beside the integration's packages. The DbDataKit.Jobs library's types come from this process, so a job and the simulator agree on them. A test runs trusted code in the tool's process; it is not a sandbox (the Workspace's child process is).
 /// </summary>
 public static class IntegrationTester
 {
@@ -69,7 +69,7 @@ public static class IntegrationTester
             foreach (var (key, value) in build.Closure!.Compile) closure.Compile[key] = value;
             foreach (var (key, value) in build.Closure.Managed) closure.Managed[key] = value;
             closure.Managed[Path.GetFileNameWithoutExtension(build.AssemblyPath!)] = build.AssemblyPath!;
-            var hostReferences = CsxPackageBuilder.KitReferences(typeof(RunSimulator<>).Assembly, typeof(IntegrationTester).Assembly)
+            var hostReferences = CsxPackageBuilder.JobsReferences(typeof(RunSimulator<>).Assembly, typeof(IntegrationTester).Assembly)
                 .Concat(CsxPackageBuilder.LibraryReferences()).Append(build.AssemblyPath!).Concat(build.Closure.Compile.Values).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             var compiler = new CsxCompiler(new CsxCompilerOptions
             {
@@ -77,7 +77,7 @@ public static class IntegrationTester
                 HostReferences = hostReferences,
                 BannedNamespaces = [],
                 GlobalsType = typeof(IntegrationTestGlobals),
-                Imports = ["System", "System.IO", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "DbDataKit.Runner", "DbDataKit.Runner.Kit", "DbDataKit.Runner.Kit.Testing", "DbDataKit.State"],
+                Imports = ["System", "System.IO", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "DbDataKit.Runner", "DbDataKit.Jobs", "DbDataKit.Jobs.Testing", "DbDataKit.State"],
             });
 
             foreach (var file in tests)

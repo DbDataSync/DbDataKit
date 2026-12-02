@@ -9,7 +9,7 @@ namespace DbDataRunner.Tests;
 
 /// <summary>
 /// The sample package of the runner's tests (<c>DbDataKit.Runner.TestPackage</c>: the jobs <c>ok</c>, <c>fails</c>, <c>waits</c> and others that the executor's tests use), published once for the whole run to a directory like a real
-/// package (its <c>deps.json</c> and a copy of the kit), and a <c>package/1</c> manifest for it written with the manifest's own writer.
+/// package (its <c>deps.json</c> and a copy of DbDataKit.Jobs), and a <c>package/1</c> manifest for it written with the manifest's own writer.
 /// </summary>
 internal static class SamplePackage
 {

@@ -31,7 +31,7 @@ internal sealed class DrainLoop(
     TimeSpan? cycleInterval = null,
     TimeSpan? sweepInterval = null,
     IDrainOutputs? outputs = null,
-    Func<DbDataKit.Runner.Kit.RunnerWorkItem, Task>? requestItem = null)
+    Func<DbDataKit.Jobs.RunnerWorkItem, Task>? requestItem = null)
 {
     /// <summary>Sweeps that find nothing to claim, with nothing of ours in flight, before a periodic drain ends (the worker's <c>EmptyPollsBeforeExit</c>).</summary>
     public const int EmptySweepsBeforeExit = 5;

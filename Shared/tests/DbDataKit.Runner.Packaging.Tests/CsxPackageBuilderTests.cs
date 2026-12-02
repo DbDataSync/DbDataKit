@@ -20,9 +20,9 @@ public sealed class CsxPackageBuilderTests
         Assert.True(File.Exists(Path.Combine(output, "package.yaml")));
         Assert.True(File.Exists(Path.Combine(output, "files", "bin", "greeting.dll")));
         Assert.True(File.Exists(Path.Combine(output, "files", "bin", "Greeter.dll")), "the package's run-time assembly travels beside the job");
-        // the kit's libraries for integrations (HTTP, formats, landing, with what they stand on) travel beside the job; nothing else does
+        // the integration libraries of DbDataKit.Jobs (HTTP, formats, landing, with what they stand on) travel beside the job; nothing else does
         var library = CsxPackageBuilder.LibraryReferences().Select(p => "bin/" + Path.GetFileName(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        Assert.Contains("bin/DbDataKit.Runner.Kit.Http.dll", library);
+        Assert.Contains("bin/DbDataKit.Jobs.Http.dll", library);
         Assert.Equal(["bin/Greeter.dll", "bin/greeting.dll"], result.Files!.Where(f => !library.Contains(f)).Order(StringComparer.Ordinal).ToArray());
         Assert.All(library, f => Assert.Contains(f, result.Files!, StringComparer.OrdinalIgnoreCase));
         // the manifest the runner reads is the one that was written
@@ -31,6 +31,20 @@ public sealed class CsxPackageBuilderTests
         var pins = File.ReadAllText(Path.Combine(s.Project, "package.lock"));
         Assert.Contains("scripting-lock/1", pins);
         Assert.Contains("greeter/1.0.0", pins);
+    }
+
+    [Fact]
+    public async Task A_source_that_names_the_former_name_of_the_job_library_fails_naming_the_new_one()
+    {
+        using var s = new Scratch();
+        s.Standard();
+        s.Write("src/old.csx", "// first line\nusing " + CsxPackageBuilder.OldJobsName + ".Http;\n");
+        var result = await CsxPackageBuilder.BuildAsync(s.Project, Path.Combine(s.Root, "out"), s.Options());
+        Assert.False(result.Succeeded);
+        var finding = Assert.Single(result.Diagnostics, d => d.Code == "DBD-INT-RENAMED");
+        Assert.Equal("src/old.csx", finding.File);
+        Assert.Equal(2, finding.Line);
+        Assert.Contains("which is now DbDataKit.Jobs", finding.Message);
     }
 
     [Fact]

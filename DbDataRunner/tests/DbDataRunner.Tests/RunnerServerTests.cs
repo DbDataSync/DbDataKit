@@ -246,7 +246,7 @@ public sealed class RunnerServerTests
         var found = RunnerTaskHost.Find(ServerBuild.Directory);
 
         Assert.Equal(Path.Combine(folder, "dbdatakit-taskhost.dll"), found);
-        foreach (var file in new[] { "dbdatakit-taskhost.dll", "dbdatakit-taskhost.deps.json", "dbdatakit-taskhost.runtimeconfig.json", "DbDataKit.Runner.Kit.dll", "DbDataKit.Runner.Protocol.dll" })
+        foreach (var file in new[] { "dbdatakit-taskhost.dll", "dbdatakit-taskhost.deps.json", "dbdatakit-taskhost.runtimeconfig.json", "DbDataKit.Jobs.dll", "DbDataKit.Runner.Protocol.dll" })
             Assert.True(File.Exists(Path.Combine(folder, file)), $"{file} is not in {folder}");
         // plain .NET, not the ASP.NET shared framework the server itself runs on
         Assert.DoesNotContain("AspNetCore", File.ReadAllText(Path.Combine(folder, "dbdatakit-taskhost.runtimeconfig.json")));

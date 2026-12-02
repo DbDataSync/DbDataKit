@@ -35,5 +35,5 @@ this subject (owner, 2026-11-16).
 
 ## Shared areas touched
 
-- `DbDataKit.Quality*`, `DbDataKit.Runner.Kit` (`EngineQuality`), the Sync and Store runtime packages, `DbDataKit.Serving.*` (freshness, holds).
+- `DbDataKit.Quality*`, `DbDataKit.Jobs` (`EngineQuality`), the Sync and Store runtime packages, `DbDataKit.Serving.*` (freshness, holds).
 - `docs/formats.json` if a `checks:` schedule key is added, `docs/ui-editors.md` (check rows).

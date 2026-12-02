@@ -120,7 +120,7 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 | SANDBOX-18 | Interface packages for the run's own services: progress, steps, logs, the work queue and tracking get versioned interface packages with nothing else in them (like `DbDataKit.Connections.Api*`), split out of the job library; the library keeps the implementations, and a job compiles against the interfaces only | none | M | a test job that references only the interface packages and the connection APIs builds and runs on the Runner; the existing job tests pass unchanged |
 | SANDBOX-19 | The in-process backing: an Unsandboxed (allowed) job's connection-API slots are filled with the connectors directly (`DbDataKit.Connectors`), with the binding's login in the job's process and the outbound list checked when each connection opens; today they are filled only with hosted handles | SANDBOX-18 | M | the same job passes sandboxed (hosted) and unsandboxed (in process) with no change to its code; an address off the list is refused in process too |
 | SANDBOX-20 | The older direct clients (`ConnectionGrant`, `OutsideHttp`, the file clients) are marked unsupported for new jobs in their docs and by the code analyzers, as a warning; they keep working | SANDBOX-19 | S | an analyzer test: a job that uses one gets the warning naming the supported interface to use instead; existing jobs build unchanged |
-| SANDBOX-21 | Rename the job library so "kit" names nothing: the `DbDataKit.Runner.Kit` namespace and packages (`.Kit`, `.Kit.Http`, `.Kit.Landing`, `.Kit.Testing`, `.Kit.Formats`, `.Kit.Changes`, `.Kit.Outbound`, `.Kit.Analyzers`) take the name `DbDataKit.Jobs` (`DbDataKit.Jobs.Http`, `DbDataKit.Jobs.Testing`, and so on), and every doc, comment, screen and template that says "the kit" names the library or the specific class instead. The old package names fail with a message naming the new ones; a check in `scripts/` refuses "the kit" and `Runner.Kit` in new text | none | M | the solution builds under the new names; the check fails on a planted "the kit"; templates and docs use the new names |
+| SANDBOX-21 | Rename the job library so "kit" names nothing: the `DbDataKit.Jobs` namespace and packages (`.Kit`, `.Kit.Http`, `.Kit.Landing`, `.Kit.Testing`, `.Kit.Formats`, `.Kit.Changes`, `.Kit.Outbound`, `.Kit.Analyzers`) take the name `DbDataKit.Jobs` (`DbDataKit.Jobs.Http`, `DbDataKit.Jobs.Testing`, and so on), and every doc, comment, screen and template that says "`DbDataKit.Jobs`" names the library or the specific class instead. The old package names fail with a message naming the new ones; a check in `scripts/` refuses "`DbDataKit.Jobs`" and `DbDataKit.Jobs` in new text | none | M | the solution builds under the new names; the check fails on a planted "`DbDataKit.Jobs`"; templates and docs use the new names |
 | SANDBOX-22 | A versioning strategy for the job contract (the connection APIs and the run's services, their interfaces and the records they pass), brought to the owner as a design first: how a version is numbered and frozen (like `docs/formats.json`), what change is allowed within a version (adding a member with a default, adding a record field) and what needs a new version, how two versions co-exist in one Runner and in one job (side-by-side interface packages, or an old version served through the new one), how a package says which versions it was built against, and how the Runner refuses one it cannot serve. The design weighs at least (a) one package per API, with side-by-side packages for each major version and shims from an old version to the new, and (b) one package holding every version in V1/V2 namespaces or suffixes, where a new version may extend the old interface, a SemVer major release drops versions no longer supported, and separate shim packages keep the old ones working for a short migration; each with its cost to the suite's maintainers and to package authors. Goal: once an interface is stable and supported, moving to a new version is simple and safe | none | S | the owner has approved the design; it is written into the APIs' docs and `docs/formats.json` lists the stable interfaces |
 
 ## What exists today
@@ -145,10 +145,10 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
   executable task can be given its login in environment variables.
 - **Sync's drivers and scripts:** YAML and compiled drivers, `driver.csx` and metadata scripts load from NuGet packages and run inside the Sync
   engine's process, which holds the source's and target's logins.
-- **Test doubles:** `RecordedHttp` (format `http-recording/1`) and `FakeFileShare` in `DbDataKit.Runner.Kit.Testing`.
+- **Test doubles:** `RecordedHttp` (format `http-recording/1`) and `FakeFileShare` in `DbDataKit.Jobs.Testing`.
 - **Connection APIs, version 1:** `files/1`, `database/1` and `http/1` are contract packages (`DbDataKit.Connections.Api` and its `.Files`,
   `.Database` and `.Http` packages) that reference nothing else of the suite. The shipped connectors in `DbDataKit.Connectors` implement them over
-  the clients above: the file stores of `Connections.Files`, the database providers with Transfer's write gate and bulk writers, and the kit's HTTP
+  the clients above: the file stores of `Connections.Files`, the database providers with Transfer's write gate and bulk writers, and the `DbDataKit.Jobs` library's HTTP
   client with `Connections.Http`'s sign-ins. The Runner's connector runtime calls them for a job's hosted connections.
 - **A script's Test:** builds and stages the whole Sync set on a Runner, in the channel the Scripts tab presets.
 
@@ -615,7 +615,7 @@ that the address is on the Runner's outbound list, adds the sign-in, sends the r
 
 **How author code reaches the connector runtime.**
 
-- **A .NET job in a process sandbox:** through the runner protocol, which gains the operations of each connection API. The kit's `Slot<T>` keeps its shape
+- **A .NET job in a process sandbox:** through the runner protocol, which gains the operations of each connection API. The `DbDataKit.Jobs` library's `Slot<T>` keeps its shape
   (`Slots.Warehouse.OpenAsync`), so existing jobs change little: what `OpenAsync` returns becomes a connection handle, served by the connector runtime, instead of a live client.
 - **A WebAssembly component (low priority):** through the same operations declared as a WIT interface, called directly inside the connector runtime.
 - **Unsandboxed (allowed):** in its own process: the same connection APIs are backed by the connectors directly, with the binding's login in the job's
@@ -631,7 +631,7 @@ through a handle only when its own code needs to look at them. Otherwise it pass
   - Rows: `warehouse.WriteFrom(erp.Query("select * from orders where changed > @since"))`. Transfer's writers do the copy.
   - Files: `archive.Write("2026/11/orders.csv", inbox.Open("orders.csv"))` copies a file from an SFTP folder to Azure Blob, streamed by the connector runtime.
   - Rows to a file, or a file to rows: `archive.Write("orders.parquet", erp.Query(...).As(Parquet))` and
-    `warehouse.WriteFrom(inbox.Open("orders.csv").As(Csv))`. These use the kit's formats in the connector runtime.
+    `warehouse.WriteFrom(inbox.Open("orders.csv").As(Csv))`. These use the `DbDataKit.Jobs` library's formats in the connector runtime.
 - **Streams:** when the job's code has to read the data, rows cross into the sandbox as Arrow record batches and bytes as chunks, over the protocol's
   socket, in both directions.
 - **Runtime functions:** for work that has to see every row or byte but shouldn't pull it into the sandbox (a transform, a hash, a validation), the

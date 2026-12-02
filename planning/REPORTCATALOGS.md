@@ -32,5 +32,5 @@ None.
 
 ## Shared areas touched
 
-- `DbDataKit.ReportCatalogs`, `DbDataKit.Runner.Kit` (slot resolver), the bindings reader (`bindings: 1`), the Gateway's catalog routes.
+- `DbDataKit.ReportCatalogs`, `DbDataKit.Jobs` (slot resolver), the bindings reader (`bindings: 1`), the Gateway's catalog routes.
 - `docs/formats.json` (`bindings` additive), `docs/ui-editors.md`, `docs/views.md`.

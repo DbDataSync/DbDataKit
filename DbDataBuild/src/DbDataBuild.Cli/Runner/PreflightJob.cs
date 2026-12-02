@@ -2,7 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using DbDataKit.Runner;
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 using DbDataKit.State;
 
 namespace DbDataBuild.Cli.Runner;

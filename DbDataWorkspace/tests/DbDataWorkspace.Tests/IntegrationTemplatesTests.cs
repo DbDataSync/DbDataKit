@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using DbDataKit.Authoring;
 using DbDataKit.Authoring.Server;
 using DbDataKit.Runner;
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 using DbDataKit.Runner.Packaging;
 using DbDataKit.Scripting;
 
@@ -86,9 +86,9 @@ public sealed class IntegrationTemplatesTests
         var build = await CsxPackageBuilder.BuildAsync(project, Path.Combine(s.Root, "out"), s.Options());
         Assert.True(build.Succeeded, string.Join("; ", build.Diagnostics));
         Assert.Contains(build.Files!, f => f == "bin/my-integration.dll");
-        // the kit's libraries the job stands on travel beside it: the task host carries only the kit
-        Assert.Contains(build.Files!, f => f == "bin/DbDataKit.Runner.Kit.Http.dll");
-        Assert.Contains(build.Files!, f => f == "bin/DbDataKit.Runner.Kit.Landing.dll");
+        // the integration libraries of DbDataKit.Jobs the job stands on travel beside it: the task host carries only DbDataKit.Jobs
+        Assert.Contains(build.Files!, f => f == "bin/DbDataKit.Jobs.Http.dll");
+        Assert.Contains(build.Files!, f => f == "bin/DbDataKit.Jobs.Landing.dll");
 
         var tested = await IntegrationTester.TestAsync(project, s.Options());
         Assert.True(tested.Succeeded, string.Join("; ", tested.Diagnostics.Select(d => d.ToString())) + " " + string.Join("; ", tested.Tests.Where(t => !t.Passed).Select(t => t.File + ": " + t.Message)));

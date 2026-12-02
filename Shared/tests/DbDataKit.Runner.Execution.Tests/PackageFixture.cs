@@ -24,7 +24,7 @@ internal sealed class DirectorySource(string directory) : IArtifactSource
 }
 
 /// <summary>
-/// The sample package, published once for the whole run of the tests (<c>dotnet publish</c> of <c>DbDataKit.Runner.TestPackage</c> into a temporary directory, so it has its <c>deps.json</c> and a copy of the kit
+/// The sample package, published once for the whole run of the tests (<c>dotnet publish</c> of <c>DbDataKit.Runner.TestPackage</c> into a temporary directory, so it has its <c>deps.json</c> and a copy of DbDataKit.Jobs
 /// like a real package) and materialized through the artifact cache into a read-only view that every test's tasks run from. Executable packages are small directories of scripts.
 /// </summary>
 internal static class PackageFixture

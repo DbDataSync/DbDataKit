@@ -4,13 +4,13 @@ using System.Text;
 using DbDataKit.Connections.Api;
 using DbDataKit.Connections.Api.Http;
 using DbDataKit.Connections.Http;
-using DbDataKit.Runner.Kit.Http;
+using DbDataKit.Jobs.Http;
 using DbDataKit.Secrets;
 
 namespace DbDataKit.Connectors;
 
 /// <summary>
-/// The HTTP connection API over the kit's HTTP client (<see cref="OutsideHttp"/>): the connection's sign-in, timeouts and TLS (<see cref="HttpConnections"/>), its rate limit, a wait as <c>Retry-After</c> says, retries of temporary failures, and paging.
+/// The HTTP connection API over the DbDataKit.Jobs library's HTTP client (<see cref="OutsideHttp"/>): the connection's sign-in, timeouts and TLS (<see cref="HttpConnections"/>), its rate limit, a wait as <c>Retry-After</c> says, retries of temporary failures, and paging.
 /// A request names a path under the connection's address; a full address, or a path that leaves the connection's origin, is refused before anything is sent.
 /// </summary>
 public static class HttpConnector
@@ -50,7 +50,7 @@ public static class HttpConnector
             ArgumentNullException.ThrowIfNull(paging);
             Relative(path, null);
             var style = Style(paging);
-            // a link header's next page is checked by the kit's paging: a link to another origin is refused there
+            // a link header's next page is checked by the DbDataKit.Jobs library's paging: a link to another origin is refused there
             var pages = http.PagesAsync(path, style, Parameters(query), resumeFrom, cancellationToken).GetAsyncEnumerator(cancellationToken);
             await using (pages.ConfigureAwait(false))
             {
@@ -67,7 +67,7 @@ public static class HttpConnector
             }
         }
 
-        /// <summary>The kit's paging takes the query by name: a name given twice keeps its last value.</summary>
+        /// <summary>The DbDataKit.Jobs library's paging takes the query by name: a name given twice keeps its last value.</summary>
         private static Dictionary<string, string?>? Parameters(IReadOnlyList<KeyValuePair<string, string?>>? query)
         {
             if (query is null) return null;

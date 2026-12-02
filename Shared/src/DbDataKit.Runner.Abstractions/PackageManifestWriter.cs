@@ -32,8 +32,8 @@ public static partial class PackageManifestWriter
             ("args", List(manifest.Launch.ArgList)))).Append('\n');
 
         var built = manifest.BuiltAgainst;
-        if (built.Dotnet is not null || built.Kit is not null || built.Protocol is not null)
-            w.Append("built_against: ").Append(Flow(("dotnet", D(built.Dotnet)), ("kit", D(built.Kit)), ("protocol", S(built.Protocol)))).Append('\n');
+        if (built.Dotnet is not null || built.Jobs is not null || built.Protocol is not null)
+            w.Append("built_against: ").Append(Flow(("dotnet", D(built.Dotnet)), ("kit", D(built.Jobs)), ("protocol", S(built.Protocol)))).Append('\n');
 
         if (manifest.Tasks.Count > 0 || !manifest.IsRuntime) w.Append("tasks:\n");
         foreach (var task in manifest.Tasks) Task(w, task);

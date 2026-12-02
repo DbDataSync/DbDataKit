@@ -14,7 +14,7 @@ public sealed record TaskLineageRow(string Package, string Channel, string Task,
 
 /// <summary>
 /// What tasks reported they read and wrote (plan 27a IX12), in the <c>runner</c> module's <c>task_lineage</c> table: <see cref="Record"/> after a run, <see cref="Read"/> for the lineage route. One row per package, channel, task, direction and name, so a
-/// rerun adds nothing but a newer time and a count. The names are what the Kit's <c>run.Lineage(reads, writes)</c> was given; nothing else of a run is kept here.
+/// rerun adds nothing but a newer time and a count. The names are what the DbDataKit.Jobs library's <c>run.Lineage(reads, writes)</c> was given; nothing else of a run is kept here.
 /// </summary>
 public sealed class TaskLineageStore(StateDatabase database)
 {

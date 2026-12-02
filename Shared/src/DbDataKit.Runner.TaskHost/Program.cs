@@ -1,14 +1,14 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 using DbDataKit.Hosting.Children;
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 using DbDataKit.Runner.Protocol;
 using DbDataKit.Runner.TaskHost;
 using Grpc.Core;
 
 // dbdatakit-taskhost: started by a runner for one run of one task of a .NET package (plan 28a R06, DR1).
 // It reads where to connect, the run token, the package assembly and the task's name from its environment (never argv), loads the package into its own load context,
-// finds the job class with [RunnerTask("<task>")], and runs it through the kit against the runner's socket. The job's outcome goes to the runner as the end message; the exit code only says
+// finds the job class with [RunnerTask("<task>")], and runs it through DbDataKit.Jobs against the runner's socket. The job's outcome goes to the runner as the end message; the exit code only says
 // whether the host itself got that far (0 = the end message was sent, whatever the outcome was; anything else = the host failed before or while doing so).
 return await TaskHostProgram.RunAsync();
 
@@ -93,7 +93,7 @@ namespace DbDataKit.Runner.TaskHost
 
             try
             {
-                await RemoteJobHost.RunAsync(job, endpoint, token, cancel.Token, new RemoteRunOptions { SlotFactory = DbDataKit.Runner.Kit.Http.OutsideHttp.SlotFactory }).ConfigureAwait(false);
+                await RemoteJobHost.RunAsync(job, endpoint, token, cancel.Token, new RemoteRunOptions { SlotFactory = DbDataKit.Jobs.Http.OutsideHttp.SlotFactory }).ConfigureAwait(false);
                 return ExitCodes.Ended;
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested)

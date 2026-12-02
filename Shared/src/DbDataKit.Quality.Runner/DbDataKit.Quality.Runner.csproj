@@ -13,6 +13,6 @@
     <ProjectReference Include="..\DbDataKit.Connections\DbDataKit.Connections.csproj" />
     <ProjectReference Include="..\DbDataKit.Lineage\DbDataKit.Lineage.csproj" />
     <!-- the check task (plan 35 I3a): a RunnerJob a package derives from -->
-    <ProjectReference Include="..\DbDataKit.Runner.Kit\DbDataKit.Runner.Kit.csproj" />
+    <ProjectReference Include="..\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />
   </ItemGroup>
 </Project>

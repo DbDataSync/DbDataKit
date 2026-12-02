@@ -448,3 +448,12 @@ example the variable names of plan 33 SC31a).
 - **New: Paste rows in a Store entity's grid.** A range copied from a spreadsheet and pasted into the Rows grid, or after clicking **Paste rows**, shows in an editable grid with each cell checked, and **Add N rows** sends the rows as one write of inserts. What to do: nothing.
 - **Changed: the Store's forms check a date, a time, a date and time and a GUID as they are typed.** A value such as `2024-02-30` in a date attribute, or `abc` in a GUID attribute, is marked against its field and is not sent; a date and time is written `YYYY-MM-DD HH:MM[:SS]`. The Store still checks every rule. What to do: nothing; an app that fills a form's fields from code gives these values in those shapes.
 - **New for app authors: `@dbdatakit/data-grid`.** `@dbdatakit/store-ui` draws its grid with it and brings it into an app's package store. What to do: nothing.
+
+## The job library is `DbDataKit.Jobs`
+
+- **Breaking: the packages and namespaces `DbDataKit.Runner.Kit`, `.Kit.Http`, `.Kit.Landing`, `.Kit.Formats`, `.Kit.Changes`, `.Kit.Outbound`,
+  `.Kit.Testing` and `.Kit.Analyzers` are now `DbDataKit.Jobs`, `DbDataKit.Jobs.Http`, `DbDataKit.Jobs.Landing`, `DbDataKit.Jobs.Formats`,
+  `DbDataKit.Jobs.Changes`, `DbDataKit.Jobs.Outbound`, `DbDataKit.Jobs.Testing` and `DbDataKit.Jobs.Analyzers`; the types keep their names.** A
+  csx integration whose source still names the old namespace fails `dbdatarunner package build` with the finding `DBD-INT-RENAMED`, naming the file,
+  the line and the new name. What to do: replace `DbDataKit.Runner.Kit` with `DbDataKit.Jobs` in `using` lines, qualified names and package
+  references, then build and publish the package again. The manifest key `built_against.kit` of `package/1` keeps its name.

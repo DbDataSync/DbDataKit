@@ -1,5 +1,5 @@
 using DbDataKit.Runner;
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 using DbDataKit.Runner.Protocol;
 using DbDataKit.Secrets;
 using DbDataKit.Sync.Core.Config;
@@ -203,7 +203,7 @@ public sealed class DrainJob : RunnerJob<DrainInput, DrainProgress, NoSlots>
         var engine = EngineComposition.Compose(config, repoRoot, new ScriptCacheDirectory(Path.Combine(scratch, "script-cache")));
 
         var checkpoints = new Checkpoints(this);
-        var queue = new KitDrainQueue(Work);
+        var queue = new JobsDrainQueue(Work);
         RunExecutor? made = null;
         var segments = new EngineSegments(new SegmentExpander(new CustomSegmentExpansion(new SegmentingStrategyRunner(engine.Scripts))), (name, token) => made!.OpenPlanningConnectionWithDriverAsync(name, token));
         var outputs = new RunOutputs(this);

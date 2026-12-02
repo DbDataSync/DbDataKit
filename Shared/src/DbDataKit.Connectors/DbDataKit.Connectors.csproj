@@ -16,7 +16,7 @@
     <ProjectReference Include="..\DbDataKit.Connections.Api.Http\DbDataKit.Connections.Api.Http.csproj" />
     <ProjectReference Include="..\DbDataKit.Connections.Files\DbDataKit.Connections.Files.csproj" />
     <ProjectReference Include="..\DbDataKit.Connections.Http\DbDataKit.Connections.Http.csproj" />
-    <ProjectReference Include="..\DbDataKit.Runner.Kit.Http\DbDataKit.Runner.Kit.Http.csproj" />   <!-- paging, rate limits, Retry-After and retries of an HTTP connection -->
+    <ProjectReference Include="..\DbDataKit.Jobs.Http\DbDataKit.Jobs.Http.csproj" />   <!-- paging, rate limits, Retry-After and retries of an HTTP connection -->
     <ProjectReference Include="..\DbDataKit.Connections\DbDataKit.Connections.csproj" />
     <ProjectReference Include="..\DbDataKit.Connections.SqlServer\DbDataKit.Connections.SqlServer.csproj" />
     <ProjectReference Include="..\DbDataKit.Connections.Postgres\DbDataKit.Connections.Postgres.csproj" />
