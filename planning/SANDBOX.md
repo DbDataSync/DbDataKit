@@ -899,15 +899,6 @@ facade to a shared library (for example `Shared/src/DbDataKit.Sql.Polyglot`, wit
 ship the native library with the Runner, which needs the native cache in the Shared and Runner CI jobs and in the Runner's release; (b) keep the
 lexical check, since the connector's read-only recipe and the write gate stand behind it. Recommendation: (a), as the rest of SANDBOX-4.
 
-### SANDBOX-P25: a dry run on hosted connections
-
-Default, awaiting the owner. Ben starts a dry run of his job (`--dry-run`). Today a hosted
-connection refuses every call that changes a system with `dry-run`: a file write, move or delete, a statement, a table write and an HTTP method
-other than `GET`, `HEAD` and `OPTIONS`; the job fails at the first write unless it catches the refusal. The kit's own HTTP client answers a write
-in a dry run with a stand-in response and lists it (`OutsideHttp.WouldSend`). Options: (a) refuse, as built; (b) hosted HTTP follows the kit (the
-write is listed and answered, the job goes on), and files and databases refuse; (c) every write is listed and answered as if it succeeded.
-Recommendation: (b), so a dry run of an API job behaves the same with a hosted slot as with `OutsideHttp`.
-
 ## Needs from other subjects
 
 - CLI-8: the Workspace builds integrations in process, and starts the Runner test run that SANDBOX-6 replaces.

@@ -242,6 +242,14 @@ A refused call fails in the task with a `ConnectionApiException` of kind `Permis
 `warehouse` slot gets "The slot 'warehouse' is bound to the connection 'warehouse_db' for reading only, so a statement that changes the database
 is refused before it reaches the system. [binding-read-only]".
 
+In a dry run (`tasks run <task> --dry-run`), a hosted connection refuses every call that changes a system: a file write, move or delete, a
+statement, a table write, and an HTTP request other than `GET`, `HEAD` or `OPTIONS`. Reads go through as usual. The refused call fails in the
+task with a `ConnectionApiException` of kind `Permission` and the code `dry-run`, for example "The run is a dry run, so a statement that changes the database on the slot
+'warehouse' is refused before it reaches the system. [dry-run]". A job that writes therefore fails at its first write, unless it catches the
+refusal. The Runner refuses the write because it has no true answer to give in its place: an answer it made up, such as an order id that was
+never created, would let the job go on with data that does not exist, and the rest of the run would show nothing real. A job that should go on
+in a dry run checks `Run.DryRun` before it writes and calls `Run.WouldDo(...)` to list the write in the run's log.
+
 The Runner writes every call to its audit as `connection.<operation>` (`connection.open`, `connection.files.read`, `connection.database.query`,
 `connection.http.send`, ...), with the run, the slot, the connection, the path, table or method and path, the outcome, the HTTP status, the
 bytes and rows and the time taken. A query string, a statement's text, a value and a login are never recorded. Each call is also a span of the
