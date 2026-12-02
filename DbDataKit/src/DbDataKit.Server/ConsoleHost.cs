@@ -75,6 +75,8 @@ public static class ConsoleHost
             .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         // the console embeds no runner (plan 35 I2): a settings.yaml that still has the runner: section is refused, naming where its settings went
         RemovedEmbeddedRunner.Refuse(settings.Directory);
+        // an install policy with an error stops the console at start, naming the file and the error; while it runs, the rule stage stops every agent's call until the file reads
+        ConsoleAgents.RefuseUnreadablePolicy(settings.Directory);
         builder.Services.AddSingleton(_ => ConsoleState.Open(settings.Directory, settings.State));
         // the console's own state's retention and snapshot, in its process (plan 35 I1): state.housekeeping of settings.yaml. Packages run on a paired Runner, never here
         builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(sp => new DbDataKit.State.Engines.Housekeeping.StateHousekeeping(sp.GetRequiredService<StateDatabase>(), ConsoleState.Modules, ConsoleState.Scope,
@@ -93,7 +95,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton(sp => new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions
         {
             Audit = sp.GetRequiredService<DbDataKit.Operations.IOperationAudit>(),
-            Rules = [new DbDataKit.Agents.AgentDataRuleStage(() => DbDataKit.Agents.AgentDataRules.From(sp.GetRequiredService<ConsoleAgents>().Policy(out _), "agent-policy.yml",
+            Rules = [new DbDataKit.Agents.AgentDataRuleStage(() => DbDataKit.Agents.AgentDataRules.From(sp.GetRequiredService<ConsoleAgents>().ReadPolicy(), "agent-policy.yml",
                 sp.GetRequiredService<ConsoleModels>().ReadProviders().Where(p => p.Result.Ok).Select(p => p.Result.Definition!)))],
             Prompting = (operation, caller) => DbDataKit.Agents.OperationPrompting.From(sp.GetRequiredService<ConsoleAgents>().Policy(out _).Prompting)(operation, caller),
         }));

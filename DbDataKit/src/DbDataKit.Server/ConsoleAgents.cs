@@ -124,6 +124,21 @@ public sealed class ConsoleAgents
         return result.Policy ?? AgentPolicy.None;
     }
 
+    /// <summary>The install policy file as read now, with its diagnostics; null when the install has none.</summary>
+    public AgentPolicyResult? ReadPolicy() => File.Exists(PolicyFile) ? AgentPolicyLoader.Load(File.ReadAllText(PolicyFile), "agent-policy.yml") : null;
+
+    /// <summary>
+    /// Throws <see cref="InvalidOperationException"/>, naming the file and its first error, when the install policy in <paramref name="directory"/> has an error: the console does not start until it is fixed, so
+    /// a file that does not read never loosens what it says. Design: docs/agent-tools.md#agent-data-rules
+    /// </summary>
+    public static void RefuseUnreadablePolicy(string directory)
+    {
+        var path = Path.Combine(directory, "agent-policy.yml");
+        if (!File.Exists(path)) return;
+        var result = AgentPolicyLoader.Load(File.ReadAllText(path), "agent-policy.yml");
+        if (!result.Ok) throw new InvalidOperationException(AgentDataRules.Unreadable(path, result, "the console does not start until it is fixed"));
+    }
+
     public string PolicyText() => File.Exists(PolicyFile) ? File.ReadAllText(PolicyFile) : PolicyEditing.Write(AgentPolicy.None);
 
     public IReadOnlyList<AgentListing> List()

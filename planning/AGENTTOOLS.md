@@ -75,7 +75,10 @@ keep that model from being a rework (R1 to R8).
   applying rule read and the strictest winning; the earlier mapping form and the key `mcp-client` are refused naming the file; the Agents page writes
   its cloud setting as `match: { model-location: cloud }` and tenant only as `fallback: { cloud: refuse }`. `model-provider` and `model-location`
   match every agent through its connection (`OperationCaller.ModelConnection`): the built-in agent's model provider, or the external connection
-  of an outside agent's MCP client. No masking or sample data for agents. The
+  of an outside agent's MCP client. The console does not start while `agent-policy.yml` has an error; while the file does not read, the stage
+  refuses every agent's call naming the file and its first error, and it refuses an agent's call whose connection's location cannot be read,
+  naming the connection. The pipeline refuses an agent's call that names no model provider or MCP client (`Via`), as the kind `caller`. No
+  masking or sample data for agents. The
   console's agent and `ui mcp` call commands, which do not read the rules.
 
 ## Tasks
@@ -90,8 +93,6 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-11 | Screens: the agent data rule of a channel, a model provider and an MCP client; MCP client registration and tokens over `/api/agents/clients` (`docs/ui-editors.md` rows) | none | M | Playwright: register a client, set its rule to refuse, see the refusal in its record |
 | AGENTTOOLS-13 | Remove `ui mcp` from every product (Build's own MCP server included) once the console's and the Gateway's MCP endpoints serve operations; with it `--ask`, `--report-to` and the console's `/api/agents/outside/` and the adapter of AGENTTOOLS-4 for the old token. `ui mcp` is simply removed: it is an unknown command, as any other, with no message naming a replacement, and its removal is noted in `docs/release-notes-pending.md` when it lands; voids `docs/agent-tools.md` ("Model Context Protocol: `ui mcp`", "Recording and asking in the console"), `DbDataBuild/docs/agents.md` (its MCP server), `McpServerTests`, `McpApprovalTests`, `McpReportTests` and Build's `McpServerTests`, each updated or deleted in the same pull request | AGENTTOOLS-10 | M | `ui mcp` in each product is refused as an unknown command, as any other, and no test looks for a sentence naming a replacement; `docs/release-notes-pending.md` notes the removal; no code path starts a stdio MCP server; the goldens are of operations |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
-| AGENTTOOLS-16 | An install policy that does not read stops agents, not people (`docs/agent-tools.md`, "Agent data rules"): the console refuses to start while `agent-policy.yml` has an error, naming the file and the error; while it runs, every agent's call of an operation (through an MCP client or a model provider) is refused while the file does not read, naming the file and its first error; a person's own calls are not affected. Today a policy that does not read is read as no policy. With it, an agent's call is refused, whatever the rules, when the location of its model provider cannot be read (its connection file does not read, or the provider is not in the install's list), naming the provider (`the location of model provider 'cloud-model' can't be read`); a person's own calls are not affected. Today `AgentDataRuleStage` reads such a provider as fitting every `model-location` | none | S | a test starts the console with a broken file and sees it refuse, naming the file; a test breaks the file while the console runs and sees an MCP client's read and write refused while a person's call works; fixing the file restores the agent's calls; a test breaks a model provider's connection file in the middle of a conversation and sees the agent's next call refused naming the provider, and a person's call run |
-| AGENTTOOLS-18 | An agent's call that names no model provider or MCP client is refused (`docs/agent-tools.md`, "Agent data rules"): the operation pipeline refuses every agent's call whose `OperationCaller.Via` is empty, whatever the operation and the rules, naming the fault; today such a call is held to every provider and client rule | none | S | a test builds an agent's caller with no `Via` and sees an operation that reads nothing refused with that sentence, and a person's call with no `Via` run; the tests of the earlier behaviour are changed to it |
 | AGENTTOOLS-21 | What an approved step gave is kept only until the agent reads it or for 24 hours (`docs/agent-tools.md`, "The console's MCP endpoint"): the console's in-memory store of an approved step's output (read by `approval_status`) removes it on the agent's first read, or 24 hours after the step ran, whichever comes first, on a clock it is given; after that, or after a restart, `approval_status` says the step ran and gives no output. Today the output stays until the console restarts | none | S | tests: a result read once is gone on the second read, which still says the step ran; a result older than 24 hours on a fake clock is gone; the agents' record never holds the output |
 
 ## Needs from other subjects
@@ -283,6 +284,52 @@ fixes it ten minutes later. On another day the administrator deletes the file by
 
 **Recommendation.** Option 1: a mistake in the file is mended without people registering their clients again, and a deleted connection ends its
 clients as a removal on the screen does.
+
+### AGENTTOOLS-P42: the built-in agent's conversations while `agent-policy.yml` does not read (default, awaiting the owner)
+
+**Context.** While the console runs, a policy file that does not read now stops every agent's call of an operation (`docs/agent-tools.md`,
+"Agent data rules"). The built-in agent's conversations do not call operations yet (AGENTTOOLS-6): they call the console's commands, and they
+read the same file for three things, each of which still reads a file with an error as no policy: the prompting minimums and the settings by
+tool (`ConsoleAgents`), the limits per conversation, person and install, and `fallback: { cloud: refuse }` (`ConsoleModels`, which picks the
+model a slot is bound to).
+
+**Scenario.** Ana's install is tenant-only: `agent-policy.yml` has `fallback: { cloud: refuse }` and `limits: { person: { tokens: 200000 } }`.
+An administrator saves the file by hand with a tab in it. Ana opens a chat with the built-in agent; its local model fails on the first turn.
+
+**Options.**
+
+1. Leave it as it is (built as the default): the chat runs as if there were no policy. The slot's list may fall through to a cloud provider,
+   so the conversation is sent to it, and Ana's limit no longer holds. The Agents page shows the file's errors. AGENTTOOLS-6 later moves the
+   chat's tools onto operations, which then stop, but the cloud fall-through and the limits stay as they are.
+2. The built-in agent stops too: while the file does not read, a new chat and the next turn of a chat in progress are refused with the same
+   sentence as an operation's (`agent-policy.yml does not read, and no agent's call runs until it is fixed: ...`), and no model is called.
+   People's own work in the console is not affected.
+3. As option 1, and only `ConsoleModels` reads such a file as tenant-only (no fall-through to a cloud provider): the stricter answer for the one
+   setting that sends data out, the rest unchanged.
+
+**Recommendation.** Option 2: it is the same answer as for an agent's operations, and a file that does not read never sends a conversation to a
+cloud model. A small task in this subject, before or with AGENTTOOLS-6.
+
+### AGENTTOOLS-P43: where and how the pipeline refuses an agent's call that names no model provider or MCP client (default, awaiting the owner)
+
+**Context.** The pipeline refuses an agent's call whose `OperationCaller.Via` is empty (`docs/agent-tools.md`, "Agent data rules"). Such a
+call comes only from code of ours that made the caller wrong, never from a person or an agent. Two things had to be chosen to build it: where in
+the order of checks it comes, and how the refusal is reported.
+
+**Scenario.** A host is changed and forgets to pass the MCP client's name; Tess, a viewer, has her agent call `user list` (which needs `admin`)
+through it.
+
+**Options.**
+
+1. First, before the role, with a kind of its own, `caller` (built as the default): Tess's agent reads `'user list' is refused: this agent's
+   call does not name its model provider or MCP client. Nothing ran.`; the web answers 403 with `{ "kind": "caller" }`, the command line exits
+   with 1, and the audit records the call as refused with the outcome `caller`. The fault is named whatever else is wrong with the call.
+2. After the role and the input, as a refusal of the kind `rule`: Tess's agent reads the role's sentence first (`'user list' needs the role
+   'admin' ...`), and the missing client shows only on a call the role allows. No new kind for adapters and audit readers.
+3. A fault: the pipeline throws, the web answers 500, and the audit records `fault` with the exception's type. The fault is loud in the logs,
+   and the agent reads no sentence of ours.
+
+**Recommendation.** Option 1: the fault is in our code, so it is named first and in its own kind, and the agent and the audit still read why.
 
 ## Requirements for the permissions model
 
