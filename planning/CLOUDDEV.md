@@ -64,7 +64,11 @@ offers the running instance's MCP endpoints to the session through a development
   It always exits 0, also when prepare fails or is missing. One background prepare runs at a time per checkout (`.dev/session-start.lock`): a second
   start while one runs leaves it and its log alone. The hook builds in every cloud session (the harness sets `CLAUDE_CODE_REMOTE=true` there), at start
   and at resume, not after `/clear` or a compaction. On a developer's machine it builds only when `DBDATAKIT_DEV_PREPARE_ON_START=1`;
-  `DBDATAKIT_DEV_PREPARE_ON_START=0` turns it off everywhere, for example in a cloud environment used only for planning. Its tests are
+  `DBDATAKIT_DEV_PREPARE_ON_START=0` turns it off everywhere, for example in a cloud environment used only for planning.
+  In a cloud session the hook also removes the IKVM packages from the NuGet cache (`${NUGET_PACKAGES:-~/.nuget/packages}/ikvm*`, the JDBC test
+  projects' runtime, about 4 GB, which no build in a session needs) and prints `The IKVM packages were removed from the NuGet cache (3.9 GB freed)`;
+  it renames them out of the cache at once and deletes them in the background, so the hook still returns at once. `DBDATAKIT_KEEP_IKVM=true` keeps
+  them, for a session that builds JDBC on purpose; `DBDATAKIT_DEV_PREPARE_ON_START` does not change it. Its tests are
   `scripts/tests/test_session_start.py`.
 
 ## Tasks
@@ -74,12 +78,26 @@ offers the running instance's MCP endpoints to the session through a development
 | CLOUDDEV-4 | The preview: `start` prints the console's address for the session to report as a preview port, and the console's public address is set to what the preview opens | none | S | by hand: the console's page in the preview of the Claude app, as the development administrator |
 | CLOUDDEV-5 | The development MCP forwarder: a Python script (standard library only) in `.mcp.json`, a stdio MCP server that forwards each request to the dev instance's MCP endpoints (the Gateway's `mcp`, the console's `/mcp`) with `.dev/token`, trusting only the instance's own certificates and no other address. It answers `initialize` and `tools/list` from a committed list of the instance's tools (generated from the products' goldens of MCP tools, kept current by a repository check), so the session sees the tools from the start; a call while no instance answers returns a tool error "the development instance is not running; run `scripts/dev-instance.sh start`"; it does not start the instance itself | none | M | a test in `scripts/tests` drives the forwarder over stdio: `tools/list` with no instance matches the committed list; a call with no instance returns the not-running error; against a fake endpoint a call is forwarded and answered; the check fails when a golden changes and the list does not |
 | CLOUDDEV-7 | Docs: `docs/cloud-dev.md` (the loop, the instance, the preview, the forwarder, what to do when a step fails) and a pointer from `CLAUDE.md` | CLOUDDEV-5 | S | `check_doc_inputs.py` passes |
-| CLOUDDEV-9 | **The session start removes IKVM packages:** `scripts/session-start.sh` deletes `~/.nuget/packages/ikvm*` when it finds them (the JDBC test project's runtime, about 4 GB, which no build in a session needs: builds leave JDBC out), and says how much it freed; `DBDATAKIT_KEEP_IKVM=true` keeps them for a session that builds JDBC on purpose | none | S | a test of the hook with a fake NuGet folder holding `ikvm` packages sees them deleted and the line printed, and with the variable set sees them kept |
 
 ## Needs from other subjects
 
 - The goldens of MCP tools that CLOUDDEV-5's tool list is generated from exist for the console, the Gateway, the Runner and the Workspace (each
   product's command-surface test and its `mcp-tools.txt`); the Gateway's `mcp-tools.txt` lists the Gateway's operations after its commands, which the `mcp` module's tools run under the module's own names.
+
+## Proposed decisions
+
+### CLOUDDEV-P16: where the session start removes IKVM packages (default, awaiting the owner)
+
+A developer runs Claude Code on their own machine with `DBDATAKIT_DEV_PREPARE_ON_START=1`, and their NuGet cache holds the IKVM packages because they
+build the JDBC test projects there.
+
+- Option 1 (built as the default): the hook removes them only in a cloud session (`CLAUDE_CODE_REMOTE=true`), whatever `DBDATAKIT_DEV_PREPARE_ON_START`
+  says; on a developer's machine they stay. In a cloud environment used only for planning (`DBDATAKIT_DEV_PREPARE_ON_START=0`) they are still removed.
+- Option 2: wherever the hook builds (a cloud session, or a machine with `DBDATAKIT_DEV_PREPARE_ON_START=1`), so the developer above loses them at each
+  session start unless they also set `DBDATAKIT_KEEP_IKVM=true`.
+- Option 3: everywhere the hook runs, a developer's machine included.
+
+Recommendation: option 1: the 4 GB matter on the small disk of a cloud session, and a developer's own cache is theirs.
 
 ## Shared areas touched
 
