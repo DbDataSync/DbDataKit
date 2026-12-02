@@ -107,19 +107,18 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CI-2 | **The promotion run and the release gate.** One workflow runs tier 3 (every suite, Linux and Windows) on `next` once or twice a day and by hand; when it is green it fast-forwards `main` to that commit (its file is `.github/workflows/promotion.yml`, the one file `scripts/check_branches.py` lets push to `main`), and `scripts/check_no_wip.py` runs here instead of on pull requests into `main`. Build's nightly conformance run moves into it. A red run names the failed suites and the tests the retry report (CI-14) shows. The stable release workflow refuses a commit without a green tier 3 run | CI-13 | M | a run started by hand covers every suite in tier 3 and moves `main` to the tested commit when green; a red run leaves `main` where it was; a stable release on a commit with no green run is refused, naming the missing run |
+| CI-2 | **The promotion run and the release gate.** One workflow runs tier 3 (every suite, Linux and Windows) on `next` once or twice a day and by hand; when it is green it fast-forwards `main` to that commit (its file is `.github/workflows/promotion.yml`, the one file `scripts/check_branches.py` lets push to `main`), and `scripts/check_no_wip.py` runs here instead of on pull requests into `main`. Build's nightly conformance run moves into it. A red run names the failed suites, and every run lists the tests retried in the last week from the jobs' retry reports (`docs/ci-lessons.md`, "Retries and the retry report"). The stable release workflow refuses a commit without a green tier 3 run | CI-13 | M | a run started by hand covers every suite in tier 3 and moves `main` to the tested commit when green; a red run leaves `main` where it was; a stable release on a commit with no green run is refused, naming the missing run |
 | CI-3 | **The flake list.** `docs/ci-flakes.md` holds every flake rerun in the last month, each with its fix task; the weekly run reports the list; the CI docs (`docs/ci-lessons.md`, `docs/agent-workflow.md`, the release docs) describe the tiers | CI-2 | S | the list holds every flake rerun in the last month; the docs name the workflows that exist |
 | CI-4 | The compatibility job runs the previous release's programs against the current build (waits for the first stable release); the release workflows write `release.json` with the compatibility generation, so the console's "outside N-1" mark shows for a release from GitHub, not only from a mirror | none | M | the `compatibility` job pairs the previous stable console with the current Gateway and Runner and the reverse, and a publish and a query pass; a snapshot release carries `release.json` with its generation and the console's Upgrades page marks a release outside N-1 from it |
 | CI-6 | Run the other products' suites on the 2025 engines (SQL Server 2025, pgvector PostgreSQL) | none | S | the Gateway, Runner and Build conformance jobs pass on the 2025 profiles |
 | CI-7 | Split the Sync integration CI job: engine suites in one job, pairs and Runner suites in another, each starting only its containers (re-measure first) | none | S | each job finishes in under 25 minutes with a limit of 30; the union of the filters is the old filter |
 | CI-9 | Fix the flake `workspace-publish.spec.ts:130` that `docs/ci-flakes.md` lists with "fix task: CI-9" (first seen 2026-11-29): the preview's write answered 401 where 403 was expected. Its cause is not found: the 401 comes from the apps host's `_token` (the story does not check that answer, so the token can be missing) or from the data gateway's check of the token; make the story say which, then fix the cause in the test or the code, never by skipping or quarantining the test; the entry's Fix column then says what merged | none | S | the story passes 20 runs in a row (looped by hand or in a job), and its entry says "fix merged", in CI |
 | CI-13 | **Check the `next` branch on GitHub.** Built: CI runs for `next` as for `main`, the workflow **Merge main into next**, `scripts/check_branches.py`, the section "Branches" of CLAUDE.md and the pointers to it. Left: the checks that need the workflows on `main`, made once the task's pull request has merged and `next` exists | none | S | a planning push to `main` shows a green **Merge main into next** run within minutes and `next` contains that commit; a test pull request into `next` runs the workflow **Pull request** (its job `wip` is **Planning work in progress**) and merges when it is green (checked by hand once: it needs the workflows on `main`) |
-| CI-14 | **One automatic retry, reported.** A test that fails is run once more in the same job (xunit v3's retry, VSTest's rerun, Playwright's `retries: 1`); a test that passes on the retry does not fail the job but is written to a retry report the job uploads, and the promotion run (CI-2) and the status page (CI-16) list every test retried in the last week; a test that fails twice fails the job. Nothing is skipped | none | M | a planted test that fails once passes the job and appears in the report; one that fails twice fails it |
 | CI-15 | **A Windows loop job.** A workflow started by hand runs one named test N times (20 by default) on a Windows runner and reports each run's result and the failure output, so a Windows-only fix is confirmed rather than inferred | none | S | a run on a passing test reports N passes; on a planted flaky test it reports the failures with their output |
-| CI-16 | **The status page.** A scheduled job (every few hours, and after each promotion) writes `STATUS.md` to the branch `status`: each plan's merged, in progress, ready and blocked counts (`scripts/plan_status.py`), each subject's open tasks and open proposals, the totals, the tests retried in the last week (CI-14), and charts GitHub draws (Mermaid) of tasks opened and closed per day and the backlog over time, worked out from the history of `planning/` so the trend starts in the past | none | M | the page on `status` is under 6 hours old and its counts match `plan_status.py` and the subject files at that commit; the trend chart has a point per day back to the first commit of `planning/` |
-| CI-17 | **Test hosts bind port 0 themselves**, in every suite: a host that needs a known port before it starts retries with new ports when one is taken (`TestPorts.StartAsync`, built), and the pick-then-bind helpers are removed; a worker with high reasoning effort does it | CI-14 | M | no test outside the helper finds a port by binding port 0 and letting it go (a check, or a test over the sources); each changed suite passes on Linux and in the Windows loop job (CI-15) |
-| CI-18 | **SQLite in tests on Windows:** one setting for the state database in tests (pooling, journal mode, busy timeout) chosen from measurements, so a scheduler tick or a store call does not wait seconds on file locks; a worker with high reasoning effort does it | CI-14, CI-15 | M | the Runner `SchedulerTests` and the state suites pass 20 runs in the Windows loop job |
-| CI-19 | **Waits on events, not wall-clock time,** in tests: a search of the suites for fixed sleeps and timeouts that stand for "long enough", each replaced by waiting on the event or state the test means; a worker with high reasoning effort does it | CI-14 | L | the search finds no fixed sleep used as a wait outside a list of allowed ones, and the changed suites pass on Linux and in the Windows loop job |
+| CI-16 | **The status page.** A scheduled job (every few hours, and after each promotion) writes `STATUS.md` to the branch `status`: each plan's merged, in progress, ready and blocked counts (`scripts/plan_status.py`), each subject's open tasks and open proposals, the totals, the tests retried in the last week (from the jobs' retry reports, `docs/ci-lessons.md`, "Retries and the retry report"), and charts GitHub draws (Mermaid) of tasks opened and closed per day and the backlog over time, worked out from the history of `planning/` so the trend starts in the past | none | M | the page on `status` is under 6 hours old and its counts match `plan_status.py` and the subject files at that commit; the trend chart has a point per day back to the first commit of `planning/` |
+| CI-17 | **Test hosts bind port 0 themselves**, in every suite: a host that needs a known port before it starts retries with new ports when one is taken (`TestPorts.StartAsync`, built), and the pick-then-bind helpers are removed; a worker with high reasoning effort does it | none | M | no test outside the helper finds a port by binding port 0 and letting it go (a check, or a test over the sources); each changed suite passes on Linux and in the Windows loop job (CI-15) |
+| CI-18 | **SQLite in tests on Windows:** one setting for the state database in tests (pooling, journal mode, busy timeout) chosen from measurements, so a scheduler tick or a store call does not wait seconds on file locks; a worker with high reasoning effort does it | CI-15 | M | the Runner `SchedulerTests` and the state suites pass 20 runs in the Windows loop job |
+| CI-19 | **Waits on events, not wall-clock time,** in tests: a search of the suites for fixed sleeps and timeouts that stand for "long enough", each replaced by waiting on the event or state the test means; a worker with high reasoning effort does it | none | L | the search finds no fixed sleep used as a wait outside a list of allowed ones, and the changed suites pass on Linux and in the Windows loop job |
 | CI-20 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-20" (first seen 2026-11-30): Views.Hosting `ViewsActionsTests.Thirty_staged_edits_are_one_call_to_the_store_of_thirty_changes_as_the_viewer` asserts that the audit's detail does not contain `"300"`, and the detail holds a random batch id, which can contain those digits (`"batch_id":"df5300cf..."`). The assertion checks that no value is in the audit by a sub-string a random id can hold, as the Delivery test `ConnectionChannelTests` ("dns") did | none | S | the test checks the detail's fields (no field holds a value of the changes) rather than a sub-string of the whole text, and passes 20 runs in a row on Linux; its entry says "fix merged" |
 | CI-21 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-21" (first seen 2026-11-30): Runner.Kit `ProtocolTests.A_job_that_ignores_the_cancel_is_ended_by_the_task_when_the_grace_period_is_over` (SQLite, Windows) gives a job that ignores the cancel a grace period of 300 ms and asserts the run ended within 3.5 s of the cancel; on the Windows runner it took 3.66 s. Find where the time goes (the task's wait, the process end, the store's write) and make the test wait on the run's end and assert on what the task recorded, not on wall-clock time | none | S | the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the cause is shown from the log; its entry says "fix merged" |
 | CI-22 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-22" (first seen 2026-11-30): Gateway `Flight.MetadataTests.Metadata_requires_authentication_and_respects_data_source_access` on Windows answers `Unavailable` where `PermissionDenied` is expected. Its cause is not confirmed: the port changes merged for it (a host binds port 0 itself; `TestPorts.StartAsync`) did not explain the `Unavailable`, and the test now names the status detail and the transport failure when it sees another status, so the next failure's log is where to start; a worker with high reasoning effort does it | none | S | the cause is shown from a failure's log and fixed, and the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the fix is explained from the log; its entry says "fix merged" |
@@ -215,6 +214,95 @@ a re-run reads the labels the first run saw. The reviewer pushes an empty commit
    of a pull request cancels the older one.
 
 **Recommendation.** 1: labels are added more often than `ci:full` is.
+
+### CI-P7: the licence of the xunit v3 retry package (default, awaiting the owner)
+
+**Scenario.** Every xunit v3 test project references `Microsoft.Testing.Extensions.Retry` (2.5.1), which gives `dotnet test` its
+`--retry-failed-tests 1`. Unlike the test platform itself (MIT), this package is published under Microsoft's "Testing Platform Tools" licence, and
+NuGet asks to accept it. That licence lets anyone use it to test applications released under an open source licence. For any other application, an
+organisation with more than 250 PCs or users, or $1M in yearly revenue, may use it only with a paid Visual Studio subscription, and a smaller one
+with up to five people at once. This repository is MIT today, so its use here is allowed. If DbDataKit were later released under a closed licence, its CI would need that subscription or another retry.
+
+**Options.**
+1. (Built) Use the package. It retries in the test platform itself, restarts the test host for the failed tests only, and handles theories and
+   `--minimum-expected-tests`.
+2. Retry xunit v3 suites with `scripts/test_retry.py` too (as the VSTest suites are): run the suite, then run it again with `--filter-method` for the
+   failed tests. No licence question; about 60 more lines in the script, and a theory's cases all run again, as with VSTest.
+
+**Recommendation.** 1 while the repository is open source; switch to 2 before any release under a closed licence.
+
+### CI-P8: which test runs retry (default, awaiting the owner)
+
+**Scenario.** A vitest test of `Shared/web/console` fails once in Kit CI's `web` job, or a Python test in `scripts/tests` fails once in Repository
+checks. Neither is retried: the job fails, and the reviewer reruns it if the failure matches `docs/ci-flakes.md`. On a person's machine, a
+Playwright story that fails is not retried either (`retries: process.env.CI ? 1 : 0`).
+
+**Options.**
+1. (Built) The .NET suites (xunit v3 and VSTest) and the two Playwright suites retry, in every CI workflow except the release workflows (they test
+   what a green CI run already tested). Vitest, the Python tests and `dist/tests` do not. Playwright retries on CI only, so a person running a story
+   sees its first failure.
+2. Also vitest: `--retry=1` with its JSON reporter, read by `test_retry.py report` (a fourth reader, about 30 lines).
+3. Also the release workflows, so a flake does not stop a release.
+
+**Recommendation.** 1, and 2 when the first vitest flake is listed in `docs/ci-flakes.md`: no vitest or Python flake is known today.
+
+### CI-P9: a limit on how many tests are retried (default, awaiting the owner)
+
+**Scenario.** The SQL Server container of Runner CI's `engines` job stops halfway through the suite, and 180 tests fail. Each is run once more, the
+second run fails the same way, and the step takes twice as long; on a slow runner the job may reach its `timeout-minutes` and be cancelled, so its
+failures show as a cancellation.
+
+**Options.**
+1. (Built) No limit: every failed test runs once more, as the request says.
+2. No retry when more than 20 tests failed in one run (`--retry-failed-tests-max-tests 20` for xunit v3, the same limit in `test_retry.py vstest`):
+   so many failures are not flakes, the job fails at once, and the log says the retry was skipped and why. A flaky test among them is not retried.
+
+**Recommendation.** 2: a mass failure has one cause, and running it again costs runner time and can turn a failure into a cancellation.
+
+### CI-P10: the reviewer's rerun after the automatic retry (default, awaiting the owner)
+
+**Scenario.** `SchedulerTests.A_loop_that_stalled_and_wakes_up(Sqlite)` fails on Windows, is retried in the job, and fails again, with the
+signature its entry in `docs/ci-flakes.md` lists. The reviewer's rule (`.claude/agents/reviewer.md`, step 3) is to rerun a job whose failure
+matches an entry, so the reviewer reruns the job: the test runs a third and a fourth time.
+
+**Options.**
+1. (Built) The rule stays as it is: the reviewer reruns a job once when its failure matches an entry.
+2. A test failure that matches an entry is real once it has failed twice in one job: the reviewer reports it, and the entry's fix task gets
+   priority. The reviewer still reruns a job once for the infrastructure failures of `docs/ci-lessons.md` ("Infrastructure"), such as a container
+   that did not start, which no test retry covers.
+
+**Recommendation.** 2: the automatic retry already gives a flake its second chance, and a test that fails twice in a row is failing often enough to
+block. It changes `.claude/agents/reviewer.md` and this subject's "Flakes" section.
+
+### CI-P11: the retry report's shape and where it is kept (default, awaiting the owner)
+
+**Scenario.** CI-16's status page lists the tests retried in the last week. It lists the repository's artifacts, keeps those named
+`retry-report-*` from the last seven days, downloads each and reads its `tests`. A job in which no test failed uploaded nothing, so the page counts
+retried tests but cannot say how many jobs ran without one.
+
+**Options.**
+1. (Built) One JSON file per job, `schema: retry-report/1` (described in `docs/ci-lessons.md`, "Retries and the retry report"), uploaded only when
+   a test failed at least once, as the artifact `retry-report-<job>-<run attempt>`, kept 30 days. Tests that failed twice are in it too, as
+   `failed`. It is a CI file, not a product format, so it is not in `docs/formats.json`; its `schema` field carries its version.
+2. As 1, and every job uploads a report, empty when no test failed, so a reader can also count the jobs that ran clean (one more artifact per
+   job, about 60 per full run).
+3. As 1, and the promotion run (CI-2) also collects the week's reports into one file on the branch `status`, so readers do not each page through
+   the artifacts API.
+
+**Recommendation.** 1 now; 3 with CI-2 if CI-16 finds the artifact listing slow.
+
+### CI-P12: when the planted-test job runs (default, awaiting the owner)
+
+**Scenario.** A pull request changes `Shared/src/DbDataKit.Store/Store.cs`. Repository checks runs the job `test-retry`, which builds two small
+planted test projects, installs Playwright and runs each runner twice (about 3 minutes on its own runner, beside the solution build). A pull
+request that changes only `scripts/test_retry.py` does not run it: the script's own tests in `scripts/tests` run instead.
+
+**Options.**
+1. (Built) It runs when a .NET project is affected (a package update included) and on every push to `main` or `next`.
+2. Only on a push and in the full run, and on a pull request that changes the retry's own files (`scripts/test_retry*`,
+   `.github/actions/retry-report/`, `Directory.Packages.props`, the Playwright configurations). It needs a leg of its own in `scripts/affected.py`.
+
+**Recommendation.** 1 until CI-2's full run exists, then 2.
 
 ## Open designs
 
