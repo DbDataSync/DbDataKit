@@ -117,7 +117,8 @@ are loaded. A seed owns its whole table: after a load, the table holds exactly t
 - `SeedTarget.PlanAsync(gate, dialect, data)` counts, per table, the rows a load would insert, update and delete, and leaves the target as it was.
 - `SeedTarget.ApplyAsync(gate, dialect, data)` makes each table match its seed by key. A row whose key the table lacks is inserted. A row whose key
   the table holds with other values is updated. A row of the table whose key the seed does not have is deleted. All tables change in one
-  transaction, so a load that fails changes nothing.
+  transaction, so a load that fails changes nothing. No delete guard runs: a seed that has lost most of its rows deletes them from the table,
+  so a seed emptied by mistake empties its table. `PlanAsync`'s counts are how a deploy shows that before it loads.
 
 Both run every statement through the caller's `WriteGate` from `DbDataKit.Transfer`, on DuckDB, SQL Server or PostgreSQL. For example, a target
 whose `ref.country` holds `US`, `CA` and `XX`, loaded from a seed with `US` (a new population), `CA` (unchanged) and `MX`:
@@ -125,6 +126,13 @@ whose `ref.country` holds `US`, `CA` and `XX`, loaded from a seed with `US` (a n
 ```
 ref.country: 3 rows, 1 inserted (MX), 1 updated (US), 1 deleted (XX)
 ```
+
+The comparison is done by the database, not by this library: the seed's rows are streamed into a temporary staging table in the target, one
+statement marks the staged rows the table already holds unchanged (`EXISTS (SELECT <target's columns> INTERSECT SELECT <staged columns>)`, so
+NULL equals NULL), and Transfer's set-based statements delete, update and insert. A row is changed when any column differs in its exact value, on
+every engine: on SQL Server text columns are compared under `Latin1_General_100_BIN2` and by their byte length (`DATALENGTH`), so `Canada` to
+`CANADA` and `Canada` to `"Canada "` are both updates, as on PostgreSQL, whatever the database's collation. The key is matched as the target's
+collation matches it.
 
 A load fails, naming the seed's file and its table, when the target has no table for a seed or the target refuses a row (a constraint the model
 does not know, for example).
