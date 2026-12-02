@@ -188,6 +188,12 @@ jobs:
         run: |
           npm run typecheck -w @dbdatakit/sync-ui
           npm test -w @dbdatakit/sync-ui
+      # The shared grid of rows: cell parsing and checks by type, paste from a spreadsheet, the table file's reader and writer, and the editable grid in happy-dom.
+      - name: Test the data grid
+        working-directory: Shared/web
+        run: |
+          npm run typecheck -w @dbdatakit/data-grid
+          npm test -w @dbdatakit/data-grid
       # The Store's reusable controls (plan 19, Z06): field parsing, the client against a fake server, the views as markup. Plain Node.
       - name: Test the Store controls
         working-directory: Shared/web

@@ -1,3 +1,4 @@
+@import '@dbdatakit/data-grid/styles.css';
 /* @dbdatakit/store-ui. Every colour is a variable: a host (the console, an app) sets --sui-* on a parent to match its own look; the defaults follow the system's light or dark setting. */
 .sui-editor, .sui-grid, .sui-form, .sui-history, .sui-loading, .sui-error, .sui-violations {
   --sui-text: #1f2328;
@@ -48,3 +49,4 @@
 .sui-actions .sui-danger { margin-left: auto; color: var(--sui-danger); }
 .sui-loading { color: var(--sui-muted); padding: 12px; }
 .sui-notice { padding: 8px 10px; margin: 8px 0; border: 1px solid var(--sui-edge); background: var(--sui-select); border-radius: 4px; }
+.sui-paste { margin-bottom: 12px; padding: 10px; border: 1px solid var(--sui-edge); border-radius: 4px; }
