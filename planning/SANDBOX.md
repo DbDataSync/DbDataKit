@@ -121,7 +121,10 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 
 - **App builds on the Workspace (Linux):** Bun runs in a network namespace with no route and a cleared environment (`docs/apps.md`). It runs as the
   server's own user, so it can read what that user can. On Windows and macOS the build runs without the namespace and says so.
-- **Draft SQL on the Workspace:** samples and model tests run in DuckDB with file and network access off.
+- **Author SQL in DuckDB** (Build models, model tests, sample and seed queries): contained by DuckDB's own settings, with no process sandbox and no
+  SANDBOX step: external access and extensions off, file reads limited to the folders the feature names (`allowed_directories`), the settings
+  locked (`lock_configuration`), and no login or address of a target. A process sandbox would guard only against a fault in DuckDB itself, which
+  is not worth a container per query.
 - **The outbound list (`DbDataKit.Outbound`):** the destinations a service's own code may connect to. Programs the service starts can ignore it.
 - **Runner tasks:** each task runs in a process of its own, with memory and CPU limits (`DbDataKit.Runner.Limits`). It can reach anything the Runner's
   host can.
