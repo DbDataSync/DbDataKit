@@ -72,7 +72,14 @@ Two guardrails already hold **outside the model**, as the design wants: a Build 
 The console runs `DbDataKit.Agents` for back-end agents (`ConsoleAgents`, `AgentsController`, the page `Agents` of the console). What a person can do there today:
 
 - **Define an agent** as files in the console's directory: `agents/<name>/agent.yml` (read strictly, with `agent check` as you type) and the instruction files beside it, `skills/<name>/SKILL.md` for skills, `agent-policy.yml` for the install policy. The agent's page says what each tool will ask and from which layer (the strictest of the tool's own default, the install policy and the agent), the model's space (what is always given against its budget, the largest part named when it is over) and each skill (description, body size against the room left, an export as `.claude/skills/<name>/SKILL.md`).
-- **Edit the install policy** with a form: minimums per trait, limits per scope, the data rule for cloud providers (it writes the rule `match: { model-location: cloud }`, "Agent data rules"). A change that makes the install less strict is listed with its effect in a sentence and is saved only after a confirmation; every change is in the record, naming who made it.
+- **Edit the install policy** with a form: minimums per trait, limits per scope, the data rule for cloud providers (it writes the rule `match: { model-location: cloud }`, "Agent data rules"). A change that makes the install less strict is listed with its effect in a sentence and is saved only after a confirmation; every change is in the record, naming who made it. **Tenant only** keeps a slot from falling through to a cloud provider: when the slot's local model fails, the conversation ends with a message instead of moving to a cloud model further down the slot's list. The form writes it at the top of `agent-policy.yml`, apart from the data rules, because it decides which model is called, not what an agent may do with data:
+
+  ```yaml
+  fallback:
+    cloud: refuse
+  ```
+
+  Example: Ana's install must never send a conversation to a cloud model. She ticks Tenant only and saves; when her local model is down, an agent whose slot lists a cloud model second ends the conversation with a message, and the cloud model is not called.
 - **Talk to an agent** (an administrator): the conversation, the step that waits for you with the command's own preview and traits, what each turn was given and what it used. The tools are the console's own commands **that only read**, run in this process, so they hold the console's authority and not the person's: writes are not offered, and `user`, `identity`, `instance`, `server`, `state`, `runner`, `secret` and `health` are left out. A step is answered only by the person it is for.
 - **The build helper** (`build-helper`, AG14): made on the Agents tab from what a Build server offered an agent. The Build server was deleted (plan 33 SC23), so it is not made and cannot run today: the console refuses its calls, until AG14 points it at a build project of the Workspace. It works on one Build project as **you**: its tools are Build's commands run on that server through the console's relay with a token that names you and the roles you hold there, never the console's own authority. It is offered only what you may run and only commands that read or change the project's own files; a command that touches a database (deploy, refresh, init, seeds, publish of metadata) and `project publish` are never offered, whatever your role. It changes files only in a workspace you name when you start the conversation (a branch of the project that is yours), and each such step waits for you (asked once per conversation by default); a denied step is not sent, so the workspace is unchanged. The skill it is given is the one of the Build server's own version.
 - **See the record**: per session who (the person), which agent and version, and each step asked, approved, denied, refused or run; usage per person, agent and install. The words of a conversation are kept 30 days; the audit rows stay (the `agents` state module).
@@ -118,9 +125,10 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
 - A client's name is unique per person, compared without regard to case, and only tells that person's clients apart. Two people may each
   register `claude-desktop`, and Tess's `Claude-Desktop` is the same name as her `claude-desktop`.
 - The rules reach a client through its connection, not its name. A client's calls are matched by the agent data rules through its connection: a rule on `model-provider: outside-agents`, or on
-  `model-location: cloud` when the connection's `locality` is `cloud`, holds for every client registered through it. A rule whose `match` names a
-  client (`mcp-client: claude-desktop`) holds for every client of that name. `GET /api/agents/clients` lists your clients, each with its connection,
-  the rules that hold for it and its tokens; the secret of a token is never listed again.
+  `model-location: cloud` when the connection's `locality` is `cloud`, holds for every client registered through it. A rule with
+  `match: { agent: outside }` holds for every outside agent, through every connection, including one added later. A rule cannot name a client:
+  its name is only its owner's label. `GET /api/agents/clients` lists your clients, each with its connection, the rules that hold for it and its
+  tokens; the secret of a token is never listed again.
 - A client carries the rules of the connection it was registered through, which an administrator sets in the install policy. Registering a
   client sets no rule, and a person cannot add one to their client. An administrator who wants people to choose defines two external
   connections, such as `outside-agents` and `outside-agents-no-data`, with the rule `match: { model-provider: outside-agents-no-data }`,
@@ -228,32 +236,38 @@ agent-policy: 1
 data-rules:
   - match: { channel: prod }                             # every agent, in prod
     actions: { reads-data: refuse }
-  - match: { model-provider: cloud-model, channel: prod } # the built-in agent on cloud-model, in prod only
+  - match: { model-provider: cloud-model, channel: prod } # every agent through cloud-model, in prod only
     actions: { reads-data: refuse }
-  - match: { model-provider: local-model }               # the built-in agent on local-model, in every channel
+  - match: { model-provider: local-model }               # every agent through local-model, in every channel
     actions: { reads-data: allow }
-  - match: { mcp-client: claude-desktop }                # an outside agent through claude-desktop, in every channel
+  - match: { agent: outside, channel: prod }             # every outside agent, through any MCP client, in prod only
     actions: { reads-data: refuse }
-  - match: { model-location: cloud }                     # the built-in agent on any cloud model provider, in every channel
+  - match: { model-location: cloud }                     # every agent through a cloud connection, in every channel
     actions: { reads-data: ask }
 ```
 
-- The keys of `match` are `channel`, `model-provider` (for the built-in agent on that provider), `model-location` (for the built-in agent on
-  any model provider whose connection is of that kind) and `mcp-client` (for an outside agent that connects through that client); each value names
-  one. A rule applies to a call when every key of its `match` fits the call:
-  `{ mcp-client: claude-desktop, channel: prod }` holds for an outside agent through `claude-desktop` in `prod`, and not in `dev`.
+- The keys of `match` are `channel`, `agent` (`outside` for an agent that connects through an MCP client, `built-in` for the console's own
+  agent on a model provider), `model-provider` (for an agent through that connection) and `model-location` (for an agent through any
+  connection whose `locality` is that one); each value names one. An agent's connection is the model provider the built-in agent runs on, or
+  the external connection an outside agent's MCP client is registered through. A rule applies to a call when every key of its `match` fits the call:
+  `{ agent: outside, channel: prod }` holds for an outside agent in `prod`, and not in `dev`, and not for the built-in agent in `prod`. A
+  `match` that sets no key, `match: {}`, holds for every agent's call.
 - `actions` maps a trait to `allow`, `ask` or `refuse`. `reads-data` is the one trait a rule acts on today; `ask` makes the call wait for the
   person every time.
 - The order of the list does not matter: every rule that applies is read, and the strictest wins.
 - An operation that belongs to no channel (the console's users, servers and invitations) makes a call with no channel. A rule whose `match`
-  names a channel does not apply to it; a rule that names only a model provider, an MCP client or `model-location` does. Example: with the rule
+  names a channel does not apply to it; a rule that names only the kind of agent, a model provider or `model-location` does. Example: with the rule
   `match: { channel: prod }`, `actions: { reads-data: refuse }`, an outside agent's `user list` through `claude-desktop` runs, because it reads the
-  console's own records and is in no channel; the rule `match: { mcp-client: claude-desktop }` with the same action would refuse it.
-- `match: { model-location: cloud }` holds for the built-in agent on every model provider whose connection is a cloud one, including a provider
-  added after the rule was written. The policy form of the Agents page writes this rule for its cloud setting. It does not hold for an outside
-  agent: an MCP client runs its own model, so a rule names the client with `mcp-client`. Example: Ana adds the cloud provider `cloud-model-2` a month
-  after the rule `match: { model-location: cloud }`, `actions: { reads-data: refuse }` was set; her agent on `cloud-model-2` is refused the read
-  like the agents on the earlier cloud providers.
+  console's own records and is in no channel; the rule `match: { agent: outside }` with the same action would refuse it.
+- `match: { model-location: cloud }` holds for every agent whose connection is a cloud one: the built-in agent on a cloud model provider,
+  including a provider added after the rule was written, and an outside agent whose MCP client is registered through an external connection with
+  `locality: cloud`. `match: { agent: built-in, model-location: cloud }` names the built-in agent alone. The policy form of the Agents page writes
+  `match: { model-location: cloud }` for its cloud setting. Example: Ana adds the cloud provider `cloud-model-2` a month after the rule
+  `match: { model-location: cloud }`, `actions: { reads-data: refuse }` was set; her agent on `cloud-model-2` is refused the read like the agents
+  on the earlier cloud providers. Tess's agent in Claude Desktop, registered through the external connection `outside-agents` with
+  `locality: cloud`, is refused its `note search` by the same rule.
+- An outside agent is matched by `model-provider` and `model-location` once MCP clients are registered through connections. Until then an MCP
+  client names no connection, so these two keys match the built-in agent only, and a rule reaches outside agents with `agent: outside`.
 
 How a call is decided:
 
@@ -278,6 +292,12 @@ data or not, naming the file and its first error; nothing runs. A person's own c
 are decided by it as before. Example: an administrator saves the file by hand with a tab in it; Ana's agent's `user_list` through `claude-desktop`
 is refused with the sentence naming `agent-policy.yml` and the line of the tab, while Ana lists the people on the Users screen as usual.
 
+When the location of an agent's model provider cannot be read (its connection file does not read, or the install has no model provider of that
+name), the agent's call of an operation is refused, whatever the rules, naming the provider; nothing runs. A person's own calls are not affected.
+Example: the rule is `match: { model-location: cloud }`, `actions: { reads-data: refuse }`, and Ana's agent runs on `cloud-model`. An
+administrator saves `connections/cloud-model.yml` with an error while the conversation goes on; the agent's next call, `note search`, is refused
+with `the location of model provider 'cloud-model' can't be read`, and runs again once the file reads.
+
 Names are compared without regard to case: a rule on `prod` holds for a call in `PROD`. `prod` is a channel like any other: it has no rule
 unless the policy sets one.
 
@@ -291,7 +311,8 @@ The same words are in the call's audit entry.
 
 A `data-rules:` that is not a list (the earlier form, with `channels:`, `model-providers:`, `mcp-clients:` or `cloud-providers:` under it)
 is refused, naming `agent-policy.yml`; write each rule as an item of the list. For `cloud-providers:` the message says to write the rule
-`match: { model-location: cloud }`.
+`match: { model-location: cloud }`. For `mcp-clients:`, and for the key `mcp-client` in a `match`, the message says that an outside agent is
+matched by the connection it comes through (`model-provider`), or every outside agent by `agent: outside`.
 
 Changing a rule is a change of the install policy: removing a `refuse` or changing it to `allow` is listed as making the install less strict, and is
 saved only after a confirmation. The policy form of the Agents page keeps the rules when it saves; change them in `agent-policy.yml` in the

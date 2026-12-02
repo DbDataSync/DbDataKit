@@ -167,7 +167,7 @@
       "current": 1,
       "previous": 1,
       "status": "open",
-      "note": "new with plan 27a AG09: prompting minimums per trait and settings per tool, limits per scope, the data rule for cloud providers; policy text is knowledge, not this format. The agent data rules (data-rules: channels, model-providers, mcp-clients; reads-data: allow or refuse, per channel for a model provider or an MCP client) are additive, the number stays 1; the earlier cloud-providers rule is read as a rule of each cloud model provider",
+      "note": "new with plan 27a AG09: prompting minimums per trait and settings per tool, limits per scope, fallback, memory; policy text is knowledge, not this format. data-rules is a list of rules, each a match (channel, agent, model-provider, model-location) and actions (reads-data: allow, ask or refuse), changed in place while the format is open, the number stays 1; the earlier mapping (channels, model-providers, mcp-clients, cloud-providers) and the match key mcp-client are refused naming the file",
       "version_source": { "file": "Shared/src/DbDataKit.Agents/AgentPolicy.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.Agents/AgentPolicy.cs", "sha256": null } ]
     },

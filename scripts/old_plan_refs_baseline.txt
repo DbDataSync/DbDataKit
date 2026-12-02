@@ -469,7 +469,7 @@ DbDataKit/src/DbDataKit.Server/ConsoleInstances.cs: 3
 DbDataKit/src/DbDataKit.Server/ConsoleKnowledge.cs: 17
 DbDataKit/src/DbDataKit.Server/ConsoleKnowledgeIndex.cs: 5
 DbDataKit/src/DbDataKit.Server/ConsoleLineage.cs: 2
-DbDataKit/src/DbDataKit.Server/ConsoleModels.cs: 6
+DbDataKit/src/DbDataKit.Server/ConsoleModels.cs: 5
 DbDataKit/src/DbDataKit.Server/ConsolePromotions.cs: 1
 DbDataKit/src/DbDataKit.Server/ConsoleQuality.cs: 5
 DbDataKit/src/DbDataKit.Server/ConsoleQualityAlerts.cs: 3
@@ -979,7 +979,7 @@ Shared/src/DbDataKit.Agents.Providers/ProviderClients.cs: 2
 Shared/src/DbDataKit.Agents.Providers/README.md: 3
 Shared/src/DbDataKit.Agents/AgentChecker.cs: 1
 Shared/src/DbDataKit.Agents/AgentDefinition.cs: 7
-Shared/src/DbDataKit.Agents/AgentPolicy.cs: 5
+Shared/src/DbDataKit.Agents/AgentPolicy.cs: 3
 Shared/src/DbDataKit.Agents/AgentRunner.cs: 8
 Shared/src/DbDataKit.Agents/AgentScopes.cs: 2
 Shared/src/DbDataKit.Agents/AgentTools.cs: 6
@@ -2353,7 +2353,7 @@ Shared/web/console/src/pages/UpgradePlanPanel.tsx: 3
 Shared/web/console/src/pages/UpgradesPage.tsx: 2
 Shared/web/console/src/pages/VersionsPanel.tsx: 1
 Shared/web/console/src/pages/ViewsPage.tsx: 4
-Shared/web/console/src/policyForm.ts: 2
+Shared/web/console/src/policyForm.ts: 1
 Shared/web/console/src/quality.test.ts: 3
 Shared/web/console/src/quality.ts: 3
 Shared/web/console/src/releases.ts: 1
