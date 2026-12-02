@@ -157,7 +157,7 @@ The script downloads the archive from the address in `bun.pin`, checks the archi
 
 **How a build finds it.** The Workspace server (and `dbdatagateway apps build`) takes the first of these:
 
-- `apps.bun` in the Workspace's `server.yaml` (`--bun <path>` for `apps build`).
+- `apps.bun` in the Workspace's `server.yaml` (`--bun <path>` for `apps build`). The build's record says `found by --bun` for both.
 - The variable `DBDATAKIT_BUN`.
 - `bun/bun` in the program's own folder: the Bun the Workspace's package carries.
 - `.bun/<platform>/bun` in a folder above the server's working folder or its program folder, where `scripts/fetch-bun.sh` puts it. It is checked against the `bun.pin` beside the `.bun` folder each time it is found. A program that does not match is refused, and the message says to fetch it again.
@@ -193,7 +193,7 @@ Example: Ana installs the Workspace on a Linux server. Its first app build uses 
 
 **How it reaches the sandbox.** With the sandbox launcher, the Workspace copies the program it found into the launcher's `shared` folder once, under the program's SHA-256: `apps/bun/<sha256>/bun`. The launcher owns that folder, and no caller can change it. Before each build the Workspace computes the SHA-256 of the shared copy again and refuses to build when it differs. The container reads the program at `/input/apps/bun/<sha256>/bun`, read only.
 
-**The image it runs in.** The container runs the launcher's runtime `dotnet`, the image `mcr.microsoft.com/dotnet/runtime:10.0` pinned by digest in the launcher's `runtimes.yaml`. That image has no Bun of its own. The Workspace uses it because the launcher ships it already, and it carries the C library (glibc) that Bun's Linux program needs. So the app build adds no second image and no second registry, and its Bun is always the program `bun.pin` names, whether the build runs in the sandbox or without it.
+**The image it runs in.** The container runs the launcher's runtime `dotnet`, the image `mcr.microsoft.com/dotnet/runtime:10.0` pinned by digest in the launcher's `runtimes.yaml`. That image has no Bun of its own. The Workspace uses it because the launcher ships it already, and it carries the C library (glibc) that Bun's Linux program needs. So the app build adds no second image and no second registry. Its Bun is the program `bun.pin` names, or another one an administrator allowed by its hash, whether the build runs in the sandbox or without it.
 
 **Checking which Bun a build used.** Each build's record names the program:
 
