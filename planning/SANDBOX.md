@@ -306,7 +306,9 @@ from a service (checked in CI on Windows Server 2025, below).
 
 **What the CI check found on Windows Server 2025**, checked by the job `Sandbox wslc check (Windows Server 2025)`
 (`.github/workflows/sandbox-wslc.yml`, runs 46575201775 and 46662178386) with the probe `Shared/tests/DbDataKit.Sandbox.WslcProbe` (`wslc-probe.exe`,
-driven by its `wslc-check.ps1`, which also runs by hand on a Windows 11 machine as an administrator):
+driven by its `wslc-check.ps1`, which also runs by hand on a Windows 11 machine as an administrator). The job takes about 6 minutes of a Windows runner, so it runs on pull requests and pushes that change
+`Shared/src/DbDataKit.Sandbox`, the probe, the workflow or `Directory.Packages.props` (where the wslc package's version is), and anyone can start it
+by hand; a change elsewhere in Shared does not start it. SANDBOX-11 moves its Windows tests into this job:
 
 - **wslc is there.** The runner `windows-2025` is Windows Server 2025 Datacenter 24H2 (build 26100.33828), a Hyper-V virtual machine with 2 cores
   and 16 GB that runs a hypervisor of its own, so nested virtualization works. The features Hyper-V, VirtualMachinePlatform and
@@ -857,16 +859,6 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
   capabilities by type (`/api/drivers/{type}/capabilities`), a connection's credential source (`credential-source`), ported as the services above are
   (on the shared libraries in `Shared/src/DbDataKit.Sync.*`); the secret findings of the draft's check; a link to the project's secrets overview (the AUTHORING subject's); the test as the binding test
   in a channel (`docs/authoring-metadata.md`, "Testing a connection"), without the old test's sample rows.
-
-## Proposed decisions
-
-### SANDBOX-P26: when the wslc check runs
-
-Default, awaiting the owner. The job takes about 6 minutes of a Windows runner. Example: a pull request
-that changes only `Shared/src/DbDataKit.Config` does not start it; one that changes `Shared/src/DbDataKit.Sandbox`, the probe, the workflow or
-`Directory.Packages.props` (where the wslc package's version is) does, and anyone can start it by hand (`workflow_dispatch`). Options: (a) those
-paths, as built; (b) every Shared change, in the shared suite (`_shared.yml`); (c) only by hand and nightly. Recommendation: (a); SANDBOX-11 moves
-its Windows tests into this job.
 
 ## Needs from other subjects
 
