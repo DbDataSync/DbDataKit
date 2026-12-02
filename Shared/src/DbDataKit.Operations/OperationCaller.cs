@@ -145,7 +145,7 @@ public static class OperationRoles
     /// <summary>
     /// The roles a caller holds for one need: their roles on the server (<see cref="OperationCaller.Roles"/> for the server the call runs on, the grant of kind <c>server</c> for another one) and their
     /// roles on the object the need names (<see cref="OperationCaller.Grants"/>). Nothing else adds roles. The decision point of every service calls this one function.
-    /// Design: docs/agent-tools.md#the-first-version-of-permissions
+    /// Design: docs/agent-tools.md#who-may-run-an-operation
     /// </summary>
     /// <param name="caller">Who calls.</param>
     /// <param name="server">The server the need is about, when an operation of the console names it; null for the server the call runs on.</param>

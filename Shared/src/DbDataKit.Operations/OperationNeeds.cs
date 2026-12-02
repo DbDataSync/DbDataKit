@@ -9,7 +9,7 @@ namespace DbDataKit.Operations;
 /// One thing a caller must hold to run an operation: a role, and, when the need is about one object, the object's kind (<c>project</c>) and the property of the input that names it (<c>project</c>,
 /// as the input's JSON schema spells it). A need of an operation that spans servers also names the input property that says which server the object is on. A need with no kind is a need on the
 /// server the call runs on. The caller's roles for a need are their roles on that server and on that object (<see cref="OperationRoles.Held"/>); <c>admin</c> there holds every role.
-/// Design: docs/agent-tools.md#the-first-version-of-permissions
+/// Design: docs/agent-tools.md#who-may-run-an-operation
 /// </summary>
 /// <param name="Role">The role, by name (<c>author</c>).</param>
 public sealed record OperationNeed(string Role)

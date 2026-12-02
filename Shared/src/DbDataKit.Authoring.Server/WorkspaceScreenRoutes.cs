@@ -13,7 +13,7 @@ namespace DbDataKit.Authoring.Server;
 /// The calls of the Workspace's screens that it has operations for, answered by running those operations as the person the console's token names, through the server's pipeline: the drafts of a
 /// project (list, make, abandon), a draft's files (list, read, write, delete), its commit and its check. The route only turns the request into the operation's input and the output into the answer the
 /// screens read; it checks no role. A call without the role reaches the operation, which refuses it with the same sentence an agent's call gets and records the refusal.
-/// Design: docs/agent-tools.md#the-first-version-of-permissions
+/// Design: docs/agent-tools.md#who-may-run-an-operation
 /// </summary>
 public static class WorkspaceScreenRoutes
 {

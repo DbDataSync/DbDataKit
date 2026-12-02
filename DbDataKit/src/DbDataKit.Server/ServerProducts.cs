@@ -244,7 +244,7 @@ public static class ServerProducts
     /// <summary>
     /// The routes of <see cref="WorkspaceRoutes"/> a Workspace server answers by running its operations: the drafts of a project, a draft's files, its commit and its check. The relay passes them
     /// on without judging the person's role, so a call without the role reaches the operation, which refuses it with the sentence an agent's call gets and records it.
-    /// Design: docs/agent-tools.md#the-first-version-of-permissions
+    /// Design: docs/agent-tools.md#who-may-run-an-operation
     /// </summary>
     public static IReadOnlyList<(string Method, string Route)> WorkspaceOperationRoutes { get; } =
     [

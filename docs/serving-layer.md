@@ -235,7 +235,7 @@ Decided by the owner's delegation ("take your best pick", 2026-11-12; the plan r
   | `list_entity_models` | `entity-model list` | viewer | lists the master data models published to the group |
   | `describe_entity_model` | `entity-model describe` | viewer | gives a model's entities, as the caller's column rules leave them |
   | `read_entity_rows` | `entity-row list` | viewer | reads a page of rows through the caller's row and column rules; it reads data |
-  | `write_entity_changes` | `entity-row write` | author | writes a batch of changes; the model's own approval still applies |
+  | `write_entity_changes` | `entity-row write` | author (an administrator of the Gateway holds it too) | writes a batch of changes; the model's own approval still applies |
 
   The role is checked by the pipeline before anything runs. A caller without it reads, for example, `'semantic-model query' needs the role 'viewer', and <user id> holds no role here. Nothing ran.` The caller's home groups decide the data sources, the row rules and the column masks of every read, as for Flight SQL. Each tool's input is the operation's input schema, and a property the schema does not list is refused.
 * **A read runs at once, as the caller.** `approval_status` also runs at once.

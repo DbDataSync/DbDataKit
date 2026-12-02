@@ -199,7 +199,7 @@ public sealed class OperationPipeline
         if (caller.IsAgent && string.IsNullOrWhiteSpace(caller.Via))
             return Refuse(call, OperationErrorKinds.Caller, $"'{operation.Name}' is refused: this agent's call does not name its model provider or MCP client. Nothing ran.");
 
-        // every need must hold: the caller's roles on the server and on the object the input names, compared by name (Design: docs/agent-tools.md#the-first-version-of-permissions)
+        // every need must hold: the caller's roles on the server and on the object the input names, compared by name (Design: docs/agent-tools.md#who-may-run-an-operation)
         var needs = NeedsChecked.Of(operation, caller, input as JsonObject ?? new JsonObject());
         call.Objects = needs.Objects;
         if (needs.Failed.Count > 0) return Refuse(call, OperationErrorKinds.Role, needs.Refusal(operation));

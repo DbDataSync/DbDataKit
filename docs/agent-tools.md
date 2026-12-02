@@ -192,10 +192,10 @@ have operations yet.
 - **Where the list comes from**: the console asks each paired server for its operations through its relay, as itself, and keeps each server's list
   for five minutes. A server that does not answer keeps the tools it listed last. A server that has never answered is not listed. An operation the console cannot
   read (an effect class or a trait it does not know) is left out, and the console's log names it and the reason.
-- **What happens to a call**: the console checks the role the operation names against the roles you hold on that server, the same roles the relay
-  gives you there: the roles the identity home gives you on that server, or your role in the console, each limited by what the server lets the
-  console grant. Then the agent data rules apply, and a change waits in your inbox on the console, as for the console's own tools. When the call may run, the console sends it to the server as you, and the server
-  checks your roles again with its own copy of the operation. A refusal or failure from the server is the tool's error, starting with the server's
+- **What happens to a call**: the console checks the operation's needs ([Who may run an operation](#who-may-run-an-operation)) against the roles
+  you hold on that server and on the project the input names, the same roles the relay gives you there: the roles the identity home gives you on
+  that server and on its projects, or your role in the console, each limited by what the server lets the console grant. Then the agent data rules apply, and a change waits in your inbox on the console, as for the console's own tools. When the call may run, the console sends it to the server as you, and the server
+  checks the needs again with its own copy of the operation. A refusal or failure from the server is the tool's error, starting with the server's
   name. The install's audit has one entry for the call, with the server in the operation's name (`package.publish.on.runner_east`).
 - **On the server**, `MapServerOperations` (`DbDataKit.Web`) serves the list at `GET /api/v1/operations` and runs one operation at
   `POST /api/v1/operations/<noun>/<verb>`, behind the management API's token check. A call there runs as the person the token names. The console's
@@ -209,29 +209,29 @@ approves it, the console sends it to the Runner as Ana, and the Runner publishes
 An agent authors on the Workspace with these tools. The tool names below are for a Workspace paired under the name `Workspace`; each name ends
 with the name the Workspace was paired under.
 
-| Tool | What it does | Role on the Workspace |
+| Tool | What it does | Role it needs |
 | --- | --- | --- |
-| `project_list_on_workspace` | lists the projects, with their kinds and how many drafts each has | viewer |
-| `project_create_on_workspace` | makes a project of a kind (`app`, `build`, `store`, `sync`, `integration`) from the kind's starter | admin |
-| `workspace_list_on_workspace` | lists a project's drafts, with their owners | viewer |
-| `workspace_create_on_workspace` | makes a draft of a project: your own branch, started from the project's current commit | author |
-| `workspace_abandon_on_workspace` | abandons your own draft, with what was not merged | author |
-| `workspace_changes_on_workspace` | lists the files a draft changed, and whether some are not committed yet | viewer |
-| `workspace_commit_on_workspace` | commits your own draft's changes, in your name | author |
-| `workspace_merge_on_workspace` | merges a draft into its project, in your name; a conflict changes nothing | approver |
-| `workspace_check_on_workspace` | checks a draft with its kind's validators, each finding with its file and line | viewer |
-| `file_list_on_workspace`, `file_read_on_workspace` | list a draft's files and read one | viewer |
-| `file_write_on_workspace`, `file_delete_on_workspace` | write or delete a file of your own draft | author |
-| `build_start_on_workspace` | starts a build of a draft: the kind's check, then what the project publishes | author |
-| `build_show_on_workspace` | shows a build's status and, once it ended, its findings | viewer |
+| `project_list_on_workspace` | lists the projects, with their kinds and how many drafts each has | viewer on the Workspace |
+| `project_create_on_workspace` | makes a project of a kind (`app`, `build`, `store`, `sync`, `integration`) from the kind's starter | admin on the Workspace |
+| `workspace_list_on_workspace` | lists a project's drafts, with their owners | viewer in the project |
+| `workspace_create_on_workspace` | makes a draft of a project: your own branch, started from the project's current commit | author in the project |
+| `workspace_abandon_on_workspace` | abandons your own draft, with what was not merged | author in the project |
+| `workspace_changes_on_workspace` | lists the files a draft changed, and whether some are not committed yet | viewer in the project |
+| `workspace_commit_on_workspace` | commits your own draft's changes, in your name | author in the project |
+| `workspace_merge_on_workspace` | merges a draft into its project, in your name; a conflict changes nothing | approver in the project |
+| `workspace_check_on_workspace` | checks a draft with its kind's validators, each finding with its file and line | viewer in the project |
+| `file_list_on_workspace`, `file_read_on_workspace` | list a draft's files and read one | viewer in the project |
+| `file_write_on_workspace`, `file_delete_on_workspace` | write or delete a file of your own draft | author in the project |
+| `build_start_on_workspace` | starts a build of a draft: the kind's check, then what the project publishes | author in the project |
+| `build_show_on_workspace` | shows a build's status and, once it ended, its findings | viewer in the project |
 
 Every tool that acts in a project takes the project's id as `project`, and a draft's id as `workspace`. A draft is its owner's: a write, a
 commit or an abandon of someone else's draft is refused with "A workspace is its owner's." A change waits in your inbox like any other agent's
 change, and the Workspace runs it as you once you approve it. The Workspace records each change it runs in its management audit as yours.
 
-The role is the one you hold on the whole Workspace. A role you hold in one project only is not counted for these tools yet, though the
-Workspace's screens count it. Example: Bo is a viewer on the Workspace and an author in the project `sales`; Bo can edit `sales` on the
-Workspace's screens, and Bo's agent is refused `file_write_on_workspace` in `sales`.
+A role in the project is a role you hold on the whole Workspace or in that project. Example: Bo is a viewer on the Workspace and an author in
+the project `sales`. Bo's agent may call `file_write_on_workspace` in `sales` and is refused it in `orders`, as Bo is on the Files screen
+([Who may run an operation](#who-may-run-an-operation)).
 
 Example: Ana asks her agent to add a model to the Store project `territories`. The agent calls `workspace_create_on_workspace`,
 `file_write_on_workspace` and `workspace_commit_on_workspace`, and each call waits in Ana's inbox until she approves it. The agent then calls
@@ -261,7 +261,8 @@ Gateway paired under the name `Edge gateway`.
 
 The Gateway reads its data as you. Your semantic reads see the data sources, rows and columns your groups in the Gateway's identity home give you,
 as on Flight SQL. When your console account is not a person of that identity home, no semantic model is yours there, and
-`semantic_model_list_on_edge_gateway` answers an empty list. Your master data reads and writes use the roles you hold on the Gateway.
+`semantic_model_list_on_edge_gateway` answers an empty list. Your master data reads and writes use the roles you hold on the Gateway. Writing
+rows needs `author`, which an administrator of the Gateway holds too.
 
 The agent data rules apply to the tools that read data: `semantic_model_query`, `entity_row_list` and `entity_row_write`. Example: with the rule
 `match: { model-provider: outside-agents }`, `actions: { reads-data: refuse }`, Ana's agent through a client registered on `outside-agents` is
@@ -316,6 +317,39 @@ asked again, and when it changes Dee's role and then Eli's, Ana is asked about e
 
 A request to `/mcp` signed in any other way is refused: with no sign-in it gets 401 and a bearer challenge, and with your own browser session it
 gets 403.
+
+## Who may run an operation
+
+One check decides who may run an operation, for a click on a server's screen, a command and an agent's call alike. The pipeline of each server
+and of the console makes it (`DbDataKit.Operations`), and no route or screen checks a role of its own for a call that has an operation.
+
+- **Roles are assigned on a scope.** An administrator gives a user or a group roles on a whole server, or on one project or app on it. The identity
+  home stores these assignments, and the token a server receives carries them.
+- **An operation lists its needs.** A need is a role and, when it is about one object, the object's kind and the input that names it.
+  `file_write_on_workspace` needs `author` on the project its `project` input names. `project_list_on_workspace` needs `viewer` on the Workspace.
+- **Every need must hold.** Your roles for a need are your roles on the server plus your roles on the object. Nothing else adds roles.
+- **`admin` holds every other role where it is assigned.** An administrator of the Workspace may write files in every project. An administrator
+  of the project `sales` may write files in `sales` only.
+- **A call without the role reaches the operation.** The operation refuses it with a sentence that names each need you do not hold and the roles
+  you hold there, and the server's audit records the refusal.
+- **The console checks first.** For an agent's call of a server's operation, the console reads the project from the input as the server does and
+  refuses the call before sending it. The server checks the needs again when the call arrives.
+
+Example: Bo is a viewer on the Workspace and an author in the project `sales`. He saves `models/orders.sql` in a draft of `sales` on the
+Workspace's Files screen, and his agent writes the same file with `file_write_on_workspace`: both run. In a draft of `orders`, the Files screen
+answers 403 with:
+
+```
+'file write' needs 'author' on project 'orders', and bo holds viewer there. Nothing ran.
+```
+
+His agent's call is refused on the console with the same sentence, the operation named `'file write on workspace'`. The Workspace's audit records
+each call with the project as its target and the file's path in its details (`path 'models/orders.sql'`).
+
+The Workspace's screens run these calls through the operations: a project's drafts (list, make, abandon), a draft's files (list, read, write,
+delete), its commit and its check. The other calls of its screens (the project list, a draft's changes, merge and history, builds) check the
+same roles in the Workspace's own routes, the roles in a project included. In those routes, `admin` holds `operator` and `viewer` only: an
+administrator of the Workspace who merges a draft on its screens needs `approver` too.
 
 ## Agent data rules
 
