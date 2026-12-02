@@ -53,8 +53,13 @@ def clean_message(text):
 # ---- TRX ----
 
 def read_trx(path):
-    """The results of one TRX file: [{suite, test, outcome ('passed', 'failed' or 'skipped'), message, class_name, method, runner}]."""
-    root = ET.parse(path).getroot()
+    """The results of one TRX file: [{suite, test, outcome ('passed', 'failed' or 'skipped'), message, class_name, method, runner}]. A file that
+    cannot be read (a run cut off while writing it) is named and gives no results, so the report still lists what the other files hold."""
+    try:
+        root = ET.parse(path).getroot()
+    except (ET.ParseError, OSError) as error:
+        print(f"::warning title=Unreadable test results::{path}: {error!r}; its results are not in the retry report")
+        return []
     definitions = {}
     for unit in root.iter(TRX_NS + "UnitTest"):
         method = unit.find(TRX_NS + "TestMethod")
