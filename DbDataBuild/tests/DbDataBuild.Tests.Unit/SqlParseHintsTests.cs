@@ -1,6 +1,7 @@
 using DbDataBuild.Core;
 using DbDataBuild.Sql;
 using DbDataBuild.Sql.Analysis;
+using DbDataKit.Sql.Polyglot;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -21,7 +22,7 @@ public class SqlParseHintsTests
     public void A_query_with_integer_division_parses_for_lineage_and_for_the_hash()
     {
         const string sql = "SELECT a // 60 AS minutes, b FROM s.t";
-        Assert.True(Polyglot.Parse(sql, Dialects.Canonical).Ok);
+        Assert.True(PolyglotSql.Parse(SqlParseHints.ForParser(sql), Dialects.Canonical).Ok);
         var (facts, error) = QueryAnalyzer.Analyze(sql);
         Assert.True(facts != null, error);
         Assert.Contains(facts!.BaseTables, t => t.QualifiedName == "s.t");

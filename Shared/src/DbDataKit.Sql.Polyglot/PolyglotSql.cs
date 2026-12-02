@@ -45,6 +45,19 @@ public static class PolyglotSql
     public static PolyglotResult Transpile(string sql, string from, string to, string optionsJson = "{}") =>
         Wrap(PolyglotNative.TranspileWithOptions(sql, from, to, optionsJson));
 
+    /// <summary>
+    /// Transpiles a text that holds one statement and returns that statement's SQL. Two or more statements are a failure with status 5, so a caller that renders
+    /// one query never runs a second one it did not expect.
+    /// </summary>
+    public static (PolyglotResult Result, string? Sql) TranspileOne(string sql, string from, string to, string optionsJson = "{}")
+    {
+        var r = Transpile(sql, from, to, optionsJson);
+        if (!r.Ok) return (r, null);
+        using var doc = JsonDocument.Parse(r.Data!);
+        var items = doc.RootElement.EnumerateArray().Select(e => e.GetString()!).ToList();
+        return items.Count == 1 ? (r, items[0]) : (new PolyglotResult(5, r.Data, $"Expected one statement, got {items.Count}."), null);
+    }
+
     /// <summary>Parses the text into polyglot's JSON AST: an array with one externally tagged node per statement (<c>[{"select": {...}}]</c>).</summary>
     public static PolyglotResult Parse(string sql, string dialect) => Wrap(PolyglotNative.Parse(sql, dialect));
 
