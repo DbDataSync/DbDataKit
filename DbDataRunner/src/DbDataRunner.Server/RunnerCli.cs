@@ -7,6 +7,7 @@ using DbDataKit.Hosting.Cli;
 using DbDataKit.Hosting.Startup;
 using DbDataKit.Monitoring;
 using DbDataKit.Runner;
+using DbDataKit.Runner.Scheduler;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
 
@@ -299,7 +300,7 @@ public static class RunnerCli
         new Verb("list", "The tasks of the channels this runner serves: version, next due, the last run, whether paused, and a problem with the task's row", EffectClass.OfflineOnly, Where,
             (args, context) => TasksListAsync(args, context, environment),
             DataSchemas.Object([("tasks", DataSchemas.ListOf(DataSchemas.Object([("task", DataSchemas.String), ("version", DataSchemas.String), ("paused", DataSchemas.Boolean)], "task", "version", "paused")))], "tasks")),
-        new Verb("run", "Queue a run of the task now, apart from its schedule (a running server runs it); inputs are name=value words; with --dry-run the task reads what it reads and nothing is written or sent, and the log lists what would have been", EffectClass.TargetDataWrites,
+        new Verb("run", "Queue a run of the task now, apart from its schedule (a running server runs it); inputs are name=value words; with --dry-run (only for a task whose manifest declares the capability dry-run; any other is refused) the task reads what it reads and nothing is written or sent, and the log lists what would have been", EffectClass.TargetDataWrites,
             $"<package>/<channel>/<task> [name=value ...] [--dry-run] {Where}", (args, context) => TaskActAsync("run", args, context, environment),
             DataSchemas.Object([("task", DataSchemas.String), ("queued", DataSchemas.Boolean), ("run_id", DataSchemas.String), ("dry_run", DataSchemas.Boolean)], "task", "queued")),
         new Verb("pause", "Stop the task from being queued at its scheduled times (a run going is not touched; run-now still works)", EffectClass.TargetDataWrites,
@@ -369,9 +370,19 @@ public static class RunnerCli
             {
                 case "run":
                     var dry = parsed.Has("dry-run");
-                    if (!dry && await control.IsDdlAsync(task) == true)
+                    // only a task that declares a dry run gets one; any other would ignore the word and run for real
+                    // Design: docs/integrations.md#8-dry-run-and-sandbox-rules
+                    var dryDeclared = await control.SupportsDryRunAsync(task);
+                    if (dry && dryDeclared == false)
                     {
-                        await context.Error.WriteLineAsync($"{task} creates, alters or drops tables, so it starts only from the console after a person approves its statements. Use --dry-run to read what it would do.");
+                        control.Refused(RunnerControl.RunVerb, task, actor, "a dry run of a task that does not declare one would run for real");
+                        await context.Error.WriteLineAsync(RunnerScheduler.DryRunRefusal(task));
+                        return CliExit.Failure;
+                    }
+
+                    if (!(dry && dryDeclared == true) && await control.IsDdlAsync(task) == true)
+                    {
+                        await context.Error.WriteLineAsync($"{task} creates, alters or drops tables, so it starts only from the console after a person approves its statements.{(dryDeclared == true ? " Use --dry-run to read what it would do." : "")}");
                         return CliExit.Failure;
                     }
 
@@ -399,6 +410,11 @@ public static class RunnerCli
             }
         }
         catch (UnknownTaskException ex)
+        {
+            await context.Error.WriteLineAsync(ex.Message);
+            return CliExit.Failure;
+        }
+        catch (DryRunNotSupportedException ex)
         {
             await context.Error.WriteLineAsync(ex.Message);
             return CliExit.Failure;

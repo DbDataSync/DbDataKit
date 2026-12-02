@@ -20,6 +20,8 @@ describe('model providers and slots', () => {
     expect(providerTemplate('ollama', 'emb', 'embeddings')).toContain('purpose: embeddings')
     expect(providerTemplate('ollama', 'emb', 'embeddings')).toContain('nomic-embed-text')
     expect(providerTemplate('ollama', 'chatty')).not.toContain('purpose:')
+    expect(providerTemplate('external', 'outside-agents')).toContain('provider: external\n  locality: cloud')
+    expect(providerTemplate('external', 'outside-agents')).not.toMatch(/endpoint|sign_in|models/)
   })
   it('says a slot binding as the primary and the fallback in order', () => {
   })

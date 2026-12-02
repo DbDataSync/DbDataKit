@@ -4,24 +4,29 @@
 A test that fails is run once more in the same job. A test that passes on that second run does not fail the job, and a test that fails twice
 does. Every test that failed at least once is written to the job's retry report, so a flaky test costs no rerun of the job and is never hidden.
 
+A run in which more than RETRY_LIMIT (20) tests failed retries none of them: so many failures at once have one cause (an engine that did not start,
+a broken build of a shared library), and running them again only doubles the time the job takes to fail. The report and the summary name such a
+run and how many tests failed in it.
+
 Each test runner does the retry itself where it can:
 
-  * xunit v3 (Microsoft.Testing.Platform): the Retry extension, `--retry-failed-tests 1`, with `--report-xunit-trx` so each attempt leaves a TRX
-    file under `<results directory>/Retries/<id>/<attempt>/`.
+  * xunit v3 (Microsoft.Testing.Platform): the Retry extension, `--retry-failed-tests 1 --retry-failed-tests-max-tests 20`, with
+    `--report-xunit-trx` so each attempt leaves a TRX file under `<results directory>/Retries/<id>/<attempt>/`.
   * VSTest (xunit v2: Sync and Build): `dotnet test` has no retry, so the command `vstest` below runs it with a TRX logger, and when tests failed
     runs it once more for the failed tests only, leaving its TRX files in the same layout.
-  * Playwright: `retries: 1` in the configuration (on CI) and the JSON reporter.
+  * Playwright: `retries: 1` in the configuration (on CI) and the JSON reporter. Playwright has no limit on the number of failures it retries,
+    so a mass failure of browser stories is retried in full.
 
 Commands:
 
   vstest --results DIR -- dotnet test <project or solution> [options]
       Runs the command; when it fails and its TRX files name failed tests, runs it again for those tests only (the command's own `--filter`
-      and the failed tests' names, combined). Exits 0 when every test that failed passed on the second run, with the second run's exit code
+      and the failed tests' names, combined), unless more than RETRY_LIMIT tests failed. Exits 0 when every test that failed passed on the second run, with the second run's exit code
       otherwise, and with the first run's when it failed without a failed test (a build failure, a crash, no test found).
 
   report --results DIR [--playwright FILE ...] --job NAME --out FILE
       Reads the attempts' TRX files under DIR and the Playwright JSON reports, and writes the retry report to FILE when a test failed at least
-      once (no file otherwise). Each such test is also printed as a warning (on GitHub, an annotation on the run) and added to the step summary.
+      once or a run was not retried (no file otherwise). Each such test is also printed as a warning (on GitHub, an annotation on the run) and added to the step summary.
 
 Design: docs/ci-lessons.md#retries-and-the-retry-report
 """
@@ -36,7 +41,9 @@ import sys
 import uuid
 import xml.etree.ElementTree as ET
 
-SCHEMA = "retry-report/1"
+SCHEMA = "retry-report/2"
+# A run in which more tests than this failed retries none of them; the xunit v3 steps give the same number as --retry-failed-tests-max-tests.
+RETRY_LIMIT = 20
 TRX_NS = "{http://microsoft.com/schemas/VisualStudio/TeamTest/2010}"
 FAILED = {"Failed", "Error", "Timeout", "Aborted"}
 MESSAGE_LIMIT = 4000
@@ -104,7 +111,13 @@ def attempt_groups(results_dir):
 
 def trx_entries(results_dir):
     """The report's entries for the TRX attempts under the folder: each test that failed in at least one attempt."""
-    entries = []
+    return trx_runs(results_dir)[0]
+
+
+def trx_runs(results_dir):
+    """(entries, not retried) for the TRX attempts under the folder: the entries of each test that failed in at least one attempt, and an entry
+    for each run that stopped after its first attempt with more than RETRY_LIMIT failed tests, whose tests are not listed one by one."""
+    entries, not_retried = [], []
     for _, attempts in attempt_groups(results_dir).items():
         seen = {}
         for _, paths in attempts:
@@ -118,11 +131,21 @@ def trx_entries(results_dir):
                             this_attempt[key] = result
             for key, result in this_attempt.items():
                 seen.setdefault(key, []).append(result)
+        failed_first = sorted(key for key, results in seen.items() if results[0]["outcome"] == "failed")
+        if len(attempts) == 1 and len(failed_first) > RETRY_LIMIT:
+            not_retried.append({
+                "suites": sorted({suite for suite, _ in failed_first}),
+                "runner": seen[failed_first[0]][0]["runner"],
+                "failed": len(failed_first),
+                "limit": RETRY_LIMIT,
+                "first_failure": clean_message(f"{failed_first[0][1]}: {seen[failed_first[0]][0]['message']}"),
+            })
+            continue
         for (suite, test), results in sorted(seen.items()):
             entry = entry_from(suite, test, results[0]["runner"], [(r["outcome"], r["message"]) for r in results])
             if entry:
                 entries.append(entry)
-    return entries
+    return entries, not_retried
 
 
 # ---- Playwright ----
@@ -176,7 +199,7 @@ def entry_from(suite, test, runner, attempts):
 
 # ---- the report ----
 
-def build_report(entries, job, env=None, now=None):
+def build_report(entries, job, env=None, now=None, not_retried=()):
     env = os.environ if env is None else env
     now = now or datetime.datetime.now(datetime.timezone.utc)
 
@@ -198,11 +221,23 @@ def build_report(entries, job, env=None, now=None):
         "ref": env.get("GITHUB_REF", ""),
         "date": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "tests": entries,
+        "not_retried": list(not_retried),
     }
 
 
+def not_retried_line(run):
+    return (f"{', '.join(run['suites'])}: {run['failed']} tests failed in one run, more than {run['limit']}, so none was run again "
+            f"(so many failures have one cause)")
+
+
 def summary_lines(report):
-    lines = [f"### Tests retried in {report['job']}", "", "| Result | Suite | Test | Attempts | First failure |", "| --- | --- | --- | --- | --- |"]
+    lines = []
+    if report.get("not_retried"):
+        lines += [f"### Tests not retried in {report['job']}", ""]
+        lines += [f"- {not_retried_line(run)}. First: `{(run['first_failure'].splitlines() or [''])[0][:200]}`" for run in report["not_retried"]]
+        lines.append("")
+    if report["tests"]:
+        lines += [f"### Tests retried in {report['job']}", "", "| Result | Suite | Test | Attempts | First failure |", "| --- | --- | --- | --- | --- |"]
     for entry in report["tests"]:
         first_line = (entry["first_failure"].splitlines() or [""])[0].replace("|", "\\|")
         lines.append(f"| {entry['result']} | {entry['suite']} | `{entry['test']}` | {', '.join(entry['attempts'])} | {first_line[:200]} |")
@@ -210,16 +245,16 @@ def summary_lines(report):
 
 
 def command_report(args):
-    entries = trx_entries(args.results) if args.results and os.path.isdir(args.results) else []
+    entries, not_retried = trx_runs(args.results) if args.results and os.path.isdir(args.results) else ([], [])
     for path in args.playwright or []:
         if os.path.exists(path):
             entries.extend(playwright_entries(path))
         else:
             print(f"no Playwright report at {path}: the browser tests did not run or stopped before writing it")
-    if not entries:
+    if not entries and not not_retried:
         print(f"{args.job}: no test failed, so no test was retried; no report written")
         return 0
-    report = build_report(entries, args.job)
+    report = build_report(entries, args.job, not_retried=not_retried)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2, ensure_ascii=False)
@@ -227,6 +262,8 @@ def command_report(args):
     flaky = sum(1 for e in entries if e["result"] == "flaky")
     print(f"{args.job}: {flaky} test(s) passed on the retry, {len(entries) - flaky} failed twice; the report is {args.out}")
     annotate = getattr(args, "annotate", True)
+    for run in not_retried:
+        print(f"{'::warning title=Tests not retried (more than ' + str(run['limit']) + ' failed)::' if annotate else '  not retried: '}{not_retried_line(run)}")
     for entry in entries:
         first_line = (entry["first_failure"].splitlines() or [""])[0]
         verb = "passed on the retry" if entry["result"] == "flaky" else "failed twice"
@@ -325,6 +362,11 @@ def command_vstest(args, run=subprocess.call):
     if not failed:
         print(f"vstest: the run failed (exit code {code}) and its results name no failed test, so there is nothing to run again "
               "(a build failure, a test host that crashed, or no test found)")
+        return code
+    count = len({(r["suite"], r["test"]) for r in failed})
+    if count > RETRY_LIMIT:
+        print(f"vstest: {count} tests failed, more than {RETRY_LIMIT}, so none is run again: so many failures have one cause; "
+              "read the first one in the log above")
         return code
     test_filter = retry_filter(original_filter, failed)
     names = sorted({r["test"] for r in failed})

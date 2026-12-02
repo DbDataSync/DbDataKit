@@ -75,6 +75,8 @@ public static class ConsoleHost
             .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
         // the console embeds no runner (plan 35 I2): a settings.yaml that still has the runner: section is refused, naming where its settings went
         RemovedEmbeddedRunner.Refuse(settings.Directory);
+        // an install policy with an error stops the console at start, naming the file and the error; while it runs, the rule stage stops every agent's call until the file reads
+        ConsoleAgents.RefuseUnreadablePolicy(settings.Directory);
         builder.Services.AddSingleton(_ => ConsoleState.Open(settings.Directory, settings.State));
         // the console's own state's retention and snapshot, in its process (plan 35 I1): state.housekeeping of settings.yaml. Packages run on a paired Runner, never here
         builder.Services.AddSingleton<Microsoft.Extensions.Hosting.IHostedService>(sp => new DbDataKit.State.Engines.Housekeeping.StateHousekeeping(sp.GetRequiredService<StateDatabase>(), ConsoleState.Modules, ConsoleState.Scope,
@@ -93,7 +95,7 @@ public static class ConsoleHost
         builder.Services.AddSingleton(sp => new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions
         {
             Audit = sp.GetRequiredService<DbDataKit.Operations.IOperationAudit>(),
-            Rules = [new DbDataKit.Agents.AgentDataRuleStage(() => DbDataKit.Agents.AgentDataRules.From(sp.GetRequiredService<ConsoleAgents>().Policy(out _), "agent-policy.yml",
+            Rules = [new DbDataKit.Agents.AgentDataRuleStage(() => DbDataKit.Agents.AgentDataRules.From(sp.GetRequiredService<ConsoleAgents>().ReadPolicy(), "agent-policy.yml",
                 sp.GetRequiredService<ConsoleModels>().ReadProviders().Where(p => p.Result.Ok).Select(p => p.Result.Definition!)))],
             Prompting = (operation, caller) => DbDataKit.Agents.OperationPrompting.From(sp.GetRequiredService<ConsoleAgents>().Policy(out _).Prompting)(operation, caller),
         }));
@@ -158,9 +160,11 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleAgents>();
         builder.Services.AddSingleton<ConsoleEvaluation>();   // the evaluation sets of the agents (plan 27a AG23, AG24)
         // an outside agent (`ui mcp --report-to`) signs in as the person with a token made on the Agents page, as Basic credentials, and reaches the outside endpoints only
-        builder.Services.AddSingleton<IPasswordCredentials>(sp => new AgentTokenCredentials(sp.GetRequiredService<ConsoleAgents>().Store, sp.GetRequiredService<IUserAccounts>()));
+        builder.Services.AddSingleton<IPasswordCredentials>(sp => new AgentTokenCredentials(sp.GetRequiredService<ConsoleAgents>().Store, sp.GetRequiredService<IUserAccounts>(), sp.GetRequiredService<McpClientConnections>()));
         // an outside agent that connects through a registered MCP client signs in as the person who registered it, with the client's token as a bearer token
-        builder.Services.AddSingleton<IAgentClientCredentials>(sp => new McpClientCredentials(sp.GetRequiredService<ConsoleAgents>().Store, sp.GetRequiredService<IUserAccounts>()));
+        // a client is registered through an external model connection; removing the connection removes its clients
+        builder.Services.AddSingleton<McpClientConnections>();
+        builder.Services.AddSingleton<IAgentClientCredentials>(sp => new McpClientCredentials(sp.GetRequiredService<ConsoleAgents>().Store, sp.GetRequiredService<IUserAccounts>(), sp.GetRequiredService<McpClientConnections>()));
         builder.Services.AddSingleton<ConsoleQuality>();
         builder.Services.AddSingleton(sp => new ConsoleBacklog(sp.GetRequiredService<StateDatabase>()));   // the backlog (plan 27a BK01, BK03, BK04): DbDataKit.Backlog over the backlog module
         // delivery: the channels of settings.yaml, the outbox, the subscriptions and the sender that works through the outbox (plan 22a GP07 to GP09, GP17, GP18)

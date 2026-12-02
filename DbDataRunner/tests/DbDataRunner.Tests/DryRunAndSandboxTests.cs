@@ -18,7 +18,7 @@ public sealed class DryRunAndSandboxTests
     // the job `tally` prints what its checkpoint held and moves it by one; the checkpoint is what a dry run must not move
     private static readonly ProgressDeclaration Tally = new([new DeclaredCheckpoint("seen", new Dictionary<string, DeclaredPart> { ["value"] = new(ProgressType.Int) })], []);
 
-    private static PackageTask TallyTask() => SamplePackage.Task("tally") with { Progress = Tally };
+    private static PackageTask TallyTask() => SamplePackage.Task("tally") with { Progress = Tally, Capabilities = [TaskCapabilities.DryRun] };
 
     private static async Task<string> RunAsync(RunnerHarness h, bool dry, string channel = "dev", string task = "tally")
     {
@@ -81,7 +81,7 @@ public sealed class DryRunAndSandboxTests
     public async Task A_version_reaches_production_only_after_a_sandbox_run_when_the_administrator_requires_one_and_a_dry_run_is_not_one()
     {
         await using var h = new RunnerHarness(StateEngineIds.Sqlite);
-        var installed = h.Install(SamplePackage.Task("ok"));
+        var installed = h.Install(SamplePackage.Task("ok") with { Capabilities = [TaskCapabilities.DryRun] });
         await h.StartAsync();
         Assert.False((bool)(await h.GetAsync("/api/v1/settings")).Body!["require_sandbox_run"]!);
 

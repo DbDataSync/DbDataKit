@@ -94,7 +94,8 @@ class RetriedTests(unittest.TestCase):
         self.assertEqual(2, sum("/actions/artifacts?" in c for c in gh.calls), "the third page is older than the week and is not read")
 
     def test_a_report_of_another_schema_or_an_archive_without_one_is_skipped(self):
-        self.assertIsNone(promotion.read_report(zipped(report("x", "2026-12-01T00:00:00Z", [], schema="retry-report/2"))))
+        self.assertIsNone(promotion.read_report(zipped(report("x", "2026-12-01T00:00:00Z", [], schema="retry-report/3"))))
+        self.assertEqual("y", promotion.read_report(zipped(report("y", "2026-12-01T00:00:00Z", [], schema="retry-report/2")))["job"])
         self.assertIsNone(promotion.read_report(zipped({"x": 1}, name="other.json")))
         self.assertEqual("x", promotion.read_report(zipped(report("x", "2026-12-01T00:00:00Z", [])))["job"])
 

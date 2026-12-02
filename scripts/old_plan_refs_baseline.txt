@@ -1440,7 +1440,7 @@ Shared/src/DbDataKit.Runner/PayloadArtifactSource.cs: 2
 Shared/src/DbDataKit.Runner/README.md: 4
 Shared/src/DbDataKit.Runner/Scheduler/IVersionSource.cs: 5
 Shared/src/DbDataKit.Runner/Scheduler/ProjectionDocuments.cs: 2
-Shared/src/DbDataKit.Runner/Scheduler/RunnerScheduler.cs: 16
+Shared/src/DbDataKit.Runner/Scheduler/RunnerScheduler.cs: 15
 Shared/src/DbDataKit.Runner/Scheduler/RunnerSchedulerOptions.cs: 6
 Shared/src/DbDataKit.Runner/Scheduler/WorkPayload.cs: 3
 Shared/src/DbDataKit.Runner/SharedViews.cs: 1

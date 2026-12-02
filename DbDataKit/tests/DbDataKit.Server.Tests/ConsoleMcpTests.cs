@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using DbDataKit.Agents;
 using DbDataKit.Cli;
 using DbDataKit.Operations;
 using DbDataKit.Server;
@@ -21,12 +22,22 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     private WebApplication app = null!;
     private HttpClient http = null!;
     private int ids;
+    private readonly Clock clock = new();
+
+    /// <summary>The console's clock: a test moves it, so a day passes without waiting.</summary>
+    private sealed class Clock : TimeProvider
+    {
+        public TimeSpan Offset { get; set; }
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + Offset;
+    }
 
     public async ValueTask InitializeAsync()
     {
-        Directory.CreateDirectory(directory);
+        Directory.CreateDirectory(Path.Combine(directory, "connections"));
+        File.WriteAllText(Path.Combine(directory, "connections", "outside-agents.yml"), McpClientsTests.OutsideAgents);
         File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  - match: { agent: built-in }\n    actions: { reads-data: refuse }\n");
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"),
+            configure: services => services.AddSingleton<TimeProvider>(clock));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
     }
@@ -59,7 +70,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
 
     private async Task<string> TokenFor(string session, string client)
     {
-        var id = (string)(await Send(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody(client))).Body!["id"]!;
+        var id = (string)(await Send(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody(client, Connection: "outside-agents"))).Body!["id"]!;
         return (string)(await Send(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", session, new McpClientTokenBody())).Body!["token"]!;
     }
 
@@ -133,6 +144,50 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task What_an_approved_step_gave_is_read_once_and_never_written_to_the_agents_record()
+    {
+        var (_, session) = SignIn("Ana", UserRole.Admin);
+        var token = await TokenFor(session, "claude-desktop");
+        await Call(token, "invite_create", new JsonObject { ["role"] = "Viewer", ["email"] = "bo@example.com" });
+        var request = (string)Assert.Single((await Send(HttpMethod.Get, "/api/agents/approvals", session)).Body!.AsArray())!["id"]!;
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"/api/agents/approvals/{request}", session, new AnswerBody(true))).Status);
+
+        // the first read gives the invitation link
+        var first = (await Call(token, "approval_status", new JsonObject { ["id"] = request }))["result"]!["structuredContent"]!;
+        Assert.Equal(("approved", true), ((string)first["status"]!, (bool)first["ran"]!));
+        var link = (string)JsonNode.Parse((string)first["output"]!)!["url"]!;
+        var secret = link[(link.LastIndexOfAny(['/', '=', '#']) + 1)..];
+        Assert.True(secret.Length >= 16, link);
+
+        // the second says the step ran and gives no output
+        var second = (await Call(token, "approval_status", new JsonObject { ["id"] = request }))["result"]!["structuredContent"]!;
+        Assert.Equal(("approved", true), ((string)second["status"]!, (bool)second["ran"]!));
+        Assert.Null(second["output"]);
+
+        // the agents' record holds the step and its outcome, never the link
+        var record = (await Send(HttpMethod.Get, "/api/agents/audit", session)).Body!.ToJsonString()
+            + (await Send(HttpMethod.Get, "/api/agents/approvals?pending=false&all=true", session)).Body!.ToJsonString();
+        Assert.Contains(request, record);
+        Assert.DoesNotContain(secret, record);
+    }
+
+    [Fact]
+    public async Task What_an_approved_step_gave_is_gone_24_hours_after_it_ran_when_the_agent_never_read_it()
+    {
+        var (_, session) = SignIn("Ana", UserRole.Admin);
+        var (bo, _) = SignIn("Bo", UserRole.Viewer);
+        var token = await TokenFor(session, "claude-desktop");
+        await Call(token, "user_update", new JsonObject { ["id"] = bo.Id, ["role"] = "Admin" });
+        var request = (string)Assert.Single((await Send(HttpMethod.Get, "/api/agents/approvals", session)).Body!.AsArray())!["id"]!;
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"/api/agents/approvals/{request}", session, new AnswerBody(true))).Status);
+
+        clock.Offset = ConsoleMcp.OutputKeptFor + TimeSpan.FromMinutes(1);
+        var status = (await Call(token, "approval_status", new JsonObject { ["id"] = request }))["result"]!["structuredContent"]!;
+        Assert.Equal(("approved", true), ((string)status["status"]!, (bool)status["ran"]!));
+        Assert.Null(status["output"]);
+    }
+
+    [Fact]
     public async Task An_agent_has_its_persons_role_and_no_more()
     {
         var (_, session) = SignIn("Tess", UserRole.Viewer);
@@ -167,6 +222,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
         var read = new Operation<ApprovalStatusInput, ApprovalStatus>("probe", "read", "Reads data", EffectClass.TargetReadOnly,
             (_, input, _) => Task.FromResult(new ApprovalStatus(input.Id, "x", "x", "x", null, null, null)));
         var pipeline = app.Services.GetRequiredService<OperationPipeline>();
+        WriteProvider("cloud-model");
         var builtIn = OperationCaller.Of("ana", ["viewer"], OperationConnection.EmbeddedAgent, "cloud-model");
         var outside = OperationCaller.Of("ana", ["viewer"], OperationConnection.McpClient, "claude-desktop");
 
@@ -176,5 +232,124 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
         Assert.Equal(OperationErrorKinds.Rule, refused.Error!.Kind);
         Assert.Contains("the rule 'reads-data: refuse' of the built-in agent, set in agent-policy.yml", refused.Error.Message);
         Assert.True(allowed.Ok, allowed.Error?.Message);
+    }
+
+    [Fact]
+    public async Task Tess_agent_through_the_cloud_connection_outside_agents_is_refused_by_the_cloud_rule_and_not_by_the_built_in_agents_one()
+    {
+        var (tess, session) = SignIn("Tess", UserRole.Viewer);
+        var token = await TokenFor(session, "claude-desktop");
+        var who = (await Send(HttpMethod.Get, "/api/agents/whoami", bearer: token)).Body!;
+        Assert.Equal(("claude-desktop", "outside-agents"), ((string)who["client"]!, (string)who["modelConnection"]!));
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "/mcp", body: new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "ping" }, bearer: token)).Status);
+
+        // the caller the endpoint makes for Tess's token, run through the console's pipeline with the install's connections as they are
+        var search = new Operation<ApprovalStatusInput, ApprovalStatus>("note", "search", "Reads data", EffectClass.TargetReadOnly,
+            (_, input, _) => Task.FromResult(new ApprovalStatus(input.Id, "x", "x", "x", null, null, null)));
+        var pipeline = app.Services.GetRequiredService<OperationPipeline>();
+        var caller = OperationCaller.Of(tess.Id, ["viewer"], OperationConnection.McpClient, "claude-desktop") with { ModelConnection = (string)who["modelConnection"]! };
+
+        File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  - match: { model-location: cloud }\n    actions: { reads-data: refuse }\n");
+        var refused = await pipeline.InvokeAsync(search, caller, new JsonObject { ["id"] = "1" });
+        Assert.Equal(OperationErrorKinds.Rule, refused.Error!.Kind);
+        Assert.Contains("the rule 'reads-data: refuse' of every cloud model provider, set in agent-policy.yml", refused.Error.Message);
+
+        File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  - match: { agent: built-in, model-location: cloud }\n    actions: { reads-data: refuse }\n");
+        var allowed = await pipeline.InvokeAsync(search, caller, new JsonObject { ["id"] = "1" });
+        Assert.True(allowed.Ok, allowed.Error?.Message);
+    }
+
+    /// <summary>A local model provider of that name in the console's connections, as the Models tab writes one.</summary>
+    private void WriteProvider(string name, string? text = null)
+    {
+        Directory.CreateDirectory(Path.Combine(directory, "connections"));
+        File.WriteAllText(Path.Combine(directory, "connections", name + ".yml"),
+            text ?? $"schema: connection/2\nkind: model-provider\nname: {name}\nmodel_provider:\n  provider: ollama\n  models:\n    - {{ id: llama3.1:8b, window: 8000 }}\n");
+    }
+
+    /// <summary>A policy with a tab where its list's indentation should be: it does not read.</summary>
+    private const string BrokenPolicy = "agent-policy: 1\ndata-rules:\n\t- { match: { agent: built-in }, actions: { reads-data: refuse } }\n";
+
+    /// <summary>The first error of <see cref="BrokenPolicy"/> as the policy's reader gives it: its file, place, code and message.</summary>
+    private static string FirstError => AgentPolicyLoader.Load(BrokenPolicy, "agent-policy.yml").Diagnostics.First(d => d.Severity == DbDataKit.Config.Yaml.ConfigSeverity.Error).ToString();
+
+    [Fact]
+    public void The_console_does_not_start_while_its_install_policy_has_an_error_naming_the_file_and_the_error()
+    {
+        var other = Path.Combine(Path.GetTempPath(), "ddk-console-policy-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(other);
+        try
+        {
+            var policy = Path.Combine(other, "agent-policy.yml");
+            File.WriteAllText(policy, BrokenPolicy);
+            var refused = Assert.Throws<InvalidOperationException>(() =>
+                ConsoleHost.Build(new ConsoleSettings(other, new Uri("https://localhost:0")), ConsoleHost.Certificate(other), _ => { }, webRoot: Path.Combine(other, "none")));
+            Assert.Equal($"{policy} does not read, and the console does not start until it is fixed: {FirstError}", refused.Message);
+            Assert.StartsWith("agent-policy.yml:", FirstError);
+        }
+        finally
+        {
+            try { Directory.Delete(other, true); }
+            catch (IOException ex) { Console.Error.WriteLine($"The test folder {other} was not removed: {ex.Message}"); }
+        }
+    }
+
+    [Fact]
+    public async Task While_the_install_policy_does_not_read_an_agents_read_and_write_are_refused_naming_the_file_and_a_persons_call_runs_until_it_is_fixed()
+    {
+        var (ana, session) = SignIn("Ana", UserRole.Admin);
+        var (bo, _) = SignIn("Bo", UserRole.Viewer);
+        var token = await TokenFor(session, "claude-desktop");
+        var policy = Path.Combine(directory, "agent-policy.yml");
+        var good = File.ReadAllText(policy);
+        Assert.False((bool)(await Call(token, "user_list"))["result"]!["isError"]!);
+
+        // an administrator saves the file by hand with a tab in it
+        File.WriteAllText(policy, BrokenPolicy);
+        var read = await Call(token, "user_list");
+        var write = await Call(token, "user_update", new JsonObject { ["id"] = bo.Id, ["enabled"] = false });
+
+        foreach (var (answer, tool) in new[] { (read, "user list"), (write, "user update") })
+        {
+            Assert.True((bool)answer["result"]!["isError"]!);
+            Assert.Equal($"'{tool}' is refused for {ana.Id}'s agent: agent-policy.yml does not read, and no agent's call runs until it is fixed: {FirstError}. Nothing ran.", Text(answer));
+        }
+        Assert.Empty((await Send(HttpMethod.Get, "/api/agents/approvals", session)).Body!.AsArray());   // the change never reached Ana's inbox
+        Assert.True(app.Services.GetRequiredService<IUserAccounts>().Get(bo.Id)!.Enabled);
+        // Ana's own call on the Users screen runs as usual
+        var (status, people, _) = await Send(HttpMethod.Get, "/api/users", session);
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("Bo", people!.ToJsonString());
+
+        // once the file reads again, the agent's calls are decided by it as before
+        File.WriteAllText(policy, good);
+        Assert.False((bool)(await Call(token, "user_list"))["result"]!["isError"]!);
+    }
+
+    [Fact]
+    public async Task A_built_in_agents_next_call_is_refused_naming_its_model_provider_once_the_providers_file_stops_reading_and_a_persons_call_runs()
+    {
+        File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  - { match: { model-location: cloud }, actions: { reads-data: refuse } }\n");
+        WriteProvider("team-model");
+        var read = new Operation<ApprovalStatusInput, ApprovalStatus>("probe", "read", "Reads data", EffectClass.TargetReadOnly,
+            (_, input, _) => Task.FromResult(new ApprovalStatus(input.Id, "x", "x", "x", null, null, null)));
+        var pipeline = app.Services.GetRequiredService<OperationPipeline>();
+        var agent = OperationCaller.Of("ana", ["viewer"], OperationConnection.EmbeddedAgent, "team-model");
+        var person = OperationCaller.Of("ana", ["viewer"], OperationConnection.Web);
+        var input = new JsonObject { ["id"] = "1" };
+
+        // the provider is a local one: the rule on cloud providers does not hold for it
+        Assert.True((await pipeline.InvokeAsync(read, agent, input)).Ok);
+
+        // an administrator saves its connection file with an error while the conversation goes on
+        WriteProvider("team-model", "schema: connection/2\nkind: model-provider\nname: team-model\nmodel_provider:\n\tprovider: ollama\n");
+        var refused = await pipeline.InvokeAsync(read, agent, input);
+        Assert.Equal(OperationErrorKinds.Rule, refused.Error!.Kind);
+        Assert.Equal("'probe read' is refused for ana's agent: the location of model provider 'team-model' can't be read. Nothing ran.", refused.Error.Message);
+        Assert.True((await pipeline.InvokeAsync(read, person, input)).Ok);
+
+        // once the file reads, the agent's call runs again
+        WriteProvider("team-model");
+        Assert.True((await pipeline.InvokeAsync(read, agent, input)).Ok);
     }
 }

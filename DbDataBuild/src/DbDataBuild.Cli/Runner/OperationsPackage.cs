@@ -46,8 +46,9 @@ internal static class OperationsPackage
             diagnostics.Add(new Diagnostic(DiagnosticCatalog.InvalidValue, new(ProductInfo.ConfigFile, 0, 0), "No model of the project builds on a connection, so there is nothing for an operation to write to."));
         if (diagnostics.Count > before) return null;
 
+        // each operation honours a dry run (apply-plan passes it to the deploy, ack records nothing, sample-data prints and connects to nothing), so each declares the capability
         var tasks = BuildOperations.All.Select(task => new PackageTask(task, new TaskEntry(), new Schedule(), [TaskTrigger.ByHand()], BuildOperations.InputsOf(task), slots, ProgressDeclaration.Empty,
-            new TaskLimits(Timeout: TimeoutOf(task), Concurrency: 1), [], [])).ToList();
+            new TaskLimits(Timeout: TimeoutOf(task), Concurrency: 1), [], [TaskCapabilities.DryRun])).ToList();
         var manifest = new PackageManifest(package, $"The dbdatabuild project {package}: the writes a person starts (apply a plan, acknowledge a block, load sample data), manual only",
             new PackageLaunch(LaunchKind.Executable, Runtime: new RuntimeReference(RunnerProject.RuntimeName, runtimeRange)),
             new BuiltAgainst($"{Environment.Version.Major}.{Environment.Version.Minor}", null, RunnerProtocol.V1), tasks);
