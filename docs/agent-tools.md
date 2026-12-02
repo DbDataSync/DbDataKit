@@ -159,17 +159,32 @@ The tools are the console's operations: the same lines as the second part of the
 `user_list`, `user_update`, `user_credential_remove`, `invite_create`, `invite_list` and `approval_status`. Every tool runs as you, with your role
 in the console. An agent of a viewer that calls `user_list` reads:
 
-The Workspace, the Runner and the Gateway reach the endpoint the same way, with their own operations. Each server writes its operations once,
-with `DbDataKit.Operations`, and its own screens and command line use them. The console learns a paired server's operations through its relay
-and offers them as tools on `/mcp` beside its own. An agent's call of one goes through the console's steps first (the agent data rules, the wait
-for your approval in the console's inbox, the audit), and the console then relays it to the server as you, where the server checks your roles
-on it. So there is one endpoint, one inbox and one audit, and no server's action is written a second time as a console operation. Example: Ana's
-agent publishes a package to `dev` on a Runner; the call waits in Ana's inbox on the console, and when she approves it the console calls the
-Runner as Ana, which runs it if Ana holds the role it needs there. Today no server offers operations yet, so only the console's are listed.
-
 ```
 'user list' needs the role 'admin', and <account id> holds viewer here. Nothing ran.
 ```
+
+The endpoint also offers the operations of the servers the console manages: the Workspace, the Runner and the Gateway. Each server writes its
+operations once, with `DbDataKit.Operations`, and its own screens and command line use them. The console offers them beside its own, so there is
+one endpoint, one inbox and one audit, and no server's action is written a second time as a console operation. None of the servers has
+operations yet, so today the endpoint lists only the console's.
+
+- **The tool's name** is the operation's, then `_on_` and the server's name in lower-case words. Example: the operation `package publish` of the
+  Runner named `Runner East` is the tool `package_publish_on_runner_east`, and its description ends with "on the server runner-east". Its input and
+  output schemas and its traits are the ones the server lists. Two servers whose names give the same words are told apart by their ids.
+- **Where the list comes from**: the console asks each paired server for its operations through its relay, as itself, and keeps each server's list
+  for five minutes. A server that does not answer keeps the tools it listed last; one that never answered has none. An operation the console cannot
+  read (an effect class or a trait it does not know) is left out, and the console's log names it and the reason.
+- **What happens to a call**: the console checks the role the operation names against the roles you hold on that server, the same roles the relay
+  gives you there: the roles the identity home gives you on that server, or your role in the console, each limited by what the server lets the
+  console grant. Then the agent data rules apply, and a change waits in your inbox on the console, as for the console's own tools. When the call may run, the console sends it to the server as you, and the server
+  checks your roles again with its own copy of the operation. A refusal or failure from the server is the tool's error, starting with the server's
+  name. The install's audit has one entry for the call, with the server in the operation's name (`package.publish.on.runner_east`).
+- **On the server**, `MapServerOperations` (`DbDataKit.Web`) serves the list at `GET /api/v1/operations` and runs one operation at
+  `POST /api/v1/operations/<noun>/<verb>`, behind the management API's token check. A call there runs as the person the token names. The console's
+  own token, which names no person, can read the list and cannot run an operation.
+
+Example: Ana's agent calls `package_publish_on_runner_east` to publish a package to `dev`. The call waits in Ana's inbox on the console. When Ana
+approves it, the console sends it to the Runner as Ana, and the Runner publishes the package if Ana holds the role the operation needs there.
 
 What happens to a call:
 
