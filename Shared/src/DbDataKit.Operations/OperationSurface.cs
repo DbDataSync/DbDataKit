@@ -14,7 +14,8 @@ public static class OperationSurface
 {
     /// <summary>
     /// What is wrong with the operations: anything <see cref="OperationCatalog"/> refuses, an output schema with an open part (an object that allows properties it does not list), and a handler that
-    /// checks a role itself instead of leaving it to the decision point (<see cref="RoleChecks"/>).
+    /// checks a role itself instead of leaving it to the decision point (<see cref="RoleChecks"/>). An operation marked as storing roles (<see cref="Operation.StoresRoles"/>) may use the type
+    /// <c>ServerRole</c> in its handler, and every other role check is still reported for it.
     /// </summary>
     public static IReadOnlyList<string> Audit(string product, IEnumerable<Operation> operations)
     {
@@ -25,13 +26,16 @@ public static class OperationSurface
             if (OperationCatalog.Problem(operation) is { } problem) { problems.Add($"{product}: {problem}"); continue; }
             foreach (var open in OperationJson.OpenParts(operation.OutputSchema))
                 problems.Add($"{product} {operation.Name}: its output schema is open at {open}; an output lists every property it has.");
-            if (RoleChecks.Find(operation.Handler.Method) is { } check)
+            if (RoleChecks.Find(operation.Handler.Method, storesRoles: operation.StoresRoles) is { } check)
                 problems.Add($"{product} {operation.Name}: its handler checks a role itself ({check}); the decision point checks the role the operation names, and nothing else may.");
         }
         try { _ = new OperationCatalog(list); }
         catch (ArgumentException ex) { problems.Add($"{product}: {ex.Message}"); }
         return problems.Distinct(StringComparer.Ordinal).ToList();
     }
+
+    /// <summary>The names of the operations marked as storing roles (<see cref="Operation.StoresRoles"/>), in their order: the ones the audit lets use the type <c>ServerRole</c>, listed so each is reviewed.</summary>
+    public static IReadOnlyList<string> RoleStoring(IEnumerable<Operation> operations) => [.. operations.Where(o => o.StoresRoles).Select(o => o.Name)];
 
     /// <summary>The operations as tools, one line each in their order: <c>tool_name  traits</c>, the same lines <see cref="CommandSurface.Golden"/> writes for commands.</summary>
     public static string Golden(IEnumerable<Operation> operations)
@@ -45,16 +49,18 @@ public static class OperationSurface
 
 /// <summary>
 /// Finds a role check in a handler by reading the code it runs: the handler's own method, and the methods of the same assembly it calls (async and lambda bodies included), a few calls deep. A role check is a
-/// call to the role tables of the trust library (<c>ServerRoles</c>, <c>ManagementAuthorization</c>), to <c>IsInRole</c>, a read of <see cref="OperationCaller.Roles"/>, or any use of the type <c>ServerRole</c>.
+/// call to the role tables of the trust library (<c>ServerRoles</c>, <c>ManagementAuthorization</c>), to <c>IsInRole</c>, a read of <see cref="OperationCaller.Roles"/>, or any use of the type <c>ServerRole</c>
+/// (left out for a handler that stores roles as data and checks none).
 /// It reads instructions and resolves the members they name; it never runs the handler.
 /// </summary>
 public static class RoleChecks
 {
     private const int Depth = 6;
 
-    private static readonly HashSet<string> RoleTypes = new(StringComparer.Ordinal)
+    private const string RoleType = "DbDataKit.Web.Trust.ServerRole";
+
+    private static readonly HashSet<string> RoleTables = new(StringComparer.Ordinal)
     {
-        "DbDataKit.Web.Trust.ServerRole",
         "DbDataKit.Web.Trust.ServerRoles",
         "DbDataKit.Web.Trust.ManagementAuthorization",
     };
@@ -63,7 +69,9 @@ public static class RoleChecks
         .Select(f => (OpCode)f.GetValue(null)!).ToDictionary(o => o.Value);
 
     /// <summary>The first role check found, in words (<c>calls ServerRoles.Allows</c>), or null when there is none.</summary>
-    public static string? Find(MethodInfo handler)
+    /// <param name="handler">The handler's method.</param>
+    /// <param name="storesRoles">True for an operation that stores roles as data: a use of the type <c>ServerRole</c> is not a check, and the other checks are still found.</param>
+    public static string? Find(MethodInfo handler, bool storesRoles = false)
     {
         ArgumentNullException.ThrowIfNull(handler);
         var assembly = handler.Module.Assembly;
@@ -73,13 +81,15 @@ public static class RoleChecks
         while (queue.TryDequeue(out var next))
         {
             if (!seen.Add(next.Method)) continue;
-            if (Scan(next.Method, assembly, next.Depth, queue) is { } found) return found;
+            if (Scan(next.Method, assembly, next.Depth, queue, storesRoles) is { } found) return found;
         }
         return null;
     }
 
-    private static string? Scan(MethodBase method, Assembly assembly, int depth, Queue<(MethodBase, int)> queue)
+    private static string? Scan(MethodBase method, Assembly assembly, int depth, Queue<(MethodBase, int)> queue, bool storesRoles)
     {
+        bool IsRole(Type type) => !storesRoles && IsRoleType(type);
+
         byte[]? il;
         try { il = method.GetMethodBody()?.GetILAsByteArray(); }
         catch (InvalidOperationException) { return null; }
@@ -122,16 +132,16 @@ public static class RoleChecks
                 switch (member)
                 {
                     case MethodBase called:
-                        if (RoleCheckOf(called) is { } check) return check;
+                        if (RoleCheckOf(called, storesRoles) is { } check) return check;
                         Follow(called);
                         FollowStateMachine(called.DeclaringType);
                         if (called.IsGenericMethod) foreach (var argument in called.GetGenericArguments()) FollowStateMachine(argument);
                         break;
                     case FieldInfo field:
-                        if (IsRoleType(field.FieldType)) return $"reads the field {field.DeclaringType?.Name}.{field.Name} of type ServerRole";
+                        if (IsRole(field.FieldType)) return $"reads the field {field.DeclaringType?.Name}.{field.Name} of type ServerRole";
                         FollowStateMachine(field.DeclaringType);
                         break;
-                    case Type type when IsRoleType(type):
+                    case Type type when IsRole(type):
                         return "uses the type ServerRole";
                 }
             }
@@ -140,12 +150,14 @@ public static class RoleChecks
         return null;
     }
 
-    private static string? RoleCheckOf(MethodBase called)
+    private static string? RoleCheckOf(MethodBase called, bool storesRoles)
     {
         var declaring = called.DeclaringType;
         if (declaring == typeof(OperationCaller) && called.Name == "get_Roles") return "reads OperationCaller.Roles";
-        if (declaring?.FullName is { } name && RoleTypes.Contains(name)) return $"calls {declaring.Name}.{called.Name}";
+        if (declaring?.FullName is { } name && RoleTables.Contains(name)) return $"calls {declaring.Name}.{called.Name}";
         if (called.Name == "IsInRole") return $"calls {declaring?.Name}.IsInRole";
+        if (storesRoles) return null;
+        if (declaring?.FullName == RoleType) return $"calls {declaring.Name}.{called.Name}";
         if (called is MethodInfo method && IsRoleType(method.ReturnType)) return $"calls {declaring?.Name}.{called.Name}, which gives a ServerRole";
         if (called.GetParameters().FirstOrDefault(p => IsRoleType(p.ParameterType)) is not null) return $"calls {declaring?.Name}.{called.Name} with a ServerRole";
         return null;
@@ -154,6 +166,6 @@ public static class RoleChecks
     private static bool IsRoleType(Type type)
     {
         var plain = Nullable.GetUnderlyingType(type) ?? (type.IsByRef ? type.GetElementType()! : type);
-        return plain.FullName is { } name && RoleTypes.Contains(name);
+        return plain.FullName == RoleType;
     }
 }

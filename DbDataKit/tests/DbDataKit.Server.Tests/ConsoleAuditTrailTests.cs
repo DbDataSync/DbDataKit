@@ -64,14 +64,14 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     [InlineData("POST", "/api/instances/pending/p1/confirm", "server.confirm")]
     [InlineData("DELETE", "/api/instances/pending/p1", "server.reject")]
     [InlineData("DELETE", "/api/instances/s1", "server.forget")]
-    [InlineData("POST", "/api/invites", "invite.create")]
+    [InlineData("POST", "/api/invites", null)]
     [InlineData("POST", "/api/invites/complete-registration", "invite.redeem")]
     [InlineData("POST", "/api/invites/begin-registration", null)]
     [InlineData("POST", "/api/auth/passkey/begin", null)]
     [InlineData("POST", "/api/auth/passkey/complete", "signin.passkey")]
     [InlineData("POST", "/api/auth/sign-out", null)]
-    [InlineData("PUT", "/api/users/u1", "user.update")]
-    [InlineData("DELETE", "/api/users/u1/credentials/c1", "user.credential_remove")]
+    [InlineData("PUT", "/api/users/u1", null)]
+    [InlineData("DELETE", "/api/users/u1/credentials/c1", null)]
     [InlineData("POST", "/api/state-connections", "console.write")]
     [InlineData("PUT", "/api/state-connections/new-db", "state.connection.save")]
     [InlineData("DELETE", "/api/state-connections/new-db", "state.connection.remove")]
@@ -155,6 +155,47 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
         var entry = Assert.Single(await Audit(admin, "?verb=server.pair"))!;
         Assert.Equal(("server", id), ((string)entry["targetKind"]!, (string)entry["targetId"]!));
         Assert.DoesNotContain("anonymous", (await Audit(admin)).ToJsonString());
+    }
+
+    [Fact]
+    public async Task A_persons_click_on_the_users_screen_is_one_entry_written_by_the_operation_and_none_by_the_trail()
+    {
+        var (admin, adminId) = Session(UserRole.Admin, "Ada");
+        var (viewer, viewerId) = Session(UserRole.Viewer, "Vic");
+        var bo = app.Services.GetRequiredService<IUserAccounts>().CreateUser("Bo", "bo@example.com", UserRole.Viewer, emailVerified: true);
+
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/api/users", admin)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Put, $"/api/users/{bo.Id}", admin, """{"role":"Admin"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Put, $"/api/users/{bo.Id}", viewer, """{"enabled":false}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Put, "/api/users/nobody", admin, """{"enabled":false}""")).StatusCode);
+
+        // the list reads definitions: not recorded; the change, the refusal and the failure are one entry each, in the operation's shape (a refusal of the role comes before the input is read, so it names no target)
+        var entries = await Audit(admin, "?verb=user.");
+        Assert.Equal(
+            [("user.update", "failed", adminId, "nobody"), ("user.update", "refused", viewerId, null), ("user.update", "ok", adminId, bo.Id)],
+            entries.Select(e => ((string)e!["verb"]!, (string)e["outcome"]!, (string)e["actor"]!, (string?)e["targetId"])));
+        Assert.All(entries, e =>
+        {
+            Assert.NotNull(e!["detail"]!["caller"]);
+            Assert.Null(e["detail"]!["method"]);
+        });
+        Assert.All(app.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(VerbPrefix: "user.")), e => Assert.Equal("console", e.Entry.ViaKind));
+    }
+
+    [Fact]
+    public async Task An_invitation_is_recorded_with_its_address_or_with_the_accounts_id()
+    {
+        var (admin, _) = Session(UserRole.Admin, "Ada");
+        var bo = app.Services.GetRequiredService<IUserAccounts>().CreateUser("Bo", "bo@example.com", UserRole.Viewer, emailVerified: true);
+
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "/api/invites", admin, """{"role":"Viewer","email":"cy@example.com"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "/api/invites", admin, $$"""{"role":"Viewer","forUserId":"{{bo.Id}}"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/api/invites", admin)).StatusCode);
+
+        var entries = await Audit(admin, "?verb=invite.");
+        Assert.Equal([bo.Id, "cy@example.com"], entries.Select(e => (string)e!["targetId"]!));
+        Assert.All(entries, e => Assert.Equal(("invite.create", "ok"), ((string)e!["verb"]!, (string)e["outcome"]!)));
+        Assert.DoesNotContain("#", (await Audit(admin)).ToJsonString());
     }
 
     [Fact]

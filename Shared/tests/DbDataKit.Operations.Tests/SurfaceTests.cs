@@ -43,6 +43,47 @@ public sealed class SurfaceTests
         Assert.Contains("ServerRole", Assert.Single(OperationSurface.Audit("notes", [own])));
     }
 
+    /// <summary>A grant of a role kept as data, as an identity home stores the roles it assigns: it uses the type ServerRole and checks none.</summary>
+    private static readonly Dictionary<string, ServerRole> Granted = [];
+
+    private static Operation<NoteRemoveInput, Removed> Grant(bool storesRoles) =>
+        new("role", storesRoles ? "grant" : "grant-unmarked", "Grants a person the author role", EffectClass.RepoFilesOnly, (_, input, _) =>
+        {
+            Granted[input.Id] = ServerRole.Author;
+            return Task.FromResult(new Removed(input.Id));
+        }) { TargetInput = ["id"], StoresRoles = storesRoles };
+
+    [Fact]
+    public void The_mark_of_an_operation_that_stores_roles_exempts_that_operation_alone_from_the_use_of_server_role()
+    {
+        var marked = Grant(storesRoles: true);
+        var unmarked = Grant(storesRoles: false);
+
+        var problem = Assert.Single(OperationSurface.Audit("identity", [marked, unmarked]));
+        Assert.StartsWith("identity role grant-unmarked: its handler checks a role itself (", problem);
+        Assert.Equal(["role grant"], OperationSurface.RoleStoring([marked, unmarked, new Notes().Add]));
+    }
+
+    [Fact]
+    public void An_operation_that_stores_roles_is_still_reported_when_it_checks_a_role()
+    {
+        var reads = new Operation<NoteListInput, NoteList>("role", "mine", "Lists roles", EffectClass.OfflineOnly, (caller, _, _) => Task.FromResult(new NoteList(caller.Roles.Contains("admin") ? [] : [])))
+        {
+            StoresRoles = true,
+        };
+        var tables = new Operation<NoteListInput, NoteList>("role", "guarded", "Lists roles", EffectClass.OfflineOnly, async (_, input, cancellation) => await GuardedAsync(input, cancellation))
+        {
+            StoresRoles = true,
+        };
+
+        Assert.Equal(
+            [
+                "identity role mine: its handler checks a role itself (reads OperationCaller.Roles); the decision point checks the role the operation names, and nothing else may.",
+                "identity role guarded: its handler checks a role itself (calls ServerRoles.Allows); the decision point checks the role the operation names, and nothing else may.",
+            ],
+            OperationSurface.Audit("identity", [reads, tables]));
+    }
+
     private static async Task<NoteList> GuardedAsync(NoteListInput input, CancellationToken cancellation)
     {
         await Task.Yield();

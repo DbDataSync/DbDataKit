@@ -51,7 +51,7 @@ the same way.
 4. The approval, when an agent makes the call: the person is asked as the operation's traits, the host's prompting and the rules say. Reading
    never asks. Writing definitions asks once per conversation or MCP session. Writing data, changing structure, deleting, sending something
    outside the suite and elevated steps ask every time. An operation may also declare that an agent's call of it asks every time, for a change
-   no trait describes (the console's `user update`, which changes a person's role or disables an account). A rule that answers ask makes the step ask every time. An approver that cannot wait for
+   no trait describes (the console's `user update`, which changes a person's role or disables an account), with `AsksEveryTime = true`. A rule that answers ask makes the step ask every time. An approver that cannot wait for
    the answer (`IOperationApprovalQueue`, such as an inbox) puts the step where the person answers it later: the call ends as `pending` with the
    request's id, and nothing runs. When the person approves, the host calls the operation again with an approver that gives their yes, so the
    step runs once, with the role, the input and the rules checked again.
@@ -157,7 +157,8 @@ A server lists its operations to the console that manages it, and the console of
 
 - **On the server**: `app.MapServerOperations(catalog, pipeline)` (`ServerOperations` in `DbDataKit.Web`) serves `GET /api/v1/operations` and
   `POST /api/v1/operations/<noun>/<verb>` under the management API. The list is `OperationDescriptions.Listing(operations)`: one object per
-  operation with its noun, verb, summary, effect class (`repo-files-only`), traits, role, rule kinds, channel input, target input and both schemas.
+  operation with its noun, verb, summary, effect class (`repo-files-only`), traits, role, rule kinds, channel input, target inputs (a list, in
+  order), whether an agent's call asks every time (`asks_every_time`) and both schemas.
   A call runs through the server's own pipeline as the person the console's token names, with the role names of what the token gives them there,
   as that person's own call (`OperationConnection.Web`), so the server checks the role and does not ask for an approval again.
 - **On the console**: `RelayedOperation.From(description, server, send)` reads one line of the list into an operation whose `Server` is the
@@ -182,8 +183,8 @@ list empty. It reports:
 - a handler that checks a role itself. The audit reads the code of the handler and of the methods of its assembly that it calls, and reports a read
   of `OperationCaller.Roles`, a call to `ServerRoles`, `ManagementAuthorization` or `IsInRole`, and any use of `ServerRole`. An operation that
   stores roles as data and checks none (the roles an identity home assigns to a person or maps to a group, the role ceiling of a join token) is
-  marked as storing roles where it is defined. For that operation alone the audit skips the type `ServerRole`, and it still reports every other
-  role check. The marked operations can be listed, so each exemption can be found and reviewed.
+  marked as storing roles where it is defined (`StoresRoles = true`). For that operation alone the audit skips the type `ServerRole`, and it still
+  reports every other role check. `OperationSurface.RoleStoring(operations)` lists the marked operations, so each exemption can be found and reviewed.
 
 `OperationSurface.Golden(operations)` writes one line per tool, `note_add  reads-definitions,writes-definitions`, the same lines
 `CommandSurface.Golden` writes for commands, so a product's golden file of tools keeps its form when a command becomes an operation.

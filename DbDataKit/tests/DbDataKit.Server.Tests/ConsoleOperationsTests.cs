@@ -4,6 +4,7 @@ using DbDataKit.Operations;
 using DbDataKit.Server;
 using DbDataKit.State;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DbDataKit.Server.Tests;
@@ -59,7 +60,7 @@ public sealed class ConsoleOperationsTests
     public async Task Every_operation_that_changes_something_names_the_input_that_says_what_it_acts_on()
     {
         await using var host = new ConsoleOperationsHost();
-        var unnamed = host.Operations.Where(o => o.Traits.Changes() && o.TargetInput is null).Select(o => o.Name).ToList();
+        var unnamed = host.Operations.Where(o => o.Traits.Changes() && o.TargetInput.Count == 0).Select(o => o.Name).ToList();
         Assert.Empty(unnamed);
     }
 
@@ -86,18 +87,49 @@ public sealed class ConsoleOperationsTests
     }
 
     [Fact]
-    public async Task A_persons_own_call_on_the_web_is_left_to_the_audit_trail_so_it_is_one_entry()
+    public async Task A_persons_user_list_is_not_recorded_and_their_agents_is()
     {
         await using var host = new ConsoleOperationsHost();
         var services = host.App.Services;
         var users = services.GetRequiredService<IUserAccounts>();
         var admin = users.CreateUser("Ana", "ana@example.com", UserRole.Admin, emailVerified: true);
         var list = host.Operations.Single(o => o.Name == "user list");
+        var pipeline = services.GetRequiredService<OperationPipeline>();
 
-        var result = await services.GetRequiredService<OperationPipeline>().InvokeAsync(list, OperationCaller.Of(admin.Id, ["admin", "viewer"], OperationConnection.Web), null);
-
-        Assert.True(result.Ok, result.Error?.Message);
+        Assert.True((await pipeline.InvokeAsync(list, OperationCaller.Of(admin.Id, ["admin", "viewer"], OperationConnection.Web), null)).Ok);
         Assert.Empty(services.GetRequiredService<AuditLog>().Read(new AuditQuery(VerbPrefix: "user.")));
+
+        Assert.True((await pipeline.InvokeAsync(list, OperationCaller.Of(admin.Id, ["admin", "viewer"], OperationConnection.McpClient, "claude-desktop"), null)).Ok);
+        var entry = services.GetRequiredService<AuditLog>().Read(new AuditQuery(VerbPrefix: "user.")).Single().Entry;
+        Assert.Equal(("user.list", "mcp_client", (string?)null), (entry.Verb, entry.ViaKind, entry.TargetId));
+    }
+
+    [Fact]
+    public async Task An_agents_second_change_to_people_in_one_session_waits_for_the_person_again()
+    {
+        await using var host = new ConsoleOperationsHost();
+        var services = host.App.Services;
+        // an invitation link names the server's address, which a call over the web carries
+        services.GetRequiredService<IHttpContextAccessor>().HttpContext = new DefaultHttpContext { Request = { Scheme = "https", Host = new HostString("console.example") } };
+        var users = services.GetRequiredService<IUserAccounts>();
+        var admin = users.CreateUser("Ana", "ana@example.com", UserRole.Admin, emailVerified: true);
+        var bo = users.CreateUser("Bo", "bo@example.com", UserRole.Viewer, emailVerified: true);
+        var pipeline = services.GetRequiredService<OperationPipeline>();
+        var agent = OperationCaller.Of(admin.Id, ["admin", "approver", "author", "operator", "viewer"], OperationConnection.McpClient, "claude-desktop");
+        var session = new OperationSession();
+        var update = host.Operations.Single(o => o.Name == "user update");
+        var invite = host.Operations.Single(o => o.Name == "invite create");
+
+        var updates = new YesApprover();
+        Assert.True((await pipeline.InvokeAsync(update, agent, new JsonObject { ["id"] = bo.Id, ["enabled"] = false }, updates, session)).Ok);
+        Assert.True((await pipeline.InvokeAsync(update, agent, new JsonObject { ["id"] = bo.Id, ["enabled"] = true }, updates, session)).Ok);
+        Assert.Equal(2, updates.Asked.Count);
+
+        var invites = new YesApprover();
+        Assert.True((await pipeline.InvokeAsync(invite, agent, new JsonObject { ["role"] = "Viewer", ["email"] = "cy@example.com" }, invites, session)).Ok);
+        Assert.True((await pipeline.InvokeAsync(invite, agent, new JsonObject { ["role"] = "Viewer", ["email"] = "di@example.com" }, invites, session)).Ok);
+        Assert.Equal(2, invites.Asked.Count);
+        Assert.Contains(Traits.Outward, invites.Asked.Select(p => p.Traits & Traits.Outward));
     }
 
     [Fact]

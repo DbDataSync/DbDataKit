@@ -52,15 +52,15 @@ public sealed class UserOperations(IUserAccounts users, ISessionStore sessions, 
 
     public Operation<UserUpdateInput, UserSummary> Update => new("user", "update", "Changes a person's role, whether they may sign in, or their address", EffectClass.RepoFilesOnly,
         (_, input, _) => Task.FromResult(UpdateUser(input)))
-    { Role = OperationRoles.Admin, TargetInput = "id" };
+    { Role = OperationRoles.Admin, TargetInput = ["id"], AsksEveryTime = true };
 
     public Operation<UserCredentialRemoveInput, UserCredentialRemoved> RemoveCredential => new("user", "credential-remove", "Removes one way a person signs in (never their last)", EffectClass.RepoFilesOnly,
         (_, input, _) => Task.FromResult(RemoveOne(input)))
-    { Role = OperationRoles.Admin, TargetInput = "id", Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes };
+    { Role = OperationRoles.Admin, TargetInput = ["id"], Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes };
 
     public Operation<InviteCreateInput, CreatedInvite> CreateInvite => new("invite", "create", "Makes an invitation link for a new person or for one who lost their way in; the link is shown once", EffectClass.RepoFilesOnly,
         (caller, input, _) => Task.FromResult(Invite(caller, input)))
-    { Role = OperationRoles.Admin, TargetInput = "email" };
+    { Role = OperationRoles.Admin, TargetInput = ["email", "for_user_id"], Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Outward };
 
     public Operation<InviteListInput, InviteList> ListInvites => new("invite", "list", "Lists the invitations not yet used and not expired", EffectClass.OfflineOnly,
         (_, _, _) => Task.FromResult(new InviteList([.. invites.ListOutstanding().Select(i => new InviteSummary(i.Id, i.Role.ToString(), i.UserId, i.CreatedAtUtc, i.ExpiresAtUtc))])))
