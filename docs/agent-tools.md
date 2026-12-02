@@ -172,7 +172,7 @@ operations yet, so today the endpoint lists only the console's.
   Runner named `Runner East` is the tool `package_publish_on_runner_east`, and its description ends with "on the server runner-east". Its input and
   output schemas and its traits are the ones the server lists. Two servers whose names give the same words are told apart by their ids.
 - **Where the list comes from**: the console asks each paired server for its operations through its relay, as itself, and keeps each server's list
-  for five minutes. A server that does not answer keeps the tools it listed last; one that never answered has none. An operation the console cannot
+  for five minutes. A server that does not answer keeps the tools it listed last. A server that has never answered is not listed. An operation the console cannot
   read (an effect class or a trait it does not know) is left out, and the console's log names it and the reason.
 - **What happens to a call**: the console checks the role the operation names against the roles you hold on that server, the same roles the relay
   gives you there: the roles the identity home gives you on that server, or your role in the console, each limited by what the server lets the
