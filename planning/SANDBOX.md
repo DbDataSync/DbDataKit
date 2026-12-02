@@ -107,10 +107,10 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | SANDBOX-5 | Integrations sandboxed on the Runner: a package's manifest says it is written for hosted connections, and its tasks run in a process sandbox with the task host inside it; an executable task gets no logins in its environment. Any other version runs only when an administrator allows it on the Runner's Packages screen, with the label (who allowed it, when) on the package's page, the run's page and the Packages screen, and an audit row for each allowance and each run. Nothing is allowed automatically, an upgrade included: after Ana upgrades the Runner, Ben's `supplier-orders` 2.3, which opens its own SFTP connection, is refused until she allows 2.3, and the release notes and the Packages screen say which versions are waiting. "Sandbox run" becomes **trial run** in the docs, and `package require-sandbox-run` becomes `package require-trial-run` (the old flag warns, naming the new one). When no sandbox answers (`sandbox.missing`, `docs/sandbox.md`, "When no sandbox answers"), a run of a hosted package is refused at `refuse` with a message naming the setting, and at `allow` runs as before the sandbox, labelled Unsandboxed (allowed) on the run's page, with an audit row. Example: on a Runner on a Linux machine with neither Docker nor Podman, Ben's runs fail with "This Runner has no container platform for its sandbox (neither Docker nor Podman answers). To run author code without a sandbox, set `sandbox.missing: allow`" until Ana sets it | none | M | tests: a hosted package's task has no network, no secrets and only its own folders, and reaches its slots only through hosted connections (it is given no login, and a slot it opens is a handle the Runner serves); with no launcher, its run is refused naming the setting, and at `allow` it runs, carries the label and has its audit row; a version that is neither hosted nor allowed is refused naming the version and the screen, including one published before the upgrade; an allowed version runs with direct connections, its label and its audit row; no doc says "sandbox run" |
-| SANDBOX-6 | Testing on the Workspace: the test connector runtime answers the same operations from connection fakes (`FakeFileShare` for files, `RecordedHttp` for HTTP, a DuckDB database the test fills for databases). An integration's **Run tests** and a Sync script's **Test** (on generated rows) run in a process sandbox on the Workspace that may read the build folder and write its run's folder, with no network, no secrets and a time limit; the Runner runs that stand in for them today (CLI-8's test run, the Sync set's task `script-test`) are removed. On a machine with no container platform (a Windows 11 laptop before SANDBOX-11, for example) they follow `sandbox.missing` (`docs/sandbox.md`, "When no sandbox answers"), with no Runner to fall back on: at `refuse` the test is refused with a message naming the setting, and at `allow` it runs as before the sandbox, labelled Unsandboxed (allowed), with an audit row | CLI-8 | M | one job passes its test on the Workspace and its run on a Runner with no change to its code; with no launcher, a test is refused naming the setting, and at `allow` it runs, carries the label and has its audit row; a test or a script that opens a socket or reads outside its folders fails; the Workspace starts no Runner run for either |
+| SANDBOX-6 | Testing on the Workspace: the test connector runtime answers the same operations from connection fakes (`FakeFileShare` for files, `RecordedHttp` for HTTP, a DuckDB database the test fills for databases). An integration's **Run tests** and a Sync script's **Test** (on generated rows) run in a process sandbox on the Workspace that may read the build folder and write its run's folder, with no network, no secrets and a time limit; the Runner runs that stand in for them today (CLI-8's test run, the Sync set's task `script-test`) are removed. On a machine with no container platform (a Windows 11 laptop without WSL, for example) they follow `sandbox.missing` (`docs/sandbox.md`, "When no sandbox answers"), with no Runner to fall back on: at `refuse` the test is refused with a message naming the setting, and at `allow` it runs as before the sandbox, labelled Unsandboxed (allowed), with an audit row | CLI-8 | M | one job passes its test on the Workspace and its run on a Runner with no change to its code; with no launcher, a test is refused naming the setting, and at `allow` it runs, carries the label and has its audit row; a test or a script that opens a socket or reads outside its folders fails; the Workspace starts no Runner run for either |
 | SANDBOX-7 | HTTP recordings from a trial run: with recording on, in a channel that is not production, each request and response is saved with secrets and sign-in headers removed; the run's page offers it to add to the draft | SANDBOX-5, SANDBOX-6 | M | a test: the recording replays in a Workspace test and holds no secret or sign-in header |
 | SANDBOX-8 | The files, database and HTTP connection conformance suites, run weekly and on demand: against testenv's `sftp`, `ftps`, `s3` and `azurite` profiles, the database engines, and a new profile with an HTTP test API that has a known OpenAPI description | none | M | every shipped connector passes its suite in the weekly job |
-| SANDBOX-11 | The sandbox launcher on Windows Server 2025 and Windows 11 over wslc ("wslc on Windows 11"): the library `DbDataKit.Sandbox` with the same request and checks, served by a Windows service on a named pipe. The service runs as a virtual service account (`NT SERVICE\DbDataSandbox`), which Windows creates and manages and which has its own profile; the install creates no account and keeps no password, and the CI check keeps confirming that wslc runs under a virtual account. Follow-up, flagged: the local-account setup in the check (`wslc-check.ps1` creates a local account, grants it "Log on as a service" and runs the probe under it) is kept, and any local-account code written for the launcher is kept and flagged rather than removed, until the owner decides whether a local account stays as a fallback. It keeps one wslc session running and starts a fresh container in it per run, with no network, the run's folder and the read-only folders as volumes, every capability dropped, the sandbox account from the runtime image's `USER`, and the time limit kept by the launcher; the administrator sizes the session's memory and CPU. The Windows install sets up the service and sets `AllowWSLContainerPrivileged` to 0 and `WSLContainerRegistryAllowlist` to our runtime image's registry. Microsoft supports wslc only for development workloads today, on Windows Server too, so the docs and the install say that the Windows launcher is for development and test installs, and production runs on Linux. wslc starts from a Windows service and keeps the probe containers to their folders, with no network and no capabilities (checked in CI on Windows Server 2025, "wslc on Windows 11"); the job `Sandbox wslc check` (`.github/workflows/sandbox-wslc.yml`) and its probe (`Shared/tests/DbDataKit.Sandbox.WslcProbe`) are where this task's Windows tests start | none | M | the request checks pass the same tests in CI as on Linux; in CI on the Windows Server 2025 runner: a run cannot read outside its folders, cannot connect anywhere, has no capabilities and is stopped at its time limit, and a privileged container is refused by the policy; by hand on Windows 11 only where it differs from Windows Server 2025 |
+| SANDBOX-23 | Our runtime image for wslc, published by the release: each release builds `DbDataSandbox/runtime-image` (the Linux runtime image with the unprivileged `USER` 65534), publishes it to ghcr.io, and writes it pinned by digest into `DbDataSandbox/src/DbDataSandbox/runtimes.wslc.yaml`, so the Windows install lists it under `runtimes` and `install.ps1 -InstallService` can start the service `DbDataSandbox`. Today the file ships no runtime and the service does not start until an administrator lists one or puts the image in `images\<runtime>.tar` (docs/sandbox.md, "Windows (wslc)"). Also the check by hand on Windows 11 (`Shared/tests/DbDataKit.Sandbox.WslcProbe/launcher-check.ps1`), where Windows 11 differs from Windows Server 2025 | none | S | a release's Windows package lists the image by digest; on the Windows Server 2025 runner the service started by `install.ps1 -InstallService` runs a request with the published image; the Windows 11 run's output is recorded |
 | SANDBOX-12 | The host list of an HTTP connection ("Which hosts an HTTP connection may reach", in "Hosted connections"): the connection file gains the extra hosts, wildcards, deny entries and the hosts the sign-in goes to (its `connection/2` entry in `docs/formats.json` and its row in `docs/ui-editors.md` change with it); the console's connection screen edits them and labels an open connection "Reaches any host"; an open connection is accepted only where an administrator allows it, and refused elsewhere naming the setting. `HttpConnector` checks every request and paging link against the list and adds the sign-in only for a marked host. Today a request whose host is not the base address's is refused | none | M | tests: a request to an extra host goes out without the sign-in, and with it when the host is marked; a host off the list, and a denied host under a wildcard are refused before anything is sent; `*` is refused until an administrator allows it, then carries the label on the screen |
 | SANDBOX-13 | Removing a package version's shared folder: the launcher takes a request that removes a folder under `shared` by its path, only from the account that shared it, and refuses while a run reads that folder. The Runner's package cleanup asks for it once a version is retired and no channel serves it. Example: Ana retires `orders` 1.3.0; after its last run ends, the Runner asks the launcher to remove `packages/orders/1.3.0`, and the removal is audited | SANDBOX-5 | S | tests: another account's removal is refused; a removal while a run reads the folder is refused; a retired version's folder is gone after its last run and its audit row is written |
 | SANDBOX-14 | Review how the launcher is installed and updated. Today the Runner and the Workspace each carry a copy of the launcher, and each install copies it to `/opt/dbdatakit-sandbox` and restarts it. To settle: which copy wins when the two products are at different versions; whether a restart stops the other product's runs; who removes the launcher when both products are gone. The review also covers container mode: where the Runner and the Workspace run as container images, a package install of them on the host adds little; the host may then need only the launcher and the container platform, with the products shipped as images that reach the launcher through its mounted socket and folders. Options include a launcher installed and upgraded on its own, with each product requiring a minimum version. The outcome is a design for the owner, then the rework, which may also change the INSTALLER subject's Linux install | none | S | the owner has approved a design, and the install tests cover an upgrade of one product while the other's run is in flight |
@@ -118,7 +118,6 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 | SANDBOX-18 | Interface packages for the run's own services: progress, steps, logs, the work queue and tracking get versioned interface packages with nothing else in them (like `DbDataKit.Connections.Api*`), split out of the job library; the library keeps the implementations, and a job compiles against the interfaces only | none | M | a test job that references only the interface packages and the connection APIs builds and runs on the Runner; the existing job tests pass unchanged |
 | SANDBOX-19 | The in-process backing: an Unsandboxed (allowed) job's connection-API slots are filled with the connectors directly (`DbDataKit.Connectors`), with the binding's login in the job's process and the outbound list checked when each connection opens; today they are filled only with hosted handles | SANDBOX-18 | M | the same job passes sandboxed (hosted) and unsandboxed (in process) with no change to its code; an address off the list is refused in process too |
 | SANDBOX-20 | The older direct clients (`ConnectionGrant`, `OutsideHttp`, the file clients) are marked unsupported for new jobs in their docs and by the code analyzers, as a warning; they keep working | SANDBOX-19 | S | an analyzer test: a job that uses one gets the warning naming the supported interface to use instead; existing jobs build unchanged |
-| SANDBOX-21 | Rename the job library so "kit" names nothing: the `DbDataKit.Runner.Kit` namespace and packages (`.Kit`, `.Kit.Http`, `.Kit.Landing`, `.Kit.Testing`, `.Kit.Formats`, `.Kit.Changes`, `.Kit.Outbound`, `.Kit.Analyzers`) take the name `DbDataKit.Jobs` (`DbDataKit.Jobs.Http`, `DbDataKit.Jobs.Testing`, and so on), and every doc, comment, screen and template that says "the kit" names the library or the specific class instead. The old package names fail with a message naming the new ones; a check in `scripts/` refuses "the kit" and `Runner.Kit` in new text | none | M | the solution builds under the new names; the check fails on a planted "the kit"; templates and docs use the new names |
 | SANDBOX-22 | A versioning strategy for the job contract (the connection APIs and the run's services, their interfaces and the records they pass), brought to the owner as a design first: how a version is numbered and frozen (like `docs/formats.json`), what change is allowed within a version (adding a member with a default, adding a record field) and what needs a new version, how two versions co-exist in one Runner and in one job (side-by-side interface packages, or an old version served through the new one), how a package says which versions it was built against, and how the Runner refuses one it cannot serve. The design weighs at least (a) one package per API, with side-by-side packages for each major version and shims from an old version to the new, and (b) one package holding every version in V1/V2 namespaces or suffixes, where a new version may extend the old interface, a SemVer major release drops versions no longer supported, and separate shim packages keep the old ones working for a short migration; each with its cost to the suite's maintainers and to package authors. Goal: once an interface is stable and supported, moving to a new version is simple and safe | none | S | the owner has approved the design; it is written into the APIs' docs and `docs/formats.json` lists the stable interfaces |
 
 ## What exists today
@@ -145,10 +144,10 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
   executable task can be given its login in environment variables.
 - **Sync's drivers and scripts:** YAML and compiled drivers, `driver.csx` and metadata scripts load from NuGet packages and run inside the Sync
   engine's process, which holds the source's and target's logins.
-- **Test doubles:** `RecordedHttp` (format `http-recording/1`) and `FakeFileShare` in `DbDataKit.Runner.Kit.Testing`.
+- **Test doubles:** `RecordedHttp` (format `http-recording/1`) and `FakeFileShare` in `DbDataKit.Jobs.Testing`.
 - **Connection APIs, version 1:** `files/1`, `database/1` and `http/1` are contract packages (`DbDataKit.Connections.Api` and its `.Files`,
   `.Database` and `.Http` packages) that reference nothing else of the suite. The shipped connectors in `DbDataKit.Connectors` implement them over
-  the clients above: the file stores of `Connections.Files`, the database providers with Transfer's write gate and bulk writers, and the kit's HTTP
+  the clients above: the file stores of `Connections.Files`, the database providers with Transfer's write gate and bulk writers, and the `DbDataKit.Jobs` library's HTTP
   client with `Connections.Http`'s sign-ins. The Runner's connector runtime calls them for a job's hosted connections.
 - **A script's Test:** builds and stages the whole Sync set on a Runner, in the channel the Scripts tab presets.
 
@@ -317,14 +316,14 @@ volumes, and every capability dropped. wslc's public API has no account, read-on
 - the session's memory and CPU are the limit of every run in it, and the administrator sizes the session;
 - the launcher enforces each run's time limit itself.
 
-The install sets `AllowWSLContainerPrivileged` to 0 and lists the registry of our runtime image in `WSLContainerRegistryAllowlist`. wslc starts
+The install sets no machine-wide wslc policy: `AllowWSLContainerPrivileged` and `WSLContainerRegistryAllowlist` apply to every user of wslc on the machine, so they are optional hardening an administrator may set on a machine used only by the suite. wslc starts
 from a service (checked in CI on Windows Server 2025, below).
 
 **What the CI check found on Windows Server 2025**, checked by the job `Sandbox wslc check (Windows Server 2025)`
 (`.github/workflows/sandbox-wslc.yml`, runs 46575201775 and 46662178386) with the probe `Shared/tests/DbDataKit.Sandbox.WslcProbe` (`wslc-probe.exe`,
 driven by its `wslc-check.ps1`, which also runs by hand on a Windows 11 machine as an administrator). The job takes about 6 minutes of a Windows runner, so it runs on pull requests and pushes that change
 `Shared/src/DbDataKit.Sandbox`, the probe, the workflow or `Directory.Packages.props` (where the wslc package's version is), and anyone can start it
-by hand; a change elsewhere in Shared does not start it. SANDBOX-11 moves its Windows tests into this job:
+by hand; a change elsewhere in Shared does not start it. The launcher's own Windows checks run in the same job (docs/sandbox.md, "Windows (wslc)"):
 
 - **wslc is there.** The runner `windows-2025` is Windows Server 2025 Datacenter 24H2 (build 26100.33828), a Hyper-V virtual machine with 2 cores
   and 16 GB that runs a hypervisor of its own, so nested virtualization works. The features Hyper-V, VirtualMachinePlatform and
@@ -338,7 +337,7 @@ by hand; a change elsewhere in Shared does not start it. SANDBOX-11 moves its Wi
   account's local application data.
 - **From a service under a virtual account.** The same service under `NT SERVICE\WslcProbeVa` passes every check too, with the storage in a
   folder and under its profile (`C:\Windows\ServiceProfiles\WslcProbeVa\AppData\Local`), which the service manager loads. There is no error
-  to record: on WSL 3.0.5 a virtual account works, so the launcher service runs as one (SANDBOX-11).
+  to record: on WSL 3.0.5 a virtual account works, so the launcher service runs as one.
 - **What a container reaches.** With networking `None`, every capability dropped, the run's folder at `/work` and a shared folder read-only at
   `/shared`: the container has only `lo`; a connection to 1.1.1.1 fails with "Network unreachable" and one to the loopback is refused; `CapEff`,
   `CapPrm` and `CapBnd` are 0, seccomp is in filter mode, and `NoNewPrivs` is 0 (wslc does not set it); a file written to `/work` appears in the
@@ -386,7 +385,7 @@ source of `src/windows/service/exe/WSLCSessionManager.cpp`, commit f753835d of 2
 - **Controls for administrators** (`intune/WSL.admx`, registry `HKLM\Software\Policies\WSL`): `AllowWSLContainer` (0 blocks wslc for every
   account and program), `AllowWSLContainerPrivileged` (0 refuses privileged containers and added capabilities, with `WSLC_E_CAPABILITY_ADDITIONS_DISABLED`),
   `WSLContainerRegistryAllowlist` (the registries images may be pulled from), and WSL's own `AllowWSL`. The same settings are offered through Intune.
-  An install that uses wslc should set `AllowWSLContainerPrivileged` to 0 and list the registry of our runtime image.
+  An administrator may set `AllowWSLContainerPrivileged` to 0 and list the registry of our runtime image on a machine used only by the suite; the install does not, because both apply to every user of wslc on the machine.
 
 **Checking wslc by hand on Windows 11.** The CI check answers these questions on Windows Server 2025; on Windows 11 the check by hand is needed
 only where Windows 11 differs, and the CI job's script `Shared/tests/DbDataKit.Sandbox.WslcProbe/wslc-check.ps1` runs the same probes there. On a Windows 11 machine with WSL installed (`wsl --install --no-distribution`, then a restart) and the
@@ -615,7 +614,7 @@ that the address is on the Runner's outbound list, adds the sign-in, sends the r
 
 **How author code reaches the connector runtime.**
 
-- **A .NET job in a process sandbox:** through the runner protocol, which gains the operations of each connection API. The kit's `Slot<T>` keeps its shape
+- **A .NET job in a process sandbox:** through the runner protocol, which gains the operations of each connection API. The `DbDataKit.Jobs` library's `Slot<T>` keeps its shape
   (`Slots.Warehouse.OpenAsync`), so existing jobs change little: what `OpenAsync` returns becomes a connection handle, served by the connector runtime, instead of a live client.
 - **A WebAssembly component (low priority):** through the same operations declared as a WIT interface, called directly inside the connector runtime.
 - **Unsandboxed (allowed):** in its own process: the same connection APIs are backed by the connectors directly, with the binding's login in the job's
@@ -631,7 +630,7 @@ through a handle only when its own code needs to look at them. Otherwise it pass
   - Rows: `warehouse.WriteFrom(erp.Query("select * from orders where changed > @since"))`. Transfer's writers do the copy.
   - Files: `archive.Write("2026/11/orders.csv", inbox.Open("orders.csv"))` copies a file from an SFTP folder to Azure Blob, streamed by the connector runtime.
   - Rows to a file, or a file to rows: `archive.Write("orders.parquet", erp.Query(...).As(Parquet))` and
-    `warehouse.WriteFrom(inbox.Open("orders.csv").As(Csv))`. These use the kit's formats in the connector runtime.
+    `warehouse.WriteFrom(inbox.Open("orders.csv").As(Csv))`. These use the `DbDataKit.Jobs` library's formats in the connector runtime.
 - **Streams:** when the job's code has to read the data, rows cross into the sandbox as Arrow record batches and bytes as chunks, over the protocol's
   socket, in both directions.
 - **Runtime functions:** for work that has to see every row or byte but shouldn't pull it into the sandbox (a transform, a hash, a validation), the
@@ -789,7 +788,7 @@ What the early version leaves out, each to be worked out and split into tasks wh
 - **Warm containers reused for runs of the same package version**, only if measurements show that start time matters for a kind of work.
 - **Kubernetes Jobs as a second container platform:** the launcher starts each run as a Job in a cluster, for installs that run the suite there.
 - **An option, not built: AppContainers for Windows production.** Plain AppContainers on the same named pipe and with the same request ("Windows
-  Server, later", in "The sandbox") could later support production on Windows Server 2025 or any other supported version, where wslc (SANDBOX-11)
+  Server, later", in "The sandbox") could later support production on Windows Server 2025 or any other supported version, where wslc (docs/sandbox.md, "Windows (wslc)")
   is supported only for development and test.
 - **Bubblewrap directly**, for installs with no container platform, if it is ever wanted ("Why not Bubblewrap or MXC", in "The sandbox").
 - **More platforms:** macOS (Seatbelt).
@@ -962,6 +961,21 @@ connection is closed. Options: (a) as built; (b) read the catalog on the open co
 needs no second connection and no kept string, but reports less (no primary keys on most drivers). Recommendation: (a): the primary key is
 part of the API's catalog entry, and the Gateway reads ODBC catalogs the same way.
 
+### SANDBOX-P34: the Windows launcher's defaults
+
+Default, awaiting the owner. Example: Ana installs the Workspace on her Windows 11 laptop with `install.ps1 -InstallService`. Without editing
+anything she gets:
+
+- the wslc session `dbdatakit-sandbox` with 4096 MB and 2 CPUs, its disk in `%ProgramData%\DbDataKit\sandbox\session` (wslc's own default is
+  2000 MB and 2 CPUs; a run may ask for up to 2048 MB, so the session is sized for one such run and the session's own needs);
+- the pipe `\\.\pipe\dbdatakit-sandbox`, the folder `%ProgramData%\DbDataKit\sandbox`, the program in `%ProgramFiles%\DbDataKit\sandbox`;
+- the service `DbDataSandbox`, started automatically with a delay after boot;
+- a Runner or Workspace that waits 10 seconds for the pipe before it treats the launcher as missing (`sandbox.missing` then decides);
+- each run's container named `dbdatakit-run-<run id>`, because wslc cannot list containers by label: the launcher's next start finds a container
+  a crash left by the run folder it left.
+
+Options: keep these; or size the session from the machine (for example half its memory). Recommendation: keep them; every value is a setting.
+
 ### SANDBOX-P45: the Workspace's package carries Bun, rather than its install downloading it
 
 Default, awaiting the owner. Ana installs the Workspace from its zip, its MSI or Scoop on a machine with no access to GitHub. Built: the release job
@@ -1002,6 +1016,38 @@ which is under the LGPL 2. Built: the package carries the program and a copy of 
 licence file (from the pinned release's tag, hash-checked like the archive) to `bun/`, and a line to the package's notices; (b) leave it as built;
 (c) drop Bun from the package and go back to an install-time download (SANDBOX-P45 (b)). Recommendation: (a), after a check of what the LGPL asks of
 a redistributed program that links it.
+
+### SANDBOX-P50: the manifest key `built_against.kit`
+
+Default, awaiting the owner. The job library is `DbDataKit.Jobs`, but a package manifest still writes its contract as
+`built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }`, because `package/1` is frozen; the C# property is now
+`BuiltAgainst.Jobs` and the Runner's refusal says "built against DbDataKit.Jobs contract 0". Options: (a) as built: the key keeps its name;
+(b) rename the key to `jobs` in place, as the owner allowed for `access:` on 2026-11-12, re-recording the hash: a manifest that says `kit:`
+then fails, naming the new key; (c) rename it in a `package/2`, the reader taking both. Recommendation: (b) now, while the suite is before its
+first stable release and every package is rebuilt by `package build` anyway.
+
+### SANDBOX-P51: the old word in the index of subjects
+
+Default, awaiting the owner. `planning/README.md` describes INTEGRATIONS by the old word for the job library (line 44, "features: the ...,
+its sources and targets, triggers and screens"); a worker does not edit the index, so the line is in `scripts/kit_name_baseline.txt` and `check_kit_name.py`
+passes over it. Options: (a) a session changes it to "`DbDataKit.Jobs`, its sources and targets, triggers and screens" and deletes the baseline
+line (the check then fails until the line goes, as the baseline only shrinks); (b) leave it. Recommendation: (a).
+
+### SANDBOX-P52: the other things called kit
+
+Default, awaiting the owner. Only the job library was renamed. These still say kit, with another meaning: Build's agent kit
+(`dbdatabuild project agent-kit`, "the agent kit"), the console's old id `kit` (the CI suite `kit`, the secret service `kit` in
+`scripts/rename_secret_names.py`, `StateLogins` reading `kit` as `console`), the folders `Kit\console` and `Kit\runner` in the Windows install
+test, and Slack's Block Kit. `check_kit_name.py` refuses only the old library name and the two words of the old phrase, so "the agent kit" passes. Options: (a) as
+built; (b) rename the agent kit too (for example "agent files"), and the console's `kit` id where it is still read. Recommendation: (a) for the
+agent kit, whose name says what it is; (b) for the console's `kit` id as a task of the subject that owns it.
+
+### SANDBOX-P53: a compiled project that still references the old packages
+
+Default, awaiting the owner. A csx integration that names the old namespace fails `package build` with `DBD-INT-RENAMED`, naming the new
+name. A compiled .NET project with a `<PackageReference>` to an old package name fails at restore with NuGet's "package not found",
+which does not name `DbDataKit.Jobs`; the release note says what to do. Options: (a) as built; (b) publish a last version of each old package
+whose build target fails with a message naming the new package. Recommendation: (a): no package of the old names has had a stable release.
 
 ## Needs from other subjects
 

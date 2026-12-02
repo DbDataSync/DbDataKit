@@ -1,7 +1,7 @@
 using System.Text.Json;
 using DbDataKit.Catalog;
 using DbDataKit.Metadata;
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Runner.Metadata;

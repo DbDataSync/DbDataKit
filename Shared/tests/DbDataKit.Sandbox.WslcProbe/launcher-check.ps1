@@ -1,0 +1,76 @@
+# Checks the sandbox launcher on wslc on this machine, run as an administrator:
+#   1. builds our runtime image (DbDataSandbox/runtime-image) with the wslc command and saves it to a file;
+#   2. runs the launcher as this account on a pipe of its own (wslc-probe launcher): isolation, the time limit, an image that runs as root refused;
+#   3. installs dbdatakit-sandbox as the Windows service DbDataSandbox under NT SERVICE\DbDataSandbox, gives it the image as a file in its images
+#      folder, starts it and sends it the same runs through its pipe (wslc-probe client).
+# Each run writes <Root>\out\<mode>-<account>.txt; the script prints every file and fails when a check did not pass. It removes the service and
+# the launcher's folder when it ends.
+param(
+    [Parameter(Mandatory)] [string] $Probe,       # the published wslc-probe.exe
+    [Parameter(Mandatory)] [string] $Launcher,    # the published dbdatakit-sandbox.exe (Windows build)
+    [Parameter(Mandatory)] [string] $ImageContext, # DbDataSandbox/runtime-image
+    [string] $Root = 'C:\wslcprobe'
+)
+$ErrorActionPreference = 'Stop'
+$failures = [System.Collections.Generic.List[string]]::new()
+$image = 'dbdatakit-sandbox-dotnet:ci'
+$imageFile = Join-Path $Root 'dotnet.tar'
+$launcherRoot = Join-Path $env:ProgramData 'DbDataKit\sandbox'
+New-Item -ItemType Directory -Force (Join-Path $Root 'out') | Out-Null
+
+function Show([string] $file) {
+    if (Test-Path $file) { "--- $file"; Get-Content $file } else { "--- ${file}: not written" }
+}
+
+function Passed([string] $file) {
+    (Test-Path $file) -and ((Get-Content $file | Where-Object { $_ -like 'result: *' } | Select-Object -Last 1) -eq 'result: pass')
+}
+
+try {
+    "== 1. Build our runtime image with wslc and save it"
+    wslc build -t $image $ImageContext
+    if ($LASTEXITCODE) { throw "wslc build failed ($LASTEXITCODE)" }
+    wslc save -o $imageFile $image
+    if ($LASTEXITCODE) { wslc save --help; throw "wslc save failed ($LASTEXITCODE)" }
+    "saved $imageFile, $((Get-Item $imageFile).Length) bytes"
+
+    "== 2. The launcher as $env:USERNAME on a pipe of its own"
+    & $Probe launcher $Root $image $imageFile
+    $file = Join-Path $Root "out\launcher-$env:USERNAME.txt"
+    Show $file
+    if (-not (Passed $file)) { $failures.Add('the launcher as this account') }
+
+    "== 3. The launcher as the Windows service DbDataSandbox"
+    $settings = Join-Path $launcherRoot 'sandbox.yaml'
+    & $Launcher install --serve "$env:COMPUTERNAME\$env:USERNAME" --settings $settings --to (Join-Path $Root 'program')
+    if ($LASTEXITCODE) { throw "dbdatakit-sandbox install failed ($LASTEXITCODE)" }
+    # no runtime image for wslc is published yet: the check gives the service its runtime and the image as a file
+    Add-Content $settings "runtimes:`n  dotnet: $image"
+    New-Item -ItemType Directory -Force (Join-Path $launcherRoot 'images') | Out-Null
+    Copy-Item $imageFile (Join-Path $launcherRoot 'images\dotnet.tar')
+    Get-Content $settings
+    sc.exe qc DbDataSandbox
+    $since = Get-Date
+    sc.exe start DbDataSandbox | Out-Host
+    $deadline = (Get-Date).AddSeconds(600)
+    while (-not (Test-Path '\\.\pipe\dbdatakit-sandbox') -and (Get-Date) -lt $deadline) {
+        if ((Get-Service DbDataSandbox).Status -eq 'Stopped') { break }
+        Start-Sleep -Seconds 3
+    }
+    sc.exe queryex DbDataSandbox
+    & $Probe client $Root $launcherRoot
+    $file = Join-Path $Root "out\client-$env:USERNAME.txt"
+    Show $file
+    if (-not (Passed $file)) {
+        $failures.Add('the launcher as the Windows service under NT SERVICE\DbDataSandbox')
+        "--- application events since $since"
+        Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $since } -ErrorAction SilentlyContinue |
+            Select-Object -First 30 | ForEach-Object { "$($_.TimeCreated) $($_.ProviderName) $($_.Id) $($_.Message)" }
+    }
+}
+finally {
+    if (Get-Service DbDataSandbox -ErrorAction SilentlyContinue) { sc.exe stop DbDataSandbox 2>&1 | Out-Null; Start-Sleep -Seconds 5; sc.exe delete DbDataSandbox 2>&1 | Out-Null }
+}
+
+if ($failures.Count) { "Failed: $($failures -join '; ')"; exit 1 }
+"Every check passed"

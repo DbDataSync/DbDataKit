@@ -1,11 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- dbdatakit-sandbox: the sandbox launcher's program, packaged with the Runner and the Workspace. It holds the container platform's socket, so it
-       stays small: the library DbDataKit.Sandbox and a host. -->
+       stays small: the library DbDataKit.Sandbox and a host. It is built twice: for Linux (net10.0, Docker's API on a Unix socket) and for Windows
+       (wslc's API on a named pipe, as a Windows service), since wslc's library needs a Windows target. -->
   <PropertyGroup>
+    <TargetFramework></TargetFramework>
+    <TargetFrameworks>net10.0;net10.0-windows10.0.26100.0</TargetFrameworks>
     <OutputType>Exe</OutputType>
     <AssemblyName>dbdatakit-sandbox</AssemblyName>
     <RootNamespace>DbDataSandbox</RootNamespace>
     <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' != 'net10.0'">
+    <!-- wslc's C# projection was compiled against the Windows SDK projection 10.0.26100.79; an older one does not build. -->
+    <WindowsSdkPackageVersion>10.0.26100.80</WindowsSdkPackageVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
   </PropertyGroup>
   <ItemGroup>
     <DbDataKitReference Include="Sandbox" />
@@ -13,8 +22,18 @@
     <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
     <InternalsVisibleTo Include="DbDataSandbox.Tests" />
   </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' != 'net10.0'">
+    <DbDataKitReference Include="Sandbox.Wslc" />
+    <DbDataKitReference Include="Hosting.WindowsService" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <Compile Remove="Windows/**" />
+  </ItemGroup>
   <ItemGroup>
-    <!-- shipped beside the program: the runtimes' images (pinned by digest), gVisor's pinned release and its install -->
-    <None Include="runtimes.yaml;gvisor.pin;install-gvisor.sh" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- shipped beside the program: the runtimes' images (pinned by digest), gVisor's pinned release and its install; for Windows the runtimes
+         of wslc, whose images set an unprivileged USER of their own -->
+    <None Include="runtimes.yaml;gvisor.pin;install-gvisor.sh" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <None Include="runtimes.wslc.yaml" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="'$(TargetFramework)' != 'net10.0'" />
   </ItemGroup>
 </Project>

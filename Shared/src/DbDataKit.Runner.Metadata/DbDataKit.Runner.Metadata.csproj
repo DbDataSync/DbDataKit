@@ -8,7 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
-    <ProjectReference Include="..\DbDataKit.Runner.Kit\DbDataKit.Runner.Kit.csproj" />
+    <ProjectReference Include="..\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />
     <ProjectReference Include="..\DbDataKit.Metadata\DbDataKit.Metadata.csproj" />
     <ProjectReference Include="..\DbDataKit.Catalog.Cache\DbDataKit.Catalog.Cache.csproj" />   <!-- the answer of discover is a connection of catalog-cache/2 -->
     <ProjectReference Include="..\DbDataKit.Connections\DbDataKit.Connections.csproj" />

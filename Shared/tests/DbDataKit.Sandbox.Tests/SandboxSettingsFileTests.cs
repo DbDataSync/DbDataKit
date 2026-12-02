@@ -79,6 +79,49 @@ public sealed class SandboxSettingsFileTests
         Assert.Contains(message, e.Message, StringComparison.Ordinal);
         Assert.StartsWith("sandbox.yaml: ", e.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void A_windows_launcher_reads_its_pipe_its_session_and_the_served_accounts_as_sids()
+    {
+        var diagnostics = new List<ConfigDiagnostic>();
+        var node = StrictYamlReader.Read("""
+            runtimes:
+              dotnet: registry.example/sandbox-dotnet@sha256:0123
+            serve: ['NT SERVICE\DbDataRunner', S-1-5-21-1-2-3-1001]
+            pipe: sandbox-test
+            session:
+              memory_mb: 8192
+              cpus: 4
+            """, "sandbox.yaml", diagnostics);
+        Assert.Empty(diagnostics);
+
+        var settings = SandboxSettingsFile.Read(node, "sandbox.yaml", _ => null, SandboxSettingsFile.WindowsSid);
+
+        Assert.Equal(SandboxSettingsFile.DefaultWindowsRoot, settings.Launcher.Root);
+        Assert.Equal("sandbox-test", settings.Pipe);
+        Assert.Equal(new SandboxSessionSettings("dbdatakit-sandbox", Path.Combine(SandboxSettingsFile.DefaultWindowsRoot, "session"), 8192, 4), settings.Session);
+        // the SID Windows gives NT SERVICE\DbDataRunner, known from the name alone
+        Assert.Equal(new HashSet<string> { "S-1-5-80-3862533623-2772866762-410968076-2938674833-476081058", "S-1-5-21-1-2-3-1001" }, settings.Launcher.ServedSids.ToHashSet());
+        Assert.Empty(settings.Launcher.ServedAccounts);
+    }
+
+    [Fact]
+    public void A_windows_launcher_takes_its_session_s_defaults_and_refuses_an_account_it_cannot_find()
+    {
+        var diagnostics = new List<ConfigDiagnostic>();
+        var plain = SandboxSettingsFile.Read(StrictYamlReader.Read("runtimes:\n  dotnet: x\n", "sandbox.yaml", diagnostics), "sandbox.yaml", _ => null, _ => null);
+        Assert.Equal(SandboxSessionSettings.DefaultPipe, plain.Pipe);
+        Assert.Equal(4096, plain.Session.MemoryMb);
+        Assert.Equal(2, plain.Session.Cpus);
+
+        var e = Assert.Throws<SandboxSettingsException>(() => SandboxSettingsFile.Read(
+            StrictYamlReader.Read("runtimes:\n  dotnet: x\nserve: [nobody]\n", "sandbox.yaml", diagnostics), "sandbox.yaml", _ => null, _ => null));
+        Assert.Equal("sandbox.yaml: `serve` (line 3) names the account 'nobody', which this machine does not have.", e.Message);
+
+        var session = Assert.Throws<SandboxSettingsException>(() => SandboxSettingsFile.Read(
+            StrictYamlReader.Read("runtimes:\n  dotnet: x\nsession:\n  disk_gb: 10\n", "sandbox.yaml", diagnostics), "sandbox.yaml", _ => null, _ => null));
+        Assert.StartsWith("sandbox.yaml: `session.disk_gb` (line 4) is not a setting of the launcher; it takes session.name, session.storage, session.memory_mb, session.cpus.", session.Message);
+    }
 }
 
 /// <summary>The install's edit of the settings file.</summary>

@@ -172,6 +172,19 @@ try {
     & $exe @registerArgs
     if ($LASTEXITCODE) { throw 'Registering the Windows service failed.' }
   }
+  # --- The sandbox launcher (a product that runs author code ships it in sandbox\) ---
+  # On Windows it runs author code in wslc containers, as the service DbDataSandbox under NT SERVICE\DbDataSandbox, serving this product's
+  # service account. wslc is for development and test installs; production runs on Linux. It is set up only with the product's service, and
+  # not started: it needs a runtime image for wslc in its settings first. Design: docs/sandbox.md#windows-wslc
+  $sandboxDll = Join-Path $InstallDir 'sandbox\dbdatakit-sandbox.dll'
+  if ($onWindows -and $Bound.ServiceName -and $InstallService -and (Test-Path $sandboxDll)) {
+    if (Get-Command wslc -ErrorAction SilentlyContinue) {
+      & dotnet $sandboxDll install --serve "NT SERVICE\$($Bound.ServiceName)"
+      if ($LASTEXITCODE) { Write-Warning "$display is installed, but its sandbox launcher was not set up (see the message above). $display refuses to run author code until it is, or until 'sandbox.missing: allow' is set in its server.yaml." }
+    } else {
+      Write-Warning "wslc is not installed, so the sandbox launcher was not set up. $display refuses to run author code until it is, or until 'sandbox.missing: allow' is set in its server.yaml. Install WSL ('wsl --install --no-distribution') and run this install again."
+    }
+  }
   if ($AnnounceUrl) {
     if (-not $Bound.Announces) { Write-Warning "$display does not announce itself to a console; -AnnounceUrl is ignored." }
     else {

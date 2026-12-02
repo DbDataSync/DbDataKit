@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text;
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 using DbDataKit.Scripting;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -40,7 +40,7 @@ public sealed record PackageBuildResult(bool Succeeded, string Message, IReadOnl
 /// <list type="number">
 /// <item>read <c>package.yaml</c> with the runner's own strict reader;</item>
 /// <item>read every <c>src/**/*.csx</c>, lift its <c>#r "nuget: Id, 1.2.3"</c> lines out (blanked, so line numbers survive) and restore those packages with the shared resolver: exact versions, hashes pinned in <c>package.lock</c>, offline from a cache or a folder feed;</item>
-/// <item>compile all the files together as one library (they are ordinary C#: types, no top-level statements) against the runtime's own assemblies, the kit and the packages' compile assets, deterministically, with an embedded PDB so a stack trace names a file and a line;</item>
+/// <item>compile all the files together as one library (they are ordinary C#: types, no top-level statements) against the runtime's own assemblies, DbDataKit.Jobs and the packages' compile assets, deterministically, with an embedded PDB so a stack trace names a file and a line;</item>
 /// <item>load the result into a collectible context and check that the manifest's tasks and the <c>[RunnerTask]</c> job classes are the same set;</item>
 /// <item>write <c>package.yaml</c> and <c>files/</c> (the assembly in <c>bin/</c>, the packages' run-time assemblies beside it, the project's own <c>files/</c> folder), which is what <c>package publish</c> takes.</item>
 /// </list>
@@ -50,7 +50,7 @@ public static class CsxPackageBuilder
 {
     private static readonly string[] GlobalUsings =
     [
-        "System", "System.Collections.Generic", "System.IO", "System.Linq", "System.Net.Http", "System.Text", "System.Threading", "System.Threading.Tasks", "DbDataKit.Runner", "DbDataKit.Runner.Kit",
+        "System", "System.Collections.Generic", "System.IO", "System.Linq", "System.Net.Http", "System.Text", "System.Threading", "System.Threading.Tasks", "DbDataKit.Runner", "DbDataKit.Jobs",
     ];
 
     public static async Task<PackageBuildResult> BuildAsync(string root, string outputFolder, PackageBuildOptions options, CancellationToken cancellationToken = default)
@@ -86,6 +86,8 @@ public static class CsxPackageBuilder
             string text;
             try { text = File.ReadAllText(file, new UTF8Encoding(false, true)); }
             catch (Exception ex) when (ex is IOException or DecoderFallbackException) { diagnostics.Add(BuildDiagnostic.Error("DBD-INT-READ", $"{relative} cannot be read as UTF-8 text: {ex.Message}", relative)); continue; }
+            if (RenamedJobsLine(text) is { } renamed)
+                diagnostics.Add(BuildDiagnostic.Error("DBD-INT-RENAMED", $"{relative} names {OldJobsName}, which is now {NewJobsName}: write {NewJobsName} (and {NewJobsName}.Http, .Formats, .Landing, .Changes, .Outbound, .Testing for its parts).", relative, renamed));
             try
             {
                 var (packages, blanked) = ScriptDirectives.Extract(text, exactOnly: true);
@@ -139,7 +141,7 @@ public static class CsxPackageBuilder
         var reference = ReferencePack();
         if (framework.Count == 0)
             return PackageBuildResult.Failed("The runtime's assemblies were not found.", [.. diagnostics, BuildDiagnostic.Error("DBD-INT-RUNTIME", "The shared framework (Microsoft.NETCore.App) of the .NET runtime was not found next to this program or in DOTNET_ROOT, so there is nothing to compile against.")]);
-        var references = (reference?.Values ?? framework.Values).Concat(KitReferences()).Concat(LibraryReferences()).Concat(closure.Compile.Values).Distinct(StringComparer.OrdinalIgnoreCase).Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
+        var references = (reference?.Values ?? framework.Values).Concat(JobsReferences()).Concat(LibraryReferences()).Concat(closure.Compile.Values).Distinct(StringComparer.OrdinalIgnoreCase).Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
         var compilation = CSharpCompilation.Create(assemblyName, trees, references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, nullableContextOptions: NullableContextOptions.Enable, deterministic: true, allowUnsafe: false));
 
@@ -169,7 +171,7 @@ public static class CsxPackageBuilder
         var assemblyPath = Path.Combine(filesFolder, launchAssembly.Replace('/', Path.DirectorySeparatorChar));
         File.WriteAllBytes(assemblyPath, bytes);
         written.Add(launchAssembly);
-        // the kit's libraries for integrations (HTTP, file formats, landing) are not in the task host: they travel beside the job, with what they stand on
+        // the integration libraries of DbDataKit.Jobs for integrations (HTTP, file formats, landing) are not in the task host: they travel beside the job, with what they stand on
         foreach (var path in LibraryReferences().OrderBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase))
         {
             var relative = "bin/" + Path.GetFileName(path);
@@ -284,17 +286,30 @@ public static class CsxPackageBuilder
         return [.. (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries), "/usr/share/dotnet", "/usr/lib/dotnet", "/usr/local/share/dotnet", @"C:\Program Files\dotnet"];
     }
 
-    /// <summary>The kit and what its public surface stands on, as files: <c>DbDataKit.Runner.Kit</c> and every assembly outside the shared framework that it references, transitively.</summary>
+    /// <summary>The former name of <c>DbDataKit.Jobs</c>, written in two parts so the repository check that refuses the old name in new text passes over this line.</summary>
+    public const string OldJobsName = "DbDataKit.Runner" + ".Kit";
+
+    /// <summary>The name of the job library and the prefix of its parts.</summary>
+    public const string NewJobsName = "DbDataKit.Jobs";
+
+    /// <summary>The 1-based line of a source that names the job library by its former name (a <c>using</c>, a qualified name or a package directive), or null: such a source fails with a finding naming the new name, not with a missing namespace.</summary>
+    internal static int? RenamedJobsLine(string text)
+    {
+        var at = text.IndexOf(OldJobsName, StringComparison.Ordinal);
+        return at < 0 ? null : text.AsSpan(0, at).Count('\n') + 1;
+    }
+
+    /// <summary>DbDataKit.Jobs and what its public surface stands on, as files: <c>DbDataKit.Jobs</c> and every assembly outside the shared framework that it references, transitively.</summary>
 #pragma warning disable IL3000 // Assembly.Location is empty in a single-file app; an assembly without a file is skipped below (Length == 0), so the empty string is handled
-    public static IReadOnlyList<string> KitReferences(params Assembly[] also) => [.. Walk([typeof(RunnerJobBase).Assembly, .. also], new HashSet<string>()).Values];
+    public static IReadOnlyList<string> JobsReferences(params Assembly[] also) => [.. Walk([typeof(RunnerJobBase).Assembly, .. also], new HashSet<string>()).Values];
 
     /// <summary>
-    /// The kit's libraries for integrations (plan 27a IX21): the HTTP client with paging (<c>DbDataKit.Runner.Kit.Http</c>), the file formats and the landing helpers, with what they stand on, as files, less what the kit itself provides. A csx integration compiles against
-    /// them and they are copied beside the job in <c>bin/</c> (the task host carries only the kit), so a job and its tests agree on their types.
+    /// the integration libraries of DbDataKit.Jobs for integrations (plan 27a IX21): the HTTP client with paging (<c>DbDataKit.Jobs.Http</c>), the file formats and the landing helpers, with what they stand on, as files, less what DbDataKit.Jobs itself provides. A csx integration compiles against
+    /// them and they are copied beside the job in <c>bin/</c> (the task host carries only DbDataKit.Jobs), so a job and its tests agree on their types.
     /// </summary>
     public static IReadOnlyList<string> LibraryReferences() => [.. Walk(LibraryRoots, new HashSet<string>(HostAssemblyNames(), StringComparer.OrdinalIgnoreCase)).Values];
 
-    private static Assembly[] LibraryRoots => [typeof(Kit.Http.OutsideHttp).Assembly, typeof(Kit.Formats.DelimitedReader).Assembly, typeof(Kit.Landing.StagingLander).Assembly];
+    private static Assembly[] LibraryRoots => [typeof(global::DbDataKit.Jobs.Http.OutsideHttp).Assembly, typeof(global::DbDataKit.Jobs.Formats.DelimitedReader).Assembly, typeof(global::DbDataKit.Jobs.Landing.StagingLander).Assembly];
 
     private static IReadOnlySet<string> LibraryNames() => LibraryReferences().Select(p => Path.GetFileNameWithoutExtension(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
@@ -315,6 +330,6 @@ public static class CsxPackageBuilder
     }
 #pragma warning restore IL3000
 
-    /// <summary>The simple names of what <see cref="KitReferences"/> gives: a package of the integration never brings its own copy of these (the task host answers them, so the job and the kit agree on their types).</summary>
-    private static IReadOnlySet<string> HostAssemblyNames() => KitReferences().Select(p => Path.GetFileNameWithoutExtension(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The simple names of what <see cref="JobsReferences"/> gives: a package of the integration never brings its own copy of these (the task host answers them, so the job and DbDataKit.Jobs agree on their types).</summary>
+    private static IReadOnlySet<string> HostAssemblyNames() => JobsReferences().Select(p => Path.GetFileNameWithoutExtension(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 }

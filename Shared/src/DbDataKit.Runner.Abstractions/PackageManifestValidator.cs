@@ -18,7 +18,7 @@ public static class PackageManifestValidator
     /// <summary>The rule for the names of packages and tasks, which are also folder and address names.</summary>
     public static readonly Regex NameRule = new("^[a-z0-9][a-z0-9_-]{0,63}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    /// <summary>The rule for slots, inputs, progress values and the parts of a key: a lower-case identifier, because the kit makes typed accessors from them.</summary>
+    /// <summary>The rule for slots, inputs, progress values and the parts of a key: a lower-case identifier, because DbDataKit.Jobs makes typed accessors from them.</summary>
     public static readonly Regex IdentifierRule = new("^[a-z][a-z0-9_]{0,63}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static readonly Regex TypeNameRule = new(@"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -145,7 +145,7 @@ public static class PackageManifestValidator
         else if (!ProtocolRule.IsMatch(built.Protocol)) add("built_against.protocol", $"'{built.Protocol}' is not a protocol name: write it as dbdatakit.runner.v1.");
         if (built.Dotnet is null) { if (manifest.Launch.Kind == LaunchKind.Assembly) add("built_against.dotnet", "An assembly package says which .NET runtime it was built for, for example `dotnet: \"10.0\"`."); }
         else if (!VersionRule.IsMatch(built.Dotnet)) add("built_against.dotnet", $"'{built.Dotnet}' is not a .NET version: write it as 10.0.");
-        if (built.Kit is not null && !VersionRule.IsMatch(built.Kit)) add("built_against.kit", $"'{built.Kit}' is not a kit version: write it as 1 or 1.2.");
+        if (built.Jobs is not null && !VersionRule.IsMatch(built.Jobs)) add("built_against.kit", $"'{built.Jobs}' is not a DbDataKit.Jobs version: write it as 1 or 1.2.");
     }
 
     private static void Task(PackageManifest manifest, PackageTask task, string at, Action<string, string> add)
@@ -276,7 +276,7 @@ public static class PackageManifestValidator
         var checkpointNames = checkpoints.Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
         for (var i = 0; i < states.Count; i++)
             if (checkpointNames.Contains(states[i].Name))
-                add($"{at}.state[{i}].name", $"'{states[i].Name}' is both a checkpoint and a state value in {named}; the typed accessors the kit makes would collide. Rename one.");
+                add($"{at}.state[{i}].name", $"'{states[i].Name}' is both a checkpoint and a state value in {named}; the typed accessors DbDataKit.Jobs makes would collide. Rename one.");
 
         for (var i = 0; i < checkpoints.Count; i++)
         {

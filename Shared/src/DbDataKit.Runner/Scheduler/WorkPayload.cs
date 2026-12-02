@@ -29,7 +29,7 @@ public sealed record WorkPayload
     /// <summary>The version to run (text, as the projection names it).</summary>
     public required string Version { get; init; }
 
-    /// <summary>The task's inputs as text (the kit binds them to the job's input record).</summary>
+    /// <summary>The task's inputs as text (DbDataKit.Jobs binds them to the job's input record).</summary>
     public Dictionary<string, string> Inputs { get; init; } = [];
 
     /// <summary>The attempt this item is at: 1 for the first run, 2 for the first retry.</summary>

@@ -8,6 +8,6 @@
   <ItemGroup>
     <PackageReference Remove="xunit.v3" />
     <PackageReference Remove="Microsoft.Testing.Extensions.Retry" />
-    <ProjectReference Include="..\..\src\DbDataKit.Runner.Kit\DbDataKit.Runner.Kit.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />
   </ItemGroup>
 </Project>

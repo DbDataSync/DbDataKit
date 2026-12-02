@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 using DbDataKit.Runner;
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 using DbDataKit.Runner.Protocol;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Secrets;

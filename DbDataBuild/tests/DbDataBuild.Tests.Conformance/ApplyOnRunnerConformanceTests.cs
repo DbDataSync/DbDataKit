@@ -2,13 +2,13 @@ using DbDataBuild.Cli;
 using DbDataBuild.Cli.Runner;
 using DbDataBuild.Execution;
 using DbDataKit.Monitoring;
-using DbDataKit.Runner.Kit.Testing;
+using DbDataKit.Jobs.Testing;
 using Xunit;
 
 namespace DbDataBuild.Tests.Conformance;
 
 /// <summary>
-/// (A part of the apply group.) Plan 28c E21 on real engines: the person-driven writes as the manual-only runner tasks of <see cref="BuildOperations"/>, run through the kit's run simulator in this process (the real task entry, the real command, the
+/// (A part of the apply group.) Plan 28c E21 on real engines: the person-driven writes as the manual-only runner tasks of <see cref="BuildOperations"/>, run through the DbDataKit.Jobs library's run simulator in this process (the real task entry, the real command, the
 /// real tracking tables; the runner's slots are the process environment, as they are in a task process). A plan made by a person is applied by <see cref="ApplyPlanJob"/> with the person the runner recorded
 /// (<c>DBDATAKIT_RUN_REQUESTED_BY</c>): the tracking tables name that person and nobody else; an acknowledgement is one <c>block_log</c> row naming them; a refused plan fails the run naming the diagnostic; a run for nobody names the run.
 /// What is not proved here is the process a runner starts: that is <c>BuildOperationsOnRunnerTests</c> (the published tool, a real runner), which needs the runtime package.
@@ -46,7 +46,7 @@ public partial class ApplyConformanceTests
         }
     }
 
-    private static async Task<SimulatedAttempt> RunJobAsync<TJob>(object input) where TJob : DbDataKit.Runner.Kit.RunnerJobBase, new()
+    private static async Task<SimulatedAttempt> RunJobAsync<TJob>(object input) where TJob : DbDataKit.Jobs.RunnerJobBase, new()
     {
         using var simulator = new RunSimulator<TJob>(input, package: "sales-ops", channel: "prod");
         return await simulator.RunAsync();

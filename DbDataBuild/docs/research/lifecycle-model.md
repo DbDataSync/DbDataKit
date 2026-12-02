@@ -423,7 +423,7 @@ Install the skill and schemas an AI agent needs. Writes: `.claude/skills/dbdatab
 | Parameter | Kind | Default | Meaning |
 |---|---|---|---|
 | `--write` | flag | | install (default: list the files) |
-| `--check` | flag | | CI: fail if the installed kit differs |
+| `--check` | flag | | CI: fail if the installed agent kit differs |
 | `--dir <path>` | option | `.claude/skills/dbdatabuild` | where to install |
 | `--mcp` | flag | | also add the MCP server to `.mcp.json` |
 

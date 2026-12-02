@@ -1,19 +1,19 @@
 using System.Text.Json.Nodes;
 using DbDataBuild.Cli.Runner;
 using DbDataKit.Monitoring;
-using DbDataKit.Runner.Kit.Testing;
+using DbDataKit.Jobs.Testing;
 using Xunit;
 
 namespace DbDataBuild.Tests.Conformance;
 
 /// <summary>
-/// (A part of the apply group.) Plan 33 SC20p on real engines: the database-facing views as the read-only manual tasks of the refresh package, run through the kit's run simulator in this process (the real task entry and the real command;
+/// (A part of the apply group.) Plan 33 SC20p on real engines: the database-facing views as the read-only manual tasks of the refresh package, run through the DbDataKit.Jobs library's run simulator in this process (the real task entry and the real command;
 /// the runner's slots are the process environment): the status of a connection, compare and the project's tests each record the command's document as the step <c>view-result</c>, which the Workspace's Runs tab reads; a finding is the
 /// document's, not a failure; nothing is written to the target.
 /// </summary>
 public partial class ApplyConformanceTests
 {
-    private static JsonObject ViewResult<TJob>(RunSimulator<TJob> simulator) where TJob : DbDataKit.Runner.Kit.RunnerJobBase, new()
+    private static JsonObject ViewResult<TJob>(RunSimulator<TJob> simulator) where TJob : DbDataKit.Jobs.RunnerJobBase, new()
     {
         var step = Assert.Single(simulator.StoredSteps(), s => s.Name == BuildViews.StepName);
         return (JsonObject)JsonNode.Parse(step.ResultJson!)!;

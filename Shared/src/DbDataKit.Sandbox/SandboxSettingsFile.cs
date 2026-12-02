@@ -4,7 +4,8 @@ using DbDataKit.Config.Yaml;
 namespace DbDataKit.Sandbox;
 
 /// <summary>
-/// The launcher's settings file, <c>/etc/dbdatakit-sandbox/sandbox.yaml</c> by default. Every key is optional and has a default; a key the
+/// The launcher's settings file, <c>/etc/dbdatakit-sandbox/sandbox.yaml</c> by default on Linux and
+/// <c>%ProgramData%\DbDataKit\sandbox\sandbox.yaml</c> on Windows. Every key is optional and has a default; a key the
 /// launcher does not know, or a value of the wrong kind, fails naming the file, the line and the key.
 /// <code>
 /// root: /var/lib/dbdatakit-sandbox           # runs/ and shared/ under it
@@ -27,7 +28,15 @@ namespace DbDataKit.Sandbox;
 ///   output_bytes: 1048576
 ///   request_bytes: 1048576
 ///   tmp_mb: 64
+/// pipe: dbdatakit-sandbox                    # Windows: the named pipe the launcher answers on
+/// session:                                   # Windows: the one wslc session every run's container starts in
+///   name: dbdatakit-sandbox
+///   storage: C:\ProgramData\DbDataKit\sandbox\session
+///   memory_mb: 4096                          # the memory of every run in the session together
+///   cpus: 2
 /// </code>
+/// On Windows, <c>serve</c> names accounts as Windows does (<c>NT SERVICE\DbDataRunner</c>, <c>MACHINE\name</c>) or by SID, and the keys
+/// <c>socket</c>, <c>socket_group</c>, <c>platform</c>, <c>runtime</c> and <c>sandbox_uid</c> are not used: a container runs as its image's account.
 /// </summary>
 public static class SandboxSettingsFile
 {
@@ -43,11 +52,21 @@ public static class SandboxSettingsFile
     /// <summary>The group that may open the launcher's socket unless the file names another: the group the suite's services run in.</summary>
     public const string DefaultSocketGroup = "dbdatakit";
 
-    private static readonly string[] Keys = ["root", "socket", "platform", "runtime", "runtimes", "serve", "socket_group", "sandbox_uid", "limits"];
+    /// <summary>The launcher's folder on Windows unless the file names one: <c>%ProgramData%\DbDataKit\sandbox</c>.</summary>
+    public static string DefaultWindowsRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "DbDataKit", "sandbox");
+
+    /// <summary>Where the program reads its settings on this machine unless told otherwise.</summary>
+    public static string DefaultPathHere => OperatingSystem.IsWindows() ? Path.Combine(DefaultWindowsRoot, "sandbox.yaml") : DefaultPath;
+
+    private static readonly string[] Keys = ["root", "socket", "platform", "runtime", "runtimes", "serve", "socket_group", "sandbox_uid", "limits", "pipe", "session"];
+    private static readonly string[] SessionKeys = ["name", "storage", "memory_mb", "cpus"];
     private static readonly string[] LimitKeys =
         ["memory_mb", "cpus", "processes", "gvisor_processes", "timeout_seconds", "variables", "variable_bytes", "output_bytes", "request_bytes", "tmp_mb"];
 
-    /// <summary>The settings in the file; <paramref name="accounts"/> turns an account's name into its uid (the machine's <c>/etc/passwd</c> by default).</summary>
+    /// <summary>
+    /// The settings in the file; <paramref name="accounts"/> turns an account's name into its uid (the machine's <c>/etc/passwd</c> by default). On
+    /// Windows the names under <c>serve</c> are turned into SIDs instead (<see cref="WindowsSid"/>).
+    /// </summary>
     public static SandboxProgramSettings Load(string path, Func<string, long?>? accounts = null)
     {
         if (!File.Exists(path)) throw new SandboxSettingsException($"{path}: the launcher's settings file is not there.");
@@ -55,11 +74,15 @@ public static class SandboxSettingsFile
         var node = StrictYamlReader.Read(File.ReadAllText(path), path, diagnostics);
         if (diagnostics.FirstOrDefault(d => d.Severity == ConfigSeverity.Error) is { } error)
             throw new SandboxSettingsException($"{path}: the file is not valid YAML ({error.Message}, line {error.Line}).");
-        return Read(node, path, accounts ?? PasswdAccount);
+        return OperatingSystem.IsWindows() ? Read(node, path, accounts ?? PasswdAccount, WindowsSid) : Read(node, path, accounts ?? PasswdAccount);
     }
 
-    /// <summary>Reads settings from a parsed file; <paramref name="source"/> names the file in every refusal.</summary>
-    public static SandboxProgramSettings Read(YamlNode? node, string source, Func<string, long?> accounts)
+    /// <summary>
+    /// Reads settings from a parsed file; <paramref name="source"/> names the file in every refusal. With <paramref name="sids"/>, the file is a
+    /// Windows launcher's: <c>serve</c> names accounts that <paramref name="sids"/> turns into SIDs, and the root defaults to
+    /// <see cref="DefaultWindowsRoot"/>.
+    /// </summary>
+    public static SandboxProgramSettings Read(YamlNode? node, string source, Func<string, long?> accounts, Func<string, string?>? sids = null)
     {
         var root = node switch
         {
@@ -81,12 +104,19 @@ public static class SandboxSettingsFile
             throw new SandboxSettingsException($"{source}: `runtimes` is missing; list each runtime a request may name with its image, like `dotnet: <image>@sha256:<digest>`.");
         }
         var serve = new HashSet<long>();
+        var serveSids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (root.Get("serve") is { } serveNode)
         {
             var items = serveNode is YamlSequence sequence ? sequence.Items : [serveNode];
             foreach (var item in items)
             {
                 var name = Text(item, source, "serve");
+                if (sids is not null)
+                {
+                    serveSids.Add(sids(name)
+                        ?? throw new SandboxSettingsException($"{source}: `serve` (line {item.Line}) names the account '{name}', which this machine does not have."));
+                    continue;
+                }
                 var uid = long.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : accounts(name)
                     ?? throw new SandboxSettingsException($"{source}: `serve` (line {item.Line}) names the account '{name}', which this machine does not have.");
                 serve.Add(uid);
@@ -98,9 +128,10 @@ public static class SandboxSettingsFile
         limits ??= new YamlMapping([], 1, 1);
         Known(limits, LimitKeys, source, "limits.");
         var defaults = new SandboxLauncherSettings("", runtimes);
-        var settings = new SandboxLauncherSettings(Optional(root, "root", source) ?? DefaultRoot, runtimes)
+        var settings = new SandboxLauncherSettings(Optional(root, "root", source) ?? (sids is null ? DefaultRoot : DefaultWindowsRoot), runtimes)
         {
             ServedAccounts = serve,
+            ServedSids = serveSids,
             SandboxUid = Int(root, "sandbox_uid", source, "") ?? defaults.SandboxUid,
             ContainerRuntime = Optional(root, "runtime", source) ?? defaults.ContainerRuntime,
             MaxMemoryMb = Int(limits, "memory_mb", source, "limits.") ?? defaults.MaxMemoryMb,
@@ -116,10 +147,45 @@ public static class SandboxSettingsFile
         };
         if (!Path.IsPathRooted(settings.Root)) throw new SandboxSettingsException($"{source}: `root` must be an absolute folder, like {DefaultRoot}.");
         if (serve.Contains(settings.SandboxUid)) throw new SandboxSettingsException($"{source}: `serve` names the sandbox account {settings.SandboxUid}; a run's account never calls the launcher.");
+        var session = root.Get("session") as YamlMapping;
+        if (root.Get("session") is { } sessionNode && session is null)
+            throw new SandboxSettingsException($"{source}: `session` (line {sessionNode.Line}) must be a mapping, like `memory_mb: 4096`.");
+        session ??= new YamlMapping([], 1, 1);
+        Known(session, SessionKeys, source, "session.");
+        var sessionDefaults = SandboxSessionSettings.For(settings.Root);
+        var pipe = Optional(root, "pipe", source) ?? SandboxSessionSettings.DefaultPipe;
+        if (pipe.Contains('\\') || pipe.Contains('/'))
+            throw new SandboxSettingsException($"{source}: `pipe` names the pipe alone, like `{SandboxSessionSettings.DefaultPipe}`, not a path.");
         return new SandboxProgramSettings(settings, Optional(root, "socket", source) ?? DefaultSocket, Optional(root, "platform", source) ?? DockerApi.DockerSocket)
         {
             SocketGroup = Optional(root, "socket_group", source) ?? DefaultSocketGroup,
+            Pipe = pipe,
+            Session = new SandboxSessionSettings(
+                Optional(session, "name", source) ?? sessionDefaults.Name,
+                Optional(session, "storage", source) ?? sessionDefaults.Storage,
+                Int(session, "memory_mb", source, "session.") ?? sessionDefaults.MemoryMb,
+                Int(session, "cpus", source, "session.") ?? sessionDefaults.Cpus),
         };
+    }
+
+    /// <summary>
+    /// The SID of a Windows account named under <c>serve</c>, or null when the machine has no such account. A virtual service account
+    /// (<c>NT SERVICE\DbDataRunner</c>) is known by its name alone, so it can be served before its service is registered.
+    /// </summary>
+    public static string? WindowsSid(string name)
+    {
+        if (name.StartsWith("S-1-", StringComparison.OrdinalIgnoreCase)) return name;
+        if (name.StartsWith(@"NT SERVICE\", StringComparison.OrdinalIgnoreCase))
+            return DbDataKit.Security.Acl.WindowsServiceAccounts.VirtualAccountSid(name[@"NT SERVICE\".Length..]);
+        if (!OperatingSystem.IsWindows()) return null;
+        try
+        {
+            return DbDataKit.Security.Acl.AclHelper.ResolveIdentity(name).Value;
+        }
+        catch (System.Security.Principal.IdentityNotMappedException)
+        {
+            return null;
+        }
     }
 
     private static void Known(YamlMapping mapping, string[] keys, string source, string prefix)
@@ -175,6 +241,29 @@ public sealed record SandboxProgramSettings(SandboxLauncherSettings Launcher, st
 {
     /// <summary>The group the socket file belongs to, with mode 0660; the launcher still serves only the accounts it lists.</summary>
     public string SocketGroup { get; init; } = SandboxSettingsFile.DefaultSocketGroup;
+
+    /// <summary>The named pipe the launcher answers on, on Windows.</summary>
+    public string Pipe { get; init; } = SandboxSessionSettings.DefaultPipe;
+
+    /// <summary>The wslc session every run's container starts in, on Windows.</summary>
+    public SandboxSessionSettings Session { get; init; } = SandboxSessionSettings.For(SandboxSettingsFile.DefaultWindowsRoot);
+}
+
+/// <summary>
+/// The one wslc session the launcher keeps running on Windows, a lightweight virtual machine that every run's container starts in. wslc has no
+/// memory or CPU limit per container, so the session's memory and CPUs are what all the runs in it share; the administrator sizes it.
+/// </summary>
+/// <param name="Name">The session's name; it is visible to every account on the machine, so it holds no secret.</param>
+/// <param name="Storage">The folder of the session's virtual disk, where its images are kept.</param>
+/// <param name="MemoryMb">The session's memory, in megabytes.</param>
+/// <param name="Cpus">The session's CPUs.</param>
+public sealed record SandboxSessionSettings(string Name, string Storage, int MemoryMb, int Cpus)
+{
+    /// <summary>The launcher's pipe unless the settings name another.</summary>
+    public const string DefaultPipe = "dbdatakit-sandbox";
+
+    /// <summary>The session's settings unless the file names others: its storage in <c>session</c> under the launcher's root.</summary>
+    public static SandboxSessionSettings For(string root) => new("dbdatakit-sandbox", Path.Combine(root, "session"), 4096, 2);
 }
 
 /// <summary>The launcher's settings file is missing or holds a value the launcher does not take; the message names the file and the key.</summary>

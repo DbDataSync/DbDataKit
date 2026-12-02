@@ -10,7 +10,7 @@
     <PackageVersion Include="DbDataKit.Hosting.Systemd" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Runner" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Runner.Protocol.Server" Version="$(DbDataKitVersion)" />
-    <PackageVersion Include="DbDataKit.Runner.Kit" Version="$(DbDataKitVersion)" />
+    <PackageVersion Include="DbDataKit.Jobs" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Scheduling" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.State" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Web" Version="$(DbDataKitVersion)" />

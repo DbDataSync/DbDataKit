@@ -45,25 +45,29 @@ public static class SandboxShare
     }
 
     /// <summary>Makes the staging folder for a share of <paramref name="path"/>, or says why not.</summary>
-    public static (string? Id, string? Folder, string? Refusal) Open(SandboxLauncherSettings settings, string path, int callerGid)
+    public static (string? Id, string? Folder, string? Refusal) Open(SandboxLauncherSettings settings, string path, int callerGid) =>
+        Open(settings, path, new SandboxCaller(-1, callerGid));
+
+    /// <summary>Makes the staging folder for a share of <paramref name="path"/> that <paramref name="caller"/> fills, or says why not.</summary>
+    public static (string? Id, string? Folder, string? Refusal) Open(SandboxLauncherSettings settings, string path, SandboxCaller caller)
     {
         if (SandboxRequestCheck.CheckSharedPath(settings.Root, path) is { } why) return (null, null, why);
         if (Directory.Exists(settings.SharedFolder + "/" + path) || File.Exists(settings.SharedFolder + "/" + path))
             return (null, null, $"The folder '{path}' is shared already; a shared folder does not change.");
         var id = RandomNumberGenerator.GetHexString(24, lowercase: true);
         var folder = settings.RunsFolder + "/" + id;
-        SandboxFolders.CreateRunFolder(folder, callerGid);
+        SandboxFolders.CreateRunFolder(folder, caller);
         return (id, folder, null);
     }
 
     /// <summary>
     /// Takes the staging folder from the caller and copies it to <c>shared/&lt;path&gt;</c>; null when it is shared, else why not. The folder is
-    /// first made the launcher's alone (mode 0700, then each entry the launcher's), so the caller can change nothing in it while it is read; then
+    /// first made the launcher's alone (mode 0700, then each entry the launcher's; on Windows an access list of the launcher's), so the caller can
+    /// change nothing in it while it is read; then
     /// each entry is copied into a folder the launcher makes, so a file the caller still holds open is not the file that is shared.
     /// </summary>
     public static string? Seal(SandboxLauncherSettings settings, string staging, string path, ILogger log)
     {
-        if (OperatingSystem.IsWindows()) return "The launcher shares folders on Linux only.";
         SandboxFolders.TakeOver(staging, (UnixFileMode)0x1C0);
         var entries = new List<(string Relative, SandboxFolders.EntryKind Kind, bool Executable)>();
         var pending = new Stack<string>([staging]);
@@ -86,7 +90,7 @@ public static class SandboxShare
         Directory.CreateDirectory(copy);
         try
         {
-            foreach (var (relative, kind, executable) in entries.OrderBy(e => e.Relative.Count(c => c == '/')))
+            foreach (var (relative, kind, executable) in entries.OrderBy(e => e.Relative.Count(c => c is '/' or '\\')))
             {
                 var to = copy + "/" + relative;
                 if (kind == SandboxFolders.EntryKind.Folder)
@@ -95,11 +99,14 @@ public static class SandboxShare
                     continue;
                 }
                 File.Copy(staging + "/" + relative, to);
-                File.SetUnixFileMode(to, executable ? (UnixFileMode)0x1ED : (UnixFileMode)0x1A4);
+                if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(to, executable ? (UnixFileMode)0x1ED : (UnixFileMode)0x1A4);
             }
-            foreach (var (relative, kind, _) in entries.Where(e => e.Kind == SandboxFolders.EntryKind.Folder))
-                File.SetUnixFileMode(copy + "/" + relative, (UnixFileMode)0x1ED);
-            File.SetUnixFileMode(copy, (UnixFileMode)0x1ED);
+            if (!OperatingSystem.IsWindows())
+            {
+                foreach (var (relative, kind, _) in entries.Where(e => e.Kind == SandboxFolders.EntryKind.Folder))
+                    File.SetUnixFileMode(copy + "/" + relative, (UnixFileMode)0x1ED);
+                File.SetUnixFileMode(copy, (UnixFileMode)0x1ED);
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             Directory.Move(copy, target);
         }

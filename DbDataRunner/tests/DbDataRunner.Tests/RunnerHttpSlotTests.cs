@@ -1,7 +1,7 @@
 using System.Net;
 using DbDataKit.Connections.Http.Tests;
-using DbDataKit.Runner.Kit;
-using DbDataKit.Runner.Kit.Http;
+using DbDataKit.Jobs;
+using DbDataKit.Jobs.Http;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
 
@@ -9,7 +9,7 @@ namespace DbDataRunner.Tests;
 
 /// <summary>
 /// Plan 27a IX10, second half: a task opens an <c>http</c> slot and gets a client signed in as the connection says. The Runner resolves every secret of its copy of the connection on its side and hands the grant over (definition text with
-/// references, the values by reference); the kit makes the <see cref="OutsideHttp"/> from it inside the task. Against the real Runner host fixture and a fake OAuth 2 server on a socket.
+/// references, the values by reference); DbDataKit.Jobs makes the <see cref="OutsideHttp"/> from it inside the task. Against the real Runner host fixture and a fake OAuth 2 server on a socket.
 /// </summary>
 public sealed class RunnerHttpSlotTests
 {

@@ -10,7 +10,7 @@ using DbDataRunner.Server;
 namespace DbDataRunner.Tests;
 
 /// <summary>
-/// Plan 24a UC13 and plan 27a IX12 on a real Runner server with real task processes: a task that reports what it read and wrote with the Kit's <c>run.Lineage</c> has its dataset writes told to the serving groups the server is paired with (the identity lines
+/// Plan 24a UC13 and plan 27a IX12 on a real Runner server with real task processes: a task that reports what it read and wrote with the DbDataKit.Jobs library's <c>run.Lineage</c> has its dataset writes told to the serving groups the server is paired with (the identity lines
 /// only, signed as the server, never an outside system or a table a task named in its own words), what it reported is kept, and the runner's lineage route (<c>GET /api/v1/lineage</c>) shows the outside systems beside the package. The pairing calls
 /// (<c>/api/v1/gateways</c>) need an administrator.
 /// </summary>

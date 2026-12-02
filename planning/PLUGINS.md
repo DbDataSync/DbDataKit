@@ -19,9 +19,9 @@ are found and loaded, and leaves the plugins themselves unchanged. Breaking chan
 - Three extension points exist, one per role, with no shared contract between them:
   - The Workspace's project kinds: `IProjectKind` (`Shared/src/DbDataKit.Authoring/ProjectKinds.cs`) gives a kind's template, check, produce step and
     publish routes. The server knows no kind by name.
-  - The Runner's jobs: `RunnerJob` in `DbDataKit.Runner.Kit` gives typed inputs, connection slots and steps; the manifest is generated from the C#
+  - The Runner's jobs: `RunnerJob` in `DbDataKit.Jobs` gives typed inputs, connection slots and steps; the manifest is generated from the C#
     types. The task host loads each package in its own load context (`DbDataKit.Runner.TaskHost/PackageLoadContext.cs`), in its own process, and always
-    takes the kit's types from the host.
+    takes the `DbDataKit.Jobs` library's types from the host.
   - The Gateway's modules: `IServingModule` (`DbDataKit.Serving.Abstractions`) is an endpoint enabled per instance in `server.yaml` (Flight SQL, views,
     apps, the Store, identity, MCP). The modules are compiled into the Gateway.
 - The console's screens are compiled into its web app. Some kinds have their own web packages beside it (`Shared/web/sync-ui`, `Shared/web/store-ui`),
@@ -135,6 +135,6 @@ stage and is designed after the first.
 ## Shared areas touched
 
 `docs/architecture.md` (the four programs, "Command lines", "Planned architecture changes"), `Shared/src/DbDataKit.Hosting.*`,
-`Shared/src/DbDataKit.Authoring`, `Shared/src/DbDataKit.Runner.Kit`, `Shared/src/DbDataKit.Runner.TaskHost`, `Shared/src/DbDataKit.Serving.Abstractions`,
+`Shared/src/DbDataKit.Authoring`, `Shared/src/DbDataKit.Jobs`, `Shared/src/DbDataKit.Runner.TaskHost`, `Shared/src/DbDataKit.Serving.Abstractions`,
 the four service projects, `Shared/web/console` and the kinds' web packages, `dist/`, `docs/formats.json` (the SDK's versions), `scripts/` (the checks),
 `DbDataKit.slnx`.

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>DbDataKit.Sandbox</RootNamespace>
-    <Description>The sandbox launcher on Linux: the request a service sends to run author code in a container, the launcher's checks of it, the container it starts through the Docker API (Docker or rootful Podman), and the client the services call it with.</Description>
+    <Description>The sandbox launcher: the request a service sends to run author code in a container, the launcher's checks of it, the container it starts through the Docker API (Docker or rootful Podman) on Linux or a container platform of its own on Windows (wslc), its Unix socket and named pipe, and the client the services call it with.</Description>
     <IsPackable>true</IsPackable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
@@ -9,6 +9,8 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
     <ProjectReference Include="..\DbDataKit.Hosting.Systemd\DbDataKit.Hosting.Systemd.csproj" />
+    <ProjectReference Include="..\DbDataKit.Security.Acl\DbDataKit.Security.Acl.csproj" />
     <InternalsVisibleTo Include="DbDataKit.Sandbox.Tests" />
+    <InternalsVisibleTo Include="DbDataKit.Sandbox.Wslc" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\DbDataKit.Jobs.Testing\DbDataKit.Jobs.Testing.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Jobs.Http\DbDataKit.Jobs.Http.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the job library's types use the runner's shared contracts (TaskEnd, TaskRef, TaskFailureKind) without a using in each file -->
+    <Using Include="DbDataKit.Runner" />
+  </ItemGroup>
+</Project>

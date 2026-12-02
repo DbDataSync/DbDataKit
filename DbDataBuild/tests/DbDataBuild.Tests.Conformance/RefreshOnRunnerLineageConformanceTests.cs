@@ -1,13 +1,13 @@
 using DbDataBuild.Cli;
 using DbDataBuild.Cli.Runner;
 using DbDataKit.Monitoring;
-using DbDataKit.Runner.Kit.Testing;
+using DbDataKit.Jobs.Testing;
 using Xunit;
 
 namespace DbDataBuild.Tests.Conformance;
 
 /// <summary>
-/// (A part of the apply group.) Plan 24a UC13 on real engines: the runtime's <c>refresh</c> task, run through the kit's run simulator in this process (the real task entry, the real command), reports the models it loaded as the run's
+/// (A part of the apply group.) Plan 24a UC13 on real engines: the runtime's <c>refresh</c> task, run through the DbDataKit.Jobs library's run simulator in this process (the real task entry, the real command), reports the models it loaded as the run's
 /// lineage, under the names the Build server's <c>data.changed</c> used (<see cref="BuildLineage.LoadedDatasets"/>), so the Runner's <c>RunnerDataChanges</c> tells the serving groups.
 /// </summary>
 public partial class ApplyConformanceTests

@@ -147,7 +147,7 @@ public static class RunnerModule
                 PRIMARY KEY (name)
             );
             """,
-            // plan 27a IX12: what a task reported it read and wrote (the Kit's run.Lineage(reads, writes)), kept so the runner's lineage route can show the outside systems a task touches. One row per package, channel, task, direction (reads or
+            // plan 27a IX12: what a task reported it read and wrote (the DbDataKit.Jobs library's run.Lineage(reads, writes)), kept so the runner's lineage route can show the outside systems a task touches. One row per package, channel, task, direction (reads or
             // writes) and name, with the run that said it last and how often: a rerun updates the row and adds none. name is a lineage identity for a dataset or external://<kind>/<name> for an outside system; name_hash (SHA-256, lower-case hex) is what the key
             // uses, so a long name cannot overflow it.
             """

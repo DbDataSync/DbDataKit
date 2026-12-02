@@ -243,7 +243,7 @@ public sealed class StagingServerTests
     {
         await using var one = new RunnerHarness(engine, staging: true, lease: TimeSpan.FromSeconds(30));
         await using var two = new RunnerHarness(engine, sharedState: one.Settings.State, staging: true, lease: TimeSpan.FromSeconds(30),
-            stagingContracts: _ => "this runner is older: it serves kit contract 0 and cannot load a package built for the current kit; upgrade it or publish the package again.");
+            stagingContracts: _ => "this runner is older: it serves DbDataKit.Jobs contract 0 and cannot load a package built for the current kit; upgrade it or publish the package again.");
         one.Install(Tally(V1()));
         await one.StartAsync();
         await two.StartAsync();
@@ -256,7 +256,7 @@ public sealed class StagingServerTests
 
         var failed = Instances(described, staged.Version).Single(i => (string)i!["state"]! == "failed")!;
         Assert.Equal(twoId, (string)failed["instance"]!);                                // the status names the instance
-        Assert.Contains("kit contract 0", (string)failed["error"]!);                      // and why
+        Assert.Contains("DbDataKit.Jobs contract 0", (string)failed["error"]!);                      // and why
         await Task.Delay(1500);
         Assert.Equal(1, Active((await one.GetAsync("/api/v1/definitions/integration/sample")).Body!));    // the group stays on the old version
 

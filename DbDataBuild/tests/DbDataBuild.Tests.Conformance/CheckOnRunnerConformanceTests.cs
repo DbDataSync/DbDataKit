@@ -2,14 +2,14 @@ using System.Text.Json.Nodes;
 using DbDataBuild.Cli.Runner;
 using DbDataKit.Monitoring;
 using DbDataKit.Quality;
-using DbDataKit.Runner.Kit.Testing;
+using DbDataKit.Jobs.Testing;
 using DbDataKit.State;
 using Xunit;
 
 namespace DbDataBuild.Tests.Conformance;
 
 /// <summary>
-/// (A part of the apply group.) Plan 35 I3a on real engines: the refresh package's <c>check</c> task, run through the kit's run simulator in this process over the same runner state as the refresh before it. The refresh blocks
+/// (A part of the apply group.) Plan 35 I3a on real engines: the refresh package's <c>check</c> task, run through the DbDataKit.Jobs library's run simulator in this process over the same runner state as the refresh before it. The refresh blocks
 /// <c>marts.a_orders</c> on a failing not-null check; the rows are fixed in the table by hand; <c>check</c> evaluates the package's checks again, read only, records them under its own run, and the block clears, with no load: the tracking
 /// tables have no new row and the source still holds the bad row (a reload would have brought it back).
 /// </summary>

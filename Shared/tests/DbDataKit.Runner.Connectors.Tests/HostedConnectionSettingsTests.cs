@@ -1,5 +1,5 @@
 using DbDataKit.Connections.Api.Http;
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 using DbDataKit.State;
 
 namespace DbDataKit.Runner.Connectors.Tests;

@@ -27,7 +27,7 @@ class TheRepositoryTests(unittest.TestCase):
     def test_a_shared_library_selects_the_projects_that_reference_it(self):
         projects = self.http["projects"]
         self.assertEqual(["Shared/src/DbDataKit.Connections.Http/DbDataKit.Connections.Http.csproj"], self.http["changed_projects"])
-        self.assertIn("Shared/src/DbDataKit.Runner.Kit.Http/DbDataKit.Runner.Kit.Http.csproj", projects)      # the Runner kit
+        self.assertIn("Shared/src/DbDataKit.Jobs.Http/DbDataKit.Jobs.Http.csproj", projects)      # DbDataKit.Jobs
         self.assertIn("DbDataKit/src/DbDataKit.Server/DbDataKit.Server.csproj", projects)                     # the console
         self.assertIn("DbDataGateway/src/DbDataGateway.Server/DbDataGateway.Server.csproj", projects)         # the Gateway
         for suite in ("shared", "kit", "gateway", "runner"):

@@ -114,7 +114,7 @@ public sealed class DrainLoopTests : IDisposable
         public Task<DateTimeOffset?> MapSourceTimeAsync(string connectionName, string sourceDatabase, string readerKind, string value, CancellationToken cancellationToken) => Task.FromResult<DateTimeOffset?>(null);
     }
 
-    /// <summary>What the kit does with the claimed items, and what the executor does with each: the item runs (it is marked running and, here, done) and says how it went.</summary>
+    /// <summary>What DbDataKit.Jobs does with the claimed items, and what the executor does with each: the item runs (it is marked running and, here, done) and says how it went.</summary>
     private static Func<IAsyncEnumerable<PlannedPass>, int, CancellationToken, Task> Runs(Rig rig, long rowsRead = 0, Func<PlannedPass, bool>? fail = null) =>
         async (items, _, _) =>
         {

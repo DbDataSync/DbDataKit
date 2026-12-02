@@ -1,5 +1,5 @@
 using DbDataKit.Sync.Core.Config;
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 using DbDataSync.State;
 using Microsoft.Extensions.Logging;
 

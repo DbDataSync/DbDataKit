@@ -10,7 +10,7 @@ namespace DbDataRunner.Tests;
 
 /// <summary>
 /// Plan 28c E09 over the management API of a real server: who schedules a task (<c>.../schedule</c>, <c>.../owner</c>, <c>.../decisions</c>), the roles those calls need, the audit of a change, and the paired client a Build server
-/// uses (<see cref="RunnerPublishClient"/>). The scheduling itself, with a fake clock, is in the kit's <c>OwnershipTests</c>.
+/// uses (<see cref="RunnerPublishClient"/>). The scheduling itself, with a fake clock, is in the DbDataKit.Jobs library's <c>OwnershipTests</c>.
 /// </summary>
 public sealed class OwnershipApiTests
 {

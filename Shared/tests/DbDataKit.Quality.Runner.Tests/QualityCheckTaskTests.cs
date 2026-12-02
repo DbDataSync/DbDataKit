@@ -1,13 +1,13 @@
 using System.Text.Json.Nodes;
 using DbDataKit.Monitoring;
 using DbDataKit.Runner;
-using DbDataKit.Runner.Kit;
-using DbDataKit.Runner.Kit.Testing;
+using DbDataKit.Jobs;
+using DbDataKit.Jobs.Testing;
 using DbDataKit.State;
 
 namespace DbDataKit.Quality.Runner.Tests;
 
-/// <summary>Plan 35 I3a: the shared <c>check</c> task over a package's source, run through the kit's simulator: results recorded under the run's own id through the kit, the block cleared when the data was fixed, the document and its refusals.</summary>
+/// <summary>Plan 35 I3a: the shared <c>check</c> task over a package's source, run through the DbDataKit.Jobs library's simulator: results recorded under the run's own id through DbDataKit.Jobs, the block cleared when the data was fixed, the document and its refusals.</summary>
 [Collection(nameof(QualityCheckTaskTests))]
 public sealed class QualityCheckTaskTests : IDisposable
 {

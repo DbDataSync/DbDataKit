@@ -101,7 +101,7 @@ public partial class AgentKitTests
         Assert.Equal(CliApp.ExitFindings, stale.Exit);
         Assert.Contains("SKILL.md", stale.Err);
         Cli("project", "agent-kit", "--project", dir, "--write");
-        Assert.Equal(Skill, File.ReadAllText(skill));                                                  // an edited copy is replaced: the kit belongs to the tool version
+        Assert.Equal(Skill, File.ReadAllText(skill));                                                  // an edited copy is replaced: the agent kit belongs to the tool version
 
         Assert.Equal(CliApp.ExitUsage, Cli("project", "agent-kit", "--project", dir, "--write", "--check").Exit);
         var elsewhere = Cli("project", "agent-kit", "--project", dir, "--write", "--dir", "agents/dbdatabuild");

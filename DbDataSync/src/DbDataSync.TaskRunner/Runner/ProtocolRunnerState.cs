@@ -78,7 +78,7 @@ internal sealed class ProtocolRunnerState(IDrainCheckpoints checkpoints, ILogger
     }
 
     /// <summary>A claimed item as Sync's own: the replication is the drain's, the kinds and the segment come from the payload the planner wrote.</summary>
-    public WorkItem Claimed(string taskName, DbDataKit.Runner.Kit.RunnerWorkItem item)
+    public WorkItem Claimed(string taskName, DbDataKit.Jobs.RunnerWorkItem item)
     {
         var claimed = WorkQueueStore.FromQueue(item.Id, taskName, item.Kind, item.Subject, item.Part, item.RunId, nameof(WorkItemStatus.Claimed), item.Payload);
         _items[item.Id] = WorkItemStatus.Claimed;
@@ -121,11 +121,11 @@ internal sealed class ProtocolRunnerState(IDrainCheckpoints checkpoints, ILogger
         _items[workItemId] = WorkItemStatus.Running;
     }
 
-    public void MarkDone(long workItemId) => Finish(workItemId, DbDataKit.Runner.Kit.WorkFinish.Done, WorkItemStatus.Done);
+    public void MarkDone(long workItemId) => Finish(workItemId, DbDataKit.Jobs.WorkFinish.Done, WorkItemStatus.Done);
 
-    public void MarkFailed(long workItemId) => Finish(workItemId, DbDataKit.Runner.Kit.WorkFinish.Failed, WorkItemStatus.Failed);
+    public void MarkFailed(long workItemId) => Finish(workItemId, DbDataKit.Jobs.WorkFinish.Failed, WorkItemStatus.Failed);
 
-    private void Finish(long id, DbDataKit.Runner.Kit.WorkFinish outcome, WorkItemStatus status)
+    private void Finish(long id, DbDataKit.Jobs.WorkFinish outcome, WorkItemStatus status)
     {
         _items[id] = status;
         queue?.FinishAsync(id, outcome, CancellationToken.None).GetAwaiter().GetResult();

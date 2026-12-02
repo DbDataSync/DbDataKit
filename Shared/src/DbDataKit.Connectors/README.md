@@ -9,7 +9,7 @@ implements.
 | `sftp`, `scp`, `ftps`, `smb`, `s3`, `azure-blob` | `files/1` | the file stores of `DbDataKit.Connections.Files` |
 | `sqlserver`, `postgres`, `mysql`, `mariadb`, `oracle`, `duckdb`, `odbc` | `database/1` | the providers of `DbDataKit.Connections.*`, the catalog readers of `DbDataKit.Metadata`, the write gate and bulk writers of `DbDataKit.Transfer` |
 | `flightsql` | `database/1` | the Flight SQL client and metadata calls of `DbDataKit.Connections.FlightSql` |
-| `http` | `http/1` | the sign-in of `DbDataKit.Connections.Http` and the HTTP client of `DbDataKit.Runner.Kit.Http` |
+| `http` | `http/1` | the sign-in of `DbDataKit.Connections.Http` and the HTTP client of `DbDataKit.Jobs.Http` |
 
 ## Files
 
@@ -68,9 +68,9 @@ A Flight SQL server (`engine: flightsql`) is opened with the Flight SQL login va
 ## HTTP
 
 `HttpConnector.Open(definition, secrets, options)` opens a connection of kind `http`. `OutsideHttpOptions` sets its rate limit, its retries and a
-dry run, as `DbDataKit.Runner.Kit.Http` describes. A request for a full address, a scheme-relative address or a path with `..` is refused with
+dry run, as `DbDataKit.Jobs.Http` describes. A request for a full address, a scheme-relative address or a path with `..` is refused with
 `Permission` before anything is sent, so the connection's sign-in goes only to its own address. A request's answer comes back whatever its
-status once the kit's retries are over (`OutsideHttp.SendForAnyStatusAsync`), and the job calls `EnsureSuccess()` to fail on one that is not a
+status once the `DbDataKit.Jobs` library's retries are over (`OutsideHttp.SendForAnyStatusAsync`), and the job calls `EnsureSuccess()` to fail on one that is not a
 success.
 
 ## On the Runner

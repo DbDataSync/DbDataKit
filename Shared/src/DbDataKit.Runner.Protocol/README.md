@@ -1,6 +1,6 @@
 # DbDataKit.Runner.Protocol
 
-How a task's process talks to the runner, the same for every kind of package. The .NET kit (`DbDataKit.Runner.Kit`) wraps it, so .NET code never sees it; a task in another language speaks it through its own thin client and writes its `package/1` manifest by hand. The server side is `DbDataKit.Runner.Protocol.Server` (`RunnerProtocolService`, `RunnerProtocolHost`).
+How a task's process talks to the runner, the same for every kind of package. The .NET library `DbDataKit.Jobs` wraps it, so .NET code never sees it; a task in another language speaks it through its own thin client and writes its `package/1` manifest by hand. The server side is `DbDataKit.Runner.Protocol.Server` (`RunnerProtocolService`, `RunnerProtocolHost`).
 
 ## Transport and identity
 
@@ -26,7 +26,7 @@ The package is `dbdatakit.runner.v1`, a `.proto` in this project, versioned in i
 | Answer | `Answer` (one JSON document a person waits for, such as the rows of a preview: the runner keeps it in memory for the console that started the run, never in its state, a step or the log; a second answer replaces the first) |
 | Work | `EnqueueWork`, `ClaimWork`, `StartWork`, `FinishWork`, `ReleaseWork`, `IsCancelRequested`, `WorkState`: for an engine running as a task that takes work items itself (Sync's drain, Build's refresh; plan 28c) |
 
-The messages are the kit's calls with names and keys as strings on the wire; the typed definitions are the .NET kit's convenience. What each call means (steps, units, recovery) is in the `DbDataKit.Runner.Kit` README, and the sample jobs run unchanged through a real socket (`GrpcRunBackend` against the same stores as the in-process backend).
+The messages are the `DbDataKit.Jobs` library's calls with names and keys as strings on the wire; the typed definitions are a convenience of `DbDataKit.Jobs`. What each call means (steps, units, recovery) is in the `DbDataKit.Jobs` README, and the sample jobs run unchanged through a real socket (`GrpcRunBackend` against the same stores as the in-process backend).
 
 ## What the end message carries
 

@@ -457,6 +457,24 @@ example the variable names of plan 33 SC31a).
 - **New: the Workspace's release package carries the pinned Bun (1.3.14) in `bun/` beside the program, with a copy of `bun.pin`.** The install puts it in the Workspace's own folder, so app builds need no `scripts/fetch-bun.sh` from a checkout. The package is about 35 MB larger. What to do: nothing on a new install; on an upgrade, remove an `apps.bun` you set only to reach a Bun fetched by hand, so builds use the one the package carries.
 - **Breaking: a Workspace build refuses any Bun whose SHA-256 is not the pinned program's, wherever the Bun was found (`apps.bun`, `DBDATAKIT_BUN`, the program's `bun/` folder, `.bun/` or the `PATH`).** The refusal names the program's path, how it was found and its hash, on the workspace page and in the build's answer. A Workspace that built with a `bun` on the `PATH` (any version other than the pinned 1.3.14) stops building after the upgrade. What to do: upgrade to this release, whose package brings the pinned Bun, and remove `apps.bun` and `DBDATAKIT_BUN` if they name another program; or, to keep building with that program, add its SHA-256 (`sha256sum <program>`) to the new setting `apps.allowedBunSha256` in the Workspace's `server.yaml`. A build with an allowed program says so on the Builds tab and in its `result.json` (`bun.allowed_by`).
 
+## The job library is `DbDataKit.Jobs`
+
+- **Breaking: the packages and namespaces `DbDataKit.Runner.Kit`, `.Kit.Http`, `.Kit.Landing`, `.Kit.Formats`, `.Kit.Changes`, `.Kit.Outbound`,
+  `.Kit.Testing` and `.Kit.Analyzers` are now `DbDataKit.Jobs`, `DbDataKit.Jobs.Http`, `DbDataKit.Jobs.Landing`, `DbDataKit.Jobs.Formats`,
+  `DbDataKit.Jobs.Changes`, `DbDataKit.Jobs.Outbound`, `DbDataKit.Jobs.Testing` and `DbDataKit.Jobs.Analyzers`; the types keep their names.** A
+  csx integration whose source still names the old namespace fails `dbdatarunner package build` with the finding `DBD-INT-RENAMED`, naming the file,
+  the line and the new name. What to do: replace `DbDataKit.Runner.Kit` with `DbDataKit.Jobs` in `using` lines, qualified names and package
+  references, then build and publish the package again. The manifest key `built_against.kit` of `package/1` keeps its name.
+
+## The sandbox launcher on Windows
+
+- **New: the sandbox launcher runs on Windows 11 and Windows Server 2025 over wslc, for development and test installs.** `install.ps1
+  -InstallService` of the Runner or the Workspace sets up the service `DbDataSandbox` under `NT SERVICE\DbDataSandbox` when wslc is installed, and
+  the Runner and the Workspace reach it on the pipe `\\.\pipe\dbdatakit-sandbox`. The install changes no machine-wide wslc policy and does not
+  start the service. No runtime image for wslc is published yet. What to do: for a development install on Windows, list a runtime image whose
+  `USER` is an unprivileged account under `runtimes` in `%ProgramData%\DbDataKit\sandbox\sandbox.yaml`, or put it as `images\dotnet.tar` in that
+  folder, then `sc.exe start DbDataSandbox` (docs/sandbox.md, "Windows (wslc)"). Production runs on Linux.
+
 ## The Gateway's agent tools are its operations
 
 - **New: the console's `/mcp` offers a Gateway's operations to agents.** An agent connected to the console reads semantic models, dashboards and master data on a Gateway the console manages, and drafts dashboards and reports there, as the person who connected it: `semantic_model_query_on_<gateway>`, `entity_row_list_on_<gateway>` and the others listed in `docs/agent-tools.md` ("The Gateway's tools"). A change waits in the person's inbox on the console. The Gateway serves them at `GET /api/v1/operations` and `POST /api/v1/operations/<noun>/<verb>` on its management API. What to do: nothing.

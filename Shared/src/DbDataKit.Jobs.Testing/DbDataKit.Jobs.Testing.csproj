@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.Jobs.Testing</RootNamespace>
+    <PackageId>DbDataKit.Jobs.Testing</PackageId>
+    <Description>Test a runner job without a runner (plan 28b section 10): RunSimulator runs a job in memory over the real stores on SQLite, with typed failure injection (crash after or before a step body, cancellation, progress conflict, unit failure) and reports of steps, units, counts, payloads and stored progress.</Description>
+    <IsPackable>true</IsPackable>
+    <NoWarn>$(NoWarn);CS1573;CS1572</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />
+    <ProjectReference Include="..\DbDataKit.Transfer\DbDataKit.Transfer.csproj" />   <!-- MemoryWarehouse: a gate over an in-memory staging table (IX21) -->
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the job library's types use the runner's shared contracts (TaskEnd, TaskRef, TaskFailureKind) without a using in each file -->
+    <Using Include="DbDataKit.Runner" />
+  </ItemGroup>
+</Project>

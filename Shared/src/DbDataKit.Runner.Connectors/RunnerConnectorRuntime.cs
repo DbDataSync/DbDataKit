@@ -7,7 +7,7 @@ using DbDataKit.Connectors;
 using DbDataKit.Dialect;
 using DbDataKit.Outbound;
 using DbDataKit.Runner.Connections;
-using DbDataKit.Runner.Kit.Http;
+using DbDataKit.Jobs.Http;
 using DbDataKit.Runner.Protocol.Server;
 using DbDataKit.Secrets;
 using Microsoft.Extensions.Logging;
@@ -31,7 +31,7 @@ public sealed record ConnectorRuntimeOptions
     /// <summary>A parser that classifies a statement on a read-only binding besides the lexical check; it can only refuse more. Null: the lexical check alone.</summary>
     public ISqlParser? SqlParser { get; init; }
 
-    /// <summary>The rate limit, retries and dry run of HTTP connections (<see cref="OutsideHttpOptions"/>); null takes the kit's defaults.</summary>
+    /// <summary>The rate limit, retries and dry run of HTTP connections (<see cref="OutsideHttpOptions"/>); null takes the DbDataKit.Jobs library's defaults.</summary>
     public OutsideHttpOptions? Http { get; init; }
 
     /// <summary>Opens a file store's connection; null: the shipped connector (<see cref="FileConnector.OpenAsync"/>). A test gives a folder's store.</summary>

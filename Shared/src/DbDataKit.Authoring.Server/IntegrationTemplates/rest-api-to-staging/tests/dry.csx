@@ -1,6 +1,6 @@
 // A dry run: the API is read, nothing is written (the staging slot is never opened), and the log lists what would have been written.
 using DbDataKit.Monitoring;
-using DbDataKit.Runner.Kit.Http;
+using DbDataKit.Jobs.Http;
 
 var recorded = RecordedHttp.FromFile(Path.Combine(Project, "tests", "recordings", "orders.json"));
 var warehouse = new MemoryWarehouse();

@@ -6,7 +6,7 @@ namespace DbDataKit.Lineage;
 public sealed record RunTable(ConnectionDefinition Connection, string? Schema, string Table);
 
 /// <summary>
-/// The tables a run of any product touched, as the lines the Runner Kit's <c>run.Lineage(reads, writes)</c> takes (plan 24a UC13, plan 18): each is the dataset identity <see cref="LineageIdentity.Dataset"/> gives, the name a Gateway's
+/// The tables a run of any product touched, as the lines the DbDataKit.Jobs library's <c>run.Lineage(reads, writes)</c> takes (plan 24a UC13, plan 18): each is the dataset identity <see cref="LineageIdentity.Dataset"/> gives, the name a Gateway's
 /// graph holds, so the Runner's <c>data.changed</c> producer sends it and the Runner's lineage keeps it. Shared by Sync's drain and Build's runtime, so a table one writes and the other reads is one line.
 /// </summary>
 public static class RunTables
