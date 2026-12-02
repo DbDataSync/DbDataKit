@@ -3,6 +3,8 @@
     The sandbox launcher's program, dbdatakit-sandbox, is packaged with the Runner and the Workspace: a service that runs author code imports this
     file, and the program is published into sandbox/ beside the service on every build, and into the publish output with it. The install runs it
     as a service of its own (sandbox/dbdatakit-sandbox serve); the service never starts it.
+    The program has a Linux build (net10.0) and a Windows build (wslc). A service built for Windows (a win-* runtime identifier, or a build on
+    Windows with none) carries the Windows build, which the reference does not build, so it is built here; the Linux build is the reference's.
   -->
   <PropertyGroup>
     <_SandboxProject>$(MSBuildThisFileDirectory)src/DbDataSandbox/DbDataSandbox.csproj</_SandboxProject>
@@ -14,8 +16,12 @@
   <Target Name="CopySandboxLauncher" AfterTargets="Build">
     <PropertyGroup>
       <_SandboxDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)', 'sandbox'))</_SandboxDir>
+      <_SandboxForWindows Condition="$(RuntimeIdentifier.StartsWith('win-')) or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows')))">true</_SandboxForWindows>
     </PropertyGroup>
-    <MSBuild Projects="$(_SandboxProject)" Targets="Publish" Properties="NoBuild=true;PublishDir=$(_SandboxDir);SelfContained=false;Configuration=$(Configuration)" />
+    <MSBuild Condition="'$(_SandboxForWindows)' != 'true'" Projects="$(_SandboxProject)" Targets="Publish"
+             Properties="NoBuild=true;TargetFramework=net10.0;PublishDir=$(_SandboxDir);SelfContained=false;Configuration=$(Configuration)" />
+    <MSBuild Condition="'$(_SandboxForWindows)' == 'true'" Projects="$(_SandboxProject)" Targets="Publish"
+             Properties="TargetFramework=net10.0-windows10.0.26100.0;PublishDir=$(_SandboxDir);SelfContained=false;Configuration=$(Configuration)" />
   </Target>
   <Target Name="SandboxLauncherIntoPublish" AfterTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="CopySandboxLauncher">
     <ItemGroup>

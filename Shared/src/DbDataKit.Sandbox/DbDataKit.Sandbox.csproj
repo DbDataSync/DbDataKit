@@ -11,5 +11,6 @@
     <ProjectReference Include="..\DbDataKit.Hosting.Systemd\DbDataKit.Hosting.Systemd.csproj" />
     <ProjectReference Include="..\DbDataKit.Security.Acl\DbDataKit.Security.Acl.csproj" />
     <InternalsVisibleTo Include="DbDataKit.Sandbox.Tests" />
+    <InternalsVisibleTo Include="DbDataKit.Sandbox.Wslc" />
   </ItemGroup>
 </Project>

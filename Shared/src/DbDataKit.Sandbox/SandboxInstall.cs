@@ -48,11 +48,54 @@ public static class SandboxInstall
         return current;
     }
 
+    /// <summary>
+    /// The settings text after the Windows install of the service whose account is <paramref name="account"/> (<c>NT SERVICE\DbDataRunner</c>);
+    /// a new file when <paramref name="existing"/> is null, with the wslc session's memory and CPUs at their defaults for the administrator to size.
+    /// </summary>
+    public static string WindowsSettings(string? existing, string path, string account, IReadOnlyDictionary<string, string> runtimes)
+    {
+        if (existing is not null) return Settings(existing, path, account, runtimes, runtime: null);
+        var session = SandboxSessionSettings.For(SandboxSettingsFile.DefaultWindowsRoot);
+        var text = new StringBuilder()
+            .Append("# The sandbox launcher's settings (dbdatakit-sandbox) on Windows. Every key it takes, with its default, is in the product's documentation.\n");
+        if (runtimes.Count == 0)
+        {
+            text.Append("# No runtime image for wslc came with this release. List one whose USER is an unprivileged account, for example:\n")
+                .Append("# runtimes:\n#   dotnet: <registry>/<image>@sha256:<digest>\n");
+        }
+        else
+        {
+            text.Append("runtimes:\n");
+            foreach (var (name, image) in runtimes) text.Append("  ").Append(name).Append(": ").Append(image).Append('\n');
+        }
+        text.Append("serve: ['").Append(account.Replace("'", "''", StringComparison.Ordinal)).Append("']\n")
+            .Append("session:                # the wslc session all runs share: its memory and CPUs are the limit of every run together\n")
+            .Append("  memory_mb: ").Append(session.MemoryMb).Append('\n')
+            .Append("  cpus: ").Append(session.Cpus).Append('\n');
+        return text.ToString();
+    }
+
+    /// <summary>
+    /// The registry an image is pulled from, as wslc's policy <c>WSLContainerRegistryAllowlist</c> names it: the first part of the name when it
+    /// holds a dot or a colon or is <c>localhost</c>, and <c>docker.io</c> otherwise. Example: <c>mcr.microsoft.com/dotnet/runtime:10.0</c> is
+    /// pulled from <c>mcr.microsoft.com</c>.
+    /// </summary>
+    public static string RegistryOf(string image)
+    {
+        var slash = image.IndexOf('/', StringComparison.Ordinal);
+        if (slash < 0) return "docker.io";
+        var first = image[..slash];
+        return first.Contains('.') || first.Contains(':') || first == "localhost" ? first : "docker.io";
+    }
+
     /// <summary>The runtimes a release ships (<c>runtimes.yaml</c> beside the program): each name with its image.</summary>
     public static IReadOnlyDictionary<string, string> ShippedRuntimes(string file)
     {
         var diagnostics = new List<ConfigDiagnostic>();
-        if (StrictYamlReader.Read(File.ReadAllText(file), file, diagnostics) is not YamlMapping mapping || diagnostics.Any(d => d.Severity == ConfigSeverity.Error))
+        var node = StrictYamlReader.Read(File.ReadAllText(file), file, diagnostics);
+        // a file of comments alone ships no runtime: the administrator lists one in the settings file
+        if (node is null && diagnostics.All(d => d.Severity != ConfigSeverity.Error)) return new Dictionary<string, string>(StringComparer.Ordinal);
+        if (node is not YamlMapping mapping || diagnostics.Any(d => d.Severity == ConfigSeverity.Error))
             throw new SandboxSettingsException($"{file}: the release's runtimes are not a mapping of names to images.");
         return mapping.Entries.ToDictionary(e => e.Key.Value, e => e.Value is YamlScalar { Value.Length: > 0 } s
             ? s.Value : throw new SandboxSettingsException($"{file}: the runtime `{e.Key.Value}` has no image."), StringComparer.Ordinal);
