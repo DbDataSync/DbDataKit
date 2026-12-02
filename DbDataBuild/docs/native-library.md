@@ -2,7 +2,7 @@
 
 DbDataBuild parses and transpiles SQL with [polyglot-sql](https://github.com/tobilg/polyglot), a Rust library, through its C FFI build
 (`polyglot_sql_ffi`: `libpolyglot_sql_ffi.so` on Linux, `polyglot_sql_ffi.dll` on Windows), bound with P/Invoke in the shared library
-`DbDataKit.Sql.Polyglot`, which the Runner also uses to check read-only statements; `DbDataBuild.Sql` is Build's facade over it. The
+`DbDataKit.Sql.Polyglot`, which Build calls directly and the Runner also uses to check read-only statements. The
 binding uses twelve entry points (`polyglot_parse`, `_generate`, `_transpile_with_options`, `_validate_with_options`, `_analyze_query`, `_format`,
 `_output_columns`, `_dialect_list`, `_version` and the three `_free_*`); all are exported by the published Linux and Windows libraries.
 

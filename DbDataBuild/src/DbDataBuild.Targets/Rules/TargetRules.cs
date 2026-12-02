@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using DbDataBuild.Core;
 using DbDataBuild.Sql;
+using DbDataKit.Sql.Polyglot;
 
 namespace DbDataBuild.Targets.Rules;
 
@@ -60,14 +61,14 @@ public static partial class TargetRules
         var rules = RulesFor(target, version);
         if (policy is { IsDefault: false }) rules.RemoveWhere(r => !policy.Allows(r));
         if (rules.Count == 0) return new(sql, []);
-        var parsed = Polyglot.Parse(sql, Dialects.Canonical);
+        var parsed = PolyglotSql.Parse(SqlParseHints.ForParser(sql), Dialects.Canonical);
         if (!parsed.Ok) return new(sql, []);
         var fired = new SortedSet<string>(StringComparer.Ordinal);
         var tree = Rewrite(ParseTree(parsed.Data!), target, rules, fired);
         if (fired.Count == 0) return new(sql, []);
-        var text = Polyglot.Generate(tree.ToJsonString(), Dialects.Canonical);
+        var text = PolyglotSql.Generate(tree.ToJsonString(), Dialects.Canonical);
         if (!text.Ok) throw new InvalidOperationException($"Target rules ({string.Join(", ", fired)}) produced an AST polyglot cannot print: {text.Error}. This is a tool bug.");
-        var formatted = Polyglot.Format(Unwrap(text.Data!), Dialects.Canonical);
+        var formatted = PolyglotSql.Format(Unwrap(text.Data!), Dialects.Canonical);
         return new(formatted.Ok ? Unwrap(formatted.Data!) : Unwrap(text.Data!), fired.ToList());
     }
 
@@ -754,7 +755,7 @@ public static partial class TargetRules
     {
         if (subquery["this"] is not JsonObject { Count: 1 } inner || inner["values"] is not JsonObject values || values["expressions"] is not JsonArray rows || rows.Count <= ValuesRowLimit) return false;
         if (ColumnList(subquery) is not { } list) return false;
-        var parsed = Polyglot.Parse($"SELECT {list} FROM (VALUES (1)) AS ddb_chunk({list})", Dialects.Canonical);
+        var parsed = PolyglotSql.Parse(SqlParseHints.ForParser($"SELECT {list} FROM (VALUES (1)) AS ddb_chunk({list})"), Dialects.Canonical);
         if (!parsed.Ok) throw new InvalidOperationException($"The VALUES chunk template does not parse: {parsed.Error}. This is a tool bug.");
         var template = JsonNode.Parse(parsed.Data!)![0]!["select"]!;
         JsonNode? chain = null;
@@ -793,29 +794,29 @@ public static partial class TargetRules
     /// and `regexp_matches` reach SQL Server or PostgreSQL as DuckDB wrote them). A cell that is more than a constant is therefore replaced by a placeholder, the cells are transpiled together as the select
     /// list of one query (which is where polyglot does its work), and their text goes back where the placeholders are. Everything else is the transpile as it was: a query with no such cell is passed through unchanged.
     /// </summary>
-    public static (PolyglotOutcome Outcome, string? Sql) Transpile(string ruledSql, string from, string to)
+    public static (PolyglotResult Outcome, string? Sql) Transpile(string ruledSql, string from, string to)
     {
         // (a statement with no VALUES list has nothing to do here, and the parse is the costly part of it)
-        if (!ruledSql.Contains("VALUES", StringComparison.OrdinalIgnoreCase)) return Polyglot.TranspileOne(ruledSql, from, to);
-        var parsed = Polyglot.Parse(ruledSql, from);
-        if (!parsed.Ok || parsed.Data is null) return Polyglot.TranspileOne(ruledSql, from, to);
+        if (!ruledSql.Contains("VALUES", StringComparison.OrdinalIgnoreCase)) return PolyglotSql.TranspileOne(ruledSql, from, to);
+        var parsed = PolyglotSql.Parse(from == Dialects.Canonical ? SqlParseHints.ForParser(ruledSql) : ruledSql, from);
+        if (!parsed.Ok || parsed.Data is null) return PolyglotSql.TranspileOne(ruledSql, from, to);
         var tree = ParseTree(parsed.Data);
         var cells = new List<JsonNode>();
         var seen = new Dictionary<string, int>(StringComparer.Ordinal);
-        if (!CellsToPlaceholders(tree, cells, seen)) return Polyglot.TranspileOne(ruledSql, from, to);
-        var main = Polyglot.Generate(tree.ToJsonString(), from);
+        if (!CellsToPlaceholders(tree, cells, seen)) return PolyglotSql.TranspileOne(ruledSql, from, to);
+        var main = PolyglotSql.Generate(tree.ToJsonString(), from);
         if (!main.Ok) throw new InvalidOperationException($"The VALUES placeholders produced an AST polyglot cannot print: {main.Error}. This is a tool bug.");
         // one query whose select list is the cells, each under an alias that marks where it ends
-        var batch = Polyglot.Parse("SELECT " + string.Join(", ", cells.Select((_, i) => $"1 AS ddb_c{i}")), from);
+        var batch = PolyglotSql.Parse("SELECT " + string.Join(", ", cells.Select((_, i) => $"1 AS ddb_c{i}")), from);
         if (!batch.Ok) throw new InvalidOperationException($"The VALUES cell template does not parse: {batch.Error}. This is a tool bug.");
         var batchTree = ParseTree(batch.Data!);
         var items = batchTree[0]!["select"]!["expressions"]!.AsArray();
         for (var i = 0; i < cells.Count; i++) items[i]!["alias"]!["this"] = cells[i];
-        var batchText = Polyglot.Generate(batchTree.ToJsonString(), from);
+        var batchText = PolyglotSql.Generate(batchTree.ToJsonString(), from);
         if (!batchText.Ok) throw new InvalidOperationException($"The VALUES cells produced an AST polyglot cannot print: {batchText.Error}. This is a tool bug.");
-        var (mainOutcome, mainSql) = Polyglot.TranspileOne(Unwrap(main.Data!), from, to);
+        var (mainOutcome, mainSql) = PolyglotSql.TranspileOne(Unwrap(main.Data!), from, to);
         if (mainSql is null) return (mainOutcome, null);
-        var (cellOutcome, cellSql) = Polyglot.TranspileOne(Unwrap(batchText.Data!), from, to);
+        var (cellOutcome, cellSql) = PolyglotSql.TranspileOne(Unwrap(batchText.Data!), from, to);
         if (cellSql is null) return (cellOutcome, null);
         // the select list: `SELECT e0 AS ddb_c0, e1 AS ddb_c1, ...`; an expression ends where its alias begins
         var pieces = new List<string>();
@@ -880,7 +881,7 @@ public static partial class TargetRules
     /// <summary>Parses a DuckDB-dialect expression and puts clones of the given nodes where the placeholder columns are.</summary>
     private static JsonNode Template(string expression, params (string Name, JsonNode Value)[] holes)
     {
-        var parsed = Polyglot.Parse("SELECT " + expression, Dialects.Canonical);
+        var parsed = PolyglotSql.Parse(SqlParseHints.ForParser("SELECT " + expression), Dialects.Canonical);
         if (!parsed.Ok) throw new InvalidOperationException($"Target rule template `{expression}` does not parse: {parsed.Error}. This is a tool bug.");
         var tree = JsonNode.Parse(parsed.Data!)!;
         var expr = tree[0]!["select"]!["expressions"]![0]!;

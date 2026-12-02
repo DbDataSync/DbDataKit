@@ -2,6 +2,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Models.Yaml;
 using DbDataBuild.Sql.Ast;
 using DbDataBuild.Sql.Matrix;
+using DbDataKit.Sql.Polyglot;
 using static DbDataBuild.Tests.Unit.PolyglotBindingTests;
 
 namespace DbDataBuild.Tests.Unit;
@@ -89,7 +90,7 @@ public class MatrixTests
     public void Expression_tag_list_matches_the_pinned_commit_and_walker_knows_it()
     {
         var header = File.ReadLines(Path.Combine(RepoRoot(), "src", "DbDataBuild.Sql", "Ast", "expression-types.txt")).Skip(1).First();
-        Assert.Equal("# pin: " + DbDataBuild.Sql.Polyglot.PinnedCommit, header);
+        Assert.Equal("# pin: " + PolyglotSql.PinnedCommit, header);
         Assert.Contains("like", AstNode.KnownTypes);
         Assert.Contains("i_like", AstNode.KnownTypes);
         Assert.True(AstNode.KnownTypes.Count > 900);

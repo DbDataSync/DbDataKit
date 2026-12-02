@@ -1,25 +1,26 @@
 using System.Text.Json;
 using DbDataBuild.Sql;
+using DbDataKit.Sql.Polyglot;
 
 namespace DbDataBuild.Tests.Unit;
 
 public class PolyglotBindingTests
 {
     public PolyglotBindingTests() =>
-        Assert.True(Polyglot.IsAvailable(), "Native polyglot library not found. Run scripts/fetch-native.sh (or set DBDATAKIT_BUILD_POLYGLOT_PATH).");
+        Assert.True(PolyglotSql.IsAvailable(), "Native polyglot library not found. Run scripts/fetch-native.sh (or set DBDATAKIT_BUILD_POLYGLOT_PATH).");
 
     [Fact]
     public void Pinned_commit_matches_the_pin_file()
     {
         var pin = File.ReadAllText(Path.Combine(RepoRoot(), "scripts", "polyglot.pin"));
-        Assert.Contains($"COMMIT={Polyglot.PinnedCommit}\n", pin.Replace("\r\n", "\n"));
+        Assert.Contains($"COMMIT={PolyglotSql.PinnedCommit}\n", pin.Replace("\r\n", "\n"));
     }
 
     [Fact]
     public void Library_loads_and_reports_version_and_all_target_dialects()
     {
-        Assert.False(string.IsNullOrWhiteSpace(Polyglot.Version()));
-        var names = Polyglot.DialectNames();
+        Assert.False(string.IsNullOrWhiteSpace(PolyglotSql.Version()));
+        var names = PolyglotSql.DialectNames();
         foreach (var target in new[] { "sqlserver", "fabric", "postgres" })
             Assert.Contains(Dialects.ForTarget(target), names);
         Assert.Contains(Dialects.Canonical, names);
@@ -30,7 +31,7 @@ public class PolyglotBindingTests
     {
         foreach (var target in new[] { "sqlserver", "fabric", "postgres" })
         {
-            var (o, sql) = Polyglot.TranspileOne("SELECT a FROM t ORDER BY a LIMIT 10", Dialects.Canonical, Dialects.ForTarget(target));
+            var (o, sql) = PolyglotSql.TranspileOne("SELECT a FROM t ORDER BY a LIMIT 10", Dialects.Canonical, Dialects.ForTarget(target));
             Assert.True(o.Ok, o.Error);
             Assert.False(string.IsNullOrWhiteSpace(sql));
         }
@@ -39,11 +40,11 @@ public class PolyglotBindingTests
     [Fact]
     public void Parse_errors_are_outcomes_not_exceptions_and_non_ascii_round_trips()
     {
-        var bad = Polyglot.Parse("SELEC FROM FROM (", Dialects.Canonical);
+        var bad = PolyglotSql.Parse("SELEC FROM FROM (", Dialects.Canonical);
         Assert.False(bad.Ok);
         Assert.False(string.IsNullOrEmpty(bad.Error));
 
-        var (o, sql) = Polyglot.TranspileOne("SELECT 'héllo ☃' AS x", Dialects.Canonical, "postgres");
+        var (o, sql) = PolyglotSql.TranspileOne("SELECT 'héllo ☃' AS x", Dialects.Canonical, "postgres");
         Assert.True(o.Ok, o.Error);
         Assert.Contains("héllo ☃", sql);
     }
@@ -51,9 +52,9 @@ public class PolyglotBindingTests
     [Fact]
     public void Validate_reports_structured_errors()
     {
-        var ok = Polyglot.Validate("SELECT 1", Dialects.Canonical);
+        var ok = PolyglotSql.Validate("SELECT 1", Dialects.Canonical);
         Assert.True(ok.Valid);
-        var bad = Polyglot.Validate("SELECT FROM WHERE", Dialects.Canonical);
+        var bad = PolyglotSql.Validate("SELECT FROM WHERE", Dialects.Canonical);
         Assert.False(bad.Valid);
         using var doc = JsonDocument.Parse(bad.ErrorsJson);
         Assert.True(doc.RootElement.GetArrayLength() > 0);
@@ -63,7 +64,7 @@ public class PolyglotBindingTests
     public void Repeated_calls_do_not_leak_or_crash()
     {
         for (var i = 0; i < 2000; i++)
-            Assert.True(Polyglot.Transpile($"SELECT {i} AS x", Dialects.Canonical, "tsql").Ok);
+            Assert.True(PolyglotSql.Transpile($"SELECT {i} AS x", Dialects.Canonical, "tsql").Ok);
     }
 
     [Fact]
@@ -71,7 +72,7 @@ public class PolyglotBindingTests
     {
         Parallel.For(0, 200, i =>
         {
-            var (o, sql) = Polyglot.TranspileOne($"SELECT a + {i} FROM t", Dialects.Canonical, "tsql");
+            var (o, sql) = PolyglotSql.TranspileOne($"SELECT a + {i} FROM t", Dialects.Canonical, "tsql");
             Assert.True(o.Ok);
             Assert.Contains(i.ToString(), sql);
         });

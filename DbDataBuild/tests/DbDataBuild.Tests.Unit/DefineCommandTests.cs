@@ -360,7 +360,7 @@ public class DefineCommandTests
         Assert.Equal(EffectClass.TargetReadOnly, spec.Effect);        // it reads the connections of the mapped models unless --offline
         Assert.True(spec.Implemented);
 
-        var assemblies = new[] { typeof(CliApp), typeof(DbDataBuild.Define.DefineEngine), typeof(DbDataBuild.Models.ProjectValidator), typeof(DbDataBuild.Sql.Polyglot),
+        var assemblies = new[] { typeof(CliApp), typeof(DbDataBuild.Define.DefineEngine), typeof(DbDataBuild.Models.ProjectValidator), typeof(DbDataBuild.Sql.Dialects),
             typeof(DbDataBuild.Core.ProductInfo), typeof(DbDataBuild.Targets.DuckDb.QueryDescriber) }.Select(t => t.Assembly);
         var forbidden = new[] { "Microsoft.Data.SqlClient", "System.Data.SqlClient", "Npgsql" };
         foreach (var a in assemblies)
