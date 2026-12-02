@@ -42,23 +42,29 @@ the same way.
 
 `OperationPipeline.InvokeAsync` is the only way an adapter runs an operation. It checks a call in this order and stops at the first refusal:
 
-1. The role: the role the operation names has to be one of the caller's role names. Only this step compares roles. A role is a name, so
+1. The agent's caller, when an agent makes the call: it has to name the model provider or MCP client the agent runs through (`Via`), since
+   the rules are decided by it. A caller without it is a fault of the code that made it, and the call is refused whatever the operation and
+   the rules, as `caller`: `'note list' is refused: this agent's call does not name its model provider or MCP client. Nothing ran.` A person's
+   own call names none and is not affected.
+2. The role: the role the operation names has to be one of the caller's role names. Only this step compares roles. A role is a name, so
    a role `support-analyst` works the same way as `viewer`.
-2. The input: it has to fit the input schema and the input type. When the operation names the input property that holds the channel
+3. The input: it has to fit the input schema and the input type. When the operation names the input property that holds the channel
    (`ChannelInput = "channel"`), the caller's channel becomes the one the input names.
-3. The agent data rules, when an agent makes the call: each rule stage answers allow, refuse or ask, and the strictest answer wins. A refusal
-   names the rule and where it was set. A person's own call never reaches this step.
-4. The approval, when an agent makes the call: the person is asked as the operation's traits, the host's prompting and the rules say. Reading
+4. The agent data rules, when an agent makes the call: each rule stage answers allow, refuse or ask, and the strictest answer wins. A refusal
+   names the rule and where it was set. A stage that cannot read what decides the call refuses it with the reason in place of a rule
+   (`OperationRuleDecision.Stop`): `'user list' is refused for ana's agent: the location of model provider 'cloud-model' can't be read. Nothing
+   ran.` A person's own call never reaches this step.
+5. The approval, when an agent makes the call: the person is asked as the operation's traits, the host's prompting and the rules say. Reading
    never asks. Writing definitions asks once per conversation or MCP session. Writing data, changing structure, deleting, sending something
    outside the suite and elevated steps ask every time. An operation may also declare that an agent's call of it asks every time, for a change
    no trait describes (the console's `user update`, which changes a person's role or disables an account), with `AsksEveryTime = true`. A rule that answers ask makes the step ask every time. An approver that cannot wait for
    the answer (`IOperationApprovalQueue`, such as an inbox) puts the step where the person answers it later: the call ends as `pending` with the
    request's id, and nothing runs. When the person approves, the host calls the operation again with an approver that gives their yes, so the
    step runs once, with the role, the input and the rules checked again.
-5. The handler.
-6. The result stages, in order, for every caller. Each gets the output as JSON and returns the output to give. The output still has to fit the
+6. The handler.
+7. The result stages, in order, for every caller. Each gets the output as JSON and returns the output to give. The output still has to fit the
    operation's closed output schema; a stage that adds a property is a fault.
-7. The record: one audit entry per call, refused, run or failed, whether a person, an agent or a command made it; a person's own call of an
+8. The record: one audit entry per call, refused, run or failed, whether a person, an agent or a command made it; a person's own call of an
    operation that only reads definitions is not recorded ([The record of every call](#the-record-of-every-call)).
 
 The caller (`OperationCaller`) is made by the adapter. It holds the person's account name, their role names with what each role implies (an
@@ -110,7 +116,8 @@ install policy refuses reads through `cloud-model` in `prod` (`AgentDataRuleStag
 'note search' is refused for ana's agent by the rule 'reads-data: refuse' of the model provider 'cloud-model' for the channel 'prod', set in agent-policy.yml. Nothing ran.
 ```
 
-The rule stage writes the words after "by". A stage that refuses or asks without them is a fault, so a refusal always says which rule made it.
+The rule stage writes the words after "by". A stage that refuses or asks without them is a fault, so a refusal always says which rule made it,
+or, for a refusal no rule made, why the stage could not decide.
 
 ### The record of every call
 
@@ -121,7 +128,7 @@ recorded, so a person browsing a server's own records leaves no entries, while t
 an operation, so a call is never recorded twice or in two shapes.
 
 The pipeline gives the host's audit (`IOperationAudit`) one `OperationAuditEntry` per recorded call: the time, the operation, the whole caller, how the call ended
-(`ran`, `fault`, or the kind of refusal: `role`, `input`, `rule`, `not-approved`, `no-approver`, `pending`, `failed`), the sentence the caller read, the agent
+(`ran`, `fault`, or the kind of refusal: `caller`, `role`, `input`, `rule`, `not-approved`, `no-approver`, `pending`, `failed`), the sentence the caller read, the agent
 data rule that refused or asked, whether the person approved (`approved`, `denied`, `approved-earlier`, or `asked` for a step put in an inbox), and the target: the value of the input
 property the operation names in `TargetInput`. Example: `note remove` with `{"id":"n7"}` is recorded with the target `n7`.
 
@@ -141,7 +148,7 @@ type, and the exception goes on to the adapter's host unchanged. The record leav
 | Adapter | Where | How a call answers |
 | --- | --- | --- |
 | Command-line verb | `OperationVerbs.Verb` or `OperationVerbs.Noun`, added to a product's router | the output's text (or the output as JSON), exit 0; a refusal on standard error, exit 2 for the input, 1 otherwise; `--format json` puts the output in `data` |
-| Web endpoint | `MapOperations(prefix, ...)` or `MapOperation(pattern, ...)` in `DbDataKit.Web` | 200 and the output; `{ error, kind }` with 400 for the input, 403 for the role, a rule or the approval, 404 or 409 for a failure with that reason, 422 for any other failure, 401 with no caller |
+| Web endpoint | `MapOperations(prefix, ...)` or `MapOperation(pattern, ...)` in `DbDataKit.Web` | 200 and the output; `{ error, kind }` with 400 for the input, 403 for the role, a rule, the approval or an agent's caller that names no model provider or MCP client, 404 or 409 for a failure with that reason, 422 for any other failure, 401 with no caller |
 | MCP tool | `OperationMcp.HandleAsync`, whatever carries the JSON-RPC messages | `structuredContent` and the output as text; a refusal as a text with `isError` |
 | Agent tool | `OperationTools.From` in `DbDataKit.Agents` | the output as JSON text; a refusal as an error the model reads |
 
@@ -161,6 +168,9 @@ A server lists its operations to the console that manages it, and the console of
   order), whether an agent's call asks every time (`asks_every_time`) and both schemas.
   A call runs through the server's own pipeline as the person the console's token names, with the role names of what the token gives them there,
   as that person's own call (`OperationConnection.Web`), so the server checks the role and does not ask for an approval again.
+  `ServerOperationAudit` (`DbDataKit.Web`) writes the calls the server's pipeline records into its management audit, in the shape of the management
+  API's other entries: the person and the console the token names, the operation as `file.write`, its target, and `ok` or the refusal. The
+  Workspace's operations (`WorkspaceOperations` in `DbDataKit.Authoring.Server`) are the first a server lists.
 - **On the console**: `RelayedOperation.From(description, server, send)` reads one line of the list into an operation whose `Server` is the
   server's name in lower-case words (`RelayedOperation.ServerName("Runner East")` is `runner-east`). Its name and tool name end with that server
   (`package publish on runner-east`, `package_publish_on_runner_east`), so the person's approval, a refusal and the audit say where it runs. Its

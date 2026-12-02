@@ -76,7 +76,7 @@ jobs:
         run: |
           testenv/testenv.sh up mssql postgres
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
-      - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
         if: ${{ always() }}
@@ -129,7 +129,7 @@ jobs:
         run: |
           testenv/testenv.sh up mssql postgres
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
-      - run: dotnet test --project tests/DbDataKit.Server.Servers.Tests -c Debug --no-build --minimum-expected-tests 4 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      - run: dotnet test --project tests/DbDataKit.Server.Servers.Tests -c Debug --no-build --minimum-expected-tests 4 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
         env:
           DBDATAKIT_TEST_REQUIRE_APP_STORE: 'true'
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
@@ -190,6 +190,12 @@ jobs:
         run: |
           npm run typecheck -w @dbdatakit/sync-ui
           npm test -w @dbdatakit/sync-ui
+      # The shared grid of rows: cell parsing and checks by type, paste from a spreadsheet, the table file's reader and writer, and the editable grid in happy-dom.
+      - name: Test the data grid
+        working-directory: Shared/web
+        run: |
+          npm run typecheck -w @dbdatakit/data-grid
+          npm test -w @dbdatakit/data-grid
       # The Store's reusable controls (plan 19, Z06): field parsing, the client against a fake server, the views as markup. Plain Node.
       - name: Test the Store controls
         working-directory: Shared/web

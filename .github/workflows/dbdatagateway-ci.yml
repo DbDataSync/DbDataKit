@@ -73,7 +73,7 @@ jobs:
         shell: pwsh
         run: |
           # the failed tests are named again at the end: between them the hosts' own log lines run to thousands of lines
-          dotnet test --project tests/DbDataGateway.Tests -c Release --no-build --minimum-expected-tests 100 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" 2>&1 | Tee-Object -FilePath gateway-tests.log
+          dotnet test --project tests/DbDataGateway.Tests -c Release --no-build --minimum-expected-tests 100 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" 2>&1 | Tee-Object -FilePath gateway-tests.log
           $code = $LASTEXITCODE
           Write-Host '--- failed tests ---'
           Select-String -Path gateway-tests.log -Pattern 'failed.*DbDataGateway\.Tests' -Context 0,6 | ForEach-Object { Write-Host $_.Line; $_.Context.PostContext | ForEach-Object { Write-Host "    $_" } }
@@ -152,7 +152,7 @@ jobs:
         run: |
           # the failed tests are named again at the end: between them the hosts' own log lines run to thousands of lines
           set +e
-          dotnet test --project tests/DbDataGateway.Tests -c Release --no-build --minimum-expected-tests 100 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" 2>&1 | tee gateway-tests.log
+          dotnet test --project tests/DbDataGateway.Tests -c Release --no-build --minimum-expected-tests 100 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" 2>&1 | tee gateway-tests.log
           code=${PIPESTATUS[0]}
           echo '--- failed tests ---'
           grep -A6 -E 'failed.*DbDataGateway\.Tests' gateway-tests.log || true

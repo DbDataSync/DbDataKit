@@ -60,6 +60,30 @@ public sealed class OdbcComposer(string? fixedDriver = null) : ComposerBase(new 
         return OdbcDriverProfile.Unknown;
     }
 
+    /// <summary>
+    /// The server a driver string connects to. Microsoft's SQL Server drivers write it as SqlClient does (<c>Server=tcp:host,port</c>, 1433 when no port is given), the PostgreSQL driver as <c>Server</c> (or <c>Servername</c>) and
+    /// <c>Port</c> (5432 when none is given); any other driver needs both a server and a port. Null for a string that names a DSN (its server is in the driver manager's settings, not in the string) or does not parse.
+    /// </summary>
+    public override ConnectionEndpoint? ReadEndpoint(string connectionString)
+    {
+        ArgumentNullException.ThrowIfNull(connectionString);
+        if (!OdbcConnectionString.TryParseStrict(OdbcConnectionString.Normalize(connectionString), out var pairs, out _)) return null;
+        string? Value(params string[] keys) => pairs.Where(p => keys.Contains(p.Key, StringComparer.OrdinalIgnoreCase)).Select(p => p.Value.Trim()).LastOrDefault(v => v.Length > 0);
+        if (Value("dsn", "filedsn") is not null) return null;
+        var profile = Value("driver") is { } driver ? ProfileOfDriverName(driver) : OdbcDriverProfile.Unknown;
+        if (Value("server", "servername", "host") is not { } server) return null;
+        if (profile == OdbcDriverProfile.SqlServer) return SqlServerDataSource.ReadEndpoint(server);
+        int port;
+        if (Value("port") is { } text)
+        {
+            if (!int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out port) || port is < 1 or > 65535) return null;
+        }
+        else if (profile == OdbcDriverProfile.Postgres) port = 5432;
+        else return null;
+        server = server.Trim('[', ']');
+        return server.Length == 0 ? null : new ConnectionEndpoint(server.ToLowerInvariant(), port);
+    }
+
     protected override void SetIntegrated(IKeyBag bag) => bag.Set("Trusted_Connection", "yes");
 
     protected override void ApplyAddress(IKeyBag bag, AddressSpec a, ConnectionContext ctx)

@@ -107,6 +107,7 @@ The CI runners are small (two cores, Windows and Linux), run many jobs at once, 
 | Sync `golden-path` step 04 times out at exactly 15 s on the first SQL Server connection of a Sync process | the first connection of a process takes about 15 s on a busy machine, and the step's wait is 15 s | give the step a wait that does not depend on the first connection (20 s or the connection test's own signal) |
 | Sync TaskRunner integration tests: four fail in one run (about 34 s each), then the node dies; green on reruns | a busy shared machine (not proven); the tests now fail with the failed run's own log (`AssertSucceeded`) | read the log in the failure; fix what it names |
 | Build `WebServerTests.A_request_without_the_token_for_another_host_or_from_another_origin_is_refused` fails in the full unit suite, passes alone (once) | not known; something in the full run it depends on | run the class alone to confirm, then look for shared static state (the server's one-time link, the port) |
+| Build `WebServerTests.A_request_without_the_token_for_another_host_or_from_another_origin_is_refused` fails on Linux with `Expected: Forbidden`, `Actual: OK` for the request with `Origin: https://evil.example`, the one right after the request with `Host: evil.example` | on Linux and macOS the managed `HttpListener` answers a request whose Host matches none of its prefixes with its own 404, keeps the connection for another request, and then closes it with a second, empty `HTTP/1.1 200 OK`. A client that sends its next request on that pooled connection before the stray 200 arrives reads the 200 as its answer: 21 pairs of 2000 in a loop against a bare `HttpListener`. It is a race between the client and the listener, so the test also fails alone, about one run in a hundred | a test that sends a request the listener itself refuses (another Host) sends it with `Connection: close`, so its connection never carries the next request (`WebServerTests.Send`); `The_answer_to_a_request_after_one_for_another_host_is_its_own` repeats the pair 200 times and fails without it |
 | the console story `pending-servers.spec.ts` (reject case) finds the rejected server back in the list | a rejected server re-announces within 30 s, so the row can reappear before the assertion | assert after the next announcement, or hold the announcer while the assertion runs |
 | Sync `BulkLoadIntegrationTests.AMultiSegmentInitialLoad_ThatPartlyCollides_RollsBackWhatItAlreadyEnqueued` gets `Succeeded` where it expects `Failed` (line 312, once) | the collision may not be guaranteed before the first segment completes | make the collision deterministic (a barrier before the first segment completes) |
 | Build `McpServerTests.A_cancelled_request_stops_its_command_and_gets_no_reply_while_the_server_goes_on` fails at `host.Started.Wait(10 s)` on `unit (windows-latest)` (once) | a loaded Windows runner starving the thread pool that runs the in-process fake host (a guess) | wait on the host's own signal with a longer limit |
@@ -658,17 +659,23 @@ A test that fails in CI runs once more in the same job:
 
 Every test that runs is judged this way. A test is never skipped because it failed.
 
+A run in which more than 20 tests failed retries none of them. So many failures at once have one cause, such as an engine that did not start or a
+broken shared library, and running them again only doubles the time the job takes to fail. The run fails, and its retry report and the job's
+summary say how many tests failed in it. "A run" is one test program for xunit v3 (each project of a `--solution` run counts on its own) and one
+command for VSTest. Playwright has no such limit, so it retries every story that failed.
+
 Each test runner retries in its own way:
 
 - **xunit v3** (Shared, the console, Gateway, Runner, Store, Workspace, the sandbox program): the package `Microsoft.Testing.Extensions.Retry`. Every
   xunit v3 test project references it (`Shared/tests/Directory.Build.props` for the shared projects, the project file for the others). A CI step adds
-  three options to `dotnet test --project ...` or to a built test program:
+  four options to `dotnet test --project ...` or to a built test program:
 
   ```
-  dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+  dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
   ```
 
-  The extension starts the test program again for the failed tests only. Each attempt writes a TRX file under
+  The extension starts the test program again for the failed tests only. With `--retry-failed-tests-max-tests 20` it starts nothing again when more
+  than 20 tests failed, and the log shows a single attempt. Each attempt writes a TRX file under
   `retry-results/Retries/<id>/<attempt>/`, and the log ends with `Retry summary` and a list of the flaky tests. The package is published under
   Microsoft's "Testing Platform Tools" licence, not an open source licence. That licence allows its use to test applications released under an
   open source licence; this repository is MIT.
@@ -679,7 +686,8 @@ Each test runner retries in its own way:
   ```
 
   The script runs the command with a TRX logger. When tests fail, it runs the command again with a filter that names only them, inside the command's
-  own filter (`(Category!=Integration)&(FullyQualifiedName=...|...)`), and writes each attempt's TRX files in the same layout as xunit v3. A theory's
+  own filter (`(Category!=Integration)&(FullyQualifiedName=...|...)`), and writes each attempt's TRX files in the same layout as xunit v3. When
+  more than 20 tests failed, it prints `vstest: 22 tests failed, more than 20, so none is run again` and exits with the first run's exit code. A theory's
   cases share one name, so all its cases run again, and only the cases that failed the first time decide the job. The command must not give
   `--results-directory` or a TRX logger itself. On Windows the step needs `shell: bash`.
 - **Playwright** (the console's and Build's browser stories): `retries: process.env.CI ? 1 : 0` in `playwright.config.ts`, and on CI the JSON
@@ -701,8 +709,9 @@ The step runs `scripts/test_retry.py report`. When at least one test failed in t
 
 - It writes the retry report and uploads it as the artifact `retry-report-<name>-<run attempt>`, kept 30 days.
 - It adds a warning to the run for each test, `Retried test (passed on the retry)` or `Retried test (failed twice)`, so the checks page of a green
-  pull request still shows its flakes.
-- It adds a table of the tests to the job's summary.
+  pull request still shows its flakes. A run that was not retried gets one warning, `Tests not retried (more than 20 failed)`, with the
+  number of tests that failed in it.
+- It adds a table of the tests to the job's summary, and under `Tests not retried in <job>` each run that was not retried, with its first failure.
 
 A job in which no test failed uploads nothing.
 
@@ -710,7 +719,7 @@ A job in which no test failed uploads nothing.
 
 ```json
 {
-  "schema": "retry-report/1",
+  "schema": "retry-report/2",
   "repository": "DbDataSync/DbDataKit",
   "workflow": "DbDataRunner CI",
   "job": "runner-windows",
@@ -730,6 +739,15 @@ A job in which no test failed uploads nothing.
       "attempts": ["failed", "passed"],
       "first_failure": "System.TimeoutException : Gave up waiting for 1 runs to have started"
     }
+  ],
+  "not_retried": [
+    {
+      "suites": ["DbDataKit.State.Engines.Tests"],
+      "runner": "xunit-v3",
+      "failed": 48,
+      "limit": 20,
+      "first_failure": "DbDataKit.State.Engines.Tests.MigrationTests.Applies_every_step(engine: \"Postgres\"): Npgsql.NpgsqlException : Failed to connect to 127.0.0.1:15432"
+    }
   ]
 }
 ```
@@ -744,6 +762,12 @@ A job in which no test failed uploads nothing.
   - `attempts` lists each attempt's outcome in order. A theory case that passed first and failed when its theory ran again shows
     `["passed", "failed"]`, and it does not fail the job.
   - `first_failure` is the first failed attempt's message, cut at 4,000 characters.
+- `not_retried` holds each run in which more than 20 tests failed, so none was run again. Its tests are not listed in `tests`:
+  - `suites` are the test assemblies of the run.
+  - `runner` is `xunit-v3` or `vstest`.
+  - `failed` is the number of tests that failed in the run, and `limit` is 20.
+  - `first_failure` is the name and message of the first failed test, in the order of their names.
+- `retry-report/1` is the same without `not_retried`. The promotion run reads both.
 - A version with other fields or other meanings gets the next `schema` number. A reader checks `schema` first and skips a file whose number it
   does not know.
 
@@ -756,25 +780,46 @@ gh api --paginate "repos/<owner>/<repo>/actions/artifacts?per_page=100" \
   --jq '.artifacts[] | select(.name | startswith("retry-report-")) | [.created_at, .name, .archive_download_url] | @tsv'
 ```
 
-**The check and the proof.** `scripts/check_test_retry.py`, in Repository checks, fails when a workflow step runs xunit v3 tests without the three
-options, runs `dotnet test` on a VSTest project without the script, or when a job that runs tests has no report step. It also fails when a Playwright
-configuration does not retry once on CI or has no JSON reporter. The release workflows are left out: they build what a green CI run already tested.
-The job **test-retry** of Repository checks runs `scripts/test_retry_probe.py`. With each runner, at the package versions of
-`Directory.Packages.props`, it plants a test that fails once and one that fails every time. It then checks two things:
+**The check.** `scripts/check_test_retry.py`, in Repository checks, fails in these cases:
 
-- With only the test that fails once, the run passes and the report lists that test as `flaky`.
-- With both tests, the run fails and the report lists the second test as `failed`.
+- A workflow step runs xunit v3 tests without the four options.
+- A step runs `dotnet test` on a VSTest project without the script.
+- A job that runs tests has no report step.
+- A Playwright configuration does not retry once on CI or has no JSON reporter.
+- A workflow runs `scripts/test_retry_probe.py`.
 
-It runs when a .NET project is affected, a package update included, and on every push. To run it on a machine:
+The release workflows are left out of the first four: they build what a green CI run already tested.
+
+**Checking the retry by hand.** `scripts/test_retry_probe.py` shows that the retry works with each runner, on planted tests. No workflow runs it.
+Run it on a machine after changing the retry setup:
+
+- `Microsoft.Testing.Extensions.Retry`, `xunit.v3`, `xunit`, `xunit.runner.visualstudio`, `Microsoft.NET.Test.Sdk` or `@playwright/test` gets a
+  new version.
+- `scripts/test_retry.py`, the options of the xunit v3 test steps, or the `retries` or reporters of a Playwright configuration change.
 
 ```
-python3 -I scripts/test_retry_probe.py --out /tmp/retry-probe --playwright-dir DbDataBuild/tests/DbDataBuild.Web.Tests   # after npm ci there
+cd DbDataBuild/tests/DbDataBuild.Web.Tests && npm ci && cd -     # only for the Playwright case
+python3 -I scripts/test_retry_probe.py --out /tmp/retry-probe --playwright-dir DbDataBuild/tests/DbDataBuild.Web.Tests
 ```
+
+Leave out `--playwright-dir` to check only xunit v3 and VSTest; `--runner xunit-v3` picks one runner. The probe builds small test projects at the
+package versions of `Directory.Packages.props`, which takes about a minute. With each runner it plants a test that passes, one that fails once, one
+that fails every time and a theory of 21 cases that fail every time, and runs three cases:
+
+- **once:** only the test that fails once fails. The run passes, and the report lists that test as `flaky`.
+- **twice:** the test that fails every time fails too. The run fails, and the report lists that test as `failed`.
+- **mass:** the 21 cases fail as well, 22 tests in all. The run fails, no test runs again, and the report names the run under `not_retried`.
+  Playwright skips this case.
+
+The last line is `the retry works for xunit-v3, vstest, playwright: ...` when every case behaves. Otherwise each problem is printed as an
+`::error::` line, and the reports of each case are in the `--out` folder. Mention the run and its result in the pull request that changes the
+retry setup.
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
 | a green job shows the warning `Retried test (passed on the retry)` | a flaky test: it failed and then passed with no change | find it in `docs/ci-flakes.md`; when it is not there, add its entry with a fix task, as for any new flake |
-| `check_test_retry.py` names a step `runs an xunit v3 suite without --retry-failed-tests 1` | a new test step was written without the options | add `--retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"`, and the report step at the end of the job |
+| a red job shows the warning `Tests not retried (more than 20 failed)` and its log shows one attempt | more than 20 tests failed in one run, so the retry ran none of them again | read the first failure the warning and the summary name; it is usually the one cause, such as an engine container that did not start |
+| `check_test_retry.py` names a step `runs an xunit v3 suite without --retry-failed-tests 1` (or `--retry-failed-tests-max-tests 20`) | a new test step was written without the options | add `--retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"`, and the report step at the end of the job |
 | `Unknown option '--retry-failed-tests'` when a test program starts | the test project does not reference `Microsoft.Testing.Extensions.Retry` | add `<PackageReference Include="Microsoft.Testing.Extensions.Retry" />` beside `xunit.v3` in the project, or put the project under `Shared/tests` |
 | `error: unknown option: --retry-failed-tests` when a built test program is run directly (`tests/<Name>/bin/Release/net10.0/<Name>`) | without `<UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>` the program runs xunit's own console runner, which has no retry; `dotnet test --project` starts it in Microsoft.Testing.Platform mode either way. The projects under `Shared/tests` set it; the products' test projects do not | run it with `dotnet test --project`, or set the property in the project |
 | `error NU1010: The following PackageReference items do not define a corresponding PackageVersion item` for every package of every project, `xunit.v3` included | `Directory.Packages.props` is not well-formed XML, for example `--` inside a `<!-- -->` comment, which XML forbids; MSBuild then reads no `PackageVersion` at all | keep `--` out of the file's comments; `python3 -c "import xml.dom.minidom as m; m.parse('Directory.Packages.props')"` names the line |
@@ -1047,6 +1092,7 @@ python3 -I scripts/status_page.py --no-retried > /tmp/STATUS.md
 | `ConsoleHousekeepingTests...(engine: "mssql")` (or another test that opens a state database on the testenv SQL Server) fails with `SqlException: Execution Timeout Expired` / `Unknown error 258` at `SqlTransaction.Commit()` in `StateMigrator.InTransaction`, under `StateDatabase.EnsureSchema` | the engine was slow, not the migration: the test's database is new and its own (`ScratchStateDatabase`), so no other test migrates it, and a commit takes no locks; it only waits for its log write. As far as this reading of SqlClient goes, that wait is bounded by the connection's `Connect Timeout` (15 s by default), and the test ended after 24 s. Re-run once; listed in `docs/ci-flakes.md` |
 | `Repository checks` fails in `test_check_plans.CheckPlans.test_the_repository_is_consistent` with `planning/plans/<NAME>.md: names <TASK>, which is neither a task of a subject nor merged ...; the git history is missing or shallow` (on `main` since the first plans, AGENTDEV and SYNCDONE) | the job checks out a shallow clone (fetch-depth 1); the workflow step runs `check_plans.py --history-optional`, but the unittest that checks the repository called `check.problems(root)` without it, so every plan entry whose task had left its subject failed | the repository test passes `history_optional=True`, as the step does; `CheckPlanFiles` keeps proving the history check on a small git repository of its own; a check run on the repository both by a workflow step and by a unittest gets the same options in both, tried on a `git clone --depth 1` |
 | `ConnectionChannelTests.No_secret_part_of_the_address_is_in_the_failure_the_row_or_the_log(failure: "dns")` fails once in a while with `Assert.DoesNotContain() Failure: Sub-string found`, `Found: "9f3a"` inside `...-009fd86c9f3a for channel alerts` | the test searched the log for the hex fragment `9f3a` of a secret, and every log line carries the message's random GUID, which holds a given four-hex-digit run about once in a thousand runs | a fragment a test searches for to prove a leak holds a character no GUID, timestamp or generated id is written with (a letter past `f`, `&`, `=`, `%`); `ConnectionChannelTests.A_secret_fragment_is_found_when_planted...` checks each fragment that way and that a planted one is still found |
+| Views.Hosting `ViewsActionsTests.Thirty_staged_edits_are_one_call_to_the_store_of_thirty_changes_as_the_viewer` fails once in a while with `Assert.DoesNotContain() Failure: Sub-string found`, `"300"` inside `"batch_id":"df5300cf..."` of the audit's detail | the test proved no edited value reached the audit by searching the detail's whole text for `300`, and the detail holds the batch's random id and the request's trace id, and a 32-digit hex id holds a given three-digit run in about one run of 140 | a test that proves a value is not in a record compares the record's fields one by one (here the detail must be exactly the trace id, the batch id, the counts, the model, the entities and the status); a search of the whole text also matches the digits of a generated id |
 
 ## Working in a session (not CI, but it costs the same time)
 

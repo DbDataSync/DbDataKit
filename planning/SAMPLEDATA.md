@@ -26,16 +26,65 @@ sync definition. The same sample data stands in for real data where an agent or 
   `columns`; with `hints`, the generator adds rows up to `scale` with keys unique. The hints built are `values` (with `weights`) and `references`
   (with `per_parent`). A query reads files under `samples/files/` by a relative path and nothing outside `samples/`; a file over 10 MB is warned
   about. Build's `project sample-data`, `project sample` and `connection sample-data` read them.
+- **The grid editor** (`Shared/web/data-grid/README.md`, `@dbdatakit/data-grid`): a grid that takes a paste from a spreadsheet and checks each
+  cell against its column's type, and the table file's reader, writer and editor. The Workspace opens `samples/` and `seeds/` table files in it
+  (`DbDataWorkspace/README.md`, "A table's rows in the grid"), typed by a build project's model; Store's entity grid draws with it and takes pasted
+  rows. Consumers to come: the Seeds tab (SEEDS-4) and the sample views of SAMPLEDATA-3.
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SAMPLEDATA-3 | A store project has sample data per entity, from its queries in `samples/` or from the generator: a Sample command and a Sample button in the store project's Designer that shows the rows. | none | M | A browser story runs Sample on a two-entity model and sees the same rows on two runs with the same seed, in CI |
+| SAMPLEDATA-3 | A store project has sample data per entity, from its queries in `samples/` or from the generator: a Sample command and a Sample button in the store project's Designer that shows the rows (in `@dbdatakit/data-grid`'s `GridView` or `EditGrid`). | none | M | A browser story runs Sample on a two-entity model and sees the same rows on two runs with the same seed, in CI |
 | SAMPLEDATA-4 | A sync project has sample data per source table, and a replication runs on it with no live system: sample source tables in, target rows out. | none | M | A test runs a replication on sample data and checks the target rows, in CI |
 | SAMPLEDATA-5 | Sample deployments: deploying a version can choose "with sample data", a seed number and a scale; it loads the version's `samples/` into the source tables and the seeds as usual, and when the tables already hold rows it warns plainly and asks for a second confirmation, in every channel. | SEEDS-2 | M | a test deploys a demo build project with sample data, and a browser story sees the warning and the second confirmation, in CI |
-| SAMPLEDATA-7 | The grid editor, built from Store's grid: `GridView` and the cell parsing of `fields.ts` move from `@dbdatakit/store-ui` into a shared web package `@dbdatakit/data-grid`, which gains editable cells, paste from Excel and a check of each cell against its type; it edits table files (columns from the model or from `columns:`), the Seeds tab (SEEDS-4) and the sample views use it, Store's UI uses it through an adapter and gets paste in its entity grid, and `docs/ui-editors.md` has its row. Adapter removed by SAMPLEDATA-8. | none | M | a browser story pastes three rows from a spreadsheet into a table file, sees a bad date flagged, fixes it and saves, and Store's UI tests pass unchanged, in CI |
-| SAMPLEDATA-8 | `@dbdatakit/store-ui` calls `@dbdatakit/data-grid` directly and the adapter of SAMPLEDATA-7 is deleted. | SAMPLEDATA-7 | S | Store's UI tests pass with the adapter gone, in CI |
+| SAMPLEDATA-8 | `@dbdatakit/store-ui` calls `@dbdatakit/data-grid` directly and the adapter of SAMPLEDATA-7 is deleted: `GridView`, `inputKind`, `parseInput` and `formatCell` of `store-ui` (`views.tsx`, `fields.ts`), which map an entity's attributes onto the shared grid and keep the `sui-` names. | none | S | Store's UI tests pass with the adapter gone, in CI |
+
+## Proposed decisions
+
+### SAMPLEDATA-P1: how a store project's table files are typed (default, awaiting the owner)
+
+**Scenario.** In a store project, Ana opens `seeds/mdm/customer.yaml` (`columns: [code, name, joined_on]`). The grid shows the rows but checks no
+cell: no store entity is matched to the table yet, so only a file that writes `columns` as `{name, type}` gets its cells checked. In a build project
+the same file is typed by `models/<schema>/<table>.yml`. **Options:** (a) as built, the file's own typed `columns` until SEEDS-3 and SAMPLEDATA-3
+say which entity a store table file belongs to; (b) match now by the entity's name (`<schema>` ignored), which may pick the wrong entity in a project
+with two models. **Recommendation:** (a), and type store table files by their entity in SEEDS-3 or SAMPLEDATA-3, whichever lands first.
+
+### SAMPLEDATA-P2: what a paste does with the spreadsheet's header and empty cells (default, awaiting the owner)
+
+**Scenario.** Ana copies `customer_id, name, joined_on` and three rows below it in Excel and pastes them into the grid. The grid leaves out the first
+row because every cell names the column it lands on, and says so under the grid; an empty Excel cell becomes NULL. An empty text can be written only
+in the YAML (`""`), because an empty cell is NULL. **Options:** (a) as built; (b) ask, after a paste, whether the first row is a header; (c) never
+skip a row. **Recommendation:** (a): a header row of exactly the column names is almost never data, and the note shows what happened.
+
+### SAMPLEDATA-P3: what the grid accepts as true and false (default, awaiting the owner)
+
+**Scenario.** A spreadsheet column `active` holds `TRUE`, `FALSE`, `yes`, `1`. The grid accepts `true`, `false`, `t`, `f`, `yes`, `no`, `y`, `n`,
+`1` and `0` in any case for a boolean column, both in a table file and in a Store paste (where `TRUE` is sent as `true`). For a table file DuckDB's
+cast is the authority and may refuse a word the grid accepted. **Options:** (a) as built; (b) accept only `true` and `false`. **Recommendation:** (a),
+and check DuckDB's cast of each word with SAMPLEDATA-3's sample runs.
+
+### SAMPLEDATA-P4: pasted Store rows are inserts only, in one write (default, awaiting the owner)
+
+**Scenario.** Ana pastes 40 rows into a Store entity's grid. They show in an editable grid; **Add 40 rows** sends 40 inserts in one write, so one
+refused row refuses them all and a model with approval makes one change request. A pasted row whose key already exists is refused by the Store; it
+does not update that row. **Options:** (a) as built; (b) a pasted row with an existing key updates it (an upsert, needing the row's version);
+(c) one write per row. **Recommendation:** (a) now; (b) as a later task if people paste corrections.
+
+### SAMPLEDATA-P5: the Store's forms check dates, times and GUIDs as they are typed (default, awaiting the owner)
+
+**Scenario.** The Store's forms now read a typed value with the shared grid's parsing. A date attribute given `2024-02-30` (by an app that fills the
+field from code), a time given `25:00` or a GUID given `abc` is marked against its field and nothing is sent; before, the text went to the Store,
+which refused it. A date and time must be written `YYYY-MM-DD HH:MM[:SS]` (the browser's date-time input always is). The Store's own UI tests pass
+unchanged, and the release notes say so. **Options:** (a) as built; (b) keep the Store's old pass-through for these kinds in the adapter.
+**Recommendation:** (a): the person sees the problem at once, and the Store still decides every rule.
+
+### SAMPLEDATA-P6: the draft's check does not run beside the table file grid (default, awaiting the owner)
+
+**Scenario.** Ana edits `samples/staging/orders.yaml` in the grid. The grid checks the cells itself, and the file is saved with **Save**; the draft's
+check (Build's `validate`) does not run as she types, as it does beside a model's form, because the check does not read table files yet. A row of
+the wrong length, or a column the model does not have, is named above the grid. **Options:** (a) as built; (b) run the draft's check beside the grid
+too (it saves the draft as she types, as the forms do). **Recommendation:** (a) until Build's check reports table files, then (b).
 
 ## Open designs
 

@@ -70,7 +70,7 @@ SUITES = {
                          "DbDataBuild/src/DbDataBuild.Cli/DbDataBuild.Cli.csproj",
                          "DbDataStore/src/DbDataStore.Server/DbDataStore.Server.csproj",
                          "DbDataWorkspace/src/DbDataWorkspace.Server/DbDataWorkspace.Server.csproj"],
-                 web=["console", "visuals", "workspace", "sync-ui", "store-ui", "semantic-client", "view-app", "views-sdk", "views-editor",
+                 web=["console", "visuals", "workspace", "sync-ui", "data-grid", "store-ui", "semantic-client", "view-app", "views-sdk", "views-editor",
                       "shell", "admin", "gateway", "runner", "app-store"]),
     "runner": Suite("dbdatarunner-ci.yml", folders=["DbDataRunner/"]),
     "store": Suite("dbdatastore-ci.yml", folders=["DbDataStore/"]),

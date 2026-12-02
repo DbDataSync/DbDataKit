@@ -3,6 +3,8 @@ using DbDataKit.Connections.Api.Database;
 using DbDataKit.Connections.Api.Files;
 using DbDataKit.Connections.Api.Http;
 using DbDataKit.Connections.DuckDb;
+using DbDataKit.Connections.FlightSql;
+using DbDataKit.Connections.Odbc;
 using DbDataKit.Connections.MySql;
 using DbDataKit.Connections.Oracle;
 using DbDataKit.Connections.Postgres;
@@ -22,7 +24,9 @@ public static class ShippedConnectors
         .Register(new PostgresProvider())
         .Register(new MySqlProvider(), "mariadb")
         .Register(new OracleProvider())
-        .Register(new DuckDbProvider());
+        .Register(new DuckDbProvider())
+        .Register(new FlightSqlProvider())
+        .Register(new OdbcProvider());
 
     public static IReadOnlyList<ConnectorInfo> All { get; } =
     [
@@ -38,6 +42,8 @@ public static class ShippedConnectors
         new("mariadb", [DatabaseApi.Id]),
         new("oracle", [DatabaseApi.Id]),
         new("duckdb", [DatabaseApi.Id]),
+        new("flightsql", [DatabaseApi.Id]),
+        new("odbc", [DatabaseApi.Id]),
         new(ConnectionKinds.Http, [HttpApi.Id]),
     ];
 }

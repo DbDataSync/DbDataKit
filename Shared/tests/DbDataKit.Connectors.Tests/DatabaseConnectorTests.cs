@@ -200,4 +200,85 @@ public sealed class DatabaseConnectorTests
         }
         finally { await db.ExecuteAsync(new DatabaseCommand(sql.Drop)); }
     }
+
+    // ---- ODBC and Flight SQL ----
+
+    [Fact]
+    public async Task An_odbc_data_source_writes_batches_streams_a_query_with_named_parameters_runs_a_statement_and_reads_the_catalog_through_the_api()
+    {
+        // SQL Server through Microsoft's ODBC Driver 18 (scripts/install-odbc.sh installs it)
+        var connectionString = Support.Var("DBDATAKIT_TEST_MSSQL_ODBC", "mssql");
+        var context = new ConnectionContext
+        {
+            Definition = new ConnectionDefinition { Name = "warehouse", Engine = "odbc", Tls = new TlsSpec { TrustServerCertificate = true } },
+            Login = new ResolvedLogin(LoginRole.Default, AuthMode.Sql, "env:DBDATAKIT_TEST_MSSQL_ODBC") { ConnectionString = SecretValue.From(connectionString) },
+        };
+        var table = "api_odbc_" + Guid.NewGuid().ToString("N")[..10];
+        await using var db = await DatabaseConnector.OpenAsync(context);
+        Assert.Equal("odbc", db.Engine);
+        await db.ExecuteAsync(new DatabaseCommand($"create table [{table}] (id int primary key, name nvarchar(40) null, amount decimal(10,2) null)"));
+        try
+        {
+            Assert.Equal(3, await db.WriteAsync(new DatabaseTable(null, table), Batches(Orders([1, 2], ["Ada", null], [10.50m, 0m]), Orders([3], ["Ben"], [7.25m]))));
+            // the API's @name markers reach the driver as ? markers, bound in order; a name used twice is bound twice and a marker in a string is left alone
+            Assert.Equal(1, await db.ExecuteAsync(new DatabaseCommand($"update [{table}] set name = @name + ' (@id)' where id = @id and @id > 0", new Dictionary<string, object?> { ["name"] = "Ana", ["id"] = 2 })));
+            await using (var result = await db.QueryAsync(new DatabaseCommand($"select id, name, amount from [{table}] where id >= @min order by id", new Dictionary<string, object?> { ["min"] = 2 }), batchRows: 1))
+            {
+                Assert.Equal(["id", "name", "amount"], result.Schema.FieldsList.Select(f => f.Name));
+                var batches = await ReadAll(result);
+                Assert.Equal([1, 1], batches.Select(b => b.Length));
+                Assert.Equal(["Ana (@id)", "Ben"], batches.Select(b => ((StringArray)b.Column(1)).GetString(0)));
+                Assert.Equal(7.25m, ((Decimal128Array)batches[1].Column(2)).GetValue(0));
+            }
+
+            var entry = Assert.Single(await db.ReadCatalogAsync(new DatabaseCatalogRequest(Table: table)).ToListAsync());
+            Assert.Equal(("dbo", DatabaseObjectKind.Table), (entry.Schema, entry.Kind));
+            Assert.Equal(["id", "name", "amount"], entry.Columns.FieldsList.Select(f => f.Name));
+            Assert.Equal(["id"], entry.PrimaryKey);
+            Assert.True(entry.Columns.FieldsList.All(f => f.Metadata.ContainsKey(DatabaseApi.NativeTypeKey)));
+
+            var missing = await Assert.ThrowsAsync<ConnectionApiException>(() => db.QueryAsync(new DatabaseCommand($"select id from [{table}] where id = @id", new Dictionary<string, object?> { ["other"] = 1 })));
+            Assert.Equal((ConnectionApiFailureKind.Syntax, "parameter-missing"), (missing.Failure.Kind, missing.Failure.Code));
+            var refused = await Assert.ThrowsAsync<ConnectionApiException>(() => db.QueryAsync(new DatabaseCommand("selec nothing")));
+            Assert.False(refused.Failure.IsTemporary);
+            Assert.NotNull(refused.InnerException);
+        }
+        finally { await db.ExecuteAsync(new DatabaseCommand($"drop table [{table}]")); }
+    }
+
+    [Fact]
+    public async Task A_flight_sql_server_streams_a_query_with_named_parameters_reads_the_catalog_and_refuses_a_statement_and_a_write()
+    {
+        // testenv's flight profile: sqlflite, a Flight SQL server with DuckDB behind it
+        var connectionString = Support.Var("DBDATAKIT_TEST_FLIGHT", "flight");
+        var context = new ConnectionContext
+        {
+            Definition = new ConnectionDefinition { Name = "lake", Engine = "flightsql" },
+            Login = new ResolvedLogin(LoginRole.Default, AuthMode.Sql, "env:DBDATAKIT_TEST_FLIGHT") { ConnectionString = SecretValue.From(connectionString) },
+        };
+        await using var db = await DatabaseConnector.OpenAsync(context);
+        Assert.Equal("flightsql", db.Engine);
+        // sqlflite binds a prepared statement's parameters as text, so the query casts it
+        await using (var result = await db.QueryAsync(new DatabaseCommand("select n, 'row ' || cast(n as varchar) as label from range(5) t(n) where n >= cast(@min as bigint) order by n", new Dictionary<string, object?> { ["min"] = 2 }), batchRows: 2))
+        {
+            Assert.Equal(["n", "label"], result.Schema.FieldsList.Select(f => f.Name));
+            var batches = await ReadAll(result);
+            Assert.Equal(3, batches.Sum(b => b.Length));
+            Assert.All(batches, b => Assert.InRange(b.Length, 1, 2));
+            Assert.Equal(["row 2", "row 3", "row 4"], batches.SelectMany(b => Enumerable.Range(0, b.Length).Select(i => ((StringArray)b.Column(1)).GetString(i))));
+        }
+
+        var tables = await db.ReadCatalogAsync().ToListAsync();
+        var entry = Assert.Single(await db.ReadCatalogAsync(new DatabaseCatalogRequest(tables[0].Schema, tables[0].Name)).ToListAsync());
+        Assert.Equal(tables[0].Columns.FieldsList.Select(f => f.Name), entry.Columns.FieldsList.Select(f => f.Name));
+        Assert.NotEmpty(entry.Columns.FieldsList);
+        Assert.True(entry.Columns.FieldsList.All(f => f.Metadata.ContainsKey(DatabaseApi.NativeTypeKey)));
+
+        var statement = await Assert.ThrowsAsync<ConnectionApiException>(() => db.ExecuteAsync(new DatabaseCommand("create table t (id integer)")));
+        Assert.Equal((ConnectionApiFailureKind.Unsupported, "engine-read-only"), (statement.Failure.Kind, statement.Failure.Code));
+        var write = await Assert.ThrowsAsync<ConnectionApiException>(() => db.WriteAsync(new DatabaseTable(null, "t"), Batches(Orders([1], ["Ada"], [1m]))));
+        Assert.Equal((ConnectionApiFailureKind.Unsupported, "engine-read-only"), (write.Failure.Kind, write.Failure.Code));
+        var refused = await Assert.ThrowsAsync<ConnectionApiException>(() => db.QueryAsync(new DatabaseCommand("selec nothing")));
+        Assert.False(refused.Failure.IsTemporary);
+    }
 }
