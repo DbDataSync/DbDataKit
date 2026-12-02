@@ -253,7 +253,12 @@ in a dry run checks `Run.DryRun` before it writes and calls `Run.WouldDo(...)` t
 The Runner writes every call to its audit as `connection.<operation>` (`connection.open`, `connection.files.read`, `connection.database.query`,
 `connection.http.send`, ...), with the run, the slot, the connection, the path, table or method and path, the outcome, the HTTP status, the
 bytes and rows and the time taken. A query string, a statement's text, a value and a login are never recorded. Each call is also a span of the
-telemetry source `DbDataKit.Connectors`. A run holds at most 16 connections and 64 open files or results at once.
+telemetry source `DbDataKit.Connectors`. An administrator who needs a smaller audit sets `audit: refusals` in the `connections:`
+section of the Runner's `server.yaml`: the audit then keeps the opening of each connection, every refusal and every failure, and a call that
+succeeds is only in the trace and the log ([DbDataRunner/README.md](../DbDataRunner/README.md#hosted-connections)).
+
+A run holds at most 16 connections and 64 open files or query results at once. One more is refused in the task with the code `handle-limit`,
+naming the limit. The same section of `server.yaml` changes both numbers (`max_connections`, `max_data_handles`).
 
 Slots typed `ConnectionGrant`, `OutsideHttp` or `object` work as before: the task asks for the login with `ResolveConnection` and opens the
 connection in its own process.

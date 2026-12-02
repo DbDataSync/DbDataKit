@@ -19,7 +19,16 @@ What happens on each call:
   `IHostedCallAudit` the host gives: the run, the slot, the connection, the operation, a path, table or method and path (never a query string, a
   statement's text, a value or a login), the outcome and its code, the HTTP status, bytes, rows and the time taken.
 
+`StateHostedCallAudit` writes the calls to a service's audit log. At `HostedAuditLevel.All` it keeps every call; at
+`HostedAuditLevel.OpensAndRefusals` it keeps the opening of each connection, every refusal and every failure. `HostedConnectionSettings` reads
+the level and the handle limits (`HostedHandleLimits`: 16 connections and 64 files or query results per run) from the `connections:` section
+of a `server.yaml`, strictly: a value it does not take throws `HostedConnectionSettingsException`, naming the file, the key and the line.
+
 ```csharp
-var runtime = new RunnerConnectorRuntime(catalog, secrets, slotResolver, new ConnectorRuntimeOptions { Outbound = gate, Audit = audit, Log = log });
+var hosted = HostedConnectionSettings.Load(Path.Combine(directory, "server.yaml"));
+var runtime = new RunnerConnectorRuntime(catalog, secrets, slotResolver, new ConnectorRuntimeOptions
+{
+    Outbound = gate, Audit = new StateHostedCallAudit(auditLog, hosted.Audit), Limits = hosted.Limits, Log = log,
+});
 var executor = new TaskExecutor(state, protocolHost, new TaskExecutorOptions { Slots = slotResolver, Connectors = runtime, ... });
 ```

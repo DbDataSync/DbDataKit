@@ -873,22 +873,6 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
 
 ## Proposed decisions
 
-### SANDBOX-P20: how much of the hosted calls the Runner's audit keeps
-
-Default, awaiting the owner. Ben's job pages through a supplier's API
-2,000 times an hour. Today the Runner writes every call to its audit (`connection.http.page`, one row each), besides the span and the log line.
-Options: (a) every call, as built; (b) the opening of each connection, every refusal and every failure, with the calls that succeed in the trace
-and the log only (`HostedAuditLevel.OpensAndRefusals`, built in the library, not reachable from a setting); (c) a setting in `server.yaml`, for
-example `connections: { audit: all | refusals }`, with (a) as the default. Recommendation: (c), so an administrator who needs every call has it and
-one who watches the audit's size can turn it down.
-
-### SANDBOX-P21: how many handles a run may hold
-
-Default, awaiting the owner. A run may hold 16 connections and 64 open files or query
-results at once; one more is refused with `handle-limit`, naming the limit. Example: a job that opens a file per item of a list of 100 and never
-closes them is refused at the 65th. The numbers are settings of the library (`HostedHandleLimits`), not of `server.yaml`. Options: (a) keep the
-defaults and expose them in `server.yaml` beside P20's setting; (b) keep them fixed. Recommendation: (a).
-
 ### SANDBOX-P22: where polyglot-sql's parser lives, so the Runner can use it
 
 Awaiting the owner. A read-only database binding is checked by
