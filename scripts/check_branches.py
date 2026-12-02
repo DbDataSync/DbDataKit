@@ -14,7 +14,10 @@ promotion run, named in ALLOWED below. This check reads every workflow, action a
   - a step that uses an action made to push commits (ACTIONS_THAT_PUSH);
   - a workflow that runs on pull requests into `main` or pushes to `main` and not on the same event for `next` (except MAIN_ONLY), so what guards
     `main` also guards `next`;
-  - in the files of ALLOWED, a forced push (`--force`, `-f`, `--force-with-lease`, a `+` refspec): `main` moves by fast-forward only.
+  - in the files of ALLOWED, a forced push (`--force`, `-f`, `--force-with-lease`, a `+` refspec): `main` moves by fast-forward only;
+  - a `git push` (or a Python call that passes "push") whose destination is the branch `status` in any file but STATUS_WRITER, the status page's
+    workflow, which only CI runs; and in STATUS_WRITER, a push whose destination is not `status`, or that is forced: it adds a commit to the page's
+    branch and writes nothing else.
 
 It reads literal text: a destination held in a variable (`HEAD:refs/heads/$BRANCH`) is not resolved. Tests and fixtures (any folder `tests`) are not
 read: they push to repositories they make themselves.
@@ -30,6 +33,10 @@ import sys
 ALLOWED = {
     ".github/workflows/promotion.yml": "the promotion run: it fast-forwards main to a commit of next that passed the full run",
 }
+
+# The one file that writes the branch `status` (the status page, docs/ci-lessons.md, "The status page"); it writes no other branch.
+STATUS_WRITER = ".github/workflows/status.yml"
+STATUS_BRANCH = "status"
 
 # Workflows that run for `main` alone on purpose.
 MAIN_ONLY = {
@@ -95,6 +102,55 @@ def push_problem(rest):
         if dest.lstrip("+") == "HEAD":
             return f"`git push` to `{spec}` writes whatever branch is checked out: name it (`<commit>:refs/heads/<branch>`)"
     return None
+
+
+def push_destinations(rest):
+    """The destinations (`x` of `src:x`, or the refspec) of one `git push`'s arguments."""
+    rest = END_OF_COMMAND.split(" " + rest, maxsplit=1)[0]
+    try:
+        words = shlex.split(rest, comments=False, posix=True)
+    except ValueError:
+        words = rest.split()
+    positional, skip = [], False
+    for word in words:
+        if skip:
+            skip = False
+        elif word in OPTIONS_WITH_VALUE:
+            skip = True
+        elif not word.startswith("-"):
+            positional.append(word)
+    return [(spec.split(":", 1)[1] if ":" in spec else spec).lstrip("+") for spec in positional[1:]]
+
+
+def is_status(dest):
+    return dest in (STATUS_BRANCH, "refs/heads/" + STATUS_BRANCH)
+
+
+PY_STATUS_DEST = re.compile(r"""["'](?:[^"'\s]*:)?\+?(?:refs/heads/)?status["']""")
+
+
+def status_problems(rel, text):
+    """Pushes to the branch `status` outside STATUS_WRITER, and pushes of STATUS_WRITER to anything else or forced."""
+    found = []
+    for number, line in logical_lines(text):
+        if line.strip().startswith("#"):
+            continue
+        for match in GIT_PUSH.finditer(line):
+            dests = push_destinations(match.group(1))
+            if rel == STATUS_WRITER:
+                others = [d for d in dests if not is_status(d)]
+                if others or not dests:
+                    found.append((number, f"the status page's workflow pushes only to `refs/heads/{STATUS_BRANCH}`, not to "
+                                          f"{', '.join(f'`{d}`' for d in others) or 'no named branch'}"))
+                force = force_problem(match.group(1))
+                if force:
+                    found.append((number, force.replace("the promotion run moves main by fast-forward only",
+                                                        "the status page adds a commit to its branch, never forced")))
+            elif any(is_status(d) for d in dests):
+                found.append((number, f"`git push` writes the branch `{STATUS_BRANCH}`, which only the status page's workflow ({STATUS_WRITER}) writes"))
+        if rel.endswith(".py") and rel != STATUS_WRITER and PY_PUSH.search(line) and PY_STATUS_DEST.search(line):
+            found.append((number, f"a push to the branch `{STATUS_BRANCH}`, which only the status page's workflow ({STATUS_WRITER}) writes"))
+    return found
 
 
 def force_problem(rest):
@@ -239,7 +295,7 @@ def problems(root):
         if rel in ALLOWED:
             out.extend(f"{rel}:{number}: {problem}" for number, problem in forced_pushes(text))
             continue
-        found = file_problems(rel, text)
+        found = file_problems(rel, text) + status_problems(rel, text)
         if rel.startswith(".github/workflows/"):
             found += workflow_problems(rel, text)
         out.extend(f"{rel}:{number}: {problem}" for number, problem in found)
@@ -252,10 +308,10 @@ def main(argv):
     for line in found:
         print(line)
     if found:
-        print(f"{len(found)} problem(s): code reaches main only by the promotion run, and what guards main also guards next "
-              "(CLAUDE.md, \"Branches\"; docs/ci-lessons.md, \"The next branch\")")
+        print(f"{len(found)} problem(s): code reaches main only by the promotion run, what guards main also guards next, and only the status "
+              "page's workflow writes status (CLAUDE.md, \"Branches\"; docs/ci-lessons.md, \"The next branch\", \"The status page\")")
         return 1
-    print("no workflow or script writes main; every workflow that runs for main also runs for next")
+    print("no workflow or script writes main; every workflow that runs for main also runs for next; only the status page's workflow writes status")
     return 0
 
 

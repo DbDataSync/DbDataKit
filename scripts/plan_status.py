@@ -6,6 +6,8 @@ Usage, from anywhere:
   python3 -I scripts/plan_status.py <NAME>            the plan planning/plans/<NAME>.md, from the local refs (offline)
   python3 -I scripts/plan_status.py <NAME> --remote   the same, but the in-progress branches are read from the remote (git ls-remote origin)
   python3 -I scripts/plan_status.py <NAME> --root <folder>   a checkout other than the one this script is in
+  python3 -I scripts/plan_status.py <NAME> --base next   merged means named by a commit on origin/next rather than origin/main (the status page
+                                                          counts on `next`, which holds main and the task commits not yet promoted)
 
 The shape of a plan file, the only one read:
 
@@ -24,8 +26,8 @@ decisions: the tasks stay in their subjects.
 
 The status of each task, the first that applies:
 
-  merged       the id is in no subject's task row, and a commit on origin/main has a subject that starts with `<ID>:` (a task commit) or `<ID> `
-               (a merge or pull-request title that names it)
+  merged       the id is in no subject's task row, and a commit on origin/main (or the --base branch) has a subject that starts with `<ID>:`
+               (a task commit) or `<ID> ` (a merge or pull-request title that names it)
   in progress  a branch backup/<slug in lower case>-<n> exists on origin (`git branch -r`, or `git ls-remote` with --remote)
   blocked      a task in its "Depends on" cell is not merged
   not started  none of the above
@@ -133,10 +135,10 @@ def subject_tasks(root):
     return check_plans.task_dependencies(planning, check_plans.subject_files(planning))
 
 
-def statuses(root, tasks, remote="origin", use_ls_remote=False):
-    """([(id, note, status, detail)], main_found) for the plan's tasks."""
+def statuses(root, tasks, remote="origin", use_ls_remote=False, base="main"):
+    """([(id, note, status, detail)], base_found) for the plan's tasks; merged means named by a commit on the remote's branch `base`."""
     rows = subject_tasks(root)
-    main = commit_subjects(root, f"refs/remotes/{remote}/main")
+    main = commit_subjects(root, f"refs/remotes/{remote}/{base}")
     branches = remote_branches(root, remote, use_ls_remote)
     merged_cache = {}
 
@@ -154,7 +156,7 @@ def statuses(root, tasks, remote="origin", use_ls_remote=False):
         elif branch in branches:
             out.append((ident, note, "in progress", f"{remote}/{branch}"))
         elif ident not in rows:
-            out.append((ident, note, "unknown", "in no subject, and no commit on main starts with it"))
+            out.append((ident, note, "unknown", f"in no subject, and no commit on {base} starts with it"))
         else:
             waiting = [d for d in rows[ident][1] if not merged(d)]
             if waiting:
@@ -168,6 +170,14 @@ def main(argv):
     args = argv[1:]
     use_ls_remote = "--remote" in args
     args = [a for a in args if a != "--remote"]
+    base = "main"
+    if "--base" in args:
+        i = args.index("--base")
+        if i + 1 >= len(args):
+            print("--base needs a branch", file=sys.stderr)
+            return 2
+        base = args[i + 1]
+        del args[i:i + 2]
     root = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
     if "--root" in args:
         i = args.index("--root")
@@ -177,7 +187,7 @@ def main(argv):
         root = os.path.abspath(args[i + 1])
         del args[i:i + 2]
     if len(args) != 1 or args[0].startswith("-"):
-        print("usage: python3 -I scripts/plan_status.py <NAME> [--remote] [--root <folder>]", file=sys.stderr)
+        print("usage: python3 -I scripts/plan_status.py <NAME> [--remote] [--root <folder>] [--base <branch>]", file=sys.stderr)
         return 2
     name = args[0]
     path = os.path.join(root, PLANS_DIR, name + ".md")
@@ -192,13 +202,13 @@ def main(argv):
             print(f"planning/plans/{name}.md: {problem}", file=sys.stderr)
         return 2
     try:
-        rows, main_found = statuses(root, tasks, use_ls_remote=use_ls_remote)
+        rows, main_found = statuses(root, tasks, use_ls_remote=use_ls_remote, base=base)
     except RuntimeError as error:
         print(str(error), file=sys.stderr)
         return 2
     print(f"{title}: {outcome}")
     if not main_found:
-        print("origin/main is missing (run `git fetch origin main`): no task can show as merged")
+        print(f"origin/{base} is missing (run `git fetch origin {base}`): no task can show as merged")
     width = max(len(ident) for ident, *_ in rows)
     for i, (ident, note, status, detail) in enumerate(rows, 1):
         extra = "  ".join(x for x in (f"({detail})" if detail else "", note) if x)

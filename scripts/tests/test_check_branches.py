@@ -136,6 +136,26 @@ class DirectPushes(unittest.TestCase):
                 self.assertTrue(found[0].startswith(".github/workflows/promotion.yml:13:"), found)
         self.assertEqual([], problems_of({".github/workflows/promotion.yml": step('git push origin "$SHA:refs/heads/$TARGET"')}))
 
+    def test_only_the_status_page_writes_status_and_it_writes_nothing_else(self):
+        writer = check.STATUS_WRITER
+        self.assertEqual([], problems_of({writer: step('git push origin "$commit:refs/heads/status"')}))
+        found = problems_of({".github/workflows/other.yml": step('git push origin "$commit:refs/heads/status"'),
+                             "scripts/x.sh": "git push origin HEAD:status\n",
+                             "scripts/x.py": 'git("push", "origin", "abc:refs/heads/status")\n'})
+        self.assertEqual(3, len(found), found)
+        self.assertTrue(all("only the status page's workflow" in f for f in found), found)
+        for command in ('git push origin "$commit:refs/heads/next"', 'git push origin "$commit:refs/heads/status" "$commit:refs/heads/x"',
+                        'git push origin "$commit:refs/heads/$BRANCH"'):
+            with self.subTest(command=command):
+                found = problems_of({writer: step(command)})
+                self.assertEqual(1, len(found), found)
+                self.assertIn("pushes only to `refs/heads/status`", found[0])
+        for command in ('git push --force origin "$commit:refs/heads/status"', 'git push origin "+$commit:refs/heads/status"'):
+            with self.subTest(command=command):
+                found = problems_of({writer: step(command)})
+                self.assertEqual(1, len(found), found)
+                self.assertIn("never forced", found[0])
+
     def test_tests_and_dependencies_are_not_read(self):
         self.assertEqual([], problems_of({"scripts/tests/test_x.py": 'git("push", "origin", "main")\n',
                                           "Shared/web/node_modules/x/run.sh": "git push origin main\n"}))

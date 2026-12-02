@@ -1,0 +1,73 @@
+name: Status page
+
+# Writes STATUS.md to the branch `status`: each plan's and subject's tasks by status, the totals, the tests retried in the last week, and charts of
+# tasks opened and closed per day and of the backlog since the first commit of planning/ (scripts/status_page.py; docs/ci-lessons.md, "The status
+# page"). It counts on `next`, which holds all planning (main's planning reaches it by "Merge main into next").
+#
+# It runs every three hours, after each Promotion run, and by hand. A small job: Python with the standard library, no build, no engine.
+# The branch `status` is written by this file alone, and this file writes nothing else (scripts/check_branches.py). Each run adds one commit on top
+# of the branch, never forced, so the page's history is kept.
+
+on:
+  schedule:
+    - cron: '23 */3 * * *'
+  workflow_run:
+    workflows: [Promotion]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time, and never cancelled: each run adds its commit on top of the one before.
+concurrency:
+  group: status-page
+  cancel-in-progress: false
+
+env:
+  # The branch the page counts on.
+  COUNT_ON: next
+
+jobs:
+  page:
+    name: Write the status page
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # the push to the branch status
+      actions: read     # the retry reports (artifacts)
+    steps:
+      # The whole history of next (the trend reads every commit that changed planning/) and the task branches (in progress or ready), but only
+      # the files the script reads.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COUNT_ON }}
+          fetch-depth: 0
+          sparse-checkout: |
+            planning
+            scripts
+      - name: Fetch next and the task branches
+        run: git fetch --quiet origin "+refs/heads/$COUNT_ON:refs/remotes/origin/$COUNT_ON" '+refs/heads/backup/*:refs/remotes/origin/backup/*'
+      - name: Write the page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I scripts/status_page.py --base "$COUNT_ON" --out "$RUNNER_TEMP/STATUS.md"
+          cat "$RUNNER_TEMP/STATUS.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Commit the page to the branch status
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          blob=$(git hash-object -w "$RUNNER_TEMP/STATUS.md")
+          tree=$(printf '100644 blob %s\tSTATUS.md\n' "$blob" | git mktree)
+          parent=()
+          if git ls-remote --exit-code --heads origin status > /dev/null; then
+            git fetch --quiet origin '+refs/heads/status:refs/remotes/origin/status'
+            parent=(-p "$(git rev-parse refs/remotes/origin/status)")
+          fi
+          commit=$(git commit-tree "$tree" "${parent[@]}" -m "Status of $COUNT_ON at $(git rev-parse --short HEAD)")
+          git push origin "$commit:refs/heads/status"
+          echo "::notice::STATUS.md of $COUNT_ON at $(git rev-parse --short HEAD) is on the branch status ($commit)."
