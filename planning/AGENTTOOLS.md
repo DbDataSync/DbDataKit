@@ -109,7 +109,7 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-11 | Screens: the agent data rule of a channel, a model provider and an MCP client; MCP client registration and tokens over `/api/agents/clients` (`docs/ui-editors.md` rows) | none | M | Playwright: register a client, set its rule to refuse, see the refusal in its record |
 | AGENTTOOLS-13 | Remove `ui mcp` from every product (Build's own MCP server included) once the console's and the Gateway's MCP endpoints serve operations; with it `--ask`, `--report-to` and the console's `/api/agents/outside/` and the adapter of AGENTTOOLS-4 for the old token. `ui mcp` is simply removed: it is an unknown command, as any other, with no message naming a replacement, and its removal is noted in `docs/release-notes-pending.md` when it lands; voids `docs/agent-tools.md` ("Model Context Protocol: `ui mcp`", "Recording and asking in the console"), `DbDataBuild/docs/agents.md` (its MCP server), `McpServerTests`, `McpApprovalTests`, `McpReportTests` and Build's `McpServerTests`, each updated or deleted in the same pull request | none | M | `ui mcp` in each product is refused as an unknown command, as any other, and no test looks for a sentence naming a replacement; `docs/release-notes-pending.md` notes the removal; no code path starts a stdio MCP server; the goldens are of operations |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
-| AGENTTOOLS-17 | The first version of permissions ("The first version of permissions"): one function gives a caller's roles for a call (their roles on the server and on the object the operation names), used by the pipeline's decision point on the console and on every server; an operation names its object's kind and input (`Scope`); `admin` includes every other role on its scope; the console's role check of a relayed operation reads the object from the input as the server does; the Workspace's operations that act in a project name it, and the Workspace's screens' routes that have operations call them, with no role check of their own; the Gateway's `entity-row write` needs `author`, which an administrator now holds | none | M | `DbDataKit.Operations.Tests`: a caller who is a viewer on the server and an author in project `sales` may run an operation scoped to `sales` and is refused one scoped to `orders`, by the same sentence on the pipeline and through the console's relay; an admin runs an `author` operation; `WorkspaceServerTests`: Bo's save on the Files screen and his agent's `file_write_on_workspace` in `sales` both run, and both are refused in `orders` |
+| AGENTTOOLS-17 | The first version of permissions ("The first version of permissions"): one function gives a caller's roles for a call (their roles on the server and on the object the operation names), used by the pipeline's decision point on the console and on every server; an operation lists its needs (`Needs`: a role, and an object's kind, the input property named by a lambda and, on the console, its server), every one checked, the catalog refusing a need whose property the schema lacks; `admin` includes every other role on its scope; the console's role check of a relayed operation reads the object from the input as the server does; the Workspace's operations that act in a project name it, and the Workspace's screens' routes that have operations call them, with no role check of their own; the Gateway's `entity-row write` needs `author`, which an administrator now holds | none | M | `DbDataKit.Operations.Tests`: a caller who is a viewer on the server and an author in project `sales` may run an operation scoped to `sales` and is refused one scoped to `orders`, by the same sentence on the pipeline and through the console's relay; an operation of two needs runs only when both hold and its refusal names each failed one; a need naming a property the input lacks stops the catalog; an admin runs an `author` operation; `WorkspaceServerTests`: Bo's save on the Files screen and his agent's `file_write_on_workspace` in `sales` both run, and both are refused in `orders` |
 
 ## Needs from other subjects
 
@@ -397,8 +397,16 @@ proposal (AGENTTOOLS-17 builds what is not built yet).
 
 - **An assignment** gives a user or a group roles on a scope: a whole server, or one object on it (today a project or an app). The identity home
   stores them (`RoleAssignment`, with external groups mapped the same way), and the token carries them.
-- **An operation** names the one role it needs and, when it acts on one object, the object's kind and the input property that names it, as it names
-  its channel. A caller's roles for the call are their roles on the server plus their roles on that object; nothing else adds roles.
+- **An operation lists its needs.** Each need is a role and, when it is about one object, the object's kind and the input property that names
+  it; an operation of the console that spans servers also names each object's server. The call runs only when every need holds, and a refusal
+  names each one that does not. A caller's roles for a need are their roles on that server plus their roles on that object; nothing else adds
+  roles. An operation with no object has one need on the server.
+- **The input property is named by a lambda** over the operation's input type (`(FileCopyInput i) => i.ToProject`), turned into the name the
+  input's JSON schema spells (`to_project`) when the catalog is built, so a rename follows the property. A relayed operation, which has only the
+  schema it was sent, carries that name as text. The catalog refuses to start a server whose need names a property the schema lacks.
+- **Across servers.** The Workspace never calls a Runner, so an operation spanning servers runs on the console: it checks every need first, then
+  makes each step as the person's own call on its server, and each server checks its step again with the same code.
+- **The audit** records the first object as the call's target and the other objects in its details.
 - **One check.** One function works out those roles and the pipeline's decision point compares them, the same on the console and on every server.
   No route, screen or controller checks a role itself; each moves onto its operations when they are built.
 - **`admin` includes every other role** on its scope.
@@ -409,9 +417,35 @@ proposal (AGENTTOOLS-17 builds what is not built yet).
 - **Later, as additions:** a role becomes a named set of permissions on operations, the five built-in roles are predefined sets, and a role a person
   makes is another set; a new kind of object is a new scope name. The open design "A permissions model for people and agents" builds on this.
 
-Example: `file write` needs `author` and names its object as `{ kind: project, input: project }`. Bo is a viewer on the Workspace and an author in
-`sales`: his save of `models/orders.sql` in `sales` runs, on the Files screen and through his agent; the same in `orders` is refused with "'file
-write' needs the role 'author', and bo holds viewer here. Nothing ran."
+Examples:
+
+```csharp
+new FileWrite { Needs = [Need.On("project", (FileWriteInput i) => i.Project, role: "author")] };
+
+new FileCopy                     // between two projects of one Workspace
+{
+    Needs =
+    [
+        Need.On("project", (FileCopyInput i) => i.FromProject, role: "viewer"),
+        Need.On("project", (FileCopyInput i) => i.ToProject, role: "author"),
+    ],
+};
+
+new RunOutputSave                // a console operation: a Runner's output into a Workspace project
+{
+    Needs =
+    [
+        Need.On("run", (RunOutputSaveInput i) => i.Run, role: "viewer", server: (RunOutputSaveInput i) => i.Runner),
+        Need.On("project", (RunOutputSaveInput i) => i.Project, role: "author", server: (RunOutputSaveInput i) => i.Workspace),
+    ],
+};
+
+new ProjectList { Needs = [Need.OnServer("viewer")] };
+```
+
+Bo is a viewer on the Workspace and an author in `sales`: his save of `models/orders.sql` in `sales` runs, on the Files screen and through his
+agent; the same in `orders` is refused with "'file write' needs 'author' on project 'orders', and bo holds viewer there. Nothing ran." His copy
+from `orders` into `sales` runs (viewer is enough to read `orders`); his copy from `sales` into `orders` is refused, naming `orders`.
 
 ## Requirements for the permissions model
 
