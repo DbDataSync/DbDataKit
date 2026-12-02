@@ -150,7 +150,9 @@ Each service's program only runs and configures its service. Everything else is 
   goes away.
 - **In progress.** Agents in the console over MCP and built in, as the person. The console's screens and tools are moving to operations (see Agents,
   above). The Gateway and the console have MCP endpoints: the console's (`/mcp`) serves the console's operations as the person, signed in with a
-  registered MCP client's token. The built-in agent in the console still reads with the control service's own authority.
+  registered MCP client's token. Each server (Workspace, Runner, Gateway) defines its own operations; the console learns them through the relay
+  and offers them on `/mcp`, applying the agent data rules, the approval in its inbox and the audit before relaying each call as the person. The
+  built-in agent in the console still reads with the control service's own authority.
 - **Planned.** `dbdatabuild`, `dbdatasync` and `dbdatastore` are removed; the Workspace and Runner services call Build, Sync and the Store as
   libraries.
 - **Planned.** `ui mcp` is removed from every program.
