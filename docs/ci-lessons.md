@@ -214,7 +214,7 @@ The CI runners are small (two cores, Windows and Linux), run many jobs at once, 
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
-| a Build browser test runs `ChromeFact`/`--dump-dom` and times out or is skipped | the old tests looked for `google-chrome` on `PATH`; cloud sessions keep Chromium in `/opt/pw-browsers`, not on `PATH` | `DbDataBuild.Web.Tests` (Playwright) replaced them; its config uses `/opt/pw-browsers/chromium-*/chrome-linux64/chrome` when it exists and `CI` is not set (the release `@playwright/test` wants is not installed there, and `playwright install` is not available); CI runs `npx playwright install --with-deps chromium` |
+| a Build browser test runs `ChromeFact`/`--dump-dom` and times out or is skipped | the old tests looked for `google-chrome` on `PATH`; cloud sessions keep Chromium in `/opt/pw-browsers`, not on `PATH` | `DbDataBuild.Web.Tests` (Playwright) replaced them; its config uses `/opt/pw-browsers/chromium-*/chrome-linux64/chrome` when it exists and `CI` is not set (the release `@playwright/test` wants is not installed there, and `playwright install` is not available); CI installs it with `.github/actions/playwright-chromium` ("Package mirror outages") |
 | `Running the commands…` is the text of `main#view` when a spec expects a screen; or a screen shows the health screen after the spec set its route | the page draws the link's own screen first and runs the project's commands on each screen; a route set before that first draw finishes is overwritten | `BuildPage.open` waits for `tests passed` (the health screen) before it sets the route; `expect.timeout` is 30 s locally, 60 s in CI |
 | text a spec expects is missing from `main#view` although the page has it | `innerText` leaves out the content of a closed `<details>` (the statements of a plan) | read `textContent` (`screenText` in `fixtures.ts`) |
 | the page of a Build server cannot be opened by `goto` | `ui web` is gone: the page is served only by `dbdatabuild ui mcp` (a host that does not advertise MCP Apps gets a link from `show`, which works once) | the fixture speaks MCP over standard input to `ui mcp`, calls `show` for every page it opens, and keeps no port of its own; a plan fixture is a file written by `PlanDocument.Serialize` (the hash is part of the file), edited in the spec when it must look hand-edited |
@@ -493,7 +493,20 @@ How it works, and what to keep true when you add an image or a job that installs
   It is the third check of the same kind, beside `check_duckdb_cache.py` and `check_native_cache.py`, and reuses their workflow parsing.
 - **Cloud sessions are unchanged.** A testenv engine is still pulled whole where it can be. `postgres-logical` is still built, and a cloud session,
   where the proxy refuses package repositories, has no saved packages, so its build still fails there as before.
-- **`npx playwright install --with-deps`** (the browser stories of the console and of Build) runs apt itself and still goes to the mirror.
+- **The browser stories** of the console and of Build install Chromium's packages through the same cache, with the action
+  `.github/actions/playwright-chromium`. It runs in the test folder after `npm ci`:
+  1. `npx playwright install-deps --dry-run chromium` asks Playwright which of Chromium's packages the runner lacks. Playwright simulates the
+     install (`apt-get install -s`) against the runner's package lists, downloads nothing, and prints the missing packages one per line under
+     `Missing system dependencies (N):`, or `All system dependencies are installed.`
+  2. The action passes those names to `.github/actions/apt-cache` as `packages:`, under the name `<job>-<Playwright release>`
+     (`build-playwright-1.65.0`). The release is in the cache key, so a new Playwright release starts its own folder, and a changed list of
+     packages changes the key's hash too.
+  3. `npx playwright install chromium` downloads the browser itself from Playwright's servers.
+
+  `--with-deps` and `install-deps` without `--dry-run` run `apt-get update` and `apt-get install` against the mirror, so `check_apt_cache.py`
+  fails a workflow or action step that runs them. With the folder in the cache, the job installs the packages without `apt-get update` and
+  without a download, so the step is shorter than `--with-deps` was. On a miss (a new week, a new Playwright release, a new runner image) the
+  action downloads them first, as `--with-deps` did.
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
@@ -502,6 +515,8 @@ How it works, and what to keep true when you add an image or a job that installs
 | `apt-install: the packages in ... were saved on ubuntu-jammy-amd64, this is ubuntu-noble-amd64; using the package mirror` | an image's base moved to another release, and the folder came from the old one | none while the mirror answers: the build installs from it; the next week's fill saves packages of the new release |
 | `ERROR: failed to calculate checksum of ref ...: "/scripts/apt-install.sh": not found` | the image's `Dockerfile.dockerignore` keeps the script out of the build context | add `!scripts/apt-install.sh` and `!.apt-archives/<name>` to it |
 | `check_apt_cache.py`: `job X, step N: it builds <Dockerfile>, but no step before it uses ./.github/actions/apt-cache` | a new job builds an image that installs packages | add the action with that `dockerfile:` before the build |
+| `check_apt_cache.py`: `a run step lets Playwright install packages` | a job installs Playwright's browser with `--with-deps` | after `npm ci`, use `./.github/actions/playwright-chromium` with the job's `name:` and the test folder as `working-directory:` |
+| `::error::playwright-chromium: Playwright <version> did not say which packages Chromium needs` | the dry run failed, most often because `apt-get install -s` found no package lists on the runner, or a Playwright release printed its answer in another form | read the dry run's output above the error; when the form changed, change the parsing in the action's first step |
 
 ### Maven Central answers 429 (the JDBC test project's jars)
 
