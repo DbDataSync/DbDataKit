@@ -565,6 +565,8 @@ each suite, whether it runs, which of its legs run, and why. The workflow then c
   Distribution MSI and the Sandbox wslc check, each with the legs the answer names. A suite that is not needed shows as skipped.
 - **Pull request passed:** one check that is green when every job above passed or was skipped as not needed.
 
+Tier 2 starts with tier 1, not after it: a pull request whose planning check fails still runs its suites, so the author sees both results in one run.
+
 How `scripts/affected.py` chooses:
 
 - **The projects:** the .NET projects whose files changed, and every project that references them, directly or through others. It reads the
@@ -594,7 +596,9 @@ To see the answer for a branch before pushing it:
 python3 -I scripts/affected.py --base origin/next
 ```
 
-**A push** to `main` or `next` starts the product workflows as before: a push that changes **only** planning, documentation or Markdown starts no
+**A push** to `main` or `next` runs every leg of each product whose path list matches, Windows and engines included, so whatever a pull request
+skipped is run within the hour of its merge. This holds until the daily full run on `next` has been green for a week; pushes then run only what
+their pull request ran. A push starts the product workflows as before: a push that changes **only** planning, documentation or Markdown starts no
 product suite. The list is `PRODUCT_IGNORE` in `scripts/ci_paths.py`, written as the `paths-ignore` of the `push` trigger of every product CI
 (`scripts/tests/test_ci_paths.py` keeps the workflows and the list equal):
 

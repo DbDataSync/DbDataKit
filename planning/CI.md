@@ -107,7 +107,7 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CI-2 | **The promotion run and the release gate.** One workflow runs tier 3 (every suite, Linux and Windows) on `next` once or twice a day and by hand; when it is green it fast-forwards `main` to that commit (its file is `.github/workflows/promotion.yml`, the one file `scripts/check_branches.py` lets push to `main`), and `scripts/check_no_wip.py` runs here instead of on pull requests into `main`. Build's nightly conformance run moves into it. A red run names the failed suites, and every run lists the tests retried in the last week from the jobs' retry reports (`docs/ci-lessons.md`, "Retries and the retry report"). The stable release workflow refuses a commit without a green tier 3 run | CI-13 | M | a run started by hand covers every suite in tier 3 and moves `main` to the tested commit when green; a red run leaves `main` where it was; a stable release on a commit with no green run is refused, naming the missing run |
+| CI-2 | **The promotion run and the release gate.** One workflow runs tier 3 (every suite, Linux and Windows) on `next` once or twice a day and by hand; when it is green it fast-forwards `main` to that commit (its file is `.github/workflows/promotion.yml`, the one file `scripts/check_branches.py` lets push to `main`), and `scripts/check_no_wip.py` runs here instead of on pull requests into `main`. Build's nightly conformance run moves into it. A red run names the failed suites, and every run lists the tests retried in the last week from the jobs' retry reports (`docs/ci-lessons.md`, "Retries and the retry report"). The stable release workflow refuses a commit without a green tier 3 run. Once the promotion run has been green on `next` for a week, a push to `main` or `next` runs only what its pull request ran (`_changes.yml` calls `scripts/affected.py` with the push's range) instead of every leg of each product | CI-13 | M | a run started by hand covers every suite in tier 3 and moves `main` to the tested commit when green; a red run leaves `main` where it was; a stable release on a commit with no green run is refused, naming the missing run |
 | CI-3 | **The flake list.** `docs/ci-flakes.md` holds every flake rerun in the last month, each with its fix task; the weekly run reports the list; the CI docs (`docs/ci-lessons.md`, `docs/agent-workflow.md`, the release docs) describe the tiers | CI-2 | S | the list holds every flake rerun in the last month; the docs name the workflows that exist |
 | CI-4 | The compatibility job runs the previous release's programs against the current build (waits for the first stable release); the release workflows write `release.json` with the compatibility generation, so the console's "outside N-1" mark shows for a release from GitHub, not only from a mirror | none | M | the `compatibility` job pairs the previous stable console with the current Gateway and Runner and the reverse, and a publish and a query pass; a snapshot release carries `release.json` with its generation and the console's Upgrades page marks a release outside N-1 from it |
 | CI-6 | Run the other products' suites on the 2025 engines (SQL Server 2025, pgvector PostgreSQL) | none | S | the Gateway, Runner and Build conformance jobs pass on the 2025 profiles |
@@ -126,35 +126,6 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-24 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-24" (first seen 2026-12-01, on the pull request of `work/agenttools`, which changes neither the spec nor the Runner): the console's Playwright story `runner.spec.ts:38` writes a gone instance's row straight into the running Runner's SQLite `state.db` with Node's `DatabaseSync` and no busy timeout, so a write of the Runner on the same file at that moment fails the insert at once with `database is locked`. Inferred from the log: the failure came 1.2 s into the test, at that insert. Give the test's connection a busy timeout (or retry the insert while the file is busy), or have the Runner write the row through what it already offers | none | S | the story passes in CI, and a test of the helper that writes the row shows it waiting for a lock another connection holds instead of failing |
 
 ## Proposed decisions
-
-### CI-P1: what a push to `main` or `next` runs (default, awaiting the owner)
-
-**Scenario.** A pull request changes `Shared/src/DbDataKit.Connections.Http`. On the pull request, the Gateway runs its Linux unit tests only: no
-Windows leg, no SQL Server. The reviewer merges it into `next`. The push to `next` then starts the Gateway's workflow by its path list (`Shared/` is
-in it) and runs every job, the Windows leg and the engines included, as before.
-
-**Options.**
-1. (Built) A push runs every leg of each product whose path list matches, until the promotion run (CI-2) runs everything on `next`. A Windows or
-   engine failure that the pull request skipped shows on `next` within the hour.
-2. A push runs tier 2 too: `_changes.yml` calls `scripts/affected.py` with the push's range, so a push runs what its pull request ran. Fewer runs on
-   `next`, but nothing covers the skipped legs until CI-2 exists.
-3. Option 2 once CI-2's promotion run is green on `next` for a week.
-
-**Recommendation.** 1 now and 3 later: until the full run exists, the push is the only run that covers what a pull request skipped.
-
-### CI-P2: whether tier 2 waits for tier 1 (default, awaiting the owner)
-
-**Scenario.** A pull request changes `Shared/src/DbDataKit.Store/Store.cs` and adds a task row with a wrong id to `planning/STORE.md`. `check_plans.py`
-fails in Repository checks after about two minutes.
-
-**Options.**
-1. (Built) Tier 2 starts with tier 1. The suites run anyway, and the pull request shows the planning failure and the suites' results together.
-2. Tier 2 starts after tier 1 passes. The suites do not run, and the author fixes the row and pushes again. This saves runner time on such a pull
-   request, and every pull request waits a few minutes longer for its suites. Repository checks would split first: its solution build and pin
-   downloads take longer than the checks themselves, so they would move to tier 2.
-
-**Recommendation.** 1: most tier 1 failures come with a code change that the author wants tested in the same run, and the wait would apply to every
-pull request.
 
 ### CI-P3: which projects count as Windows-specific (default, awaiting the owner)
 
