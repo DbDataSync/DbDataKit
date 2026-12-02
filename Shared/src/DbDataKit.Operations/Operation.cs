@@ -6,7 +6,7 @@ namespace DbDataKit.Operations;
 
 /// <summary>
 /// One thing a person or an agent can do: a stable name (a noun and a verb, <c>note add</c>), a summary, a typed input and the JSON Schema of it, a closed JSON Schema of its output, the effect class and traits
-/// that say what it may touch, the role it needs by name and the rule kinds it accepts beyond the generic ones. The web endpoint, the MCP tool, the agent tool and the command-line verb are all generated from it,
+/// that say what it may touch, what a caller must hold to run it (its needs: a role on the server or on an object the input names) and the rule kinds it accepts beyond the generic ones. The web endpoint, the MCP tool, the agent tool and the command-line verb are all generated from it,
 /// and every one of them runs it through <see cref="OperationPipeline"/>, the one place that decides whether a caller may.
 /// </summary>
 public abstract class Operation
@@ -25,7 +25,7 @@ public abstract class Operation
         InputType = inputType;
         OutputType = outputType;
         Traits = TraitTable.For(effect);
-        Role = OperationRoles.For(effect);
+        Needs = [Need.OnServer(OperationRoles.For(effect))];
     }
 
     /// <summary>An operation known by its description rather than its types (another server's, <see cref="RelayedOperation"/>): its schemas are the ones given.</summary>
@@ -66,8 +66,21 @@ public abstract class Operation
     /// <summary>What it does, as flags. Defaults to what <see cref="Effect"/> maps to; an operation may add traits, never drop a changing one its effect class implies (<see cref="OperationCatalog"/> refuses it).</summary>
     public Traits Traits { get; init; }
 
-    /// <summary>The role a caller must hold, by name (<c>viewer</c>). Defaults to the role the effect class needs (<see cref="OperationRoles.For"/>); only the decision point compares it.</summary>
-    public string Role { get; init; }
+    /// <summary>
+    /// What a caller must hold to run it, every one: each a role, on the server or on one object the input names (<see cref="Need"/>). Defaults to one need on the server, of the role the effect class
+    /// needs (<see cref="OperationRoles.For"/>). Only the decision point compares them; a refusal names each that does not hold.
+    /// </summary>
+    public IReadOnlyList<OperationNeed> Needs { get; init; }
+
+    /// <summary>
+    /// The role of its first need, by name (<c>viewer</c>); setting it makes the needs one need on the server of that role. Kept while code and tests that name an operation's one role move to
+    /// <see cref="Needs"/>.
+    /// </summary>
+    public string Role
+    {
+        get => Needs.Count > 0 ? Needs[0].Role : "";
+        init => Needs = [Need.OnServer(value)];
+    }
 
     /// <summary>The kinds of rule it accepts beyond the generic ones (<see cref="OperationRules.Generic"/>), by name. Empty: only allow, refuse and ask apply to it.</summary>
     public IReadOnlyList<string> RuleKinds { get; init; } = [];

@@ -24,7 +24,8 @@ public enum OperationConnection
 /// through. The adapter that received the call makes the caller; the decision point and the audit get all of it, so a condition added later reads what is already there. Only the decision point reads the roles.
 /// </summary>
 /// <param name="Person">The person's account name.</param>
-/// <param name="Roles">The roles the person holds where the operation runs, by name, with what each implies already added (an admin also holds <c>operator</c> and <c>viewer</c>).</param>
+/// <param name="Roles">The roles the person holds on the server the operation runs on, by name, with what each implies already added (an admin also holds <c>operator</c> and <c>viewer</c>). Their roles on
+/// one object of it (a project, an app) are <see cref="Grants"/>.</param>
 /// <param name="Connection">How the call came.</param>
 /// <param name="Via">The model provider (an embedded agent) or the MCP client (an outside agent) the agent runs through; null for a person's own call.</param>
 public sealed record OperationCaller(string Person, IReadOnlySet<string> Roles, OperationConnection Connection, string? Via = null)
@@ -33,6 +34,12 @@ public sealed record OperationCaller(string Person, IReadOnlySet<string> Roles, 
 
     /// <summary>The groups the person is in, by name (compared without regard to case). The rules of a later stage may name a group; the role check does not read them.</summary>
     public IReadOnlySet<string> Groups { get; init; } = NoGroups;
+
+    /// <summary>
+    /// The roles the person holds on objects of the server (a project, an app), and, for a caller of the console, on other servers and their objects: what the identity home assigns them there and the
+    /// token carries. Only <see cref="OperationRoles.Held"/> reads them, for the needs of an operation.
+    /// </summary>
+    public IReadOnlyList<OperationGrant> Grants { get; init; } = [];
 
     /// <summary>What the call acts in: the server it reached, or a project or an app on it.</summary>
     public OperationScope Scope { get; init; } = OperationScope.Server;
@@ -66,7 +73,9 @@ public sealed record OperationCaller(string Person, IReadOnlySet<string> Roles, 
         var text = new System.Text.StringBuilder(Person);
         text.Append(" (roles ").Append(Roles.Count == 0 ? "none" : string.Join(", ", Roles.Order(StringComparer.Ordinal)));
         if (Groups.Count > 0) text.Append("; groups ").Append(string.Join(", ", Groups.Order(StringComparer.Ordinal)));
-        text.Append(") on ").Append(Scope);
+        text.Append(')');
+        if (Grants.Count > 0) text.Append(" (").Append(string.Join("; ", Grants)).Append(')');
+        text.Append(" on ").Append(Scope);
         if (Channel is not null) text.Append(" in ").Append(Channel);
         text.Append(Connection switch
         {
@@ -132,6 +141,35 @@ public static class OperationRoles
         EffectClass.TargetWrites => Approver,
         _ => throw new ArgumentOutOfRangeException(nameof(effect), effect, "An effect class without a role would be allowed by accident; add it to OperationRoles.For."),
     };
+
+    /// <summary>
+    /// The roles a caller holds for one need: their roles on the server (<see cref="OperationCaller.Roles"/> for the server the call runs on, the grant of kind <c>server</c> for another one) and their
+    /// roles on the object the need names (<see cref="OperationCaller.Grants"/>). Nothing else adds roles. The decision point of every service calls this one function.
+    /// Design: docs/agent-tools.md#the-first-version-of-permissions
+    /// </summary>
+    /// <param name="caller">Who calls.</param>
+    /// <param name="server">The server the need is about, when an operation of the console names it; null for the server the call runs on.</param>
+    /// <param name="kind">The object's kind; null for a need on the server.</param>
+    /// <param name="name">The object's name, from the input.</param>
+    public static IReadOnlySet<string> Held(OperationCaller caller, string? server, string? kind, string? name)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        var held = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (server is null) held.UnionWith(caller.Roles);
+        foreach (var grant in caller.Grants)
+        {
+            if (server is not null && grant.Kind == "server" && string.Equals(grant.Name, server, StringComparison.Ordinal)) held.UnionWith(grant.Roles);
+            else if (kind is not null && grant.Kind == kind && grant.Name == name && grant.Server == server) held.UnionWith(grant.Roles);
+        }
+        return held;
+    }
+
+    /// <summary>Whether the roles held meet a need for <paramref name="role"/>: they name it, or they name <c>admin</c>, which includes every other role on its scope.</summary>
+    public static bool Satisfies(IReadOnlySet<string> held, string role)
+    {
+        ArgumentNullException.ThrowIfNull(held);
+        return held.Contains(role) || held.Contains(Admin);
+    }
 }
 
 /// <summary>

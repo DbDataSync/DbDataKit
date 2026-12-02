@@ -5,7 +5,9 @@ namespace DbDataKit.Operations;
 
 /// <summary>
 /// The operations a service offers. It refuses to be made, naming the operation, when one breaks the rules every adapter relies on: a noun and a verb of lower-case words, a summary, a role, the traits
-/// its effect class implies, a server named in lower-case words, rule kinds that are not the generic ones, a channel input the input has, target inputs that are text or number properties of the input, an output that is a JSON object, and a name no other operation has.
+/// its effect class implies, a server named in lower-case words, rule kinds that are not the generic ones, a channel input the input has, target inputs that are text or number properties of the input,
+/// needs that each name a role and, for an object, a kind and a text or number property of the input (a need written over another type than the input's is refused too), an output that is a JSON
+/// object, and a name no other operation has.
 /// </summary>
 public sealed partial class OperationCatalog
 {
@@ -38,7 +40,7 @@ public sealed partial class OperationCatalog
         if (operation.Server is { } server && !Word().IsMatch(server))
             return $"The operation '{operation.Name}' names its server in other than lower-case letters, digits and hyphens.";
         if (string.IsNullOrWhiteSpace(operation.Summary)) return $"The operation '{operation.Name}' has no summary (the help line and the tool's description).";
-        if (string.IsNullOrWhiteSpace(operation.Role)) return $"The operation '{operation.Name}' names no role, so nothing would allow it.";
+        if (operation.Needs.Count == 0 || operation.Needs.Any(n => string.IsNullOrWhiteSpace(n.Role))) return $"The operation '{operation.Name}' names no role, so nothing would allow it.";
         var implied = TraitTable.For(operation.Effect) & TraitTable.Changing;
         if ((operation.Traits & implied) != implied)
             return $"The operation '{operation.Name}' declares traits ({string.Join(", ", operation.Traits.Names())}) that leave out what its effect class implies ({string.Join(", ", implied.Names())}); an operation may add traits, never drop one.";
@@ -57,6 +59,17 @@ public sealed partial class OperationCatalog
         if (operation.TargetInput.FirstOrDefault(target => !IsScalar(input["properties"]?[target])) is { } notScalar)
             return $"The operation '{operation.Name}' says its input names its target in '{notScalar}', and its input has no text or number property of that name.";
         if (operation.TargetInput.Distinct(StringComparer.Ordinal).Count() != operation.TargetInput.Count) return $"The operation '{operation.Name}' names a target input twice.";
+        foreach (var need in operation.Needs)
+        {
+            if (need.InputType is { } type && type != operation.InputType)
+                return $"The operation '{operation.Name}' has the need {need}, written over the type {type.Name}; its input is {operation.InputType.Name}.";
+            if ((need.Kind is null) != (need.Input is null) || (need.Kind is { } needKind && !Word().IsMatch(needKind)))
+                return $"The operation '{operation.Name}' has the need {need}: a need on an object names the object's kind, a lower-case word, and the input property that names it.";
+            foreach (var property in new[] { need.Input, need.ServerInput })
+                if (property is not null && !IsScalar(input["properties"]?[property]))
+                    return $"The operation '{operation.Name}' has the need {need}, and its input has no text or number property '{property}'.";
+        }
+        if (operation.Needs.Distinct().Count() != operation.Needs.Count) return $"The operation '{operation.Name}' lists a need twice.";
         return null;
     }
 
