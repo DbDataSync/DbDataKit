@@ -21,6 +21,9 @@ public sealed record ModelProviderDefinition(string Name, string Kind, string En
 {
     public ModelWire Wire => Kind == "anthropic" ? ModelWire.Anthropic : ModelWire.OpenAi;
 
+    /// <summary>The locality of the provider's connection as the file spells it, <c>cloud</c> or <c>local</c>: what an agent data rule on <c>model-location</c> names.</summary>
+    public string Location => Cloud ? "cloud" : "local";
+
     public ModelEntry? Model(string id) => Models.FirstOrDefault(m => m.Id == id);
 }
 
@@ -42,6 +45,9 @@ public static class ModelProviderConnection
     public static readonly string[] Kinds = ["anthropic", "openai", "foundry", "ollama", "openai-compatible"];
 
     public static readonly string[] Purposes = ["chat", "embeddings"];
+
+    /// <summary>The values of a connection's <c>model_provider.locality</c>, which an agent data rule's <c>model-location</c> takes.</summary>
+    public static readonly string[] Localities = ["cloud", "local"];
 
     /// <summary>The provider of a connection file, or the loader's diagnostics; a file of another group (not a chat or embedding model provider) is refused naming the connection, its kind and the group accepted.</summary>
     public static ModelProviderResult Load(string yaml, string file)

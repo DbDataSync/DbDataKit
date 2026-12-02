@@ -232,7 +232,7 @@ public sealed class ConsoleModelsTests : IAsyncLifetime
 
         // tenant-only: the same failure ends in a message and no request reaches the cloud provider
         answers.Sent.Clear();
-        File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  cloud-providers:\n    fallback: refuse\n");
+        File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\nfallback:\n  cloud: refuse\n");
         for (var i = 0; i < 3; i++) answers.Queue.Enqueue((HttpStatusCode.ServiceUnavailable, Down));
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => models.For("default", null)!.Client.GetResponseAsync(hi));
         Assert.Contains("No model of the slot answered", ex.Message);

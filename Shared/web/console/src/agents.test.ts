@@ -98,15 +98,35 @@ describe('the policy form', () => {
     expect(back.errors).toEqual([])
     expect(back.form).toEqual(form)
   })
-  it('keeps the agent data rules of channels, model providers and MCP clients it does not show', () => {
-    const yaml = 'agent-policy: 1\ndata-rules:\n  channels:\n    prod: { reads-data: refuse }\n  model-providers:\n    cloud-model: { reads-data: { prod: refuse } }\n  cloud-providers: { reads-data: ask }\n'
+  it('keeps the agent data rules it does not show, and its cloud setting is the rule on model-location cloud', () => {
+    const yaml = 'agent-policy: 1\ndata-rules:\n  - match: { channel: prod }\n    actions: { reads-data: refuse }\n  - match: { model-location: cloud }\n    actions: { reads-data: ask }\n  - match: { model-provider: cloud-model, channel: prod }\n    actions: { reads-data: refuse }\n'
     const form = policyFromYaml(yaml).form!
     expect(form.cloudReadsData).toBe('ask')
     form.notifyAt = '70'
-    const again = policyFromYaml(policyToYaml(form)).form!
-    expect(again.agentDataRules).toEqual({ channels: { prod: { 'reads-data': 'refuse' } }, 'model-providers': { 'cloud-model': { 'reads-data': { prod: 'refuse' } } } })
+    const written = policyToYaml(form)
+    const again = policyFromYaml(written).form!
+    expect(again.agentDataRules).toEqual([
+      { match: { channel: 'prod' }, actions: { 'reads-data': 'refuse' } },
+      { match: { 'model-provider': 'cloud-model', channel: 'prod' }, actions: { 'reads-data': 'refuse' } },
+    ])
     expect(again.cloudReadsData).toBe('ask')
     expect(again.notifyAt).toBe('70')
+    // allow is the default: the rule leaves the file, the others stay
+    again.cloudReadsData = 'allow'
+    expect(policyToYaml(again)).not.toContain('model-location')
+    expect(policyFromYaml(policyToYaml(again)).form!.agentDataRules).toHaveLength(2)
+  })
+  it('writes the cloud setting as the rule match: { model-location: cloud }', () => {
+    const yaml = policyToYaml({ ...emptyPolicy(), cloudReadsData: 'refuse' })
+    expect(policyFromYaml(yaml).form!.agentDataRules).toEqual([])
+    expect(yaml).toContain('model-location: cloud')
+    expect(yaml).toContain('reads-data: refuse')
+    expect(yaml).not.toContain('cloud-providers')
+  })
+  it('keeps a data-rules that is not a list as it is, so the server refuses it with its own message', () => {
+    const form = policyFromYaml('agent-policy: 1\ndata-rules:\n  cloud-providers: { reads-data: refuse }\n').form!
+    expect(form.cloudReadsData).toBe('allow')
+    expect(policyToYaml(form)).toContain('cloud-providers')
   })
   it('is only the format line when nothing is set', () => {
     expect(policyToYaml(emptyPolicy())).toBe('agent-policy: 1\n')
@@ -173,7 +193,7 @@ describe('AG18 to AG21: the usage line and the policy switches', () => {
     expect(policyToYaml(emptyPolicy())).toBe('agent-policy: 1\n')
     const form = { ...emptyPolicy(), tenantOnly: true, memoryPerson: false }
     const yaml = policyToYaml(form)
-    expect(yaml).toContain('fallback: refuse')
+    expect(yaml).toMatch(/fallback:\s+cloud: refuse/)
     expect(yaml).toContain('person: off')
     expect(yaml).not.toContain('work:')
     const back = policyFromYaml(yaml).form!

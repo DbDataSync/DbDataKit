@@ -33,10 +33,14 @@ export interface PolicyForm {
   person: LimitForm
   install: LimitForm
   notifyAt: string
+  /** The rule `match: { model-location: cloud }` of `data-rules:`: what the built-in agent on any cloud model provider may do with data. */
   cloudReadsData: DataRule
-  /** The agent data rules of channels, model providers and MCP clients (`data-rules:` other than `cloud-providers`), kept as they are so saving the form does not drop them. */
-  agentDataRules: Record<string, unknown>
-  /** A tenant-only install: a slot never falls through to a cloud provider (AG21). */
+  /**
+   * The other items of `data-rules:`, kept as they are so saving the form does not drop them. A `data-rules:` that is not a list (the earlier form) is kept
+   * whole, so the server refuses it with its own message instead of the form dropping the rules.
+   */
+  agentDataRules: unknown[] | Record<string, unknown>
+  /** A tenant-only install (`fallback: { cloud: refuse }`): a slot never falls through to a cloud provider. */
   tenantOnly: boolean
   /** Each kind of memory is on or off for every agent of the install (AG19). */
   memoryPerson: boolean
@@ -45,11 +49,18 @@ export interface PolicyForm {
 
 const noLimit = (): LimitForm => ({ turns: '', toolCalls: '', tokens: '', cost: '' })
 
-export const emptyPolicy = (): PolicyForm => ({ minimums: {}, tools: [], conversation: noLimit(), person: noLimit(), install: noLimit(), notifyAt: '80', cloudReadsData: 'allow', agentDataRules: {}, tenantOnly: false, memoryPerson: true, memoryWork: true })
+export const emptyPolicy = (): PolicyForm => ({ minimums: {}, tools: [], conversation: noLimit(), person: noLimit(), install: noLimit(), notifyAt: '80', cloudReadsData: 'allow', agentDataRules: [], tenantOnly: false, memoryPerson: true, memoryWork: true })
 
 type Dict = Record<string, unknown>
 const asDict = (v: unknown): Dict => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Dict) : {})
 const text = (v: unknown): string => (v === undefined || v === null ? '' : String(v))
+
+/** Whether an item of `data-rules:` is the one the cloud setting writes: `match: { model-location: cloud }` and only `reads-data` in its actions. */
+export const isCloudRule = (item: unknown): boolean => {
+  const match = asDict(asDict(item)['match'])
+  const actions = asDict(asDict(item)['actions'])
+  return Object.keys(match).length === 1 && match['model-location'] === 'cloud' && Object.keys(actions).length === 1 && actions['reads-data'] !== undefined
+}
 
 function readLimits(v: unknown): LimitForm {
   const d = asDict(v)
@@ -66,15 +77,17 @@ export function policyFromYaml(yaml: string): { form: PolicyForm | null; errors:
   for (const [trait, setting] of Object.entries(asDict(prompting['minimums']))) minimums[trait] = text(setting) as Setting
   const tools = Object.entries(asDict(prompting['tools'])).map(([name, setting]) => ({ name, setting: text(setting) as Setting }))
   const limits = asDict(root['limits'])
-  const dataRules = asDict(root['data-rules'])
-  const cloud = asDict(dataRules['cloud-providers'])
-  const agentDataRules: Dict = Object.fromEntries(Object.entries(dataRules).filter(([key]) => key !== 'cloud-providers'))
+  const dataRules = root['data-rules']
+  const items = Array.isArray(dataRules) ? dataRules : []
+  const cloud = items.find(isCloudRule)
+  const agentDataRules = Array.isArray(dataRules) ? items.filter((item) => item !== cloud) : dataRules === undefined || dataRules === null ? [] : asDict(dataRules)
+  const cloudReadsData = (text(asDict(asDict(cloud)['actions'])['reads-data']) || 'allow') as DataRule
   const memory = asDict(root['memory'])
   return {
     form: {
       minimums, tools, conversation: readLimits(limits['conversation']), person: readLimits(limits['person']), install: readLimits(limits['install']),
-      notifyAt: limits['notify-at'] === undefined ? '80' : text(limits['notify-at']), cloudReadsData: (text(cloud['reads-data']) || 'allow') as DataRule, agentDataRules,
-      tenantOnly: text(cloud['fallback']) === 'refuse', memoryPerson: text(memory['person']) !== 'off', memoryWork: text(memory['work']) !== 'off',
+      notifyAt: limits['notify-at'] === undefined ? '80' : text(limits['notify-at']), cloudReadsData, agentDataRules,
+      tenantOnly: text(asDict(root['fallback'])['cloud']) === 'refuse', memoryPerson: text(memory['person']) !== 'off', memoryWork: text(memory['work']) !== 'off',
     },
     errors: [],
   }
@@ -110,14 +123,12 @@ export function policyToYaml(form: PolicyForm): string {
   }
   if (form.notifyAt.trim() !== '' && form.notifyAt.trim() !== '80') limits['notify-at'] = Number(form.notifyAt)
   if (Object.keys(limits).length > 0) root['limits'] = limits
-  const dataRules: Dict = { ...form.agentDataRules }
-  if (form.cloudReadsData !== 'allow' || form.tenantOnly) {
-    const cloud: Dict = {}
-    if (form.cloudReadsData !== 'allow') cloud['reads-data'] = form.cloudReadsData
-    if (form.tenantOnly) cloud['fallback'] = 'refuse'
-    dataRules['cloud-providers'] = cloud
-  }
-  if (Object.keys(dataRules).length > 0) root['data-rules'] = dataRules
+  if (form.tenantOnly) root['fallback'] = { cloud: 'refuse' }
+  if (Array.isArray(form.agentDataRules)) {
+    const dataRules: unknown[] = [...form.agentDataRules]
+    if (form.cloudReadsData !== 'allow') dataRules.push({ match: { 'model-location': 'cloud' }, actions: { 'reads-data': form.cloudReadsData } })
+    if (dataRules.length > 0) root['data-rules'] = dataRules
+  } else if (Object.keys(form.agentDataRules).length > 0) root['data-rules'] = form.agentDataRules
   if (!form.memoryPerson || !form.memoryWork) {
     const memory: Dict = {}
     if (!form.memoryPerson) memory['person'] = 'off'

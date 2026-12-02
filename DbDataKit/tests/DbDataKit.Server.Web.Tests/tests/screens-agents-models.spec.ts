@@ -29,7 +29,7 @@ test('a slot is bound differently in two channels with a fallback reordered, usa
   })
   await page.route('**/api/agents/policy/preview', (route) => json(route, {
     diagnostics: [], loosens: false,
-    changes: [{ setting: 'fallback to cloud providers', loosens: false, text: 'A slot never falls through to a cloud provider: a failing local model ends the conversation with a message instead (a tenant-only install). (fallback: refuse)' }],
+    changes: [{ setting: 'fallback to cloud providers', loosens: false, text: 'A slot never falls through to a cloud provider: a failing local model ends the conversation with a message instead (a tenant-only install). (fallback: cloud: refuse)' }],
   }))
   await page.route('**/api/agents/memories**', async (route) => {
     const request = route.request()
@@ -63,6 +63,6 @@ test('a slot is bound differently in two channels with a fallback reordered, usa
   await expect(page.getByTestId('policy-change').first()).toContainText('never falls through to a cloud provider')
   await page.getByTestId('policy-save').click()
   await expect(page.getByTestId('policy-saved')).toBeVisible()
-  expect(savedPolicies[0]).toContain('fallback: refuse')
+  expect(savedPolicies[0]).toMatch(/fallback:\s+cloud: refuse/)
   expect(savedPolicies[0]).toContain('person: off')
 })

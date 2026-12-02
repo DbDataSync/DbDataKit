@@ -112,7 +112,7 @@ public sealed class HostTests
     {
         var policy = new AgentPolicy(
             new PromptingPolicy(new Dictionary<Traits, Prompting> { [Traits.WritesData] = Prompting.Ask, [Traits.Deletes] = Prompting.Ask }, new Dictionary<string, Prompting> { ["connection_deploy"] = Prompting.AskOnce }),
-            new PolicyLimits(new LimitSet(Turns: 50, Cost: 2.5m), new LimitSet(Tokens: 1_000_000), new LimitSet(ToolCalls: 5000, Cost: 100m), 70), DataRule.Refuse);
+            new PolicyLimits(new LimitSet(Turns: 50, Cost: 2.5m), new LimitSet(Tokens: 1_000_000), new LimitSet(ToolCalls: 5000, Cost: 100m), 70)) { DataRules = [new AgentDataRule(new AgentDataMatch(ModelLocation: "cloud"), "reads-data", "refuse")] };
 
         var text = PolicyEditing.Write(policy);
         var back = AgentPolicyLoader.Load(text, "agent-policy.yml");
@@ -121,7 +121,7 @@ public sealed class HostTests
         Assert.Equal(policy.Prompting.Minimums.OrderBy(m => m.Key), back.Policy!.Prompting.Minimums.OrderBy(m => m.Key));
         Assert.Equal(policy.Prompting.Tools, back.Policy.Prompting.Tools);
         Assert.Equal(policy.Limits, back.Policy.Limits);
-        Assert.Equal(DataRule.Refuse, back.Policy.CloudReadsData);
+        Assert.Equal(policy.DataRules.Select(r => (r.Match, r.Setting)), back.Policy.DataRules.Select(r => (r.Match, r.Setting)));
         Assert.Equal(text, PolicyEditing.Write(back.Policy));
     }
 
@@ -137,16 +137,16 @@ public sealed class HostTests
     public void A_lower_minimum_a_raised_limit_and_a_relaxed_data_rule_loosen_and_say_what_that_means()
     {
         var strict = new AgentPolicy(new PromptingPolicy(new Dictionary<Traits, Prompting> { [Traits.WritesData] = Prompting.Ask }, new Dictionary<string, Prompting>()),
-            new PolicyLimits(new LimitSet(Turns: 10), LimitSet.None, LimitSet.None, 80), DataRule.Refuse);
+            new PolicyLimits(new LimitSet(Turns: 10), LimitSet.None, LimitSet.None, 80)) { DataRules = [new AgentDataRule(new AgentDataMatch(ModelLocation: "cloud"), "reads-data", "refuse")] };
         var loose = new AgentPolicy(new PromptingPolicy(new Dictionary<Traits, Prompting> { [Traits.WritesData] = Prompting.AskOnce }, new Dictionary<string, Prompting>()),
-            new PolicyLimits(new LimitSet(Turns: 20), LimitSet.None, LimitSet.None, 90), DataRule.Allow);
+            new PolicyLimits(new LimitSet(Turns: 20), LimitSet.None, LimitSet.None, 90));
 
         var changes = PolicyEditing.Describe(strict, loose);
 
         Assert.All(changes, c => Assert.True(c.Loosens));
         Assert.Contains(changes, c => c.Text.StartsWith("Lowers the minimum for writes-data from ask to ask-once") && c.Text.Contains("asks once per conversation instead of every time"));
         Assert.Contains(changes, c => c.Text.Contains("Raises the conversation limit on model turns from 10 to 20"));
-        Assert.Contains(changes, c => c.Text.Contains("cloud provider") && c.Text.Contains("rows and values can reach the provider"));
+        Assert.Contains(changes, c => c.Text.Contains("an agent on any cloud model provider") && c.Text.Contains("rows and values can reach its model"));
         Assert.Contains(changes, c => c.Setting == "notify at");
     }
 
@@ -154,7 +154,8 @@ public sealed class HostTests
     public void A_stricter_policy_has_no_loosening_and_an_unchanged_one_has_no_change()
     {
         var none = AgentPolicy.None;
-        var strict = new AgentPolicy(new PromptingPolicy(new Dictionary<Traits, Prompting> { [Traits.WritesData] = Prompting.Ask }, new Dictionary<string, Prompting>()), new PolicyLimits(new LimitSet(Turns: 10), LimitSet.None, LimitSet.None, 80), DataRule.Ask);
+        var strict = new AgentPolicy(new PromptingPolicy(new Dictionary<Traits, Prompting> { [Traits.WritesData] = Prompting.Ask }, new Dictionary<string, Prompting>()), new PolicyLimits(new LimitSet(Turns: 10), LimitSet.None, LimitSet.None, 80))
+        { DataRules = [new AgentDataRule(new AgentDataMatch(ModelLocation: "cloud"), "reads-data", "ask")] };
 
         Assert.DoesNotContain(PolicyEditing.Describe(none, strict), c => c.Loosens);
         Assert.Equal(3, PolicyEditing.Describe(none, strict).Count);

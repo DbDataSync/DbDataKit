@@ -12,8 +12,8 @@ public sealed record McpClientTokenBody(int? Days = null);
 
 /// <summary>
 /// The MCP clients an outside agent connects through. A person registers a client (a name and a description) and is its owner; a token issued for the client signs in as that person, through that client, as a
-/// bearer token. Removing the client revokes its tokens at once. A person sees and changes their own clients; an administrator sees and removes everyone's. The agent data rules a client carries are the install
-/// policy's rules under <c>data-rules: mcp-clients</c> on its name, listed with it. A request signed in with an agent's token reaches none of this (the console's gate on such requests), so an agent cannot make
+/// bearer token. Removing the client revokes its tokens at once. A person sees and changes their own clients; an administrator sees and removes everyone's. The agent data rules listed with a client are the
+/// install policy's rules that can hold for a call through it: those whose <c>match</c> names no model provider, no model location and no kind of agent other than <c>outside</c>. A request signed in with an agent's token reaches none of this (the console's gate on such requests), so an agent cannot make
 /// itself another token. <see cref="WhoAmI"/> answers any signed-in caller, an agent's token included.
 /// Design: docs/agent-tools.md#mcp-clients
 /// </summary>
@@ -99,7 +99,8 @@ public sealed class McpClientsController(ConsoleAgents agents, IUserAccounts use
         catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
     }
 
-    private IReadOnlyList<AgentDataRule> Rules() => agents.Policy(out _).DataRules.Where(r => r.Source == AgentDataSource.McpClient).ToList();
+    /// <summary>The rules that can hold for a call through an MCP client: none names a model provider or a model location, which hold for the built-in agent only, or the built-in agent itself.</summary>
+    private IReadOnlyList<AgentDataRule> Rules() => agents.Policy(out _).DataRules.Where(r => r.Match.ModelProvider is null && r.Match.ModelLocation is null && r.Match.Agent is null or "outside").ToList();
 
     private object View(McpClientRow row, IReadOnlyList<AgentDataRule> rules, IEnumerable<AgentTokenRow> tokens)
     {
@@ -112,8 +113,7 @@ public sealed class McpClientsController(ConsoleAgents agents, IUserAccounts use
             owner = row.Owner,
             ownerName = users.Get(row.Owner)?.DisplayName ?? row.Owner,
             row.CreatedAt,
-            rules = rules.Where(r => string.Equals(r.Name, row.Name, StringComparison.OrdinalIgnoreCase))
-                .Select(r => new { setting = r.Setting, r.Channel, where = "agent-policy.yml", section = $"data-rules: {r.Section}" }),
+            rules = rules.Select(r => new { setting = r.Setting, match = r.Match.Yaml, channel = r.Match.Channel, r.Item, where = "agent-policy.yml" }),
             tokens = tokens.Select(t => new { t.Id, t.CreatedAt, t.ExpiresAt, t.RevokedAt, t.LastUsedAt, active = t.IsActiveAt(now) }),
         };
     }

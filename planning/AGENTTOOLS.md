@@ -61,10 +61,12 @@ keep that model from being a rework (R1 to R8).
 - **Model providers** (`DbDataKit.Agents.Providers`, connection kind `model-provider`, `models/_slots.yml`); the agent loop, approvals by traits
   (`PromptingResolver`: the strictest of three layers), limits, context.
 - **Data rules for agents** (`docs/agent-tools.md`, "Agent data rules"): the trait `reads-data`; `McpOptions.RefuseData` (drops every command
-  that reads data from `ui mcp`); the install policy's `data-rules:` on channels, model providers and MCP clients (`reads-data: allow|refuse`, per
-  channel for a provider or a client), enforced for operations by `AgentDataRuleStage`, the strictest winning; the earlier `cloud-providers` rule
-  read as a rule of each cloud model provider (the adapter AGENTTOOLS-17 removes by refusing the old form). No masking or sample data for agents. The console's agent and
-  `ui mcp` call commands, which do not read the rules.
+  that reads data from `ui mcp`); the install policy's `data-rules:`, a list of rules, each a `match` (`channel`, `agent: outside|built-in`,
+  `model-provider`, `model-location`) and `actions` (`reads-data: allow|ask|refuse`), enforced for operations by `AgentDataRuleStage`, every
+  applying rule read and the strictest winning; the earlier mapping form and the key `mcp-client` are refused naming the file; the Agents page writes
+  its cloud setting as `match: { model-location: cloud }` and tenant only as `fallback: { cloud: refuse }`. `model-provider` and `model-location`
+  match the built-in agent only until outside agents come through a connection (AGENTTOOLS-19). No masking or sample data for agents. The
+  console's agent and `ui mcp` call commands, which do not read the rules.
 
 ## Tasks
 
@@ -79,9 +81,8 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-13 | Remove `ui mcp` from every product (Build's own MCP server included) once the console's and the Gateway's MCP endpoints serve operations; with it `--ask`, `--report-to` and the console's `/api/agents/outside/` and the adapter of AGENTTOOLS-4 for the old token. `ui mcp` is simply removed: it is an unknown command, as any other, with no message naming a replacement, and its removal is noted in `docs/release-notes-pending.md` when it lands; voids `docs/agent-tools.md` ("Model Context Protocol: `ui mcp`", "Recording and asking in the console"), `DbDataBuild/docs/agents.md` (its MCP server), `McpServerTests`, `McpApprovalTests`, `McpReportTests` and Build's `McpServerTests`, each updated or deleted in the same pull request | AGENTTOOLS-10 | M | `ui mcp` in each product is refused as an unknown command, as any other, and no test looks for a sentence naming a replacement; `docs/release-notes-pending.md` notes the removal; no code path starts a stdio MCP server; the goldens are of operations |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
 | AGENTTOOLS-16 | An install policy that does not read stops agents, not people (`docs/agent-tools.md`, "Agent data rules"): the console refuses to start while `agent-policy.yml` has an error, naming the file and the error; while it runs, every agent's call of an operation (through an MCP client or a model provider) is refused while the file does not read, naming the file and its first error; a person's own calls are not affected. Today a policy that does not read is read as no policy | none | S | a test starts the console with a broken file and sees it refuse, naming the file; a test breaks the file while the console runs and sees an MCP client's read and write refused while a person's call works; fixing the file restores the agent's calls |
-| AGENTTOOLS-17 | The agent data rules as a list (`docs/agent-tools.md`, "Agent data rules"): `data-rules:` in `agent-policy.yml` (still `agent-policy: 1`, an open format changed in place) becomes a list of rules, each a `match` (`channel`, `model-provider`, `model-location`, `mcp-client`; a rule applies when every key fits the call; `model-location: cloud` holds for every model provider whose connection is a cloud one, now or added later, and not for MCP clients) and `actions` (a trait to `allow`, `ask` or `refuse`), every applying rule read and the strictest winning; the reader (`AgentPolicy`, `AgentDataRules`, `PolicyEditing` in `DbDataKit.Agents`), `AgentDataRuleStage` and the client listing that shows each client's rules (`McpClientsController`) change to it, and their tests; the Agents page's cloud setting (`policy-cloud-reads-data`) writes the rule `match: { model-location: cloud }`; a `data-rules:` mapping (the earlier nested form, `cloud-providers:` with it) is refused with a message naming the file (for `cloud-providers:`, saying to use `match: { model-location: cloud }`), a clean break said in `docs/release-notes-pending.md`; this removes the adapter of AGENTTOOLS-3 that read the old `data-rules: cloud-providers` form | none | M | the existing data-rule tests pass rewritten to the list; a test shows a combined match (an MCP client in one channel) holding in that channel and not in another; a test reads the earlier nested form and sees it refused naming the file; a test sets `match: { model-location: cloud }`, adds a cloud model provider after it and sees that provider's agent held to the rule, and an MCP client not |
 | AGENTTOOLS-18 | An agent's call that names no model provider or MCP client is refused (`docs/agent-tools.md`, "Agent data rules"): the operation pipeline refuses every agent's call whose `OperationCaller.Via` is empty, whatever the operation and the rules, naming the fault; today such a call is held to every provider and client rule | none | S | a test builds an agent's caller with no `Via` and sees an operation that reads nothing refused with that sentence, and a person's call with no `Via` run; the tests of the earlier behaviour are changed to it |
-| AGENTTOOLS-19 | MCP clients registered from an external model connection (`docs/agent-tools.md`, "MCP clients"), reworking today's clients (rows of the console's `agents` state module that any signed-in person registers by name): a `connection/2` of kind `model-provider` with `provider: external` (no endpoint and no key; its own properties such as `locality`), read with the other model-provider connections and listed on the Models tab (extend the loader of `model-provider` in `ConnectionDefinitionLoader` and `ModelProviders`, the `connection` entry of `docs/formats.json` and the Model providers row of `docs/ui-editors.md`, rather than a new format); `POST /api/agents/clients` names one of the external connections available to the person and is refused, naming the reason, when there is none (until role-based access to connections exists, every signed-in person may use every external connection); removing the connection revokes its clients and their tokens; a client's calls carry its connection, so the data rules match them by `model-provider` and `model-location`; the MCP clients row of `docs/ui-editors.md` changes with it. Open question for the owner: whether the `mcp-client` key of `match` is still needed once every client runs through a model-provider connection | AGENTTOOLS-17 | M | tests: with no external connection, a registration is refused naming the reason; with one, a person registers a client through it and its token works on `/mcp`; removing the connection ends the client's calls (its next call is refused) and its tokens; a rule `match: { model-location: cloud }`, `actions: { reads-data: refuse }` refuses a client's read through a connection whose `locality` is `cloud` |
+| AGENTTOOLS-19 | MCP clients registered from an external model connection (`docs/agent-tools.md`, "MCP clients"), reworking today's clients (rows of the console's `agents` state module that any signed-in person registers by name): a `connection/2` of kind `model-provider` with `provider: external` (no endpoint and no key; its own properties such as `locality`), read with the other model-provider connections and listed on the Models tab (extend the loader of `model-provider` in `ConnectionDefinitionLoader` and `ModelProviders`, the `connection` entry of `docs/formats.json` and the Model providers row of `docs/ui-editors.md`, rather than a new format); `POST /api/agents/clients` names one of the external connections available to the person and is refused, naming the reason, when there is none (until role-based access to connections exists, every signed-in person may use every external connection); removing the connection revokes its clients and their tokens; a client's calls carry its connection, so the data rules match them by `model-provider` and `model-location`; the MCP clients row of `docs/ui-editors.md` changes with it. The owner answered that the `mcp-client` key of `match` is not needed: it is removed (a file that uses it is refused), and `agent: outside` matches every outside agent. Today `model-provider` and `model-location` match only the built-in agent (`AgentDataRuleStage.Applies` in `DbDataKit.Agents`): this task makes them match a client's calls through its connection | none | M | tests: with no external connection, a registration is refused naming the reason; with one, a person registers a client through it and its token works on `/mcp`; removing the connection ends the client's calls (its next call is refused) and its tokens; a rule `match: { model-location: cloud }`, `actions: { reads-data: refuse }` refuses a client's read through a connection whose `locality` is `cloud` |
 | AGENTTOOLS-20 | A server's operations offered on the console's `/mcp`: a paired server (Workspace, Runner, Gateway) lists its operations to the console through the relay (name, summary, input and output schemas, traits, target, role); the console offers them as tools on `/mcp` beside its own, and runs an agent's call through its `OperationPipeline` (the agent data rules, the approval in the console's inbox only, the audit) and then relays it to the server as the person, where the server checks the person's roles. Overlaps: `ConsoleRelay` is extended (a route that lists a server's operations and one that calls one, as the person, the way the relay passes a person's calls today); `OperationCatalog` and `OperationSurface` are reused for the server's list (the golden's lines and the schemas a server already writes), extended with a listing a console can read; the Gateway's `mcp` module stays the Gateway's endpoint for its end users and is not what the console calls (its tools become Gateway operations in AGENTTOOLS-10, which this task then offers); the console's pipeline is reused unchanged, with an operation whose handler relays | none | M | a test with a fake paired server offers its operation on the console's `/mcp` as the person; a change waits in the console's inbox and, on approval, runs once on that server with the person's roles there; a read refused by an agent data rule never reaches the server; the console's audit has one entry for the call |
 | AGENTTOOLS-21 | What an approved step gave is kept only until the agent reads it or for 24 hours (`docs/agent-tools.md`, "The console's MCP endpoint"): the console's in-memory store of an approved step's output (read by `approval_status`) removes it on the agent's first read, or 24 hours after the step ran, whichever comes first, on a clock it is given; after that, or after a restart, `approval_status` says the step ran and gives no output. Today the output stays until the console restarts | none | S | tests: a result read once is gone on the second read, which still says the step ran; a result older than 24 hours on a fake clock is gone; the agents' record never holds the output |
 
@@ -93,6 +94,66 @@ keep that model from being a rework (R1 to R8).
 
 
 ## Proposed decisions
+
+### AGENTTOOLS-P30: where the tenant-only switch is written (default, awaiting the owner)
+
+**Context.** A tenant-only install keeps a slot's list of models from falling through to a cloud provider when its local model fails (the
+Agents page's "Tenant only" checkbox, `AgentPolicy.CloudFallback`). It was written `data-rules: cloud-providers: fallback: refuse`. The owner
+decided that `cloud-providers:` is refused, so the switch needed a new place, and it is not a data rule: it decides which model is called, not
+what an agent may do with data.
+
+**Scenario.** Ana runs an install that must never send a conversation to a cloud model. She ticks "Tenant only" and saves; later her local
+model is down, and the agent's slot lists a cloud model second.
+
+**Options.**
+
+1. A top-level key `fallback: { cloud: refuse }` (built as the default). The file reads `fallback:` / `  cloud: refuse`; the refusal of the old
+   form tells her to write exactly that. The mapping leaves room for a later `local:` or per-channel setting.
+2. A plain top-level key `cloud-fallback: refuse`. Shorter; one more top-level key for each later setting of the kind.
+3. An action of a data rule: `- { match: { model-location: cloud }, actions: { fallback: refuse } }`. One place for everything about cloud
+   providers, but an action that is not a trait of an operation, and the stage and the editor have to tell the two kinds apart.
+
+**Recommendation.** Option 1: it says what it does, keeps data rules to the traits of operations, and is built.
+
+### AGENTTOOLS-P31: a model provider whose locality is not known (default, awaiting the owner)
+
+**Context.** `model-location` is matched against the locality of the call's model provider, read from the install's model-provider
+connections on every call. A call can name a provider whose connection file does not read (an administrator broke it after the agent started)
+or that is not in the list.
+
+**Scenario.** The rule is `- { match: { model-location: cloud }, actions: { reads-data: refuse } }`. Ana's agent runs on `cloud-model`; an
+administrator saves `connections/cloud-model.yml` with an error while the conversation goes on, and the agent then calls `note search`.
+
+**Options.**
+
+1. A provider whose locality is not known fits every `model-location`, so the call is refused (built as the default): the stricter answer, the
+   same way a call that names no provider fits every `model-provider`.
+2. It fits none: the call runs as if the provider were local.
+3. The call is refused with its own message ("the locality of 'cloud-model' is not known"), whatever the rules.
+
+**Recommendation.** Option 1 now; option 3 fits with AGENTTOOLS-16 and AGENTTOOLS-18, which refuse an agent's call when what decides it cannot
+be read, and could replace it there.
+
+### AGENTTOOLS-P32: whether model-location matches an outside agent through its connection (awaiting the owner)
+
+**Context.** The owner's decision on the list form of the rules says `model-location: cloud` does not match MCP clients, and `docs/agent-tools.md`,
+"Agent data rules", says so. The same page, "MCP clients" (the design of AGENTTOOLS-19), says a rule on `model-location: cloud` holds for every
+client registered through an external connection whose `locality` is `cloud`, and the AGENTTOOLS-19 row tests exactly that. Today the code
+follows the first (`model-location` and `model-provider` match only the built-in agent), and AGENTTOOLS-19 would have to change it.
+
+**Scenario.** An administrator defines the external connection `outside-agents` with `locality: cloud`, and the rule
+`- { match: { model-location: cloud }, actions: { reads-data: refuse } }`. Tess's agent in Claude Desktop, registered through `outside-agents`,
+calls `note search`.
+
+**Options.**
+
+1. The rule holds for Tess's agent: an outside agent is matched by its connection, `locality` included (the "MCP clients" design, AGENTTOOLS-19);
+   "Agent data rules" changes when AGENTTOOLS-19 lands.
+2. The rule does not hold: `model-location` is about the built-in agent only, and an outside agent is reached by `model-provider:
+   outside-agents` or `agent: outside`; "MCP clients" and the AGENTTOOLS-19 row change now.
+
+**Recommendation.** Option 1: the connection's `locality` then means the same for every agent, and `match: { agent: built-in, model-location:
+cloud }` still names the built-in agent alone.
 
 ## Requirements for the permissions model
 
@@ -177,7 +238,7 @@ Open questions:
 `match` names a channel does not apply to it (`docs/agent-tools.md`, "Agent data rules"). The owner wants to decide whether rules can reach such
 calls in other ways too (2026-12-01: "with an open design item to decide if we should have wildcard matches, and/or other specific ways for
 matching those types of server/service tool calls"). Example: an install refuses every agent's reads in `prod` with `match: { channel: prod }`;
-an MCP client's `user list` still runs, and today the only rule that reaches it is one that names the client, the model provider or
+an MCP client's `user list` still runs, and today the only rule that reaches it is one that names the kind of agent, the model provider or
 `model-location`, in every channel at once.
 
 **Open questions.**

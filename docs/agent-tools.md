@@ -118,9 +118,10 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
 - A client's name is unique per person, compared without regard to case, and only tells that person's clients apart. Two people may each
   register `claude-desktop`, and Tess's `Claude-Desktop` is the same name as her `claude-desktop`.
 - The rules reach a client through its connection, not its name. A client's calls are matched by the agent data rules through its connection: a rule on `model-provider: outside-agents`, or on
-  `model-location: cloud` when the connection's `locality` is `cloud`, holds for every client registered through it. A rule whose `match` names a
-  client (`mcp-client: claude-desktop`) holds for every client of that name. `GET /api/agents/clients` lists your clients, each with its connection,
-  the rules that hold for it and its tokens; the secret of a token is never listed again.
+  `model-location: cloud` when the connection's `locality` is `cloud`, holds for every client registered through it. A rule with
+  `match: { agent: outside }` holds for every outside agent, through every connection, including one added later. A rule cannot name a client:
+  its name is only its owner's label. `GET /api/agents/clients` lists your clients, each with its connection, the rules that hold for it and its
+  tokens; the secret of a token is never listed again.
 - A client carries the rules of the connection it was registered through, which an administrator sets in the install policy. Registering a
   client sets no rule, and a person cannot add one to their client. An administrator who wants people to choose defines two external
   connections, such as `outside-agents` and `outside-agents-no-data`, with the rule `match: { model-provider: outside-agents-no-data }`,
@@ -232,26 +233,27 @@ data-rules:
     actions: { reads-data: refuse }
   - match: { model-provider: local-model }               # the built-in agent on local-model, in every channel
     actions: { reads-data: allow }
-  - match: { mcp-client: claude-desktop }                # an outside agent through claude-desktop, in every channel
+  - match: { agent: outside, channel: prod }             # every outside agent, through any MCP client, in prod only
     actions: { reads-data: refuse }
   - match: { model-location: cloud }                     # the built-in agent on any cloud model provider, in every channel
     actions: { reads-data: ask }
 ```
 
-- The keys of `match` are `channel`, `model-provider` (for the built-in agent on that provider), `model-location` (for the built-in agent on
-  any model provider whose connection is of that kind) and `mcp-client` (for an outside agent that connects through that client); each value names
-  one. A rule applies to a call when every key of its `match` fits the call:
-  `{ mcp-client: claude-desktop, channel: prod }` holds for an outside agent through `claude-desktop` in `prod`, and not in `dev`.
+- The keys of `match` are `channel`, `agent` (`outside` for an agent that connects through an MCP client, `built-in` for the console's own
+  agent on a model provider), `model-provider` (for the built-in agent on that provider) and `model-location` (for the built-in agent on any
+  model provider whose connection is of that kind); each value names one. A rule applies to a call when every key of its `match` fits the call:
+  `{ agent: outside, channel: prod }` holds for an outside agent in `prod`, and not in `dev`, and not for the built-in agent in `prod`. A
+  `match` that sets no key, `match: {}`, holds for every agent's call.
 - `actions` maps a trait to `allow`, `ask` or `refuse`. `reads-data` is the one trait a rule acts on today; `ask` makes the call wait for the
   person every time.
 - The order of the list does not matter: every rule that applies is read, and the strictest wins.
 - An operation that belongs to no channel (the console's users, servers and invitations) makes a call with no channel. A rule whose `match`
-  names a channel does not apply to it; a rule that names only a model provider, an MCP client or `model-location` does. Example: with the rule
+  names a channel does not apply to it; a rule that names only the kind of agent, a model provider or `model-location` does. Example: with the rule
   `match: { channel: prod }`, `actions: { reads-data: refuse }`, an outside agent's `user list` through `claude-desktop` runs, because it reads the
-  console's own records and is in no channel; the rule `match: { mcp-client: claude-desktop }` with the same action would refuse it.
+  console's own records and is in no channel; the rule `match: { agent: outside }` with the same action would refuse it.
 - `match: { model-location: cloud }` holds for the built-in agent on every model provider whose connection is a cloud one, including a provider
   added after the rule was written. The policy form of the Agents page writes this rule for its cloud setting. It does not hold for an outside
-  agent: an MCP client runs its own model, so a rule names the client with `mcp-client`. Example: Ana adds the cloud provider `cloud-model-2` a month
+  agent: an MCP client runs its own model, so a rule names outside agents with `agent: outside`. Example: Ana adds the cloud provider `cloud-model-2` a month
   after the rule `match: { model-location: cloud }`, `actions: { reads-data: refuse }` was set; her agent on `cloud-model-2` is refused the read
   like the agents on the earlier cloud providers.
 
@@ -291,7 +293,8 @@ The same words are in the call's audit entry.
 
 A `data-rules:` that is not a list (the earlier form, with `channels:`, `model-providers:`, `mcp-clients:` or `cloud-providers:` under it)
 is refused, naming `agent-policy.yml`; write each rule as an item of the list. For `cloud-providers:` the message says to write the rule
-`match: { model-location: cloud }`.
+`match: { model-location: cloud }`. For `mcp-clients:`, and for the key `mcp-client` in a `match`, the message says that an outside agent is
+matched by the connection it comes through (`model-provider`), or every outside agent by `agent: outside`.
 
 Changing a rule is a change of the install policy: removing a `refuse` or changing it to `allow` is listed as making the install less strict, and is
 saved only after a confirmation. The policy form of the Agents page keeps the rules when it saves; change them in `agent-policy.yml` in the
