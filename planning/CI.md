@@ -129,7 +129,6 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-23 | **Chromium's libraries from the package cache:** the `playwright` jobs of the console and of Build ask Playwright for the packages it needs (`npx playwright install-deps --dry-run chromium` prints the `apt-get install` command), install that list through `.github/actions/apt-cache` with `packages:`, and run `npx playwright install chromium` without `--with-deps`, so an outage of Ubuntu's servers does not fail the browser stories; `scripts/check_apt_cache.py` refuses `--with-deps` in a workflow | none | S | both `playwright` jobs pass with the cache filled, their logs show no request to Ubuntu's servers, and the check's test refuses a workflow that runs `--with-deps` |
 | CI-24 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-24" (first seen 2026-12-01, on the pull request of `work/agenttools`, which changes neither the spec nor the Runner): the console's Playwright story `runner.spec.ts:38` writes a gone instance's row straight into the running Runner's SQLite `state.db` with Node's `DatabaseSync` and no busy timeout, so a write of the Runner on the same file at that moment fails the insert at once with `database is locked`. Inferred from the log: the failure came 1.2 s into the test, at that insert. Give the test's connection a busy timeout (or retry the insert while the file is busy), or have the Runner write the row through what it already offers | none | S | the story passes in CI, and a test of the helper that writes the row shows it waiting for a lock another connection holds instead of failing |
 | CI-25 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-25" (first seen 2026-12-02, on the pull request of `work/agenttools`, which does not change Build): Build's `WebServerTests.A_request_without_the_token_for_another_host_or_from_another_origin_is_refused` sends `GET /api/file?path=dbdatabuild.yml` without the token and got `OK` where `Forbidden` is expected (`WebServerTests.cs:106`); the requests before it in the same test, `POST /api/run` without the token among them, were refused. `docs/ci-lessons.md` already says it fails in the full unit suite and passes alone, so look for state the class shares with other tests (the server's one-time link, the token, the port, a fixture shared across classes) that lets a request without the token through. Cause not known; a worker with high reasoning effort does it | none | S | the cause is named in the fix's commit and in `docs/ci-lessons.md`; a test reproduces it (or the order of tests that let the request through runs in the suite); the unit suite passes 20 runs in a row on Linux with the class among the others |
-| CI-26 | **Leaner retry:** (1) a job in which more than 20 tests failed in one run retries none of them (a mass failure has one cause), and its retry report and summary say so; (2) the planted-test job `test-retry` leaves Repository checks and every other workflow: the probe (`scripts/test_retry_probe.py`) stays for a run by hand when the retry setup changes, and `docs/ci-lessons.md` says when and how to run it | none | S | a test of `scripts/test_retry.py` shows 21 failures not retried and 20 retried; no workflow runs the probe (`check_test_retry.py` or a test checks it); the docs describe running it by hand |
 | CI-27 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-27" (first seen 2026-12-02, on the pull request of `work/runner`, #543, which does not change the Gateway): Gateway `ViewsModuleTests.A_gateway_with_no_delivery_channels_enqueues_by_the_kind_the_console_stored_and_sends_nothing_itself` (Windows) creates two subscriptions already due, calls `RunPassAsync` and finds the first one's `LastOutcome` still null where `sent` is expected. Cause not known; one guess to check first is that the gateway's own scheduled pass claimed the subscription in the same moment, so the test's pass saw nothing due and the other pass had not recorded its outcome yet. Find where the outcome goes (the log, the subscription's row, the delivery store) and make the test wait on the outcome it means rather than on one pass; a worker with high reasoning effort does it | none | S | the cause is named in the fix's commit; the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the fix is explained from the log; its entry says "fix merged" |
 
 ## Proposed decisions
@@ -254,6 +253,51 @@ the bars become thin lines. The table under the charts keeps every day.
 2. One point per day for the last 90 days, and a third chart with one point per week since the first commit of `planning/`.
 
 **Recommendation.** 1 until the history passes 90 days, then 2.
+
+### CI-P21: what counts as "one run" for the limit of 20 failures (default, awaiting the owner)
+
+**Scenario.** The Shared job runs `dotnet test --solution DbDataKit.Shared.slnx`, which starts each test project as its own test program. The
+state engine is down, so `DbDataKit.State.Tests` has 15 failures and `DbDataKit.State.Engines.Tests` has 30. The first program's 15 run again;
+the second's 30 do not. In Sync's job, one `scripts/test_retry.sh vstest` command runs every Sync test project, and 25 failures across them run
+none again.
+
+**Options.**
+1. (Built) One run is one test program for xunit v3 and one command for VSTest. The Retry package's `--retry-failed-tests-max-tests` counts per
+   test program, and the VSTest script counts per command; neither needs to know about the job's other steps.
+2. One run is the whole job: the 46 failures above run none again. xunit v3 cannot do this with the package's option; the job would need its own
+   retry step after all the test steps, reading every program's results (the replacement in "Replacing the Microsoft retry package").
+
+**Recommendation.** 1. A test program with up to 20 failures among others with more is rare, and when it happens its retries cost seconds.
+
+### CI-P22: where the tests of a run that was not retried appear (default, awaiting the owner)
+
+**Scenario.** PostgreSQL does not start in a Runner job, and 48 tests of `DbDataKit.State.Engines.Tests` fail in one run. The job fails. Its retry
+report has an empty `tests` list and one entry under `not_retried`: the suite, 48 failures, the limit of 20 and the first failure (by name). The job's
+summary shows one line for the run and its first failure, and the run gets one warning. The promotion run's list of tests retried in the last week
+does not count the 48 tests.
+
+**Options.**
+1. (Built) The run is named under `not_retried`, with its count and first failure; its tests are not listed one by one. The report's schema is
+   `retry-report/2`, and the promotion run reads `/1` and `/2`.
+2. Each of the 48 tests is listed in `tests` with one failed attempt, as `failed`. The weekly list then counts each of them as a test that failed,
+   though it never failed twice, and the run gets 48 warnings.
+
+**Recommendation.** 1: a mass failure is one problem, and the weekly list stays a list of flaky tests.
+
+### CI-P23: browser stories keep retrying every failure (default, awaiting the owner)
+
+**Scenario.** The console's server does not start for the Playwright job, after the `webServer` check passed, and 40 stories fail. Playwright runs
+each of them again, and the job takes twice as long to fail.
+
+**Options.**
+1. (Built) Leave Playwright as it is: `retries: process.env.CI ? 1 : 0` retries every failed story. Playwright has no option to retry only when
+   fewer than N stories failed. Its `maxFailures` stops the whole run after N failures, retries included, so the stories after it never run.
+2. Set `maxFailures: 21` on CI: a mass failure stops the run early, but a run with a few flaky stories near the end can also stop before they run.
+3. A wrapper that runs Playwright with `retries: 0`, reads its JSON report and runs the failed stories again by name (`--grep`) when there are 20
+   or fewer, like the VSTest script.
+
+**Recommendation.** 1 for now: a server that does not start usually fails the `webServer` check before any story runs, so nothing is retried. 3
+if a browser job is ever seen retrying a mass failure (the console's job has about 140 story files, so such a retry costs real time).
 
 ## Open designs
 

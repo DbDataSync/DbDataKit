@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import check_test_retry as check  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-RETRY = '--retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"'
+RETRY = '--retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"'
 REPORT = """      - name: Report the retried tests
         if: ${{ always() }}
         uses: ./.github/actions/retry-report
@@ -59,6 +59,21 @@ class CheckTestRetry(unittest.TestCase):
         [problem] = self.problems(workflow(("one", steps)))
         self.assertIn("--retry-failed-tests 1", problem)
         self.assertIn("job one, step 2", problem)
+
+    def test_an_xunit_v3_run_without_the_limit_of_failures_is_refused(self):
+        steps = f"      - run: dotnet test --project tests/A.Tests {RETRY.replace(' --retry-failed-tests-max-tests 20', '')}\n" + report()
+        [problem] = self.problems(workflow(("one", steps)))
+        self.assertIn("--retry-failed-tests-max-tests 20", problem)
+        other = f"      - run: dotnet test --project tests/A.Tests {RETRY.replace('max-tests 20', 'max-tests 50')}\n" + report()
+        self.assertEqual(len(self.problems(workflow(("one", other)))), 1)
+
+    def test_no_workflow_runs_the_planted_tests_of_the_probe(self):
+        steps = "      - run: python3 -I scripts/test_retry_probe.py --out \"$RUNNER_TEMP/retry-probe\"\n"
+        for name in ("repo-checks.yml", "x-release.yml"):
+            [problem] = self.problems(workflow(("probe", steps)), name=name)
+            self.assertIn(f".github/workflows/{name} runs scripts/test_retry_probe.py", problem)
+        commented = "      - run: echo hi  # scripts/test_retry_probe.py is run by hand\n"
+        self.assertEqual(self.problems(workflow(("one", commented))), [])
 
     def test_a_built_test_executable_needs_the_retry_too(self):
         steps = "      - run: |\n          tests/A.Tests/bin/Release/net10.0/A.Tests --filter-class X\n" + report()
