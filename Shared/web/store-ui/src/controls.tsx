@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { StoreClientProvider, useLoad, useStoreClient } from './context'
-import { EditGrid, emptyRow, gridProblems, pasteInto, type CellText } from '@dbdatakit/data-grid'
-import { columnOf, draftChange, keyOf, pastedInserts, toInput } from './fields'
-import { DraftBannerView, ErrorNote, FormView, GridView, HistoryView, InstancePickerView, ViolationList } from './views'
+import { EditGrid, GridView, emptyRow, gridProblems, pasteInto, type CellText } from '@dbdatakit/data-grid'
+import { columnOf, draftChange, gridRowsOf, keyOf, pastedInserts, rowIdOf, shownAttributes, toInput } from './fields'
+import { DraftBannerView, ErrorNote, FormView, HistoryView, InstancePickerView, ViolationList } from './views'
 import { StoreError, type ApplyResult, type AttributeSchema, type EntitySchema, type ModelSchema, type RowValues, type StoredRow, type Violation } from './types'
 
 /** The controls: each reads and writes through the nearest StoreClientProvider, and nothing else of the host. */
@@ -29,7 +29,10 @@ export interface EntityGridProps {
   onPaste?: (cells: string[][]) => void
 }
 
-/** A page of an entity's rows, in key order, with paging. */
+/**
+ * A page of an entity's rows, in key order, with paging, in data-grid's `GridView`: the attributes as columns, the key as the row's id, and the
+ * `sui-` class names and test ids (`sui-grid`, `sui-row`) the Store's styles and stories use.
+ */
 export function EntityGrid({ model, entity, pageSize = 25, selected, onSelect, columns, refresh = 0, onPaste }: EntityGridProps) {
   const client = useStoreClient()
   const schema = useSchema(model)
@@ -38,7 +41,11 @@ export function EntityGrid({ model, entity, pageSize = 25, selected, onSelect, c
   const e = entityOf(schema.data, entity)
   if (schema.error || page.error) return <ErrorNote error={schema.error ?? page.error} />
   if (!e || !page.data) return <div className="sui-loading" aria-busy="true">Loading…</div>
-  return <GridView entity={e} rows={page.data.rows} offset={offset} limit={pageSize} selected={selected} onSelect={onSelect} onPage={setOffset} columns={columns} onPaste={onPaste} />
+  const rows = page.data.rows
+  return (
+    <GridView columns={shownAttributes(e, columns).map(columnOf)} rows={gridRowsOf(e, rows)} offset={offset} limit={pageSize} selected={selected ? rowIdOf(e, selected) : null}
+      onSelect={onSelect ? (_, index) => onSelect(rows[index]!) : undefined} onPage={setOffset} onPaste={onPaste} prefix="sui" />
+  )
 }
 
 export interface RowFormProps {
@@ -201,7 +208,7 @@ function EditorBody({ model, entity: entityName, canWrite, pageSize, columns, wa
   const [pasted, setPasted] = useState<CellText[][] | null>(null)
   if (schema.error) return <ErrorNote error={schema.error} />
   if (!entity) return <div className="sui-loading" aria-busy="true">Loading…</div>
-  const shown = columns ? columns.map((c) => entity.attributes.find((a) => a.name === c)).filter((a): a is AttributeSchema => !!a) : entity.attributes
+  const shown = shownAttributes(entity, columns)
   const done = (result?: ApplyResult) => { setSelected(null); setCreating(false); setPasted(null); setRefresh((r) => r + 1); setWaiting(result?.waiting ? result.waiting.id : null) }
   const startPaste = (cells: string[][]) => { setSelected(null); setCreating(false); setPasted(pasteInto([], shown.map(columnOf), { row: 0, column: 0 }, cells).rows) }
   return (

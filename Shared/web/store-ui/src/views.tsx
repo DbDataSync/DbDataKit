@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { GridView as SharedGridView, type GridRow } from '@dbdatakit/data-grid'
-import { columnOf, editable, formatCell, inputKind, titleOf, toInput } from './fields'
+import { formatValue, inputKind } from '@dbdatakit/data-grid'
+import { columnOf, editable, titleOf, toInput } from './fields'
 import { StoreError, type InstanceList, type AttributeSchema, type EntitySchema, type RowValues, type StoredRow, type Violation } from './types'
 
 /** The presentational parts of the controls: props in, markup out, no client and no state, so a host can wire them to anything and a test can render them. */
@@ -45,39 +45,8 @@ export function ViolationList({ violations }: { violations: Violation[] }) {
   )
 }
 
-export interface GridViewProps {
-  entity: EntitySchema
-  rows: StoredRow[]
-  offset: number
-  limit: number
-  /** The key of the selected row, if any. */
-  selected?: RowValues | null
-  onSelect?: (row: StoredRow) => void
-  onPage?: (offset: number) => void
-  /** Attributes shown, in order; all by default. */
-  columns?: string[]
-  /** Called with the cells of a range pasted while the grid has the focus. */
-  onPaste?: (cells: string[][]) => void
-}
-
 export function sameKey(entity: EntitySchema, a: RowValues, b: RowValues) {
   return entity.key.every((k) => String(a[k]) === String(b[k]))
-}
-
-/** The id of a row among the grid's rows: its key's values. */
-const rowId = (entity: EntitySchema, values: RowValues) => entity.key.map((k) => String(values[k])).join('\u0001')
-
-/**
- * An entity's rows in the shared grid (`@dbdatakit/data-grid`), with the Store's names: the attributes as columns, the key as the row's id, and the
- * `sui-` class names and test ids the Store's styles and stories use.
- */
-export function GridView({ entity, rows, offset, limit, selected, onSelect, onPage, columns, onPaste }: GridViewProps) {
-  const shown = (columns ? columns.map((c) => entity.attributes.find((a) => a.name === c)).filter((a): a is AttributeSchema => !!a) : entity.attributes)
-  const gridRows: GridRow[] = rows.map((row) => ({ id: rowId(entity, row.values), key: entity.key.map((k) => String(row.values[k])).join('/'), values: row.values }))
-  return (
-    <SharedGridView columns={shown.map(columnOf)} rows={gridRows} offset={offset} limit={limit} selected={selected ? rowId(entity, selected) : null}
-      onSelect={onSelect ? (_, index) => onSelect(rows[index]!) : undefined} onPage={onPage} onPaste={onPaste} prefix="sui" />
-  )
 }
 
 export interface FieldProps {
@@ -91,7 +60,7 @@ export interface FieldProps {
 
 /** One attribute as a labelled control. The hints (required, length, range) are help for the person; the server decides. */
 export function FieldView({ attribute, value, onChange, disabled, problem }: FieldProps) {
-  const kind = inputKind(attribute)
+  const kind = inputKind(columnOf(attribute))
   const id = `sui-${attribute.name}`
   const set = (v: string) => onChange?.(v)
   let control: ReactNode
@@ -171,7 +140,7 @@ export function HistoryView({ entity, versions }: { entity: EntitySchema; versio
         {versions.map((v) => (
           <tr key={`${v.version}-${v.valid_from}`} data-testid="sui-version">
             <td>{v.version}</td><td>{v.valid_from ?? ''}</td><td>{v.valid_to ?? 'current'}</td>
-            {entity.attributes.filter((a) => !entity.key.includes(a.name)).map((a) => <td key={a.name}>{formatCell(a, v.values[a.name])}</td>)}
+            {entity.attributes.filter((a) => !entity.key.includes(a.name)).map((a) => <td key={a.name}>{formatValue(v.values[a.name])}</td>)}
           </tr>
         ))}
       </tbody>
