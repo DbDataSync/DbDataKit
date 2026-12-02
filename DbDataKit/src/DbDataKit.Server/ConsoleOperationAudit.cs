@@ -7,9 +7,9 @@ namespace DbDataKit.Server;
 
 /// <summary>
 /// Writes the console's operation calls into the install's audit, one entry each: the operation as the verb (<c>user.update</c>), the person, how the call came (an MCP client, the built-in agent, the
-/// command line, with the client or model provider), how it ended, and the target the operation names (<see cref="OperationAuditEntry.Target"/>) as the entry's target. Nothing else of the input.
-/// A call from a web page is left out here: the console's audit trail records it from the request (<see cref="ConsoleAuditTrail"/>), so a person's click is one entry, not two. A failure to write
-/// is logged and never fails the call, as for the trail. The sentence the caller read is left out too: a handler's refusal may repeat a value the input gave. A step that waits in the person's inbox
+/// command line, a person's click on a screen, with the client or model provider), how it ended, and the target the operation names (<see cref="OperationAuditEntry.Target"/>) as the entry's target.
+/// Nothing else of the input. The console's audit trail leaves out the routes that call an operation (<see cref="ConsoleAuditTrail"/>), so a person's click is one entry, in this shape. Which calls
+/// reach here is the pipeline's rule: every agent's call, and a person's unless the operation only reads definitions. A failure to write is logged and never fails the call, as for the trail. The sentence the caller read is left out too: a handler's refusal may repeat a value the input gave. A step that waits in the person's inbox
 /// is left out until it runs.
 /// </summary>
 public sealed class ConsoleOperationAudit(AuditLog audit, ILogger<ConsoleOperationAudit> logger) : IOperationAudit
@@ -17,7 +17,6 @@ public sealed class ConsoleOperationAudit(AuditLog audit, ILogger<ConsoleOperati
     public void Record(OperationAuditEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        if (entry.Caller.Connection == OperationConnection.Web) return;
         // a step put in the person's inbox has not happened: the agents' record says it was asked, and the call that runs it after the person's yes is the entry here
         if (entry.Outcome == OperationErrorKinds.Pending) return;
         var verb = VerbOf(entry.Operation);

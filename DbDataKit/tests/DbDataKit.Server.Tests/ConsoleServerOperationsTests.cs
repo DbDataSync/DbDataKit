@@ -236,7 +236,7 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
         {
             All.Add(input.Title);
             return Task.FromResult(Ran(caller));
-        }) { TargetInput = "title" };
+        }) { TargetInput = ["title"] };
 
         public Operation<NoteSearchInput, NoteTitles> Search => new("note", "search", "Searches the notes of a channel", EffectClass.TargetReadOnly, (caller, _, _) => Task.FromResult(Ran(caller)))
         { ChannelInput = "channel" };
