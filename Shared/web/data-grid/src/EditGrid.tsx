@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 import { cellId, gridProblems, isNumeric, titleOf, type GridColumn } from './cells'
 import { isRange, parseClipboard } from './clipboard'
-import { emptyRow, pasteInto, setCell, type CellText } from './editing'
+import { emptyRow, pasteInto, setCell, type CellText, type PasteResult } from './editing'
 
 export interface EditGridProps {
   columns: readonly GridColumn[]
@@ -33,12 +33,22 @@ export function EditGrid({ columns, rows, onRows, rowButtons = true }: EditGridP
     const text = e.clipboardData.getData('text/plain')
     if (!isRange(text)) return
     e.preventDefault()
-    const result = pasteInto(rows, columns, { row, column }, parseClipboard(text))
-    onRows(result.rows)
+    apply(pasteInto(rows, columns, { row, column }, parseClipboard(text)))
+  }
+  const apply = (result: PasteResult) => {
+    onRows?.(result.rows)
     const parts = [`Pasted ${result.pasted} row${result.pasted === 1 ? '' : 's'}`]
     if (result.header) parts.push('the first row named the columns and was left out')
     if (result.leftOut > 0) parts.push(`${result.leftOut} value${result.leftOut === 1 ? '' : 's'} past the last column ${result.leftOut === 1 ? 'was' : 'were'} left out`)
     setNote(parts.join('; ') + '.')
+  }
+  // a range pasted while the grid has the focus but no cell does (an empty grid, the bar under it) goes under the last row
+  const pasteBelow = (e: ClipboardEvent<HTMLDivElement>) => {
+    if (readOnly || e.defaultPrevented || (e.target as HTMLElement).tagName === 'INPUT') return
+    const text = e.clipboardData.getData('text/plain')
+    if (!text) return
+    e.preventDefault()
+    apply(pasteInto(rows, columns, { row: rows.length, column: 0 }, parseClipboard(text)))
   }
   const keys = (row: number, column: number) => (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'Enter') {
@@ -52,7 +62,7 @@ export function EditGrid({ columns, rows, onRows, rowButtons = true }: EditGridP
     return { r, c, message }
   }).sort((a, b) => a.r - b.r || a.c - b.c)
   return (
-    <div className="dg-edit" data-testid="dg-edit" data-problems={problems.size}>
+    <div className="dg-edit" data-testid="dg-edit" data-problems={problems.size} tabIndex={readOnly ? undefined : -1} onPaste={pasteBelow}>
       <div className="dg-scroll">
         <table ref={table}>
           <thead>

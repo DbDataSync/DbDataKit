@@ -67,6 +67,12 @@ describe('a table file in the grid', () => {
     expect(text).toBe('columns: [customer_id, name]\nrows:\n  - [1, Ada]\n')
   })
 
+  it('a range pasted on an empty grid goes under the last row', () => {
+    act(() => root.render(<Harness initial={'columns: [customer_id, name]\nrows: []\n'} />))
+    paste(host.querySelector<HTMLElement>('[data-testid="dg-edit"]')!, '7\tZoe\r\n')
+    expect(text).toBe('columns: [customer_id, name]\nrows:\n  - [7, Zoe]\n')
+  })
+
   it('read only, it shows the rows and changes nothing', () => {
     const html = renderToStaticMarkup(<TableFileEditor text={'columns: [customer_id]\nrows:\n  - [1]\n'} model={model} readOnly />)
     expect(html).toContain('readOnly=""')
