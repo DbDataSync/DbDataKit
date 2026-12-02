@@ -886,7 +886,9 @@ at `https://github.com/DbDataSync/DbDataKit/blob/status/STATUS.md`. It is rewrit
 
 The workflow **Status page** (`.github/workflows/status.yml`) writes it every three hours (at 23 minutes past), after each Promotion run, and when
 started by hand (`gh workflow run status.yml`). It checks out `next` with its history, runs `scripts/status_page.py` (Python, standard library
-only; no build and no engine) and adds one commit with the new `STATUS.md` on top of `status`. The run takes about a minute.
+only; no build and no engine) and adds one commit with the new `STATUS.md` on top of `status`. The run takes about 15 seconds. The checkout
+leaves out the contents of old files (`--filter=blob:none`, which `sparse-checkout` turns on), and the script fetches the old subject files the
+trend reads in one request.
 
 The page counts on `next`. `next` holds all planning: a planning push to `main` reaches it through **Merge main into next**, and a subject's task
 branches merge into it. The page shows:

@@ -266,7 +266,7 @@ retried tests but cannot say how many jobs ran without one.
    the artifacts API.
 
 **Recommendation.** 1 now; 3 if the status page finds the artifact listing slow (the promotion run reads the last week's reports in about two seconds
-today, three pages of artifacts). The status page reads them on every run with the same reader; its runs take about a minute in all.
+today, three pages of artifacts). The status page reads them on every run with the same reader, and its whole page takes about 5 seconds.
 
 ### CI-P12: when the planted-test job runs (default, awaiting the owner)
 
@@ -379,15 +379,16 @@ guess, and 3 makes the first bar so tall that every other bar is hard to read.
 ### CI-P19: what the branch `status` keeps and how often it is written (default, awaiting the owner)
 
 **Scenario.** The workflow **Status page** runs at 00:23, 03:23, 06:23 and so on (UTC), and after each Promotion run. Each run adds one commit with
-the new `STATUS.md` on top of `status`, about 15 KB, so the branch keeps every page: about ten commits a day, a few thousand a year. Each run takes
-about a minute of a Linux runner, about 25 of the 30 seconds in the fetch of `next` with its history and in reading the week's retry reports.
+the new `STATUS.md` on top of `status`, about 12 KB, so the branch keeps every page: about ten commits a day, a few thousand a year. The scratch
+run on 2026-12-02 took 11 seconds of a Linux runner (3 for the checkout of `next` without file contents, 5 for the page and the week's retry
+reports).
 
 **Options.**
 1. (Built) Every three hours and after each Promotion run; every page is kept as a commit.
 2. As 1, but each run replaces the branch with one commit (a forced push), so `status` holds only the newest page.
 3. Every six hours (the most the page may lag) and after each Promotion run: half the runs.
 
-**Recommendation.** 1: the history lets anyone see the page as it was on a given day with `git log status`, and the runs cost about ten minutes
+**Recommendation.** 1: the history lets anyone see the page as it was on a given day with `git log status`, and the runs cost about two minutes
 of a small runner a day.
 
 ### CI-P20: the trend charts as the history grows (default, awaiting the owner)
