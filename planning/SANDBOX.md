@@ -78,7 +78,7 @@ These words have one meaning in this subject. Where a word is already used elsew
 | --- | --- |
 | **connection fake** | A stand-in for one connection API in tests. An **HTTP recording** is one made from a real run; **generated HTTP responses** are one made from an API description. |
 | **connection conformance suite** | The tests every connector of a connection API passes against real test servers. Not Transfer's conformance suite. |
-| **trial run** | A successful run in a channel that is not production (a channel's `production` setting, CHANNELS-7), used to check a version before it is promoted. A **limited trial run** (CHANNELS-3, Sync) copies a set number of rows into a substitute target and is never the channel's last success. An administrator may require a trial run before promotion, for any kind of package, and a limited one counts. Today's docs call it a "sandbox run" (`docs/integrations.md`); the rename is part of SANDBOX-5. |
+| **trial run** | A successful run in a channel that is not production (a channel's `production` setting, CHANNELS-7), used to check a version before it is promoted. A **limited trial run** (CHANNELS-3, Sync) copies a set number of rows into a substitute target and is never the channel's last success. An administrator may require a trial run before promotion, for any kind of package, and a limited one counts (`package require-trial-run`, `docs/integrations.md`, section 8). |
 
 **How code runs: the labels the console and the audit show**
 
@@ -106,13 +106,12 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SANDBOX-5 | Integrations sandboxed on the Runner: a package's manifest says it is written for hosted connections, and its tasks run in a process sandbox with the task host inside it; an executable task gets no logins in its environment. Any other version runs only when an administrator allows it on the Runner's Packages screen, with the label (who allowed it, when) on the package's page, the run's page and the Packages screen, and an audit row for each allowance and each run. Nothing is allowed automatically, an upgrade included: after Ana upgrades the Runner, Ben's `supplier-orders` 2.3, which opens its own SFTP connection, is refused until she allows 2.3, and the release notes and the Packages screen say which versions are waiting. "Sandbox run" becomes **trial run** in the docs, and `package require-sandbox-run` becomes `package require-trial-run` (the old flag warns, naming the new one). When no sandbox answers (`sandbox.missing`, `docs/sandbox.md`, "When no sandbox answers"), a run of a hosted package is refused at `refuse` with a message naming the setting, and at `allow` runs as before the sandbox, labelled Unsandboxed (allowed) on the run's page, with an audit row. Example: on a Runner on a Linux machine with neither Docker nor Podman, Ben's runs fail with "This Runner has no container platform for its sandbox (neither Docker nor Podman answers). To run author code without a sandbox, set `sandbox.missing: allow`" until Ana sets it | none | M | tests: a hosted package's task has no network, no secrets and only its own folders, and reaches its slots only through hosted connections (it is given no login, and a slot it opens is a handle the Runner serves); with no launcher, its run is refused naming the setting, and at `allow` it runs, carries the label and has its audit row; a version that is neither hosted nor allowed is refused naming the version and the screen, including one published before the upgrade; an allowed version runs with direct connections, its label and its audit row; no doc says "sandbox run" |
 | SANDBOX-6 | Testing on the Workspace: the test connector runtime answers the same operations from connection fakes (`FakeFileShare` for files, `RecordedHttp` for HTTP, a DuckDB database the test fills for databases). An integration's **Run tests** and a Sync script's **Test** (on generated rows) run in a process sandbox on the Workspace that may read the build folder and write its run's folder, with no network, no secrets and a time limit; the Runner runs that stand in for them today (CLI-8's test run, the Sync set's task `script-test`) are removed. On a machine with no container platform (a Windows 11 laptop without WSL, for example) they follow `sandbox.missing` (`docs/sandbox.md`, "When no sandbox answers"), with no Runner to fall back on: at `refuse` the test is refused with a message naming the setting, and at `allow` it runs as before the sandbox, labelled Unsandboxed (allowed), with an audit row | CLI-8 | M | one job passes its test on the Workspace and its run on a Runner with no change to its code; with no launcher, a test is refused naming the setting, and at `allow` it runs, carries the label and has its audit row; a test or a script that opens a socket or reads outside its folders fails; the Workspace starts no Runner run for either |
-| SANDBOX-7 | HTTP recordings from a trial run: with recording on, in a channel that is not production, each request and response is saved with secrets and sign-in headers removed; the run's page offers it to add to the draft | SANDBOX-5, SANDBOX-6 | M | a test: the recording replays in a Workspace test and holds no secret or sign-in header |
+| SANDBOX-7 | HTTP recordings from a trial run: with recording on, in a channel that is not production, each request and response is saved with secrets and sign-in headers removed; the run's page offers it to add to the draft | SANDBOX-6 | M | a test: the recording replays in a Workspace test and holds no secret or sign-in header |
 | SANDBOX-8 | The files, database and HTTP connection conformance suites, run weekly and on demand: against testenv's `sftp`, `ftps`, `s3` and `azurite` profiles, the database engines, and a new profile with an HTTP test API that has a known OpenAPI description | none | M | every shipped connector passes its suite in the weekly job |
 | SANDBOX-23 | Our runtime image for wslc, published by the release: each release builds `DbDataSandbox/runtime-image` (the Linux runtime image with the unprivileged `USER` 65534), publishes it to ghcr.io, and writes it pinned by digest into `DbDataSandbox/src/DbDataSandbox/runtimes.wslc.yaml`, so the Windows install lists it under `runtimes` and `install.ps1 -InstallService` can start the service `DbDataSandbox`. Today the file ships no runtime and the service does not start until an administrator lists one or puts the image in `images\<runtime>.tar` (docs/sandbox.md, "Windows (wslc)"). Also the check by hand on Windows 11 (`Shared/tests/DbDataKit.Sandbox.WslcProbe/launcher-check.ps1`), where Windows 11 differs from Windows Server 2025 | none | S | a release's Windows package lists the image by digest; on the Windows Server 2025 runner the service started by `install.ps1 -InstallService` runs a request with the published image; the Windows 11 run's output is recorded |
 | SANDBOX-12 | The host list of an HTTP connection ("Which hosts an HTTP connection may reach", in "Hosted connections"): the connection file gains the extra hosts, wildcards, deny entries and the hosts the sign-in goes to (its `connection/2` entry in `docs/formats.json` and its row in `docs/ui-editors.md` change with it); the console's connection screen edits them and labels an open connection "Reaches any host"; an open connection is accepted only where an administrator allows it, and refused elsewhere naming the setting. `HttpConnector` checks every request and paging link against the list and adds the sign-in only for a marked host. Today a request whose host is not the base address's is refused | none | M | tests: a request to an extra host goes out without the sign-in, and with it when the host is marked; a host off the list, and a denied host under a wildcard are refused before anything is sent; `*` is refused until an administrator allows it, then carries the label on the screen |
-| SANDBOX-13 | Removing a package version's shared folder: the launcher takes a request that removes a folder under `shared` by its path, only from the account that shared it, and refuses while a run reads that folder. The Runner's package cleanup asks for it once a version is retired and no channel serves it. Example: Ana retires `orders` 1.3.0; after its last run ends, the Runner asks the launcher to remove `packages/orders/1.3.0`, and the removal is audited | SANDBOX-5 | S | tests: another account's removal is refused; a removal while a run reads the folder is refused; a retired version's folder is gone after its last run and its audit row is written |
+| SANDBOX-13 | Removing a package version's shared folder: the launcher takes a request that removes a folder under `shared` by its path, only from the account that shared it, and refuses while a run reads that folder. The Runner's package cleanup asks for it once a version is retired and no channel serves it. Example: Ana retires `orders` 1.3.0; after its last run ends, the Runner asks the launcher to remove `packages/orders/1.3.0`, and the removal is audited | none | S | tests: another account's removal is refused; a removal while a run reads the folder is refused; a retired version's folder is gone after its last run and its audit row is written |
 | SANDBOX-14 | Review how the launcher is installed and updated. Today the Runner and the Workspace each carry a copy of the launcher, and each install copies it to `/opt/dbdatakit-sandbox` and restarts it. To settle: which copy wins when the two products are at different versions; whether a restart stops the other product's runs; who removes the launcher when both products are gone. The review also covers container mode: where the Runner and the Workspace run as container images, a package install of them on the host adds little; the host may then need only the launcher and the container platform, with the products shipped as images that reach the launcher through its mounted socket and folders. Options include a launcher installed and upgraded on its own, with each product requiring a minimum version. The outcome is a design for the owner, then the rework, which may also change the INSTALLER subject's Linux install | none | S | the owner has approved a design, and the install tests cover an upgrade of one product while the other's run is in flight |
 | SANDBOX-18 | Interface packages for the run's own services: progress, steps, logs, the work queue and tracking get versioned interface packages with nothing else in them (like `DbDataKit.Connections.Api*`), split out of the job library; the library keeps the implementations, and a job compiles against the interfaces only | none | M | a test job that references only the interface packages and the connection APIs builds and runs on the Runner; the existing job tests pass unchanged |
 | SANDBOX-19 | The in-process backing: an Unsandboxed (allowed) job's connection-API slots are filled with the connectors directly (`DbDataKit.Connectors`), with the binding's login in the job's process and the outbound list checked when each connection opens; today they are filled only with hosted handles | SANDBOX-18 | M | the same job passes sandboxed (hosted) and unsandboxed (in process) with no change to its code; an address off the list is refused in process too |
@@ -132,15 +131,19 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
   locked (`lock_configuration`), and no login or address of a target. A process sandbox would guard only against a fault in DuckDB itself, which
   is not worth a container per query.
 - **The outbound list (`DbDataKit.Outbound`):** the destinations a service's own code may connect to. Programs the service starts can ignore it.
-- **Runner tasks:** each task runs in a process of its own, with memory and CPU limits (`DbDataKit.Runner.Limits`). It can reach anything the Runner's
-  host can.
+- **Runner tasks:** a task of code the suite ships runs in a process of its own, with memory and CPU limits (`DbDataKit.Runner.Limits`), and can
+  reach anything the Runner's host can. A task of author code that declares the capability `hosted-connections` runs in a container of the
+  sandbox launcher with the task host inside it, no network, no login and only its folders, and reaches the Runner through a socket in its run
+  folder; any other version of author code runs in a process of its own only when an administrator allowed it (the posture setting
+  `unsandboxed`, scope `<package>@<version>`), labelled and audited (`docs/integrations.md`, "How a package runs"). Not on Windows, and not
+  in the console's embedded runner (SANDBOX-P56, SANDBOX-P57).
 - **Hosted connections on the Runner:** a job's slot typed `IFilesConnection`, `IDatabaseConnection` or `IHttpConnection` opens as a handle the
   Runner's connector runtime serves over the runner protocol (`DbDataKit.Runner.Connectors`, `docs/integrations.md`, "Hosted connections"). The
-  runtime holds the login, checks every call against the binding and the outbound list, traces it and audits it. The job still runs in an
-  ordinary process of its own, as below.
-- **Connections in a task:** a job opens a slot (`Slots.Warehouse.OpenAsync`). The task host asks the Runner (`ResolveConnection`), receives the
-  address and the login, and opens the connection inside the task's own process. The author's code and the password are in the same process. An
-  executable task can be given its login in environment variables.
+  runtime holds the login, checks every call against the binding and the outbound list, traces it and audits it.
+- **Direct connections in an allowed version:** a job opens a slot of the older kind (`ConnectionGrant`, `OutsideHttp`, `object`). The task host
+  asks the Runner (`ResolveConnection`), receives the address and the login, and opens the connection inside the task's own process. The
+  author's code and the password are in the same process, and an executable task can be given its login in environment variables. A sandboxed
+  task is refused `ResolveConnection` and given no login variable.
 - **Sync's drivers and scripts:** YAML and compiled drivers, `driver.csx` and metadata scripts load from NuGet packages and run inside the Sync
   engine's process, which holds the source's and target's logins.
 - **Test doubles:** `RecordedHttp` (format `http-recording/1`) and `FakeFileShare` in `DbDataKit.Jobs.Testing`.
@@ -1058,11 +1061,91 @@ Example: `PolyglotSql.TranspileOne("SELECT a FROM t ORDER BY a LIMIT 10", "duckd
 (b) a small static class in `DbDataBuild.Sql` over `PolyglotSql.Transpile`, since only Build calls it today. Recommendation: (a): it is
 not specific to Build, and the Runner or a sync script check can use it.
 
+### SANDBOX-P55: where a manifest says a task is written for hosted connections
+
+Default, awaiting the owner. `package/1` is frozen, so the marker is a capability, a free label the frozen reader already takes: a task
+declares `capabilities: [hosted-connections]`, and a .NET job class marked `[HostedConnections]` gets it in its generated manifest. The rule is
+per task: in a version where one task declares it and another does not, the first runs sandboxed and the second waits for the version's
+allowance. Example: `supplier-orders` 5 has `pull` (hosted) and `push` (opens its own SFTP connection); `pull` runs sandboxed at once, `push`
+is refused until Ana allows version 5, and then `pull` still runs sandboxed. Options: (a) as built; (b) a package-level key in a `package/2`
+(`hosted: true`), the reader taking both; (c) the same key added to `package/1` in place, as the owner allowed for `access:` on 2026-11-12,
+re-recording its hash. Recommendation: (a): no format changes, and a task is the unit that runs.
+
+### SANDBOX-P56: the console's embedded runner
+
+Default, awaiting the owner. The console's embedded runner (`RunnerHost` inside `dbdatakit`) has no `sandbox:` section, so it applies no rule
+to author code: a package it runs starts in a process of its own as before, unlabelled, with no allowance asked. Example: a console that serves
+`prod` itself runs Ben's `supplier-orders` 4 without Ana allowing it, while a `dbdatarunner` of the same install refuses it. Options: (a) as
+built, until the embedded runner is removed or reviewed; (b) the console reads a `sandbox:` section in `settings.yaml` and applies the same rule
+(a task of the console subject or this one); (c) the embedded runner refuses author code and runs only the console's system tasks.
+Recommendation: (b), with the same default (`refuse`) as the Runner.
+
+### SANDBOX-P57: a Runner on Windows
+
+Default, awaiting the owner. The sandboxed task reaches the Runner through a Unix socket in its run folder, which wslc's file sharing does not
+carry, so a Runner on Windows treats the sandbox as missing and `sandbox.missing` decides. Example: on a Windows Server 2025 Runner with the
+launcher installed, a hosted task fails naming `sandbox.missing` at `refuse`, and at `allow` runs in its own process labelled Unsandboxed
+(allowed). Options: (a) as built (wslc is for development and test anyway); (b) a later task that carries the runner protocol into a wslc
+container (a relay inside the session, or a port mapping to a loopback listener checked by the token). Recommendation: (a) now, (b) when a
+Windows development install needs sandboxed integrations.
+
+### SANDBOX-P58: gVisor and the Runner's socket
+
+Default, awaiting the owner; not checked on gVisor. gVisor's `runsc` refuses a connection to a host Unix socket in a bind mount unless it is
+registered with `--host-uds=open`, and `install-gvisor.sh` does not pass it. Under `runtime: runsc` a sandboxed task would then fail to reach
+the Runner's socket and end without an end message. Example: Ana installs with `--sandbox-gvisor`; Ben's hosted task starts and fails with "The
+run could not be carried out against the runner at unix:/work/runner.sock". Options: (a) register runsc with `--host-uds=open` (the container may
+connect to host sockets it can see, and it sees only the one in its run folder); (b) carry the protocol over the container's standard input
+and output instead of a socket; (c) leave gVisor for the Workspace's builds only. Recommendation: (a), with a test under runsc in the gVisor CI
+leg.
+
+### SANDBOX-P59: the time limit of a sandboxed task
+
+Default, awaiting the owner. A sandboxed task runs at most the launcher's `limits.timeout_seconds`, 600 seconds by default, while the Runner's
+default time limit of a task is one hour; a longer limit is lowered to the ceiling and the run's log says so. Example: Ben's nightly load
+declares `timeout: 2h`; in the sandbox it is stopped at 10 minutes, and its log says "The task's time limit in seconds of 7200 is over the
+sandbox launcher's ceiling of 600". Options: (a) as built: the administrator raises the ceiling in `/etc/dbdatakit-sandbox/sandbox.yaml`;
+(b) raise the launcher's default ceiling to the Runner's default (3600); (c) refuse the run instead of lowering. Recommendation: (b), since the
+Runner's default would otherwise be cut for every sandboxed task.
+
+### SANDBOX-P60: which code is the suite's
+
+Default, awaiting the owner. Suite code runs as before, labelled Provided by the suite: a package run by a runtime package, the built-in
+`dbdatakit-metadata`, and an executable whose command is one of the suite's programs (`dbdatakit`, `dbdatagateway`, `dbdatarunner`,
+`dbdatasync`, `dbdatabuild`, `dbdatastore`, `dbdataworkspace`) and not a file of the package. Every other package is author code, including an
+executable that runs another program on the Runner. Example: a package launched as `python {package}/load.py` waits for an allowance; the
+`views-export` package launched as `dbdatakit` runs as before. Options: (a) as built; (b) a runtime package an administrator trusts (any
+`runtime: true` package) also counts as the suite's; (c) a published package signed by the suite's own key counts as the suite's.
+Recommendation: (a) now, (c) once PUBLISHING signs the suite's packages.
+
+### SANDBOX-P61: what a hosted task does at `sandbox.missing: allow`
+
+Default, awaiting the owner. With no sandbox and `allow`, a task written for hosted connections runs in a process of its own, labelled and
+audited, and the Runner still gives it no login: `ResolveConnection` is refused and no slot variable is set. Example: Ben's hosted
+`supplier-orders` 6 runs on a laptop Runner with no Docker; it reaches its slots as handles, as it would in the sandbox. Options: (a) as built;
+(b) it runs fully as before the sandbox, with `ResolveConnection` served. Recommendation: (a): the task is written for handles, and a login
+in its process would be a step back with nothing gained.
+
+### SANDBOX-P62: the shared copies of the task host
+
+Default, awaiting the owner. The Runner shares the task host under `runner/taskhost/<hash of its files>`, so each Runner release adds a folder
+under the launcher's `shared` (about the size of the task host's folder), and package versions add one each under `runner/packages/<hash>`.
+SANDBOX-13 removes a package version's folder; nothing removes an old task host's. Options: (a) SANDBOX-13 also removes a task host folder no
+Runner on the machine uses; (b) the install removes the previous release's folder; (c) an administrator removes them by hand, as old package
+folders today. Recommendation: (a).
+
+### SANDBOX-P63: the trial-run route
+
+Default, awaiting the owner. The command keeps its old name as a verb that warns (`package require-sandbox-run`), while the API route was
+renamed outright: `PUT /api/v1/settings/require_trial_run`, and `require_sandbox_run` is answered 404. A requirement stored under the old name
+still applies. Example: a script that called `PUT .../require_sandbox_run` now fails until it is changed; the release notes say so. Options:
+(a) as built; (b) keep the old route as well, answering with a warning header, for one release. Recommendation: (a): the suite is before its
+first stable release and the console, the one caller, moved with it.
+
 ## Needs from other subjects
 
 - CLI-8: the Workspace builds integrations in process, and starts the Runner test run that SANDBOX-6 replaces.
-- CHANNELS-7: a channel's `production` setting, which decides where trial runs and recordings may happen (SANDBOX-5, SANDBOX-7).
-- RUNNER: the limits a task declares (`DbDataKit.Runner.Limits`), which the Runner passes to the sandbox launcher (`docs/sandbox.md`, "A request"), the task host and the runner protocol SANDBOX-5 changes, and the
-  Packages screen where a version is allowed (SANDBOX-5).
+- CHANNELS-7: a channel's `production` setting, which decides where trial runs and recordings may happen (SANDBOX-7).
+- RUNNER: the limits a task declares (`DbDataKit.Runner.Limits`), which the Runner passes to the sandbox launcher (`docs/sandbox.md`, "A request").
 - WORKSPACEISOLATION: the Workspace's outbound list and the Runner runs that stand in for tests today; nothing more is needed.
 - PUBLISHING-3, PLUGINS: the open design "Shared ground with PLUGINS, PUBLISHING and the Runner"; nothing in the early version.

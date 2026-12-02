@@ -633,6 +633,8 @@ public sealed partial class RunnerPublishing
                 ["latest_version"] = _store.Versions(Kind, name).Max(v => v.Version),
                 ["owner"] = Owner(name),
                 ["channels"] = Channels(name),
+                // the versions whose runs are refused until an administrator allows them unsandboxed, so the list says which wait
+                ["waiting_versions"] = new JsonArray([.. _store.Versions(Kind, name).Select(v => v.Version).Order().Where(v => Isolation(name, v)?["runs_as"]?.GetValue<string>() == Waiting).Select(v => (JsonNode)JsonValue.Create(v))]),
             });
         return new JsonObject { ["kind"] = Kind, ["definitions"] = items };
     }
@@ -694,6 +696,8 @@ public sealed partial class RunnerPublishing
     /// and when) or <c>waiting</c> (a task is not written for hosted connections and no administrator has allowed the version, so its runs are refused). Null when the manifest cannot be read.
     /// Design: docs/integrations.md#how-a-package-runs
     /// </summary>
+    private const string Waiting = "waiting";
+
     private JsonObject? Isolation(string name, int version)
     {
         if (_store.Get(Kind, name, version) is not { } stored || PackageManifestReader.Load(stored.Content, $"{name}@{version}") is not { Ok: true, Manifest: { } manifest }) return null;
@@ -710,7 +714,7 @@ public sealed partial class RunnerPublishing
                 ["runs_as"] = RunIsolation.Unsandboxed, ["label"] = RunIsolation.Label(RunIsolation.Unsandboxed), ["scope"] = scope, ["tasks_not_hosted"] = tasks,
                 ["allowed_by"] = allowed.ChosenBy, ["allowed_at"] = allowed.ChosenAt.UtcDateTime.ToString("O"), ["note"] = allowed.Note,
             }
-            : new JsonObject { ["runs_as"] = "waiting", ["label"] = "Waiting for an administrator to allow it unsandboxed", ["scope"] = scope, ["tasks_not_hosted"] = tasks };
+            : new JsonObject { ["runs_as"] = Waiting, ["label"] = "Waiting for an administrator to allow it unsandboxed", ["scope"] = scope, ["tasks_not_hosted"] = tasks };
     }
 
     /// <summary>One integration: its versions, what each channel serves (active, previous, staged), the bindings, what each instance reports and the latest events. Null when there is no such package.</summary>
