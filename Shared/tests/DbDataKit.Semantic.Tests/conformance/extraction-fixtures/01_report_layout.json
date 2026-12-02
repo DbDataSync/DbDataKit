@@ -160,107 +160,102 @@
     "tables": [
       {
         "name": "adhoc.forecast",
-        "descriptor": {
-          "x_row_count": 12,
-          "x_provenance": {
-            "spec": "extraction",
-            "extraction_spec": "regional_forecast"
+        "columns": [
+          {
+            "name": "region",
+            "type": "string"
           },
-          "schema": {
-            "fields": [
-              {
-                "name": "region",
-                "type": "string"
-              },
-              {
-                "name": "product",
-                "type": "string"
-              },
-              {
-                "name": "month",
-                "type": "date"
-              },
-              {
-                "name": "amount",
-                "type": "number"
-              }
-            ]
+          {
+            "name": "product",
+            "type": "string"
+          },
+          {
+            "name": "month",
+            "type": "date"
+          },
+          {
+            "name": "amount",
+            "type": "number"
           }
-        },
+        ],
         "rows": [
-          {
-            "region": "West",
-            "product": "A",
-            "month": "2025-07-01",
-            "amount": 100
-          },
-          {
-            "region": "West",
-            "product": "A",
-            "month": "2025-08-01",
-            "amount": 110
-          },
-          {
-            "region": "West",
-            "product": "A",
-            "month": "2025-09-01",
-            "amount": 120
-          },
-          {
-            "region": "West",
-            "product": "B",
-            "month": "2025-07-01",
-            "amount": 50
-          },
-          {
-            "region": "West",
-            "product": "B",
-            "month": "2025-08-01",
-            "amount": 60
-          },
-          {
-            "region": "West",
-            "product": "B",
-            "month": "2025-09-01",
-            "amount": 70
-          },
-          {
-            "region": "East",
-            "product": "A",
-            "month": "2025-07-01",
-            "amount": 80
-          },
-          {
-            "region": "East",
-            "product": "A",
-            "month": "2025-08-01",
-            "amount": 90
-          },
-          {
-            "region": "East",
-            "product": "A",
-            "month": "2025-09-01",
-            "amount": 100
-          },
-          {
-            "region": "East",
-            "product": "B",
-            "month": "2025-07-01",
-            "amount": 20
-          },
-          {
-            "region": "East",
-            "product": "B",
-            "month": "2025-08-01",
-            "amount": 30
-          },
-          {
-            "region": "East",
-            "product": "B",
-            "month": "2025-09-01",
-            "amount": 40
-          }
-        ]
+          [
+            "West",
+            "A",
+            "2025-07-01",
+            100
+          ],
+          [
+            "West",
+            "A",
+            "2025-08-01",
+            110
+          ],
+          [
+            "West",
+            "A",
+            "2025-09-01",
+            120
+          ],
+          [
+            "West",
+            "B",
+            "2025-07-01",
+            50
+          ],
+          [
+            "West",
+            "B",
+            "2025-08-01",
+            60
+          ],
+          [
+            "West",
+            "B",
+            "2025-09-01",
+            70
+          ],
+          [
+            "East",
+            "A",
+            "2025-07-01",
+            80
+          ],
+          [
+            "East",
+            "A",
+            "2025-08-01",
+            90
+          ],
+          [
+            "East",
+            "A",
+            "2025-09-01",
+            100
+          ],
+          [
+            "East",
+            "B",
+            "2025-07-01",
+            20
+          ],
+          [
+            "East",
+            "B",
+            "2025-08-01",
+            30
+          ],
+          [
+            "East",
+            "B",
+            "2025-09-01",
+            40
+          ]
+        ],
+        "provenance": {
+          "spec": "extraction",
+          "extraction_spec": "regional_forecast"
+        }
       }
     ]
   }
