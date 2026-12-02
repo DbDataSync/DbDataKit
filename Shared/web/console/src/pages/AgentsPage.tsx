@@ -293,7 +293,7 @@ function OutsideAgents() {
 
 // ---- AG05: model providers, the key, Test and the slots ----
 
-const KINDS = ['anthropic', 'openai', 'foundry', 'ollama', 'openai-compatible']
+const KINDS = ['anthropic', 'openai', 'foundry', 'ollama', 'openai-compatible', 'external']
 
 function ModelsTab() {
   const client = useQueryClient()
@@ -325,7 +325,7 @@ function ModelsTab() {
 
   return (
     <div data-testid="agents-models">
-      <p className="hint">Where an agent&apos;s model comes from. A provider is a connection of kind <span className="mono">model-provider</span> (<span className="mono">connections/&lt;name&gt;.yml</span>, listed with the other connections on the Connections screen): its provider, address, the models it allows with their prices, and the <em>reference</em> of its key. The key you type here is kept in the console&apos;s secret store, never in the file. A slot (the name an agent asks for) is bound to an ordered list of models: the first is used and the others take over when it is down.</p>
+      <p className="hint">Where an agent&apos;s model comes from. A provider is a connection of kind <span className="mono">model-provider</span> (<span className="mono">connections/&lt;name&gt;.yml</span>, listed with the other connections on the Connections screen): its provider, address, the models it allows with their prices, and the <em>reference</em> of its key. A provider of kind <span className="mono">external</span> is an external model connection: people register the MCP clients of outside agents through it, it says where their model runs (<span className="mono">locality</span>), and removing it removes those clients. The key you type here is kept in the console&apos;s secret store, never in the file. A slot (the name an agent asks for) is bound to an ordered list of models: the first is used and the others take over when it is down.</p>
       <ErrorBanner error={models.error ?? check.error ?? remove.error ?? setTheKey.error ?? test.error} />
       {models.data?.agentSlots.map((s) => (
         <div key={s.slot} data-testid={`slot-state-${s.slot}`} data-bound={s.bound} className={s.bound ? 'hint' : 'banner'}>

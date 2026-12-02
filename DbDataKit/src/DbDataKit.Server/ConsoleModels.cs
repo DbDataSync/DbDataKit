@@ -33,7 +33,7 @@ public sealed record ModelsView(IReadOnlyList<ProviderView> Providers, IReadOnly
 public sealed record AgentSlotView(string Slot, IReadOnlyList<string> Agents, bool Bound);
 
 /// <summary>
-/// The model providers and slots of the console (plan 27a AG05): a provider is a <b>connection of kind <c>model-provider</c></b> (<c>connections/&lt;name&gt;.yml</c>, kept by <see cref="ConsoleConnections"/>, plan 27a IX01) and a slot is a
+/// The model providers and slots of the console (plan 27a AG05); an external model connection (<c>provider: external</c>) is listed with them and binds no slot. A provider is a <b>connection of kind <c>model-provider</c></b> (<c>connections/&lt;name&gt;.yml</c>, kept by <see cref="ConsoleConnections"/>, plan 27a IX01) and a slot is a
 /// <b>binding</b> (<c>bindings.yml</c>, section <c>models:</c>, kept by <see cref="ConsoleBindings"/>, plan 27a IX23: one reader, one rule for every slot of the suite); this builds the <see cref="IAgentModels"/> the agents use from them. A provider's key is a secret reference; the key itself is kept in the console's secret store (<see cref="ConsoleConnections.SecretNameFor"/>) when a person types it, and is never in a file, a view, an audit row or a message. <b>Fallback:</b> a slot bound to several
 /// models is tried in order with back-off (<see cref="FallbackChatClient"/>); the install policy's <c>fallback: { cloud: refuse }</c> (a tenant-only install) keeps a cloud provider out of every position after the first; the file is part of the cache stamp, so a change is seen by the next call.
 /// </summary>
@@ -157,10 +157,15 @@ public sealed class ConsoleModels : IAgentModels
     public (bool Usable, string? Problem) EntryState(string connection, string? model)
     {
         if (!Definitions().TryGetValue(connection, out var provider)) return (false, $"There is no provider `{connection}` that reads.");
+        if (provider.IsExternal) return (false, External(connection));
         if (model is null || provider.Model(model) is null) return (false, $"`{connection}` does not allow `{model}`.");
         var (_, problem) = Key(provider);
         return (problem is null, problem);
     }
+
+    /// <summary>Why an external model connection is not a model to bind or test: its model runs in an outside agent.</summary>
+    private static string External(string name) =>
+        $"`{name}` is an external model connection: outside agents connect through it with an MCP client, and their model runs outside the console, so it has no model to bind or test.";
 
     // ---- embeddings (plan 27a KN05, KN08) ----
 
@@ -219,6 +224,7 @@ public sealed class ConsoleModels : IAgentModels
     {
         var read = ReadProviders().FirstOrDefault(p => p.Name == name);
         if (read.Result?.Definition is not { } provider) return new ProviderTestResult(false, read.Result is null ? $"There is no provider named '{name}'." : $"The provider '{name}' has errors in its file; fix them first.", null, null, null, 0, false);
+        if (provider.IsExternal) return new ProviderTestResult(false, External(name), null, null, null, 0, false);
         if (provider.Model(modelId) is not { } model) return new ProviderTestResult(false, $"'{name}' does not allow the model '{modelId}'. It allows: {string.Join(", ", provider.Models.Select(m => m.Id))}.", null, null, null, 0, false);
         var (key, problem) = Key(provider);
         if (problem is not null) return new ProviderTestResult(false, problem, null, null, null, 0, false);
