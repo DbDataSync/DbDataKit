@@ -1,0 +1,58 @@
+name: Install Playwright's Chromium and the packages it needs
+description: >
+  Asks the Playwright of a test folder which of Chromium's Ubuntu packages this runner lacks (npx playwright install-deps --dry-run chromium),
+  installs them through .github/actions/apt-cache, so an outage of Ubuntu's servers does not fail the browser stories, then downloads the browser
+  (npx playwright install chromium, without --with-deps: that would run apt-get against the mirror itself). The cache's folder is named after the
+  Playwright release, so a new release, whose package list may differ, starts a folder of its own. Needs the repository checked out and npm ci run
+  in the folder. docs/ci-lessons.md, "Package mirror outages".
+
+inputs:
+  name:
+    description: The job's name for its packages (kit-playwright, build-playwright); the Playwright release is added to it.
+    required: true
+  working-directory:
+    description: The test folder whose node_modules holds Playwright (after npm ci).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Ask Playwright for the packages Chromium needs
+      id: deps
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        NAME: ${{ inputs.name }}
+      # The dry run simulates apt-get install of Playwright's list against this runner's package lists and prints what is missing, one name a line
+      # under "Missing system dependencies (N):" (exit code 1), or "All system dependencies are installed." (exit code 0). It downloads nothing.
+      run: |
+        set -uo pipefail
+        version="$(npx --no-install playwright --version | awk '{print $2}')"
+        if [ -z "$version" ]; then echo "::error::playwright-chromium: no Playwright in $PWD; run npm ci first"; exit 1; fi
+        out="$(npx --no-install playwright install-deps --dry-run chromium 2>&1)"
+        status=$?
+        printf '%s\n' "$out"
+        if printf '%s\n' "$out" | grep -q '^All system dependencies are installed\.'; then
+          packages=""
+        elif printf '%s\n' "$out" | grep -q '^Missing system dependencies'; then
+          packages="$(printf '%s\n' "$out" | sed -n '/^Missing system dependencies/,$p' | sed -n 's/^  \([a-z0-9][a-z0-9+.:-]*\)$/\1/p' | tr '\n' ' ')"
+          packages="${packages% }"
+          if [ -z "$packages" ]; then echo "::error::playwright-chromium: Playwright $version said packages are missing but named none"; exit 1; fi
+        else
+          echo "::error::playwright-chromium: Playwright $version did not say which packages Chromium needs (exit code $status); its output is above"
+          exit 1
+        fi
+        echo "Playwright $version; packages to install: ${packages:-none}"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "packages=$packages" >> "$GITHUB_OUTPUT"
+        echo "name=$NAME-$version" >> "$GITHUB_OUTPUT"
+    - name: Install the packages from the cache
+      if: ${{ steps.deps.outputs.packages != '' }}
+      uses: ./.github/actions/apt-cache
+      with:
+        name: ${{ steps.deps.outputs.name }}
+        packages: ${{ steps.deps.outputs.packages }}
+    - name: Download the browser
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: npx --no-install playwright install chromium

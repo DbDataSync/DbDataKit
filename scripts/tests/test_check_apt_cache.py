@@ -99,6 +99,26 @@ class CheckAptCache(unittest.TestCase):
         self.assertEqual(1, len(problems))
         self.assertIn(".github/actions/msi/action.yml", problems[0])
 
+    def test_a_run_step_that_lets_playwright_install_packages_fails(self):
+        for command in ("npx playwright install --with-deps chromium", "npx playwright install chromium --with-deps",
+                        "sudo npx playwright install-deps chromium"):
+            step = f"      - name: Browser\n        run: |\n          npm ci\n          {command}\n"
+            problems = self.problems(CHECKOUT + step)
+            self.assertEqual(1, len(problems), command)
+            self.assertIn("lets Playwright install packages", problems[0])
+            self.assertIn("./.github/actions/playwright-chromium", problems[0])
+
+    def test_a_dry_run_of_install_deps_and_an_install_without_deps_pass(self):
+        step = ("      - run: |\n          npx playwright install-deps --dry-run chromium\n          npx playwright install chromium\n"
+                "          # npx playwright install --with-deps chromium was here before\n")
+        self.assertEqual([], self.problems(CHECKOUT + step))
+
+    def test_a_composite_action_that_lets_playwright_install_packages_fails(self):
+        action = "runs:\n  using: composite\n  steps:\n    - shell: bash\n      run: npx playwright install --with-deps chromium\n"
+        problems = check.check(tree({".github/actions/browser/action.yml": action}))
+        self.assertEqual(1, len(problems))
+        self.assertIn(".github/actions/browser/action.yml", problems[0])
+
     def test_a_compose_file_that_builds_such_a_dockerfile_needs_the_cache(self):
         compose = "services:\n  app:\n    build:\n      context: .\n      dockerfile: App/Dockerfile\n"
         step = "      - name: Up\n        run: dist/compose/check.sh dist/compose/app.yml app\n"
