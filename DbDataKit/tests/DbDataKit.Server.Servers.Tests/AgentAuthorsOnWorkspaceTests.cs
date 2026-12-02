@@ -37,6 +37,10 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
         await workspace.StartAsync();
 
         var consoleDirectory = Path.Combine(root, "console");
+        // the external model connection the agent's MCP client is registered through
+        Directory.CreateDirectory(Path.Combine(consoleDirectory, "connections"));
+        File.WriteAllText(Path.Combine(consoleDirectory, "connections", "outside-agents.yml"),
+            "schema: connection/2\nkind: model-provider\nname: outside-agents\nmodel_provider:\n  provider: external\n  locality: cloud\n");
         console = ConsoleHost.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
         await console.StartAsync();
         var code = WorkspaceState.Pairing(workspaceDirectory).Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Author | ServerRole.Approver));
@@ -45,7 +49,7 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
 
         var ana = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", "ana@example.com", UserRole.Admin, emailVerified: true);
         session = console.Services.GetRequiredService<ISessionStore>().Create(ana.Id).Id;
-        var client = (string)(await Send(HttpMethod.Post, "/api/agents/clients", new McpClientBody("claude-code"))).Body!["id"]!;
+        var client = (string)(await Send(HttpMethod.Post, "/api/agents/clients", new McpClientBody("claude-code", Connection: "outside-agents"))).Body!["id"]!;
         token = (string)(await Send(HttpMethod.Post, $"/api/agents/clients/{client}/tokens", new McpClientTokenBody())).Body!["token"]!;
     }
 
