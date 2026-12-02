@@ -1,0 +1,439 @@
+using System.ComponentModel;
+using System.Text.Json.Nodes;
+using DbDataKit.Authoring;
+using DbDataKit.Cli;
+using DbDataKit.Config.Git;
+using DbDataKit.Operations;
+using DbDataKit.State;
+
+namespace DbDataKit.Authoring.Server;
+
+/// <summary>The input of <c>project list</c>: it takes nothing.</summary>
+public sealed record ProjectListInput;
+
+/// <summary>A project this server hosts.</summary>
+/// <param name="Id">The project's id: what every other operation names as <c>project</c>.</param>
+/// <param name="Kind">Its kind: app, build, store, sync or integration.</param>
+/// <param name="Title">Its title, if it has one.</param>
+/// <param name="Workspaces">How many drafts of it exist now.</param>
+/// <param name="Created">When it was made or added.</param>
+public sealed record ProjectSummary(string Id, string Kind, string? Title, int Workspaces, DateTimeOffset Created);
+
+/// <summary>The projects this server hosts.</summary>
+public sealed record ProjectList(IReadOnlyList<ProjectSummary> Projects);
+
+/// <summary>The input of <c>project create</c>.</summary>
+public sealed record ProjectCreateInput(
+    [property: Description("The new project's id: lower-case letters, digits and '-', starting with a letter.")] string Project,
+    [property: Description("Its kind: app (the default), build, store, sync or integration.")] string? Kind = null,
+    [property: Description("A title people read.")] string? Title = null,
+    [property: Description("A template of that kind to start from; the kind's own starter when left out.")] string? Template = null);
+
+/// <summary>The input of an operation on the drafts of one project.</summary>
+public sealed record ProjectInput([property: Description("The project's id, as project list gives it.")] string Project);
+
+/// <summary>A draft of a project: one person's git worktree on its own branch.</summary>
+/// <param name="Project">The project it is a draft of.</param>
+/// <param name="Id">The draft's id: what the other operations name as <c>workspace</c>.</param>
+/// <param name="Name">The name its owner gave it.</param>
+/// <param name="Owner">Its owner's name. Only the owner changes its files, commits it or abandons it.</param>
+/// <param name="Mine">Whether the caller owns it.</param>
+/// <param name="Branch">Its git branch.</param>
+/// <param name="Base">The commit of the project it started from.</param>
+/// <param name="Created">When it was made.</param>
+public sealed record WorkspaceSummary(string Project, string Id, string Name, string Owner, bool Mine, string Branch, string Base, DateTimeOffset Created);
+
+/// <summary>The drafts of a project that exist now.</summary>
+public sealed record WorkspaceList(IReadOnlyList<WorkspaceSummary> Workspaces);
+
+/// <summary>The input of <c>workspace create</c>.</summary>
+public sealed record WorkspaceCreateInput(
+    [property: Description("The project's id.")] string Project,
+    [property: Description("The draft's name: lower-case letters, digits and '-'.")] string Name);
+
+/// <summary>The input of an operation on one draft.</summary>
+public sealed record WorkspaceInput(
+    [property: Description("The project's id.")] string Project,
+    [property: Description("The draft's id, as workspace list gives it.")] string Workspace);
+
+/// <summary>A draft that was abandoned: its folder and branch are gone.</summary>
+public sealed record WorkspaceAbandoned(string Project, string Workspace);
+
+/// <summary>The input of <c>workspace commit</c>.</summary>
+public sealed record WorkspaceCommitInput(
+    [property: Description("The project's id.")] string Project,
+    [property: Description("The draft's id.")] string Workspace,
+    [property: Description("The commit's message.")] string Message);
+
+/// <summary>What a commit did: nothing when there was nothing to commit.</summary>
+public sealed record WorkspaceCommitted(bool Committed, string? Sha);
+
+/// <summary>What a merge did.</summary>
+/// <param name="Sha">The project's commit after the merge.</param>
+/// <param name="FastForward">Whether the project's branch only moved forward to the draft's.</param>
+public sealed record WorkspaceMerged(string? Sha, bool FastForward);
+
+/// <summary>One file a draft changed against the commit it started from.</summary>
+/// <param name="Path">The file's path in the draft.</param>
+/// <param name="Status">added, modified, deleted or renamed.</param>
+public sealed record WorkspaceChangeLine(string Path, string Status);
+
+/// <summary>The files a draft changed, and whether some of the changes are not committed yet (a merge takes what is committed).</summary>
+public sealed record WorkspaceChanges(IReadOnlyList<WorkspaceChangeLine> Changes, bool Uncommitted);
+
+/// <summary>A finding of a check or a build.</summary>
+/// <param name="Severity">error, warning, note.</param>
+/// <param name="Code">The finding's code, if it has one.</param>
+/// <param name="Message">What is wrong, in the product's words.</param>
+/// <param name="File">The file, when the finding names one.</param>
+/// <param name="Line">The line in that file.</param>
+public sealed record WorkspaceDiagnostic(string Severity, string? Code, string Message, string? File, int? Line);
+
+/// <summary>A draft checked by its kind's own validators.</summary>
+/// <param name="Kind">The project's kind.</param>
+/// <param name="Ok">True when no finding is an error.</param>
+/// <param name="Diagnostics">What the validators found.</param>
+public sealed record WorkspaceCheck(string Kind, bool Ok, IReadOnlyList<WorkspaceDiagnostic> Diagnostics);
+
+/// <summary>One file of a draft.</summary>
+public sealed record WorkspaceFileLine(string Path, long Size);
+
+/// <summary>The files of a draft, as many as a list holds.</summary>
+/// <param name="Files">The files, by path.</param>
+/// <param name="Truncated">True when the draft has more files than a list holds.</param>
+public sealed record WorkspaceFileList(IReadOnlyList<WorkspaceFileLine> Files, bool Truncated);
+
+/// <summary>The input of an operation on one file of a draft.</summary>
+public sealed record FileInput(
+    [property: Description("The project's id.")] string Project,
+    [property: Description("The draft's id.")] string Workspace,
+    [property: Description("The file's path inside the draft, with '/' (models/orders.sql); never under .git.")] string Path);
+
+/// <summary>The text of one file of a draft.</summary>
+public sealed record FileText(string Path, string Content);
+
+/// <summary>The input of <c>file write</c>.</summary>
+public sealed record FileWriteInput(
+    [property: Description("The project's id.")] string Project,
+    [property: Description("The draft's id.")] string Workspace,
+    [property: Description("The file's path inside the draft, with '/'; folders are made as needed.")] string Path,
+    [property: Description("The file's whole new text (at most 1 MiB).")] string Content);
+
+/// <summary>A file written: whether it is new, and its size in bytes.</summary>
+public sealed record FileWritten(string Path, bool Created, long Size);
+
+/// <summary>A file deleted from a draft.</summary>
+public sealed record FileDeleted(string Path);
+
+/// <summary>The input of <c>build show</c>.</summary>
+public sealed record BuildInput(
+    [property: Description("The project's id.")] string Project,
+    [property: Description("The draft's id.")] string Workspace,
+    [property: Description("The build's id, as build start gives it.")] string Build);
+
+/// <summary>A build of a draft.</summary>
+/// <param name="Project">The project.</param>
+/// <param name="Workspace">The draft it builds.</param>
+/// <param name="Id">The build's id.</param>
+/// <param name="Status">queued, running, succeeded, failed or canceled.</param>
+/// <param name="Commit">The draft's commit it was built from.</param>
+/// <param name="Message">What it ended with, in words.</param>
+/// <param name="Requested">When it was asked for.</param>
+/// <param name="Finished">When it ended, once it has.</param>
+/// <param name="Diagnostics">What the kind's validators found, once it ended.</param>
+public sealed record BuildSummary(string Project, string Workspace, string Id, string Status, string? Commit, string? Message, DateTimeOffset Requested, DateTimeOffset? Finished,
+    IReadOnlyList<WorkspaceDiagnostic> Diagnostics);
+
+/// <summary>
+/// The Workspace's own operations: the life of a project from a draft to a build, as a person does it on the Workspace's screens and as an agent does it for them on the console's MCP endpoint
+/// (<c>project list|create</c>; <c>workspace list|create|abandon|changes|commit|merge|check</c>; <c>file list|read|write|delete</c>; <c>build start|show</c>). They call the same code as the management
+/// API's routes (<see cref="Workspaces"/>, <see cref="WorkspaceFiles"/>, <see cref="GitWorkspaceOperations"/>, <see cref="WorkspaceProjects"/>, <see cref="WorkspaceBuilds"/>) and tell the host what
+/// happened to a draft the same way, so the state module records it. The pipeline checks each operation's role; nothing here does. A draft is its owner's: changing its files, committing it and
+/// abandoning it are refused to anyone else, as on the screens.
+/// Every input that acts in a project names it in the property <see cref="ProjectInput"/>, first.
+/// Design: docs/agent-tools.md#the-consoles-mcp-endpoint
+/// </summary>
+/// <param name="store">The server's state: the projects and the builds.</param>
+/// <param name="projects">The projects, made or found.</param>
+/// <param name="workspaces">The drafts' folders and branches.</param>
+/// <param name="builds">The builds of drafts.</param>
+/// <param name="nameOf">The caller's name as people read it (a commit's author, a draft's owner), from the person's id; the id itself when the host knows no name.</param>
+/// <param name="changed">Told what happened to a draft, as the screens' calls tell it (<see cref="WorkspaceManagement.Recorder"/>).</param>
+/// <param name="ending">Told before a draft's folder goes, so a process that has it open lets go.</param>
+/// <param name="mailDomain">The domain of the address a commit carries for the person.</param>
+public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects projects, Workspaces workspaces, WorkspaceBuilds builds, Func<OperationCaller, string>? nameOf = null,
+    Action<WorkspaceChange>? changed = null, Action<string>? ending = null, string mailDomain = "dbdataworkspace.local")
+{
+    /// <summary>The input property every operation in a project names it in.</summary>
+    public const string ProjectInput = "project";
+
+    private string NameOf(OperationCaller caller) => nameOf?.Invoke(caller) ?? caller.Person;
+
+    private GitAuthor AuthorOf(OperationCaller caller) => new(NameOf(caller), $"{caller.Person}@{mailDomain}");
+
+    private void Told(string kind, Workspace workspace, OperationCaller caller, string? detail) =>
+        changed?.Invoke(new WorkspaceChange(kind, workspace, caller.Person, NameOf(caller), detail));
+
+    public Operation<ProjectListInput, ProjectList> ProjectList => new("project", "list", "Lists the projects this server hosts, with their kinds and how many drafts each has", EffectClass.OfflineOnly,
+        (_, _, _) =>
+        {
+            var drafts = store.Workspaces().GroupBy(w => w.Project).ToDictionary(g => g.Key, g => g.Count());
+            return Task.FromResult(new ProjectList([.. store.Projects().Select(p => Summary(p, drafts.GetValueOrDefault(p.Id)))]));
+        })
+    {
+        Text = list => list.Projects.Count == 0 ? "This server hosts no project." : string.Join('\n', list.Projects.Select(p => $"{p.Id}  {p.Kind}")),
+    };
+
+    public Operation<ProjectCreateInput, ProjectSummary> ProjectCreate => new("project", "create", "Makes a new project of a kind: a git repository on this server with the kind's starter as its first commit",
+        EffectClass.RepoFilesOnly, (caller, input, _) =>
+        {
+            try { return Task.FromResult(Summary(projects.Create(input.Project, input.Kind ?? "app", input.Title, AuthorOf(caller), caller.Person, input.Template), 0)); }
+            catch (WorkspaceProjectException ex) { throw Failed(ex.Message, ex.Status, ex); }
+        })
+    {
+        Role = OperationRoles.Admin,
+        TargetInput = [ProjectInput],
+        Text = made => $"Made the {made.Kind} project {made.Id}.",
+    };
+
+    public Operation<ProjectInput, WorkspaceList> WorkspaceList => new("workspace", "list", "Lists the drafts of a project that exist now, with their owners", EffectClass.OfflineOnly,
+        (caller, input, _) =>
+        {
+            var hosted = Project(input.Project);
+            return Task.FromResult(new WorkspaceList([.. workspaces.List(hosted.Id).Select(w => Summary(w, caller))]));
+        })
+    {
+        TargetInput = [ProjectInput],
+    };
+
+    public Operation<WorkspaceCreateInput, WorkspaceSummary> WorkspaceCreate => new("workspace", "create", "Makes a draft of a project: the caller's own branch and folder, started from the project's current commit",
+        EffectClass.RepoFilesOnly, (caller, input, _) =>
+        {
+            var hosted = Project(input.Project);
+            Workspace made;
+            try { made = workspaces.Create(hosted.Id, hosted.Root, caller.Person, NameOf(caller), input.Name); }
+            catch (ArgumentException ex) { throw new OperationFailedException(ex.Message, ex); }
+            catch (GitWorktreeException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
+            Told("created", made, caller, made.Branch);
+            return Task.FromResult(Summary(made, caller));
+        })
+    {
+        TargetInput = [ProjectInput],
+        Text = made => $"Made the draft {made.Id} of {made.Project} on the branch {made.Branch}.",
+    };
+
+    public Operation<WorkspaceInput, WorkspaceAbandoned> WorkspaceAbandon => new("workspace", "abandon", "Abandons the caller's own draft: its folder and branch go, with what was not merged",
+        EffectClass.RepoFilesOnly, (caller, input, _) =>
+        {
+            var (hosted, workspace) = Owned(input.Project, input.Workspace, caller, "A workspace is abandoned by its owner.");
+            ending?.Invoke(workspaces.RootOf(workspace));
+            try { workspaces.Abandon(workspace, hosted.Root); }
+            catch (GitWorktreeException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
+            Told("abandoned", workspace, caller, workspace.Branch);
+            return Task.FromResult(new WorkspaceAbandoned(hosted.Id, workspace.Id));
+        })
+    {
+        Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes,
+        TargetInput = ["workspace"],
+    };
+
+    public Operation<WorkspaceInput, WorkspaceChanges> WorkspaceChanges => new("workspace", "changes", "Lists the files a draft changed since it started, and whether some are not committed yet",
+        EffectClass.OfflineOnly, (_, input, _) =>
+        {
+            var (_, workspace) = Draft(input.Project, input.Workspace);
+            var root = workspaces.RootOf(workspace);
+            try
+            {
+                return Task.FromResult(new WorkspaceChanges([.. GitWorkspaceOperations.Changes(root, workspace.Base).Select(c => new WorkspaceChangeLine(c.Path, c.Status))],
+                    GitWorkspaceOperations.HasUncommitted(root)));
+            }
+            catch (GitOperationException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
+        })
+    {
+        TargetInput = ["workspace"],
+    };
+
+    public Operation<WorkspaceCommitInput, WorkspaceCommitted> WorkspaceCommit => new("workspace", "commit", "Commits every change of the caller's own draft, in their name", EffectClass.RepoFilesOnly,
+        (caller, input, _) =>
+        {
+            var (_, workspace) = Owned(input.Project, input.Workspace, caller, "A workspace is its owner's.");
+            if (string.IsNullOrWhiteSpace(input.Message)) throw new OperationFailedException("A commit needs a message.");
+            try
+            {
+                var sha = GitWorkspaceOperations.Commit(workspaces.RootOf(workspace), input.Message, AuthorOf(caller));
+                if (sha is not null) Told("committed", workspace, caller, input.Message);
+                return Task.FromResult(new WorkspaceCommitted(sha is not null, sha));
+            }
+            catch (GitOperationException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
+        })
+    {
+        TargetInput = ["workspace"],
+        Text = done => done.Committed ? $"Committed {done.Sha}." : "There was nothing to commit.",
+    };
+
+    public Operation<WorkspaceInput, WorkspaceMerged> WorkspaceMerge => new("workspace", "merge", "Merges a draft's commits into its project, in the caller's name, and ends the draft; a conflict changes nothing",
+        EffectClass.RepoFilesOnly, (caller, input, _) =>
+        {
+            var (hosted, workspace) = Draft(input.Project, input.Workspace);
+            if (hosted.IsRemote)
+                throw new OperationFailedException("This project follows a git remote, so its changes go there: push the workspace and merge it where the remote lives.") { Reason = OperationFailures.Conflict };
+            try
+            {
+                var merged = GitWorkspaceOperations.Merge(hosted.Root, workspace.Branch, AuthorOf(caller));
+                if (!merged.Merged)
+                    throw new OperationFailedException($"The workspace conflicts with the project's branch in {string.Join(", ", merged.Conflicts)}; nothing was merged.") { Reason = OperationFailures.Conflict };
+                ending?.Invoke(workspaces.RootOf(workspace));
+                workspaces.Abandon(workspace, hosted.Root);
+                Told("merged", workspace, caller, merged.Sha);
+                return Task.FromResult(new WorkspaceMerged(merged.Sha, merged.FastForward));
+            }
+            catch (GitOperationException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
+            catch (GitWorktreeException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
+        })
+    {
+        // merging changes what the scheduler and the deploys read, so it is an approver's, as on the screens
+        Role = OperationRoles.Approver,
+        TargetInput = ["workspace"],
+        Text = done => $"Merged: the project is at {done.Sha}.",
+    };
+
+    public Operation<WorkspaceInput, WorkspaceCheck> WorkspaceCheck => new("workspace", "check", "Checks a draft with its kind's own validators: each finding with its file and line", EffectClass.OfflineOnly,
+        async (_, input, cancellation) =>
+        {
+            var (hosted, workspace) = Draft(input.Project, input.Workspace);
+            var kindName = store.FindProject(hosted.Id)?.Kind ?? "";
+            var kind = projects.Kinds.Find(kindName)
+                ?? throw new OperationFailedException($"The project '{hosted.Id}' is of a kind this server does not know ({kindName}).") { Reason = OperationFailures.Conflict };
+            var found = await DraftCheck.RunAsync(kind, workspaces.RootOf(workspace), cancellation).ConfigureAwait(false);
+            return new WorkspaceCheck(kind.Name, !found.Any(d => d.IsError), [.. found.Select(d => new WorkspaceDiagnostic(d.Severity, d.Code, d.Message, d.File, d.Line))]);
+        })
+    {
+        TargetInput = ["workspace"],
+        Text = check => check.Ok ? $"The {check.Kind} draft checks with {check.Diagnostics.Count} finding(s), none an error." : string.Join('\n', check.Diagnostics.Select(d => $"{d.File}:{d.Line}: {d.Severity} {d.Code} {d.Message}")),
+    };
+
+    public Operation<WorkspaceInput, WorkspaceFileList> FileList => new("file", "list", "Lists the files of a draft with their sizes", EffectClass.OfflineOnly,
+        (_, input, _) =>
+        {
+            var (_, workspace) = Draft(input.Project, input.Workspace);
+            var files = WorkspaceFiles.List(workspaces.RootOf(workspace));
+            return Task.FromResult(new WorkspaceFileList([.. files.Select(f => new WorkspaceFileLine(f.Path, f.Size))], files.Count >= WorkspaceFiles.MaxFiles));
+        })
+    {
+        TargetInput = ["workspace"],
+    };
+
+    public Operation<FileInput, FileText> FileRead => new("file", "read", "Reads the text of one file of a draft", EffectClass.OfflineOnly,
+        (_, input, _) =>
+        {
+            var (_, workspace) = Draft(input.Project, input.Workspace);
+            try { return Task.FromResult(new FileText(WorkspaceFiles.Normalize(input.Path), WorkspaceFiles.Read(workspaces.RootOf(workspace), input.Path))); }
+            catch (WorkspaceFileException ex) { throw Failed(ex.Message, ex.Status, ex); }
+        })
+    {
+        TargetInput = ["path"],
+    };
+
+    public Operation<FileWriteInput, FileWritten> FileWrite => new("file", "write", "Writes the whole text of one file of the caller's own draft, making it when it is new; a save is not history, the commit is",
+        EffectClass.RepoFilesOnly, (caller, input, _) =>
+        {
+            var (_, workspace) = Owned(input.Project, input.Workspace, caller, "A workspace is its owner's.");
+            try
+            {
+                var made = WorkspaceFiles.Write(workspaces.RootOf(workspace), input.Path, input.Content);
+                var path = WorkspaceFiles.Normalize(input.Path);
+                Told("file-written", workspace, caller, path);
+                return Task.FromResult(new FileWritten(path, made, System.Text.Encoding.UTF8.GetByteCount(input.Content)));
+            }
+            catch (WorkspaceFileException ex) { throw Failed(ex.Message, ex.Status, ex); }
+        })
+    {
+        TargetInput = ["path"],
+        Text = written => $"{(written.Created ? "Made" : "Saved")} {written.Path} ({written.Size} bytes).",
+    };
+
+    public Operation<FileInput, FileDeleted> FileDelete => new("file", "delete", "Deletes one file of the caller's own draft", EffectClass.RepoFilesOnly,
+        (caller, input, _) =>
+        {
+            var (_, workspace) = Owned(input.Project, input.Workspace, caller, "A workspace is its owner's.");
+            try
+            {
+                WorkspaceFiles.Delete(workspaces.RootOf(workspace), input.Path);
+                var path = WorkspaceFiles.Normalize(input.Path);
+                Told("file-deleted", workspace, caller, path);
+                return Task.FromResult(new FileDeleted(path));
+            }
+            catch (WorkspaceFileException ex) { throw Failed(ex.Message, ex.Status, ex); }
+        })
+    {
+        // a change that was not committed is lost with the file
+        Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes,
+        TargetInput = ["path"],
+    };
+
+    public Operation<WorkspaceInput, BuildSummary> BuildStart => new("build", "start", "Starts a build of a draft: the kind's check, then what the project publishes (an app, a package, models); it runs in the background, and build show tells how it ended",
+        EffectClass.RepoFilesOnly, (caller, input, _) =>
+        {
+            var (hosted, workspace) = Draft(input.Project, input.Workspace);
+            try { return Task.FromResult(Summary(builds.Request(hosted, store.FindProject(hosted.Id)!.Kind, workspace, caller.Person), null)); }
+            catch (WorkspaceBuildException ex) { throw Failed(ex.Message, ex.Status, ex); }
+        })
+    {
+        TargetInput = ["workspace"],
+        Text = build => $"Build {build.Id} of {build.Project}/{build.Workspace} is {build.Status}.",
+    };
+
+    public Operation<BuildInput, BuildSummary> BuildShow => new("build", "show", "Shows a build of a draft: its status and, once it ended, what the kind's validators found", EffectClass.OfflineOnly,
+        (_, input, _) =>
+        {
+            var (hosted, workspace) = Draft(input.Project, input.Workspace);
+            if (!Guid.TryParse(input.Build, out var id) || builds.Find(hosted.Id, workspace.Id, id) is not { } found)
+                throw new OperationFailedException($"The draft {workspace.Id} of {hosted.Id} has no build '{input.Build}'.") { Reason = OperationFailures.NotFound };
+            return Task.FromResult(Summary(found.Row, found.Result));
+        })
+    {
+        TargetInput = ["build"],
+        Text = build => $"Build {build.Id} is {build.Status}{(build.Message is { Length: > 0 } m ? ": " + m : ".")}",
+    };
+
+    /// <summary>Every operation of the Workspace, in the order of its golden list.</summary>
+    public IReadOnlyList<Operation> All =>
+    [
+        ProjectList, ProjectCreate,
+        WorkspaceList, WorkspaceCreate, WorkspaceAbandon, WorkspaceChanges, WorkspaceCommit, WorkspaceMerge, WorkspaceCheck,
+        FileList, FileRead, FileWrite, FileDelete,
+        BuildStart, BuildShow,
+    ];
+
+    private AuthoringProject Project(string id) =>
+        projects.Find(id) ?? throw new OperationFailedException($"This server hosts no project '{id}'.") { Reason = OperationFailures.NotFound };
+
+    private (AuthoringProject Project, Workspace Workspace) Draft(string project, string id)
+    {
+        var hosted = Project(project);
+        var workspace = workspaces.Find(hosted.Id, id) ?? throw new OperationFailedException($"The project {hosted.Id} has no draft '{id}'.") { Reason = OperationFailures.NotFound };
+        return (hosted, workspace);
+    }
+
+    // a draft is its owner's: this compares the person, never a role
+    private (AuthoringProject Project, Workspace Workspace) Owned(string project, string id, OperationCaller caller, string refusal)
+    {
+        var (hosted, workspace) = Draft(project, id);
+        return workspace.Owner == caller.Person ? (hosted, workspace) : throw new OperationFailedException(refusal);
+    }
+
+    private static OperationFailedException Failed(string message, int status, Exception inner) => new(message, inner)
+    {
+        Reason = status switch { 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, _ => null },
+    };
+
+    private static ProjectSummary Summary(WorkspaceProjectRow p, int drafts) => new(p.Id, p.Kind, p.Title, drafts, p.CreatedAt);
+
+    private static WorkspaceSummary Summary(Workspace w, OperationCaller caller) => new(w.Project, w.Id, w.Name, w.OwnerName, w.Owner == caller.Person, w.Branch, w.Base, w.Created);
+
+    private static BuildSummary Summary(WorkspaceBuildRow b, JsonObject? result) => new(b.Project, b.WorkspaceId, b.Id.ToString("D"), b.Status, b.CommitSha, b.Message, b.RequestedAt, b.FinishedAt,
+        [.. (result?["diagnostics"] as JsonArray ?? []).OfType<JsonObject>().Select(d => new WorkspaceDiagnostic(
+            Text(d, "severity") ?? "error", Text(d, "code"), Text(d, "message") ?? Text(d, "title") ?? "", Text(d, "file"), d["line"] is JsonValue line && line.TryGetValue<int>(out var n) ? n : null))]);
+
+    private static string? Text(JsonObject node, string name) => node[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+}

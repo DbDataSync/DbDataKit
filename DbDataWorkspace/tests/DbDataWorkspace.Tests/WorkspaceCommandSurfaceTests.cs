@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
+using DbDataKit.Authoring.Server;
 using DbDataKit.Cli;
+using DbDataKit.Operations;
 using DbDataWorkspace.Server;
 
 namespace DbDataWorkspace.Tests;
@@ -8,7 +10,8 @@ namespace DbDataWorkspace.Tests;
 /// Every verb of <c>dbdataworkspace</c> has a summary, a usage, a schema and a trait, and what its commands would offer to an agent is a file, <c>golden/mcp-tools.txt</c>, that changes only when a verb
 /// does. The Workspace serves no MCP of its own: the file lists every command the rule of <c>ui mcp --ask</c> (<see cref="McpServer.Offered"/>) offers with no command of the Workspace's kept out, the
 /// verbs that change something included, each with its traits, so a new verb, or a verb whose traits change, is a line in the review of the change. The <c>secret</c> verbs are mounted only when the
-/// command line is called with them, so the router the file is made from has none; the audit checks them too, on a store in a folder of its own. <c>DBDATAKIT_UPDATE_GOLDEN=true</c> writes the file again.
+/// command line is called with them, so the router the file is made from has none; the audit checks them too, on a store in a folder of its own. After the commands the file lists the Workspace's operations
+/// (<see cref="WorkspaceOperations"/>), which the console offers to agents on its MCP endpoint. <c>DBDATAKIT_UPDATE_GOLDEN=true</c> writes the file again.
 /// </summary>
 public sealed class WorkspaceCommandSurfaceTests
 {
@@ -17,6 +20,9 @@ public sealed class WorkspaceCommandSurfaceTests
     private static string GoldenFile([CallerFilePath] string source = "") => Path.Combine(Path.GetDirectoryName(source)!, "golden", "mcp-tools.txt");
 
     private static McpOptions Offered => new(new HashSet<string>(StringComparer.Ordinal), AllowWrites: true);
+
+    // the operations' names, traits and roles: nothing here runs them, so they need no store
+    private static IReadOnlyList<Operation> Operations => new WorkspaceOperations(null!, null!, null!, null!).All;
 
     private static Task<int> Nothing(string[] args, CliContext context) => Task.FromResult(0);
 
@@ -51,7 +57,7 @@ public sealed class WorkspaceCommandSurfaceTests
     [Fact]
     public void What_the_workspace_offers_to_an_agent_is_the_golden_and_changes_only_when_a_verb_does()
     {
-        var offered = CommandSurface.Golden(WorkspaceCli.Router(), Offered);
+        var offered = CommandSurface.Golden(WorkspaceCli.Router(), Offered) + OperationSurface.Golden(Operations);
         if (string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_UPDATE_GOLDEN"), "true", StringComparison.OrdinalIgnoreCase))
         {
             Directory.CreateDirectory(Path.GetDirectoryName(GoldenFile())!);
@@ -65,6 +71,20 @@ public sealed class WorkspaceCommandSurfaceTests
         Assert.DoesNotContain("server_run", tools);
         Assert.DoesNotContain(tools, t => t.StartsWith("secret_", StringComparison.Ordinal));
         Assert.Contains("project_add", tools);
+        Assert.Contains("file_write", tools);
+    }
+
+    [Fact]
+    public void Every_operation_of_the_workspace_passes_the_audit_and_names_its_project_first()
+    {
+        Assert.Empty(OperationSurface.Audit(Product, Operations));
+        Assert.Empty(OperationSurface.RoleStoring(Operations));
+        // the project an operation acts in is always the input's first property, so the project's roles can be read from it
+        foreach (var operation in Operations.Where(o => o.Name != "project list"))
+            Assert.Equal(WorkspaceOperations.ProjectInput, operation.InputSchema["properties"]!.AsObject().First().Key);
+        Assert.Equal(("admin", "approver", "author", "viewer"), (Find("project create").Role, Find("workspace merge").Role, Find("file write").Role, Find("file read").Role));
+
+        static Operation Find(string name) => Operations.Single(o => o.Name == name);
     }
 
     [Fact]

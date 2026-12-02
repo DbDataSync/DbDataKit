@@ -1,4 +1,5 @@
 using System.Text;
+using DbDataKit.Config.Yaml;
 using System.Text.Json.Nodes;
 using DbDataKit.Cli;
 using DbDataKit.Operations;
@@ -75,7 +76,7 @@ public sealed record AgentDataRule(AgentDataMatch Match, string Trait, string Ki
 
 /// <summary>
 /// The agent data rules a host enforces, the file they were set in, and the locality of each model provider the install has now (<see cref="Locations"/>), which a rule on <c>model-location</c> is matched against.
-/// <see cref="From"/> reads them from the install policy and the install's model providers.
+/// <c>From</c> reads them from the install policy (or the policy file as read, which may not read: <see cref="Problem"/>) and the install's model providers.
 /// </summary>
 /// <param name="Rules">The rules, in no particular order: every one that applies is read and the strictest wins.</param>
 /// <param name="Where">Where the rules were set, as a refusal names it: <c>agent-policy.yml</c>.</param>
@@ -92,8 +93,41 @@ public sealed record AgentDataRules(IReadOnlyList<AgentDataRule> Rules, string W
     /// <summary>The model providers by name (without regard to case) and the locality of each one's connection: <c>cloud</c> or <c>local</c>.</summary>
     public IReadOnlyDictionary<string, string> Locations { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Why the rules cannot be read, naming the file and its first error (<c>agent-policy.yml does not read, and no agent's call runs until it is fixed: agent-policy.yml:3:1: error DBD-101: ...</c>); null when they read. While it is set, every
+    /// agent's call is refused with it, whatever the operation: a file that does not read never loosens what it says.
+    /// </summary>
+    public string? Problem { get; init; }
+
     /// <summary>How strict a kind is: allow 0, ask 1, refuse 2.</summary>
     public static int Strictness(string? kind) => kind switch { OperationRules.Refuse => 2, OperationRules.Ask => 1, _ => 0 };
+
+    /// <summary>
+    /// The words that say a policy file does not read, naming the file, what follows and its first error: <c>agent-policy.yml does not read, and no agent's call runs until it is fixed: agent-policy.yml:3:1:
+    /// error DBD-101: ...</c>. A refusal of an agent's call and the console's refusal to start both say it, each with its own consequence.
+    /// </summary>
+    /// <param name="where">The policy's file as a refusal names it.</param>
+    /// <param name="result">The file as read; its first error is named.</param>
+    /// <param name="consequence">What follows while the file does not read.</param>
+    public static string Unreadable(string where, AgentPolicyResult result, string consequence = "no agent's call runs until it is fixed")
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        var first = result.Diagnostics.FirstOrDefault(d => d.Severity == ConfigSeverity.Error);
+        var problem = $"{where} does not read, and {consequence}";
+        return first is null ? problem : $"{problem}: {first}";
+    }
+
+    /// <summary>
+    /// The rules of an install policy file as read (null when the install has no policy file), with the locality of each model provider in <paramref name="providers"/>. A file that does not read gives no rules
+    /// and a <see cref="Problem"/> naming the file and its first error.
+    /// </summary>
+    public static AgentDataRules From(AgentPolicyResult? read, string where, IEnumerable<ModelProviderDefinition> providers)
+    {
+        ArgumentNullException.ThrowIfNull(providers);
+        if (read is null) return From(AgentPolicy.None, where, providers);
+        if (read.Ok) return From(read.Policy!, where, providers);
+        return From(AgentPolicy.None, where, providers) with { Problem = Unreadable(where, read) };
+    }
 
     /// <summary>The rules of an install policy, with the locality of each model provider in <paramref name="providers"/> for the rules on <c>model-location</c>.</summary>
     /// <param name="policy">The install policy.</param>
@@ -119,9 +153,10 @@ public sealed record AgentDataRules(IReadOnlyList<AgentDataRule> Rules, string W
 /// The rule stage of the agent data rules (<see cref="IOperationRuleStage"/>). For an operation whose traits say it reads data, it answers with the strictest rule that applies to the call: refuse, then ask, then allow.
 /// A rule applies when every key of its match fits the call: <c>channel</c> the call's channel (a call that belongs to no channel fits no rule that names one), <c>agent</c> how the agent connects (<c>outside</c>
 /// through an MCP client, <c>built-in</c> on a model provider), <c>model-provider</c> and <c>model-location</c> the agent's connection (<see cref="OperationCaller.ModelConnection"/>: the model provider the
-/// built-in agent runs on, or the external model connection an outside agent's MCP client was registered through). Names compare without regard to case. An agent's call that does not name its connection fits
-/// every <c>model-provider</c>, and a connection whose locality is not known fits every <c>model-location</c>. The stage only narrows: the role check before it has already allowed the person.
-/// Design: docs/agent-tools.md#agent-data-rules
+/// built-in agent runs on, or the external model connection an outside agent's MCP client was registered through). Names compare without regard to case. An agent's call always
+/// names its model provider or MCP client: the pipeline refuses one that does not before the rules are read. The stage only narrows: the role check before it has already allowed the person. When what decides an agent's access cannot be read, it stops every agent's call, whatever the operation and the rules, and says why: while the
+/// policy does not read (<see cref="AgentDataRules.Problem"/>), and when the agent's connection is not among the install's model providers that read (its connection file does not read, or there
+/// is none of that name), so its location is not known. Design: docs/agent-tools.md#agent-data-rules
 /// </summary>
 public sealed class AgentDataRuleStage : IOperationRuleStage
 {
@@ -143,16 +178,19 @@ public sealed class AgentDataRuleStage : IOperationRuleStage
     {
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(caller);
-        if (!operation.Traits.HasFlag(DbDataKit.Cli.Traits.ReadsData)) return ValueTask.FromResult(OperationRuleDecision.Allow);
         var set = _rules();
+        if (set.Problem is { } problem) return ValueTask.FromResult(OperationRuleDecision.Stop(problem));
+        if (ProviderOf(caller) is { } provider && !set.Locations.ContainsKey(provider))
+            return ValueTask.FromResult(OperationRuleDecision.Stop($"the location of model provider '{provider}' can't be read"));
+        if (!operation.Traits.HasFlag(DbDataKit.Cli.Traits.ReadsData)) return ValueTask.FromResult(OperationRuleDecision.Allow);
         AgentDataRule? ask = null;
         foreach (var rule in set.Rules)
         {
             if (rule.Trait != "reads-data" || !Applies(rule.Match, caller, set)) continue;
-            if (rule.Kind == OperationRules.Refuse) return ValueTask.FromResult(OperationRuleDecision.Refuse(Words(rule, caller, set.Where)));
+            if (rule.Kind == OperationRules.Refuse) return ValueTask.FromResult(OperationRuleDecision.Refuse(Words(rule, set.Where)));
             if (rule.Kind == OperationRules.Ask) ask ??= rule;
         }
-        return ValueTask.FromResult(ask is null ? OperationRuleDecision.Allow : OperationRuleDecision.Ask(Words(ask, caller, set.Where)));
+        return ValueTask.FromResult(ask is null ? OperationRuleDecision.Allow : OperationRuleDecision.Ask(Words(ask, set.Where)));
     }
 
     /// <summary>Whether every key of <paramref name="match"/> fits the call.</summary>
@@ -162,28 +200,25 @@ public sealed class AgentDataRuleStage : IOperationRuleStage
         ArgumentNullException.ThrowIfNull(caller);
         ArgumentNullException.ThrowIfNull(set);
         if (match.Channel is not null && !Same(match.Channel, caller.Channel)) return false;
-        var embedded = caller.Connection == OperationConnection.EmbeddedAgent;
-        var agent = caller.IsAgent;
-        // the agent's connection: the model provider of the built-in agent, or the external connection an outside agent's MCP client was registered through
-        var connection = caller.ModelConnection;
-        if (match.ModelProvider is not null && !(agent && (connection is null || Same(match.ModelProvider, connection)))) return false;
-        if (match.ModelLocation is not null && !(agent && (connection is null || !set.Locations.TryGetValue(connection, out var location) || Same(match.ModelLocation, location)))) return false;
-        if (match.Agent is not null && !(match.Agent == "outside" ? caller.Connection == OperationConnection.McpClient : embedded)) return false;
+        var provider = ProviderOf(caller);
+        if (match.ModelProvider is not null && !Same(match.ModelProvider, provider)) return false;
+        if (match.ModelLocation is not null && !(provider is not null && set.Locations.TryGetValue(provider, out var location) && Same(match.ModelLocation, location))) return false;
+        if (match.Agent is not null && !(match.Agent == "outside" ? caller.Connection == OperationConnection.McpClient : caller.Connection == OperationConnection.EmbeddedAgent)) return false;
         return true;
     }
 
+    /// <summary>
+    /// The connection the call's agent is reached through, whose rules and location hold for it (<see cref="OperationCaller.ModelConnection"/>): the built-in agent's model provider, or the external model
+    /// connection an outside agent's MCP client was registered through; null for a person's own call.
+    /// </summary>
+    private static string? ProviderOf(OperationCaller caller) => caller.ModelConnection;
+
     private static bool Same(string name, string? other) => other is not null && string.Equals(name, other, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>
-    /// The rule in words, as the refusal and the audit carry it: the setting, whom it is about and the file. A caller that named no model provider is not told the name of the one whose rule held.
-    /// </summary>
-    private static string Words(AgentDataRule rule, OperationCaller caller, string where)
+    /// <summary>The rule in words, as the refusal and the audit carry it: the setting, whom it is about and the file.</summary>
+    private static string Words(AgentDataRule rule, string where)
     {
-        var m = rule.Match;
-        var subject = caller.ModelConnection is null && m.ModelProvider is not null
-            ? "a model provider, which holds for an agent that does not name its model provider" + (m.Channel is null ? "" : $", in the channel '{m.Channel}'")
-            : rule.Subject;
         var place = string.IsNullOrEmpty(where) ? "" : $", set in {where}";
-        return $"the rule '{rule.Setting}' of {subject}{place}";
+        return $"the rule '{rule.Setting}' of {rule.Subject}{place}";
     }
 }

@@ -182,8 +182,8 @@ in the console. An agent of a viewer that calls `user_list` reads:
 
 The endpoint also offers the operations of the servers the console manages: the Workspace, the Runner and the Gateway. Each server writes its
 operations once, with `DbDataKit.Operations`, and its own screens and command line use them. The console offers them beside its own, so there is
-one endpoint, one inbox and one audit, and no server's action is written a second time as a console operation. None of the servers has
-operations yet, so today the endpoint lists only the console's.
+one endpoint, one inbox and one audit, and no server's action is written a second time as a console operation. The Workspace offers its
+operations today ([The Workspace's tools](#the-workspaces-tools)); the Runner and the Gateway do not have operations yet.
 
 - **The tool's name** is the operation's, then `_on_` and the server's name in lower-case words. Example: the operation `package publish` of the
   Runner named `Runner East` is the tool `package_publish_on_runner_east`, and its description ends with "on the server runner-east". Its input and
@@ -202,6 +202,41 @@ operations yet, so today the endpoint lists only the console's.
 
 Example: Ana's agent calls `package_publish_on_runner_east` to publish a package to `dev`. The call waits in Ana's inbox on the console. When Ana
 approves it, the console sends it to the Runner as Ana, and the Runner publishes the package if Ana holds the role the operation needs there.
+
+### The Workspace's tools
+
+An agent authors on the Workspace with these tools. The tool names below are for a Workspace paired under the name `Workspace`; each name ends
+with the name the Workspace was paired under.
+
+| Tool | What it does | Role on the Workspace |
+| --- | --- | --- |
+| `project_list_on_workspace` | lists the projects, with their kinds and how many drafts each has | viewer |
+| `project_create_on_workspace` | makes a project of a kind (`app`, `build`, `store`, `sync`, `integration`) from the kind's starter | admin |
+| `workspace_list_on_workspace` | lists a project's drafts, with their owners | viewer |
+| `workspace_create_on_workspace` | makes a draft of a project: your own branch, started from the project's current commit | author |
+| `workspace_abandon_on_workspace` | abandons your own draft, with what was not merged | author |
+| `workspace_changes_on_workspace` | lists the files a draft changed, and whether some are not committed yet | viewer |
+| `workspace_commit_on_workspace` | commits your own draft's changes, in your name | author |
+| `workspace_merge_on_workspace` | merges a draft into its project, in your name; a conflict changes nothing | approver |
+| `workspace_check_on_workspace` | checks a draft with its kind's validators, each finding with its file and line | viewer |
+| `file_list_on_workspace`, `file_read_on_workspace` | list a draft's files and read one | viewer |
+| `file_write_on_workspace`, `file_delete_on_workspace` | write or delete a file of your own draft | author |
+| `build_start_on_workspace` | starts a build of a draft: the kind's check, then what the project publishes | author |
+| `build_show_on_workspace` | shows a build's status and, once it ended, its findings | viewer |
+
+Every tool that acts in a project takes the project's id as `project`, and a draft's id as `workspace`. A draft is its owner's: a write, a
+commit or an abandon of someone else's draft is refused with "A workspace is its owner's." A change waits in your inbox like any other agent's
+change, and the Workspace runs it as you once you approve it. The Workspace records each change it runs in its management audit as yours.
+
+The role is the one you hold on the whole Workspace. A role you hold in one project only is not counted for these tools yet, though the
+Workspace's screens count it. Example: Bo is a viewer on the Workspace and an author in the project `sales`; Bo can edit `sales` on the
+Workspace's screens, and Bo's agent is refused `file_write_on_workspace` in `sales`.
+
+Example: Ana asks her agent to add a model to the Store project `territories`. The agent calls `workspace_create_on_workspace`,
+`file_write_on_workspace` and `workspace_commit_on_workspace`, and each call waits in Ana's inbox until she approves it. The agent then calls
+`workspace_check_on_workspace` and `build_start_on_workspace`, and reads the build's findings with `build_show_on_workspace`. Publishing the
+build is done on the console's Builds tab: an agent cannot publish a build yet. An agent cannot preview a build or ask for a Build draft's
+compile or sample yet either.
 
 What happens to a call:
 
@@ -311,14 +346,23 @@ not read these rules: `ui mcp --refuse-data` leaves out the commands that read d
 When `agent-policy.yml` has an error, the console does not start: it names the file and the error, and starts once the file is fixed. When the file
 stops reading while the console runs, every agent's call of an operation is refused, through an MCP client or a model provider, whether it reads
 data or not, naming the file and its first error; nothing runs. A person's own calls are not affected. Once the file reads again, agents' calls
-are decided by it as before. Example: an administrator saves the file by hand with a tab in it; Ana's agent's `user_list` through `claude-desktop`
-is refused with the sentence naming `agent-policy.yml` and the line of the tab, while Ana lists the people on the Users screen as usual.
+are decided by it as before. Example: an administrator saves the file by hand with a tab in it. Ana's agent's `user_list` through `claude-desktop`
+is refused with this sentence, while Ana lists the people on the Users screen as usual:
 
-When the location of an agent's model provider cannot be read (its connection file does not read, or the install has no model provider of that
-name), the agent's call of an operation is refused, whatever the rules, naming the provider; nothing runs. A person's own calls are not affected.
+```
+'user list' is refused for ana's agent: agent-policy.yml does not read, and no agent's call runs until it is fixed: agent-policy.yml:1:1: error DBD-101: While scanning a mapping, found invalid tab as indentation. (Correct the syntax at the reported position.). Nothing ran.
+```
+
+If the console is started while the file has that tab, it stops at start with the file's full path in the console's folder, followed by
+`does not read, and the console does not start until it is fixed:` and the same error.
+
+When the location of an agent's connection cannot be read (the model provider the built-in agent runs on, or the external connection an outside
+agent's MCP client is registered through: its connection file does not read, or the install has no model provider of that name), the agent's call
+of an operation is refused, whatever the rules, naming the connection; nothing runs. A person's own calls are not affected.
 Example: the rule is `match: { model-location: cloud }`, `actions: { reads-data: refuse }`, and Ana's agent runs on `cloud-model`. An
-administrator saves `connections/cloud-model.yml` with an error while the conversation goes on; the agent's next call, `note search`, is refused
-with `the location of model provider 'cloud-model' can't be read`, and runs again once the file reads.
+administrator saves `connections/cloud-model.yml` with an error while the conversation goes on. The agent's next call, `note search`, is refused
+with `'note search' is refused for ana's agent: the location of model provider 'cloud-model' can't be read. Nothing ran.` It runs again once the
+file reads.
 
 Names are compared without regard to case: a rule on `prod` holds for a call in `PROD`. `prod` is a channel like any other: it has no rule
 unless the policy sets one.

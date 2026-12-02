@@ -154,15 +154,24 @@ public sealed class AgentDataRulesTests
     }
 
     [Fact]
-    public async Task An_agent_that_does_not_name_its_model_provider_is_held_to_every_providers_rule_without_being_told_its_name()
+    public async Task An_agents_call_that_does_not_name_its_model_provider_or_mcp_client_is_refused_whatever_the_rules_and_a_persons_call_runs()
     {
-        var pipeline = Pipeline(Rules("  - { match: { model-provider: cloud-model }, actions: { reads-data: refuse } }\n"));
-        var refused = await SearchAsync("agent", AgentOf("agent", via: null), pipeline, "dev");
-        Assert.Equal("'note search' is refused for ana's agent by the rule 'reads-data: refuse' of a model provider, which holds for an agent that does not name its model provider, set in agent-policy.yml. Nothing ran.", refused.Error);
-        Assert.DoesNotContain("cloud-model", refused.Error);
-        // an outside agent whose client names no connection is held to it too; one through another connection is not
-        Assert.NotNull((await SearchAsync("mcp", AgentOf("mcp", "claude-desktop", connection: null), pipeline, "dev")).Error);
-        Assert.Null((await SearchAsync("mcp", AgentOf("mcp", "claude-desktop"), pipeline, "dev")).Error);
+        var audit = new OperationAuditLog();
+        var pipeline = Pipeline(Rules("  - { match: {}, actions: { reads-data: allow } }\n"), audit);
+        foreach (var adapter in AgentAdapters)
+        {
+            // an operation that reads nothing, under a rule that allows every agent: still refused, as a fault of the code that made the caller
+            var refused = await Adapters.CallAsync(adapter, Seeded(), "note list", new JsonObject(), [], AgentOf(adapter, via: null), null, pipeline);
+            Assert.Equal("'note list' is refused: this agent's call does not name its model provider or MCP client. Nothing ran.", refused.Error);
+            Assert.Equal(OperationErrorKinds.Caller, audit.Entries[^1].Outcome);
+            Assert.Equal("'note search' is refused: this agent's call does not name its model provider or MCP client. Nothing ran.",
+                (await SearchAsync(adapter, AgentOf(adapter, via: ""), pipeline, "dev")).Error);
+        }
+        foreach (var adapter in new[] { "cli", "web" })
+        {
+            Assert.Null(PersonOf(adapter).Via);
+            Assert.Null((await Adapters.CallAsync(adapter, Seeded(), "note list", new JsonObject(), [], PersonOf(adapter), null, pipeline)).Error);
+        }
     }
 
     [Fact]
@@ -239,7 +248,8 @@ public sealed class AgentDataRulesTests
     [Fact]
     public async Task A_host_gives_the_stage_the_rules_as_they_are_now()
     {
-        var current = AgentDataRules.None;
+        // no rule yet; the install has the client's external connection, so its location reads
+        var current = AgentDataRules.From(AgentPolicy.None, "agent-policy.yml", [OutsideAgents]);
         var pipeline = new OperationPipeline(new OperationPipelineOptions { Rules = [new AgentDataRuleStage(() => current)] });
         Assert.Null((await SearchAsync("mcp", AgentOf("mcp"), pipeline, "prod")).Error);
         current = Rules("  - { match: { channel: prod }, actions: { reads-data: refuse } }\n");
@@ -268,6 +278,70 @@ public sealed class AgentDataRulesTests
         // the client's claim counts only on a principal that signed in with a client's token
         var forged = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity([new(DbDataKit.Web.Auth.AgentClientClaims.Client, "x")], "test"));
         Assert.Null(DbDataKit.Web.Auth.AgentClientClaims.ClientOf(forged));
+    }
+
+    [Fact]
+    public async Task A_policy_that_does_not_read_stops_every_agents_call_naming_the_file_and_its_first_error_and_a_persons_call_runs()
+    {
+        var broken = AgentPolicyLoader.Load("agent-policy: 1\ndata-rules:\n\t- { match: {}, actions: { reads-data: allow } }\n", "agent-policy.yml");
+        Assert.False(broken.Ok);
+        var first = broken.Diagnostics.First(d => d.Severity == DbDataKit.Config.Yaml.ConfigSeverity.Error);
+        var current = AgentDataRules.From(broken, "agent-policy.yml", [CloudModel, LocalModel]);
+        var audit = new OperationAuditLog();
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Rules = [new AgentDataRuleStage(() => current)], Audit = audit });
+        var expected = $"agent-policy.yml does not read, and no agent's call runs until it is fixed: {first}";
+
+        foreach (var adapter in AgentAdapters)
+        {
+            // a read and an operation that reads no data alike: the file decides every agent's call, and it cannot be read
+            Assert.Equal($"'note search' is refused for ana's agent: {expected}. Nothing ran.", (await SearchAsync(adapter, AgentOf(adapter), pipeline, "dev")).Error);
+            Assert.Equal(OperationErrorKinds.Rule, audit.Entries[^1].Outcome);
+            Assert.Equal($"'note list' is refused for ana's agent: {expected}. Nothing ran.",
+                (await Adapters.CallAsync(adapter, Seeded(), "note list", new JsonObject(), [], AgentOf(adapter), null, pipeline)).Error);
+        }
+        foreach (var adapter in new[] { "cli", "web" })
+            Assert.Null((await SearchAsync(adapter, PersonOf(adapter), pipeline, "dev")).Error);
+
+        // once the file reads, it decides the agents' calls again
+        current = Rules("  - { match: { channel: prod }, actions: { reads-data: refuse } }\n");
+        Assert.Null((await SearchAsync("mcp", AgentOf("mcp"), pipeline, "dev")).Error);
+        Assert.NotNull((await SearchAsync("mcp", AgentOf("mcp"), pipeline, "prod")).Error);
+        // no policy file at all is no rules, not an error
+        current = AgentDataRules.From((AgentPolicyResult?)null, "agent-policy.yml", [CloudModel, LocalModel]);
+        Assert.Null((await SearchAsync("agent", AgentOf("agent"), pipeline, "prod")).Error);
+    }
+
+    [Fact]
+    public async Task An_agent_on_a_model_provider_whose_location_cannot_be_read_is_stopped_whatever_the_rules_and_a_persons_call_runs()
+    {
+        // the rule would refuse a cloud provider's read; cloud-model's connection file stopped reading, so the install's list no longer has it
+        var pipeline = Pipeline(Rules("  - { match: { model-location: cloud }, actions: { reads-data: refuse } }\n", LocalModel));
+
+        Assert.Equal("'note search' is refused for ana's agent: the location of model provider 'cloud-model' can't be read. Nothing ran.",
+            (await SearchAsync("agent", AgentOf("agent", "cloud-model"), pipeline, "dev")).Error);
+        Assert.Equal("'note list' is refused for ana's agent: the location of model provider 'cloud-model' can't be read. Nothing ran.",
+            (await Adapters.CallAsync("agent", Seeded(), "note list", new JsonObject(), [], AgentOf("agent", "cloud-model"), null, pipeline)).Error);
+        // with no rule at all, the same
+        Assert.Equal("'note search' is refused for ana's agent: the location of model provider 'unknown-model' can't be read. Nothing ran.",
+            (await SearchAsync("agent", AgentOf("agent", "unknown-model"), Pipeline(AgentDataRules.From(AgentPolicy.None, "agent-policy.yml", [LocalModel])), "dev")).Error);
+        // a provider whose location reads is decided by the rules; a person's call is not affected
+        Assert.Null((await SearchAsync("agent", AgentOf("agent", "LOCAL-MODEL"), pipeline, "dev")).Error);
+        Assert.Null((await SearchAsync("web", PersonOf("web"), pipeline, "dev")).Error);
+    }
+
+    [Fact]
+    public async Task An_outside_agent_whose_external_connection_does_not_read_is_stopped_naming_it_whatever_the_rules()
+    {
+        // the rule would refuse a cloud connection's read; outside-agents' connection file stopped reading, so the install's list no longer has it
+        var pipeline = Pipeline(Rules("  - { match: { model-location: cloud }, actions: { reads-data: refuse } }\n", LocalModel, OutsideLocal));
+
+        Assert.Equal("'note search' is refused for ana's agent: the location of model provider 'outside-agents' can't be read. Nothing ran.",
+            (await SearchAsync("mcp", AgentOf("mcp", "claude-desktop", connection: "outside-agents"), pipeline, "dev")).Error);
+        Assert.Equal("'note list' is refused for ana's agent: the location of model provider 'outside-agents' can't be read. Nothing ran.",
+            (await Adapters.CallAsync("mcp", Seeded(), "note list", new JsonObject(), [], AgentOf("mcp", "claude-desktop", connection: "outside-agents"), null, pipeline)).Error);
+        // an outside agent through an external connection that reads is decided by the rules, and a person's call is not affected
+        Assert.Null((await SearchAsync("mcp", AgentOf("mcp", "claude-desktop", connection: "outside-local"), pipeline, "dev")).Error);
+        Assert.Null((await SearchAsync("web", PersonOf("web"), pipeline, "dev")).Error);
     }
 
     [Fact]
