@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Which changes start a product's CI, and the release guard that follows from it.
 
-A product's CI workflow (`.github/workflows/<product>-ci.yml`) does not start for a push or a pull request that changes only planning, documentation or
-Markdown: its `push` and `pull_request` triggers carry the same `paths-ignore` list, PRODUCT_IGNORE below (a test in scripts/tests keeps the workflows and
-this list equal). What a build reads from those files is checked without a build by scripts/check_doc_inputs.py, in Repository checks.
+A product's CI workflow (`.github/workflows/<product>-ci.yml`) does not start for a push that changes only planning, documentation or Markdown: its
+`push` trigger carries the `paths-ignore` list PRODUCT_IGNORE below (a test in scripts/tests keeps the workflows and this list equal). A pull request
+does not start it at all: the workflow Pull request calls it, and scripts/affected.py, which chooses what that runs, reads PRODUCT_IGNORE too. What a
+build reads from those files is checked without a build by scripts/check_doc_inputs.py, in Repository checks.
 
 Such a commit on main then has no run of the product's CI, so a release of it cannot ask for "a green run of this exact commit". The guard asks instead:
 
@@ -32,7 +33,7 @@ PRODUCT_IGNORE = [
     "DbDataGateway/docs/**",
 ]
 
-# The product CI workflows that carry PRODUCT_IGNORE on both triggers.
+# The product CI workflows that carry PRODUCT_IGNORE on their push trigger.
 PRODUCT_WORKFLOWS = [
     "dbdatabuild-ci.yml",
     "dbdatagateway-ci.yml",

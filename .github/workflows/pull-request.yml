@@ -1,0 +1,150 @@
+name: Pull request
+
+# The one workflow a pull request into `main` or `next` starts. It runs what the change can break, and nothing else
+# (docs/ci-lessons.md, "Which changes start which workflow"):
+#
+#   affected  scripts/affected.py reads the changed files and answers which suites run and which of their legs: the .NET build and unit tests of
+#             the affected projects (those whose files changed and every project that references them), their engine jobs only when their own
+#             files changed, the Windows legs only when a Windows-specific project changed, the web tests and browser stories when a web
+#             package or the console changed. The run's summary shows the answer as a table, with the reason for each suite.
+#   tier 1    every pull request, whatever it changes: the repository checks and the planning check (`checks`, `wip`).
+#   tier 2    the product suites the answer names, each called with its legs. A suite that is not needed shows as skipped.
+#   done      one check that is green when everything that ran passed: the check to require in a branch protection.
+#
+# The product workflows no longer start on a pull request; they still start on a push to `main` or `next`, and by hand, and then run all of
+# their jobs as before. The label `ci:full` selects every suite with every leg (and Build's slow engines).
+
+on:
+  pull_request:
+    branches: [main, next]
+
+# A newer push to the pull request supersedes the older run.
+concurrency:
+  group: pull-request-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  affected:
+    name: What the change affects
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      suites: ${{ steps.affected.outputs.suites }}
+      tier2: ${{ steps.affected.outputs.tier2 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: affected
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: python3 -I scripts/affected.py --base "origin/$BASE_REF" --labels "$LABELS" --github-output
+
+  # Tier 1: every pull request.
+  # Runs even when the answer could not be worked out: with no selection it checks as on a push.
+  checks:
+    needs: affected
+    if: ${{ always() }}
+    uses: ./.github/workflows/repo-checks.yml
+    with:
+      selection: ${{ needs.affected.outputs.suites && toJSON(fromJSON(needs.affected.outputs.suites).repo) || '' }}
+
+  wip:
+    uses: ./.github/workflows/planning-wip.yml
+
+  # Tier 2: the suites the change affects.
+  shared:
+    needs: affected
+    if: ${{ fromJSON(needs.affected.outputs.suites).shared.run }}
+    uses: ./.github/workflows/shared-ci.yml
+    with:
+      selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites).shared) }}
+
+  build:
+    needs: affected
+    if: ${{ fromJSON(needs.affected.outputs.suites).build.run }}
+    uses: ./.github/workflows/dbdatabuild-ci.yml
+    with:
+      selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites).build) }}
+
+  gateway:
+    needs: affected
+    if: ${{ fromJSON(needs.affected.outputs.suites).gateway.run }}
+    uses: ./.github/workflows/dbdatagateway-ci.yml
+    with:
+      selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites).gateway) }}
+
+  kit:
+    needs: affected
+    if: ${{ fromJSON(needs.affected.outputs.suites).kit.run }}
+    uses: ./.github/workflows/dbdatakit-ci.yml
+    with:
+      selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites).kit) }}
+
+  runner:
+    needs: affected
+    if: ${{ fromJSON(needs.affected.outputs.suites).runner.run }}
+    uses: ./.github/workflows/dbdatarunner-ci.yml
+    with:
+      selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites).runner) }}
+
+  store:
+    needs: affected
+    if: ${{ fromJSON(needs.affected.outputs.suites).store.run }}
+    uses: ./.github/workflows/dbdatastore-ci.yml
+    with:
+      selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites).store) }}
+
+  sync:
+    needs: affected
+    if: ${{ fromJSON(needs.affected.outputs.suites).sync.run }}
+    uses: ./.github/workflows/dbdatasync-ci.yml
+    with:
+      selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites).sync) }}
+
+  workspace:
+    needs: affected
+    if: ${{ fromJSON(needs.affected.outputs.suites).workspace.run }}
+    uses: ./.github/workflows/dbdataworkspace-ci.yml
+    with:
+      selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites).workspace) }}
+
+  dist:
+    needs: affected
+    if: ${{ fromJSON(needs.affected.outputs.suites).dist.run }}
+    uses: ./.github/workflows/dist-ci.yml
+    with:
+      selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites).dist) }}
+
+  dist-msi:
+    needs: affected
+    if: ${{ fromJSON(needs.affected.outputs.suites)['dist-msi'].run }}
+    uses: ./.github/workflows/dist-msi-ci.yml
+    with:
+      selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites)['dist-msi']) }}
+
+  sandbox-wslc:
+    needs: affected
+    if: ${{ fromJSON(needs.affected.outputs.suites)['sandbox-wslc'].run }}
+    uses: ./.github/workflows/sandbox-wslc.yml
+    with:
+      selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites)['sandbox-wslc']) }}
+
+  # Green when every job above passed or was skipped as not needed; red when one failed or was cancelled, or the answer could not be worked out.
+  done:
+    name: Pull request passed
+    needs: [affected, checks, wip, shared, build, gateway, kit, runner, store, sync, workspace, dist, dist-msi, sandbox-wslc]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          failed=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")')
+          if [ -n "$failed" ]; then echo "::error::Failed or cancelled: $failed"; exit 1; fi

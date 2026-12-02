@@ -3,16 +3,8 @@ name: Distribution files CI
 # The standard install scripts and Scoop manifest generator (dist/README.md), tested against a local fake of the GitHub releases API.
 # install.ps1 promises to work in Windows PowerShell 5.1 and PowerShell 7, so Windows runs both.
 
+# A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it when a file of dist/ changed.
 on:
-  pull_request:
-    paths:
-      - 'dist/**'
-      - '**/dist.json'
-      - '.github/actions/publish-dist/**'
-      - '.github/workflows/dist-ci.yml'
-      - 'scripts/apt-install.sh'
-      - '.github/actions/apt-cache/**'
-      - '!**.md'    # Markdown alone starts nothing (scripts/ci_paths.py); last, since the last match wins
   push:
     branches: [main, next]
     paths:
@@ -23,6 +15,12 @@ on:
       - 'scripts/apt-install.sh'
       - '.github/actions/apt-cache/**'
       - '!**.md'    # Markdown alone starts nothing (scripts/ci_paths.py); last, since the last match wins
+  workflow_call:
+    inputs:
+      selection:
+        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs everything a push runs."
+        type: string
+        default: ''
   workflow_dispatch:
 
 permissions:
@@ -51,7 +49,9 @@ jobs:
             python3 -I dist/dist.py bind --meta "$meta/dist.json" --out "$RUNNER_TEMP/$meta"
           done
 
+  # On a pull request, only when a Windows-specific file (install.ps1, a PowerShell test) changed (scripts/affected.py).
   windows:
+    if: ${{ inputs.selection == '' || fromJSON(inputs.selection).windows }}
     runs-on: windows-latest
     timeout-minutes: 15
     strategy:
