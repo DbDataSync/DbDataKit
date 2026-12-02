@@ -205,7 +205,12 @@ else die "sha256sum or shasum is required"; fi
 mkdir "$WORK/files"
 if command -v unzip >/dev/null 2>&1; then unzip -q "$WORK/$ZIP_NAME" -d "$WORK/files"
 elif command -v bsdtar >/dev/null 2>&1; then bsdtar -xf "$WORK/$ZIP_NAME" -C "$WORK/files"
-elif command -v python3 >/dev/null 2>&1; then python3 -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$WORK/$ZIP_NAME" "$WORK/files"
+# Python's zipfile drops the file modes the zip records, so the executable bit of a program the package carries (the Workspace's bun/bun) is put back
+elif command -v python3 >/dev/null 2>&1; then python3 -I -c 'import os, sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+for i in z.infolist():
+    path = z.extract(i, sys.argv[2]); mode = (i.external_attr >> 16) & 0o777
+    if mode and not i.is_dir(): os.chmod(path, mode)' "$WORK/$ZIP_NAME" "$WORK/files"
 else die "unzip, bsdtar or python3 is required to unpack the package"; fi
 
 # --- Copy files, keeping the administrator's configuration ---

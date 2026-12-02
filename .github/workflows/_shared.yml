@@ -108,6 +108,9 @@ jobs:
           echo "DBDATAKIT_TEST_REQUIRE_POLYGLOT=true" >> "$GITHUB_ENV"
 
       # The app bundler's tests (AP01) build with the pinned Bun (bun.pin); Linux only, and they fail rather than skip without it.
+      # the archives of bun.pin from the Actions cache (docs/ci-lessons.md, "GitHub release downloads fail")
+      - uses: ./.github/actions/bun-cache
+        if: runner.os == 'Linux'
       - name: Fetch the pinned Bun
         if: runner.os == 'Linux'
         working-directory: .

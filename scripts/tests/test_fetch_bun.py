@@ -104,6 +104,32 @@ class FetchBun(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertIn("inside", result.stderr)
 
+    def test_archives_only_keeps_the_hash_checked_archives_and_installs_nothing(self):
+        cache = os.path.join(self.work, "cache")
+        result = self.run_script("--archives", cache, "linux-x64", "win-x64")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(["bun-linux-x64.zip", "bun-win-x64.zip"], sorted(os.listdir(cache)))
+        self.assertFalse(os.path.exists(self.dest))
+        self.assertIn("is current in", self.run_script("--archives", cache, "linux-x64").stdout)
+
+    def test_the_release_base_variable_is_read_first_and_a_cache_folder_serves_the_archive(self):
+        cache = os.path.join(self.work, "cache")
+        self.assertEqual(0, self.run_script("--archives", cache, "linux-x64").returncode)
+        shutil.rmtree(self.release)  # the pin's own address has nothing now: only the cache can serve it
+        env = dict(os.environ, BUN_PIN=self.pin, BUN_DEST=self.dest, BUN_RELEASE_BASE=f"file://{cache}")
+        result = subprocess.run(["bash", SCRIPT, "linux-x64"], env=env, capture_output=True, text=True)
+        self.assertEqual(0, result.returncode, result.stderr)
+        with open(os.path.join(self.dest, "linux-x64", "bun"), "rb") as f:
+            self.assertEqual(self.bins["linux-x64"], f.read())
+
+    def test_no_source_with_a_copy_fails_naming_every_address_and_the_cache_key(self):
+        shutil.rmtree(self.release)
+        env = dict(os.environ, BUN_PIN=self.pin, BUN_DEST=self.dest, BUN_CACHE_KEY="bun-Linux-X64-host-abc")
+        result = subprocess.run(["bash", SCRIPT, "linux-x64"], env=env, capture_output=True, text=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("from any source: file://", result.stderr)
+        self.assertIn("the Actions cache key bun-Linux-X64-host-abc had no copy", result.stderr)
+
     def test_an_unknown_platform_is_refused(self):
         self.assertNotEqual(0, self.run_script("plan9").returncode)
 

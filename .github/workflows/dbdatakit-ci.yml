@@ -110,6 +110,8 @@ jobs:
       - name: Install the web workspace's packages
         working-directory: Shared/web
         run: npm ci
+      # the archives of bun.pin from the Actions cache (docs/ci-lessons.md, "GitHub release downloads fail")
+      - uses: ./.github/actions/bun-cache
       - name: Fetch the pinned Bun
         working-directory: .
         run: |
@@ -230,6 +232,8 @@ jobs:
       # The app authoring story (plan 22a GP34) builds an app from the template with the pinned Bun, from the package store made out of the web workspace's packages (the `npm ci` above).
       # The workspace publishing story (plan 22a GP35) builds in the Workspace server with the same Bun and store, and allows user namespaces so the bundler runs in a network namespace
       # where the runner lets it; its server is set to `isolation: auto`, so a runner that does not still builds, and the page says "not isolated".
+      # the archives of bun.pin from the Actions cache (docs/ci-lessons.md, "GitHub release downloads fail")
+      - uses: ./.github/actions/bun-cache
       - name: Fetch the pinned Bun
         working-directory: .
         run: |

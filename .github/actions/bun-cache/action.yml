@@ -1,0 +1,59 @@
+name: Cache the pinned Bun archives
+description: >
+  Puts the Bun archives of bun.pin into .bun-archives/ (restored from the Actions cache, keyed on the hash of bun.pin, or downloaded once on a miss
+  with retries and saved) and sets BUN_RELEASE_BASE=file://<that folder> for the rest of the job, so scripts/fetch-bun.sh (and the Workspace's
+  package script, which calls it) reads the cache, hash-checked against the pin as ever. Needs the repository checked out. GitHub's release
+  downloads fail now and then (docs/ci-lessons.md, "GitHub release downloads fail").
+
+inputs:
+  rids:
+    description: The platforms whose archives are wanted, space separated (linux-x64 linux-arm64 win-x64 osx-arm64 osx-x64, or all). Empty is this runner's own.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Work out the cache key
+      id: key
+      shell: bash
+      env:
+        RIDS: ${{ inputs.rids }}
+        PIN_HASH: ${{ hashFiles('bun.pin') }}
+      run: |
+        # the key names the platforms and the pin's hash: a changed pin is a miss, never a stale hit
+        rids="${RIDS:-host}"
+        echo "key=bun-${RUNNER_OS}-${RUNNER_ARCH}-${rids// /+}-${PIN_HASH}" >> "$GITHUB_OUTPUT"
+        dir="$GITHUB_WORKSPACE/.bun-archives"
+        if command -v cygpath >/dev/null 2>&1; then dir="$(cygpath -m "$dir")"; fi
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
+    - name: Restore the Bun archives
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: .bun-archives
+        key: ${{ steps.key.outputs.key }}
+    - name: Download what the cache does not have
+      shell: bash
+      env:
+        BUN_CACHE_KEY: ${{ steps.key.outputs.key }}
+        RIDS: ${{ inputs.rids }}
+      working-directory: ${{ github.workspace }}
+      # on a hit every archive is hash-checked and found current, nothing is downloaded; on a miss each is downloaded with retries (curl
+      # --retry-all-errors, growing waits, three rounds) and the step fails with one message naming the URLs and the cache key
+      run: |
+        # shellcheck disable=SC2086
+        scripts/fetch-bun.sh --archives .bun-archives $RIDS
+    - name: Save the Bun archives
+      if: ${{ steps.restore.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@v4
+      with:
+        path: .bun-archives
+        key: ${{ steps.key.outputs.key }}
+    - name: Point the Bun fetches at the archives
+      shell: bash
+      env:
+        DIR: ${{ steps.key.outputs.dir }}
+      run: |
+        # file:///home/runner/x on Linux, file:///D:/a/x on Windows
+        case "$DIR" in /*) base="file://$DIR" ;; *) base="file:///$DIR" ;; esac
+        echo "BUN_RELEASE_BASE=$base" >> "$GITHUB_ENV"
