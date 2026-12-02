@@ -128,10 +128,35 @@ public sealed class TriggerTests
     }
 
     [Theory, MemberData(nameof(Engines))]
+    public async Task A_dry_run_of_a_task_that_does_not_declare_one_is_refused_by_name_and_nothing_is_queued(string engine)
+    {
+        using var h = new TriggerHarness(engine);
+        h.Activate(Manifest(Def("a"), Def("b") with { Capabilities = [TaskCapabilities.DryRun] }));
+        var scheduler = h.NewScheduler(new FakeRunner(h.Database));
+        await h.Tick(scheduler);
+
+        var refused = Assert.Throws<DryRunNotSupportedException>(() => scheduler.RunNow(A, null, "test", dryRun: true));
+        Assert.Contains("pkg/prod/a", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("run for real", refused.Message, StringComparison.Ordinal);
+        var stored = await Assert.ThrowsAsync<DryRunNotSupportedException>(() => scheduler.RunVersionAsync(A, "1", null, "test", dryRun: true));
+        Assert.Contains("pkg/prod/a", stored.Message, StringComparison.Ordinal);
+        Assert.False(await scheduler.SupportsDryRunAsync(A));
+        Assert.True(await scheduler.SupportsDryRunAsync(B));
+        Assert.Null(await scheduler.SupportsDryRunAsync(new TaskRef("pkg", "prod", "nothing")));
+
+        // the declared task dry-runs, and a real run of the undeclared one is not touched
+        Assert.NotNull(scheduler.RunNow(B, null, "test", dryRun: true));
+        Assert.NotNull(scheduler.RunNow(A, null, "test"));
+        await h.Tick(scheduler);
+        await h.Tick(scheduler);
+        Assert.Equal((1, 1), (h.RunsOf("a"), h.RunsOf("b")));
+    }
+
+    [Theory, MemberData(nameof(Engines))]
     public async Task A_dry_run_of_A_is_told_so_and_does_not_start_B_while_a_real_run_does(string engine)
     {
         using var h = new TriggerHarness(engine);
-        h.Activate(Manifest(Def("a"), Def("b", TaskTrigger.AfterRun("a"))));
+        h.Activate(Manifest(Def("a") with { Capabilities = [TaskCapabilities.DryRun] }, Def("b", TaskTrigger.AfterRun("a"))));
         var inputsOfA = new List<IReadOnlyDictionary<string, string>>();
         var runner = new FakeRunner(h.Database) { Behaviour = (r, _) => { if (r.Task.Task == "a") inputsOfA.Add(r.Inputs); return Task.FromResult(new TaskEnd(TaskEndState.Succeeded)); } };
         var scheduler = h.NewScheduler(runner);

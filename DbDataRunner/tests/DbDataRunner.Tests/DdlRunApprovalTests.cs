@@ -80,14 +80,35 @@ public sealed class DdlRunApprovalTests
     }
 
     [Fact]
-    public async Task A_dry_run_of_a_ddl_task_needs_no_approval_and_an_ordinary_task_never_does()
+    public async Task A_dry_run_of_a_ddl_task_that_declares_one_needs_no_approval_and_an_ordinary_task_never_does()
     {
         await using var h = new RunnerHarness(StateEngineIds.Sqlite);
-        h.Install(Ddl(), SamplePackage.Task("plain"));
+        h.Install(Ddl() with { Capabilities = [TaskCapabilities.Ddl, TaskCapabilities.DryRun] }, SamplePackage.Task("plain"));
         await h.StartAsync();
 
         Assert.Equal(HttpStatusCode.Accepted, (await h.PostAsync(Path, ServerRole.Operator, new { dry_run = true })).Status);
         Assert.Equal(HttpStatusCode.Accepted, (await h.PostAsync("/api/v1/tasks/sample/dev/plain/run", ServerRole.Operator, new { })).Status);
+    }
+
+    [Fact]
+    public async Task A_ddl_task_that_declares_no_dry_run_cannot_be_started_with_one_and_still_asks_for_its_approval()
+    {
+        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        h.Install(Ddl());
+        await h.StartAsync();
+
+        // the dry run would be a real run of statements nobody approved: refused, naming the task, and nothing is queued
+        var (dry, said) = await h.PostAsync(Path, ServerRole.Operator, new { dry_run = true });
+        Assert.Equal(HttpStatusCode.BadRequest, dry);
+        Assert.Contains("sample/dev/ddl", (string?)said!["error"], StringComparison.Ordinal);
+        Assert.Contains("run for real", (string?)said["error"], StringComparison.Ordinal);
+        Assert.Empty(await h.RunsAsync());
+
+        // even with the console's approval in hand, a dry run of it is refused; the approved real run is what it takes
+        Assert.Equal(HttpStatusCode.BadRequest, (await h.PostRawAsync(Path, Encoding.UTF8.GetBytes("{\"dry_run\": true}"), With(Approval(h)), ServerRole.Operator)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostAsync(Path, ServerRole.Operator, new { })).Status);
+        Assert.All(h.Audit.Read(new AuditQuery(Verb: RunnerControl.RunVerb, Limit: 20)), e => Assert.Equal(AuditEvent.Refused, e.Entry.Outcome));
+        Assert.Equal(HttpStatusCode.Accepted, (await h.PostRawAsync(Path, Body(), With(Approval(h)), ServerRole.Operator)).Status);
     }
 
     [Fact]
