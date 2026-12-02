@@ -102,8 +102,9 @@ A subagent (`.claude/agents/reviewer.md`) that combines and merges. It builds no
 1. **Combines** the ready task branches of a subject into `work/<slug>`, one at a time, building and running the affected tests after each merge.
 2. **Prepares the merge** of the pull request from `work/<slug>` into its target (`next`; a pull request opened into `main` before `next` existed
    finishes into `main`; it opens or updates it; the title starts with the slug), one pull request at a time: it merges the target in and waits for CI to be green. A move of the target
-   only in `planning/`, `docs/` or `*.md` files with no conflict does not need a new run. A failure in code the pull request does not change gets a
-   flake entry and a fix task, and one rerun. When CI is green it reports "ready", and the session makes the merge call.
+   only in `planning/`, `docs/` or `*.md` files with no conflict does not need a new run. A test failure in code the pull request does not change gets a
+   flake entry and a fix task and is reported; it is not rerun, because CI already retried it once in the job. An infrastructure failure gets one
+   rerun. When CI is green it reports "ready", and the session makes the merge call.
 
 Besides, it:
 
