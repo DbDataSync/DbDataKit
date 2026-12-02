@@ -1,0 +1,81 @@
+name: CI-23 try (scratch)
+
+# Scratch run for CI-23, never merged: today's install with --with-deps (for its time), then the new action twice, the second time with Ubuntu's
+# servers blocked in /etc/hosts, so it can only install from the cache the first filled.
+on:
+  push:
+    branches: [backup/ci-23-try]
+
+permissions:
+  contents: read
+
+jobs:
+  today:
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [DbDataKit/tests/DbDataKit.Server.Web.Tests, DbDataBuild/tests/DbDataBuild.Web.Tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - working-directory: ${{ matrix.dir }}
+        run: npm ci
+      - name: Today's install
+        working-directory: ${{ matrix.dir }}
+        run: time npx playwright install --with-deps chromium
+
+  fill:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { dir: DbDataKit/tests/DbDataKit.Server.Web.Tests, name: try-kit-playwright }
+          - { dir: DbDataBuild/tests/DbDataBuild.Web.Tests, name: try-build-playwright }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - working-directory: ${{ matrix.dir }}
+        run: npm ci
+      - name: Install the browser
+        uses: ./.github/actions/playwright-chromium
+        with:
+          name: ${{ matrix.name }}
+          working-directory: ${{ matrix.dir }}
+      - name: Launch Chromium
+        working-directory: ${{ matrix.dir }}
+        run: node -e "require('@playwright/test').chromium.launch().then(b => b.close()).then(() => console.log('chromium launched'))"
+
+  hit:
+    needs: fill
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { dir: DbDataKit/tests/DbDataKit.Server.Web.Tests, name: try-kit-playwright }
+          - { dir: DbDataBuild/tests/DbDataBuild.Web.Tests, name: try-build-playwright }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - working-directory: ${{ matrix.dir }}
+        run: npm ci
+      - name: Block Ubuntu's servers
+        run: |
+          grep -rh '^deb\|^URIs' /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null || true
+          for h in archive.ubuntu.com azure.archive.ubuntu.com security.ubuntu.com ports.ubuntu.com; do echo "127.0.0.1 $h" | sudo tee -a /etc/hosts; done
+      - name: Install the browser
+        uses: ./.github/actions/playwright-chromium
+        with:
+          name: ${{ matrix.name }}
+          working-directory: ${{ matrix.dir }}
+      - name: Launch Chromium
+        working-directory: ${{ matrix.dir }}
+        run: node -e "require('@playwright/test').chromium.launch().then(b => b.close()).then(() => console.log('chromium launched'))"
