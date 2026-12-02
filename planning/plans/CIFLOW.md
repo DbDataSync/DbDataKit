@@ -14,3 +14,4 @@ backlog's trend, never more than a few hours old.
 8. CI-18: SQLite in tests on Windows
 9. CI-19: waits on events, not time
 10. CI-3: the flake list and the docs
+11. CI-23: the browser stories install Chromium's libraries from the package cache
