@@ -1,9 +1,11 @@
 using System.Globalization;
+using DbDataBuild.Core;
 using DbDataBuild.Lowering;
 using DbDataBuild.Models;
 using DbDataBuild.Sql;
 using DbDataBuild.Targets.DuckDb;
 using DbDataBuild.Targets.Rules;
+using DbDataKit.Sql.Polyglot;
 using DuckDB.NET.Data;
 
 namespace DbDataBuild.Tests.Unit;
@@ -58,7 +60,7 @@ public class FunctionRulesTests
         foreach (var target in new[] { "sqlserver", "fabric" })
         {
             Assert.Equal([TargetRules.LogIsBaseTen], TargetRules.Apply(sql, target).Rules);
-            Assert.Contains(expected, Polyglot.TranspileOne(TargetRules.Apply(sql, target).Sql, Dialects.Canonical, Dialects.ForTarget(target)).Sql!);
+            Assert.Contains(expected, PolyglotSql.TranspileOne(TargetRules.Apply(sql, target).Sql, Dialects.Canonical, Dialects.ForTarget(target)).Sql!);
         }
         Assert.Empty(TargetRules.Apply(sql, "postgres").Rules);                       // PostgreSQL's log(x) is base 10 already
     }
@@ -68,7 +70,7 @@ public class FunctionRulesTests
     {
         const string sql = "SELECT log(2, x) AS v FROM t";
         Assert.Empty(TargetRules.Apply(sql, "sqlserver").Rules);
-        Assert.Contains("LOG(x, 2)", Polyglot.TranspileOne(sql, Dialects.Canonical, Dialects.ForTarget("sqlserver")).Sql!);
+        Assert.Contains("LOG(x, 2)", PolyglotSql.TranspileOne(sql, Dialects.Canonical, Dialects.ForTarget("sqlserver")).Sql!);
     }
 
     [Fact]
@@ -84,7 +86,7 @@ public class FunctionRulesTests
         const string sql = "SELECT id, log(2, x) AS v FROM t WHERE x > 0";
         var r = TargetRules.Apply(sql, "postgres");
         Assert.Equal([TargetRules.LogWithBase], r.Rules);
-        Assert.Contains("LN(CAST(x AS DOUBLE PRECISION)) AS DOUBLE PRECISION) / NULLIF(LN(CAST(2 AS DOUBLE PRECISION)), 0)", Polyglot.TranspileOne(r.Sql, Dialects.Canonical, Dialects.ForTarget("postgres")).Sql!);
+        Assert.Contains("LN(CAST(x AS DOUBLE PRECISION)) AS DOUBLE PRECISION) / NULLIF(LN(CAST(2 AS DOUBLE PRECISION)), 0)", PolyglotSql.TranspileOne(r.Sql, Dialects.Canonical, Dialects.ForTarget("postgres")).Sql!);
         Assert.Empty(TargetRules.Apply(sql, "sqlserver").Rules);
         Differential(TargetRules.LogWithBase, "postgres", sql);
         using var c = Edge();                                                      // the same to the last digit but at most one bit (the engines compute the quotient themselves)
@@ -125,7 +127,7 @@ public class FunctionRulesTests
             var r = TargetRules.Apply(sql, target);
             if (r.Rules.Count == 0) continue;                       // a single date-part unit on the right is already DATEADD
             Assert.Equal([TargetRules.IntervalAsDateAdd], r.Rules);
-            var text = TargetRules.Finish(Polyglot.TranspileOne(r.Sql, Dialects.Canonical, Dialects.ForTarget(target)).Sql!, target);
+            var text = TargetRules.Finish(PolyglotSql.TranspileOne(r.Sql, Dialects.Canonical, Dialects.ForTarget(target)).Sql!, target);
             Assert.DoesNotContain("INTERVAL", text, StringComparison.OrdinalIgnoreCase);
             if (!expression.Contains("'0 days'")) Assert.Contains("DATEADD(", text);        // (an interval of nothing is the date itself)
         }
@@ -137,7 +139,7 @@ public class FunctionRulesTests
     public void The_months_come_first_then_the_days_then_the_time()
     {
         var r = TargetRules.Apply("SELECT ts + INTERVAL '1 month 2 days 03:04:05' AS v FROM d", "sqlserver");
-        var sql = TargetRules.Finish(Polyglot.TranspileOne(r.Sql, Dialects.Canonical, Dialects.ForTarget("sqlserver")).Sql!, "sqlserver");
+        var sql = TargetRules.Finish(PolyglotSql.TranspileOne(r.Sql, Dialects.Canonical, Dialects.ForTarget("sqlserver")).Sql!, "sqlserver");
         Assert.Contains("DATEADD(MONTH, 1,", sql);
         Assert.True(sql.IndexOf("DATEADD(MONTH", StringComparison.Ordinal) > sql.IndexOf("DATEADD(DAY", StringComparison.Ordinal), sql);      // the months are the innermost call, so they are applied first
         Assert.True(sql.IndexOf("DATEADD(DAY", StringComparison.Ordinal) > sql.IndexOf("DATEADD(HOUR", StringComparison.Ordinal), sql);        // then the days, then the time (the outermost)
@@ -146,7 +148,7 @@ public class FunctionRulesTests
     [Fact]
     public void A_date_becomes_a_timestamp_before_a_time_unit_is_added_only_where_the_lowerer_says_a_date_is_involved()
     {
-        string Render(string sql) => TargetRules.Finish(Polyglot.TranspileOne(TargetRules.Apply(sql, "sqlserver").Sql, Dialects.Canonical, Dialects.ForTarget("sqlserver")).Sql!, "sqlserver");
+        string Render(string sql) => TargetRules.Finish(PolyglotSql.TranspileOne(TargetRules.Apply(sql, "sqlserver").Sql, Dialects.Canonical, Dialects.ForTarget("sqlserver")).Sql!, "sqlserver");
         Assert.Contains("DATEADD(HOUR, 3, CAST(dt AS DATETIME2))", Render("SELECT CAST((dt + INTERVAL 3 HOUR) AS TIMESTAMP) AS v FROM d"));
         Assert.Contains("DATEADD(HOUR, -1, SYSDATETIMEOFFSET())", Render("SELECT now() - INTERVAL 1 HOUR AS v FROM d"));          // a timestamp with a zone keeps its offset
         Assert.DoesNotContain("CAST(ts AS DATETIME2)", Render("SELECT ts + INTERVAL 3 HOUR AS v FROM d"));
@@ -195,7 +197,7 @@ public class FunctionRulesTests
     private static string Transpiled(string lowered, string target)
     {
         var r = TargetRules.Apply(lowered, target);
-        return TargetRules.Finish(Polyglot.TranspileOne(r.Sql, Dialects.Canonical, Dialects.ForTarget(target)).Sql!, target);
+        return TargetRules.Finish(PolyglotSql.TranspileOne(r.Sql, Dialects.Canonical, Dialects.ForTarget(target)).Sql!, target);
     }
 
     [Theory]
@@ -214,7 +216,7 @@ public class FunctionRulesTests
     {
         var lowered = Lowered(sql);
         Assert.Contains(expected, lowered);
-        Assert.True(Polyglot.Parse(lowered, Dialects.Canonical).Ok, lowered);
+        Assert.True(PolyglotSql.Parse(SqlParseHints.ForParser(lowered), Dialects.Canonical).Ok, lowered);
     }
 
     [Theory]
@@ -430,7 +432,7 @@ public class FunctionRulesTests
                 Assert.Contains(t.Rule, r.Rules);
                 if (t.Unit == null) Assert.DoesNotMatch($@"\b{t.Function}\s*\(", r.Sql.ToLowerInvariant().Replace("starts_with", "").Replace("ends_with(", "(").Replace("ddb_atn2", ""));       // the call is gone (the name is not written again)
                 Assert.True(SameWithin(expected, Rows(c, r.Sql)), $"{probe} on {target}: DuckDB [{expected}], rewritten [{Rows(c, r.Sql)}]");
-                var text = TargetRules.Finish(Polyglot.TranspileOne(r.Sql, Dialects.Canonical, Dialects.ForTarget(target)).Sql!, target);
+                var text = TargetRules.Finish(PolyglotSql.TranspileOne(r.Sql, Dialects.Canonical, Dialects.ForTarget(target)).Sql!, target);
                 Assert.DoesNotContain("DDB_", text, StringComparison.OrdinalIgnoreCase);
             }
         }
@@ -451,7 +453,7 @@ public class FunctionRulesTests
     [Fact]
     public void The_atan2_marker_becomes_ATN2_and_the_hyperbolics_leave_PostgreSQL_alone()
     {
-        Assert.Contains("ATN2(", TargetRules.Finish(Polyglot.TranspileOne(TargetRules.Apply("SELECT atan2(d, 1.0) AS v FROM probe", "sqlserver").Sql, Dialects.Canonical, Dialects.ForTarget("sqlserver")).Sql!, "sqlserver"));
+        Assert.Contains("ATN2(", TargetRules.Finish(PolyglotSql.TranspileOne(TargetRules.Apply("SELECT atan2(d, 1.0) AS v FROM probe", "sqlserver").Sql, Dialects.Canonical, Dialects.ForTarget("sqlserver")).Sql!, "sqlserver"));
         Assert.Empty(TargetRules.Apply("SELECT cosh(d) AS v FROM probe", "postgres").Rules);
         Assert.Empty(TargetRules.Apply("SELECT atan2(d, 1.0) AS v FROM probe", "postgres").Rules);
         Assert.Empty(TargetRules.Apply("SELECT cbrt(d) AS v FROM probe", "postgres").Rules);
