@@ -38,9 +38,12 @@ request opened into `main` before `next` existed finishes into `main` as it is.
 2. Merge the target into `work/<slug>`, push, and wait until CI is green on that head. If the target moved since then only in `planning/`, `docs/`
    or `*.md` files, and merging it in gives no conflict, the green run still counts: merge it in without waiting again.
 3. When a job fails, compare the failure with `docs/ci-flakes.md`:
-   - It matches an entry: rerun that job once. If it fails again, treat it as real.
-   - It matches no entry, and the failing test is in code the pull request does not change: add an entry with a new fix task in `planning/CI.md`,
-     rerun the job once, and name the new entry in your report.
+   - A test failure has already had its second chance: CI retries a failed test once in the same job, so a test that fails the job failed twice.
+     Do not rerun the job for it. If it matches an entry, report it as real and say its fix task needs priority. If it matches no entry and the
+     test is in code the pull request does not change, add an entry with a new fix task in `planning/CI.md` and report it the same way; the
+     session decides what to do with the pull request.
+   - An infrastructure failure (`docs/ci-lessons.md`, "Infrastructure": a container that did not start, a download or runner outage), which no
+     test retry covers: rerun the job once, and if it fails again, treat it as real.
    - Anything else: treat it as real and report it with the failing test and the log excerpt.
 4. When CI is green, report "ready" to the session with the pull request number and head commit. The session makes the merge call, with a merge
    commit (not a squash, so the task branches stay contained), and tells you when it has merged. Then start the next pull request from the new target.

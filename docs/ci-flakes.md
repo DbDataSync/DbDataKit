@@ -4,6 +4,10 @@ A flaky test fails and then passes on a rerun with no change. This page lists ev
 matches an entry here; a failure that matches nothing is treated as real. A test leaves the list when its fix has merged and it has passed in four
 weekly full runs since.
 
+CI runs a failed test once more in the same job. A flake that passes on that retry leaves the job green, with a warning `Retried test (passed on
+the retry)` and a line in the job's retry report (`docs/ci-lessons.md`, "Retries and the retry report"). It gets an entry here like a flake seen any
+other way. A failed .NET test or browser story that reaches the reviewer has failed twice in one job.
+
 | Test | Signature of the failure | First seen | Fix |
 | --- | --- | --- | --- |
 | `ConsoleHousekeepingTests.A_console_runs_retention_and_a_snapshot_of_its_state...(engine: "mssql")` (any test that migrates a new state database on the testenv SQL Server) | `SqlException: Execution Timeout Expired` (`Unknown error 258`) at `SqlTransaction.Commit()` in `StateMigrator.InTransaction` | 2026-11-28 | none yet: the SQL Server container was slow to write its log on the runner (`docs/ci-lessons.md`, Infrastructure). Task to file: keep the testenv SQL Server's data and log on `tmpfs` in CI, or limit how many state databases the Server suite creates at once |

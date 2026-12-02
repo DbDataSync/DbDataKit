@@ -6,15 +6,9 @@
 
 name: Sandbox wslc check (Windows Server 2025)
 
+# A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it when the sandbox library or the probe
+# changed (scripts/affected.py).
 on:
-  pull_request:
-    branches: [main, next]
-    paths:
-      - ".github/workflows/sandbox-wslc.yml"
-      - "Shared/tests/DbDataKit.Sandbox.WslcProbe/**"
-      - "Shared/src/DbDataKit.Sandbox/**"
-      - "Directory.Packages.props"
-      - "!**.md"    # Markdown alone starts nothing (scripts/ci_paths.py); the last match wins, so this is last
   push:
     branches: [main, next]
     paths:
@@ -24,6 +18,12 @@ on:
       - "Directory.Packages.props"
       - "!**.md"    # Markdown alone starts nothing (scripts/ci_paths.py); the last match wins, so this is last
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      selection:
+        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; the whole check runs when it is called."
+        type: string
+        default: ''
 
 permissions:
   contents: read

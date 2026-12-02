@@ -1,40 +1,14 @@
 name: Shared CI
 
-# The shared libraries' own suite (Shared/), run once on Linux and Windows against the shared engines from testenv/, on a pull request
-# into `main` or `next` and on every push to either that touches the shared code or the test environment. Each product's CI also runs when Shared/
+# The shared libraries' own suite (Shared/), run once on Linux and Windows against the shared engines from testenv/, on every push to `main` or
+# `next` that touches the shared code or the test environment. A pull request does not start it: the workflow Pull request (pull-request.yml) calls
+# it with the legs scripts/affected.py chose, and then builds and tests only the shared projects the change affects, on Windows only when a
+# Windows-specific project changed, with the engines only when a shared project's own files changed. Each product's CI also runs when Shared/
 # changes, so a shared change is proven against every product; this is the libraries' own tests, which used to run once per product.
 # The job itself is _shared.yml, which can also be dispatched on its own. A change to Markdown alone (a library's README) starts nothing: scripts/check_doc_inputs.py
 # in Repository checks reads what a build takes from Markdown.
 
 on:
-  pull_request:
-    branches: [main, next]
-    paths:
-      - "Shared/**"
-      - "DbDataSandbox/**"   # the sandbox launcher's program, tested in the job that tests its library under gVisor
-      - "testenv/**"
-      - "duckdb.pin"
-      - "scripts/fetch-duckdb.*"
-      - "DbDataBuild/scripts/polyglot.pin"   # the polyglot-sql library DbDataKit.Sql.Polyglot copies beside its programs
-      - "DbDataBuild/scripts/fetch-native.sh"
-      - ".github/actions/native-cache/**"
-      - "chromium.pin"
-      - "fonts.pin"
-      - "scripts/fetch-chromium.*"
-      - "scripts/fetch-fonts.*"
-      - "Directory.Build.props"
-      - "Directory.Packages.props"
-      - "global.json"
-      - ".github/workflows/shared-ci.yml"
-      - ".github/workflows/_shared.yml"
-      - "scripts/apt-install.sh"
-      - ".github/actions/apt-cache/**"
-      # sources of other products that shared tests read: the command-timeout scan of Sync's drivers and engine (DbDataKit.Sync.Drivers.Abstractions.Tests),
-      # the transfer gate's scan of Build (DbDataKit.Transfer.Tests), the Gateway's engine list (DbDataKit.Connections.Descriptor.Tests)
-      - "DbDataSync/src/**"
-      - "DbDataBuild/src/**"
-      - "DbDataGateway/src/DbDataGateway.Server/Data/GatewaySources.cs"
-      - "!**.md"    # Markdown alone starts nothing (scripts/ci_paths.py); the last match wins, so this is last
   push:
     branches: [main, next]
     paths:
@@ -63,6 +37,12 @@ on:
       - "DbDataBuild/src/**"
       - "DbDataGateway/src/DbDataGateway.Server/Data/GatewaySources.cs"
       - "!**.md"    # Markdown alone starts nothing (scripts/ci_paths.py); the last match wins, so this is last
+  workflow_call:
+    inputs:
+      selection:
+        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs everything a push runs."
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       engines:
@@ -91,20 +71,39 @@ permissions:
   contents: read
 
 jobs:
+  # On a push every leg is on; on a pull request, the legs scripts/affected.py chose.
+  changes:
+    uses: ./.github/workflows/_changes.yml
+    with:
+      selection: ${{ inputs.selection }}
+      suite: shared
+      paths: '.'
+
   dbdatakit:
+    needs: changes
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
     uses: ./.github/workflows/_shared.yml
     with:
-      # The live tests run against the shared engines every time (a dispatch can still switch them off).
-      engines: ${{ github.event_name != 'workflow_dispatch' || inputs.engines }}
+      # The live tests run against the shared engines every time their own code changed. A dispatch of this workflow can switch them off;
+      # the input is read from the event, so a call by another dispatched workflow (Promotion) keeps them on.
+      engines: ${{ github.event.inputs.engines != 'false' && needs.changes.outputs.engines == 'true' }}
+      windows: ${{ needs.changes.outputs.windows == 'true' }}
+      # on a pull request, only the shared projects the change affects
+      affected-only: ${{ github.event_name == 'pull_request' }}
 
   # The PDF exporter on the pinned Chromium (plan 32 DBR15): the pin and the bundled fonts are fetched and hash-checked, the visuals' print page is built, and the exporter's tests and the
   # module's export tests run against that browser. They fail, not skip, here (DBDATAKIT_TEST_REQUIRE_CHROMIUM): a skipped export test is a test that did not run. The same pin on Windows.
   views-export:
     name: PDF export on the pinned Chromium (${{ matrix.os }})
+    needs: changes
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        # the Windows leg runs on a pull request only when a Windows-specific project changed (scripts/affected.py)
+        exclude:
+          - os: ${{ needs.changes.outputs.windows != 'true' && 'windows-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -150,16 +149,24 @@ jobs:
           [ "$RUNNER_OS" = "Linux" ] && echo "DBDATAKIT_TEST_NOSANDBOX=true" >> "$GITHUB_ENV" || true
       - name: Exporter tests
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Views.Export.Tests
+        run: dotnet test --project tests/DbDataKit.Views.Export.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Module export tests
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Views.Hosting.Tests --filter-class "*ViewsExportTests" --filter-class "*CustomViewExportTests"
+        run: dotnet test --project tests/DbDataKit.Views.Hosting.Tests --filter-class "*ViewsExportTests" --filter-class "*CustomViewExportTests" --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: shared-views-export-${{ matrix.os }}
 
   # The semantic layer's conformance fixtures (plan 19, J02) on the shared engines, as a check of their own: the engine seeds a scratch
   # database on SQL Server and PostgreSQL and runs every fixture through it. The tests also run in the job above whenever the engines
   # are up; this one fails by name when the semantic layer breaks and requires both engines instead of skipping.
   semantic-fixtures:
     name: Semantic fixtures (SQL Server, PostgreSQL)
+    needs: changes
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.engines == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -181,17 +188,26 @@ jobs:
         run: scripts/fetch-duckdb.sh
       - name: Test
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Semantic.Tests
+        run: dotnet test --project tests/DbDataKit.Semantic.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Stop the shared engines
         if: always()
         run: testenv/testenv.sh down
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: shared-semantic-fixtures
 
   # The state layer's support matrix, the N-1 half (plan 29b U01): the State and Scheduling suites on the previous release of each engine, SQL Server 2022 and
   # PostgreSQL 16 (with pgvector), started from the older testenv profiles. The jobs above run the same suites on the current engines (SQL Server 2025, PostgreSQL 17),
   # so together they are N and N-1. `testenv.sh env dbdatakit-older` points DBDATAKIT_TEST_SQLSERVER and DBDATAKIT_TEST_POSTGRES at the older servers (so every engine-backed
   # test runs on them) and sets the DBDATAKIT_TEST_REQUIRE_* variables, so a server that does not answer fails the run instead of skipping it. Nothing else in this workflow changed.
+  # Not on a pull request: the previous engines are part of the full run.
   state-older-engines:
     name: State and Scheduling suites (SQL Server 2022, PostgreSQL 16)
+    needs: changes
+    if: ${{ needs.changes.outputs.build == 'true' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -207,19 +223,25 @@ jobs:
         run: testenv/testenv.sh env dbdatakit-older --dotenv >> "$GITHUB_ENV"
       - name: Test State
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.State.Tests
+        run: dotnet test --project tests/DbDataKit.State.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Test State.Engines
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.State.Engines.Tests
+        run: dotnet test --project tests/DbDataKit.State.Engines.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Test State.Cli
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.State.Cli.Tests
+        run: dotnet test --project tests/DbDataKit.State.Cli.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Test Scheduling
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Scheduling.Tests
+        run: dotnet test --project tests/DbDataKit.Scheduling.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Stop the previous engines
         if: always()
         run: testenv/testenv.sh down
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: shared-state-older-engines
 
   # Whether a pull request touches what the SSAS job tests: the DAX emitter, the sample model, or the SSAS executor. Only then does the Windows job run on a pull request.
   ssas-changes:
@@ -295,7 +317,7 @@ jobs:
         working-directory: Shared
         env:
           DBDATAKIT_TEST_SSAS_PROBE: "1"
-        run: dotnet test --project tests/DbDataKit.Semantic.Tests --filter-class "*SsasProbe"
+        run: dotnet test --project tests/DbDataKit.Semantic.Tests --filter-class "*SsasProbe" --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: What the probe got
         if: inputs.ssas_probe
         shell: pwsh
@@ -303,14 +325,14 @@ jobs:
       - name: Semantic suite against Analysis Services
         if: ${{ !inputs.ssas_probe }}
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Semantic.Tests --report-xunit-trx --report-xunit-trx-filename ssas.trx
+        run: dotnet test --project tests/DbDataKit.Semantic.Tests --report-xunit-trx --report-xunit-trx-filename ssas.trx --retry-failed-tests 1 --results-directory "${{ runner.temp }}/retry-results"
       - name: Record a session through the XMLA forwarder
         if: ${{ inputs.ssas_record && !inputs.ssas_probe }}
         working-directory: Shared
         env:
           DBDATAKIT_TEST_SSAS_RECORD: "1"
           DBDATAKIT_TEST_XMLA_RECORDING_DIR: ${{ runner.temp }}\xmla-recording
-        run: dotnet test --project tests/DbDataKit.Semantic.Tests --filter-class "*SsasRecordingTests"
+        run: dotnet test --project tests/DbDataKit.Semantic.Tests --filter-class "*SsasRecordingTests" --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Upload the recording
         if: ${{ always() && inputs.ssas_record && !inputs.ssas_probe }}
         uses: actions/upload-artifact@v7
@@ -322,7 +344,8 @@ jobs:
         if: always() && !inputs.ssas_probe
         shell: pwsh
         run: |
-          $trx = Get-ChildItem -Recurse -Filter ssas.trx | Select-Object -First 1
+          # the last attempt's file (the retry writes each attempt's under Retries/, and the last one beside them): the tests that failed twice
+          $trx = Get-ChildItem "$env:RUNNER_TEMP\retry-results" -Filter ssas.trx -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $trx) { 'No results file'; exit 0 }
           $xml = [xml](Get-Content $trx.FullName)
           $ns = @{ t = 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010' }
@@ -331,3 +354,9 @@ jobs:
           $failed | ForEach-Object { [pscustomobject]@{ Test = $_.Node.testName; Message = ($_.Node.Output.ErrorInfo.Message -split "`n" | Select-Object -First 4) -join ' | ' } } |
             Group-Object Message | Sort-Object Count -Descending | Select-Object -First 25 | ForEach-Object {
               "[$($_.Count)] $($_.Name)"; "     e.g. " + (($_.Group | Select-Object -First 3).Test -join '; ') }
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: shared-semantic-ssas
