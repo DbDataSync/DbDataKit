@@ -859,10 +859,25 @@ public sealed partial class RunnerScheduler
         await beat.ConfigureAwait(false);
     }
 
-    // ---- DDL tasks
+    // ---- what a task declares it is (DDL, dry run)
 
-    /// <summary>Whether a version's task declares <see cref="TaskCapabilities.Ddl"/>, kept per version (a published version never changes).</summary>
-    private readonly ConcurrentDictionary<(string Package, string Channel, string Version, string Task), bool> _ddlTasks = new();
+    /// <summary>The capabilities a version's task declares (<see cref="PackageTask.Capabilities"/>), kept per version (a published version never changes); null for a task the version does not hold.</summary>
+    private readonly ConcurrentDictionary<(string Package, string Channel, string Version, string Task), IReadOnlyList<string>?> _taskCapabilities = new();
+
+    /// <summary>
+    /// The capabilities <paramref name="task"/> of <paramref name="version"/> (the version the channel serves when null) declares; null when the task or the version is not there. Throws when the version's manifest cannot be read, so
+    /// each caller decides what a task it cannot judge is.
+    /// </summary>
+    private async Task<IReadOnlyList<string>?> CapabilitiesAsync(TaskRef task, string? version, CancellationToken ct)
+    {
+        version ??= _projections.Get(task.Package, task.Channel, task.Task)?.Version;
+        if (version is null) return null;
+        var key = (task.Package, task.Channel, version, task.Task);
+        if (_taskCapabilities.TryGetValue(key, out var known)) return known;
+        var content = await _versions.GetAsync(task.Package, version, task.Channel, ct).ConfigureAwait(false);
+        if (content is null) return null;
+        return _taskCapabilities[key] = content.Manifest.Tasks.FirstOrDefault(t => t.Name == task.Task)?.Capabilities;
+    }
 
     /// <summary>
     /// Whether <paramref name="task"/> of <paramref name="version"/> (the version the channel serves when null) creates, alters or drops tables (<see cref="PackageTask.IsDdl"/>). Null when the task or the version is not there, so the
@@ -871,15 +886,28 @@ public sealed partial class RunnerScheduler
     public async Task<bool?> IsDdlAsync(TaskRef task, string? version = null, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(task);
-        version ??= _projections.Get(task.Package, task.Channel, task.Task)?.Version;
-        if (version is null) return null;
-        if (_ddlTasks.TryGetValue((task.Package, task.Channel, version, task.Task), out var known)) return known;
-        PackageVersionContent? content;
-        try { content = await _versions.GetAsync(task.Package, version, task.Channel, ct).ConfigureAwait(false); }
+        IReadOnlyList<string>? capabilities;
+        try { capabilities = await CapabilitiesAsync(task, version, ct).ConfigureAwait(false); }
         catch (Exception ex) when (ex is not OperationCanceledException) { return true; }
-        if (content?.Manifest.Tasks.FirstOrDefault(t => t.Name == task.Task) is not { } declared) return null;
-        return _ddlTasks[(task.Package, task.Channel, version, task.Task)] = declared.IsDdl;
+        return capabilities?.Contains(TaskCapabilities.Ddl, StringComparer.Ordinal);
     }
+
+    /// <summary>
+    /// Whether <paramref name="task"/> of <paramref name="version"/> (the version the channel serves when null) declares that its run honours a dry run (<see cref="PackageTask.SupportsDryRun"/>). Null when the task or the version is not
+    /// there. A version whose manifest cannot be read counts as not supporting it: a dry run that cannot be judged would run for real.
+    /// </summary>
+    public async Task<bool?> SupportsDryRunAsync(TaskRef task, string? version = null, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(task);
+        IReadOnlyList<string>? capabilities;
+        try { capabilities = await CapabilitiesAsync(task, version, ct).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return false; }
+        return capabilities?.Contains(TaskCapabilities.DryRun, StringComparer.Ordinal);
+    }
+
+    /// <summary>The refusal of a dry run of a task that does not declare one, in words that name the task and say what the flag would have done.</summary>
+    public static string DryRunRefusal(TaskRef task) =>
+        $"{task} does not declare a dry run (`capabilities: [{TaskCapabilities.DryRun}]` in its package's manifest): it would run for real and write what it writes. It was not started; run it without the dry run, or run a task that has one.";
 
     // ---- by hand
 
@@ -891,7 +919,9 @@ public sealed partial class RunnerScheduler
     {
         ArgumentNullException.ThrowIfNull(task);
         var served = Find(task);
-        // a dry run (plan 27a IX16) is a manual run whose inputs carry the reserved word; the task process takes it out again before the job's input is bound
+        // a dry run (plan 27a IX16) is a manual run whose inputs carry the reserved word; the task process takes it out again before the job's input is bound. Only a task that declares it honours the word, so any other is refused here,
+        // whoever asked (Design: DbDataRunner/README.md#dry-run-sandbox-run-and-productions-connection-in-another-channel)
+        if (dryRun && SupportsDryRunAsync(task, served.Row.Version).GetAwaiter().GetResult() != true) throw new DryRunNotSupportedException(DryRunRefusal(task));
         if (dryRun) inputs = new Dictionary<string, string>(inputs ?? new Dictionary<string, string>(), StringComparer.Ordinal) { [RunnerProtocol.DryRunInput] = "true" };
         return TryEnqueue(served, WorkPayload.ManualTrigger, inputs, requestedBy);
     }
@@ -923,6 +953,7 @@ public sealed partial class RunnerScheduler
         // "by hand" (`manual: true`) is how a package says a task is a person's act, so it is no trigger here; any other trigger, like a schedule, starts runs of its own
         if (served!.Schedule.HasSchedule || ProjectionDocuments.ParseTriggers(row.Triggers).Any(t => t.Kind != TriggerKind.Manual))
             throw new InvalidOperationException($"{task} of version {version} has a schedule or a trigger: only a manual-only task is run from a version that is not served.");
+        if (dryRun && content.Manifest.Tasks.FirstOrDefault(t => t.Name == task.Task)?.SupportsDryRun != true) throw new DryRunNotSupportedException(DryRunRefusal(task));
         if (dryRun) inputs = new Dictionary<string, string>(inputs ?? new Dictionary<string, string>(), StringComparer.Ordinal) { [RunnerProtocol.DryRunInput] = "true" };
         // queued first, pinned second: a tick that reads the pin sees the item in flight, and one that read the pin before can no longer remove the new stamp
         var queued = TryEnqueue(served, WorkPayload.ManualTrigger, inputs, requestedBy, pinned: true);

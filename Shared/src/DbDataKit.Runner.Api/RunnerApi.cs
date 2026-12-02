@@ -408,9 +408,17 @@ public static class RunnerApi
                 }
             }
 
-            // a task that creates, alters or drops tables starts only on the control service's signed request, made after a person approved the exact statements; a dry run writes nothing, so it needs none
+            // a dry run is only for a task that declares it honours one: any other would ignore the word and run for real (Design: DbDataRunner/README.md#dry-runs)
+            if (dryRun && engine().Control is { } dryGuard && await dryGuard.SupportsDryRunAsync(reference!, version, context.RequestAborted) == false)
+            {
+                dryGuard.Refused(RunnerControl.RunVerb, reference!, caller(context).Actor, "a dry run of a task that does not declare one would run for real");
+                return Results.BadRequest(new { error = RunnerScheduler.DryRunRefusal(reference!) });
+            }
+
+            // a task that creates, alters or drops tables starts only on the control service's signed request, made after a person approved the exact statements; a dry run of a task that declares one writes nothing, so it needs none
             ControlApprovalRecord? approval = null;
-            if (!dryRun && engine().Control is { } guard && await guard.IsDdlAsync(reference!, version, context.RequestAborted) == true)
+            if (engine().Control is { } guard && await guard.IsDdlAsync(reference!, version, context.RequestAborted) == true
+                && !(dryRun && await guard.SupportsDryRunAsync(reference!, version, context.RequestAborted) == true))
             {
                 var held = caller(context);
                 var verdict = options.ControlApprovals is { } verifier && held.Token is { } token
@@ -431,6 +439,7 @@ public static class RunnerApi
                 RunNowResult ran;
                 try { ran = await staged.RunVersionAsync(reference!, version, inputs, ActorOf(context), dryRun, onBehalfOf, context.RequestAborted, approval); }
                 catch (UnknownTaskException ex) { return Results.NotFound(new { error = ex.Message }); }
+                catch (DryRunNotSupportedException ex) { return Results.BadRequest(new { error = ex.Message }); }
                 return ran.Queued
                     ? Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["version"] = version, ["run_id"] = ran.RunId!.Value.ToString() }, statusCode: StatusCodes.Status202Accepted)
                     : Results.Json(new JsonObject { ["task"] = reference!.ToString(), ["queued"] = false, ["error"] = $"{reference} is queued or running already." }, statusCode: StatusCodes.Status409Conflict);
@@ -687,6 +696,7 @@ public static class RunnerApi
         if (engine.Control is not { } control) return Results.Json(new { error = "The runner is starting; try again in a moment." }, statusCode: StatusCodes.Status503ServiceUnavailable);
         try { return act(control); }
         catch (UnknownTaskException ex) { return Results.NotFound(new { error = ex.Message }); }
+        catch (DryRunNotSupportedException ex) { return Results.BadRequest(new { error = ex.Message }); }
     }
 
     private static IResult? DenyCall(RunnerCaller caller, ServerRole needed, string? verb, RunnerHost? engine, TaskRef? task)
