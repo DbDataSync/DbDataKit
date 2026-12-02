@@ -50,6 +50,14 @@ offers the running instance's MCP endpoints to the session through a development
   there under the development administrator's id, the Workspace answered a call without a token and refused a bad one (401), and the Gateway's `/mcp`
   answered `tools/list` with `.dev/token`, without credentials, and 401 with a wrong token. The built web app holds the banner; no browser could be
   run in that container, so the banner was not seen on screen.
+- The preview: each time `scripts/dev-instance.sh start` starts the console it prints `dev-instance: preview: port 7800 (the console, https://localhost:7800)`, the port a session reports as
+  its preview. The console's public address (`--public-url`: the address passkeys and invitation and setup links are made from) is
+  `DBDATAKIT_DEV_PUBLIC_URL` when it is set, and the line then names it; unset, it is the address the console listens on. `start` with a console
+  that runs with another public address prints `scripts/dev-instance.sh restart console applies it` and leaves the console running (the value is
+  kept in `.dev/run/console.public`). Tests in `scripts/tests/test_dev_instance.py`. Checked in a cloud session (2026-12-02): a console run with
+  `--development --public-url https://7800-preview.example` answered `/api/auth/status` as the development administrator, said `people open it at
+  https://7800-preview.example/`, answered 200 to a request whose Host header was that name, and a headless Chromium (`$CHROME_BIN`, certificate
+  errors ignored) showed its home page with the "Development mode" banner; a plain http request to its https port got no answer.
 - Each service has `server run` with `--repo` and `--listen` (the console, Workspace and Runner take a port of their block of 7800 to 7899, pinned as the `listen:`
   line of their settings file; the Gateway's listeners take free ports of 7820 to 7839 and pin them as `listen` settings).
 - Pairing today is by code, announcement or the bundle token, and by the command the console generates (`dbdatakit setup invite` prints the servers' `pair` command, which replaces the bundle; `docs/install.md`, "Pairing"); INSTALLER's design removes the first three. (The startup sequence, its failure file and the suite ports are built: `DbDataKit.Hosting.Startup`.)
@@ -71,7 +79,7 @@ offers the running instance's MCP endpoints to the session through a development
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CLOUDDEV-4 | The preview: `start` prints the console's address for the session to report as a preview port, and the console's public address is set to what the preview opens | none | S | by hand: the console's page in the preview of the Claude app, as the development administrator |
+| CLOUDDEV-4 | The preview, checked by hand: what is left of the task is the check in the Claude app. `start` prints the console's port for the preview and `DBDATAKIT_DEV_PUBLIC_URL` sets the console's public address (What exists today); the check finds out what the preview opens (a plain http or an https connection to the port, and its address), and CLOUDDEV-P15 decides what changes if it is plain http | none | S | by hand: the console's page in the preview of the Claude app, as the development administrator, with the development mode banner |
 | CLOUDDEV-5 | The development MCP forwarder: a Python script (standard library only) in `.mcp.json`, a stdio MCP server that forwards each request to the dev instance's MCP endpoints (the Gateway's `mcp`, the console's `/mcp`) with `.dev/token`, trusting only the instance's own certificates and no other address. It answers `initialize` and `tools/list` from a committed list of the instance's tools (generated from the products' goldens of MCP tools, kept current by a repository check), so the session sees the tools from the start; a call while no instance answers returns a tool error "the development instance is not running; run `scripts/dev-instance.sh start`"; it does not start the instance itself | none | M | a test in `scripts/tests` drives the forwarder over stdio: `tools/list` with no instance matches the committed list; a call with no instance returns the not-running error; against a fake endpoint a call is forwarded and answered; the check fails when a golden changes and the list does not |
 | CLOUDDEV-7 | Docs: `docs/cloud-dev.md` (the loop, the instance, the preview, the forwarder, what to do when a step fails) and a pointer from `CLAUDE.md` | CLOUDDEV-5 | S | `check_doc_inputs.py` passes |
 | CLOUDDEV-9 | **The session start removes IKVM packages:** `scripts/session-start.sh` deletes `~/.nuget/packages/ikvm*` when it finds them (the JDBC test project's runtime, about 4 GB, which no build in a session needs: builds leave JDBC out), and says how much it freed; `DBDATAKIT_KEEP_IKVM=true` keeps them for a session that builds JDBC on purpose | none | S | a test of the hook with a fake NuGet folder holding `ikvm` packages sees them deleted and the line printed, and with the variable set sees them kept |
@@ -80,6 +88,35 @@ offers the running instance's MCP endpoints to the session through a development
 
 - The goldens of MCP tools that CLOUDDEV-5's tool list is generated from exist for the console, the Gateway, the Runner and the Workspace (each
   product's command-surface test and its `mcp-tools.txt`); the Gateway's `mcp-tools.txt` lists the Gateway's operations after its commands, which the `mcp` module's tools run under the module's own names.
+
+## Proposed decisions
+
+### CLOUDDEV-P14: where the console's public address comes from in the development instance (default, awaiting the owner)
+
+A session starts the instance and reports port 7800 as its preview; the Claude app opens the console through its own address for that port (for example
+`https://7800-<session>.<preview host>`, not known to the script). An invitation link made on the Users page, and a passkey a developer registers, use the
+console's public address.
+
+- Option 1 (built as the default): the session sets `DBDATAKIT_DEV_PUBLIC_URL` to the address the preview opens before `start`; unset, the public
+  address is `https://localhost:7800`. `start` names a running console whose public address differs and the restart that applies it.
+- Option 2: the script finds the preview's address itself, from a variable the harness sets. No such variable was found in a cloud session
+  (2026-12-02), so this needs the harness to offer one.
+- Option 3: no public address in development mode: links stay `https://localhost:7800`, which nobody outside the container opens.
+
+Recommendation: option 1 until the harness names the preview's address; the by-hand check of CLOUDDEV-4 says whether it does.
+
+### CLOUDDEV-P15: if the preview reaches the port over plain http (question, awaiting the owner)
+
+The console listens only on https, with its own certificate. If the Claude app's preview connects to port 7800 over plain http, or refuses a certificate
+it does not trust, the pane shows an error: in a cloud session a plain http request to the console's port got no answer.
+
+- Option 1: in development mode only, the console also listens on a plain http loopback port (for example 7809) for the preview; `start` prints that
+  port. A change to the console's listeners, refused outside development mode like the flag itself.
+- Option 2: the script runs a small forwarder on a loopback http port that passes each request to the console's https port, trusting only the console's
+  certificate; the console is unchanged.
+- Option 3: nothing changes; a developer opens the console another way (a tunnel of their own).
+
+Recommendation: option 2 if the check shows plain http (no product change, development only); nothing if the preview opens https.
 
 ## Shared areas touched
 
