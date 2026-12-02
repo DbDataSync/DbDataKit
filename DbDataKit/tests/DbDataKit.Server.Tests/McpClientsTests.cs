@@ -11,7 +11,7 @@ namespace DbDataKit.Server.Tests;
 
 /// <summary>
 /// The MCP clients of the console: a person registers a client and is issued a token for it; the token, sent as a bearer token, signs in as that person through that client and reaches only what an agent's
-/// token may; revoking the token or removing the client ends its calls at once; the rules the install policy sets on the client's name are listed with it.
+/// token may; revoking the token or removing the client ends its calls at once; the install policy's rules that can hold for a call through the client are listed with it.
 /// </summary>
 public sealed class McpClientsTests : IAsyncLifetime
 {
@@ -22,7 +22,7 @@ public sealed class McpClientsTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(directory);
-        File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  mcp-clients:\n    claude-desktop: { reads-data: { prod: refuse } }\n    other: { reads-data: refuse }\n");
+        File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  - { match: { agent: outside, channel: prod }, actions: { reads-data: refuse } }\n  - { match: { model-location: cloud }, actions: { reads-data: refuse } }\n  - { match: { agent: built-in }, actions: { reads-data: ask } }\n");
         app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
@@ -63,9 +63,10 @@ public sealed class McpClientsTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, status);
         var id = (string)client!["id"]!;
         Assert.Equal((tess, "claude-desktop"), ((string)client["owner"]!, (string)client["name"]!));
-        // the rules the install policy sets on the client's name go with it
+        // the rules that can hold for a call through the client go with it; those of the built-in agent do not
         var rule = Assert.Single(client["rules"]!.AsArray())!;
-        Assert.Equal(("reads-data: refuse", "prod", "agent-policy.yml"), ((string)rule["setting"]!, (string)rule["channel"]!, (string)rule["where"]!));
+        Assert.Equal(("reads-data: refuse", "{ channel: prod, agent: outside }", "prod", 1, "agent-policy.yml"),
+            ((string)rule["setting"]!, (string)rule["match"]!, (string)rule["channel"]!, (int)rule["item"]!, (string)rule["where"]!));
         Assert.Equal(HttpStatusCode.Conflict, (await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("Claude-Desktop"))).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody(" "))).Status);
 

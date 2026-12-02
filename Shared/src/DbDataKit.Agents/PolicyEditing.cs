@@ -50,29 +50,15 @@ public static class PolicyEditing
             if (limits.NotifyAtPercent != 80) text.Append("  notify-at: ").Append(limits.NotifyAtPercent.ToString(CultureInfo.InvariantCulture)).Append('\n');
         }
 
-        if (policy.DataRules.Count > 0 || policy.CloudReadsData != DataRule.Allow || !policy.CloudFallback)
+        if (!policy.CloudFallback) text.Append("fallback:\n  cloud: refuse\n");
+
+        if (policy.DataRules.Count > 0)
         {
             text.Append("data-rules:\n");
-            foreach (var source in policy.DataRules.GroupBy(r => r.Source).OrderBy(g => g.Key))
+            foreach (var item in Items(policy.DataRules))
             {
-                text.Append("  ").Append(AgentDataRules.SectionOf(source.Key)).Append(":\n");
-                foreach (var name in source.GroupBy(r => r.Name, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
-                {
-                    text.Append("    ").Append(Key(name.Key)).Append(":\n");
-                    foreach (var trait in name.GroupBy(r => r.Trait, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal))
-                    {
-                        text.Append("      ").Append(trait.Key).Append(':');
-                        if (trait.FirstOrDefault(r => r.Channel is null) is { } every) { text.Append(' ').Append(every.Kind).Append('\n'); continue; }
-                        text.Append('\n');
-                        foreach (var rule in trait.OrderBy(r => r.Channel, StringComparer.Ordinal)) text.Append("        ").Append(Key(rule.Channel!)).Append(": ").Append(rule.Kind).Append('\n');
-                    }
-                }
-            }
-            if (policy.CloudReadsData != DataRule.Allow || !policy.CloudFallback)
-            {
-                text.Append("  cloud-providers:\n");
-                if (policy.CloudReadsData != DataRule.Allow) text.Append("    reads-data: ").Append(AgentPolicyLoader.DataRuleNames[(int)policy.CloudReadsData]).Append('\n');
-                if (!policy.CloudFallback) text.Append("    fallback: refuse\n");
+                text.Append("  - match: ").Append(item[0].Match.Yaml).Append('\n');
+                text.Append("    actions: { ").Append(string.Join(", ", item.Select(r => $"{r.Trait}: {r.Kind}"))).Append(" }\n");
             }
         }
         if (!policy.PersonMemory || !policy.WorkMemory)
@@ -133,18 +119,6 @@ public static class PolicyEditing
                 : $"Lowers the point at which administrators are told from {before.Limits.NotifyAtPercent}% to {after.Limits.NotifyAtPercent}% of a limit: they hear sooner."));
         }
 
-        if (before.CloudReadsData != after.CloudReadsData)
-        {
-            var loosens = after.CloudReadsData < before.CloudReadsData;   // Allow = 0 is the loosest
-            var rule = AgentPolicyLoader.DataRuleNames[(int)after.CloudReadsData];
-            changes.Add(new PolicyChange("data rule for cloud providers", loosens, after.CloudReadsData switch
-            {
-                DataRule.Allow => "Lets an agent bound to a cloud provider run the commands that read data, as any other agent: rows and values can reach the provider.",
-                DataRule.Ask => "An agent bound to a cloud provider asks the person every time before it runs a command that reads data.",
-                _ => "An agent bound to a cloud provider cannot run a command that reads data: those tools are left out.",
-            } + $" (reads-data: {rule})"));
-        }
-
         DescribeRules(changes, before.DataRules, after.DataRules);
 
         foreach (var (kind, was, now) in new[] { ("person", before.PersonMemory, after.PersonMemory), ("work", before.WorkMemory, after.WorkMemory) })
@@ -155,44 +129,64 @@ public static class PolicyEditing
 
         if (before.CloudFallback != after.CloudFallback)
             changes.Add(new PolicyChange("fallback to cloud providers", after.CloudFallback, after.CloudFallback
-                ? "A slot bound to a local model may fall through to a cloud provider when the local one fails: the conversation can then reach the provider. (fallback: allow)"
-                : "A slot never falls through to a cloud provider: a failing local model ends the conversation with a message instead (a tenant-only install). (fallback: refuse)"));
+                ? "A slot bound to a local model may fall through to a cloud provider when the local one fails: the conversation can then reach the provider. (fallback: cloud: allow)"
+                : "A slot never falls through to a cloud provider: a failing local model ends the conversation with a message instead (a tenant-only install). (fallback: cloud: refuse)"));
 
         return [.. changes.OrderByDescending(c => c.Loosens).ThenBy(c => c.Setting, StringComparer.Ordinal)];
     }
 
-    /// <summary>Each agent data rule added, removed or changed: a rule that refuses less than before loosens the install.</summary>
+    /// <summary>
+    /// The rules grouped back into the items of <c>data-rules:</c>: the rules of one item (the same <see cref="AgentDataRule.Item"/> and match, next to each other) together, in the order given; a rule made in code
+    /// (<see cref="AgentDataRule.Item"/> 0) is an item of its own.
+    /// </summary>
+    private static List<List<AgentDataRule>> Items(IReadOnlyList<AgentDataRule> rules)
+    {
+        var items = new List<List<AgentDataRule>>();
+        foreach (var rule in rules)
+        {
+            if (items.Count > 0 && rule.Item > 0 && items[^1][0].Item == rule.Item && items[^1][0].Match == rule.Match && items[^1].All(r => r.Trait != rule.Trait)) items[^1].Add(rule);
+            else items.Add([rule]);
+        }
+        return items;
+    }
+
+    /// <summary>
+    /// Each agent data rule added, removed or changed, by its match and trait: a rule that is less strict than before (or gone) loosens the install. When two items have the same match, the strictest of them counts, as
+    /// it does for a call.
+    /// </summary>
     private static void DescribeRules(List<PolicyChange> changes, IReadOnlyList<AgentDataRule> before, IReadOnlyList<AgentDataRule> after)
     {
-        static (AgentDataSource, string, string?, string) KeyOf(AgentDataRule r) => (r.Source, r.Name, r.Channel, r.Trait);
-        static int Strictness(AgentDataRule? r) => r?.Kind switch { OperationRules.Refuse => 2, OperationRules.Ask => 1, _ => 0 };
-        var was = before.GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.First());
-        var now = after.GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.First());
-        foreach (var key in was.Keys.Concat(now.Keys).Distinct().OrderBy(k => k.Item1).ThenBy(k => k.Item2, StringComparer.Ordinal).ThenBy(k => k.Item3, StringComparer.Ordinal))
+        static Dictionary<(AgentDataMatch, string), AgentDataRule> Strictest(IReadOnlyList<AgentDataRule> rules) =>
+            rules.GroupBy(r => (r.Match, r.Trait)).ToDictionary(g => g.Key, g => g.MaxBy(r => AgentDataRules.Strictness(r.Kind))!);
+        var was = Strictest(before);
+        var now = Strictest(after);
+        foreach (var key in was.Keys.Concat(now.Keys).Distinct().OrderBy(k => k.Item1.Yaml, StringComparer.Ordinal).ThenBy(k => k.Item2, StringComparer.Ordinal))
         {
             was.TryGetValue(key, out var old);
             now.TryGetValue(key, out var rule);
             if (old?.Kind == rule?.Kind) continue;
             var shown = rule ?? old!;
-            var loosens = Strictness(rule) < Strictness(old);
-            var agents = shown.Source switch
+            var loosens = AgentDataRules.Strictness(rule?.Kind) < AgentDataRules.Strictness(old?.Kind);
+            var agents = Agents(shown.Match);
+            var path = $"data-rules: match: {shown.Match.Yaml}, actions: {shown.Trait}";
+            changes.Add(new PolicyChange($"agent data rule of {shown.Subject}", loosens, rule?.Kind switch
             {
-                AgentDataSource.Channel => $"an agent in the channel '{shown.Name}'",
-                AgentDataSource.ModelProvider => $"an agent on the model provider '{shown.Name}'" + (shown.Channel is null ? "" : $" in the channel '{shown.Channel}'"),
-                _ => $"an agent through the MCP client '{shown.Name}'" + (shown.Channel is null ? "" : $" in the channel '{shown.Channel}'"),
-            };
-            var path = $"data-rules: {shown.Section}: {shown.Name}: {shown.Trait}{(shown.Channel is null ? "" : $": {shown.Channel}")}";
-            changes.Add(new PolicyChange($"agent data rule of {shown.Subject}", loosens, rule?.Kind == OperationRules.Refuse
-                ? $"Refuses {agents} the tools that read data. ({path}: refuse)"
-                : $"Lets {agents} run the tools that read data, unless another rule refuses them: rows and values can reach its model. ({path}: {rule?.Kind ?? "removed"})"));
+                OperationRules.Refuse => $"Refuses {agents} the tools that read data. ({path}: refuse)",
+                OperationRules.Ask => $"Makes {agents} ask the person every time before a tool that reads data. ({path}: ask)",
+                _ => $"Lets {agents} run the tools that read data, unless another rule refuses them: rows and values can reach its model. ({path}: {rule?.Kind ?? "removed"})",
+            }));
         }
     }
 
-    /// <summary>A name as a YAML key: as it is when it is plain, quoted otherwise.</summary>
-    private static string Key(string name) =>
-        name.Length > 0 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') && char.IsAsciiLetterOrDigit(name[0])
-            ? name
-            : "\"" + name.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+    /// <summary>The agents a match is about, in words: <c>an agent on the model provider 'cloud-model' in the channel 'prod'</c>, <c>an outside agent in the channel 'prod'</c>, <c>every agent</c>.</summary>
+    private static string Agents(AgentDataMatch match)
+    {
+        var kind = match.Agent switch { "outside" => "an outside agent", "built-in" => "the built-in agent", _ => "an agent" };
+        var who = match.ModelProvider is not null ? $"{kind} on the model provider '{match.ModelProvider}'" + (match.ModelLocation is null ? "" : $" when it is a {match.ModelLocation} one")
+            : match.ModelLocation is not null ? $"{kind} on any {match.ModelLocation} model provider"
+            : match.Agent is not null || match.Channel is not null ? kind : "every agent";
+        return who + (match.Channel is null ? "" : $" in the channel '{match.Channel}'");
+    }
 
     private static string Effect(Prompting setting, bool has, string trait) => !has
         ? $"agents may then set what any tool with that trait asks, down to the tool's own default."

@@ -1,97 +1,131 @@
+using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.Cli;
 using DbDataKit.Operations;
 
 namespace DbDataKit.Agents;
 
-/// <summary>What an agent data rule is set on: a channel, a model provider (an embedded agent's model) or an MCP client (an outside agent).</summary>
-public enum AgentDataSource
+/// <summary>
+/// Which agents' calls an agent data rule is about: the <c>match</c> of a rule in <c>data-rules:</c>. Each key that is set must fit the call; a key left out fits every call. <see cref="ModelLocation"/> names the locality of
+/// the model provider's connection (<c>cloud</c> or <c>local</c>), so a rule on <c>cloud</c> holds for a provider added after it was written. <see cref="Agent"/> names the kind of agent: <c>outside</c> (an agent
+/// through an MCP client) or <c>built-in</c> (the product's own agent on a model provider). Design: docs/agent-tools.md#agent-data-rules
+/// </summary>
+public sealed record AgentDataMatch(string? Channel = null, string? ModelProvider = null, string? ModelLocation = null, string? Agent = null)
 {
-    Channel,
-    ModelProvider,
-    McpClient,
+    /// <summary>The keys of <c>match</c>, as the file spells them, in the order a rule is written.</summary>
+    public static readonly string[] Keys = ["channel", "agent", "model-provider", "model-location"];
+
+    /// <summary>The values of <c>agent</c>: an outside agent through an MCP client, or the product's own agent on a model provider.</summary>
+    public static readonly string[] AgentKinds = ["outside", "built-in"];
+
+    /// <summary>The value of the key as the file spells it, or null when the match does not set it.</summary>
+    public string? this[string key] => key switch
+    {
+        "channel" => Channel,
+        "model-provider" => ModelProvider,
+        "model-location" => ModelLocation,
+        "agent" => Agent,
+        _ => throw new ArgumentOutOfRangeException(nameof(key), key, "Not a key of an agent data rule's match."),
+    };
+
+    /// <summary>The match as one flow mapping of the file: <c>{ model-provider: cloud-model, channel: prod }</c>; <c>{}</c> for a match that sets nothing.</summary>
+    public string Yaml
+    {
+        get
+        {
+            var set = Keys.Where(k => this[k] is not null).Select(k => $"{k}: {AgentDataRules.YamlName(this[k]!)}").ToList();
+            return set.Count == 0 ? "{}" : "{ " + string.Join(", ", set) + " }";
+        }
+    }
+
+    /// <summary>
+    /// Whom the rule is about, in words, as a refusal and the policy editor say it: <c>the model provider 'cloud-model' for the channel 'prod'</c>, <c>every cloud model provider</c>, <c>the channel 'prod'</c>,
+    /// <c>every outside agent</c>, <c>every agent</c>.
+    /// </summary>
+    public string Words
+    {
+        get
+        {
+            var who = new List<string>();
+            if (Agent is not null) who.Add(Agent == "outside" ? "every outside agent" : "the built-in agent");
+            if (ModelProvider is not null) who.Add($"the model provider '{ModelProvider}'" + (ModelLocation is null ? "" : $" when it is a {ModelLocation} one"));
+            else if (ModelLocation is not null) who.Add($"every {ModelLocation} model provider");
+            if (who.Count == 0) return Channel is null ? "every agent" : $"the channel '{Channel}'";
+            return string.Join(" on ", who) + (Channel is null ? "" : $" for the channel '{Channel}'");
+        }
+    }
 }
 
 /// <summary>
-/// One agent data rule: on what it is set (<see cref="Source"/> and <see cref="Name"/>), the trait of the operations it is about (<c>reads-data</c>) and its kind (<c>allow</c> or <c>refuse</c>; <c>ask</c> only
-/// from the earlier <c>cloud-providers</c> form). A rule of a model provider or an MCP client may hold in one channel only (<see cref="Channel"/>). Design: docs/agent-tools.md#agent-data-rules
+/// One action of an agent data rule: which agents' calls it is about (<see cref="Match"/>), the trait of the operations it acts on (<c>reads-data</c>) and its kind (<c>allow</c>, <c>ask</c> or <c>refuse</c>). An item
+/// of <c>data-rules:</c> whose <c>actions</c> name several traits gives one of these per trait, each with the item's place in the list (<see cref="Item"/>, from 1). Design: docs/agent-tools.md#agent-data-rules
 /// </summary>
-public sealed record AgentDataRule(AgentDataSource Source, string Name, string Trait, string Kind)
+public sealed record AgentDataRule(AgentDataMatch Match, string Trait, string Kind)
 {
-    /// <summary>The channel a model provider's or an MCP client's rule holds in; null when it holds in every channel. A channel's own rule has none.</summary>
-    public string? Channel { get; init; }
-
-    /// <summary>True for a rule read from the earlier form <c>data-rules: cloud-providers</c>: one such rule per cloud model provider.</summary>
-    public bool FromCloudProviders { get; init; }
+    /// <summary>The place of the rule's item in <c>data-rules:</c>, from 1; 0 for a rule made in code.</summary>
+    public int Item { get; init; }
 
     /// <summary>The rule as a person reads it: <c>reads-data: refuse</c>.</summary>
     public string Setting => $"{Trait}: {Kind}";
 
-    /// <summary>The section of the install policy that holds rules of this source.</summary>
-    public string Section => FromCloudProviders ? "cloud-providers" : AgentDataRules.SectionOf(Source);
-
-    /// <summary>What the rule is set on, in words: <c>the model provider 'cloud-model' for the channel 'prod'</c>.</summary>
-    public string Subject => (Source switch
-    {
-        AgentDataSource.Channel => $"the channel '{Name}'",
-        AgentDataSource.ModelProvider => $"the model provider '{Name}'",
-        _ => $"the MCP client '{Name}'",
-    }) + (Channel is null ? "" : $" for the channel '{Channel}'");
+    /// <summary>Whom the rule is about, in words: <c>the model provider 'cloud-model' for the channel 'prod'</c>.</summary>
+    public string Subject => Match.Words;
 }
 
 /// <summary>
-/// The agent data rules a host enforces and the file they were set in. <see cref="From"/> reads them from the install policy; the earlier form <c>data-rules: cloud-providers: { reads-data: ... }</c>
-/// becomes one rule per model provider whose definition says it is a cloud one, so the stage reads every rule in one shape.
+/// The agent data rules a host enforces, the file they were set in, and the locality of each model provider the install has now (<see cref="Locations"/>), which a rule on <c>model-location</c> is matched against.
+/// <see cref="From"/> reads them from the install policy and the install's model providers.
 /// </summary>
-/// <param name="Rules">The rules, in no particular order: the strictest that applies wins.</param>
+/// <param name="Rules">The rules, in no particular order: every one that applies is read and the strictest wins.</param>
 /// <param name="Where">Where the rules were set, as a refusal names it: <c>agent-policy.yml</c>.</param>
 public sealed record AgentDataRules(IReadOnlyList<AgentDataRule> Rules, string Where)
 {
     public static readonly AgentDataRules None = new([], "");
 
-    /// <summary>The traits a rule can name in this version.</summary>
+    /// <summary>The traits a rule can act on in this version.</summary>
     public static readonly string[] TraitNames = ["reads-data"];
 
-    /// <summary>The kinds a rule of this version takes.</summary>
-    public static readonly string[] Kinds = [OperationRules.Allow, OperationRules.Refuse];
+    /// <summary>The kinds an action takes, loosest first.</summary>
+    public static readonly string[] Kinds = [OperationRules.Allow, OperationRules.Ask, OperationRules.Refuse];
 
-    public static string SectionOf(AgentDataSource source) => source switch
-    {
-        AgentDataSource.Channel => "channels",
-        AgentDataSource.ModelProvider => "model-providers",
-        _ => "mcp-clients",
-    };
+    /// <summary>The model providers by name (without regard to case) and the locality of each one's connection: <c>cloud</c> or <c>local</c>.</summary>
+    public IReadOnlyDictionary<string, string> Locations { get; init; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The rules of an install policy, with its earlier <c>cloud-providers</c> rule as a rule of each cloud model provider in <paramref name="providers"/>.</summary>
+    /// <summary>How strict a kind is: allow 0, ask 1, refuse 2.</summary>
+    public static int Strictness(string? kind) => kind switch { OperationRules.Refuse => 2, OperationRules.Ask => 1, _ => 0 };
+
+    /// <summary>The rules of an install policy, with the locality of each model provider in <paramref name="providers"/> for the rules on <c>model-location</c>.</summary>
     /// <param name="policy">The install policy.</param>
     /// <param name="where">The policy's file as a refusal names it.</param>
-    /// <param name="providers">The model providers of the install; only the cloud ones get the earlier rule.</param>
+    /// <param name="providers">The model providers of the install as they are now; a provider added after a rule was written is matched by its locality like the others.</param>
     public static AgentDataRules From(AgentPolicy policy, string where, IEnumerable<ModelProviderDefinition> providers)
     {
         ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(providers);
-        var rules = new List<AgentDataRule>(policy.DataRules);
-        if (policy.CloudReadsData != DataRule.Allow)
-        {
-            var kind = policy.CloudReadsData == DataRule.Refuse ? OperationRules.Refuse : OperationRules.Ask;
-            rules.AddRange(providers.Where(p => p.Cloud).Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase)
-                .Select(name => new AgentDataRule(AgentDataSource.ModelProvider, name, "reads-data", kind) { FromCloudProviders = true }));
-        }
-        return new AgentDataRules(rules, where);
+        var locations = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in providers) locations.TryAdd(p.Name, p.Location);
+        return new AgentDataRules(policy.DataRules, where) { Locations = locations };
     }
+
+    /// <summary>A name as a YAML scalar: as it is when it is plain, quoted otherwise.</summary>
+    internal static string YamlName(string name) =>
+        name.Length > 0 && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.') && char.IsAsciiLetterOrDigit(name[0])
+            ? name
+            : new StringBuilder("\"").Append(name.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)).Append('"').ToString();
 }
 
 /// <summary>
-/// The rule stage of the agent data rules (<see cref="IOperationRuleStage"/>). For an operation whose traits say it reads data, it answers with the strictest rule that applies to the call: refuse, then
-/// ask, then allow. A rule applies when it is set on the call's channel, or on the model provider (an embedded agent) or the MCP client (an outside agent) the call runs through, in every channel or
-/// in the call's channel. Names compare without regard to case. A call that does not name its model provider or MCP client is held to every rule of that kind. The stage only narrows: the role
-/// check before it has already allowed the person. Design: docs/agent-tools.md#agent-data-rules
+/// The rule stage of the agent data rules (<see cref="IOperationRuleStage"/>). For an operation whose traits say it reads data, it answers with the strictest rule that applies to the call: refuse, then ask, then allow.
+/// A rule applies when every key of its match fits the call: <c>channel</c> the call's channel (a call that belongs to no channel fits no rule that names one), <c>agent</c> how the agent connects (<c>outside</c>
+/// through an MCP client, <c>built-in</c> on a model provider), <c>model-provider</c> and <c>model-location</c> the model provider the built-in agent runs on. Names compare without regard to case. A built-in
+/// agent's call that does not name its model provider fits every <c>model-provider</c>, and a provider whose locality is not known fits every <c>model-location</c>. The stage only narrows: the role check before it has already allowed the person.
+/// Design: docs/agent-tools.md#agent-data-rules
 /// </summary>
 public sealed class AgentDataRuleStage : IOperationRuleStage
 {
     private readonly Func<AgentDataRules> _rules;
 
-    /// <param name="rules">The rules as they are now; called once per agent's call of an operation that reads data, so a host can give a set it reloads when the policy changes.</param>
+    /// <param name="rules">The rules as they are now; called once per agent's call of an operation that reads data, so a host can give a set it reloads when the policy or the model providers change.</param>
     public AgentDataRuleStage(Func<AgentDataRules> rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
@@ -112,37 +146,39 @@ public sealed class AgentDataRuleStage : IOperationRuleStage
         AgentDataRule? ask = null;
         foreach (var rule in set.Rules)
         {
-            if (rule.Trait != "reads-data" || !Applies(rule, caller)) continue;
+            if (rule.Trait != "reads-data" || !Applies(rule.Match, caller, set)) continue;
             if (rule.Kind == OperationRules.Refuse) return ValueTask.FromResult(OperationRuleDecision.Refuse(Words(rule, caller, set.Where)));
             if (rule.Kind == OperationRules.Ask) ask ??= rule;
         }
         return ValueTask.FromResult(ask is null ? OperationRuleDecision.Allow : OperationRuleDecision.Ask(Words(ask, caller, set.Where)));
     }
 
-    private static bool Applies(AgentDataRule rule, OperationCaller caller)
+    /// <summary>Whether every key of <paramref name="match"/> fits the call.</summary>
+    public static bool Applies(AgentDataMatch match, OperationCaller caller, AgentDataRules set)
     {
-        if (rule.Channel is not null && !Same(rule.Channel, caller.Channel)) return false;
-        return rule.Source switch
-        {
-            AgentDataSource.Channel => Same(rule.Name, caller.Channel),
-            AgentDataSource.ModelProvider => caller.Connection == OperationConnection.EmbeddedAgent && (caller.Via is null || Same(rule.Name, caller.Via)),
-            _ => caller.Connection == OperationConnection.McpClient && (caller.Via is null || Same(rule.Name, caller.Via)),
-        };
+        ArgumentNullException.ThrowIfNull(match);
+        ArgumentNullException.ThrowIfNull(caller);
+        ArgumentNullException.ThrowIfNull(set);
+        if (match.Channel is not null && !Same(match.Channel, caller.Channel)) return false;
+        var embedded = caller.Connection == OperationConnection.EmbeddedAgent;
+        if (match.ModelProvider is not null && !(embedded && (caller.Via is null || Same(match.ModelProvider, caller.Via)))) return false;
+        if (match.ModelLocation is not null && !(embedded && (caller.Via is null || !set.Locations.TryGetValue(caller.Via, out var location) || Same(match.ModelLocation, location)))) return false;
+        if (match.Agent is not null && !(match.Agent == "outside" ? caller.Connection == OperationConnection.McpClient : embedded)) return false;
+        return true;
     }
 
     private static bool Same(string name, string? other) => other is not null && string.Equals(name, other, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The rule in words, as the refusal and the audit carry it: the setting, what it is set on and the file. A caller that named no model provider or MCP client is not told the name of the one whose rule
-    /// held, only its kind.
+    /// The rule in words, as the refusal and the audit carry it: the setting, whom it is about and the file. A caller that named no model provider is not told the name of the one whose rule held.
     /// </summary>
     private static string Words(AgentDataRule rule, OperationCaller caller, string where)
     {
-        var subject = rule.Source != AgentDataSource.Channel && caller.Via is null
-            ? (rule.Source == AgentDataSource.ModelProvider ? "a model provider, which holds for an agent that does not name its model provider" : "an MCP client, which holds for an agent that does not name its MCP client")
-              + (rule.Channel is null ? "" : $", in the channel '{rule.Channel}'")
+        var m = rule.Match;
+        var subject = caller.Via is null && m.ModelProvider is not null
+            ? "a model provider, which holds for an agent that does not name its model provider" + (m.Channel is null ? "" : $", in the channel '{m.Channel}'")
             : rule.Subject;
         var place = string.IsNullOrEmpty(where) ? "" : $", set in {where}";
-        return $"the rule '{rule.Setting}' of {subject}{place}{(rule.FromCloudProviders ? " under data-rules: cloud-providers" : "")}";
+        return $"the rule '{rule.Setting}' of {subject}{place}";
     }
 }

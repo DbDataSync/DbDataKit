@@ -35,7 +35,7 @@ public sealed record AgentSlotView(string Slot, IReadOnlyList<string> Agents, bo
 /// <summary>
 /// The model providers and slots of the console (plan 27a AG05): a provider is a <b>connection of kind <c>model-provider</c></b> (<c>connections/&lt;name&gt;.yml</c>, kept by <see cref="ConsoleConnections"/>, plan 27a IX01) and a slot is a
 /// <b>binding</b> (<c>bindings.yml</c>, section <c>models:</c>, kept by <see cref="ConsoleBindings"/>, plan 27a IX23: one reader, one rule for every slot of the suite); this builds the <see cref="IAgentModels"/> the agents use from them. A provider's key is a secret reference; the key itself is kept in the console's secret store (<see cref="ConsoleConnections.SecretNameFor"/>) when a person types it, and is never in a file, a view, an audit row or a message. <b>Fallback:</b> a slot bound to several
-/// models is tried in order with back-off (<see cref="FallbackChatClient"/>); the install policy's rule (<c>data-rules: cloud-providers: fallback: refuse</c>, a tenant-only install, plan 27a AG21) keeps a cloud provider out of every position after the first; the file is part of the cache stamp, so a change is seen by the next call.
+/// models is tried in order with back-off (<see cref="FallbackChatClient"/>); the install policy's <c>fallback: { cloud: refuse }</c> (a tenant-only install) keeps a cloud provider out of every position after the first; the file is part of the cache stamp, so a change is seen by the next call.
 /// </summary>
 public sealed class ConsoleModels : IAgentModels
 {
