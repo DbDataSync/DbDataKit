@@ -13,7 +13,11 @@ What happens on each call:
   `Permission` and the code `binding-read-only`, before anything reaches the system.
 - **The outbound list.** Before a database connection opens, the host and port in its secret connection string are compared with the address
   stored with it: a mismatch is refused naming both (`outbound-mismatch`), and the address is checked against the service's outbound list
-  (`outbound-refused`). A file store's server is checked the same way. An HTTP connection's address is checked when it opens, and every
+  (`outbound-refused`). Each engine's composer reads the address from its own kind of connection string
+  (`IConnectionStringComposer.ReadEndpoint`): `Server=tcp:db.example,1433` in an ODBC string for SQL Server, `grpc+tls://lake.example:31337` in a
+  Flight SQL login. While the list limits the runner, a connection string with no address the
+  runner can read is refused (`outbound-unknown`). An ODBC string that names a DSN is one: its server is in the driver manager's settings. A file
+  store's server is checked the same way as a database. An HTTP connection's address is checked when it opens, and every
   connection its client opens goes through the gate's handler, so a redirect or a paging link to a host that is not listed is refused too.
 - **The trace and the audit.** Each call is a span of the source `DbDataKit.Connectors`, a log line, and a `HostedCall` written to the
   `IHostedCallAudit` the host gives: the run, the slot, the connection, the operation, a path, table or method and path (never a query string, a
