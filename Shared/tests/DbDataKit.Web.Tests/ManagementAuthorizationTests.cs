@@ -54,9 +54,10 @@ public class ManagementAuthorizationTests
     }
 
     [Fact]
-    public void Author_Approver_and_Admin_do_not_imply_each_other()
+    public void Author_and_Approver_do_not_imply_each_other_and_Admin_holds_both()
     {
-        Assert.False(ManagementAuthorization.Authorize(Token(ServerRole.Admin), Command(EffectClass.RepoFilesOnly)).Allowed);
+        Assert.True(ManagementAuthorization.Authorize(Token(ServerRole.Admin), Command(EffectClass.RepoFilesOnly)).Allowed);
+        Assert.True(ManagementAuthorization.Authorize(Token(ServerRole.Admin), Command(EffectClass.TargetWrites)).Allowed);
         Assert.False(ManagementAuthorization.Authorize(Token(ServerRole.Author), Command(EffectClass.TargetWrites)).Allowed);
         Assert.False(ManagementAuthorization.Authorize(Token(ServerRole.Approver), Command(EffectClass.TrackingTablesOnly)).Allowed);
         Assert.True(ManagementAuthorization.Authorize(Token(ServerRole.Admin), Command(EffectClass.TargetDataWrites)).Allowed);

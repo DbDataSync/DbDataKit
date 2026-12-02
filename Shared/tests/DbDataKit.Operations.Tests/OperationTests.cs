@@ -73,7 +73,7 @@ public sealed class OperationTests
     [Fact]
     public void The_web_role_names_of_a_server_role_include_what_it_implies()
     {
-        Assert.True(OperationEndpoints.RoleNames(ServerRole.Admin).SetEquals(["viewer", "operator", "admin"]));
+        Assert.True(OperationEndpoints.RoleNames(ServerRole.Admin).SetEquals(["viewer", "operator", "author", "approver", "admin"]));
     }
 
     [Fact]
