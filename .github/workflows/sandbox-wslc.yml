@@ -2,6 +2,9 @@
 # (Shared/tests/DbDataKit.Sandbox.WslcProbe) starts a wslc session through wslc's own API and runs containers with the options the sandbox launcher
 # gives a run, as the job's account, as a Windows service under a local account with a profile and under a virtual service account, and with the
 # policy AllowWSLContainerPrivileged set to 0. wslc-check.ps1 prints what each run saw and fails when a required check did not pass.
+# Then the sandbox launcher itself on wslc (launcher-check.ps1): as the job's account on a pipe of its own, and installed as the Windows service
+# DbDataSandbox under NT SERVICE\DbDataSandbox, with our runtime image built by the wslc command; and the launcher's own suite
+# (DbDataKit.Sandbox.Tests: the request checks and the named pipe) on Windows Server 2025.
 # Design: docs/sandbox.md. docs/ci-lessons.md, "Sandbox launcher (containers)".
 
 name: Sandbox wslc check (Windows Server 2025)
@@ -10,11 +13,14 @@ name: Sandbox wslc check (Windows Server 2025)
 # changed (scripts/affected.py).
 on:
   push:
-    branches: [main, next]
+    branches: [main, next, backup/sandbox-11]
     paths:
       - ".github/workflows/sandbox-wslc.yml"
       - "Shared/tests/DbDataKit.Sandbox.WslcProbe/**"
       - "Shared/src/DbDataKit.Sandbox/**"
+      - "Shared/src/DbDataKit.Sandbox.Wslc/**"
+      - "Shared/tests/DbDataKit.Sandbox.Tests/**"
+      - "DbDataSandbox/**"
       - "Directory.Packages.props"
       - "!**.md"    # Markdown alone starts nothing (scripts/ci_paths.py); the last match wins, so this is last
   workflow_dispatch:
@@ -68,6 +74,16 @@ jobs:
       - name: Check wslc as the job's account, as a service under a local account and under a virtual account, and the policy
         shell: pwsh
         run: ./Shared/tests/DbDataKit.Sandbox.WslcProbe/wslc-check.ps1 -Probe C:\wslcprobe\bin\wslc-probe.exe
+      - name: Publish the launcher's Windows build
+        shell: pwsh
+        run: dotnet publish DbDataSandbox/src/DbDataSandbox -f net10.0-windows10.0.26100.0 -c Release -r win-x64 --self-contained -o C:\wslcprobe\launcher
+      - name: Check the launcher on wslc, as the job's account and as the service DbDataSandbox
+        shell: pwsh
+        run: ./Shared/tests/DbDataKit.Sandbox.WslcProbe/launcher-check.ps1 -Probe C:\wslcprobe\bin\wslc-probe.exe -Launcher C:\wslcprobe\launcher\dbdatakit-sandbox.exe -ImageContext DbDataSandbox/runtime-image
+      - name: The launcher's suite on Windows (request checks, the named pipe)
+        shell: pwsh
+        working-directory: Shared
+        run: dotnet test --project tests/DbDataKit.Sandbox.Tests -c Release
       - name: Try a container with the wslc command
         shell: pwsh
         continue-on-error: true

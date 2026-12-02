@@ -75,19 +75,6 @@ public static class SandboxInstall
         return text.ToString();
     }
 
-    /// <summary>
-    /// The registry an image is pulled from, as wslc's policy <c>WSLContainerRegistryAllowlist</c> names it: the first part of the name when it
-    /// holds a dot or a colon or is <c>localhost</c>, and <c>docker.io</c> otherwise. Example: <c>mcr.microsoft.com/dotnet/runtime:10.0</c> is
-    /// pulled from <c>mcr.microsoft.com</c>.
-    /// </summary>
-    public static string RegistryOf(string image)
-    {
-        var slash = image.IndexOf('/', StringComparison.Ordinal);
-        if (slash < 0) return "docker.io";
-        var first = image[..slash];
-        return first.Contains('.') || first.Contains(':') || first == "localhost" ? first : "docker.io";
-    }
-
     /// <summary>The runtimes a release ships (<c>runtimes.yaml</c> beside the program): each name with its image.</summary>
     public static IReadOnlyDictionary<string, string> ShippedRuntimes(string file)
     {

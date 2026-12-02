@@ -4,7 +4,6 @@ using DbDataKit.Sandbox;
 using DbDataKit.Sandbox.Wslc;
 using DbDataKit.Security.Acl;
 using Microsoft.Extensions.Logging;
-using Microsoft.Win32;
 
 namespace DbDataSandbox.Windows;
 
@@ -22,9 +21,6 @@ internal static class WindowsLauncher
 
     /// <summary>Where <c>install</c> puts the program unless told otherwise: <c>%ProgramFiles%\DbDataKit\sandbox</c>.</summary>
     public static string DefaultProgramFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "DbDataKit", "sandbox");
-
-    private const string PolicyKey = @"Software\Policies\WSL";
-    private const string AllowlistKey = PolicyKey + @"\WSLContainerRegistryAllowlist";
 
     private const string DevelopmentOnly =
         "The sandbox launcher on Windows runs on wslc, which Microsoft supports for development workloads only: use it for development and test " +
@@ -73,15 +69,15 @@ internal static class WindowsLauncher
 
     /// <summary>
     /// <c>install --serve &lt;account&gt;</c>, as an administrator: copies the program to <paramref name="to"/>, adds the account to the settings
-    /// file (made when missing) with the release's wslc runtimes, makes the launcher's folder for the service's account alone, registers the service
-    /// under its virtual account, and sets wslc's machine policy: no privileged container or added capability, and images pulled only from the
-    /// registries of the release's runtimes. It does not start the service.
+    /// file (made when missing) with the release's wslc runtimes, makes the launcher's folder for the service's account alone and registers the
+    /// service under its virtual account. It sets no machine-wide wslc policy, which would hold for every user of wslc on the machine, and it does
+    /// not start the service.
     /// </summary>
     public static async Task<int> InstallAsync(string path, string serve, string to, TextWriter output, TextWriter error)
     {
         if (!AclHelper.IsElevatedAdministrator())
         {
-            await error.WriteLineAsync("dbdatakit-sandbox install: run it as an administrator; it registers a Windows service and sets wslc's machine policy.");
+            await error.WriteLineAsync("dbdatakit-sandbox install: run it as an administrator; it registers a Windows service.");
             return 1;
         }
         try
@@ -111,13 +107,16 @@ internal static class WindowsLauncher
             if (runtimes.Count == 0)
                 await output.WriteLineAsync($"No runtime image for wslc came with this release: list one under `runtimes` in {path} before the service starts.");
 
+            // under `dotnet dbdatakit-sandbox.dll` (a package built on another system has no .exe) the service starts it the same way
+            var underDotnet = Environment.ProcessPath is { } host && string.Equals(Path.GetFileName(host), "dotnet.exe", StringComparison.OrdinalIgnoreCase);
+            string[] serveArguments = ["serve", "--settings", Path.GetFullPath(path)];
             var spec = new ServiceInstallSpec
             {
                 Name = ServiceName,
                 DisplayName = "DbDataKit sandbox launcher",
                 Description = "Runs author code in wslc containers for the Runner and the Workspace (development and test installs).",
-                BinaryPath = Path.Combine(target, "dbdatakit-sandbox.exe"),
-                Arguments = ["serve", "--settings", Path.GetFullPath(path)],
+                BinaryPath = underDotnet ? Environment.ProcessPath! : Path.Combine(target, "dbdatakit-sandbox.exe"),
+                Arguments = underDotnet ? [Path.Combine(target, "dbdatakit-sandbox.dll"), .. serveArguments] : serveArguments,
                 Account = ServiceAccount.Virtual(ServiceName),
                 StartMode = ServiceStartMode.AutomaticDelayed,
             };
@@ -126,10 +125,6 @@ internal static class WindowsLauncher
             else manager.Reconfigure(spec, password: null);
             await output.WriteLineAsync($@"Registered the service {ServiceName} under NT SERVICE\{ServiceName}. Start it with: sc.exe start {ServiceName}");
 
-            var registries = SetPolicy(runtimes.Values);
-            await output.WriteLineAsync("Set wslc's machine policy: AllowWSLContainerPrivileged is 0" +
-                (registries.Count > 0 ? $", and WSLContainerRegistryAllowlist lists {string.Join(", ", registries)}" : "") +
-                ". The policy holds for every account on this machine that uses wslc.");
             await output.WriteLineAsync(DevelopmentOnly);
             return 0;
         }
@@ -138,27 +133,5 @@ internal static class WindowsLauncher
             await error.WriteLineAsync($"dbdatakit-sandbox install: {e.Message}");
             return 1;
         }
-    }
-
-    /// <summary>
-    /// Sets <c>AllowWSLContainerPrivileged</c> to 0 and adds the registry of each image to <c>WSLContainerRegistryAllowlist</c>, keeping the
-    /// registries already listed; returns the registries the list now holds.
-    /// </summary>
-    private static List<string> SetPolicy(IEnumerable<string> images)
-    {
-        using (var policy = Registry.LocalMachine.CreateSubKey(PolicyKey, writable: true))
-            policy.SetValue("AllowWSLContainerPrivileged", 0, RegistryValueKind.DWord);
-        var wanted = images.Select(SandboxInstall.RegistryOf).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (wanted.Count == 0) return [];
-        using var allowlist = Registry.LocalMachine.CreateSubKey(AllowlistKey, writable: true);
-        var listed = allowlist.GetValueNames().Select(n => allowlist.GetValue(n) as string).OfType<string>().Where(v => v.Length > 0).ToList();
-        var next = 1;
-        foreach (var registry in wanted.Where(r => !listed.Contains(r, StringComparer.OrdinalIgnoreCase)))
-        {
-            while (allowlist.GetValue("AllowedRegistry" + next) is not null) next++;
-            allowlist.SetValue("AllowedRegistry" + next, registry, RegistryValueKind.String);
-            listed.Add(registry);
-        }
-        return listed;
     }
 }
