@@ -106,7 +106,7 @@ internal sealed class GrpcRunBackend : IRunBackend, IAsyncDisposable
         var request = new AdvanceRequest();
         foreach (var write in checkpoints)
         {
-            var change = new Protocol.V1.CheckpointChange { Name = write.Name, ItemKey = write.ItemKey, ExpectedVersion = write.ExpectedVersion };
+            var change = new DbDataKit.Runner.Protocol.V1.CheckpointChange { Name = write.Name, ItemKey = write.ItemKey, ExpectedVersion = write.ExpectedVersion };
             foreach (var (part, value) in write.Parts) change.Parts[part] = WireConvert.ToWire(value);
             request.Checkpoints.Add(change);
         }

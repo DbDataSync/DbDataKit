@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>DbDataKit.Jobs</RootNamespace>
-    <Description>DbDataKit.Jobs a .NET job is written against (plan 28b): RunnerJob, typed progress, steps, units and counters, the type-state step calls, and an in-process run on the real stores. Ships the analyzer that checks step and unit names.</Description>
+    <Description>The library a .NET job is written against (plan 28b): RunnerJob, typed progress, steps, units and counters, the type-state step calls, and an in-process run on the real stores. Ships the analyzer that checks step and unit names.</Description>
     <IsPackable>true</IsPackable>
     <NoWarn>$(NoWarn);CS1573;CS1572</NoWarn>
   </PropertyGroup>
@@ -19,5 +19,9 @@
     <!-- the analyzer is built first and travels in the package, under analyzers/ -->
     <ProjectReference Include="..\DbDataKit.Jobs.Analyzers\DbDataKit.Jobs.Analyzers.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <None Include="..\DbDataKit.Jobs.Analyzers\bin\$(Configuration)\netstandard2.0\DbDataKit.Jobs.Analyzers.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the job library's types use the runner's shared contracts (TaskEnd, TaskRef, TaskFailureKind) without a using in each file -->
+    <Using Include="DbDataKit.Runner" />
   </ItemGroup>
 </Project>

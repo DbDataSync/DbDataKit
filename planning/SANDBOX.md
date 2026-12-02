@@ -120,7 +120,6 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 | SANDBOX-18 | Interface packages for the run's own services: progress, steps, logs, the work queue and tracking get versioned interface packages with nothing else in them (like `DbDataKit.Connections.Api*`), split out of the job library; the library keeps the implementations, and a job compiles against the interfaces only | none | M | a test job that references only the interface packages and the connection APIs builds and runs on the Runner; the existing job tests pass unchanged |
 | SANDBOX-19 | The in-process backing: an Unsandboxed (allowed) job's connection-API slots are filled with the connectors directly (`DbDataKit.Connectors`), with the binding's login in the job's process and the outbound list checked when each connection opens; today they are filled only with hosted handles | SANDBOX-18 | M | the same job passes sandboxed (hosted) and unsandboxed (in process) with no change to its code; an address off the list is refused in process too |
 | SANDBOX-20 | The older direct clients (`ConnectionGrant`, `OutsideHttp`, the file clients) are marked unsupported for new jobs in their docs and by the code analyzers, as a warning; they keep working | SANDBOX-19 | S | an analyzer test: a job that uses one gets the warning naming the supported interface to use instead; existing jobs build unchanged |
-| SANDBOX-21 | Rename the job library so "kit" names nothing: the `DbDataKit.Jobs` namespace and packages (`.Kit`, `.Kit.Http`, `.Kit.Landing`, `.Kit.Testing`, `.Kit.Formats`, `.Kit.Changes`, `.Kit.Outbound`, `.Kit.Analyzers`) take the name `DbDataKit.Jobs` (`DbDataKit.Jobs.Http`, `DbDataKit.Jobs.Testing`, and so on), and every doc, comment, screen and template that says "`DbDataKit.Jobs`" names the library or the specific class instead. The old package names fail with a message naming the new ones; a check in `scripts/` refuses "`DbDataKit.Jobs`" and `DbDataKit.Jobs` in new text | none | M | the solution builds under the new names; the check fails on a planted "`DbDataKit.Jobs`"; templates and docs use the new names |
 | SANDBOX-22 | A versioning strategy for the job contract (the connection APIs and the run's services, their interfaces and the records they pass), brought to the owner as a design first: how a version is numbered and frozen (like `docs/formats.json`), what change is allowed within a version (adding a member with a default, adding a record field) and what needs a new version, how two versions co-exist in one Runner and in one job (side-by-side interface packages, or an old version served through the new one), how a package says which versions it was built against, and how the Runner refuses one it cannot serve. The design weighs at least (a) one package per API, with side-by-side packages for each major version and shims from an old version to the new, and (b) one package holding every version in V1/V2 namespaces or suffixes, where a new version may extend the old interface, a SemVer major release drops versions no longer supported, and separate shim packages keep the old ones working for a short migration; each with its cost to the suite's maintainers and to package authors. Goal: once an interface is stable and supported, moving to a new version is simple and safe | none | S | the owner has approved the design; it is written into the APIs' docs and `docs/formats.json` lists the stable interfaces |
 
 ## What exists today
@@ -933,6 +932,38 @@ and the folder it is fetched into stay in Build's folder (`DbDataBuild/scripts/p
 `DbDataBuild/native/`), so the native cache, `scripts/check_native_cache.py` and Build's release need no change. Options: (a) as built;
 (b) move them to the root as DuckDB's are (`polyglot.pin`, `scripts/fetch-polyglot.sh`, `.polyglot/<rid>/`), with the cache action, the check,
 Build's scripts and docs in the same task. Recommendation: (b), as a task of its own after SANDBOX-17.
+
+### SANDBOX-P50: the manifest key `built_against.kit`
+
+Default, awaiting the owner. The job library is `DbDataKit.Jobs`, but a package manifest still writes its contract as
+`built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }`, because `package/1` is frozen; the C# property is now
+`BuiltAgainst.Jobs` and the Runner's refusal says "built against DbDataKit.Jobs contract 0". Options: (a) as built: the key keeps its name;
+(b) rename the key to `jobs` in place, as the owner allowed for `access:` on 2026-11-12, re-recording the hash: a manifest that says `kit:`
+then fails, naming the new key; (c) rename it in a `package/2`, the reader taking both. Recommendation: (b) now, while the suite is before its
+first stable release and every package is rebuilt by `package build` anyway.
+
+### SANDBOX-P51: the old word in the index of subjects
+
+Default, awaiting the owner. `planning/README.md` describes INTEGRATIONS by the old word for the job library (line 44, "features: the ...,
+its sources and targets, triggers and screens"); a worker does not edit the index, so the line is in `scripts/kit_name_baseline.txt` and `check_kit_name.py`
+passes over it. Options: (a) a session changes it to "`DbDataKit.Jobs`, its sources and targets, triggers and screens" and deletes the baseline
+line (the check then fails until the line goes, as the baseline only shrinks); (b) leave it. Recommendation: (a).
+
+### SANDBOX-P52: the other things called kit
+
+Default, awaiting the owner. Only the job library was renamed. These still say kit, with another meaning: Build's agent kit
+(`dbdatabuild project agent-kit`, "the agent kit"), the console's old id `kit` (the CI suite `kit`, the secret service `kit` in
+`scripts/rename_secret_names.py`, `StateLogins` reading `kit` as `console`), the folders `Kit\console` and `Kit\runner` in the Windows install
+test, and Slack's Block Kit. `check_kit_name.py` refuses only the old library name and the two words of the old phrase, so "the agent kit" passes. Options: (a) as
+built; (b) rename the agent kit too (for example "agent files"), and the console's `kit` id where it is still read. Recommendation: (a) for the
+agent kit, whose name says what it is; (b) for the console's `kit` id as a task of the subject that owns it.
+
+### SANDBOX-P53: a compiled project that still references the old packages
+
+Default, awaiting the owner. A csx integration that names the old namespace fails `package build` with `DBD-INT-RENAMED`, naming the new
+name. A compiled .NET project with a `<PackageReference>` to an old package name fails at restore with NuGet's "package not found",
+which does not name `DbDataKit.Jobs`; the release note says what to do. Options: (a) as built; (b) publish a last version of each old package
+whose build target fails with a message naming the new package. Recommendation: (a): no package of the old names has had a stable release.
 
 ## Needs from other subjects
 

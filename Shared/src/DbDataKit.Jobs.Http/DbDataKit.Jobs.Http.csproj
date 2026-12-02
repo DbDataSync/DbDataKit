@@ -12,4 +12,8 @@
     <ProjectReference Include="..\DbDataKit.Connections.Http\DbDataKit.Connections.Http.csproj" />
     <ProjectReference Include="..\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- the job library's types use the runner's shared contracts (TaskEnd, TaskRef, TaskFailureKind) without a using in each file -->
+    <Using Include="DbDataKit.Runner" />
+  </ItemGroup>
 </Project>

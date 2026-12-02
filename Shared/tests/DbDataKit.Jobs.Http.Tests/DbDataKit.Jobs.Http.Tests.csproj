@@ -9,4 +9,8 @@
     <ProjectReference Include="..\..\src\DbDataKit.Secrets\DbDataKit.Secrets.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Runner.Abstractions\DbDataKit.Runner.Abstractions.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- the job library's types use the runner's shared contracts (TaskEnd, TaskRef, TaskFailureKind) without a using in each file -->
+    <Using Include="DbDataKit.Runner" />
+  </ItemGroup>
 </Project>

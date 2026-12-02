@@ -10,7 +10,7 @@ using Microsoft.CodeAnalysis.Diagnostics;
 namespace DbDataKit.Jobs.Analyzers
 {
     /// <summary>
-    /// The two checks of DbDataKit.Jobs the type system cannot make (plan 28b section 3, decision K13): two steps, units or counters with one name in one class (the console groups by name, and the runner refuses the
+    /// The two checks of DbDataKit.Jobs that the type system cannot make (plan 28b section 3, decision K13): two steps, units or counters with one name in one class (the console groups by name, and the runner refuses the
     /// second at its first use), and a step called inside the body of another step (refused at run time naming both; this finds it before a run).
     /// </summary>
     [DiagnosticAnalyzer(LanguageNames.CSharp)]

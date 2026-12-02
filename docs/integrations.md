@@ -9,7 +9,7 @@ An **integration** is ordinary code that moves data between the suite and a syst
 | Part | State |
 | --- | --- |
 | Run-time: the Runner, its task host, schedules, triggers (schedule, after another run, webhook into the inbox, local-folder file arrival, by hand), limits, retries, progress store, run history, lineage of packages and runs | **built** (plan 28a R01 to R20; [`DbDataRunner/README.md`](../DbDataRunner/README.md)) |
-| `DbDataKit.Jobs` a .NET job writes against (typed progress, steps and units, connection slots, logs with secrets redacted) and `RunSimulator` to test it | **built** (`DbDataKit.Jobs`, `DbDataKit.Jobs.Testing`) |
+| `DbDataKit.Jobs`, the library a .NET job writes against (typed progress, steps and units, connection slots, logs with secrets redacted) and `RunSimulator` to test it | **built** (`DbDataKit.Jobs`, `DbDataKit.Jobs.Testing`) |
 | The package manifest `package/1` and publishing it to a Runner (the Workspace's publish with a Runner target, or "Publish a package from files" on the Runner's Packages screen) | **built** (`DbDataKit.Runner.Abstractions`, `DbDataKit.Runner.Client`) |
 | Outside systems as connections: kinds `http` and `model-provider` in `connection/2`, sign-in by API key, basic, OAuth 2 client credentials and client certificate, failure classification | **built** (IX01, IX02; `DbDataKit.Connections.Http`) |
 | **csx integrations built with no .NET SDK**: `package build` and `package test` (this page, section 6) | **built** (IX20, `DbDataKit.Runner.Packaging`) |

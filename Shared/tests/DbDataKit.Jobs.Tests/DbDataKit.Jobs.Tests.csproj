@@ -13,4 +13,8 @@
     <ProjectReference Include="..\..\src\DbDataKit.Runner.Protocol.Server\DbDataKit.Runner.Protocol.Server.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Jobs.Analyzers\DbDataKit.Jobs.Analyzers.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- the job library's types use the runner's shared contracts (TaskEnd, TaskRef, TaskFailureKind) without a using in each file -->
+    <Using Include="DbDataKit.Runner" />
+  </ItemGroup>
 </Project>

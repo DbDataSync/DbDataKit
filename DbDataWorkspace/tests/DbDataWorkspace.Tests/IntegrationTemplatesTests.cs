@@ -86,7 +86,7 @@ public sealed class IntegrationTemplatesTests
         var build = await CsxPackageBuilder.BuildAsync(project, Path.Combine(s.Root, "out"), s.Options());
         Assert.True(build.Succeeded, string.Join("; ", build.Diagnostics));
         Assert.Contains(build.Files!, f => f == "bin/my-integration.dll");
-        // the integration libraries of DbDataKit.Jobs the job stands on travel beside it: the task host carries only DbDataKit.Jobs
+        // the integration libraries of DbDataKit.Jobs that the job stands on travel beside it: the task host carries only DbDataKit.Jobs
         Assert.Contains(build.Files!, f => f == "bin/DbDataKit.Jobs.Http.dll");
         Assert.Contains(build.Files!, f => f == "bin/DbDataKit.Jobs.Landing.dll");
 
