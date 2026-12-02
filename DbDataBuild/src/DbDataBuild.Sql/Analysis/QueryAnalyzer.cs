@@ -1,6 +1,8 @@
 using System.Text.Json;
+using DbDataBuild.Core;
 using DbDataBuild.Sql.Ast;
 using DbDataBuild.Targets.DuckDb;
+using DbDataKit.Sql.Polyglot;
 
 namespace DbDataBuild.Sql.Analysis;
 
@@ -51,13 +53,13 @@ public static class QueryAnalyzer
                 }),
             };
 
-        var analysis = Polyglot.AnalyzeQuery(sql, JsonSerializer.Serialize(options));
+        var analysis = PolyglotSql.AnalyzeQuery(SqlParseHints.ForParser(sql), JsonSerializer.Serialize(options));
         // PIVOT and UNPIVOT are DuckDB syntax the offline parser reads only as far as the statement: it neither analyzes a PIVOT statement nor looks into the query a PIVOT reads from.
         // DuckDB's own parser says which tables they read; lineage and nullability are then unknown (the output columns still come from DuckDB's describe).
         if (!analysis.Ok && analysis.Error is { } failure && failure.Contains("requires a SELECT or set operation", StringComparison.Ordinal) && DuckParseTree.BaseTables(sql) is ({ } fallbackTables, _))
             return (new QueryFacts([], fallbackTables.Select(t => new BaseTable(t.SchemaName, t.Name)).ToList(), [], false, 0, false), null);
         if (!analysis.Ok) return (null, analysis.Error);
-        var parsed = Polyglot.Parse(sql, Dialects.Canonical);
+        var parsed = PolyglotSql.Parse(SqlParseHints.ForParser(sql), Dialects.Canonical);
         if (!parsed.Ok) return (null, parsed.Error);
 
         using var doc = JsonDocument.Parse(analysis.Data!);

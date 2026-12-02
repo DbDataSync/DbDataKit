@@ -1,15 +1,16 @@
 using DbDataBuild.Lowering;
 using DbDataBuild.Sql;
 using DbDataBuild.Targets.Rules;
+using DbDataKit.Sql.Polyglot;
 
 namespace DbDataBuild.Tests.Unit;
 
 /// <summary>The step between the lowered query and the transpile (DESIGN.md 7.6.1). Behavior on real engines is in the conformance suite.</summary>
 public class TargetRulesTests
 {
-    private static string Transpiled(string sql, string target) => Polyglot.TranspileOne(TargetRules.Apply(sql, target).Sql, Dialects.Canonical, target == "sqlserver" ? "tsql" : "postgres").Sql!;
+    private static string Transpiled(string sql, string target) => PolyglotSql.TranspileOne(TargetRules.Apply(sql, target).Sql, Dialects.Canonical, target == "sqlserver" ? "tsql" : "postgres").Sql!;
 
-    private static string ForSpark(string sql) => Polyglot.TranspileOne(TargetRules.Apply(sql, "spark").Sql, Dialects.Canonical, Dialects.ForTarget("spark")).Sql!;
+    private static string ForSpark(string sql) => PolyglotSql.TranspileOne(TargetRules.Apply(sql, "spark").Sql, Dialects.Canonical, Dialects.ForTarget("spark")).Sql!;
 
     [Theory]
     [InlineData("SELECT a / b AS v FROM t", TargetRules.DivisionByZeroIsInfinity, "CASE WHEN b = 0")]
@@ -46,7 +47,7 @@ public class TargetRulesTests
         Assert.Contains("GETDATE", For("sqlserver", "SELECT localtimestamp AS v FROM t"));
     }
 
-    private static string For(string target, string sql) => TargetRules.Finish(Polyglot.TranspileOne(TargetRules.Apply(sql, target).Sql, Dialects.Canonical, Dialects.ForTarget(target)).Sql!, target);
+    private static string For(string target, string sql) => TargetRules.Finish(PolyglotSql.TranspileOne(TargetRules.Apply(sql, target).Sql, Dialects.Canonical, Dialects.ForTarget(target)).Sql!, target);
 
     [Theory]
     [InlineData("oracle", "SELECT a % b AS v FROM t", TargetRules.ModAsFunction, "MOD(a, b)")]
@@ -64,7 +65,7 @@ public class TargetRulesTests
     }
 
     private static string ForSqlServer(string sql, int? version) =>
-        TargetRules.Finish(Polyglot.TranspileOne(TargetRules.Apply(sql, "sqlserver", null, version).Sql, Dialects.Canonical, "tsql").Sql!, "sqlserver");
+        TargetRules.Finish(PolyglotSql.TranspileOne(TargetRules.Apply(sql, "sqlserver", null, version).Sql, Dialects.Canonical, "tsql").Sql!, "sqlserver");
 
     [Theory]
     [InlineData("SELECT regexp_replace(s, 'a', 'x') AS v FROM t", "REGEXP_REPLACE(s, 'a', 'x', 1, 1)")]

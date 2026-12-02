@@ -4,6 +4,7 @@ using DbDataBuild.Lowering;
 using DbDataBuild.Sql;
 using DbDataBuild.Targets.DuckDb;
 using DbDataBuild.Targets.Rules;
+using DbDataKit.Sql.Polyglot;
 using DuckDB.NET.Data;
 
 namespace DbDataBuild.Tests.Unit;
@@ -41,7 +42,7 @@ public class ClockOverridesTests
         return Lowered(c, sql);
     }
 
-    private static string For(string target, string sql) => TargetRules.Finish(Polyglot.TranspileOne(TargetRules.Apply(sql, target).Sql, Dialects.Canonical, Dialects.ForTarget(target)).Sql!, target);
+    private static string For(string target, string sql) => TargetRules.Finish(PolyglotSql.TranspileOne(TargetRules.Apply(sql, target).Sql, Dialects.Canonical, Dialects.ForTarget(target)).Sql!, target);
 
     private static (string Time, string Zone) SplitZone(string timeWithZone)
     {

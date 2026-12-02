@@ -3,6 +3,7 @@ using DbDataBuild.Models;
 using DbDataBuild.State;
 using DbDataBuild.Targets;
 using DbDataBuild.Targets.Ddl;
+using DbDataKit.Sql.Polyglot;
 using Xunit;
 
 namespace DbDataBuild.Tests.Conformance;
@@ -101,11 +102,11 @@ public class DdlConformanceTests
         Assert.DoesNotContain((await Live("fct")).Columns, c => c.Name == "remark");
 
         // a view: created from a transpiled body, then replaced with different columns
-        var (_, body) = DbDataBuild.Sql.Polyglot.TranspileOne("SELECT id, label FROM marts.fct", DbDataBuild.Sql.Dialects.Canonical, target.Dialect);
+        var (_, body) = PolyglotSql.TranspileOne("SELECT id, label FROM marts.fct", DbDataBuild.Sql.Dialects.Canonical, target.Dialect);
         await engine.ExecAsync(ddl.CreateOrReplaceView("marts", "v_fct", [N(id), N(label)], body!));
         Assert.Equal(["id", "label"], (await Live("v_fct")).Columns.Select(c => c.Name));
         Assert.Equal(ObjectKind.View, (await Live("v_fct")).Kind);
-        var (_, body2) = DbDataBuild.Sql.Polyglot.TranspileOne("SELECT id FROM marts.fct", DbDataBuild.Sql.Dialects.Canonical, target.Dialect);
+        var (_, body2) = PolyglotSql.TranspileOne("SELECT id FROM marts.fct", DbDataBuild.Sql.Dialects.Canonical, target.Dialect);
         await engine.ExecAsync(ddl.CreateOrReplaceView("marts", "v_fct", [N(id)], body2!));
         Assert.Equal(["id"], (await Live("v_fct")).Columns.Select(c => c.Name));
 
