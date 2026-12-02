@@ -18,7 +18,7 @@ An operation's tool (`OperationTools.From`) is asked about by `OperationPipeline
 
 ## Agent data rules (`AgentDataRuleStage`)
 
-`AgentDataRules.From(policy, "agent-policy.yml", providers)` gives the rules of the install policy, the earlier `cloud-providers` rule as a rule of each cloud model provider. `AgentDataRuleStage` is the rule stage (`IOperationRuleStage`) an `OperationPipeline` is given: for an agent's call of an operation that reads data, the strictest rule that applies to its channel, model provider or MCP client wins. Example: with `channels: { prod: { reads-data: refuse } }`, an MCP client's `note search` in `prod` is refused `by the rule 'reads-data: refuse' of the channel 'prod', set in agent-policy.yml`. How the rules are written: [docs/agent-tools.md](../../../docs/agent-tools.md#agent-data-rules).
+`AgentDataRules.From(policy, "agent-policy.yml", providers)` gives the rules of the install policy (the list under `data-rules:`, each a `match` and `actions`) with the locality of each model provider the install has now, which a rule on `model-location` is matched against. `AgentDataRuleStage` is the rule stage (`IOperationRuleStage`) an `OperationPipeline` is given: for an agent's call of an operation that reads data, every rule whose `match` fits the call (`channel`, `agent`, `model-provider`, `model-location`) is read and the strictest wins. Example: with `- { match: { channel: prod }, actions: { reads-data: refuse } }`, an MCP client's `note search` in `prod` is refused `by the rule 'reads-data: refuse' of the channel 'prod', set in agent-policy.yml`. How the rules are written: [docs/agent-tools.md](../../../docs/agent-tools.md#agent-data-rules).
 
 ## Limits and cost (`RunLimits`)
 
@@ -27,7 +27,7 @@ Per conversation, person and install on turns, tool calls, tokens and cost (`Mod
 ## Definitions
 
 - `agent/1` (`AgentDefinitionLoader`): name, audience, model slot, instructions, skills, tools (`command:` or `action:` with `prompting:`), scopes, knowledge, memory, subagents, limits, output. Strict, with file and line; the JSON Schema is `schemas/agent.schema.json`.
-- `agent-policy/1` (`AgentPolicyLoader`): prompting minimums per trait and per tool, limits per scope, `notify-at`, the agent data rules of channels, model providers and MCP clients, and the earlier data rule for cloud providers. Policy *text* is a guardrail item of the install knowledge project (`DbDataKit.Knowledge`), not part of this.
+- `agent-policy/1` (`AgentPolicyLoader`): prompting minimums per trait and per tool, limits per scope, `notify-at`, `fallback`, memory, and the agent data rules as a list; the earlier mapping form of `data-rules:` is refused naming the file. Policy *text* is a guardrail item of the install knowledge project (`DbDataKit.Knowledge`), not part of this.
 - `agent check` (`AgentChecker`): every tool, skill and subagent exists, every scope resolves, no tool asks for less than the policy's minimum; each problem at the line where it is written, with "did you mean".
 
 ## Context (`ContextAssembler`, `TurnContext`, `BoundKnowledgeProvider`)
@@ -71,7 +71,7 @@ The kinds `agent`, `skill` and `agent-policy` for plan 30's registry: validators
 
 ## When a model is down (`FallbackChatClient`, `AgentPolicy.CloudFallback`)
 
-A slot's list is retried with back-off, then falls through to the next model the install policy allows; `data-rules: cloud-providers: fallback: refuse` (a tenant-only install) keeps a cloud provider out of every position after the first.
+A slot's list is retried with back-off, then falls through to the next model the install policy allows; `fallback: { cloud: refuse }` (a tenant-only install) keeps a cloud provider out of every position after the first.
 
 ## Evaluation sets (`Evaluation/`, plan 27a AG23)
 
