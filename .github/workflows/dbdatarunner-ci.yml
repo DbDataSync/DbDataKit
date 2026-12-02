@@ -49,7 +49,7 @@ jobs:
   changes:
     uses: ./.github/workflows/_changes.yml
     with:
-      paths: '^(DbDataRunner/|DbDataSandbox/|Shared/|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdatarunner-|_)|actions/setup-product))'
+      paths: '^(DbDataRunner/|DbDataSandbox/|Shared/|DbDataBuild/scripts/(polyglot\.pin|fetch-native\.sh)$|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdatarunner-|_)|actions/(setup-product|native-cache)))'
 
   # The server, its management API, the scheduler and real task processes, on SQLite (the engines job adds PostgreSQL and SQL Server). The `windows` job below runs the same on Windows.
   test:
@@ -64,7 +64,14 @@ jobs:
           product: DbDataRunner
           global-json: DbDataRunner/global.json
           duckdb: 'false'
+      # the polyglot-sql library, which the runner's read-only check of a hosted database connection parses with; the build copies it beside the program
+      - uses: ./.github/actions/native-cache
+      - name: Fetch the pinned polyglot library
+        working-directory: DbDataBuild
+        run: scripts/fetch-native.sh
       - run: dotnet build DbDataRunner.slnf -c Release
+      - name: The program carries the polyglot library
+        run: test -f src/DbDataRunner.Server/bin/Release/net10.0/runtimes/linux-x64/native/libpolyglot_sql_ffi.so
       - run: dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --minimum-expected-tests 12
 
   # The same suite with both test engines up, so the tests that skip without one run (and fail, not skip, if one is missing): the state of the runner on PostgreSQL and on SQL Server.
@@ -112,6 +119,12 @@ jobs:
         working-directory: .
         shell: pwsh
         run: ./scripts/fetch-duckdb.ps1
+      # the polyglot-sql library, which the published program carries (runtimes\win-x64\native\polyglot_sql_ffi.dll)
+      - uses: ./.github/actions/native-cache
+      - name: Fetch the pinned polyglot library
+        working-directory: DbDataBuild
+        shell: bash
+        run: scripts/fetch-native.sh
       - name: Build the runner
         run: dotnet build DbDataRunner.slnf -c Release
       - name: Server tests (real servers and task processes, SQLite)
@@ -141,6 +154,7 @@ jobs:
         run: |
           & "$env:RUNNER_TEMP\runner-install\dbdatarunner.exe" help
           if (-not (Test-Path "$env:RUNNER_TEMP\runner-install\taskhost\dbdatakit-taskhost.dll")) { throw 'the published program has no taskhost\dbdatakit-taskhost.dll' }
+          if (-not (Test-Path "$env:RUNNER_TEMP\runner-install\runtimes\win-x64\native\polyglot_sql_ffi.dll")) { throw 'the published program has no runtimes\win-x64\native\polyglot_sql_ffi.dll' }
       - name: Service end-to-end (install, start, restart, stop, uninstall, as NT SERVICE\DbDataRunner)
         if: ${{ !cancelled() }}
         shell: pwsh

@@ -232,6 +232,12 @@ The Runner checks each call before anything reaches the system:
 - A binding is read-only when the connection says `access: readonly` or the task opens the slot with the `read` login
   (`Slots.Warehouse.OpenAsync("read", ct)`). On a read-only binding, a query must be a single `SELECT`, and a statement, a write, a file write,
   move or delete, and an HTTP request other than `GET`, `HEAD` or `OPTIONS` are refused.
+- The Runner checks a query on a read-only binding twice before it sends it. First it reads the words: one statement that starts with a word
+  that reads, such as `SELECT` or `WITH`, and has no word that writes. Then it parses the statement with polyglot-sql, the suite's SQL parser,
+  and refuses it when any part of it writes: a common table expression that deletes, `SELECT ... INTO`, a row lock such as `FOR UPDATE` or
+  `FOR SHARE`, or a call that advances a sequence. Example: on SQL Server, `select next value for dbo.order_ids` passes the first check, and
+  the parse refuses it. A statement polyglot-sql cannot parse is refused too. PostgreSQL's `table orders` is one: write
+  `select * from orders` instead.
 - Before a database connection opens, the host and port in its secret connection string must be the ones saved with the connection. Then the
   address must be on the Runner's outbound list. A file server and an HTTP API are checked against the list the same way, and every connection
   an HTTP client opens is checked too, so a redirect or a paging link to a host that is not listed is refused.

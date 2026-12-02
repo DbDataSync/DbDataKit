@@ -8,7 +8,7 @@ What happens on each call:
 
 - **The binding.** The slot's connection must be of a kind that serves the API asked for (`api-mismatch` otherwise). A binding is read-only when
   the connection says `access: readonly` or the task asked for the `read` login. On a read-only binding, a database query must be one `SELECT`
-  (checked by statement kind with `DbDataKit.Dialect`'s classifier, and the parser given as `ConnectorRuntimeOptions.SqlParser` when there is one),
+  (checked by statement kind with `DbDataKit.Dialect`'s classifier, then by the parser given as `ConnectorRuntimeOptions.SqlParser`; the Runner gives `PolyglotStatementParser` of `DbDataKit.Sql.Polyglot`),
   and a statement, a write, a file write, move or delete, and an HTTP request other than `GET`, `HEAD` or `OPTIONS` are refused with
   `Permission` and the code `binding-read-only`, before anything reaches the system.
 - **The outbound list.** Before a database connection opens, the host and port in its secret connection string are compared with the address

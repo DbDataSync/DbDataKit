@@ -280,6 +280,13 @@ not take, or a value it does not take, stops the start, and the message names th
 /var/lib/dbdatakit/runner/server.yaml: `connections.max_connections` (line 3) is a whole number from 1 to 4096, like `max_connections: 16`.
 ```
 
+A statement on a read-only database binding is parsed with polyglot-sql before it is sent ([docs/integrations.md](../docs/integrations.md#hosted-connections)).
+The Runner's package carries the library beside the program: `runtimes/linux-x64/native/libpolyglot_sql_ffi.so`, or
+`runtimes\win-x64\native\polyglot_sql_ffi.dll` on Windows. On Windows the library needs the Microsoft Visual C++ 2015-2022 Redistributable
+(x64), and `install.ps1` warns when it is missing. When the library does not load, the Runner writes a warning to its log when it starts, and it
+checks a statement on a read-only binding by its words only. A build from source carries the library when `DbDataBuild/scripts/fetch-native.sh`
+ran before the build.
+
 ## Tasks that change table structure
 
 A task that creates, alters or drops tables declares the capability `ddl` in its manifest (`capabilities: [ddl]`). It has no schedule and no trigger except `manual`; the manifest is refused otherwise.
