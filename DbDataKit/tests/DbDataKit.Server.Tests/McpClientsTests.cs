@@ -10,8 +10,9 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// The MCP clients of the console: a person registers a client and is issued a token for it; the token, sent as a bearer token, signs in as that person through that client and reaches only what an agent's
-/// token may; revoking the token or removing the client ends its calls at once; the install policy's rules that can hold for a call through the client are listed with it.
+/// The MCP clients of the console: a person registers a client through an external model connection and is issued a token for it; the token, sent as a bearer token, signs in as that person through that
+/// client and reaches only what an agent's token may; revoking the token, removing the client or removing its connection ends its calls at once; the install policy's rules that can hold for a call through the
+/// client's connection are listed with it.
 /// </summary>
 public sealed class McpClientsTests : IAsyncLifetime
 {
@@ -19,9 +20,15 @@ public sealed class McpClientsTests : IAsyncLifetime
     private WebApplication app = null!;
     private HttpClient http = null!;
 
+    /// <summary>The external model connection outside agents connect through: their model runs in the cloud.</summary>
+    internal const string OutsideAgents = "schema: connection/2\nkind: model-provider\nname: outside-agents\nmodel_provider:\n  provider: external\n  locality: cloud\n";
+
+    private string ConnectionFile(string name) => Path.Combine(directory, "connections", name + ".yml");
+
     public async ValueTask InitializeAsync()
     {
-        Directory.CreateDirectory(directory);
+        Directory.CreateDirectory(Path.Combine(directory, "connections"));
+        File.WriteAllText(ConnectionFile("outside-agents"), OutsideAgents);
         File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  - { match: { agent: outside, channel: prod }, actions: { reads-data: refuse } }\n  - { match: { model-location: cloud }, actions: { reads-data: refuse } }\n  - { match: { agent: built-in }, actions: { reads-data: ask } }\n");
         app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
@@ -59,16 +66,19 @@ public sealed class McpClientsTests : IAsyncLifetime
     {
         var (tess, session) = SignIn("Tess", UserRole.Viewer);
 
-        var (status, client) = await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop", "Claude Desktop on my laptop"));
+        var (status, client) = await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop", "Claude Desktop on my laptop", "outside-agents"));
         Assert.Equal(HttpStatusCode.OK, status);
         var id = (string)client!["id"]!;
-        Assert.Equal((tess, "claude-desktop"), ((string)client["owner"]!, (string)client["name"]!));
-        // the rules that can hold for a call through the client go with it; those of the built-in agent do not
-        var rule = Assert.Single(client["rules"]!.AsArray())!;
+        Assert.Equal((tess, "claude-desktop", "outside-agents"), ((string)client["owner"]!, (string)client["name"]!, (string)client["connection"]!));
+        // the rules that can hold for a call through the client's connection go with it; those of the built-in agent do not
+        var rules = client["rules"]!.AsArray();
+        Assert.Equal(2, rules.Count);
+        var rule = rules[0]!;
         Assert.Equal(("reads-data: refuse", "{ channel: prod, agent: outside }", "prod", 1, "agent-policy.yml"),
             ((string)rule["setting"]!, (string)rule["match"]!, (string)rule["channel"]!, (int)rule["item"]!, (string)rule["where"]!));
-        Assert.Equal(HttpStatusCode.Conflict, (await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("Claude-Desktop"))).Status);
-        Assert.Equal(HttpStatusCode.BadRequest, (await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody(" "))).Status);
+        Assert.Equal(("{ model-location: cloud }", 2), ((string)rules[1]!["match"]!, (int)rules[1]!["item"]!));   // outside-agents is a cloud connection
+        Assert.Equal(HttpStatusCode.Conflict, (await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("Claude-Desktop", Connection: "outside-agents"))).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody(" ", Connection: "outside-agents"))).Status);
 
         var (_, issued) = await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", session, new McpClientTokenBody(30));
         var token = (string)issued!["token"]!;
@@ -78,7 +88,8 @@ public sealed class McpClientsTests : IAsyncLifetime
         // the token signs in as Tess, through the client
         var (whoStatus, who) = await Call(HttpMethod.Get, "/api/agents/whoami", bearer: token);
         Assert.Equal(HttpStatusCode.OK, whoStatus);
-        Assert.Equal((tess, "Tess", "mcp-client", "claude-desktop", id), ((string)who!["person"]!, (string)who["personName"]!, (string)who["connection"]!, (string)who["client"]!, (string)who["clientId"]!));
+        Assert.Equal((tess, "Tess", "mcp-client", "claude-desktop", id, "outside-agents"),
+            ((string)who!["person"]!, (string)who["personName"]!, (string)who["connection"]!, (string)who["client"]!, (string)who["clientId"]!, (string)who["modelConnection"]!));
         Assert.Equal("web", (string)(await Call(HttpMethod.Get, "/api/agents/whoami", session)).Body!["connection"]!);
 
         // it reaches what an agent's token may and nothing else: not the person's screens, not more clients or tokens
@@ -102,7 +113,7 @@ public sealed class McpClientsTests : IAsyncLifetime
         var (_, owner) = SignIn("Uma", UserRole.Viewer);
         var (_, stranger) = SignIn("Sam", UserRole.Viewer);
         var (_, administrator) = SignIn("Ada", UserRole.Admin);
-        var id = (string)(await Call(HttpMethod.Post, "/api/agents/clients", owner, new McpClientBody("cursor"))).Body!["id"]!;
+        var id = (string)(await Call(HttpMethod.Post, "/api/agents/clients", owner, new McpClientBody("cursor", Connection: "outside-agents"))).Body!["id"]!;
         var first = (string)(await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", owner, new McpClientTokenBody())).Body!["token"]!;
         var second = (string)(await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", owner, new McpClientTokenBody())).Body!["token"]!;
 
@@ -118,7 +129,7 @@ public sealed class McpClientsTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, (await Call(HttpMethod.Get, "/api/agents/whoami", bearer: first)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Call(HttpMethod.Get, "/api/agents/whoami", bearer: second)).Status);
 
-        var again = (string)(await Call(HttpMethod.Post, "/api/agents/clients", owner, new McpClientBody("cursor"))).Body!["id"]!;
+        var again = (string)(await Call(HttpMethod.Post, "/api/agents/clients", owner, new McpClientBody("cursor", Connection: "outside-agents"))).Body!["id"]!;
         var third = (string)(await Call(HttpMethod.Post, $"/api/agents/clients/{again}/tokens", owner, new McpClientTokenBody())).Body!["token"]!;
         Assert.Equal(HttpStatusCode.NoContent, (await Call(HttpMethod.Delete, $"/api/agents/clients/{again}", administrator)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Call(HttpMethod.Get, "/api/agents/whoami", bearer: third)).Status);
@@ -137,5 +148,79 @@ public sealed class McpClientsTests : IAsyncLifetime
         Assert.Equal("ui mcp", (string)client["name"]!);
         var who = (await Call(HttpMethod.Get, "/api/agents/whoami", bearer: token)).Body!;
         Assert.Equal((vic, "ui mcp"), ((string)who["person"]!, (string)who["client"]!));
+    }
+
+    [Fact]
+    public async Task With_no_external_model_connection_a_client_cannot_be_registered_and_the_reason_is_named()
+    {
+        File.Delete(ConnectionFile("outside-agents"));
+        var (_, session) = SignIn("Tess", UserRole.Viewer);
+
+        var (status, body) = await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop"));
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Equal(McpClientsController.NoConnection, (string)body!["error"]!);
+        Assert.Equal(McpClientsController.NoConnection, (string)(await Call(HttpMethod.Post, "/api/agents/tokens", session, new TokenBody("ui mcp"))).Body!["error"]!);
+        Assert.Empty((await Call(HttpMethod.Get, "/api/agents/clients/connections", session)).Body!.AsArray());
+        Assert.Empty((await Call(HttpMethod.Get, "/api/agents/clients", session)).Body!.AsArray());
+    }
+
+    [Fact]
+    public async Task A_person_picks_one_of_the_external_connections_and_one_that_is_not_there_is_refused_naming_the_choices()
+    {
+        File.WriteAllText(ConnectionFile("outside-agents-no-data"), OutsideAgents.Replace("name: outside-agents", "name: outside-agents-no-data"));
+        var (_, session) = SignIn("Tess", UserRole.Viewer);
+
+        Assert.Equal(["outside-agents", "outside-agents-no-data"], (await Call(HttpMethod.Get, "/api/agents/clients/connections", session)).Body!.AsArray().Select(c => (string)c!["name"]!));
+        var (unnamed, why) = await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop"));
+        Assert.Equal(HttpStatusCode.BadRequest, unnamed);
+        Assert.Contains("'outside-agents', 'outside-agents-no-data'", (string)why!["error"]!);
+        var (wrong, whyNot) = await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop", Connection: "cloud-model"));
+        Assert.Equal(HttpStatusCode.BadRequest, wrong);
+        Assert.Contains("no external model connection named 'cloud-model'", (string)whyNot!["error"]!);
+        var (ok, client) = await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop", Connection: "outside-agents-no-data"));
+        Assert.Equal(HttpStatusCode.OK, ok);
+        Assert.Equal("outside-agents-no-data", (string)client!["connection"]!);
+    }
+
+    [Fact]
+    public async Task Removing_the_external_connection_removes_its_clients_and_ends_their_tokens()
+    {
+        var (_, administrator) = SignIn("Ada", UserRole.Admin);
+        var (_, session) = SignIn("Tess", UserRole.Viewer);
+        var id = (string)(await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop", Connection: "outside-agents"))).Body!["id"]!;
+        var token = (string)(await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", session, new McpClientTokenBody())).Body!["token"]!;
+        var ping = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "ping" };
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Post, "/mcp", body: ping, bearer: token)).Status);
+
+        // a file that stops reading refuses the client's calls and keeps the client
+        File.WriteAllText(ConnectionFile("outside-agents"), OutsideAgents.Replace("  locality: cloud\n", ""));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Call(HttpMethod.Post, "/mcp", body: ping, bearer: token)).Status);
+        Assert.Single((await Call(HttpMethod.Get, "/api/agents/clients", session)).Body!.AsArray());
+        File.WriteAllText(ConnectionFile("outside-agents"), OutsideAgents);
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Post, "/mcp", body: ping, bearer: token)).Status);
+
+        // the administrator removes the connection: the client goes with it, and its token's next call is refused
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(HttpMethod.Delete, "/api/outside-connections/outside-agents", administrator)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Call(HttpMethod.Post, "/mcp", body: ping, bearer: token)).Status);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Call(HttpMethod.Get, "/api/agents/whoami", bearer: token)).Status);
+        Assert.Empty((await Call(HttpMethod.Get, "/api/agents/clients", session)).Body!.AsArray());
+        Assert.False((bool)Assert.Single((await Call(HttpMethod.Get, "/api/agents/tokens", session)).Body!.AsArray())!["active"]!);
+        Assert.Contains((await Call(HttpMethod.Get, "/api/agents/audit", administrator)).Body!.AsArray(),
+            a => (string)a!["kind"]! == "mcp-client-removed" && ((string?)a["detail"] ?? "").Contains("external model connection 'outside-agents'"));
+    }
+
+    [Fact]
+    public async Task A_connection_file_deleted_by_hand_removes_its_clients_at_their_next_call()
+    {
+        var (_, session) = SignIn("Tess", UserRole.Viewer);
+        var id = (string)(await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop", Connection: "outside-agents"))).Body!["id"]!;
+        var token = (string)(await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", session, new McpClientTokenBody())).Body!["token"]!;
+
+        File.Delete(ConnectionFile("outside-agents"));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Call(HttpMethod.Get, "/api/agents/whoami", bearer: token)).Status);
+        Assert.Empty((await Call(HttpMethod.Get, "/api/agents/clients", session)).Body!.AsArray());
+        File.WriteAllText(ConnectionFile("outside-agents"), OutsideAgents);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Call(HttpMethod.Get, "/api/agents/whoami", bearer: token)).Status);   // a connection of the same name later does not bring it back
     }
 }

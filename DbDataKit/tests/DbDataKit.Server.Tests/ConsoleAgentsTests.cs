@@ -49,7 +49,8 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        Directory.CreateDirectory(directory);
+        Directory.CreateDirectory(Path.Combine(directory, "connections"));
+        File.WriteAllText(Path.Combine(directory, "connections", "outside-agents.yml"), McpClientsTests.OutsideAgents);   // what an outside agent's client is registered through
         var agent = Path.Combine(directory, "agents", "helper");
         Directory.CreateDirectory(Path.Combine(agent, "instructions"));
         File.WriteAllText(Path.Combine(agent, "agent.yml"), "agent: 1\nname: helper\ntitle: Helper\naudience: back-end\nmodel: { slot: default }\ninstructions: [instructions/role.md]\nskills: [demo-skill]\ntools:\n  - command: thing show\n    prompting: ask\n");

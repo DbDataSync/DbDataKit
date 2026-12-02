@@ -13,18 +13,27 @@ public sealed class AgentDataRulesTests
 
     private static readonly ModelProviderDefinition LocalModel = new("local-model", "ollama", "http://localhost:11434/v1", false, "chat", "none", null, []);
 
+    /// <summary>The external model connection the outside agents' MCP clients are registered through: their model runs in the cloud.</summary>
+    private static readonly ModelProviderDefinition OutsideAgents = new("outside-agents", "external", "", true, "chat", "none", null, []);
+
+    /// <summary>An external model connection whose outside agents run their model on the install's own machines.</summary>
+    private static readonly ModelProviderDefinition OutsideLocal = new("outside-local", "external", "", false, "chat", "none", null, []);
+
     private static AgentDataRules Rules(string dataRules, params ModelProviderDefinition[] providers)
     {
         var result = AgentPolicyLoader.Load("agent-policy: 1\ndata-rules:\n" + dataRules, "agent-policy.yml");
         Assert.True(result.Ok, string.Join('\n', result.Diagnostics));
-        return AgentDataRules.From(result.Policy!, "agent-policy.yml", providers.Length == 0 ? [CloudModel, LocalModel] : providers);
+        return AgentDataRules.From(result.Policy!, "agent-policy.yml", providers.Length == 0 ? [CloudModel, LocalModel, OutsideAgents, OutsideLocal] : providers);
     }
 
     private static OperationPipeline Pipeline(AgentDataRules rules, OperationAuditLog? audit = null) =>
         new(new OperationPipelineOptions { Rules = [new AgentDataRuleStage(rules)], Audit = audit });
 
-    private static OperationCaller AgentOf(string adapter, string? via = "cloud-model") =>
-        OperationCaller.Of("ana", ["viewer", "author"], adapter == "mcp" ? OperationConnection.McpClient : OperationConnection.EmbeddedAgent, via);
+    /// <summary>An agent's caller: the built-in agent on the model provider <paramref name="via"/>, or an outside agent through the MCP client <paramref name="via"/> registered through <paramref name="connection"/>.</summary>
+    private static OperationCaller AgentOf(string adapter, string? via = "cloud-model", string? connection = "outside-agents") =>
+        adapter == "mcp"
+            ? OperationCaller.Of("ana", ["viewer", "author"], OperationConnection.McpClient, via) with { ModelConnection = connection }
+            : OperationCaller.Of("ana", ["viewer", "author"], OperationConnection.EmbeddedAgent, via);
 
     private static OperationCaller PersonOf(string adapter) =>
         OperationCaller.Of("ana", ["viewer", "author"], adapter == "cli" ? OperationConnection.CommandLine : OperationConnection.Web);
@@ -127,9 +136,10 @@ public sealed class AgentDataRulesTests
             var refused = await SearchAsync("agent", AgentOf("agent", "cloud-model"), pipeline, "dev");
             Assert.Equal("'note search' is refused for ana's agent by the rule 'reads-data: refuse' of the model provider 'cloud-model', set in agent-policy.yml. Nothing ran.", refused.Error);
             Assert.Null((await SearchAsync("agent", AgentOf("agent", "local-model"), pipeline, "dev")).Error);
-            // a model provider's rule is about the built-in agent on it; an outside agent is another thing
+            // a model provider's rule holds for an outside agent only through the connection its client was registered through, never by the client's name
             Assert.Null((await SearchAsync("mcp", AgentOf("mcp", "claude-desktop"), pipeline, "dev")).Error);
             Assert.Null((await SearchAsync("mcp", AgentOf("mcp", "cloud-model"), pipeline, "dev")).Error);
+            Assert.NotNull((await SearchAsync("mcp", AgentOf("mcp", "claude-desktop", connection: "cloud-model"), pipeline, "dev")).Error);
         }
     }
 
@@ -150,8 +160,9 @@ public sealed class AgentDataRulesTests
         var refused = await SearchAsync("agent", AgentOf("agent", via: null), pipeline, "dev");
         Assert.Equal("'note search' is refused for ana's agent by the rule 'reads-data: refuse' of a model provider, which holds for an agent that does not name its model provider, set in agent-policy.yml. Nothing ran.", refused.Error);
         Assert.DoesNotContain("cloud-model", refused.Error);
-        // an outside agent is not held to a model provider's rule
-        Assert.Null((await SearchAsync("mcp", AgentOf("mcp", via: null), pipeline, "dev")).Error);
+        // an outside agent whose client names no connection is held to it too; one through another connection is not
+        Assert.NotNull((await SearchAsync("mcp", AgentOf("mcp", "claude-desktop", connection: null), pipeline, "dev")).Error);
+        Assert.Null((await SearchAsync("mcp", AgentOf("mcp", "claude-desktop"), pipeline, "dev")).Error);
     }
 
     [Fact]
@@ -174,11 +185,11 @@ public sealed class AgentDataRulesTests
     }
 
     [Fact]
-    public async Task A_rule_on_cloud_model_location_holds_for_a_cloud_provider_added_after_it_and_not_for_a_local_one_or_an_outside_agent()
+    public async Task A_rule_on_cloud_model_location_holds_for_a_cloud_provider_added_after_it_and_not_for_a_local_one()
     {
         const string rule = "  - { match: { model-location: cloud }, actions: { reads-data: refuse } }\n";
         var later = new ModelProviderDefinition("cloud-model-2", "openai-compatible", "https://models.example.com/v1", true, "chat", "bearer", "k", []);
-        var providers = new List<ModelProviderDefinition> { CloudModel, LocalModel };
+        var providers = new List<ModelProviderDefinition> { CloudModel, LocalModel, OutsideAgents, OutsideLocal };
         var current = Rules(rule, [.. providers]);
         var pipeline = new OperationPipeline(new OperationPipelineOptions { Rules = [new AgentDataRuleStage(() => current)] });
 
@@ -189,8 +200,30 @@ public sealed class AgentDataRulesTests
         current = Rules(rule, [.. providers]);
         Assert.NotNull((await SearchAsync("agent", AgentOf("agent", "cloud-model-2"), pipeline, "dev")).Error);
         Assert.Null((await SearchAsync("agent", AgentOf("agent", "local-model"), pipeline, "dev")).Error);
-        // an MCP client runs its own model: the rule does not hold for it
-        Assert.Null((await SearchAsync("mcp", AgentOf("mcp", "cloud-model-2"), pipeline, "dev")).Error);
+        // an outside agent is matched by the locality of the external connection its client was registered through
+        Assert.NotNull((await SearchAsync("mcp", AgentOf("mcp", "claude-desktop"), pipeline, "dev")).Error);
+        Assert.Null((await SearchAsync("mcp", AgentOf("mcp", "claude-desktop", connection: "outside-local"), pipeline, "dev")).Error);
+    }
+
+    [Fact]
+    public async Task Tess_agent_through_a_cloud_external_connection_is_refused_by_the_cloud_rule_and_not_by_the_built_in_agents_rule()
+    {
+        // Tess registered her Claude Desktop through the external connection outside-agents, whose locality is cloud
+        var tess = OperationCaller.Of("tess", ["viewer"], OperationConnection.McpClient, "claude-desktop") with { ModelConnection = "outside-agents" };
+        var cloud = Pipeline(Rules("  - { match: { model-location: cloud }, actions: { reads-data: refuse } }\n"));
+        Assert.Equal("'note search' is refused for tess's agent by the rule 'reads-data: refuse' of every cloud model provider, set in agent-policy.yml. Nothing ran.",
+            (await SearchAsync("mcp", tess, cloud, "dev")).Error);
+
+        var builtInOnly = Pipeline(Rules("  - { match: { agent: built-in, model-location: cloud }, actions: { reads-data: refuse } }\n"));
+        Assert.Null((await SearchAsync("mcp", tess, builtInOnly, "dev")).Error);
+        Assert.NotNull((await SearchAsync("agent", AgentOf("agent", "cloud-model"), builtInOnly, "dev")).Error);
+
+        // an administrator offers a choice: through outside-agents-no-data the client's agent may not read data, through outside-agents it may
+        var noData = new ModelProviderDefinition("outside-agents-no-data", "external", "", true, "chat", "none", null, []);
+        var choice = Pipeline(Rules("  - { match: { model-provider: outside-agents-no-data }, actions: { reads-data: refuse } }\n", CloudModel, OutsideAgents, noData));
+        Assert.Null((await SearchAsync("mcp", tess, choice, "dev")).Error);
+        Assert.Equal("'note search' is refused for tess's agent by the rule 'reads-data: refuse' of the model provider 'outside-agents-no-data', set in agent-policy.yml. Nothing ran.",
+            (await SearchAsync("mcp", tess with { ModelConnection = "outside-agents-no-data" }, choice, "dev")).Error);
     }
 
     [Fact]
@@ -222,11 +255,12 @@ public sealed class AgentDataRulesTests
         [
             new(DbDataKit.Web.Auth.PasswordCredentials.MethodClaim, DbDataKit.Web.Auth.AgentClientClaims.Method),
             new(DbDataKit.Web.Auth.AgentClientClaims.Client, "claude-desktop"),
+            new(DbDataKit.Web.Auth.AgentClientClaims.Connection, "outside-agents"),
         ], "test"));
         var signedIn = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity([], "test"));
 
         var agent = DbDataKit.Web.Auth.AgentClientClaims.Caller(throughClient, person);
-        Assert.Equal((OperationConnection.McpClient, "claude-desktop", "ana"), (agent.Connection, agent.Via, agent.Person));
+        Assert.Equal((OperationConnection.McpClient, "claude-desktop", "outside-agents", "ana"), (agent.Connection, agent.Via, agent.ModelConnection, agent.Person));
         Assert.Equal("'note search' is refused for ana's agent by the rule 'reads-data: refuse' of every outside agent for the channel 'prod', set in agent-policy.yml. Nothing ran.",
             (await SearchAsync("web", agent, pipeline, "prod")).Error);
         Assert.Same(person, DbDataKit.Web.Auth.AgentClientClaims.Caller(signedIn, person));
