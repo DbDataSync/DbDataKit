@@ -63,19 +63,6 @@ None.
 
 ## Proposed decisions
 
-### CODECLEANUP-P7: a Build, Sync or Store server a console still lists
-
-Default, awaiting the owner. The console no longer knows the Build, Sync and Store servers by name. A console upgraded from before still lists one
-it paired then. Example: Ana opens "Old sync" on the Servers page; the console has no screens for `dbdatasync`, and a call to it goes through the
-relay like a call to any product without a route table; since `dbdatasync` has no server any more, the call ends with "Old sync did not answer".
-
-- Option 1 (built): relay it as any product without a route table, as the relay does for a server of a product it has no screens for.
-- Option 2: the relay refuses every product the console does not manage (the Gateway, the Runner, the Workspace and the identity home), with
-  "this console does not manage `<product>`"; the relay's tests that use a stand-in product change with it.
-
-Recommendation: option 1. Nothing answers on such a server, the Servers page lets an administrator remove it, and option 2 changes the relay's rule
-for every product to handle a case that ends by itself.
-
 ## Open designs
 
 ### A manual review of the ids the old-plan check does not count
