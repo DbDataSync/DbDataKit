@@ -28,7 +28,7 @@ works in the session's checkout.
 **Machine rules (put them in every brief).**
 - Every build or test: `scripts/build-slot.sh <command>` with `-p:UseSharedCompilation=false` and `MSBUILDDISABLENODEREUSE=1`.
 - Delete `bin`, `obj`, `node_modules`, `.duckdb`, `DbDataBuild/native` right after each step; stop building under 3 GB free (`df -h /`).
-- Sync only with `DBDATAKIT_TEST_SKIP_JDBC=true`; never restore IKVM.
+- Sync only with `DBDATAKIT_TEST_SKIP_JDBC=true`; never restore IKVM; delete `~/.nuget/packages/ikvm*` whenever it is there, without asking.
 - Prune unused docker images when disk is low; pull again through the mirror when engines are needed.
 
 **Merging.** Only when the owner says so (until branch protection and the merge queue are on), start the `reviewer` subagent with the subject and its
