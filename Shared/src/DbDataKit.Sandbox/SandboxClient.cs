@@ -150,6 +150,28 @@ public sealed class SandboxClient(string socketPath, string root)
     }
 
     /// <summary>
+    /// Shares <paramref name="fill"/>'s files under <paramref name="path"/> once, and returns the shared folder as this caller sees it: a path that is shared already is used as it is, since a shared folder never
+    /// changes. Two callers that share the same path at once both end with it shared. A caller that names its share by a hash of what it holds checks the shared copy before a run uses it, since another account
+    /// the launcher serves may have shared the path first.
+    /// </summary>
+    public async Task<string> ShareOnceAsync(string path, Action<string> fill, CancellationToken cancel)
+    {
+        var shared = System.IO.Path.Combine(Root, "shared", path);
+        if (Directory.Exists(shared)) return shared;
+        await using var share = await CreateShareAsync(path, cancel);
+        fill(share.Folder);
+        try
+        {
+            await share.SealAsync(cancel);
+        }
+        catch (SandboxRefusedException) when (Directory.Exists(shared))
+        {
+            // another caller shared the same path between the check above and this seal; the folder holds the same files
+        }
+        return shared;
+    }
+
+    /// <summary>
     /// Opens a run, starts it and closes it: for a run that needs no inputs and no files back. A run that could not open comes back as a result
     /// whose <see cref="SandboxResult.Unavailable"/> or <see cref="SandboxResult.Refused"/> says why.
     /// </summary>

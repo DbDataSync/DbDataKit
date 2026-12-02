@@ -18,7 +18,8 @@ namespace DbDataKit.Runner.Protocol.Server;
 /// <param name="HostFinishesRun">True when the host that started the process finishes the run record itself, after the process has exited and the run's log is complete (the runner's executor does): the task's end message is then recorded but does not finish the run, so a run that is finished has all its lines. False for a host that has no one else to finish it.</param>
 /// <param name="Slots">Turns a slot of the run into the connection and login it is bound to (<c>ResolveConnection</c>); null: the runner has no connection bindings, and the call is refused.</param>
 /// <param name="Connectors">The connector runtime that opens a slot as a hosted connection (<c>OpenConnection</c>) and carries out every call on it; null: the runner hosts no connections, and the call is refused.</param>
-public sealed record RunGrant(TaskStart Start, string Chain, RunnerEnvironment Environment, TimeSpan? Lifetime = null, ISlotResolver? Slots = null, bool HostFinishesRun = false, IConnectorRuntime? Connectors = null);
+/// <param name="Hosted">The run reaches its slots only through hosted connections (<c>OpenConnection</c>): <c>ResolveConnection</c>, which hands out the address and the login, is refused.</param>
+public sealed record RunGrant(TaskStart Start, string Chain, RunnerEnvironment Environment, TimeSpan? Lifetime = null, ISlotResolver? Slots = null, bool HostFinishesRun = false, IConnectorRuntime? Connectors = null, bool Hosted = false);
 
 /// <summary>One line of lineage a task reported.</summary>
 public sealed record LineageEntry(IReadOnlyList<string> Reads, IReadOnlyList<string> Writes);

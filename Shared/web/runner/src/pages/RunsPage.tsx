@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ErrorBanner } from '@dbdatakit/shell'
 import { OUTCOMES, runnerApi, type RunFilters, type RunRecord } from '../api'
 import { isBad, outcomeText } from '../model'
+import { runIsolationText } from '../isolation'
 import { RunnerShell } from '../RunnerShell'
 import { took, when } from './format'
 import { RunLog } from './RunLog'
@@ -11,7 +12,7 @@ import { RunUnits } from './RunUnits'
 
 function RunDetail({ run, onClose }: { run: RunRecord; onClose: () => void }) {
   const rows: [string, string][] = [
-    ['Run', run.id], ['Package', `${run.package}${run.package_version === null ? '' : ` v${run.package_version}`}`], ['Channel', run.channel], ['Task', run.task], ['Attempt', String(run.attempt)],
+    ['Run', run.id], ['Package', `${run.package}${run.package_version === null ? '' : ` v${run.package_version}`}`], ['Channel', run.channel], ['Task', run.task], ['Attempt', String(run.attempt)], ['Runs as', runIsolationText(run)],
     ['Outcome', outcomeText(run.outcome)], ['Started', when(run.started)], ['Finished', when(run.finished)], ['Took', took(run.started, run.finished)],
     ['Items processed', run.rows === null ? '' : String(run.rows)], ['First failed item', run.failed_item ?? ''],
   ]

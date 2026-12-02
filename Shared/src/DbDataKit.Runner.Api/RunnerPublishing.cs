@@ -70,8 +70,11 @@ public sealed partial class RunnerPublishing
 
     public const string RequireSignaturesSetting = "require_signatures";
 
-    /// <summary>The administrator's requirement that a version reaches production only after a sandbox run (plan 27a IX16).</summary>
-    public const string RequireSandboxRunSetting = "require_sandbox_run";
+    /// <summary>The administrator's requirement that a version reaches production only after a trial run (plan 27a IX16).</summary>
+    public const string RequireTrialRunSetting = "require_trial_run";
+
+    /// <summary>The name the requirement was stored under before it was called a trial run; read when the new name has no value, and never written.</summary>
+    public const string FormerRequireTrialRunSetting = "require_sandbox_run";
 
     /// <summary>The default size cap of one uploaded file: 512 MiB.</summary>
     public const long DefaultMaxArtifactBytes = 512L * 1024 * 1024;
@@ -161,28 +164,28 @@ public sealed partial class RunnerPublishing
     }
 
     /// <summary>
-    /// The administrator's requirement (plan 27a IX16): a version is promoted to production (<c>activate</c> or <c>switch</c> on <c>prod</c>) only after it has had a <b>sandbox run</b>, a run that succeeded in a channel other than production, where its connection
-    /// slots are bound to the channel's own (sandbox) connections. Shared by the group, kept in the state, recorded with who and when in the audit. A <b>dry run</b> does not count: it changes nothing and proves only that the reads work.
+    /// The administrator's requirement (plan 27a IX16): a version is promoted to production (<c>activate</c> or <c>switch</c> on <c>prod</c>) only after it has had a <b>trial run</b>, a run that succeeded in a channel other than production, where its connection
+    /// slots are bound to the channel's own connections. Shared by the group, kept in the state, recorded with who and when in the audit. A <b>dry run</b> does not count: it changes nothing and proves only that the reads work.
     /// </summary>
-    public bool RequireSandboxRun => _settings.Get(RequireSandboxRunSetting) == "true";
+    public bool RequireTrialRun => (_settings.Get(RequireTrialRunSetting) ?? _settings.Get(FormerRequireTrialRunSetting)) == "true";
 
-    public void SetRequireSandboxRun(bool value, RunnerActor actor)
+    public void SetRequireTrialRun(bool value, RunnerActor actor)
     {
         var text = value ? "true" : "false";
-        var current = _settings.Get(RequireSandboxRunSetting);
-        if (current is null) _settings.Put(RequireSandboxRunSetting, text);
-        else if (current != text) _settings.Put(RequireSandboxRunSetting, text, current);
-        Record(SettingVerb, actor, "setting", RequireSandboxRunSetting, AuditEvent.Ok, new { value });
+        var current = _settings.Get(RequireTrialRunSetting);
+        if (current is null) _settings.Put(RequireTrialRunSetting, text);
+        else if (current != text) _settings.Put(RequireTrialRunSetting, text, current);
+        Record(SettingVerb, actor, "setting", RequireTrialRunSetting, AuditEvent.Ok, new { value });
     }
 
     /// <summary>The channels' names that are production: the one the definitions call production.</summary>
     private static bool IsProduction(string channel) => string.Equals(channel, DefinitionStore.Production, StringComparison.Ordinal);
 
     /// <summary>
-    /// True when the version has a sandbox run: a run of the package at that version that succeeded in a channel other than production and was not a dry run. Looked up in the run history, so there is nothing else to keep (and a version whose runs the
+    /// True when the version has a trial run: a run of the package at that version that succeeded in a channel other than production and was not a dry run. Looked up in the run history, so there is nothing else to keep (and a version whose runs the
     /// retention removed needs a new one).
     /// </summary>
-    public bool HasSandboxRun(string name, int version)
+    public bool HasTrialRun(string name, int version)
     {
         var runs = new RunStore(_state, RunnerNames.EngineService);
         var text = version.ToString(CultureInfo.InvariantCulture);
@@ -196,10 +199,10 @@ public sealed partial class RunnerPublishing
         return false;
     }
 
-    private void RequireSandboxRunFor(string name, string channel, int version)
+    private void RequireTrialRunFor(string name, string channel, int version)
     {
-        if (!RequireSandboxRun || !IsProduction(channel) || HasSandboxRun(name, version)) return;
-        throw new RunnerPublishException(409, $"Version {version} of '{name}' has had no sandbox run, and this runner requires one before a version reaches production: run its tasks in another channel (tasks run {name}/<channel>/<task>), where its connections are bound to the channel's own, and promote it when a run has succeeded (a dry run does not count). An administrator can turn the requirement off ({RequireSandboxRunSetting}).");
+        if (!RequireTrialRun || !IsProduction(channel) || HasTrialRun(name, version)) return;
+        throw new RunnerPublishException(409, $"Version {version} of '{name}' has had no trial run, and this runner requires one before a version reaches production: run its tasks in another channel (tasks run {name}/<channel>/<task>), where its connections are bound to the channel's own, and promote it when a run has succeeded (a dry run does not count). An administrator can turn the requirement off ({RequireTrialRunSetting}).");
     }
 
     // ---- ownership (OwnerScope: a publisher changes only the packages it created)
@@ -360,7 +363,7 @@ public sealed partial class RunnerPublishing
                 confirmed = true;
             }
 
-            RequireSandboxRunFor(name, channel, preview.Version);
+            RequireTrialRunFor(name, channel, preview.Version);
             var outcome = await Activator.ActivateAsync(name, channel, new ActivationRequest(options.Anyway ? ActivationMode.Anyway : ActivationMode.Administrator, actor.Id, LiveInstanceIds(), confirmed, options.Reason, expectedVersion), ct).ConfigureAwait(false);
             return Settled(name, outcome, anywayHint: !options.Anyway);
         }, o => new { version = o.Version, state = o.State.ToString(), anyway = options?.Anyway ?? false, confirmed_losses = o.Losses.ToArray(), busy_tasks = o.BusyTasks.ToArray() }, rebuild: false);
@@ -370,7 +373,7 @@ public sealed partial class RunnerPublishing
         ActAsync(SwitchVerb, name, channel, actor, async () =>
         {
             options ??= new ActivateOptions();
-            RequireSandboxRunFor(name, channel, version);
+            RequireTrialRunFor(name, channel, version);
             var outcome = await Activator.SwitchAsync(name, channel, version, new ActivationRequest(ActivationMode.Administrator, actor.Id, LiveInstanceIds(), options.ConfirmLosses, null, expectedVersion), ct).ConfigureAwait(false);
             return Settled(name, outcome, anywayHint: false);
         }, o => new { version = o.Version, state = o.State.ToString(), confirmed_losses = o.Losses.ToArray(), busy_tasks = o.BusyTasks.ToArray() }, rebuild: false);
@@ -630,6 +633,8 @@ public sealed partial class RunnerPublishing
                 ["latest_version"] = _store.Versions(Kind, name).Max(v => v.Version),
                 ["owner"] = Owner(name),
                 ["channels"] = Channels(name),
+                // the versions whose runs are refused until an administrator allows them unsandboxed, so the list says which wait
+                ["waiting_versions"] = new JsonArray([.. _store.Versions(Kind, name).Select(v => v.Version).Order().Where(v => Isolation(name, v)?["runs_as"]?.GetValue<string>() == Waiting).Select(v => (JsonNode)JsonValue.Create(v))]),
             });
         return new JsonObject { ["kind"] = Kind, ["definitions"] = items };
     }
@@ -686,6 +691,32 @@ public sealed partial class RunnerPublishing
         return rows;
     }
 
+    /// <summary>
+    /// How a version runs, as the Packages screen labels it: <c>suite</c> (Provided by the suite), <c>sandboxed</c> (every task is written for hosted connections), <c>unsandboxed</c> (an administrator allowed the version: who
+    /// and when) or <c>waiting</c> (a task is not written for hosted connections and no administrator has allowed the version, so its runs are refused). Null when the manifest cannot be read.
+    /// Design: docs/integrations.md#how-a-package-runs
+    /// </summary>
+    private const string Waiting = "waiting";
+
+    private JsonObject? Isolation(string name, int version)
+    {
+        if (_store.Get(Kind, name, version) is not { } stored || PackageManifestReader.Load(stored.Content, $"{name}@{version}") is not { Ok: true, Manifest: { } manifest }) return null;
+        var files = Publisher.Artifacts(Kind, name, version).Select(a => a.Path).ToHashSet(StringComparer.Ordinal);
+        if (DbDataKit.Runner.Execution.SuiteCode.Of(name, manifest.Launch, false, path => files.Contains(path.Replace('\\', '/'))) == DbDataKit.Runner.Execution.RunCode.Suite)
+            return new JsonObject { ["runs_as"] = RunIsolation.Suite, ["label"] = RunIsolation.Label(RunIsolation.Suite) };
+        var unhosted = manifest.Tasks.Where(t => !t.IsHosted).Select(t => t.Name).ToList();
+        if (unhosted.Count == 0) return new JsonObject { ["runs_as"] = RunIsolation.Sandboxed, ["label"] = RunIsolation.Label(RunIsolation.Sandboxed) };
+        var scope = PostureSetting.VersionScope(name, version.ToString(CultureInfo.InvariantCulture));
+        var tasks = new JsonArray([.. unhosted.Select(t => (JsonNode)JsonValue.Create(t)!)]);
+        return Posture.Choices.Find(scope, PostureSetting.Unsandboxed.Name) is { } allowed
+            ? new JsonObject
+            {
+                ["runs_as"] = RunIsolation.Unsandboxed, ["label"] = RunIsolation.Label(RunIsolation.Unsandboxed), ["scope"] = scope, ["tasks_not_hosted"] = tasks,
+                ["allowed_by"] = allowed.ChosenBy, ["allowed_at"] = allowed.ChosenAt.UtcDateTime.ToString("O"), ["note"] = allowed.Note,
+            }
+            : new JsonObject { ["runs_as"] = Waiting, ["label"] = "Waiting for an administrator to allow it unsandboxed", ["scope"] = scope, ["tasks_not_hosted"] = tasks };
+    }
+
     /// <summary>One integration: its versions, what each channel serves (active, previous, staged), the bindings, what each instance reports and the latest events. Null when there is no such package.</summary>
     public JsonObject? Describe(string name)
     {
@@ -703,6 +734,7 @@ public sealed partial class RunnerPublishing
             {
                 ["version"] = v.Version, ["hash"] = v.Hash, ["published_by"] = v.PublishedBy, ["published_at"] = v.PublishedAt.UtcDateTime.ToString("O"), ["note"] = v.Note,
                 ["depends_on"] = new JsonArray([.. v.DependsOn.Select(d => (JsonNode)JsonValue.Create(d)!)]), ["files"] = Publisher.Artifacts(Kind, name, v.Version).Count,
+                ["isolation"] = Isolation(name, v.Version),
             })]),
             ["channels"] = Channels(name),
             ["staging"] = Staging(name),

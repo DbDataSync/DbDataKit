@@ -25,7 +25,7 @@ namespace DbDataKit.Runner.Execution;
 /// <see cref="InterruptStaleRuns"/>.
 /// </para>
 /// </summary>
-public sealed class TaskExecutor : ITaskRunner
+public sealed partial class TaskExecutor : ITaskRunner
 {
     private static readonly Task Never = new TaskCompletionSource().Task;
 
@@ -74,7 +74,7 @@ public sealed class TaskExecutor : ITaskRunner
         TaskRunResult? result = null;
         try
         {
-            result = await RunProcessAsync(request, runId, log, clock, ct).ConfigureAwait(false);
+            result = await RunByCodeAsync(request, runId, runs, log, clock, ct).ConfigureAwait(false);
             return result;
         }
         finally
@@ -114,7 +114,15 @@ public sealed class TaskExecutor : ITaskRunner
         }
     }
 
-    private async Task<TaskRunResult> RunProcessAsync(TaskRunRequest request, Guid runId, OutputLogger log, Stopwatch clock, CancellationToken ct)
+    /// <summary>Runs the task in a process of its own.</summary>
+    /// <param name="request">The run.</param>
+    /// <param name="runId">The run record.</param>
+    /// <param name="log">The run's log.</param>
+    /// <param name="clock">Started with the run.</param>
+    /// <param name="ct">Asks the task to stop.</param>
+    /// <param name="hosted">The run is given no login: <c>ResolveConnection</c> is refused and no slot's login is put in its environment (a task written for hosted connections, run without a sandbox).</param>
+    /// <param name="reconciled">The in-doubt steps, when the caller has already reconciled them.</param>
+    private async Task<TaskRunResult> RunProcessAsync(TaskRunRequest request, Guid runId, OutputLogger log, Stopwatch clock, CancellationToken ct, bool hosted = false, IReadOnlyList<StepRecord>? reconciled = null)
     {
         var task = request.Task;
         var scratch = Path.Combine(Path.GetFullPath(_options.DataDirectory), "scratch", runId.ToString("N"));
@@ -142,17 +150,15 @@ public sealed class TaskExecutor : ITaskRunner
         {
             CreateScratch(scratch);
             if (request is { RuntimeDirectory: not null, RuntimeKey: { } runtimeKey }) Directory.CreateDirectory(ExtractDirectoryOf(runtimeKey));
-            inDoubt = _reconciler.Reconcile(task, request.Chain, request.Attempt);
-            foreach (var step in inDoubt)
-                log.Note("Warning", $"The step '{step.Name}' ({step.Key}) was started by attempt {step.Attempt} of this chain and never completed; it is in doubt, and the job's recovery for it decides what happens.");
+            inDoubt = reconciled ?? Reconcile(request, log);
 
             var start = new TaskStart(task, runId, request.Attempt, request.PackageVersion, request.Inputs, request.ConnectionHandles, null, request.CancellationGrace);
             var lifetime = (timeout ?? TimeSpan.FromDays(1)) + request.CancellationGrace + _options.ExitWait + TimeSpan.FromMinutes(5);
             // the logins of the slots that ask for injection (plan 28c E02): resolved here, put in the child's environment and nowhere else; a login that cannot be resolved fails the run before a process exists
-            IReadOnlyDictionary<string, string> injected = request.Slots.Count > 0 && _options.Slots is { } slots
+            IReadOnlyDictionary<string, string> injected = !hosted && request.Slots.Count > 0 && _options.Slots is { } slots
                 ? await slots.EnvironmentAsync(request.ConnectionHandles, request.Slots, ct).ConfigureAwait(false)
                 : new Dictionary<string, string>();
-            token = _host.Register(new RunGrant(start, request.Chain, new RunnerEnvironment(_database, task.Package, task.Channel) { Service = _options.Service }, lifetime, _options.Slots, HostFinishesRun: true, Connectors: _options.Connectors));
+            token = _host.Register(new RunGrant(start, request.Chain, new RunnerEnvironment(_database, task.Package, task.Channel) { Service = _options.Service }, lifetime, _options.Slots, HostFinishesRun: true, Connectors: _options.Connectors, Hosted: hosted));
 
             var spec = BuildSpec(request, scratch, token, log, injected);
             child = ChildProcessHost.Launch(spec);
@@ -224,6 +230,15 @@ public sealed class TaskExecutor : ITaskRunner
 
         return new TaskRunResult(runId, end!, endReceived, exit?.ExitCode, killed, clock.Elapsed, log.StdoutLines, log.StderrLines, log.DroppedLines, log.TruncatedLines,
             limits?.Enforcement ?? LimitEnforcement.None, limits?.CpuEnforcement ?? LimitEnforcement.None, limits?.Mechanism ?? "none", scratchBytes, scratchOver, inDoubt) { Lineage = reported is { Count: > 0 } ? reported : null };
+    }
+
+    /// <summary>Puts the attempt's in-doubt steps right and says so in the run's log.</summary>
+    private IReadOnlyList<StepRecord> Reconcile(TaskRunRequest request, OutputLogger log)
+    {
+        var inDoubt = _reconciler.Reconcile(request.Task, request.Chain, request.Attempt);
+        foreach (var step in inDoubt)
+            log.Note("Warning", $"The step '{step.Name}' ({step.Key}) was started by attempt {step.Attempt} of this chain and never completed; it is in doubt, and the job's recovery for it decides what happens.");
+        return inDoubt;
     }
 
     /// <summary>

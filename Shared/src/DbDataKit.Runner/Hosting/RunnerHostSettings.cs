@@ -47,6 +47,18 @@ public sealed record RunnerHostSettings(string Directory)
     /// <summary>An instance that has not renewed its registration for this long is not live to the others, and the work items it holds are taken by another runner.</summary>
     public TimeSpan InstanceLease => InstanceLeaseOverride ?? InstanceHeartbeat * 3;
 
+    /// <summary>
+    /// Where the sandbox launcher is and what author code does when it does not answer (the <c>sandbox:</c> section of the server's settings). Set: a task of author code written for hosted connections runs in the
+    /// sandbox, and any other runs only when an administrator allowed its version (Design: docs/integrations.md#how-a-package-runs). Null: every task runs in a process of its own, as before the sandbox.
+    /// </summary>
+    public DbDataKit.Sandbox.SandboxServiceSettings? Sandbox { get; init; }
+
+    /// <summary>
+    /// What allows a version of author code to run unsandboxed, called with the package and the version; null: the posture choice <c>unsandboxed</c> of that version in the state, which an administrator records. Code only, never
+    /// a setting: a test of something else gives every version an allowance so that its sample packages run as they did before the sandbox.
+    /// </summary>
+    public Func<string, string, DbDataKit.State.PostureChoice?>? UnsandboxedAllowance { get; init; }
+
     /// <summary>The task host to start for an assembly package; null: the one published beside the program (<see cref="RunnerTaskHost"/>).</summary>
     public string? TaskHostPath { get; init; }
 

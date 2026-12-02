@@ -9,6 +9,14 @@ public sealed class RunnerTaskAttribute(string name) : Attribute
     public string Name { get; } = name;
 }
 
+/// <summary>
+/// Marks a job as written for hosted connections: it reaches outside systems only through its slots typed as connection APIs (<c>IFilesConnection</c>, <c>IDatabaseConnection</c>, <c>IHttpConnection</c>), which the Runner
+/// opens and serves. The generated manifest gives the task the capability <c>hosted-connections</c>, and a Runner runs it in the sandbox: no network, no login and only its own folders.
+/// A job without it runs only when an administrator allows its version on the Runner.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+public sealed class HostedConnectionsAttribute : Attribute;
+
 /// <summary>A <see cref="Progress"/> member that is a position in a source: it has history and can be rewound (plan 29 section 4.3).</summary>
 [AttributeUsage(AttributeTargets.Property, AllowMultiple = false)]
 public sealed class CheckpointAttribute : Attribute;

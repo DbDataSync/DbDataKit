@@ -61,6 +61,13 @@ public static class RunsModule
             ALTER TABLE {table:run_log} {{addcolumn}} source_key {{key}} NULL;
             CREATE UNIQUE INDEX {index:run_log_by_source} ON {table:run_log}(source_key) WHERE source_key IS NOT NULL;
             """,
+            """
+            -- How a runner ran a run of a package: suite (code the suite ships), sandboxed (author code in the sandbox launcher's container) or unsandboxed (author code in a process of its own, because an
+            -- administrator allowed the version or because no sandbox answered and sandbox.missing is allow); isolation_note says who allowed it and when, or why. Null for a run of a product that has no
+            -- packages, and for every run written before this migration.
+            ALTER TABLE {table:run} {{addcolumn}} isolation {{key}} NULL;
+            ALTER TABLE {table:run} {{addcolumn}} isolation_note {{text}} NULL;
+            """,
         ],
         retention:
         [
@@ -75,7 +82,31 @@ public static class RunsModule
 /// <param name="PackageVersion">The version of the package that ran.</param>
 /// <param name="Channel">The channel it ran on.</param>
 /// <param name="Attempt">Which attempt of the work item this run was (1 is the first), or null when not recorded.</param>
-public sealed record StoredRun(Guid Id, string Service, RunRecord Run, string? Package = null, string? PackageVersion = null, string? Channel = null, int? Attempt = null);
+/// <param name="Isolation">How a runner ran it (<see cref="RunIsolation"/>), or null when not recorded.</param>
+/// <param name="IsolationNote">Who allowed an unsandboxed run and when, or why it ran unsandboxed.</param>
+public sealed record StoredRun(Guid Id, string Service, RunRecord Run, string? Package = null, string? PackageVersion = null, string? Channel = null, int? Attempt = null, string? Isolation = null, string? IsolationNote = null);
+
+/// <summary>The values of <c>runs.run.isolation</c>: how a runner ran a run of a package. The console and the audit show them as labels.</summary>
+public static class RunIsolation
+{
+    /// <summary>Provided by the suite: code the suite ships (an engine run by a runtime package, a built-in package, a program of the suite).</summary>
+    public const string Suite = "suite";
+
+    /// <summary>Sandboxed: author code in a container of the sandbox launcher, reaching outside systems only through hosted connections.</summary>
+    public const string Sandboxed = "sandboxed";
+
+    /// <summary>Unsandboxed (allowed): author code in a process of its own, because an administrator allowed its version, or because no sandbox answered and <c>sandbox.missing</c> is <c>allow</c>.</summary>
+    public const string Unsandboxed = "unsandboxed";
+
+    /// <summary>The label people read: Provided by the suite, Sandboxed, Unsandboxed (allowed).</summary>
+    public static string Label(string? isolation) => isolation switch
+    {
+        Suite => "Provided by the suite",
+        Sandboxed => "Sandboxed",
+        Unsandboxed => "Unsandboxed (allowed)",
+        _ => "",
+    };
+}
 
 /// <summary>One line of a run's log.</summary>
 public sealed record RunLogLine(long Id, Guid RunId, DateTimeOffset At, string Level, string? Item, string Message);
@@ -94,7 +125,7 @@ public sealed record RunQuery(string? Service = null, string? JobId = null, RunO
 public sealed class RunStore(StateDatabase database, string service)
 {
     private const string Module = RunsModule.Name;
-    private const string RunColumns = "id, service, job_id, started_at, finished_at, outcome, rows_moved, failed_item, failure_kind, failure_message, package, package_version, channel, attempt";
+    private const string RunColumns = "id, service, job_id, started_at, finished_at, outcome, rows_moved, failed_item, failure_kind, failure_message, package, package_version, channel, attempt, isolation, isolation_note";
 
     /// <summary>Records that a run began. <paramref name="runId"/> is the queue's run id when the run came from the work queue, so the two records match; a new id otherwise.</summary>
     public Guid Start(string jobId, Guid? runId = null, DateTimeOffset? at = null, DbConnection? connection = null, DbTransaction? transaction = null,
@@ -128,6 +159,15 @@ public sealed class RunStore(StateDatabase database, string service)
         });
         return changed == 1;
     }
+
+    /// <summary>Records how a runner ran the run (<see cref="RunIsolation"/>) and the note people read beside the label (who allowed it and when, or why).</summary>
+    public void SetIsolation(Guid runId, string isolation, string? note = null) =>
+        Write(null, c =>
+        {
+            using var cmd = database.Command(Module, c, null, "UPDATE {table:run} SET isolation = $isolation, isolation_note = $note WHERE id = $id;");
+            cmd.Bind(database, "isolation", isolation).Bind(database, "note", note, System.Data.DbType.String).Bind(database, "id", runId);
+            cmd.ExecuteNonQuery();
+        });
 
     /// <summary>Marks every run of this service that is still Running and started before <paramref name="startedBefore"/> as Interrupted (the process that was running them went away); the count.</summary>
     public int InterruptRunning(DateTimeOffset startedBefore) =>
@@ -261,7 +301,7 @@ public sealed class RunStore(StateDatabase database, string service)
                 var id = reader.Uuid(0);
                 var failure = Text(8) is { } kind ? new RunFailure(kind, Text(9) ?? "") : null;
                 runs.Add(new StoredRun(id, reader.GetString(1), new RunRecord(reader.GetString(2), id.ToString("D"), reader.Time(3), reader.NullableTime(4),
-                    Enum.Parse<RunOutcome>(reader.GetString(5)), reader.NullableInt64(6), Text(7), failure), Text(10), Text(11), Text(12), reader.NullableInt32(13)));
+                    Enum.Parse<RunOutcome>(reader.GetString(5)), reader.NullableInt64(6), Text(7), failure), Text(10), Text(11), Text(12), reader.NullableInt32(13), Text(14), Text(15)));
             }
 
             return (IReadOnlyList<StoredRun>)runs;
