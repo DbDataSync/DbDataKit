@@ -58,7 +58,7 @@ jobs:
       fail-fast: false
       matrix:
         rep: [1, 2]
-        include:
+        job:
           - { dir: DbDataKit/tests/DbDataKit.Server.Web.Tests, name: try-kit-playwright }
           - { dir: DbDataBuild/tests/DbDataBuild.Web.Tests, name: try-build-playwright }
     runs-on: ubuntu-latest
@@ -67,7 +67,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - working-directory: ${{ matrix.dir }}
+      - working-directory: ${{ matrix.job.dir }}
         run: npm ci
       - name: Block Ubuntu's servers
         run: |
@@ -76,8 +76,8 @@ jobs:
       - name: Install the browser
         uses: ./.github/actions/playwright-chromium
         with:
-          name: ${{ matrix.name }}
-          working-directory: ${{ matrix.dir }}
+          name: ${{ matrix.job.name }}
+          working-directory: ${{ matrix.job.dir }}
       - name: Launch Chromium
-        working-directory: ${{ matrix.dir }}
+        working-directory: ${{ matrix.job.dir }}
         run: node -e "require('@playwright/test').chromium.launch().then(b => b.close()).then(() => console.log('chromium launched'))"
