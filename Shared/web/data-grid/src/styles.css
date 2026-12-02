@@ -1,0 +1,46 @@
+/* @dbdatakit/data-grid. Every colour is a variable: a host sets --dg-* on a parent to match its own look; the defaults follow the system's light or dark setting. */
+.dg-grid, .dg-edit, .dg-table-file {
+  --dg-text: #1f2328;
+  --dg-muted: #59636e;
+  --dg-edge: #d8dee4;
+  --dg-head: #f3f4f6;
+  --dg-select: #ddf4ff;
+  --dg-accent: #0969da;
+  --dg-danger: #a8402f;
+  --dg-danger-bg: #fdf0ed;
+  --dg-field: #ffffff;
+  color: var(--dg-text);
+  font: 13px system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  .dg-grid, .dg-edit, .dg-table-file {
+    --dg-text: #e6edf3; --dg-muted: #9da7b3; --dg-edge: #30363d; --dg-head: #1f262e; --dg-select: #16324a; --dg-accent: #58a6ff; --dg-danger: #ff9b85; --dg-danger-bg: #3a1f1a; --dg-field: #0d1117;
+  }
+}
+.dg-grid { overflow-x: auto; }
+.dg-grid:focus-visible { outline: 2px solid var(--dg-accent); outline-offset: 2px; }
+.dg-grid table, .dg-edit table { border-collapse: collapse; width: 100%; }
+.dg-grid th, .dg-grid td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--dg-edge); white-space: nowrap; }
+.dg-grid th, .dg-edit thead th { background: var(--dg-head); font-weight: 600; }
+.dg-grid tbody tr { cursor: pointer; }
+.dg-grid tbody tr:hover { background: var(--dg-head); }
+.dg-grid tr.dg-selected { background: var(--dg-select); }
+.dg-num, .dg-num input { text-align: right; font-variant-numeric: tabular-nums; }
+.dg-empty { color: var(--dg-muted); text-align: center !important; padding: 18px !important; }
+.dg-pager { display: flex; gap: 10px; align-items: center; justify-content: flex-end; padding-top: 8px; color: var(--dg-muted); }
+.dg-scroll { overflow-x: auto; }
+.dg-edit th, .dg-edit td { border: 1px solid var(--dg-edge); padding: 0; text-align: left; white-space: nowrap; }
+.dg-edit thead th { padding: 4px 8px; }
+.dg-type { display: block; font-weight: 400; color: var(--dg-muted); font-size: 11px; font-family: ui-monospace, monospace; }
+.dg-key { font-weight: 400; color: var(--dg-muted); }
+.dg-rownum { color: var(--dg-muted); font-weight: 400; padding: 0 6px !important; text-align: right !important; width: 1%; }
+.dg-edit input { font: inherit; width: 100%; min-width: 7em; box-sizing: border-box; border: 0; padding: 5px 8px; background: var(--dg-field); color: inherit; }
+.dg-edit input::placeholder { color: var(--dg-muted); font-style: italic; }
+.dg-edit input:focus-visible { outline: 2px solid var(--dg-accent); outline-offset: -2px; }
+.dg-edit td.dg-invalid input { background: var(--dg-danger-bg); box-shadow: inset 0 0 0 1px var(--dg-danger); }
+.dg-remove { border: 0; background: none; color: var(--dg-muted); cursor: pointer; padding: 4px 8px; }
+.dg-bar { display: flex; gap: 10px; align-items: center; padding-top: 8px; flex-wrap: wrap; }
+.dg-hint { color: var(--dg-muted); font-size: 12px; }
+.dg-note { color: var(--dg-muted); padding-top: 6px; }
+.dg-problems, .dg-file-problems { color: var(--dg-danger); background: var(--dg-danger-bg); border: 1px solid var(--dg-danger); border-radius: 4px; padding: 8px 10px 8px 24px; margin: 8px 0; }
+.dg-link { border: 0; background: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
