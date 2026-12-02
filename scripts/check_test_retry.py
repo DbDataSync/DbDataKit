@@ -5,13 +5,15 @@ A test that fails is run once more in the same job; one that passes then does no
 that fails twice fails it. This fails when
 
   * a workflow step runs an xunit v3 suite (`dotnet test --project ...`, `dotnet test --solution ...`, or a built `.../bin/<config>/net10.0/<Name>.Tests`)
-    without `--retry-failed-tests 1`, `--report-xunit-trx` and `--results-directory`;
+    without `--retry-failed-tests 1`, `--retry-failed-tests-max-tests 20` (a run with more failures retries none), `--report-xunit-trx` and
+    `--results-directory`;
   * a step runs a VSTest suite (`dotnet test <project or solution>`, xunit v2: Sync and Build) other than through `scripts/test_retry.sh vstest` or
     `scripts/test_retry.py vstest`;
   * a job that runs tests (either kind, or `npx playwright test`) has no step that uses .github/actions/retry-report with `if: ${{ always() }}`,
     or the job runs Playwright and the step does not name its JSON report (`playwright:`), or two such steps give the same `name:`;
   * a Playwright configuration in the repository does not retry once on CI (`retries: process.env.CI ? 1 : 0`) or has no JSON reporter writing
-    `results/playwright.json`.
+    `results/playwright.json`;
+  * a workflow runs `scripts/test_retry_probe.py`: the planted tests are run by hand after a change to the retry setup, not on every push.
 
 The release workflows (`*-release.yml`) are left out: they build what a green CI run already tested.
 
@@ -23,13 +25,15 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from check_duckdb_cache import SKIP_DIRS, read, split_job_steps, split_jobs, walk  # noqa: E402
+from test_retry import RETRY_LIMIT  # noqa: E402
 
 ACTION = "./.github/actions/retry-report"
 EXCLUDED = re.compile(r"-release\.ya?ml$")
 MTP = re.compile(r"\bdotnet\s+test\s+(?:--project|--solution)\b[^\n]*|(?<![\w/.-])(?:\S*/)?bin/(?:Release|Debug)/net\d+\.\d+/[\w.]+\.Tests\b[^\n]*")
 VSTEST = re.compile(r"\bdotnet\s+test\b(?!\s+(?:--project|--solution)\b)[^\n]*")
 WRAPPED = re.compile(r"scripts/test_retry\.(?:sh|py)\"?\s+vstest\b")
-MTP_NEEDS = ("--retry-failed-tests 1", "--report-xunit-trx", "--results-directory")
+MTP_NEEDS = ("--retry-failed-tests 1", f"--retry-failed-tests-max-tests {RETRY_LIMIT}", "--report-xunit-trx", "--results-directory")
+PROBE = re.compile(r"test_retry_probe\.py")
 PLAYWRIGHT = re.compile(r"\bnpx\s+playwright\s+test\b")
 CONFIG_RETRIES = re.compile(r"retries:\s*process\.env\.CI\s*\?\s*1\s*:\s*0\s*,")
 CONFIG_JSON = re.compile(r"\[\s*'json'\s*,\s*\{\s*outputFile:\s*'results/playwright\.json'\s*\}\s*\]")
@@ -72,9 +76,15 @@ def check_workflows(root):
     if not os.path.isdir(workflows):
         return problems
     for name in sorted(os.listdir(workflows)):
-        if not name.endswith((".yml", ".yaml")) or EXCLUDED.search(name):
+        if not name.endswith((".yml", ".yaml")):
             continue
-        _, jobs = split_jobs(read(os.path.join(workflows, name)))
+        text = read(os.path.join(workflows, name))
+        if any(PROBE.search(re.sub(r"(^|\s)#.*", "", line)) for line in text.split("\n")):
+            problems.append(f".github/workflows/{name} runs scripts/test_retry_probe.py: the planted tests are run by hand after a change to the "
+                            f"retry setup (docs/ci-lessons.md, \"Retries and the retry report\"), not in CI")
+        if EXCLUDED.search(name):
+            continue
+        _, jobs = split_jobs(text)
         for job, job_text in sorted(jobs.items()):
             _, steps = split_job_steps(job_text)
             runs, reports = set(), []

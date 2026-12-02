@@ -90,6 +90,43 @@ class ReportFromTrx(Temp):
         [entry] = test_retry.trx_entries(self.dir)
         self.assertEqual(entry["test"], "N.C.T")
 
+    def failing(self, count):
+        return [(f"N.C.T{i:02d}", "N.C", f"T{i:02d}", "Failed", f"down {i}") for i in range(count)] + [("N.C.Ok", "N.C", "Ok", "Passed", "")]
+
+    def test_a_run_that_stopped_after_more_than_the_limit_failed_is_named_and_its_tests_are_not_listed(self):
+        self.attempts(self.failing(21), run="mass")
+        self.attempts([("N.D.T", "N.D", "T", "Failed", "x")], [("N.D.T", "N.D", "T", "Passed", "")], run="other")
+        entries, not_retried = test_retry.trx_runs(self.dir)
+        self.assertEqual([(e["test"], e["result"]) for e in entries], [("N.D.T", "flaky")])
+        self.assertEqual(not_retried, [{"suites": ["Suite.Tests"], "runner": "xunit-v3", "failed": 21, "limit": 20,
+                                        "first_failure": "N.C.T00: down 0"}])
+
+    def test_a_run_of_twenty_failures_lists_each_test(self):
+        self.attempts(self.failing(20))
+        entries, not_retried = test_retry.trx_runs(self.dir)
+        self.assertEqual((len(entries), not_retried), (20, []))
+
+    def test_the_report_and_summary_say_a_run_was_not_retried(self):
+        self.attempts(self.failing(21))
+        out = os.path.join(self.dir, "out", "retry-report.json")
+        summary = os.path.join(self.dir, "summary.md")
+        saved = dict(os.environ)
+        os.environ["GITHUB_STEP_SUMMARY"] = summary
+        try:
+            test_retry.command_report(argparse.Namespace(results=self.dir, playwright=None, job="runner-linux", out=out))
+        finally:
+            os.environ.clear()
+            os.environ.update(saved)
+        with open(out, encoding="utf-8") as f:
+            report = json.load(f)
+        self.assertEqual(report["tests"], [])
+        self.assertEqual([(r["suites"], r["failed"]) for r in report["not_retried"]], [(["Suite.Tests"], 21)])
+        with open(summary, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("### Tests not retried in runner-linux", text)
+        self.assertIn("Suite.Tests: 21 tests failed in one run, more than 20, so none was run again", text)
+        self.assertNotIn("### Tests retried", text)
+
     def test_nothing_failed_writes_no_report(self):
         self.attempts([("N.C.T", "N.C", "T", "Passed", "")])
         out = os.path.join(self.dir, "out", "retry-report.json")
@@ -112,7 +149,8 @@ class ReportFromTrx(Temp):
             os.environ.update(saved)
         with open(out, encoding="utf-8") as f:
             report = json.load(f)
-        self.assertEqual(report["schema"], "retry-report/1")
+        self.assertEqual(report["schema"], "retry-report/2")
+        self.assertEqual(report["not_retried"], [])
         self.assertEqual((report["workflow"], report["job"], report["os"], report["run_id"], report["run_attempt"]),
                          ("Gateway CI", "gateway-windows", "Windows", 42, 2))
         self.assertEqual(report["run_url"], "https://github.com/o/r/actions/runs/42")
@@ -205,6 +243,20 @@ class VsTestRetry(Temp):
         entries = {e["test"]: e["attempts"] for e in test_retry.trx_entries(self.dir)}
         self.assertEqual(entries, {"N.C.Case(n: 1)": ["passed", "failed"], "N.C.Case(n: 2)": ["failed", "passed"]})
 
+    def test_more_than_the_limit_failed_runs_none_again(self):
+        fake = FakeDotnet({f"N.C.T{i:02d}": ["Failed", "Passed"] for i in range(test_retry.RETRY_LIMIT + 1)})
+        self.assertEqual(self.vstest(fake), 1)
+        self.assertEqual(len(fake.calls), 1)
+        entries, [not_retried] = test_retry.trx_runs(self.dir)
+        self.assertEqual((entries, not_retried["failed"], not_retried["runner"]), ([], 21, "vstest"))
+
+    def test_the_limit_of_failures_is_still_run_again(self):
+        fake = FakeDotnet({f"N.C.T{i:02d}": ["Failed", "Passed"] for i in range(test_retry.RETRY_LIMIT)})
+        self.assertEqual(self.vstest(fake), 0)
+        self.assertEqual(len(fake.calls), 2)
+        entries, not_retried = test_retry.trx_runs(self.dir)
+        self.assertEqual((len(entries), not_retried), (20, []))
+
     def test_a_run_that_passes_runs_once(self):
         fake = FakeDotnet({"N.C.Ok": ["Passed"]})
         self.assertEqual(self.vstest(fake), 0)
@@ -222,7 +274,7 @@ class VsTestRetry(Temp):
             self.assertEqual(fake.calls, [])
 
     def test_a_filter_too_long_for_a_command_line_runs_the_whole_command_again(self):
-        plan = {f"N.C.Test{i:04d}_{'x' * 40}": ["Failed", "Passed"] for i in range(200)}
+        plan = {f"N.C.Test{i:04d}_{'x' * 420}": ["Failed", "Passed"] for i in range(test_retry.RETRY_LIMIT)}
         fake = FakeDotnet(plan)
         self.assertEqual(self.vstest(fake, "--filter", "Category!=Integration"), 0)
         self.assertEqual(fake.calls[1][fake.calls[1].index("--filter") + 1], "Category!=Integration")

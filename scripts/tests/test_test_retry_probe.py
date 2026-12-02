@@ -13,7 +13,7 @@ def entry(test, result, attempts, message="the planted first failure"):
 
 
 class ProbeVerdicts(unittest.TestCase):
-    """The probe's judgement of a planted run, which the job test-retry in Repository checks relies on to fail when the retry does not work."""
+    """The probe's judgement of a planted run, which a run by hand relies on to fail when the retry does not work."""
 
     def test_the_versions_are_the_suites_own(self):
         versions = probe.package_versions()

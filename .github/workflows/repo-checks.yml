@@ -1,7 +1,7 @@
 name: Repository checks
 
 # Rules about the repository as a whole rather than one product: one version of each NuGet package (scripts/check_package_versions.py),
-# every job that needs the DuckDB engine reads it from the cache (scripts/check_duckdb_cache.py), and so does every job that needs the Build native library (scripts/check_native_cache.py), every image build and job installs its apt packages through the cache (scripts/check_apt_cache.py), every job that builds the JDBC test projects reads their jars from the cache (scripts/check_jdbc_cache.py), every test run in CI retries a failed test once and reports it (scripts/check_test_retry.py; the job test-retry shows it on planted tests), one solution that lists every project and builds (DbDataKit.slnx, scripts/check_solution.py), no document or script that uses a retired command name or one that does not exist (scripts/check_docs_commands.py), and a UI coverage matrix (docs/ui-coverage.md) that names every screen file (scripts/check_ui_coverage.py), an editors table (docs/ui-editors.md) with a row for every registered stored format (scripts/check_ui_editors.py), and a planning folder whose index, subjects, task ids and references agree, with no document linking to a plan or subject that is gone (scripts/check_plans.py), and formats that keep the freeze rule: a frozen format is not edited and a bumped version has its entry in docs/formats.json (scripts/check_formats.py), no environment variable name with a product prefix in any tracked file (scripts/check_env_names.py), and no secret named `dbdatakit:...` (scripts/check_secret_names.py), and no `catch` that throws a new exception without passing the caught one (scripts/check_caught_exceptions.py), and no new reference to a deleted plan or its row ids (scripts/check_old_plan_refs.py), and no workflow or script that writes main other than the promotion run, nor one that guards main and not next (scripts/check_branches.py).
+# every job that needs the DuckDB engine reads it from the cache (scripts/check_duckdb_cache.py), and so does every job that needs the Build native library (scripts/check_native_cache.py), every image build and job installs its apt packages through the cache (scripts/check_apt_cache.py), every job that builds the JDBC test projects reads their jars from the cache (scripts/check_jdbc_cache.py), every test run in CI retries a failed test once and reports it (scripts/check_test_retry.py), one solution that lists every project and builds (DbDataKit.slnx, scripts/check_solution.py), no document or script that uses a retired command name or one that does not exist (scripts/check_docs_commands.py), and a UI coverage matrix (docs/ui-coverage.md) that names every screen file (scripts/check_ui_coverage.py), an editors table (docs/ui-editors.md) with a row for every registered stored format (scripts/check_ui_editors.py), and a planning folder whose index, subjects, task ids and references agree, with no document linking to a plan or subject that is gone (scripts/check_plans.py), and formats that keep the freeze rule: a frozen format is not edited and a bumped version has its entry in docs/formats.json (scripts/check_formats.py), no environment variable name with a product prefix in any tracked file (scripts/check_env_names.py), and no secret named `dbdatakit:...` (scripts/check_secret_names.py), and no `catch` that throws a new exception without passing the caught one (scripts/check_caught_exceptions.py), and no new reference to a deleted plan or its row ids (scripts/check_old_plan_refs.py), and no workflow or script that writes main other than the promotion run, nor one that guards main and not next (scripts/check_branches.py).
 
 # A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it as its first tier.
 on:
@@ -243,35 +243,3 @@ jobs:
       - if: always()
         run: |
           { echo '### Compatibility matrix (this build against the latest stable release of each product)'; echo '```json'; cat compatibility-matrix.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
-  # One automatic retry, on planted tests (scripts/test_retry_probe.py): with each runner the suites use (xunit v3 with the Retry extension, VSTest
-  # through scripts/test_retry.py, Playwright with `retries: 1`), a test that fails once passes the run and is in the retry report, and one that fails
-  # twice fails the run. The package versions are the ones in Directory.Packages.props; the Playwright one is Build's browser tests'. Runs when a .NET
-  # project is affected (a package update included) and on every push; a change to the scripts alone is covered by their tests in scripts/tests.
-  # docs/ci-lessons.md, "Retries and the retry report".
-  test-retry:
-    needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: Shared/global.json
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - name: Install Playwright (no browser, the planted spec opens no page)
-        working-directory: DbDataBuild/tests/DbDataBuild.Web.Tests
-        run: npm ci
-      - name: Planted tests, once and twice, with each runner
-        run: python3 -I scripts/test_retry_probe.py --out "$RUNNER_TEMP/retry-probe" --playwright-dir DbDataBuild/tests/DbDataBuild.Web.Tests
-      - name: Upload the planted runs' reports
-        if: ${{ always() }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: retry-probe-reports
-          path: ${{ runner.temp }}/retry-probe/
-          if-no-files-found: warn
-          retention-days: 7
