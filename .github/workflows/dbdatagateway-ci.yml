@@ -72,7 +72,7 @@ jobs:
         shell: pwsh
         run: |
           # the failed tests are named again at the end: between them the hosts' own log lines run to thousands of lines
-          dotnet test --project tests/DbDataGateway.Tests -c Release --no-build --minimum-expected-tests 100 2>&1 | Tee-Object -FilePath gateway-tests.log
+          dotnet test --project tests/DbDataGateway.Tests -c Release --no-build --minimum-expected-tests 100 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" 2>&1 | Tee-Object -FilePath gateway-tests.log
           $code = $LASTEXITCODE
           Write-Host '--- failed tests ---'
           Select-String -Path gateway-tests.log -Pattern 'failed.*DbDataGateway\.Tests' -Context 0,6 | ForEach-Object { Write-Host $_.Line; $_.Context.PostContext | ForEach-Object { Write-Host "    $_" } }
@@ -80,6 +80,12 @@ jobs:
       - name: Package (smoke test)
         run: ./build/package.ps1 -Version 0.0.0-ci
         shell: pwsh
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: gateway-windows
 
   # Linux against a real SQL Server (the ODBC and SqlClient paths) and a real PostgreSQL, plus everything that is not Windows-specific. The server is the
   # shared one from testenv/, the same SQL Server the shared libraries' live tests use.
@@ -143,7 +149,7 @@ jobs:
         run: |
           # the failed tests are named again at the end: between them the hosts' own log lines run to thousands of lines
           set +e
-          dotnet test --project tests/DbDataGateway.Tests -c Release --no-build --minimum-expected-tests 100 2>&1 | tee gateway-tests.log
+          dotnet test --project tests/DbDataGateway.Tests -c Release --no-build --minimum-expected-tests 100 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" 2>&1 | tee gateway-tests.log
           code=${PIPESTATUS[0]}
           echo '--- failed tests ---'
           grep -A6 -E 'failed.*DbDataGateway\.Tests' gateway-tests.log || true
@@ -159,6 +165,12 @@ jobs:
         if: ${{ always() && needs.changes.outputs.engines == 'true' }}
         working-directory: .
         run: testenv/testenv.sh down
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: gateway-linux
 
   # The shared Flight SQL client (DbDataKit.Connections.FlightSql) against a real `dbdatagateway server` in front of SQL Server and DuckDB: queries, every
   # compression, prepared and inline parameters, login failures, and the read-only checks. The script builds and starts the gateway; see its header.

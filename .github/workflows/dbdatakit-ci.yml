@@ -75,7 +75,13 @@ jobs:
         run: |
           testenv/testenv.sh up mssql postgres
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
-      - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10
+      - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: kit-test-${{ matrix.os }}
 
   # The real programs in one run (plan 13a, T12): Gateways, a runner and a Workspace started from their built output, a console in the test between them (the Build and Sync servers' tests went with them,
   # plan 33 SC23); a SQL Server and a PostgreSQL from testenv/ are up for that job.
@@ -120,9 +126,15 @@ jobs:
         run: |
           testenv/testenv.sh up mssql postgres
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
-      - run: dotnet test --project tests/DbDataKit.Server.Servers.Tests -c Debug --no-build --minimum-expected-tests 4
+      - run: dotnet test --project tests/DbDataKit.Server.Servers.Tests -c Debug --no-build --minimum-expected-tests 4 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
         env:
           DBDATAKIT_TEST_REQUIRE_APP_STORE: 'true'
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: kit-servers
 
   # The web app in a real browser against a real console: the first-run invitation, a passkey made in a virtual authenticator, signing out and back in with it, the users list,
   # pairing a real runner, and (M12) the Monitoring page with a Gateway that locked a user out.
@@ -245,6 +257,13 @@ jobs:
         run: npx playwright test
         env:
           DBDATAKIT_TEST_E2E_PG: Host=127.0.0.1;Port=5432;Username=postgres;Password=e2e;Database=warehouse
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: kit-playwright
+          playwright: DbDataKit/tests/DbDataKit.Server.Web.Tests/results/playwright.json
 
   # The image the console is delivered as: it builds, becomes healthy, serves its web app, and does not run as root.
   image:

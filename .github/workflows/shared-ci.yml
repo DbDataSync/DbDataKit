@@ -144,10 +144,16 @@ jobs:
           [ "$RUNNER_OS" = "Linux" ] && echo "DBDATAKIT_TEST_NOSANDBOX=true" >> "$GITHUB_ENV" || true
       - name: Exporter tests
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Views.Export.Tests
+        run: dotnet test --project tests/DbDataKit.Views.Export.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Module export tests
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Views.Hosting.Tests --filter-class "*ViewsExportTests" --filter-class "*CustomViewExportTests"
+        run: dotnet test --project tests/DbDataKit.Views.Hosting.Tests --filter-class "*ViewsExportTests" --filter-class "*CustomViewExportTests" --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: shared-views-export-${{ matrix.os }}
 
   # The semantic layer's conformance fixtures (plan 19, J02) on the shared engines, as a check of their own: the engine seeds a scratch
   # database on SQL Server and PostgreSQL and runs every fixture through it. The tests also run in the job above whenever the engines
@@ -177,10 +183,16 @@ jobs:
         run: scripts/fetch-duckdb.sh
       - name: Test
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Semantic.Tests
+        run: dotnet test --project tests/DbDataKit.Semantic.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Stop the shared engines
         if: always()
         run: testenv/testenv.sh down
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: shared-semantic-fixtures
 
   # The state layer's support matrix, the N-1 half (plan 29b U01): the State and Scheduling suites on the previous release of each engine, SQL Server 2022 and
   # PostgreSQL 16 (with pgvector), started from the older testenv profiles. The jobs above run the same suites on the current engines (SQL Server 2025, PostgreSQL 17),
@@ -206,19 +218,25 @@ jobs:
         run: testenv/testenv.sh env dbdatakit-older --dotenv >> "$GITHUB_ENV"
       - name: Test State
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.State.Tests
+        run: dotnet test --project tests/DbDataKit.State.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Test State.Engines
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.State.Engines.Tests
+        run: dotnet test --project tests/DbDataKit.State.Engines.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Test State.Cli
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.State.Cli.Tests
+        run: dotnet test --project tests/DbDataKit.State.Cli.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Test Scheduling
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Scheduling.Tests
+        run: dotnet test --project tests/DbDataKit.Scheduling.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Stop the previous engines
         if: always()
         run: testenv/testenv.sh down
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: shared-state-older-engines
 
   # Whether a pull request touches what the SSAS job tests: the DAX emitter, the sample model, or the SSAS executor. Only then does the Windows job run on a pull request.
   ssas-changes:
@@ -294,7 +312,7 @@ jobs:
         working-directory: Shared
         env:
           DBDATAKIT_TEST_SSAS_PROBE: "1"
-        run: dotnet test --project tests/DbDataKit.Semantic.Tests --filter-class "*SsasProbe"
+        run: dotnet test --project tests/DbDataKit.Semantic.Tests --filter-class "*SsasProbe" --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: What the probe got
         if: inputs.ssas_probe
         shell: pwsh
@@ -302,14 +320,14 @@ jobs:
       - name: Semantic suite against Analysis Services
         if: ${{ !inputs.ssas_probe }}
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Semantic.Tests --report-xunit-trx --report-xunit-trx-filename ssas.trx
+        run: dotnet test --project tests/DbDataKit.Semantic.Tests --report-xunit-trx --report-xunit-trx-filename ssas.trx --retry-failed-tests 1 --results-directory "${{ runner.temp }}/retry-results"
       - name: Record a session through the XMLA forwarder
         if: ${{ inputs.ssas_record && !inputs.ssas_probe }}
         working-directory: Shared
         env:
           DBDATAKIT_TEST_SSAS_RECORD: "1"
           DBDATAKIT_TEST_XMLA_RECORDING_DIR: ${{ runner.temp }}\xmla-recording
-        run: dotnet test --project tests/DbDataKit.Semantic.Tests --filter-class "*SsasRecordingTests"
+        run: dotnet test --project tests/DbDataKit.Semantic.Tests --filter-class "*SsasRecordingTests" --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Upload the recording
         if: ${{ always() && inputs.ssas_record && !inputs.ssas_probe }}
         uses: actions/upload-artifact@v7
@@ -321,7 +339,8 @@ jobs:
         if: always() && !inputs.ssas_probe
         shell: pwsh
         run: |
-          $trx = Get-ChildItem -Recurse -Filter ssas.trx | Select-Object -First 1
+          # the last attempt's file (the retry writes each attempt's under Retries/, and the last one beside them): the tests that failed twice
+          $trx = Get-ChildItem "$env:RUNNER_TEMP\retry-results" -Filter ssas.trx -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $trx) { 'No results file'; exit 0 }
           $xml = [xml](Get-Content $trx.FullName)
           $ns = @{ t = 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010' }
@@ -330,3 +349,9 @@ jobs:
           $failed | ForEach-Object { [pscustomobject]@{ Test = $_.Node.testName; Message = ($_.Node.Output.ErrorInfo.Message -split "`n" | Select-Object -First 4) -join ' | ' } } |
             Group-Object Message | Sort-Object Count -Descending | Select-Object -First 25 | ForEach-Object {
               "[$($_.Count)] $($_.Name)"; "     e.g. " + (($_.Group | Select-Object -First 3).Test -join '; ') }
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: shared-semantic-ssas

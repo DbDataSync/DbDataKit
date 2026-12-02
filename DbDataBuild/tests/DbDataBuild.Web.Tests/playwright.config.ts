@@ -25,8 +25,10 @@ export default defineConfig({
   expect: { timeout: process.env.CI ? 60_000 : 30_000 },
   fullyParallel: false,
   workers: 1,
-  retries: process.env.CI ? 2 : 0,
-  reporter: process.env.CI ? [['list'], ['github']] : [['list']],
+  // On CI a failed test runs once more: one that passes then does not fail the run, and the JSON report (results/playwright.json) names it for the job's
+  // retry report; one that fails twice fails the run. Design: docs/ci-lessons.md#retries-and-the-retry-report
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [['list'], ['github'], ['json', { outputFile: 'results/playwright.json' }]] : [['list']],
   use: {
     ...devices['Desktop Chrome'],
     trace: 'retain-on-failure',

@@ -221,12 +221,13 @@ def command_report(args):
         f.write("\n")
     flaky = sum(1 for e in entries if e["result"] == "flaky")
     print(f"{args.job}: {flaky} test(s) passed on the retry, {len(entries) - flaky} failed twice; the report is {args.out}")
+    annotate = getattr(args, "annotate", True)
     for entry in entries:
         first_line = (entry["first_failure"].splitlines() or [""])[0]
         verb = "passed on the retry" if entry["result"] == "flaky" else "failed twice"
-        print(f"::warning title=Retried test ({verb})::{entry['suite']}: {entry['test']}: {first_line[:300]}")
+        print(f"{'::warning title=Retried test (' + verb + ')::' if annotate else '  ' + verb + ': '}{entry['suite']}: {entry['test']}: {first_line[:300]}")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary:
+    if summary and annotate:
         with open(summary, "a", encoding="utf-8") as f:
             f.write("\n".join(summary_lines(report)) + "\n")
     return 0
