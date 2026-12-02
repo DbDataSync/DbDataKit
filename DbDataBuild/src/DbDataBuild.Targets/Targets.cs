@@ -2,6 +2,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Models;
 using DbDataBuild.Sql;
 using DbDataBuild.Targets.Loaders;
+using DbDataKit.Sql.Polyglot;
 using Microsoft.SqlServer.TransactSql.ScriptDom;
 
 namespace DbDataBuild.Targets;
@@ -41,7 +42,7 @@ public sealed class PostgresTarget : ITarget
 
     public IReadOnlyList<Diagnostic> Validate(string sql, string file, int? version = null)
     {
-        var v = Polyglot.Validate(sql, Dialect);
+        var v = PolyglotSql.Validate(sql, Dialect);
         if (v.Valid) return [];
         return [new Diagnostic(DiagnosticCatalog.RenderedScriptInvalid, new(file, 0, 0), $"The PostgreSQL parser reported: {(v.Error ?? v.ErrorsJson)}")];
     }

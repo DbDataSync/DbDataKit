@@ -2,6 +2,7 @@ using System.Text.Json;
 using DbDataBuild.Core;
 using DbDataBuild.Models;
 using DbDataBuild.Sql.Ast;
+using DbDataKit.Sql.Polyglot;
 
 namespace DbDataBuild.Sql.Matrix;
 
@@ -27,7 +28,7 @@ public sealed class MatrixLinter(SupportMatrix matrix)
     {
         config ??= ProjectConfig.Default;
         var diags = new List<Diagnostic>();
-        var parsed = Polyglot.Parse(sql, Dialects.Canonical);
+        var parsed = PolyglotSql.Parse(SqlParseHints.ForParser(sql), Dialects.Canonical);
         if (!parsed.Ok)
         {
             diags.Add(new Diagnostic(DiagnosticCatalog.SqlParseFailure, new(file, 0, 0), $"The DuckDB parser reported: {parsed.Error}", Fix: SqlParseHints.Fix(sql, parsed.Error)));
