@@ -4,14 +4,18 @@ cases:
   - name: names separated by a comma or a slash each get a row and a position
     given:
       staging.tracks:
-        - {track_id: 1, track_name: A, album_id: 1, media_type_id: 1, genre_id: 1, composer: "Ana Reyes", length_seconds: 100, size_mb: 1.5, unit_price: 0.99}
-        - {track_id: 2, track_name: B, album_id: 1, media_type_id: 1, genre_id: 1, composer: "Ana Reyes, Ben Okafor", length_seconds: 100, size_mb: 1.5, unit_price: 0.99}
-        - {track_id: 3, track_name: C, album_id: 1, media_type_id: 1, genre_id: 1, composer: "Ana Reyes / Ben Okafor / Chloe Martin", length_seconds: 100, size_mb: 1.5, unit_price: 0.99}
-        - {track_id: 4, track_name: D, album_id: 1, media_type_id: 1, genre_id: 1, composer: null, length_seconds: 100, size_mb: 1.5, unit_price: 0.99}
+        columns: [track_id, track_name, album_id, media_type_id, genre_id, composer, length_seconds, size_mb, unit_price]
+        rows:
+          - [1, A, 1, 1, 1, "Ana Reyes", 100, 1.5, 0.99]
+          - [2, B, 1, 1, 1, "Ana Reyes, Ben Okafor", 100, 1.5, 0.99]
+          - [3, C, 1, 1, 1, "Ana Reyes / Ben Okafor / Chloe Martin", 100, 1.5, 0.99]
+          - [4, D, 1, 1, 1, null, 100, 1.5, 0.99]
     expect:
-      - {track_id: 1, position: 1, composer: Ana Reyes}
-      - {track_id: 2, position: 1, composer: Ana Reyes}
-      - {track_id: 2, position: 2, composer: Ben Okafor}
-      - {track_id: 3, position: 1, composer: Ana Reyes}
-      - {track_id: 3, position: 2, composer: Ben Okafor}
-      - {track_id: 3, position: 3, composer: Chloe Martin}
+      columns: [track_id, position, composer]
+      rows:
+        - [1, 1, Ana Reyes]
+        - [2, 1, Ana Reyes]
+        - [2, 2, Ben Okafor]
+        - [3, 1, Ana Reyes]
+        - [3, 2, Ben Okafor]
+        - [3, 3, Chloe Martin]

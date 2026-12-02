@@ -314,17 +314,22 @@ public class FileSchemaTests
 
     public static readonly TheoryData<string, string, bool> ModelTests = new()
     {
-        { "minimal expect", "cases:\n  - name: a\n    expect: []\n", true },
-        { "given, expect and assert", "model: marts.fct_orders\ncases:\n  - name: keeps nulls\n    given:\n      staging.orders:\n        - {order_id: 1, amount: 10.00}\n        - {order_id: 2, amount: null}\n    expect:\n      rows:\n        - {order_id: 1, amount: 10.00}\n      ordered: true\n    assert: SELECT * FROM result WHERE amount < 0\n", true },
+        { "minimal expect", "cases:\n  - name: a\n    expect: {columns: [a], rows: []}\n", true },
+        { "given, expect and assert", "model: marts.fct_orders\ncases:\n  - name: keeps nulls\n    given:\n      staging.orders:\n        columns: [order_id, amount]\n        rows:\n          - [1, 10.00]\n          - [2, null]\n    expect:\n      columns: [order_id, amount]\n      rows:\n        - [1, 10.00]\n      ordered: true\n    assert: SELECT * FROM result WHERE amount < 0\n", true },
         { "assert only", "cases:\n  - name: a\n    assert: SELECT 1 WHERE false\n", true },
         { "no cases", "model: x\n", false },
         { "empty cases", "cases: []\n", false },
-        { "case without expect or assert", "cases:\n  - name: a\n    given: {t: []}\n", false },
-        { "case without a name", "cases:\n  - expect: []\n", false },
-        { "unknown key in a case", "cases:\n  - name: a\n    expect: []\n    why: x\n", false },
-        { "given rows not a list", "cases:\n  - name: a\n    given: {t: 5}\n    expect: []\n", false },
-        { "expect mapping without rows", "cases:\n  - name: a\n    expect: {ordered: true}\n", false },
-        { "a row with a nested value", "cases:\n  - name: a\n    expect:\n      - {a: [1]}\n", false },
+        { "case without expect or assert", "cases:\n  - name: a\n    given: {t: {columns: [a], rows: []}}\n", false },
+        { "case without a name", "cases:\n  - expect: {columns: [a], rows: []}\n", false },
+        { "unknown key in a case", "cases:\n  - name: a\n    expect: {columns: [a], rows: []}\n    why: x\n", false },
+        { "given rows not a block", "cases:\n  - name: a\n    given: {t: 5}\n    expect: {columns: [a], rows: []}\n", false },
+        { "a block without columns", "cases:\n  - name: a\n    expect: {rows: [], ordered: true}\n", false },
+        { "a block without rows", "cases:\n  - name: a\n    expect: {columns: [a]}\n", false },
+        { "ordered in a given block", "cases:\n  - name: a\n    given: {t: {columns: [a], rows: [], ordered: true}}\n    expect: {columns: [a], rows: []}\n", false },
+        { "a row that is a mapping", "cases:\n  - name: a\n    expect:\n      columns: [a]\n      rows:\n        - {a: 1}\n", false },
+        { "a row with a nested value", "cases:\n  - name: a\n    expect:\n      columns: [a]\n      rows:\n        - [[1]]\n", false },
+        { "format 1: rows as a list of mappings", "cases:\n  - name: a\n    expect:\n      - {a: 1}\n", false },
+        { "format 1: given rows as mappings", "cases:\n  - name: a\n    given:\n      t:\n        - {a: 1}\n    assert: SELECT 1 WHERE false\n", false },
     };
 
     [Theory, MemberData(nameof(ModelTests))]

@@ -4,11 +4,15 @@ cases:
   - name: the same order number in two stores is two orders
     given:
       warehouse.orders:
-        - {order_id: 1, ordered_on: 2024-03-01, channel: web, amount: 10.00, store_id: E01}
-        - {order_id: 1, ordered_on: 2024-03-01, channel: web, amount: 20.50, store_id: W01}
-        - {order_id: 2, ordered_on: 2024-03-01, channel: web, amount: 5.25, store_id: E01}
-        - {order_id: 3, ordered_on: 2024-03-02, channel: store, amount: 7.00, store_id: E01}
+        columns: [order_id, ordered_on, channel, amount, store_id]
+        rows:
+          - [1, 2024-03-01, web, 10.00, E01]
+          - [1, 2024-03-01, web, 20.50, W01]
+          - [2, 2024-03-01, web, 5.25, E01]
+          - [3, 2024-03-02, store, 7.00, E01]
     expect:
-      - {store_id: E01, ordered_on: 2024-03-01, channel: web, orders: 2, amount: 15.25}
-      - {store_id: W01, ordered_on: 2024-03-01, channel: web, orders: 1, amount: 20.50}
-      - {store_id: E01, ordered_on: 2024-03-02, channel: store, orders: 1, amount: 7.00}
+      columns: [store_id, ordered_on, channel, orders, amount]
+      rows:
+        - [E01, 2024-03-01, web, 2, 15.25]
+        - [W01, 2024-03-01, web, 1, 20.50]
+        - [E01, 2024-03-02, store, 1, 7.00]

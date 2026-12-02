@@ -4,9 +4,13 @@ cases:
   - name: every row is as of the macro's day
     given:
       ledger.orders:
-        - {order_id: 1, customer_id: 1, status: completed, amount_cents: 1000, ordered_on: 2024-01-15}
-        - {order_id: 2, customer_id: 2, status: completed, amount_cents: 250, ordered_on: 2024-02-10}
-        - {order_id: 3, customer_id: 2, status: returned, amount_cents: 350, ordered_on: 2024-02-11}
+        columns: [order_id, customer_id, status, amount_cents, ordered_on]
+        rows:
+          - [1, 1, completed, 1000, 2024-01-15]
+          - [2, 2, completed, 250, 2024-02-10]
+          - [3, 2, returned, 350, 2024-02-11]
     expect:
-      - {as_of_date: 2024-06-30, status: completed, orders: 2, total: 12.50}
-      - {as_of_date: 2024-06-30, status: returned, orders: 1, total: 3.50}
+      columns: [as_of_date, status, orders, total]
+      rows:
+        - [2024-06-30, completed, 2, 12.50]
+        - [2024-06-30, returned, 1, 3.50]
