@@ -121,6 +121,22 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
         return await SendAsync(instance, token, method, path, body, null, ct);
     }
 
+    /// <summary>
+    /// The operations a paired server offers (<see cref="ServerOperations"/>), as it lists them: what the console offers to agents on its MCP endpoint. The console asks as itself, for reading only,
+    /// because the list is the server's and the same for everyone; each call of one is made as the person (<see cref="CallOperationAsync"/>). The answer is the status and the JSON body, a 502 when
+    /// the server did not answer; a server without operations answers 404.
+    /// </summary>
+    public Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> OperationsOfAsync(RegisteredInstance instance, CancellationToken ct) =>
+        CallAsConsoleAsync(instance, ServerRole.Viewer, HttpMethod.Get, ServerOperations.Route, null, ct);
+
+    /// <summary>
+    /// Runs one of a paired server's operations as a named person, with the token a relayed call of theirs carries: the server checks the role the operation names against what the person holds
+    /// there. The console calls it only once its own pipeline let the call through (the agent data rules, the person's approval, the audit). The answer is the server's status and body.
+    /// </summary>
+    public Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> CallOperationAsync(RegisteredInstance instance, string userId, string? userName, UserRole role, string noun, string verb,
+        System.Text.Json.Nodes.JsonObject input, CancellationToken ct) =>
+        CallAsAsync(instance, userId, userName, role, HttpMethod.Post, ServerOperations.RouteOf(noun, verb), input, ct);
+
     private async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> SendAsync(RegisteredInstance instance, string token, HttpMethod method, string path, object? body, IReadOnlyDictionary<string, string>? headers, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(method, new Uri(instance.Url, path));

@@ -97,6 +97,8 @@ public static class ConsoleHost
                 sp.GetRequiredService<ConsoleModels>().ReadProviders().Where(p => p.Result.Ok).Select(p => p.Result.Definition!)))],
             Prompting = (operation, caller) => DbDataKit.Agents.OperationPrompting.From(sp.GetRequiredService<ConsoleAgents>().Policy(out _).Prompting)(operation, caller),
         }));
+        // the operations of the servers the console manages, offered on its MCP endpoint beside its own and relayed to each server as the person
+        builder.Services.AddSingleton<ConsoleServerOperations>();
         builder.Services.AddSingleton<ConsoleMcp>();
         builder.Services.AddSessionAuth(Auth,
             sp => sp.GetRequiredService<StateDatabase>(),
