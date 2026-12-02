@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Shows that the automatic retry works with each test runner CI uses, on planted tests.
+"""Shows that the automatic retry works with each test runner CI uses, on planted tests. It is run by hand after a change to the retry setup
+(a new version of the Retry package or of xunit, a change to scripts/test_retry.py or to the options of the test steps); no workflow runs it.
 
-For each runner it writes a small test project into a temporary folder, with three planted tests: one that passes, one that fails the first time
-it runs and passes the second (a file it writes marks the first run), and one that fails every time when the run is the "twice" case. It runs
-each project the way the CI workflows do, twice:
+For each runner it writes a small test project into a temporary folder, with planted tests: one that passes, one that fails the first time it
+runs and passes the second (a file it writes marks the first run), one that fails every time in the "twice" case, and 21 cases of a theory that
+fail every time in the "mass" case. It runs each project the way the CI workflows do, in each case:
 
   once   the test that fails once is retried and passes: the run must succeed, and the retry report must list that test as `flaky`;
-  twice  the same, plus the test that always fails: the run must fail, and the report must list that test as `failed` with two failed attempts.
+  twice  the same, plus the test that always fails: the run must fail, and the report must list that test as `failed` with two failed attempts;
+  mass   22 tests fail, more than the limit of 20: the run must fail, none may run again, and the report must name the run under `not_retried`
+         and list no test (not for Playwright, which retries every failure).
 
 The runners:
 
@@ -58,6 +61,15 @@ public class Retry
     public void Fails_twice()
     {
         if (Environment.GetEnvironmentVariable("PROBE_TWICE") == "1") Assert.Fail("the planted failure, every time");
+    }
+
+    public static IEnumerable<object[]> Cases => Enumerable.Range(1, 21).Select(i => new object[] { i });
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void Mass(int n)
+    {
+        if (Environment.GetEnvironmentVariable("PROBE_MASS") == "1") Assert.Fail($"the planted mass failure {n}");
     }
 }
 """
@@ -124,10 +136,27 @@ def run(command, cwd, env=None):
     return subprocess.call(command, cwd=cwd, env=env)
 
 
-def scenario_env(markers, twice):
+CASES = ("once", "twice", "mass")
+
+
+def scenario_env(markers, case):
     os.makedirs(markers, exist_ok=True)
-    env = dict(os.environ, PROBE_MARKERS=markers, PROBE_TWICE="1" if twice else "0", TESTINGPLATFORM_TELEMETRY_OPTOUT="1")
+    env = dict(os.environ, PROBE_MARKERS=markers, PROBE_TWICE="1" if case == "twice" else "0", PROBE_MASS="1" if case == "mass" else "0",
+               TESTINGPLATFORM_TELEMETRY_OPTOUT="1")
     return env
+
+
+def expect_mass(report, runner, exit_code):
+    """The problems with the mass case: the run fails, no test is listed, and the report names the run that was not retried."""
+    problems = []
+    if exit_code == 0:
+        problems.append(f"{runner}, mass: the run succeeded, but 22 tests failed")
+    if (report or {}).get("tests"):
+        problems.append(f"{runner}, mass: the report lists tests, so some ran again: {[t['test'] for t in report['tests']]}")
+    runs = (report or {}).get("not_retried") or []
+    if len(runs) != 1 or runs[0]["failed"] <= test_retry.RETRY_LIMIT:
+        problems.append(f"{runner}, mass: the report does not name one run with more than {test_retry.RETRY_LIMIT} failures as not retried: {runs}")
+    return problems
 
 
 def expect(report, runner, twice, exit_code, names):
@@ -149,6 +178,10 @@ def expect(report, runner, twice, exit_code, names):
     if any(names["passes"] == name.rsplit(".", 1)[-1] or name.endswith(" passes") for name in tests):
         problems.append(f"{runner}: the report lists the test that passed")
     return problems
+
+
+def judge(report, runner, case, exit_code, names):
+    return expect_mass(report, runner, exit_code) if case == "mass" else expect(report, runner, case == "twice", exit_code, names)
 
 
 def report_of(results, playwright, job, out):
@@ -174,14 +207,14 @@ def probe_xunit_v3(work, out, versions):
     if run(["dotnet", "build", "-c", "Release"], folder) != 0:
         return ["xunit-v3: the planted project did not build"]
     problems = []
-    for twice in (False, True):
-        case = "twice" if twice else "once"
+    for case in CASES:
         results = os.path.join(work, f"xunit-v3-{case}-results")
         code = run(["dotnet", "test", "--project", "Planted.Tests.csproj", "-c", "Release", "--no-build",
-                    "--retry-failed-tests", "1", "--report-xunit-trx", "--results-directory", results],
-                   folder, scenario_env(os.path.join(work, f"xunit-v3-{case}-markers"), twice))
+                    "--retry-failed-tests", "1", "--retry-failed-tests-max-tests", str(test_retry.RETRY_LIMIT), "--report-xunit-trx",
+                    "--results-directory", results],
+                   folder, scenario_env(os.path.join(work, f"xunit-v3-{case}-markers"), case))
         report = report_of(results, None, f"xunit-v3-{case}", out)
-        problems += expect(report, "xunit-v3", twice, code, {"once": "Retry.Fails_once", "twice": "Retry.Fails_twice", "passes": "Passes"})
+        problems += judge(report, "xunit-v3", case, code, {"once": "Retry.Fails_once", "twice": "Retry.Fails_twice", "passes": "Passes"})
     return problems
 
 
@@ -193,14 +226,13 @@ def probe_vstest(work, out, versions):
     if run(["dotnet", "build", "-c", "Release"], folder) != 0:
         return ["vstest: the planted project did not build"]
     problems = []
-    for twice in (False, True):
-        case = "twice" if twice else "once"
+    for case in CASES:
         results = os.path.join(work, f"vstest-{case}-results")
         code = run([sys.executable, "-I", os.path.join(HERE, "test_retry.py"), "vstest", "--results", results, "--",
                     "dotnet", "test", "Planted.Tests.csproj", "-c", "Release", "--no-build", "--filter", "FullyQualifiedName~Planted"],
-                   folder, scenario_env(os.path.join(work, f"vstest-{case}-markers"), twice))
+                   folder, scenario_env(os.path.join(work, f"vstest-{case}-markers"), case))
         report = report_of(results, None, f"vstest-{case}", out)
-        problems += expect(report, "vstest", twice, code, {"once": "Retry.Fails_once", "twice": "Retry.Fails_twice", "passes": "Passes"})
+        problems += judge(report, "vstest", case, code, {"once": "Retry.Fails_once", "twice": "Retry.Fails_twice", "passes": "Passes"})
     return problems
 
 
@@ -212,15 +244,14 @@ def probe_playwright(work, out, playwright_dir):
         write(os.path.join(folder, "tests", "planted.spec.ts"), SPEC)
         npx = shutil.which("npx") or "npx"
         problems = []
-        for twice in (False, True):
-            case = "twice" if twice else "once"
+        for case in ("once", "twice"):
             json_report = os.path.join(folder, "results", "playwright.json")
             if os.path.exists(json_report):
                 os.remove(json_report)
             code = run([npx, "playwright", "test", "--config", "playwright.config.ts"], folder,
-                       scenario_env(os.path.join(work, f"playwright-{case}-markers"), twice))
+                       scenario_env(os.path.join(work, f"playwright-{case}-markers"), case))
             report = report_of(None, json_report if os.path.exists(json_report) else None, f"playwright-{case}", out)
-            problems += expect(report, "playwright", twice, code, {"once": "fails once", "twice": "fails twice", "passes": "passes"})
+            problems += judge(report, "playwright", case, code, {"once": "fails once", "twice": "fails twice", "passes": "passes"})
         return problems
     finally:
         shutil.rmtree(folder, ignore_errors=True)
@@ -255,7 +286,8 @@ def main(argv):
     if problems:
         print(f"{len(problems)} problem(s)")
         return 1
-    print(f"the retry works for {', '.join(runners)}: a test that fails once passes the run and is in the report, one that fails twice fails it")
+    print(f"the retry works for {', '.join(runners)}: a test that fails once passes the run and is in the report, one that fails twice fails it, "
+          f"and a run with more than {test_retry.RETRY_LIMIT} failures runs none again (not Playwright)")
     return 0
 
 
