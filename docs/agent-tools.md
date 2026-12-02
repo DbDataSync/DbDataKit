@@ -304,14 +304,22 @@ not read these rules: `ui mcp --refuse-data` leaves out the commands that read d
 When `agent-policy.yml` has an error, the console does not start: it names the file and the error, and starts once the file is fixed. When the file
 stops reading while the console runs, every agent's call of an operation is refused, through an MCP client or a model provider, whether it reads
 data or not, naming the file and its first error; nothing runs. A person's own calls are not affected. Once the file reads again, agents' calls
-are decided by it as before. Example: an administrator saves the file by hand with a tab in it; Ana's agent's `user_list` through `claude-desktop`
-is refused with the sentence naming `agent-policy.yml` and the line of the tab, while Ana lists the people on the Users screen as usual.
+are decided by it as before. Example: an administrator saves the file by hand with a tab in it. Ana's agent's `user_list` through `claude-desktop`
+is refused with this sentence, while Ana lists the people on the Users screen as usual:
+
+```
+'user list' is refused for ana's agent: agent-policy.yml does not read, and no agent's call runs until it is fixed: agent-policy.yml:1:1: error DBD-101: While scanning a mapping, found invalid tab as indentation. (Correct the syntax at the reported position.). Nothing ran.
+```
+
+If the console is started while the file has that tab, it stops at start with the file's full path in the console's folder, followed by
+`does not read, and the console does not start until it is fixed:` and the same error.
 
 When the location of an agent's model provider cannot be read (its connection file does not read, or the install has no model provider of that
 name), the agent's call of an operation is refused, whatever the rules, naming the provider; nothing runs. A person's own calls are not affected.
 Example: the rule is `match: { model-location: cloud }`, `actions: { reads-data: refuse }`, and Ana's agent runs on `cloud-model`. An
-administrator saves `connections/cloud-model.yml` with an error while the conversation goes on; the agent's next call, `note search`, is refused
-with `the location of model provider 'cloud-model' can't be read`, and runs again once the file reads.
+administrator saves `connections/cloud-model.yml` with an error while the conversation goes on. The agent's next call, `note search`, is refused
+with `'note search' is refused for ana's agent: the location of model provider 'cloud-model' can't be read. Nothing ran.` It runs again once the
+file reads.
 
 Names are compared without regard to case: a rule on `prod` holds for a call in `PROD`. `prod` is a channel like any other: it has no rule
 unless the policy sets one.

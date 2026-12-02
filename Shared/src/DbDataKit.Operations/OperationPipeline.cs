@@ -100,7 +100,16 @@ public sealed record OperationRuleDecision(string Kind, string? Rule = null)
 {
     public static readonly OperationRuleDecision Allow = new(OperationRules.Allow);
 
+    /// <summary>
+    /// For a refusal that no rule made, why the stage cannot decide the call: what decides an agent's access cannot be read (<c>agent-policy.yml does not read: ...</c>, <c>the location of model provider
+    /// 'cloud-model' can't be read</c>). The refusal the caller reads and the audit carry it; null for an answer of a rule.
+    /// </summary>
+    public string? Reason { get; init; }
+
     public static OperationRuleDecision Refuse(string rule) => new(OperationRules.Refuse, rule);
+
+    /// <summary>A refusal because what decides the agent's access cannot be read, whatever the rules say: the stage stops the agent and says why, and never loosens.</summary>
+    public static OperationRuleDecision Stop(string reason) => new(OperationRules.Refuse) { Reason = reason };
 
     public static OperationRuleDecision Ask(string rule) => new(OperationRules.Ask, rule);
 }
@@ -202,6 +211,8 @@ public sealed class OperationPipeline
         {
             var rule = await RulesAsync(operation, caller, given, cancellation).ConfigureAwait(false);
             call.Rule = rule.Rule;
+            if (rule.Reason is { } reason)
+                return Refuse(call, OperationErrorKinds.Rule, $"'{operation.Name}' is refused for {caller.Person}'s agent: {reason}. Nothing ran.");
             if (rule.Kind == OperationRules.Refuse)
                 return Refuse(call, OperationErrorKinds.Rule, $"'{operation.Name}' is refused for {caller.Person}'s agent by {rule.Rule}. Nothing ran.");
 
@@ -286,7 +297,7 @@ public sealed class OperationPipeline
         return strictest;
 
         static OperationRuleDecision Explained(IOperationRuleStage stage, OperationRuleDecision decision) =>
-            string.IsNullOrWhiteSpace(decision.Rule)
+            string.IsNullOrWhiteSpace(decision.Rule) && (decision.Kind != OperationRules.Refuse || string.IsNullOrWhiteSpace(decision.Reason))
                 ? throw new InvalidOperationException($"The rule stage {stage.GetType().Name} answered '{decision.Kind}' without naming the rule; a refusal and an ask say which rule and where it was set.")
                 : decision;
     }
