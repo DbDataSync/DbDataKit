@@ -21,17 +21,26 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
 
 ## What exists today
 
-- **27 workflows.** One CI workflow per product (Build, Gateway, the console, Runner, Store, Sync, Workspace), plus Shared, `dist` (installers),
-  `dist-msi`, the repository checks and the planning checks, each running on pull requests into `main` or `next` and on pushes to either. There are also release workflows,
-  branch cleanup and **Merge main into next**.
-- **Change detection by hand-kept path lists.** `_changes.yml` skips a product's jobs when no path in its list changed. The lists are wide: Sync's list
-  includes all of `Shared/`, `DbDataKit/` and `testenv/`. So a change to any shared library starts Sync's jobs, with their engine containers. A list
-  that is too narrow misses a change, as when a Sync source change didn't start the shared Sync driver tests (fixed with #478).
+- **The workflows.** One CI workflow per product (Build, Gateway, the console, Runner, Store, Sync, Workspace), plus Shared, `dist` (installers),
+  `dist-msi`, the repository checks and the planning checks, each running on pushes to `main` or `next`. A pull request into either starts only the
+  workflow **Pull request** (tiers 1 and 2), which calls them. There are also release workflows, branch cleanup and **Merge main into next**.
+- **Tiers 1 and 2 on a pull request** (`docs/ci-lessons.md`, "Which changes start which workflow"): `scripts/affected.py` chooses the suites and their
+  legs from the projects' references.
+- **Change detection by hand-kept path lists on a push.** `_changes.yml` skips a product's jobs when no path in its list changed. The lists are wide:
+  Sync's list includes all of `Shared/`, `DbDataKit/` and `testenv/`. So a push that changes any shared library starts Sync's jobs, with their engine
+  containers.
 - **Slow jobs held back by a label.** `_changes.yml` has a `slow` output that is true after a merge, on request, and on a pull request only with the
   `ci:full` label. Only Build uses it.
-- **One scheduled full run:** Build's conformance suite (`dbdatabuild-conformance-full`, nightly).
-- **Windows legs** run on pull requests in seven workflows: the Gateway, Runner, Sync, Shared, `dist`, and two in `dist-msi`.
+- **Tier 3 and the promotion of `next`** (`docs/ci-lessons.md`, "The promotion run"): the workflow **Promotion** runs every suite with every leg
+  (Build's full conformance included) on `next` twice a day and by hand, lists the tests retried in the last week, and fast-forwards `main` to
+  the tested commit when it is green. A stable release refuses a commit without a green tier 3 run. A push to `main` or `next` still runs every
+  leg; the repository variable `DBDATAKIT_CI_PUSH_AFFECTED` switches pushes to what their pull request ran.
+- **Windows legs** run on every push in seven workflows: the Gateway, Runner, Sync, Shared, `dist`, and two in `dist-msi`. On a pull request they
+  run only when a Windows-specific project or file changed.
 - **Flakes:** recorded in `docs/ci-lessons.md` and rerun by the reviewer; `docs/ci-flakes.md` starts the tracked list.
+- **The status page** (`docs/ci-lessons.md`, "The status page"): the workflow **Status page** writes `STATUS.md` to the branch `status` every
+  three hours and after each Promotion run: each plan and subject by status, the totals, the tests retried in the last week, and charts of the
+  backlog since the first commit of `planning/`, counted on `next`.
 
 ## Three tiers
 
@@ -59,18 +68,19 @@ These run in a few minutes. A pull request that changes only docs or planning ru
 Example: Ben changes `Shared/web/sync-ui/src/RefreshPanel.tsx`. Tier 2 runs vitest for `sync-ui` and the packages that depend on it (`workspace`, the
 console), the console's web build, and the browser stories. No .NET project builds and no engine starts.
 
-**Tier 3: weekly, and on demand.** Everything, on every platform it supports:
+**Tier 3: twice a day on `next`, and on demand.** Everything, on every platform it supports:
 
 - every .NET suite on Linux and Windows;
 - every engine, including the previous release of each state engine;
 - every browser story;
 - the installers: the MSI, the Scoop and install scripts, the compose quickstart;
-- Build's conformance suite, which moves from nightly to here;
+- Build's conformance suite;
 - the connection conformance suites of SANDBOX's connectors, with their test-server containers;
 - the sandbox backends and the hostile-job tests (SANDBOX);
 - the compatibility job against the previous release.
 
-It runs on `main` every week. It also runs on any commit by hand, and must be green on the commit a stable release ships.
+It runs on `next` twice a day, and a green run moves `main` to the tested commit. It also runs on any branch by hand, and must be green on the
+commit a stable release ships.
 
 **After a merge to `main`.** Tier 2 runs again for the merged change, because `main` may have moved since the pull request's run. Nothing more.
 
@@ -98,35 +108,181 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 
 - **Before shipping:** a stable release ships only a commit with a green tier 3 run. The release workflow checks that before it builds, and refuses with
   a message naming the run, or the missing run, when there's none. A snapshot or beta release doesn't need one.
-- **Getting the run:** the person cutting the release starts tier 3 on the commit by hand when the weekly run didn't cover it.
+- **Getting the run:** the person cutting the release starts tier 3 on the commit by hand when no promotion run covered it.
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CI-1 | **The pull-request tiers.** `scripts/affected.py` (standard library only) works out from the changed files which .NET projects and web packages to build and test, from their references; a short list in the script names the Windows-specific projects. One pull-request workflow runs tier 1, then tier 2 from the script's answer; the browser stories run when a web package or the console changed. The product workflows lose their `pull_request` trigger | none | M | the script's tests: a change to `DbDataKit.Connections.Http` selects the Runner kit, the console and the Gateway, and not Sync's engine tests; a change to `docs/` selects tier 1 only; a pull request runs only the new workflow |
-| CI-2 | **The promotion run and the release gate.** One workflow runs tier 3 (every suite, Linux and Windows) on `next` once or twice a day and by hand; when it is green it fast-forwards `main` to that commit (its file is `.github/workflows/promotion.yml`, the one file `scripts/check_branches.py` lets push to `main`), and `scripts/check_no_wip.py` runs here instead of on pull requests into `main`. Build's nightly conformance run moves into it. A red run names the failed suites and the tests the retry report (CI-14) shows. The stable release workflow refuses a commit without a green tier 3 run | none | M | a run started by hand covers every suite in tier 3 and moves `main` to the tested commit when green; a red run leaves `main` where it was; a stable release on a commit with no green run is refused, naming the missing run |
-| CI-3 | **The flake list.** `docs/ci-flakes.md` holds every flake rerun in the last month, each with its fix task; the weekly run reports the list; the CI docs (`docs/ci-lessons.md`, `docs/agent-workflow.md`, the release docs) describe the tiers | CI-1, CI-2 | S | the list holds every flake rerun in the last month; the docs name the workflows that exist |
+| CI-3 | **The flake list.** `docs/ci-flakes.md` holds every flake rerun in the last month, each with its fix task; the weekly run reports the list; the CI docs (`docs/ci-lessons.md`, `docs/agent-workflow.md`, the release docs) describe the tiers | none | S | the list holds every flake rerun in the last month; the docs name the workflows that exist |
 | CI-4 | The compatibility job runs the previous release's programs against the current build (waits for the first stable release); the release workflows write `release.json` with the compatibility generation, so the console's "outside N-1" mark shows for a release from GitHub, not only from a mirror | none | M | the `compatibility` job pairs the previous stable console with the current Gateway and Runner and the reverse, and a publish and a query pass; a snapshot release carries `release.json` with its generation and the console's Upgrades page marks a release outside N-1 from it |
 | CI-6 | Run the other products' suites on the 2025 engines (SQL Server 2025, pgvector PostgreSQL) | none | S | the Gateway, Runner and Build conformance jobs pass on the 2025 profiles |
 | CI-7 | Split the Sync integration CI job: engine suites in one job, pairs and Runner suites in another, each starting only its containers (re-measure first) | none | S | each job finishes in under 25 minutes with a limit of 30; the union of the filters is the old filter |
 | CI-9 | Fix the flake `workspace-publish.spec.ts:130` that `docs/ci-flakes.md` lists with "fix task: CI-9" (first seen 2026-11-29): the preview's write answered 401 where 403 was expected. Its cause is not found: the 401 comes from the apps host's `_token` (the story does not check that answer, so the token can be missing) or from the data gateway's check of the token; make the story say which, then fix the cause in the test or the code, never by skipping or quarantining the test; the entry's Fix column then says what merged | none | S | the story passes 20 runs in a row (looped by hand or in a job), and its entry says "fix merged", in CI |
-| CI-14 | **One automatic retry, reported.** A test that fails is run once more in the same job (xunit v3's retry, VSTest's rerun, Playwright's `retries: 1`); a test that passes on the retry does not fail the job but is written to a retry report the job uploads, and the promotion run (CI-2) and the status page (CI-16) list every test retried in the last week; a test that fails twice fails the job. Nothing is skipped | none | M | a planted test that fails once passes the job and appears in the report; one that fails twice fails it |
 | CI-15 | **A Windows loop job.** A workflow started by hand runs one named test N times (20 by default) on a Windows runner and reports each run's result and the failure output, so a Windows-only fix is confirmed rather than inferred | none | S | a run on a passing test reports N passes; on a planted flaky test it reports the failures with their output |
-| CI-16 | **The status page.** A scheduled job (every few hours, and after each promotion) writes `STATUS.md` to the branch `status`: each plan's merged, in progress, ready and blocked counts (`scripts/plan_status.py`), each subject's open tasks and open proposals, the totals, the tests retried in the last week (CI-14), and charts GitHub draws (Mermaid) of tasks opened and closed per day and the backlog over time, worked out from the history of `planning/` so the trend starts in the past | none | M | the page on `status` is under 6 hours old and its counts match `plan_status.py` and the subject files at that commit; the trend chart has a point per day back to the first commit of `planning/` |
-| CI-17 | **Test hosts bind port 0 themselves**, in every suite: a host that needs a known port before it starts retries with new ports when one is taken (`TestPorts.StartAsync`, built), and the pick-then-bind helpers are removed; a worker with high reasoning effort does it | CI-14 | M | no test outside the helper finds a port by binding port 0 and letting it go (a check, or a test over the sources); each changed suite passes on Linux and in the Windows loop job (CI-15) |
-| CI-18 | **SQLite in tests on Windows:** one setting for the state database in tests (pooling, journal mode, busy timeout) chosen from measurements, so a scheduler tick or a store call does not wait seconds on file locks; a worker with high reasoning effort does it | CI-14, CI-15 | M | the Runner `SchedulerTests` and the state suites pass 20 runs in the Windows loop job |
-| CI-19 | **Waits on events, not wall-clock time,** in tests: a search of the suites for fixed sleeps and timeouts that stand for "long enough", each replaced by waiting on the event or state the test means; a worker with high reasoning effort does it | CI-14 | L | the search finds no fixed sleep used as a wait outside a list of allowed ones, and the changed suites pass on Linux and in the Windows loop job |
+| CI-17 | **Test hosts bind port 0 themselves**, in every suite: a host that needs a known port before it starts retries with new ports when one is taken (`TestPorts.StartAsync`, built), and the pick-then-bind helpers are removed; a worker with high reasoning effort does it | none | M | no test outside the helper finds a port by binding port 0 and letting it go (a check, or a test over the sources); each changed suite passes on Linux and in the Windows loop job (CI-15) |
+| CI-18 | **SQLite in tests on Windows:** one setting for the state database in tests (pooling, journal mode, busy timeout) chosen from measurements, so a scheduler tick or a store call does not wait seconds on file locks; a worker with high reasoning effort does it | CI-15 | M | the Runner `SchedulerTests` and the state suites pass 20 runs in the Windows loop job |
+| CI-19 | **Waits on events, not wall-clock time,** in tests: a search of the suites for fixed sleeps and timeouts that stand for "long enough", each replaced by waiting on the event or state the test means; a worker with high reasoning effort does it | none | L | the search finds no fixed sleep used as a wait outside a list of allowed ones, and the changed suites pass on Linux and in the Windows loop job |
 | CI-20 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-20" (first seen 2026-11-30): Views.Hosting `ViewsActionsTests.Thirty_staged_edits_are_one_call_to_the_store_of_thirty_changes_as_the_viewer` asserts that the audit's detail does not contain `"300"`, and the detail holds a random batch id, which can contain those digits (`"batch_id":"df5300cf..."`). The assertion checks that no value is in the audit by a sub-string a random id can hold, as the Delivery test `ConnectionChannelTests` ("dns") did | none | S | the test checks the detail's fields (no field holds a value of the changes) rather than a sub-string of the whole text, and passes 20 runs in a row on Linux; its entry says "fix merged" |
 | CI-21 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-21" (first seen 2026-11-30): Runner.Kit `ProtocolTests.A_job_that_ignores_the_cancel_is_ended_by_the_task_when_the_grace_period_is_over` (SQLite, Windows) gives a job that ignores the cancel a grace period of 300 ms and asserts the run ended within 3.5 s of the cancel; on the Windows runner it took 3.66 s. Find where the time goes (the task's wait, the process end, the store's write) and make the test wait on the run's end and assert on what the task recorded, not on wall-clock time | none | S | the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the cause is shown from the log; its entry says "fix merged" |
 | CI-22 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-22" (first seen 2026-11-30): Gateway `Flight.MetadataTests.Metadata_requires_authentication_and_respects_data_source_access` on Windows answers `Unavailable` where `PermissionDenied` is expected. Its cause is not confirmed: the port changes merged for it (a host binds port 0 itself; `TestPorts.StartAsync`) did not explain the `Unavailable`, and the test now names the status detail and the transport failure when it sees another status, so the next failure's log is where to start; a worker with high reasoning effort does it | none | S | the cause is shown from a failure's log and fixed, and the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the fix is explained from the log; its entry says "fix merged" |
 | CI-23 | **Chromium's libraries from the package cache:** the `playwright` jobs of the console and of Build ask Playwright for the packages it needs (`npx playwright install-deps --dry-run chromium` prints the `apt-get install` command), install that list through `.github/actions/apt-cache` with `packages:`, and run `npx playwright install chromium` without `--with-deps`, so an outage of Ubuntu's servers does not fail the browser stories; `scripts/check_apt_cache.py` refuses `--with-deps` in a workflow | none | S | both `playwright` jobs pass with the cache filled, their logs show no request to Ubuntu's servers, and the check's test refuses a workflow that runs `--with-deps` |
 | CI-24 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-24" (first seen 2026-12-01, on the pull request of `work/agenttools`, which changes neither the spec nor the Runner): the console's Playwright story `runner.spec.ts:38` writes a gone instance's row straight into the running Runner's SQLite `state.db` with Node's `DatabaseSync` and no busy timeout, so a write of the Runner on the same file at that moment fails the insert at once with `database is locked`. Inferred from the log: the failure came 1.2 s into the test, at that insert. Give the test's connection a busy timeout (or retry the insert while the file is busy), or have the Runner write the row through what it already offers | none | S | the story passes in CI, and a test of the helper that writes the row shows it waiting for a lock another connection holds instead of failing |
 | CI-25 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-25" (first seen 2026-12-02, on the pull request of `work/agenttools`, which does not change Build): Build's `WebServerTests.A_request_without_the_token_for_another_host_or_from_another_origin_is_refused` sends `GET /api/file?path=dbdatabuild.yml` without the token and got `OK` where `Forbidden` is expected (`WebServerTests.cs:106`); the requests before it in the same test, `POST /api/run` without the token among them, were refused. `docs/ci-lessons.md` already says it fails in the full unit suite and passes alone, so look for state the class shares with other tests (the server's one-time link, the token, the port, a fixture shared across classes) that lets a request without the token through. Cause not known; a worker with high reasoning effort does it | none | S | the cause is named in the fix's commit and in `docs/ci-lessons.md`; a test reproduces it (or the order of tests that let the request through runs in the suite); the unit suite passes 20 runs in a row on Linux with the class among the others |
+| CI-26 | **Leaner retry:** (1) a job in which more than 20 tests failed in one run retries none of them (a mass failure has one cause), and its retry report and summary say so; (2) the planted-test job `test-retry` leaves Repository checks and every other workflow: the probe (`scripts/test_retry_probe.py`) stays for a run by hand when the retry setup changes, and `docs/ci-lessons.md` says when and how to run it | none | S | a test of `scripts/test_retry.py` shows 21 failures not retried and 20 retried; no workflow runs the probe (`check_test_retry.py` or a test checks it); the docs describe running it by hand |
 
 ## Proposed decisions
 
+### CI-P13: when the promotion run runs, and when it starts nothing (default, awaiting the owner)
+
+**Scenario.** On Tuesday a pull request merges into `next` at 10:00 and another at 14:00. At 15:41 UTC the scheduled run on `main` starts tier 3 on
+the head of `next`; it takes one to two hours (77 jobs; the first green scratch run took 2 hours on busy runners), is green at 17:30, and `main` moves. At 03:41 the next morning nothing new is on `next`, so the
+scheduled run starts nothing. On Wednesday the 15:41 run is red because a Windows test failed twice; at 03:41 on Thursday, with no new commit on
+`next`, the schedule starts tier 3 on the same commit again.
+
+**Options.**
+1. (Built) Twice a day, at 03:41 and 15:41 UTC. The schedule starts nothing when `next` is the same commit as `main`, or when the head of `next`
+   already has a green or running run; a red head is tested again by the next schedule, which gives a flaky failure a second chance.
+2. As 1, but a red head is not tested again until `next` moves or a person starts a run: a real failure costs one tier 3 run, not two a day.
+3. Once a day.
+
+**Recommendation.** 2 once the flake list (CI-3) is short; 1 until then, while flaky Windows tests still turn runs red.
+
+### CI-P14: what tier 3 leaves out (default, awaiting the owner)
+
+**Scenario.** A change to the DAX emitter merges into `next` without touching the files that start the Analysis Services job on a pull request.
+The promotion run is green and moves `main`, but the semantic suite never ran against a real Analysis Services.
+
+**Options.**
+1. (Built) Tier 3 runs every suite as a push runs it when everything changed. It leaves out the jobs that run only by hand or on their own
+   files: Shared CI's Analysis Services job (Windows, about 6 minutes plus installing Analysis Services), Sync's staging benchmarks, and the
+   release workflows' packaging. The compatibility job against the previous release (CI-4), SANDBOX's connection conformance suites and its
+   hostile-job tests do not exist yet; each joins tier 3 as its own workflow when its task builds it.
+2. Also the Analysis Services job in every promotion run.
+
+**Recommendation.** 2: tier 3 is the one place a Windows-only conformance suite can run without a person remembering it, and twice a day costs
+about 20 Windows runner minutes.
+
+### CI-P15: which releases need a green tier 3 run (default, awaiting the owner)
+
+**Scenario.** Ana releases only the Runner with `gh workflow run dbdatarunner-release.yml --ref main` on the commit `main` was promoted to, then
+a planning push lands on `main` and she releases the Gateway on the new head. Both pass the gate: the first commit has its own green Promotion
+run, the second only changed planning since. A beta of the Gateway on a commit tier 3 never ran on passes too.
+
+**Options.**
+1. (Built) Every release workflow (the suite release and each product's own) checks it before it builds, unless the release is a beta, a
+   snapshot or a dry run. A run counts when it was dispatched (a scheduled run on `main` tests nothing) and succeeded on the commit, or on the
+   nearest commit before it when only planning, documentation or Markdown changed since and the commit's Repository checks run is green. A run
+   on any branch counts, since it tested the same commit.
+2. Only the suite release checks it; a product's own release keeps its check of the product's CI run.
+3. As 1, and a beta needs it too.
+
+**Recommendation.** 1: a product released alone ships to the same people as the suite.
+
+### CI-P16: what a push runs once the switch is on (default, awaiting the owner)
+
+**Scenario.** The owner sets `DBDATAKIT_CI_PUSH_AFFECTED` to `true`. A pull request with the label `ci:full` changes
+`Shared/src/DbDataKit.Store/Store.cs` and merges into `next`. The push to `next` runs what `scripts/affected.py` answers for the pushed commits:
+Shared CI with its engines and the unit tests of the products that reference the library, without Windows and without Build's slow engines. The
+label does not reach the push, so the push runs less than the pull request did; everything else runs in the next promotion run.
+
+**Options.**
+1. (Built) The push asks `scripts/affected.py` for the pushed range (`before..after`), with no labels, and turns Build's slow engines off.
+   Distribution files, Distribution MSI and the Sandbox wslc check keep their own path lists, as before. A push whose `before` commit is not
+   in the history (the first push of a branch) runs every leg.
+2. As 1, and the push reads the labels of the pull request it merged (one more API call per suite), so a `ci:full` pull request runs
+   everything again on its push.
+
+**Recommendation.** 1: the promotion run covers the rest within half a day, and a merged pull request ran its own selection already.
+
+### CI-P17: what the status page counts as merged and as ready (default, awaiting the owner)
+
+**Scenario.** The task of the plan CIFLOW that builds the promotion run is finished: its branch `backup/ci-<n>` has no wip file left, and
+the reviewer has not merged it into `next` yet. The task that made the `next` branch merged into `next` yesterday, and the promotion run has not
+moved `main` since. The owner opens `STATUS.md` on the branch `status`. In the plan CIFLOW it reads the first task as ready and the second as
+merged. `python3 -I scripts/plan_status.py CIFLOW` (which looks at `main`) prints the first as in progress and the second as unknown;
+`plan_status.py CIFLOW --base next` prints the second as merged.
+
+**Options.**
+1. (Built) Merged means a commit on `next` names the task (its row has left the subject). Ready means the task's branch has no wip file
+   (`planning/ROLES.md`, "The wip file"): it waits for the reviewer. In progress means the branch has one.
+2. As 1, but merged means a commit on `main` names it, and a task on `next` and not yet on `main` gets its own column, "on next".
+3. As 1, but ready means a task that is not started and not blocked (it can start now), and the page has no column for a finished branch.
+
+**Recommendation.** 1: `next` holds all planning, so its rows and its commits agree; a task on `next` is merged for planning even before the
+promotion run moves `main`. A task that can start is the "Not started" column.
+
+### CI-P18: how the trend counts a renamed subject (default, awaiting the owner)
+
+**Scenario.** On 2026-11-28 the subjects COMMANDLINES, AGENTACCESS and TASKENGINE were renamed CLI, AGENTS and RUNNER, and their tasks
+renumbered under the new slugs. The trend's numbers for that day say 106 opened and 92 closed. The open-tasks line moves only by the net 14.
+The first commit of `planning/` (2026-11-17) had 169 rows.
+
+**Options.**
+1. (Built) A task is its id. A row whose id changes is closed under the old id and opened under the new one. The rows of the first commit of
+   `planning/` are the starting backlog, not tasks opened that day.
+2. As 1, but a commit in which a subject file disappears and another appears with the same number of rows counts that subject's rows as moved,
+   neither opened nor closed.
+3. As 1, but the first commit's 169 rows count as opened on 2026-11-17.
+
+**Recommendation.** 1: the open-tasks line, the chart that shows the backlog shrinking, is right either way, and a rename is rare. 2 would
+guess, and 3 makes the first bar so tall that every other bar is hard to read.
+
+### CI-P19: what the branch `status` keeps and how often it is written (default, awaiting the owner)
+
+**Scenario.** The workflow **Status page** runs at 00:23, 03:23, 06:23 and so on (UTC), and after each Promotion run. Each run adds one commit with
+the new `STATUS.md` on top of `status`, about 12 KB, so the branch keeps every page: about ten commits a day, a few thousand a year. The scratch
+run on 2026-12-02 took 11 seconds of a Linux runner (3 for the checkout of `next` without file contents, 5 for the page and the week's retry
+reports).
+
+**Options.**
+1. (Built) Every three hours and after each Promotion run; every page is kept as a commit.
+2. As 1, but each run replaces the branch with one commit (a forced push), so `status` holds only the newest page.
+3. Every six hours (the most the page may lag) and after each Promotion run: half the runs.
+
+**Recommendation.** 1: the history lets anyone see the page as it was on a given day with `git log status`, and the runs cost about two minutes
+of a small runner a day.
+
+### CI-P20: the trend charts as the history grows (default, awaiting the owner)
+
+**Scenario.** In six months the trend has about 200 days. The charts still draw one point per day, so the labels under them crowd together and
+the bars become thin lines. The table under the charts keeps every day.
+
+**Options.**
+1. (Built) One point per day for the whole history.
+2. One point per day for the last 90 days, and a third chart with one point per week since the first commit of `planning/`.
+
+**Recommendation.** 1 until the history passes 90 days, then 2.
+
 ## Open designs
+
+### Replacing the Microsoft retry package
+
+**Later** (the owner, 2026-12-02: keep it for now). The xunit v3 test projects retry a failed test with `Microsoft.Testing.Extensions.Retry`,
+under the Microsoft Testing Platform Tools licence, not an open-source one: an organization may use it to develop and test software released under
+an OSI-approved licence (this repository is MIT), and an Enterprise (over 250 PCs or users, or over US$1M in revenue) may not use it for anything
+else. If the code is ever developed or released under other terms, the package has to go. The repository's own `scripts/test_retry.py` already
+retries the VSTest suites (Sync and Build) and could cover the xunit v3 projects too.
+
+Open questions:
+
+- Replace it now, or only when the licence would stop applying?
+- Is `scripts/test_retry.py` the replacement, or another open-source retry?
+
+### Windows legs for projects with Windows-only code paths
+
+**Later** (the owner, 2026-12-02: take the short Windows list now, and revisit if these areas cause problems). A pull request runs a suite's Windows
+leg only when it changes a file on the `WINDOWS` list in `scripts/affected.py` (Windows service hosting, Windows certificates, the Gateway's 32-bit
+ODBC worker and its package script, the MSI, PowerShell and batch files). Four projects have code paths that only a Windows machine tests and are not
+on it: `DbDataKit.Runner.Limits` (job objects), `DbDataKit.Runner.TaskHost`, `DbDataKit.Hosting.Children`, and the Gateway server (DPAPI, ACLs, the
+text ODBC driver). A change to one of them runs its Windows tests only on `next`, after the merge. Example: a change to the job-object code in
+`Runner.Limits` passes its pull request on Linux and fails the Windows leg on `next` an hour later.
+
+Open questions:
+
+- Do failures on `next` that a pull request's Windows leg would have caught come from these four projects often enough to add them to `WINDOWS`?
+  The retry reports and the promotion run show where Windows failures appear.
+- Which of the four, if not all?
 
 ### How fresh the package cache must be for a release
 
