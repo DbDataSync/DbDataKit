@@ -7,6 +7,8 @@ then, so no image build or job runs apt-get against them directly: scripts/apt-i
 fails when
 
   * a Dockerfile, a workflow's run step or a composite action's run step calls apt or apt-get to install, update or upgrade (comments aside),
+  * a workflow's or a composite action's run step lets Playwright install packages (`playwright install --with-deps`, or `playwright install-deps`
+    without `--dry-run`): Playwright runs apt-get against the mirror itself; .github/actions/playwright-chromium installs them through the cache,
   * a Dockerfile installs through apt-install.sh from .apt-archives/<name> but has no stage apt-archives that saves its packages with --fill,
   * a workflow job builds such a Dockerfile (docker build, a compose file, testenv.sh up with an engine built from it) and no earlier step of the job
     uses the apt-cache action for that Dockerfile, or
@@ -24,6 +26,8 @@ from check_duckdb_cache import DOCKER_COMMANDS, read, rel, split_job_steps, spli
 CACHE_ACTION = "./.github/actions/apt-cache"
 SCRIPT = "scripts/apt-install.sh"
 APT_USE = re.compile(r"(?<![\w./-])apt(?:-get)?\s+(?:-\S+\s+)*(?:install|update|upgrade|dist-upgrade)\b")
+PLAYWRIGHT_APT = re.compile(r"\bplaywright\s+(?:install\b[^\n]*\s--with-deps\b|install-deps\b(?![^\n]*\s--dry-run\b))")
+PLAYWRIGHT_ACTION = "./.github/actions/playwright-chromium"
 ARCHIVES = re.compile(r"apt-install\.sh\b[^\n]*--archives\s+\S*\.apt-archives/([\w.-]+)")
 TESTENV_COMPOSE = "testenv/docker-compose.yml"
 
@@ -148,10 +152,16 @@ def check(root):
         r = rel(root, path)
         if r.startswith(".github/actions/apt-cache/"):
             continue
-        for block in run_blocks(read(path)):
+        blocks = run_blocks(read(path))
+        for block in blocks:
             if APT_USE.search(block):
                 problems.append(f"{r}: a run step calls apt directly; use {CACHE_ACTION} with `packages:` (it installs from the saved packages, "
                                 "then the mirror with retries)")
+                break
+        for block in blocks:
+            if PLAYWRIGHT_APT.search(block):
+                problems.append(f"{r}: a run step lets Playwright install packages (`--with-deps` or `install-deps`), which runs apt-get against "
+                                f"the mirror; use {PLAYWRIGHT_ACTION} (Chromium's packages from the cache, then `playwright install chromium`)")
                 break
     workflows = os.path.join(root, ".github", "workflows")
     if not os.path.isdir(workflows):

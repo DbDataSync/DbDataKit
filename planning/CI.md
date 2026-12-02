@@ -125,7 +125,6 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-19 | **Waits on events, not wall-clock time,** in tests: a search of the suites for fixed sleeps and timeouts that stand for "long enough", each replaced by waiting on the event or state the test means; a worker with high reasoning effort does it | none | L | the search finds no fixed sleep used as a wait outside a list of allowed ones, and the changed suites pass on Linux and in the Windows loop job |
 | CI-21 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-21" (first seen 2026-11-30): DbDataKit.Jobs `ProtocolTests.A_job_that_ignores_the_cancel_is_ended_by_the_task_when_the_grace_period_is_over` (SQLite, Windows) gives a job that ignores the cancel a grace period of 300 ms and asserts the run ended within 3.5 s of the cancel; on the Windows runner it took 3.66 s. Find where the time goes (the task's wait, the process end, the store's write) and make the test wait on the run's end and assert on what the task recorded, not on wall-clock time | none | S | the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the cause is shown from the log; its entry says "fix merged" |
 | CI-22 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-22" (first seen 2026-11-30): Gateway `Flight.MetadataTests.Metadata_requires_authentication_and_respects_data_source_access` on Windows answers `Unavailable` where `PermissionDenied` is expected. Its cause is not confirmed: the port changes merged for it (a host binds port 0 itself; `TestPorts.StartAsync`) did not explain the `Unavailable`, and the test now names the status detail and the transport failure when it sees another status, so the next failure's log is where to start; a worker with high reasoning effort does it. Searched on 2026-12-02: the 67 Windows Gateway jobs that ran the suite to the end from 2026-11-30 to 2026-12-02 (the `DbDataGateway CI` `windows` job and the `gateway / windows` job of **Pull request** and **Promotion**, first attempts and reruns) hold no failure and no retry of this test, so the cause is still not confirmed and no fix is made; the next failure's log or the Windows loop job (CI-15) starts it | none | S | the cause is shown from a failure's log and fixed, and the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the fix is explained from the log; its entry says "fix merged" |
-| CI-23 | **Chromium's libraries from the package cache:** the `playwright` jobs of the console and of Build ask Playwright for the packages it needs (`npx playwright install-deps --dry-run chromium` prints the `apt-get install` command), install that list through `.github/actions/apt-cache` with `packages:`, and run `npx playwright install chromium` without `--with-deps`, so an outage of Ubuntu's servers does not fail the browser stories; `scripts/check_apt_cache.py` refuses `--with-deps` in a workflow | none | S | both `playwright` jobs pass with the cache filled, their logs show no request to Ubuntu's servers, and the check's test refuses a workflow that runs `--with-deps` |
 | CI-24 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-24" (first seen 2026-12-01, on the pull request of `work/agenttools`, which changes neither the spec nor the Runner): the console's Playwright story `runner.spec.ts:38` writes a gone instance's row straight into the running Runner's SQLite `state.db` with Node's `DatabaseSync` and no busy timeout, so a write of the Runner on the same file at that moment fails the insert at once with `database is locked`. Inferred from the log: the failure came 1.2 s into the test, at that insert. Give the test's connection a busy timeout (or retry the insert while the file is busy), or have the Runner write the row through what it already offers | none | S | the story passes in CI, and a test of the helper that writes the row shows it waiting for a lock another connection holds instead of failing |
 | CI-27 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-27" (first seen 2026-12-02, on the pull request of `work/runner`, #543, which does not change the Gateway): Gateway `ViewsModuleTests.A_gateway_with_no_delivery_channels_enqueues_by_the_kind_the_console_stored_and_sends_nothing_itself` (Windows) creates two subscriptions already due, calls `RunPassAsync` and finds the first one's `LastOutcome` still null where `sent` is expected. Cause not known; one guess to check first is that the gateway's own scheduled pass claimed the subscription in the same moment, so the test's pass saw nothing due and the other pass had not recorded its outcome yet. Find where the outcome goes (the log, the subscription's row, the delivery store) and make the test wait on the outcome it means rather than on one pass; a worker with high reasoning effort does it | none | S | the cause is named in the fix's commit; the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the fix is explained from the log; its entry says "fix merged" |
 | CI-28 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-28" (first seen 2026-12-02, on the pull request of `work/sandbox`, #552): in the job `sandbox-wslc`, the wslc probe run as the service `WslcProbe` under a local account with its session storage in the account's profile stopped writing after its container timings, so `session.Terminate()` of the wslc SDK (`Program.cs` of `DbDataKit.Sandbox.WslcProbe`) is the first step to suspect; the service ran until `Wait-Service` gave up at 600 s. Windows servicing (Windows Modules Installer) ran on the runner at the same time. Find whether `Terminate` hangs, give the step a timeout of its own that writes what it was waiting on into the report, and make the check fail with that line rather than after 600 s | none | S | the cause is named in the fix's commit, or the probe reports the step that hung; its entry says "fix merged" |
@@ -297,6 +296,54 @@ each of them again, and the job takes twice as long to fail.
 
 **Recommendation.** 1 for now: a server that does not start usually fails the `webServer` check before any story runs, so nothing is retried. 3
 if a browser job is ever seen retrying a mass failure (the console's job has about 140 story files, so such a retry costs real time).
+
+### CI-P24: the browser jobs install only what the runner lacks (default, awaiting the owner)
+
+**Scenario.** The runner image has `libasound2t64` at an older version, and Chromium needs nine font packages the image does not have.
+`npx playwright install-deps --dry-run chromium` no longer prints an `apt-get install` command with Playwright's whole list (1.64.1 and 1.65.0, the
+releases the two jobs use). It simulates the install and prints only the packages missing on this runner: the nine fonts. `--with-deps` installed
+the same nine and also upgraded `libasound2t64` to the mirror's version ("2 upgraded, 9 newly installed").
+
+**Options.**
+1. (Built) Install the missing packages Playwright names. Packages the image already has stay at the image's version, and Chromium launched with
+   them in every scratch run.
+2. Install Playwright's whole list, as `--with-deps` did. Playwright prints that list only on the way to running `apt-get`, so the action would
+   have to catch it with a stand-in `sudo` on `PATH`. That depends on how Playwright calls `sudo`, and a job running as root skips `sudo`, so
+   Playwright would run `apt-get` against the mirror.
+
+**Recommendation.** 1: it installs what Chromium needs, and asks Playwright the documented way.
+
+### CI-P25: Playwright's answer is kept per runner image (default, awaiting the owner)
+
+**Scenario.** The dry run took 5 to 13 seconds on a runner (apt reads its package lists from a cold disk). With it in every job, the step took about
+6 seconds longer than `--with-deps`. Times of the package part, until the browser download starts, from the scratch runs on `backup/ci-23-try`:
+
+| Install | Runs | Seconds |
+| --- | --- | --- |
+| `--with-deps` | 8 | 8.5, 8.8, 9.5, 10.0, 14.7, 17.1, 20.5, 227 (the mirror was slow in that one) |
+| the action, both caches filled | 7 | 7.8 to 9.5 |
+| the action, Playwright's answer not kept yet (dry run) | 5 | 11.4 to 18.6 |
+
+**Options.**
+1. (Built) Keep Playwright's answer in the Actions cache under the job, the Playwright release and the runner image (`ImageOS`, `ImageVersion`),
+   and run the dry run only when one of them is new. GitHub rolls a new image out over days, so a week can see two answers per job.
+2. Run the dry run in every job: one cache entry fewer, about 6 seconds more per browser job.
+3. Key the answer on the Playwright release and the ISO week instead of the image: fewer dry runs, but a new image within the week that lacks one
+   more package would fail Chromium's launch until the next week.
+
+**Recommendation.** 1: it is the only option measured cheaper than `--with-deps`, and a new image never gets a stale answer.
+
+### CI-P26: the check also refuses `playwright install-deps` (default, awaiting the owner)
+
+**Scenario.** A new job runs `sudo npx playwright install-deps chromium` and then `npx playwright install chromium`. That is `--with-deps` in two
+steps: Playwright runs `apt-get update` and `apt-get install` against the mirror.
+
+**Options.**
+1. (Built) `scripts/check_apt_cache.py` refuses `playwright install-deps` without `--dry-run` in a workflow or action step, as it refuses
+   `--with-deps`.
+2. Refuse only `--with-deps`, as the task said.
+
+**Recommendation.** 1: both run apt against the mirror.
 
 ## Open designs
 
