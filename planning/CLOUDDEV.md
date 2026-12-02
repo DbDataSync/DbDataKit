@@ -50,6 +50,24 @@ offers the running instance's MCP endpoints to the session through a development
   there under the development administrator's id, the Workspace answered a call without a token and refused a bad one (401), and the Gateway's `/mcp`
   answered `tools/list` with `.dev/token`, without credentials, and 401 with a wrong token. The built web app holds the banner; no browser could be
   run in that container, so the banner was not seen on screen.
+- The development MCP forwarder: `scripts/dev-mcp.py` (Python, standard library only), the stdio MCP server `dbdatakit-dev` of `.mcp.json`. It lists
+  the committed tools of `scripts/dev-mcp-tools.json` (48 today) from the session's start: the console's operations under their names (`user_list`,
+  `approval_status`), a managed server's operations as `<operation>_on_<service>` (`project_list_on_workspace`, `semantic_model_list_on_gateway`),
+  and the Gateway's `mcp` module's tools as `gateway_<tool>` (`gateway_list_semantic_models`). A call goes to the console's `/mcp` with
+  `.dev/console-token`, or to the Gateway's public listener's `/mcp` with `.dev/token`, at the address the service pinned under `.dev/` (a loopback
+  address only), over TLS that trusts only the console's certificate (`.dev/run/console.sha256`) and those the console pinned when the servers
+  joined (`.dev/server/instances.yaml`). The console names a server's tools after the server's name, which here is the machine's (the second server of
+  the same name by its id: `project_list_on_workspace_cb25...`), so the forwarder finds each service's server in `instances.yaml` by its port and calls
+  that name. With no instance a call answers "the development instance is not running; run `scripts/dev-instance.sh start`"; the forwarder never
+  starts it. `start` (each time the console runs, silent when nothing is to do) makes `.dev/console-token`: the external model connection
+  `development-agents` (`.dev/server/connections/development-agents.yml`), the development administrator's MCP client `development-session` through
+  it, and a token of that client (365 days), and writes the console certificate's SHA-256 with `openssl`. `python3 -I scripts/dev-mcp.py
+  --write-tools` makes the list from a running instance with the SHA-256 of the four goldens of MCP tools; `scripts/check_dev_mcp_tools.py` (in
+  Repository checks) fails when a golden changed since, or when a tool sent to the console names an operation missing from its service's golden.
+  Tests: `scripts/tests/test_dev_mcp.py`, `scripts/tests/test_dev_instance.py`. Checked in a cloud session (2026-12-02): from the running instance
+  the forwarder answered `user_list`, `project_list_on_workspace`, `view_list_on_gateway` and `gateway_list_views`, and `project_create_on_workspace`
+  waited in the console's inbox. The Runner did not start in a worktree under the session's scratchpad folder: its socket path
+  (`.dev/runner/run/runner.sock`) was 114 characters, over the limit of about 108; from `/home/user/DbDataKit` it is far shorter.
 - Each service has `server run` with `--repo` and `--listen` (the console, Workspace and Runner take a port of their block of 7800 to 7899, pinned as the `listen:`
   line of their settings file; the Gateway's listeners take free ports of 7820 to 7839 and pin them as `listen` settings).
 - Pairing today is by code, announcement or the bundle token, and by the command the console generates (`dbdatakit setup invite` prints the servers' `pair` command, which replaces the bundle; `docs/install.md`, "Pairing"); INSTALLER's design removes the first three. (The startup sequence, its failure file and the suite ports are built: `DbDataKit.Hosting.Startup`.)
@@ -72,14 +90,59 @@ offers the running instance's MCP endpoints to the session through a development
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CLOUDDEV-4 | The preview: `start` prints the console's address for the session to report as a preview port, and the console's public address is set to what the preview opens | none | S | by hand: the console's page in the preview of the Claude app, as the development administrator |
-| CLOUDDEV-5 | The development MCP forwarder: a Python script (standard library only) in `.mcp.json`, a stdio MCP server that forwards each request to the dev instance's MCP endpoints (the Gateway's `mcp`, the console's `/mcp`) with `.dev/token`, trusting only the instance's own certificates and no other address. It answers `initialize` and `tools/list` from a committed list of the instance's tools (generated from the products' goldens of MCP tools, kept current by a repository check), so the session sees the tools from the start; a call while no instance answers returns a tool error "the development instance is not running; run `scripts/dev-instance.sh start`"; it does not start the instance itself | none | M | a test in `scripts/tests` drives the forwarder over stdio: `tools/list` with no instance matches the committed list; a call with no instance returns the not-running error; against a fake endpoint a call is forwarded and answered; the check fails when a golden changes and the list does not |
-| CLOUDDEV-7 | Docs: `docs/cloud-dev.md` (the loop, the instance, the preview, the forwarder, what to do when a step fails) and a pointer from `CLAUDE.md` | CLOUDDEV-5 | S | `check_doc_inputs.py` passes |
+| CLOUDDEV-7 | Docs: `docs/cloud-dev.md` (the loop, the instance, the preview, the forwarder, what to do when a step fails) and a pointer from `CLAUDE.md` | none | S | `check_doc_inputs.py` passes |
 | CLOUDDEV-9 | **The session start removes IKVM packages:** `scripts/session-start.sh` deletes `~/.nuget/packages/ikvm*` when it finds them (the JDBC test project's runtime, about 4 GB, which no build in a session needs: builds leave JDBC out), and says how much it freed; `DBDATAKIT_KEEP_IKVM=true` keeps them for a session that builds JDBC on purpose | none | S | a test of the hook with a fake NuGet folder holding `ikvm` packages sees them deleted and the line printed, and with the variable set sees them kept |
 
 ## Needs from other subjects
 
-- The goldens of MCP tools that CLOUDDEV-5's tool list is generated from exist for the console, the Gateway, the Runner and the Workspace (each
-  product's command-surface test and its `mcp-tools.txt`); the Gateway's `mcp-tools.txt` lists the Gateway's operations after its commands, which the `mcp` module's tools run under the module's own names.
+None.
+
+## Proposed decisions
+
+### CLOUDDEV-P17: how the forwarder signs in to the console's MCP endpoint (default, awaiting the owner)
+
+The console's `/mcp` takes only a token of an MCP client (`ddka_...`); the Gateway's token in `.dev/token` gets 403 there, and so does a request
+without credentials in development mode. A session that calls `user_list` through the forwarder needs such a token.
+
+- Option 1 (built as the default): `start` writes the external model connection `development-agents` (locality `cloud`) into the console's folder,
+  registers the development administrator's client `development-session` through it with the development mode's sign-in, issues a token for 365
+  days to `.dev/console-token` (0600), and makes it again when the console refuses it. The agent data rules of an install see the client as an
+  outside agent through `development-agents`.
+- Option 2: the console in development mode takes a `/mcp` request without credentials as the development administrator through a built-in client:
+  no files written by the script, but a product change to the endpoint.
+- Option 3: the forwarder offers only the Gateway's `mcp` module, which takes `.dev/token`.
+
+Recommendation: option 1; it uses the console as an installed one is used and changes no product code.
+
+### CLOUDDEV-P18: what the forwarder's list of tools is made from (default, awaiting the owner)
+
+The goldens of MCP tools hold a name and traits per line, with no description or input schema, and the Gateway's `mcp` module names its tools
+differently from its operations, so a list a client can call cannot be made from the goldens alone. A developer adds an operation to the Workspace:
+its golden changes, and Repository checks fail until the list is made again.
+
+- Option 1 (built as the default): the list is made from a running instance (`python3 -I scripts/dev-mcp.py --write-tools`) and records the
+  goldens' SHA-256; `scripts/check_dev_mcp_tools.py` fails on a changed golden. The developer above starts the instance on their code (a build of
+  the four services) and commits the new list.
+- Option 2: the goldens carry each tool's description and input schema, so the list is generated from them without an instance; a change to the
+  four products' command-surface tests and their golden files.
+- Option 3: the forwarder answers `tools/list` from the running instance when it answers and from the committed list otherwise, and the check
+  compares only names; a stale list then shows only before the instance starts.
+
+Recommendation: option 1 now; option 3 if making the list again proves a burden on operation changes.
+
+### CLOUDDEV-P19: the forwarder's tool names (default, awaiting the owner)
+
+The console names a managed server's tools after the server, which in the development instance is the machine (`project_list_on_vm`, then the
+Workspace by its id because the Gateway took the name first). The Gateway's operations are reachable two ways: through the console
+(`view_list_on_gateway`, a change waiting in the console's inbox) and through the Gateway's own `mcp` module (`list_views`, a change waiting in the
+Gateway's inbox).
+
+- Option 1 (built as the default): stable names `<operation>_on_<service>` for the console's relay, mapped to the console's names at each call, and
+  the module's tools as `gateway_<tool>`; both ways are listed.
+- Option 2: the same names, without the module's tools: one way to the Gateway, one inbox.
+- Option 3: the console's own names as they are (the machine's name in them); the list then differs per machine and cannot be committed.
+
+Recommendation: option 1, since the module is what an end user's agent reaches and is worth trying in development.
 
 ## Shared areas touched
 
