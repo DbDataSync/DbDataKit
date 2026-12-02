@@ -30,7 +30,7 @@ public sealed record AgentTokenRow(string Id, string Person, string Name, DateTi
 
 /// <summary>
 /// An MCP client: what an outside agent connects through, registered by a person (its <see cref="Owner"/>) whose tokens sign in as that person. It is a model provider whose model runs outside the product, so
-/// it has a name and no address or key: the agent data rules under <c>data-rules: mcp-clients</c> name it by <see cref="Name"/>.
+/// it has a name and no address or key: an agent data rule names it by <see cref="Name"/> with <c>match: { mcp-client: ... }</c>.
 /// </summary>
 public sealed record McpClientRow(string Id, string Owner, string Name, string? Description, DateTimeOffset CreatedAt);
 
