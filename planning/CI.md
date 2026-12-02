@@ -127,22 +127,6 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 
 ## Proposed decisions
 
-### CI-P3: which projects count as Windows-specific (default, awaiting the owner)
-
-**Scenario.** A pull request changes the job object code in `Shared/src/DbDataKit.Runner.Limits`. It is not on the Windows list, so the pull request
-runs the Runner's and the shared libraries' Linux legs only. The Windows leg of Runner CI, which tests the job object on Windows, runs after the merge,
-on `next`.
-
-**Options.**
-1. (Built) `WINDOWS` in `scripts/affected.py`: `DbDataKit.Hosting.WindowsService`, `DbDataKit.Hosting.Certificates.Windows`, the Gateway's 32-bit
-   ODBC worker (`DbDataGateway.Worker`) and its package script (`DbDataGateway/build/`), the MSI (`dist/msi.py`, `dist/tests/`), and every
-   PowerShell or batch file.
-2. Option 1 plus the projects with Windows code paths that only a Windows runner tests: `DbDataKit.Runner.Limits`, `DbDataKit.Runner.TaskHost`,
-   `DbDataKit.Hosting.Children`, and the Gateway server (its DPAPI, ACL and text ODBC driver code runs only on Windows).
-3. Every project whose suite has a Windows leg counts, so Windows runs whenever that suite runs (close to how pull requests ran before).
-
-**Recommendation.** 2: these are the projects whose failures have shown only on Windows (`docs/ci-lessons.md`, "Windows"); the list stays short.
-
 ### CI-P4: what an affected suite runs (default, awaiting the owner)
 
 **Scenario.** A pull request changes a file under `DbDataGateway/src/DbDataGateway.Server/Serving/`. The Gateway's own files changed, so Gateway CI
@@ -276,6 +260,21 @@ request that changes only `scripts/test_retry.py` does not run it: the script's 
 **Recommendation.** 1 until CI-2's full run exists, then 2.
 
 ## Open designs
+
+### Windows legs for projects with Windows-only code paths
+
+**Later** (the owner, 2026-12-02: take the short Windows list now, and revisit if these areas cause problems). A pull request runs a suite's Windows
+leg only when it changes a file on the `WINDOWS` list in `scripts/affected.py` (Windows service hosting, Windows certificates, the Gateway's 32-bit
+ODBC worker and its package script, the MSI, PowerShell and batch files). Four projects have code paths that only a Windows machine tests and are not
+on it: `DbDataKit.Runner.Limits` (job objects), `DbDataKit.Runner.TaskHost`, `DbDataKit.Hosting.Children`, and the Gateway server (DPAPI, ACLs, the
+text ODBC driver). A change to one of them runs its Windows tests only on `next`, after the merge. Example: a change to the job-object code in
+`Runner.Limits` passes its pull request on Linux and fails the Windows leg on `next` an hour later.
+
+Open questions:
+
+- Do failures on `next` that a pull request's Windows leg would have caught come from these four projects often enough to add them to `WINDOWS`?
+  The retry reports and the promotion run show where Windows failures appear.
+- Which of the four, if not all?
 
 ### How fresh the package cache must be for a release
 
