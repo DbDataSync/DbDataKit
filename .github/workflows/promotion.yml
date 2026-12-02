@@ -23,7 +23,7 @@ name: Promotion
 # which GitHub refuses for such a push. A push made with the run's own token starts no workflow; one made with the secret starts the push
 # workflows of `main`.
 
-run-name: ${{ github.event_name == 'schedule' && 'Promotion: start tier 3 on next' || format('Tier 3 on {0}', github.ref_name) }}
+run-name: "${{ github.event_name == 'schedule' && 'Promotion: start tier 3 on next' || format('Tier 3 on {0}', github.ref_name) }}"
 
 on:
   schedule:
