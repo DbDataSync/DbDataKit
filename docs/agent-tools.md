@@ -182,8 +182,9 @@ in the console. An agent of a viewer that calls `user_list` reads:
 
 The endpoint also offers the operations of the servers the console manages: the Workspace, the Runner and the Gateway. Each server writes its
 operations once, with `DbDataKit.Operations`, and its own screens and command line use them. The console offers them beside its own, so there is
-one endpoint, one inbox and one audit, and no server's action is written a second time as a console operation. The Workspace offers its
-operations today ([The Workspace's tools](#the-workspaces-tools)); the Runner and the Gateway do not have operations yet.
+one endpoint, one inbox and one audit, and no server's action is written a second time as a console operation. The Workspace and the Gateway
+offer their operations today ([The Workspace's tools](#the-workspaces-tools), [The Gateway's tools](#the-gateways-tools)); the Runner does not
+have operations yet.
 
 - **The tool's name** is the operation's, then `_on_` and the server's name in lower-case words. Example: the operation `package publish` of the
   Runner named `Runner East` is the tool `package_publish_on_runner_east`, and its description ends with "on the server runner-east". Its input and
@@ -237,6 +238,38 @@ Example: Ana asks her agent to add a model to the Store project `territories`. T
 `workspace_check_on_workspace` and `build_start_on_workspace`, and reads the build's findings with `build_show_on_workspace`. Publishing the
 build is done on the console's Builds tab: an agent cannot publish a build yet. An agent cannot preview a build or ask for a Build draft's
 compile or sample yet either.
+
+### The Gateway's tools
+
+An agent reads a Gateway's data and drafts dashboards and reports with these tools. They are the operations the Gateway's `mcp` module offers to
+the agents of its end users, under that module's own tool names ([serving-layer.md](serving-layer.md#the-mcp-module)). The names below are for a
+Gateway paired under the name `Edge gateway`.
+
+| Tool | What it does | Role on the Gateway |
+| --- | --- | --- |
+| `semantic_model_list_on_edge_gateway` | lists the semantic models whose data sources your home groups reach | viewer |
+| `semantic_model_describe_on_edge_gateway` | gives the measures and attributes of a model, as you may see them | viewer |
+| `semantic_model_query_on_edge_gateway` | runs a semantic request with your own access rules; it reads data | viewer |
+| `view_list_on_edge_gateway` | lists the dashboards and reports published to the Gateway | viewer |
+| `view_validate_on_edge_gateway` | checks a dashboard or report document without saving it | viewer |
+| `dashboard_draft_on_edge_gateway`, `report_draft_on_edge_gateway` | saves a document as a draft of your own | viewer |
+| `layout_add_on_edge_gateway`, `view_pin_on_edge_gateway` | adds a layout to, or pins a widget on, a document of yours | viewer |
+| `entity_model_list_on_edge_gateway` | lists the master data models published to the Gateway | viewer |
+| `entity_model_describe_on_edge_gateway` | gives a model's entities, as your column rules leave them | viewer |
+| `entity_row_list_on_edge_gateway` | reads a page of rows through your row and column rules; it reads data | viewer |
+| `entity_row_write_on_edge_gateway` | writes a batch of changes to a master data model; the model's own approval still applies | author |
+
+The Gateway reads its data as you. Your semantic reads see the data sources, rows and columns your groups in the Gateway's identity home give you,
+as on Flight SQL. When your console account is not a person of that identity home, no semantic model is yours there, and
+`semantic_model_list_on_edge_gateway` answers an empty list. Your master data reads and writes use the roles you hold on the Gateway.
+
+The agent data rules apply to the tools that read data: `semantic_model_query`, `entity_row_list` and `entity_row_write`. Example: with the rule
+`match: { model-provider: outside-agents }`, `actions: { reads-data: refuse }`, Ana's agent through a client registered on `outside-agents` is
+refused `semantic_model_query_on_edge_gateway` on the console, and the Gateway never sees the call. The same agent still lists the dashboards with
+`view_list_on_edge_gateway`.
+
+A change waits in your inbox on the console, as any other agent's change. The Gateway's `mcp` module has an inbox of its own for its end users'
+agents, and a change made through the console never waits there.
 
 What happens to a call:
 
@@ -401,7 +434,7 @@ console's directory.
 | A workspace of the Workspace server for the back-end agent (AG14) | not started: `build-helper` was made for a workspace of the Build server, which was deleted (plan 33 SC23) |
 | The agent project editor in a workspace, the form view of `agent.yml`, scripted conversations (AG16) | not started; the definition is edited as text in the console's folder |
 | Traits printed in `--help`, the run header and the JSON document | not started (traits exist on every verb and in the MCP tool list) |
-| Front-end agents in a serving-layer `mcp` module; an app's assistant panel | not started ([serving-layer.md](serving-layer.md) lists `mcp` as not built) |
+| Front-end agents in a serving-layer `mcp` module; an app's assistant panel | the `mcp` module is built ([serving-layer.md](serving-layer.md#the-mcp-module)); an app's assistant panel is not started |
 | Memories, subagents, evaluation sets | not started |
 | Actions (scripts as tools) and elevated actions | not started |
 

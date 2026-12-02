@@ -15,6 +15,29 @@ public static class GatewayMcpManagement
     /// <summary>The person a management token names, as the module's rules see them: an interactive person with the token's roles.</summary>
     public static StoreCaller PersonOf(ValidatedToken token) => new(token.SubjectId, token.SubjectName, IsAgent: false, token.Roles, Interactive: token.IsConsole);
 
+    /// <summary>
+    /// The Gateway's operations as the management API runs them for the console (<c>MapServerOperations</c>): the caller is the person the console's token names. The group's store sees them with
+    /// the roles the token carries here, as its routes on this API do; the serving services see the identity home's user of that id, with their home groups, or, for a person who is not of the
+    /// home, a caller that reaches no data source, as the views' screens do.
+    /// </summary>
+    public static GatewayOperations Operations(IServiceProvider services, Func<ValidatedToken?> token)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(token);
+        T Get<T>() where T : notnull => (T)(services.GetService(typeof(T)) ?? throw new InvalidOperationException($"The Gateway has no {typeof(T).Name}."));
+        var options = Get<Microsoft.Extensions.Options.IOptionsMonitor<Configuration.GatewayOptions>>();
+        var state = Get<DbDataKit.State.StateDatabase>();
+        var store = Hosting.GatewayStoreModule.ApiOf(options, state, Get<Secrets.SecretsRuntime>(), Get<PublishedEntityModels>(), Get<GatewayCache>());
+        GatewayCaller? Serving(DbDataKit.Operations.OperationCaller caller)
+        {
+            var home = Get<HomeCallers>().GetAsync().AsTask().GetAwaiter().GetResult();
+            if (home.UserOf(caller.Person) is { } user) return new GatewayCaller(Auth.HomePrincipals.Create(home, user, "console", options.CurrentValue));
+            return new GatewayCaller(new Auth.GatewayPrincipal(token()?.SubjectName ?? caller.Person, "console", []));
+        }
+        return new GatewayOperations(Get<DbDataKit.Serving.IServingServices>(), Get<DbDataKit.Serving.Semantic.SemanticModels>(), store, () => Get<GatewayViewsPublishing>(),
+            new DbDataKit.Views.UserViewStore(state), new GatewayOperationCallers(_ => token() is { } named ? PersonOf(named) : null, Serving));
+    }
+
     public static async Task<(int Status, JsonNode Body)> HandleAsync(McpApprovals approvals, ValidatedToken token, string method, string path, string? body, CancellationToken cancellationToken)
     {
         var person = PersonOf(token);

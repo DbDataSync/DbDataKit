@@ -172,6 +172,8 @@ public static class GatewayHost
         services.AddSingleton<SessionStore>();
         services.AddSingleton<LoginThrottle>();
         services.AddSingleton<HomeCallers>();
+        // the management API's operations read the person the console's token names from the request they run in
+        services.AddHttpContextAccessor();
         // the development administrator, their roles on this server and their personal access token, made at the start
         if (options.Development) services.AddHostedService<GatewayDevelopment>();
         services.AddSingleton<IBasicCredentialValidator, HomeCredentialValidator>();

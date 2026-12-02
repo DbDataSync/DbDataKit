@@ -36,3 +36,16 @@ lineage_graph  reads-definitions
 lineage_impact  reads-definitions
 lineage_provenance  reads-definitions
 health_check  reads-definitions
+semantic_model_list  reads-definitions
+semantic_model_describe  reads-definitions
+semantic_model_query  reads-definitions,reads-data
+view_list  reads-definitions
+view_validate  reads-definitions
+dashboard_draft  reads-definitions,writes-definitions
+report_draft  reads-definitions,writes-definitions
+layout_add  reads-definitions,writes-definitions
+view_pin  reads-definitions,writes-definitions
+entity_model_list  reads-definitions
+entity_model_describe  reads-definitions
+entity_row_list  reads-definitions,reads-data
+entity_row_write  reads-data,writes-data

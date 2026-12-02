@@ -79,7 +79,7 @@ offers the running instance's MCP endpoints to the session through a development
 ## Needs from other subjects
 
 - The goldens of MCP tools that CLOUDDEV-5's tool list is generated from exist for the console, the Gateway, the Runner and the Workspace (each
-  product's command-surface test and its `mcp-tools.txt`); the Gateway's `mcp` module tools are in none of them yet; AGENTTOOLS-10 writes them into the Gateway's `mcp-tools.txt`.
+  product's command-surface test and its `mcp-tools.txt`); the Gateway's `mcp-tools.txt` lists the Gateway's operations after its commands, which the `mcp` module's tools run under the module's own names.
 
 ## Shared areas touched
 
