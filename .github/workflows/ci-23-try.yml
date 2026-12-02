@@ -10,54 +10,11 @@ permissions:
   contents: read
 
 jobs:
-  today:
-    strategy:
-      fail-fast: false
-      matrix:
-        dir: [DbDataKit/tests/DbDataKit.Server.Web.Tests, DbDataBuild/tests/DbDataBuild.Web.Tests]
-        rep: [1, 2]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - working-directory: ${{ matrix.dir }}
-        run: npm ci
-      - name: Today's install
-        working-directory: ${{ matrix.dir }}
-        run: time npx playwright install --with-deps chromium
-
-  fill:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { dir: DbDataKit/tests/DbDataKit.Server.Web.Tests, name: try-kit-playwright }
-          - { dir: DbDataBuild/tests/DbDataBuild.Web.Tests, name: try-build-playwright }
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-      - working-directory: ${{ matrix.dir }}
-        run: npm ci
-      - name: Install the browser
-        uses: ./.github/actions/playwright-chromium
-        with:
-          name: ${{ matrix.name }}
-          working-directory: ${{ matrix.dir }}
-      - name: Launch Chromium
-        working-directory: ${{ matrix.dir }}
-        run: node -e "require('@playwright/test').chromium.launch().then(b => b.close()).then(() => console.log('chromium launched'))"
-
   hit:
-    needs: fill
     strategy:
       fail-fast: false
       matrix:
-        rep: [1, 2]
+        rep: [1, 2, 3]
         job:
           - { dir: DbDataKit/tests/DbDataKit.Server.Web.Tests, name: try-kit-playwright }
           - { dir: DbDataBuild/tests/DbDataBuild.Web.Tests, name: try-build-playwright }
