@@ -49,6 +49,7 @@ jobs:
     uses: ./.github/workflows/_changes.yml
     with:
       selection: ${{ inputs.selection }}
+      suite: gateway
       paths: '^(DbDataGateway/|Shared/|testenv/|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatagateway-|_)|actions/(setup-product|apt-cache)))'
 
   # The Windows service, DPAPI, ACLs, the 32-bit worker and the text ODBC driver only exist here, so this is the only job that

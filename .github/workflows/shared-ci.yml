@@ -73,6 +73,7 @@ jobs:
     uses: ./.github/workflows/_changes.yml
     with:
       selection: ${{ inputs.selection }}
+      suite: shared
       paths: '.'
 
   dbdatakit:
@@ -80,8 +81,9 @@ jobs:
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
     uses: ./.github/workflows/_shared.yml
     with:
-      # The live tests run against the shared engines every time their own code changed (a dispatch can still switch them off).
-      engines: ${{ (github.event_name != 'workflow_dispatch' || inputs.engines) && needs.changes.outputs.engines == 'true' }}
+      # The live tests run against the shared engines every time their own code changed. A dispatch of this workflow can switch them off;
+      # the input is read from the event, so a call by another dispatched workflow (Promotion) keeps them on.
+      engines: ${{ github.event.inputs.engines != 'false' && needs.changes.outputs.engines == 'true' }}
       windows: ${{ needs.changes.outputs.windows == 'true' }}
       # on a pull request, only the shared projects the change affects
       affected-only: ${{ github.event_name == 'pull_request' }}

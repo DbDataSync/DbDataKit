@@ -52,6 +52,7 @@ jobs:
     uses: ./.github/workflows/_changes.yml
     with:
       selection: ${{ inputs.selection }}
+      suite: sync
       paths: '^(DbDataSync/|DbDataKit/|Shared/|testenv/|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatasync-|_)|actions/(setup-product|apt-cache|jdbc-cache)))'
 
   # ---- ported jobs ----

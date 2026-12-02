@@ -77,6 +77,14 @@ jobs:
           fi
           echo "releasing $sha"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      # A stable release ships only a commit that tier 3 passed: a successful Promotion run on it, or on the nearest commit before it when only
+      # planning, documentation or Markdown changed since (scripts/promotion.py). A beta, a snapshot and a dry run do not need one.
+      - name: Require a green tier 3 run (a stable release)
+        if: ${{ !inputs.dry_run && !inputs.snapshot && !inputs.beta }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ steps.pick.outputs.sha }}
+        run: python3 -I scripts/promotion.py require-green --sha "$SHA"
       # The console's own version, and the tag every image of this release carries.
       - name: Compute the version
         id: version

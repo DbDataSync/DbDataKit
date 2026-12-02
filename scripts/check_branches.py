@@ -13,7 +13,8 @@ promotion run, named in ALLOWED below. This check reads every workflow, action a
     `base=main`);
   - a step that uses an action made to push commits (ACTIONS_THAT_PUSH);
   - a workflow that runs on pull requests into `main` or pushes to `main` and not on the same event for `next` (except MAIN_ONLY), so what guards
-    `main` also guards `next`.
+    `main` also guards `next`;
+  - in the files of ALLOWED, a forced push (`--force`, `-f`, `--force-with-lease`, a `+` refspec): `main` moves by fast-forward only.
 
 It reads literal text: a destination held in a variable (`HEAD:refs/heads/$BRANCH`) is not resolved. Tests and fixtures (any folder `tests`) are not
 read: they push to repositories they make themselves.
@@ -25,8 +26,7 @@ import re
 import shlex
 import sys
 
-# Files allowed to write `main`, with why. The promotion run fast-forwards `main` to a commit of `next` whose full run passed; the file may not
-# exist yet.
+# Files allowed to write `main`, with why. They may push only without forcing.
 ALLOWED = {
     ".github/workflows/promotion.yml": "the promotion run: it fast-forwards main to a commit of next that passed the full run",
 }
@@ -95,6 +95,33 @@ def push_problem(rest):
         if dest.lstrip("+") == "HEAD":
             return f"`git push` to `{spec}` writes whatever branch is checked out: name it (`<commit>:refs/heads/<branch>`)"
     return None
+
+
+def force_problem(rest):
+    """What forces the push in the arguments of one `git push`, or None."""
+    rest = END_OF_COMMAND.split(" " + rest, maxsplit=1)[0]
+    try:
+        words = shlex.split(rest, comments=False, posix=True)
+    except ValueError:
+        words = rest.split()
+    for word in words:
+        if word in ("--force", "-f", "--force-if-includes") or word.startswith("--force-with-lease"):
+            return f"`git push {word}` forces the push: the promotion run moves main by fast-forward only"
+        if word.startswith("+") and not word.startswith("++"):
+            return f"`git push` with the refspec `{word}` forces the push: the promotion run moves main by fast-forward only"
+    return None
+
+
+def forced_pushes(text):
+    found = []
+    for number, line in logical_lines(text):
+        if line.strip().startswith("#"):
+            continue
+        for match in GIT_PUSH.finditer(line):
+            problem = force_problem(match.group(1))
+            if problem:
+                found.append((number, problem))
+    return found
 
 
 def logical_lines(text):
@@ -202,12 +229,15 @@ def files(root):
 def problems(root):
     out = []
     for rel, path in files(root):
-        if rel == SELF or rel in ALLOWED:
+        if rel == SELF:
             continue
         try:
             with open(path, encoding="utf-8") as f:
                 text = f.read()
         except (UnicodeDecodeError, OSError):
+            continue
+        if rel in ALLOWED:
+            out.extend(f"{rel}:{number}: {problem}" for number, problem in forced_pushes(text))
             continue
         found = file_problems(rel, text)
         if rel.startswith(".github/workflows/"):

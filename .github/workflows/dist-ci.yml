@@ -27,7 +27,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: dist-ci-${{ github.ref }}
+  # Pushes to a branch take turns; a run called by another workflow (Pull request, Promotion) is grouped by that run, so a push to `next`
+  # cannot leave the promotion run's call waiting or cancelled.
+  group: dist-ci-${{ github.event_name == 'push' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

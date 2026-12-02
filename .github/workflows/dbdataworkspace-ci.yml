@@ -45,6 +45,7 @@ jobs:
     uses: ./.github/workflows/_changes.yml
     with:
       selection: ${{ inputs.selection }}
+      suite: workspace
       paths: '^(DbDataWorkspace/|DbDataBuild/|DbDataSandbox/|Shared/|DbDataGateway/tests/DbDataGateway\.Tests/Support/AppStoreSupport\.cs|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdataworkspace-|_)|actions/setup-product))'
 
   # The server, its pairing and its command line run on both systems; the Windows service registration is only exercised here against fakes.
