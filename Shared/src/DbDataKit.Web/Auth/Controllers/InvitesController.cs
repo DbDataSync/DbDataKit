@@ -56,6 +56,8 @@ public sealed class InvitesController(
     private string RegistrationStateCookie => authOptions.Product.PasskeyRegistrationCookie;
     private string AssertionStateCookie => authOptions.Product.PasskeyAssertionCookie;
 
+    /// <summary>Any signed-in person reaches it; the operation's decision point refuses one who is not an administrator, and the refusal is recorded like any other call.</summary>
+    [Authorize(Policy = Policies.Viewer)]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateInviteRequest request, CancellationToken cancellation)
     {
@@ -64,6 +66,7 @@ public sealed class InvitesController(
         return result.Error is { } error ? OperationActions.Refused(error) : Ok(result.Value);
     }
 
+    [Authorize(Policy = Policies.Viewer)]
     [HttpGet]
     public async Task<IActionResult> List(CancellationToken cancellation)
     {

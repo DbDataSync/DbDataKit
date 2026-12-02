@@ -35,11 +35,31 @@ public sealed class RelayedOperationTests
         foreach (var (own, relayed) in notes.Offered.Zip(read))
         {
             Assert.Equal($"{own.Name} on runner-east", relayed.Name);
-            Assert.Equal((own.Summary, own.Effect, own.Traits, own.Role, own.ChannelInput, own.TargetInput), (relayed.Summary, relayed.Effect, relayed.Traits, relayed.Role, relayed.ChannelInput, relayed.TargetInput));
+            Assert.Equal((own.Summary, own.Effect, own.Traits, own.Role, own.ChannelInput, own.AsksEveryTime), (relayed.Summary, relayed.Effect, relayed.Traits, relayed.Role, relayed.ChannelInput, relayed.AsksEveryTime));
+            Assert.Equal(own.TargetInput, relayed.TargetInput);
             Assert.Equal(own.InputSchema.ToJsonString(), relayed.InputSchema.ToJsonString());
             Assert.Equal(own.OutputSchema.ToJsonString(), relayed.OutputSchema.ToJsonString());
         }
         Assert.Equal("repo-files-only", (string)OperationDescriptions.Of(notes.Add)["effect"]!);
+    }
+
+    [Fact]
+    public void A_listed_operation_keeps_its_targets_in_order_and_whether_it_asks_every_time()
+    {
+        var invite = new Operation<NoteSearchInput, Removed>("note", "share", "Shares a note", EffectClass.RepoFilesOnly, (_, _, _) => Task.FromResult(new Removed("n1")))
+        {
+            TargetInput = ["prefix", "channel"],
+            AsksEveryTime = true,
+        };
+        var description = OperationDescriptions.Of(invite);
+        Assert.Equal("""["prefix","channel"]""", description["target_input"]!.ToJsonString());
+
+        var relayed = RelayedOperation.From(description, "runner-east", (_, _, _) => Task.FromResult(new JsonObject())).Operation!;
+
+        Assert.Equal(["prefix", "channel"], relayed.TargetInput);
+        Assert.True(relayed.AsksEveryTime);
+        description["target_input"] = "prefix";
+        Assert.Contains("gives its target input as other than a list of names", RelayedOperation.From(description, "runner-east", (_, _, _) => Task.FromResult(new JsonObject())).Problem);
     }
 
     [Theory]
