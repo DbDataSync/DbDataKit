@@ -144,14 +144,24 @@ public sealed class AgentDataRulesTests
     }
 
     [Fact]
-    public async Task An_agent_that_does_not_name_its_model_provider_is_held_to_every_providers_rule_without_being_told_its_name()
+    public async Task An_agents_call_that_does_not_name_its_model_provider_or_mcp_client_is_refused_whatever_the_rules_and_a_persons_call_runs()
     {
-        var pipeline = Pipeline(Rules("  - { match: { model-provider: cloud-model }, actions: { reads-data: refuse } }\n"));
-        var refused = await SearchAsync("agent", AgentOf("agent", via: null), pipeline, "dev");
-        Assert.Equal("'note search' is refused for ana's agent by the rule 'reads-data: refuse' of a model provider, which holds for an agent that does not name its model provider, set in agent-policy.yml. Nothing ran.", refused.Error);
-        Assert.DoesNotContain("cloud-model", refused.Error);
-        // an outside agent is not held to a model provider's rule
-        Assert.Null((await SearchAsync("mcp", AgentOf("mcp", via: null), pipeline, "dev")).Error);
+        var audit = new OperationAuditLog();
+        var pipeline = Pipeline(Rules("  - { match: {}, actions: { reads-data: allow } }\n"), audit);
+        foreach (var adapter in AgentAdapters)
+        {
+            // an operation that reads nothing, under a rule that allows every agent: still refused, as a fault of the code that made the caller
+            var refused = await Adapters.CallAsync(adapter, Seeded(), "note list", new JsonObject(), [], AgentOf(adapter, via: null), null, pipeline);
+            Assert.Equal("'note list' is refused: this agent's call does not name its model provider or MCP client. Nothing ran.", refused.Error);
+            Assert.Equal(OperationErrorKinds.Caller, audit.Entries[^1].Outcome);
+            Assert.Equal("'note search' is refused: this agent's call does not name its model provider or MCP client. Nothing ran.",
+                (await SearchAsync(adapter, AgentOf(adapter, via: ""), pipeline, "dev")).Error);
+        }
+        foreach (var adapter in new[] { "cli", "web" })
+        {
+            Assert.Null(PersonOf(adapter).Via);
+            Assert.Null((await Adapters.CallAsync(adapter, Seeded(), "note list", new JsonObject(), [], PersonOf(adapter), null, pipeline)).Error);
+        }
     }
 
     [Fact]

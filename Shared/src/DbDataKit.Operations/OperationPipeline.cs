@@ -62,6 +62,12 @@ public sealed record OperationError(string Kind, string Message)
 
 public static class OperationErrorKinds
 {
+    /// <summary>
+    /// The caller is not one the pipeline can decide: an agent's caller that does not name its model provider or MCP client (<see cref="OperationCaller.Via"/>). A fault of the code that made the caller, not
+    /// of the person or the agent. Nothing ran.
+    /// </summary>
+    public const string Caller = "caller";
+
     /// <summary>The input does not fit the operation's schema. Nothing ran.</summary>
     public const string Input = "input";
 
@@ -154,7 +160,7 @@ public sealed record OperationPipelineOptions
 }
 
 /// <summary>
-/// The one path every adapter calls an operation through. The decision point is here and nowhere else. It checks a call in this order and stops at the first refusal: the role the operation names against
+/// The one path every adapter calls an operation through. The decision point is here and nowhere else. It checks a call in this order and stops at the first refusal: for an agent's call, that it names the model provider or MCP client it runs through (<see cref="OperationCaller.Via"/>); the role the operation names against
 /// the caller's role names; the input against the operation's schema (and sets the caller's channel from it when the operation's input names one); for an agent's call, the agent data rules
 /// (<see cref="IOperationRuleStage"/>); for an agent's call, the person's approval as the operation's traits, the host's prompting and the rules say (reads do not ask, writes of definitions ask once per
 /// session, writes of data, structure changes, deletes, outward and elevated steps ask every time, and so does an operation that says it does, <see cref="Operation.AsksEveryTime"/>; an approver that queues the step ends the call there, as pending). Then the handler runs, the result stages shape its output (<see cref="IOperationResultStage"/>), and
@@ -188,6 +194,10 @@ public sealed class OperationPipeline
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(caller);
         var call = new Call(operation, caller);
+
+        // what an agent runs through decides which rules hold for it: an agent's caller without it is a fault of the code that made the caller, so nothing runs
+        if (caller.IsAgent && string.IsNullOrWhiteSpace(caller.Via))
+            return Refuse(call, OperationErrorKinds.Caller, $"'{operation.Name}' is refused: this agent's call does not name its model provider or MCP client. Nothing ran.");
 
         if (!caller.Roles.Contains(operation.Role))
             return Refuse(call, OperationErrorKinds.Role,
