@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { StoreClientProvider, useLoad, useStoreClient } from './context'
-import { draftChange, keyOf, toInput } from './fields'
-import { DraftBannerView, ErrorNote, FormView, GridView, HistoryView, InstancePickerView } from './views'
-import { StoreError, type ApplyResult, type EntitySchema, type ModelSchema, type RowValues, type StoredRow, type Violation } from './types'
+import { EditGrid, emptyRow, gridProblems, pasteInto, type CellText } from '@dbdatakit/data-grid'
+import { columnOf, draftChange, keyOf, pastedInserts, toInput } from './fields'
+import { DraftBannerView, ErrorNote, FormView, GridView, HistoryView, InstancePickerView, ViolationList } from './views'
+import { StoreError, type ApplyResult, type AttributeSchema, type EntitySchema, type ModelSchema, type RowValues, type StoredRow, type Violation } from './types'
 
 /** The controls: each reads and writes through the nearest StoreClientProvider, and nothing else of the host. */
 
@@ -24,10 +25,12 @@ export interface EntityGridProps {
   columns?: string[]
   /** Changes when the host wrote something, to read the page again. */
   refresh?: number
+  /** Called with the cells of a range pasted from a spreadsheet while the grid has the focus. */
+  onPaste?: (cells: string[][]) => void
 }
 
 /** A page of an entity's rows, in key order, with paging. */
-export function EntityGrid({ model, entity, pageSize = 25, selected, onSelect, columns, refresh = 0 }: EntityGridProps) {
+export function EntityGrid({ model, entity, pageSize = 25, selected, onSelect, columns, refresh = 0, onPaste }: EntityGridProps) {
   const client = useStoreClient()
   const schema = useSchema(model)
   const [offset, setOffset] = useState(0)
@@ -35,7 +38,7 @@ export function EntityGrid({ model, entity, pageSize = 25, selected, onSelect, c
   const e = entityOf(schema.data, entity)
   if (schema.error || page.error) return <ErrorNote error={schema.error ?? page.error} />
   if (!e || !page.data) return <div className="sui-loading" aria-busy="true">Loading…</div>
-  return <GridView entity={e} rows={page.data.rows} offset={offset} limit={pageSize} selected={selected} onSelect={onSelect} onPage={setOffset} columns={columns} />
+  return <GridView entity={e} rows={page.data.rows} offset={offset} limit={pageSize} selected={selected} onSelect={onSelect} onPage={setOffset} columns={columns} onPaste={onPaste} />
 }
 
 export interface RowFormProps {
@@ -195,15 +198,21 @@ function EditorBody({ model, entity: entityName, canWrite, pageSize, columns, wa
   const [creating, setCreating] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const [waiting, setWaiting] = useState<string | null>(null)
+  const [pasted, setPasted] = useState<CellText[][] | null>(null)
   if (schema.error) return <ErrorNote error={schema.error} />
   if (!entity) return <div className="sui-loading" aria-busy="true">Loading…</div>
-  const done = (result?: ApplyResult) => { setSelected(null); setCreating(false); setRefresh((r) => r + 1); setWaiting(result?.waiting ? result.waiting.id : null) }
+  const shown = columns ? columns.map((c) => entity.attributes.find((a) => a.name === c)).filter((a): a is AttributeSchema => !!a) : entity.attributes
+  const done = (result?: ApplyResult) => { setSelected(null); setCreating(false); setPasted(null); setRefresh((r) => r + 1); setWaiting(result?.waiting ? result.waiting.id : null) }
+  const startPaste = (cells: string[][]) => { setSelected(null); setCreating(false); setPasted(pasteInto([], shown.map(columnOf), { row: 0, column: 0 }, cells).rows) }
   return (
     <div className="sui-editor">
       <div className="sui-main">
         <div className="sui-toolbar">
           <h2>{entity.title ?? entity.name}</h2>
-          <button type="button" data-testid="sui-new" disabled={!canWrite} title={canWrite ? undefined : 'Changing rows needs the author or administrator role.'} onClick={() => { setSelected(null); setCreating(true) }}>New</button>
+          <span className="sui-actions">
+            <button type="button" data-testid="sui-new" disabled={!canWrite} title={canWrite ? undefined : 'Changing rows needs the author or administrator role.'} onClick={() => { setSelected(null); setPasted(null); setCreating(true) }}>New</button>
+            <button type="button" data-testid="sui-paste-open" disabled={!canWrite} title="Add rows copied from a spreadsheet" onClick={() => { setSelected(null); setCreating(false); setPasted([emptyRow(shown.map(columnOf))]) }}>Paste rows</button>
+          </span>
           {!canWrite && <span className="sui-hint" data-testid="sui-readonly">Changing rows needs the author or administrator role.</span>}
         </div>
         <DraftBanner model={model} refresh={refresh} canWrite={canWrite} onChanged={() => { setSelected(null); setCreating(false); setRefresh((r) => r + 1) }} waitingLink={waitingLink} />
@@ -212,7 +221,9 @@ function EditorBody({ model, entity: entityName, canWrite, pageSize, columns, wa
             Not applied yet: your change was sent for approval{waiting ? ` as request ${waiting.slice(0, 8)}` : ''}. The rows change when someone approves it. {waitingLink?.(waiting)}
           </div>
         )}
-        <EntityGrid model={model} entity={entityName} pageSize={pageSize} columns={columns} refresh={refresh} selected={selected ? keyOf(entity, selected.values) : null} onSelect={(r) => { setCreating(false); setSelected(r) }} />
+        {pasted && <PasteRows model={model} entity={entity} attributes={shown} rows={pasted} onRows={setPasted} onSaved={done} onCancel={() => setPasted(null)} />}
+        <EntityGrid model={model} entity={entityName} pageSize={pageSize} columns={columns} refresh={refresh} selected={selected ? keyOf(entity, selected.values) : null} onSelect={(r) => { setCreating(false); setPasted(null); setSelected(r) }}
+          onPaste={canWrite ? startPaste : undefined} />
       </div>
       {(selected || creating) && (
         <aside className="sui-side">
@@ -220,6 +231,42 @@ function EditorBody({ model, entity: entityName, canWrite, pageSize, columns, wa
           {selected && entity.history !== 'none' && <RowHistory model={model} entity={entityName} rowKey={keyOf(entity, selected.values)} />}
         </aside>
       )}
+    </div>
+  )
+}
+
+/**
+ * Rows pasted from a spreadsheet, before they are added: the cells in the shared grid, each checked against its attribute's type, editable, and sent as
+ * one write of inserts (one change request when the model asks for approval). The Store's rules still decide; a refusal is shown under the grid.
+ */
+function PasteRows({ model, entity, attributes, rows, onRows, onSaved, onCancel }: { model: string; entity: EntitySchema; attributes: AttributeSchema[]; rows: CellText[][]; onRows: (rows: CellText[][]) => void; onSaved: (result?: ApplyResult) => void; onCancel: () => void }) {
+  const client = useStoreClient()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<Error | null>(null)
+  const [violations, setViolations] = useState<Violation[]>([])
+  const columns = attributes.map(columnOf)
+  const changes = gridProblems(columns, rows).size === 0 ? pastedInserts(entity, attributes, rows) : null
+  const add = async () => {
+    if (!changes || changes.length === 0) return
+    setBusy(true); setError(null); setViolations([])
+    try { onSaved(await client.apply(model, changes)) }
+    catch (e) {
+      const failure = e instanceof Error ? e : new Error(String(e))
+      setError(failure)
+      if (failure instanceof StoreError) setViolations(failure.violations)
+    } finally { setBusy(false) }
+  }
+  return (
+    <div className="sui-paste" data-testid="sui-paste">
+      <EditGrid columns={columns} rows={rows} onRows={onRows} />
+      <ViolationList violations={violations} />
+      <ErrorNote error={violations.length > 0 ? null : error} />
+      <div className="sui-actions">
+        <button type="button" data-testid="sui-paste-add" disabled={busy || !changes || changes.length === 0} onClick={() => void add()}>
+          {changes ? `Add ${changes.length} row${changes.length === 1 ? '' : 's'}` : 'Add rows'}
+        </button>
+        <button type="button" data-testid="sui-paste-cancel" disabled={busy} onClick={onCancel}>Cancel</button>
+      </div>
     </div>
   )
 }

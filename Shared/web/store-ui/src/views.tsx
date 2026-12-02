@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { editable, formatCell, inputKind, keyOf, titleOf, toInput } from './fields'
+import { GridView as SharedGridView, type GridRow } from '@dbdatakit/data-grid'
+import { columnOf, editable, formatCell, inputKind, titleOf, toInput } from './fields'
 import { StoreError, type InstanceList, type AttributeSchema, type EntitySchema, type RowValues, type StoredRow, type Violation } from './types'
 
 /** The presentational parts of the controls: props in, markup out, no client and no state, so a host can wire them to anything and a test can render them. */
@@ -55,36 +56,27 @@ export interface GridViewProps {
   onPage?: (offset: number) => void
   /** Attributes shown, in order; all by default. */
   columns?: string[]
+  /** Called with the cells of a range pasted while the grid has the focus. */
+  onPaste?: (cells: string[][]) => void
 }
 
 export function sameKey(entity: EntitySchema, a: RowValues, b: RowValues) {
   return entity.key.every((k) => String(a[k]) === String(b[k]))
 }
 
-export function GridView({ entity, rows, offset, limit, selected, onSelect, onPage, columns }: GridViewProps) {
+/** The id of a row among the grid's rows: its key's values. */
+const rowId = (entity: EntitySchema, values: RowValues) => entity.key.map((k) => String(values[k])).join('\u0001')
+
+/**
+ * An entity's rows in the shared grid (`@dbdatakit/data-grid`), with the Store's names: the attributes as columns, the key as the row's id, and the
+ * `sui-` class names and test ids the Store's styles and stories use.
+ */
+export function GridView({ entity, rows, offset, limit, selected, onSelect, onPage, columns, onPaste }: GridViewProps) {
   const shown = (columns ? columns.map((c) => entity.attributes.find((a) => a.name === c)).filter((a): a is AttributeSchema => !!a) : entity.attributes)
+  const gridRows: GridRow[] = rows.map((row) => ({ id: rowId(entity, row.values), key: entity.key.map((k) => String(row.values[k])).join('/'), values: row.values }))
   return (
-    <div className="sui-grid" data-testid="sui-grid">
-      <table>
-        <thead><tr>{shown.map((a) => <th key={a.name} scope="col">{titleOf(a)}</th>)}</tr></thead>
-        <tbody>
-          {rows.length === 0 && <tr><td className="sui-empty" data-testid="sui-empty" colSpan={shown.length || 1}>No rows.</td></tr>}
-          {rows.map((row) => {
-            const isSelected = !!selected && sameKey(entity, keyOf(entity, row.values), selected)
-            return (
-              <tr key={entity.key.map((k) => String(row.values[k])).join('\u0001')} data-testid="sui-row" data-key={entity.key.map((k) => String(row.values[k])).join('/')} aria-selected={isSelected} className={isSelected ? 'sui-selected' : undefined} onClick={onSelect ? () => onSelect(row) : undefined}>
-                {shown.map((a) => <td key={a.name} className={a.kind === 'decimal' || a.kind.startsWith('int') || a.kind === 'double' || a.kind === 'float' ? 'sui-num' : undefined}>{formatCell(a, row.values[a.name])}</td>)}
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
-      <div className="sui-pager">
-        <button type="button" data-testid="sui-prev" disabled={offset === 0 || !onPage} onClick={() => onPage?.(Math.max(0, offset - limit))}>Previous</button>
-        <span data-testid="sui-range">{rows.length === 0 ? 'No rows' : `${offset + 1}–${offset + rows.length}`}</span>
-        <button type="button" data-testid="sui-next" disabled={rows.length < limit || !onPage} onClick={() => onPage?.(offset + limit)}>Next</button>
-      </div>
-    </div>
+    <SharedGridView columns={shown.map(columnOf)} rows={gridRows} offset={offset} limit={limit} selected={selected ? rowId(entity, selected) : null}
+      onSelect={onSelect ? (_, index) => onSelect(rows[index]!) : undefined} onPage={onPage} onPaste={onPaste} prefix="sui" />
   )
 }
 
