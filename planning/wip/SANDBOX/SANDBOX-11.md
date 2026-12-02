@@ -42,9 +42,15 @@ Paused 2026-12-02 for the owner's usage limit. Started from origin/next 4b8cac77
   an image whose USER is unprivileged and no Microsoft image fits (chiseled/distroless set an entry point). Options: (a) the release publishes
   `DbDataSandbox/runtime-image` to ghcr.io pinned by digest and the allowlist names ghcr.io (recommended); (b) install builds it with
   `wslc --session dbdatakit-sandbox build` (blocked once an allowlist is set); (c) ship the image as a tar in `<root>\images`.
+  Answered by the owner (2026-12-02): "P32: agreed" — option (a): the release publishes our runtime image to ghcr.io, pinned by digest.
 - SANDBOX-P33 (to write): the install's wslc policy holds for every account on the machine. Example: a developer's own `wslc run --privileged` and
   pulls from Docker Hub stop working after the Workspace install. Options: set it (as the task says, recommended with a printed warning), or only
   print the commands.
+  Answered by the owner (2026-12-02): "Are we changing a machine wide wslc policy for our own needs? That seems like a bad choice." then "Yes, take P33 that way":
+  the install sets no machine-wide wslc policy. The docs list `AllowWSLContainerPrivileged=0` and `WSLContainerRegistryAllowlist` as optional
+  hardening an administrator may apply on a machine used only by the suite, saying what each breaks for other users of wslc. The guard is the
+  launcher's own: it builds every request, never sets Privileged or adds a capability, and runs only the runtime image in its settings, pinned by
+  digest; the CI check keeps asserting a privileged container cannot mount. Remove the policy step from the install code built so far.
 
 ## Defaults taken
 
