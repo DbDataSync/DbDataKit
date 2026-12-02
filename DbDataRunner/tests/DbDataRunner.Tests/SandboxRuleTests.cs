@@ -27,8 +27,7 @@ public sealed class SandboxRuleTests
 
         Assert.Equal(HttpStatusCode.Accepted, status);
         var id = Text(body, "run_id");
-        JsonNode? run = null;
-        await h.WaitAsync(async () => (run = (await h.RunsAsync("?package=sample&channel=dev")).FirstOrDefault(r => Text(r, "id") == id && r!["finished"] is not null)) is not null, $"the run {id} to end", seconds: 60);
+        var run = await h.WaitAsync(async () => (await h.RunsAsync("?package=sample&channel=dev")).FirstOrDefault(r => Text(r, "id") == id && r!["finished"] is not null), $"the run {id} to end", seconds: 60);
         await Task.Delay(1500);
         return run!;
     }
