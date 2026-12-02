@@ -79,9 +79,14 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
         return (waits, ChangeApproval.AdministratorDecides(served.Model) ? "an administrator" : "an author or an administrator");
     }
 
-    public StoreAnswer List(StoreCaller caller)
+    public StoreAnswer List(StoreCaller caller) => Needs(caller, ServerRole.Viewer) ?? Models();
+
+    /// <summary>
+    /// The models published to this group, with their entities, for a caller whose role was already checked: an operation's pipeline checks the role the operation names before its handler calls
+    /// this (<see cref="GatewayOperations"/>), and <see cref="List"/> checks it for the routes.
+    /// </summary>
+    public StoreAnswer Models()
     {
-        if (Needs(caller, ServerRole.Viewer) is { } denied) return denied;
         return StoreAnswer.Ok(new JsonObject
         {
             ["models"] = new JsonArray([.. models.All.OrderBy(m => m.Model.Name, StringComparer.Ordinal).Select(m => (JsonNode)new JsonObject
@@ -95,9 +100,11 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
     /// The model's schema (<see cref="ModelSchemaJson"/>), for a viewer. <paramref name="mayRead"/>, when given (an app's scope), keeps only the entities it says yes to; a model with none of them is refused, so an app never learns
     /// the shape of an entity its manifest does not list.
     /// </summary>
-    public StoreAnswer Schema(StoreCaller caller, string name, Func<string, bool>? mayRead = null)
+    public StoreAnswer Schema(StoreCaller caller, string name, Func<string, bool>? mayRead = null) => Needs(caller, ServerRole.Viewer) ?? SchemaFor(caller, name, mayRead);
+
+    /// <summary>The model's schema as the caller's column rules leave it, as <see cref="Schema"/> gives it, for a caller whose role was already checked (an operation's pipeline did).</summary>
+    public StoreAnswer SchemaFor(StoreCaller caller, string name, Func<string, bool>? mayRead = null)
     {
-        if (Needs(caller, ServerRole.Viewer) is { } denied) return denied;
         var (served, missing) = Served(name);
         if (missing is not null) return missing;
         var treatments = access?.TreatmentsFor(served!, caller) ?? ColumnTreatments.None;
@@ -142,9 +149,12 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
     }
 
     /// <summary>A page of rows in key order: <c>limit</c> (100) and <c>offset</c> (0).</summary>
-    public async Task<StoreAnswer> RowsAsync(StoreCaller caller, string name, string entity, IReadOnlyDictionary<string, string> query, CancellationToken cancellationToken, string? draft = null)
+    public async Task<StoreAnswer> RowsAsync(StoreCaller caller, string name, string entity, IReadOnlyDictionary<string, string> query, CancellationToken cancellationToken, string? draft = null) =>
+        Needs(caller, ServerRole.Viewer) ?? await ReadRowsAsync(caller, name, entity, query, cancellationToken, draft);
+
+    /// <summary>A page of rows, as <see cref="RowsAsync"/> gives it, through the caller's row and column rules, for a caller whose role was already checked (an operation's pipeline did).</summary>
+    public async Task<StoreAnswer> ReadRowsAsync(StoreCaller caller, string name, string entity, IReadOnlyDictionary<string, string> query, CancellationToken cancellationToken, string? draft = null)
     {
-        if (Needs(caller, ServerRole.Viewer) is { } denied) return denied;
         var (served, missing) = Served(name, entity);
         if (missing is not null) return missing;
         if (RowRulesRefusal(served!, entity) is { } ruled) return ruled;
@@ -165,9 +175,12 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
     /// <c>{"changes": [...], "description": "..."}</c>: written at once, or kept as a change request (202) when the model asks for approval of this caller's writes. <paramref name="mayWrite"/>, when given, is asked about each
     /// change's entity first (an app's scope); a change outside it refuses the whole batch.
     /// </summary>
-    public async Task<StoreAnswer> ChangesAsync(StoreCaller caller, string name, byte[] body, Func<string, bool>? mayWrite, CancellationToken cancellationToken, Func<string, bool>? mayApply = null, string? draft = null)
+    public async Task<StoreAnswer> ChangesAsync(StoreCaller caller, string name, byte[] body, Func<string, bool>? mayWrite, CancellationToken cancellationToken, Func<string, bool>? mayApply = null, string? draft = null) =>
+        Needs(caller, ServerRole.Author) ?? await WriteChangesAsync(caller, name, body, mayWrite, cancellationToken, mayApply, draft);
+
+    /// <summary>A batch of changes, as <see cref="ChangesAsync"/> takes it, for a caller whose role was already checked (an operation's pipeline did); the model's own approval still applies.</summary>
+    public async Task<StoreAnswer> WriteChangesAsync(StoreCaller caller, string name, byte[] body, Func<string, bool>? mayWrite, CancellationToken cancellationToken, Func<string, bool>? mayApply = null, string? draft = null)
     {
-        if (Needs(caller, ServerRole.Author) is { } denied) return denied;
         var (served, missing) = Served(name);
         if (missing is not null) return missing;
         if (Parse(body) is not { Ok: true, Node: var node }) return StoreAnswer.Error(400, "The body is not JSON.");
