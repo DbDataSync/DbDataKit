@@ -2,6 +2,7 @@
 # The server's release package for one platform: dbdataworkspace-v<version>-<rid>.zip, the program files at the zip root (dist/README.md).
 #   DbDataWorkspace/scripts/package.sh <rid> <version> [outdir]      rid: win-x64 or linux-x64; outdir defaults to DbDataWorkspace/artifacts/dist
 # Framework-dependent (it needs the .NET 10 runtime, `requiresDotnet` in dist.json), so every platform builds on one Linux machine. Plan 33 SC17.
+# It carries the pinned Bun for the platform in bun/ (scripts/fetch-bun.sh: curl and unzip; it reads BUN_RELEASE_BASE first).
 set -euo pipefail
 RID="${1:?usage: package.sh <rid> <version> [outdir]}"
 VERSION="${2:?usage: package.sh <rid> <version> [outdir]}"
@@ -20,6 +21,16 @@ case "$RID" in
 esac
 rm -f "$STAGE/web.config"
 cp ../LICENSE README.md "$STAGE/"
+
+# The Bun every app build runs: the release bun.pin names, downloaded (BUN_RELEASE_BASE first: CI's bun-cache action) and checked, archive and program,
+# against the hashes in the pin, then put in bun/ beside the program with a copy of the pin. The server checks it against the same pin before each build.
+case "$RID" in win-*) BUN_EXE=bun.exe ;; *) BUN_EXE=bun ;; esac
+BUN_FETCHED="$(mktemp -d)"
+trap 'rm -rf "$STAGE" "$BUN_FETCHED"' EXIT
+BUN_DEST="$BUN_FETCHED" ../scripts/fetch-bun.sh "$RID"
+mkdir -p "$STAGE/bun"
+install -m 755 "$BUN_FETCHED/$RID/$BUN_EXE" "$STAGE/bun/$BUN_EXE"
+cp ../bun.pin "$STAGE/bun/bun.pin"
 
 zip="$OUT/dbdataworkspace-v$VERSION-$RID.zip"
 rm -f "$zip"

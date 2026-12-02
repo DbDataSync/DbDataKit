@@ -74,6 +74,9 @@ jobs:
         if: runner.os == 'Linux'
         with:
           node-version: 24
+      # the archives of bun.pin from the Actions cache (docs/ci-lessons.md, "GitHub release downloads fail")
+      - uses: ./.github/actions/bun-cache
+        if: runner.os == 'Linux'
       - name: Fetch the pinned Bun, install the web workspace's packages and allow user namespaces
         if: runner.os == 'Linux'
         working-directory: .
@@ -117,6 +120,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      # the archives of bun.pin from the Actions cache (docs/ci-lessons.md, "GitHub release downloads fail")
+      - uses: ./.github/actions/bun-cache
       - name: Fetch the pinned Bun, install the web workspace's packages and allow user namespaces
         working-directory: .
         run: |

@@ -135,6 +135,8 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      # the archives of bun.pin from the Actions cache (docs/ci-lessons.md, "GitHub release downloads fail")
+      - uses: ./.github/actions/bun-cache
       - name: Fetch the pinned Bun and install the web workspace's packages
         working-directory: .
         run: |

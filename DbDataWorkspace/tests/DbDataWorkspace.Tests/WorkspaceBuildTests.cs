@@ -20,12 +20,22 @@ public sealed class WorkspaceBuildTests
     private static WorkspaceAppSettings Real(NetworkIsolation isolation = NetworkIsolation.IfAvailable, int seconds = 120, string? bun = null, IReadOnlyList<string>? allowed = null) =>
         new(AppStoreSupport.Require(), allowed, null, isolation, seconds, bun ?? NeedBun());
 
+    /// <summary>The pinned Bun on this machine (the server refuses any other); the tests skip without it, and CI requires it.</summary>
     private static string NeedBun()
     {
-        var found = BunLocator.Locate();
-        Assert.False(!found.Found && string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_REQUIRE_BUN"), "true", StringComparison.OrdinalIgnoreCase), "Bun is required but was not found: " + found.Problem);
-        if (!found.Found) Assert.Skip("bun is not installed");
-        return found.Path!;
+        var found = BunLocator.Check(BunLocator.Locate());
+        Assert.False(!found.Usable && string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_REQUIRE_BUN"), "true", StringComparison.OrdinalIgnoreCase), "The pinned Bun is required but was not found: " + found.Problem);
+        if (!found.Usable) Assert.Skip("the pinned Bun is not installed (scripts/fetch-bun.sh)");
+        return found.Location.Path!;
+    }
+
+    /// <summary>A shell script standing in for Bun, made executable; its SHA-256 is not the pinned program's.</summary>
+    private static (string Path, string Sha256) Script(string folder, string body)
+    {
+        var path = Path.Combine(folder, "bun");
+        File.WriteAllText(path, "#!/bin/sh\n" + body);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        return (path, BunLocator.Identify(path).Sha256);
     }
 
     private static async Task<(string Project, string Workspace)> DraftAsync(WorkspaceHarness server)
@@ -246,11 +256,9 @@ public sealed class WorkspaceBuildTests
         if (!OperatingSystem.IsLinux()) Assert.Skip("a shell script stands in for Bun");
         // a Bun that leaves a mark when it is started
         var folder = Directory.CreateTempSubdirectory("ddw-bun-").FullName;
-        var fake = Path.Combine(folder, "bun");
         var mark = Path.Combine(folder, "started");
-        File.WriteAllText(fake, $"#!/bin/sh\ntouch '{mark}'\nexit 1\n");
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(fake, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        await using var server = await WorkspaceHarness.StartAsync(apps: new WorkspaceAppSettings(AppStoreSupport.Require(), null, null, NetworkIsolation.IfAvailable, 60, fake));
+        var (fake, sha) = Script(folder, $"touch '{mark}'\nexit 1\n");
+        await using var server = await WorkspaceHarness.StartAsync(apps: new WorkspaceAppSettings(AppStoreSupport.Require(), null, null, NetworkIsolation.IfAvailable, 60, fake) { AllowedBunSha256 = [sha] });
         var (_, workspace) = await DraftAsync(server);
         var root = $"/api/v1/projects/orders/workspaces/{workspace}";
         await server.AsAda(HttpMethod.Put, root + "/files/src/stamp.ts", new JsonObject { ["content"] = "export const stamp = () => Date.now();\n" }.ToJsonString());
@@ -392,10 +400,8 @@ public sealed class WorkspaceBuildTests
     public async Task A_build_that_runs_past_its_time_is_stopped_and_recorded_as_failed()
     {
         if (!OperatingSystem.IsLinux()) Assert.Skip("a shell script stands in for Bun");
-        var fake = Path.Combine(Directory.CreateTempSubdirectory("ddw-bun-").FullName, "bun");
-        File.WriteAllText(fake, "#!/bin/sh\nsleep 60\n");
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(fake, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        await using var server = await WorkspaceHarness.StartAsync(apps: new WorkspaceAppSettings(AppStoreSupport.Require(), null, null, NetworkIsolation.IfAvailable, 1, fake));
+        var (fake, sha) = Script(Directory.CreateTempSubdirectory("ddw-bun-").FullName, "sleep 60\n");
+        await using var server = await WorkspaceHarness.StartAsync(apps: new WorkspaceAppSettings(AppStoreSupport.Require(), null, null, NetworkIsolation.IfAvailable, 1, fake) { AllowedBunSha256 = [sha] });
         var (_, workspace) = await DraftAsync(server);
 
         var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{workspace}/builds")).Body!["id"]!;
@@ -421,6 +427,103 @@ public sealed class WorkspaceBuildTests
 
         Assert.All(store.Builds("orders", workspace), b => Assert.Equal("failed", b.Status));
         Assert.Contains("server stopped", store.Builds("orders", workspace).First(b => b.Id == queued.Id).Message);
+    }
+
+    [Fact]
+    public async Task A_fresh_install_builds_an_app_with_the_pinned_bun_its_package_put_beside_the_program()
+    {
+        // the layout the release package installs: the program's folder with bun/bun and a copy of bun.pin, and nothing set in server.yaml
+        var program = Directory.CreateTempSubdirectory("ddw-program-").FullName;
+        Directory.CreateDirectory(Path.Combine(program, BunLocator.PackageFolder));
+        var installed = Path.Combine(program, BunLocator.PackageFolder, OperatingSystem.IsWindows() ? "bun.exe" : "bun");
+        File.Copy(NeedBun(), installed);
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(installed, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var settings = new WorkspaceAppSettings(AppStoreSupport.Require(), null, null, NetworkIsolator.IsAvailable ? NetworkIsolation.Required : NetworkIsolation.IfAvailable, 120) { ProgramFolder = program };
+        await using var server = await WorkspaceHarness.StartAsync(apps: settings);
+        var (_, workspace) = await DraftAsync(server);
+
+        var readiness = (await server.AsAda(HttpMethod.Get, "/api/v1/app-build")).Body!;
+        Assert.True((bool)readiness["ready"]!, readiness.ToJsonString());
+        Assert.Equal((installed, BunLocator.ProgramFolderSource, true), ((string)readiness["bun"]!["path"]!, (string)readiness["bun"]!["source"]!, (bool)readiness["bun"]!["pinned"]!));
+
+        var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{workspace}/builds")).Body!["id"]!;
+        var done = await FinishedAsync(server, workspace, id);
+        var result = done["result"]!;
+        Assert.True("succeeded" == (string)done["build"]!["status"]!, result.ToJsonString());
+        Assert.Equal((installed, BunLocator.ProgramFolderSource, BunPin.BuiltIn.Version, BunPin.BuiltIn.ProgramSha256(BunLocator.CurrentRid()), true),
+            ((string)result["bun"]!["path"]!, (string)result["bun"]!["found_by"]!, (string?)result["bun"]!["version"], (string)result["bun"]!["sha256"]!, (bool)result["bun"]!["pinned"]!));
+        Assert.Null((string?)result["bun"]!["allowed_by"]);
+        Assert.StartsWith($"Bun {BunPin.BuiltIn.Version} (SHA-256 ", (string)result["notes"]!.AsArray()[0]!);
+        Directory.Delete(program, true);
+    }
+
+    [Fact]
+    public async Task A_bun_with_another_hash_is_refused_naming_its_path_and_hash_and_nothing_is_built()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("a shell script stands in for Bun");
+        var folder = Directory.CreateTempSubdirectory("ddw-bun-").FullName;
+        var mark = Path.Combine(folder, "started");
+        var (other, sha) = Script(folder, $"touch '{mark}'\nexit 0\n");
+        await using var server = await WorkspaceHarness.StartAsync(apps: new WorkspaceAppSettings(AppStoreSupport.Require(), null, null, NetworkIsolation.IfAvailable, 60, other));
+        var (_, workspace) = await DraftAsync(server);
+
+        // the server says it cannot build, and why: the program, how it was found, its hash, and the setting that would allow it
+        var readiness = (await server.AsAda(HttpMethod.Get, "/api/v1/app-build")).Body!;
+        Assert.False((bool)readiness["ready"]!);
+        var problem = readiness["problems"]!.AsArray().Select(p => (string)p!).Single(p => p.Contains(other, StringComparison.Ordinal));
+        Assert.Contains($"(found by --bun) has SHA-256 {sha}", problem);
+        Assert.Contains("apps.allowedBunSha256", problem);
+
+        var asked = await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{workspace}/builds");
+        Assert.Equal(HttpStatusCode.Conflict, asked.Response.StatusCode);
+        Assert.Contains(sha, asked.Body!.ToJsonString());
+        Assert.False(File.Exists(mark), "the refused bun was started");
+        Directory.Delete(folder, true);
+    }
+
+    [Fact]
+    public async Task A_bun_whose_hash_an_administrator_allowed_builds_and_the_build_record_names_the_hash_and_the_setting()
+    {
+        if (!OperatingSystem.IsLinux()) Assert.Skip("a shell script stands in for Bun");
+        // another program than the pinned one: a script that runs the pinned Bun, so the build works and only the hash differs
+        var folder = Directory.CreateTempSubdirectory("ddw-bun-").FullName;
+        var (other, sha) = Script(folder, $"exec '{NeedBun()}' \"$@\"\n");
+        Assert.NotEqual(BunPin.BuiltIn.ProgramSha256(BunLocator.CurrentRid()), sha);
+        var directory = Directory.CreateTempSubdirectory("ddw-settings-").FullName;
+        File.WriteAllText(Path.Combine(directory, "server.yaml"), $"apps:\n  allowedBunSha256: [{sha.ToUpperInvariant()}]\n");
+        var allowed = WorkspaceAppSettings.Load(directory).AllowedBunSha256;
+        Assert.Equal([sha], allowed);
+        await using var server = await WorkspaceHarness.StartAsync(apps: new WorkspaceAppSettings(AppStoreSupport.Require(), null, null, NetworkIsolator.IsAvailable ? NetworkIsolation.Required : NetworkIsolation.IfAvailable, 120, other) { AllowedBunSha256 = allowed });
+        var (_, workspace) = await DraftAsync(server);
+
+        var readiness = (await server.AsAda(HttpMethod.Get, "/api/v1/app-build")).Body!;
+        Assert.True((bool)readiness["ready"]!, readiness.ToJsonString());
+        Assert.Equal((false, true, sha), ((bool)readiness["bun"]!["pinned"]!, (bool)readiness["bun"]!["allowed_by_setting"]!, (string)readiness["bun"]!["sha256"]!));
+
+        var id = (string)(await server.AsAda(HttpMethod.Post, $"/api/v1/projects/orders/workspaces/{workspace}/builds")).Body!["id"]!;
+        var done = await FinishedAsync(server, workspace, id);
+        var result = done["result"]!;
+        Assert.True("succeeded" == (string)done["build"]!["status"]!, result.ToJsonString());
+        Assert.Equal((sha, other, false, "apps.allowedBunSha256"), ((string)result["bun"]!["sha256"]!, (string)result["bun"]!["path"]!, (bool)result["bun"]!["pinned"]!, (string?)result["bun"]!["allowed_by"]));
+        Assert.Equal($"Bun at {other} (SHA-256 {sha}), allowed by apps.allowedBunSha256: it is not the pinned Bun {BunPin.BuiltIn.Version}, found by --bun.", (string)result["notes"]!.AsArray()[0]!);
+        Directory.Delete(folder, true);
+        Directory.Delete(directory, true);
+    }
+
+    [Fact]
+    public void An_allowed_bun_is_named_by_a_sha256_and_anything_else_is_refused_naming_the_file_and_line()
+    {
+        var directory = Directory.CreateTempSubdirectory("ddw-settings-").FullName;
+        try
+        {
+            Assert.Empty(WorkspaceAppSettings.Load(directory).AllowedBunSha256);                // no allowance unless an administrator writes one
+            File.WriteAllText(Path.Combine(directory, "server.yaml"), "apps:\n  allowedBunSha256:\n    - 1.2.0\n");
+            var refused = Assert.Throws<InvalidOperationException>(() => WorkspaceAppSettings.Load(directory)).Message;
+            Assert.Contains("server.yaml, line 3: apps.allowedBunSha256 lists the SHA-256 of each Bun program", refused);
+            File.WriteAllText(Path.Combine(directory, "server.yaml"), $"apps:\n  allowedBunSha256: {new string('a', 64)}\n");
+            Assert.Contains("apps.allowedBunSha256 is a list of SHA-256 values", Assert.Throws<InvalidOperationException>(() => WorkspaceAppSettings.Load(directory)).Message);
+        }
+        finally { Directory.Delete(directory, true); }
     }
 
     [Fact]

@@ -144,41 +144,72 @@ The Workspace server's check of an app draft shows the same finding as an error,
 
 Every app build runs the same Bun program: the release of Bun (github.com/oven-sh/bun) that the file `bun.pin` at the root of the repository names. Today that is Bun 1.3.14. The pin records, for each platform, the address of the release's archive, the SHA-256 of the archive and the SHA-256 of the `bun` program inside it.
 
-**Getting it onto the machine.** The release packages of the Workspace and the Gateway do not include Bun, and no build downloads it. An administrator fetches it once, before the first build, from a checkout of the repository:
+**Getting it onto the machine.**
+
+- **The Workspace.** Its release package carries the pinned Bun for its platform, in the folder `bun/` beside the program: `bun/bun` on Linux, `bun\bun.exe` on Windows, and a copy of `bun.pin`. The release job downloads the archive from the address in the pin and checks the archive and the program against the two SHA-256 values in the pin before it packs them. The install (`install.sh`, `install.ps1`, the MSI or Scoop) unpacks the package, so a Workspace builds apps with nothing more to set up. An upgrade replaces the folder with the Bun of the new release.
+- **The Gateway's `apps build` and a checkout of the repository.** The Gateway's package does not include Bun. Fetch it once from a checkout:
 
 ```
 scripts/fetch-bun.sh            # the current platform; `scripts/fetch-bun.sh linux-x64 linux-arm64` names others
 ```
 
-The script downloads the archive from the address in `bun.pin`, checks the archive and then the program against the two SHA-256 values in the pin, and puts the program in `.bun/<platform>/bun` (`.bun/linux-x64/bun` on a 64-bit Intel or AMD Linux machine). A changed byte in either fails the script, and nothing is installed. CI runs the same script in each job that builds an app.
+The script downloads the archive from the address in `bun.pin`, checks the archive and then the program against the two SHA-256 values in the pin, and puts the program in `.bun/<platform>/bun` (`.bun/linux-x64/bun` on a 64-bit Intel or AMD Linux machine). A changed byte in either fails the script, and nothing is installed. It reads `BUN_RELEASE_BASE` (a `file://` folder or an https address) before the pin's address, so a machine without access to GitHub can fetch from a copy of the archives. CI runs the same script in each job that builds an app, from its cache of the archives.
 
 **How a build finds it.** The Workspace server (and `dbdatagateway apps build`) takes the first of these:
 
-- `apps.bun` in the Workspace's `server.yaml` (`--bun <path>` for `apps build`): that program, as it is.
-- The variable `DBDATAKIT_BUN`: that program, as it is.
-- `.bun/<platform>/bun` in a folder above the server's working folder or its program folder: that program, checked against the `bun.pin` beside the `.bun` folder each time it is found. A program that does not match is refused, and the message says to fetch it again.
-- `bun` on the `PATH`: that program, as it is.
+- `apps.bun` in the Workspace's `server.yaml` (`--bun <path>` for `apps build`). The build's record says `found by --bun` for both.
+- The variable `DBDATAKIT_BUN`.
+- `bun/bun` in the program's own folder: the Bun the Workspace's package carries.
+- `.bun/<platform>/bun` in a folder above the server's working folder or its program folder, where `scripts/fetch-bun.sh` puts it. It is checked against the `bun.pin` beside the `.bun` folder each time it is found. A program that does not match is refused, and the message says to fetch it again.
+- `bun` on the `PATH`.
 
-Example: Ana copies `.bun/linux-x64/bun` and `bun.pin` from a checkout to `/opt/dbdatakit-bun/.bun/linux-x64/bun` and `/opt/dbdatakit-bun/bun.pin`, and sets `apps.bun: /opt/dbdatakit-bun/.bun/linux-x64/bun` in the Workspace's `server.yaml`. The build record then names Bun 1.3.14, because the pin above the program records its hash.
+**The Workspace checks every Bun against the pin.** The Workspace carries the pin it was released with inside its program. Before every build, and when the workspace page asks whether the server can build, the Workspace computes the SHA-256 of the program it found, wherever it found it, and compares it with the program hash the pin records for its platform:
+
+- The hash is the pinned one: the build runs.
+- The hash is in `apps.allowedBunSha256` in `server.yaml`: the build runs, and its record says the program is not the pinned Bun and which setting allowed it.
+- Any other hash: nothing is built. The workspace page and the build's answer say which program was found, how it was found and its SHA-256, for example:
+
+```
+The Bun at /usr/local/bin/bun (found by PATH) has SHA-256 5c0e..., and it is not the Bun 1.3.14 that the built-in bun.pin records for this platform (SHA-256 9fd36f87...), so it is not run. Use the pinned Bun (the server's release package carries it in its bun/ folder), or allow this program by adding its SHA-256 to apps.allowedBunSha256 in server.yaml.
+```
+
+No other hash is allowed until an administrator writes it in `server.yaml`. To build with another Bun, for example a newer release to try before the suite pins it, compute its hash and add it:
+
+```
+$ sha256sum /opt/bun-1.3.15/bun
+4b1d... /opt/bun-1.3.15/bun
+```
+
+```yaml
+apps:
+  bun: /opt/bun-1.3.15/bun
+  allowedBunSha256:
+    - 4b1d...                     # the 64 characters sha256sum printed
+```
+
+Each value is 64 hexadecimal characters; anything else stops the server's settings from loading, and the message names the file and the line. The Gateway's `apps build` checks only the `.bun` folder against its pin and runs another Bun as it is.
+
+Example: Ana installs the Workspace on a Linux server. Its first app build uses `/opt/dbdataworkspace/bun/bun`, Bun 1.3.14, with nothing set in `server.yaml`. Ben's Bun 1.2 on the machine's `PATH` is never used: when Ana removes the `bun/` folder by mistake, the next build is refused naming `/usr/local/bin/bun` and its hash, until she reinstalls the Workspace or allows that hash.
 
 **How it reaches the sandbox.** With the sandbox launcher, the Workspace copies the program it found into the launcher's `shared` folder once, under the program's SHA-256: `apps/bun/<sha256>/bun`. The launcher owns that folder, and no caller can change it. Before each build the Workspace computes the SHA-256 of the shared copy again and refuses to build when it differs. The container reads the program at `/input/apps/bun/<sha256>/bun`, read only.
 
-**The image it runs in.** The container runs the launcher's runtime `dotnet`, the image `mcr.microsoft.com/dotnet/runtime:10.0` pinned by digest in the launcher's `runtimes.yaml`. That image has no Bun of its own. The Workspace uses it because the launcher ships it already, and it carries the C library (glibc) that Bun's Linux program needs. So the app build adds no second image and no second registry, and its Bun is always the program `bun.pin` names, whether the build runs in the sandbox or without it.
+**The image it runs in.** The container runs the launcher's runtime `dotnet`, the image `mcr.microsoft.com/dotnet/runtime:10.0` pinned by digest in the launcher's `runtimes.yaml`. That image has no Bun of its own. The Workspace uses it because the launcher ships it already, and it carries the C library (glibc) that Bun's Linux program needs. So the app build adds no second image and no second registry. Its Bun is the program `bun.pin` names, or another one an administrator allowed by its hash, whether the build runs in the sandbox or without it.
 
 **Checking which Bun a build used.** Each build's record names the program:
 
-- The first line of the build's notes (the Builds tab, under "What the build said"), for example: `Bun 1.3.14 (SHA-256 9fd36f87..., the program /opt/dbdatakit-bun/bun.pin records) at /opt/dbdatakit-bun/.bun/linux-x64/bun, found by --bun.`
-- The Builds tab line "Bun 1.3.14, SHA-256 9fd36f87...".
-- `bun` in the build's `result.json` (`builds/<project>/<id>/result.json` in the Workspace's folder): `path`, `found_by`, `version`, `sha256` and `pin`.
+- The first line of the build's notes (the Builds tab, under "What the build said"), for example: `Bun 1.3.14 (SHA-256 9fd36f87..., the program the built-in bun.pin records) at /opt/dbdataworkspace/bun/bun, found by the program's own folder (bun/).` For an allowed program: `Bun at /opt/bun-1.3.15/bun (SHA-256 4b1d...), allowed by apps.allowedBunSha256: it is not the pinned Bun 1.3.14, found by --bun.`
+- The Builds tab line "Bun 1.3.14, SHA-256 9fd36f87...". A build with an allowed program has a second line: "Not the pinned Bun: this program ran because its SHA-256 is allowed by apps.allowedBunSha256 in the server's settings."
+- `bun` in the build's `result.json` (`builds/<project>/<id>/result.json` in the Workspace's folder): `path`, `found_by`, `version`, `sha256`, `pin`, `pinned` (true for the pinned program) and `allowed_by` (`apps.allowedBunSha256` for an allowed program, else null).
+- `GET /api/v1/app-build` names the Bun the server would use: `bun.path`, `bun.source`, `bun.sha256`, `bun.pinned` and `bun.allowed_by_setting`.
 - In the sandbox, the note "Bun ran from the launcher's shared folder apps/bun/<sha256>, read only; its SHA-256 was checked against <sha256> before the build."
 
-To check a program by hand, compare `sha256sum <program>` with `BIN_SHA256_linux_x64` in `bun.pin`. A program that no `bun.pin` records, such as a `bun` from the `PATH`, is named by its SHA-256, and the note says its version is not known.
+To check a program by hand, compare `sha256sum <program>` with `BIN_SHA256_linux_x64` in `bun.pin` (the Workspace's copy is `bun/bun.pin`). A program that no `bun.pin` records is named by its SHA-256, and the note says its version is not known.
 
 ## Building, previewing and publishing in the Workspace server
 
 The Workspace server (`DbDataWorkspace`, plan 22a GP35) is where people edit an app in a git workspace; the console's workspace page asks it to **build** the draft and **preview** the build, and asks the console to **publish** it. It does what `apps build` and a publish over the Gateway's apps API do, through the same code (`DbDataKit.Apps.AppSourceBuilder` and the Gateway's apps API):
 
-- **Build.** `POST .../workspaces/{id}/builds` (the author role). The build runs from the vendored package store with the allow-list and the isolation in the **`apps:` section of the Workspace server's `server.yaml`** (the keys are the Gateway's: `packageStore`, `allowedPackages`, `packageStoreSha256`, plus `isolation: required|auto`, `buildTimeoutSeconds`, `bun`, and the container's limits `buildMemoryMb`, `buildCpus` and `buildProcesses`). **The store must exist on the Workspace server's machine** (make it with `node Shared/web/app-store/build.mjs --out <folder>` where there is a network, copy it, point `apps.packageStore` at it); a server without one refuses to build and the workspace page says what is missing (`GET /api/v1/app-build`: no store set, the folder not there, a store that does not match its `store.json`, no Bun, no network namespace). The default isolation is `required`; `auto` builds without a namespace and **says so** in the build's result (`isolated: false`, a note) and on the page. Bun runs in a container of the sandbox launcher, or as a child process of the server when no launcher answers and `sandbox.missing` is `allow` (see "A build on the Workspace server runs in the sandbox" above), with a time limit; each build is a row of the `build` table and keeps its result and its built folder under `builds/<project>/<id>/` of the server's directory. A refused import and a Bun macro are reported with their file and line, and a build with a macro fails before Bun starts.
+- **Build.** `POST .../workspaces/{id}/builds` (the author role). The build runs from the vendored package store with the allow-list and the isolation in the **`apps:` section of the Workspace server's `server.yaml`** (the keys are the Gateway's: `packageStore`, `allowedPackages`, `packageStoreSha256`, plus `isolation: required|auto`, `buildTimeoutSeconds`, `bun`, `allowedBunSha256` (see "Where the Bun that builds an app comes from"), and the container's limits `buildMemoryMb`, `buildCpus` and `buildProcesses`). **The store must exist on the Workspace server's machine** (make it with `node Shared/web/app-store/build.mjs --out <folder>` where there is a network, copy it, point `apps.packageStore` at it); a server without one refuses to build and the workspace page says what is missing (`GET /api/v1/app-build`: no store set, the folder not there, a store that does not match its `store.json`, no Bun, a Bun that is neither the pinned one nor allowed, no network namespace). The default isolation is `required`; `auto` builds without a namespace and **says so** in the build's result (`isolated: false`, a note) and on the page. Bun runs in a container of the sandbox launcher, or as a child process of the server when no launcher answers and `sandbox.missing` is `allow` (see "A build on the Workspace server runs in the sandbox" above), with a time limit; each build is a row of the `build` table and keeps its result and its built folder under `builds/<project>/<id>/` of the server's directory. A refused import and a Bun macro are reported with their file and line, and a build with a macro fails before Bun starts.
 - **Preview** (plan 21: read only; the author may turn writes on, see the preview instance below). `GET .../builds/{b}/preview/` serves the built files from the Workspace server, `GET` only, in a document the page frames with `sandbox="allow-scripts"` and whose policy (`connect-src 'none'`, `form-action 'none'`, `default-src 'none'`, `sandbox`) leaves it no network: it cannot write. It shows the app's screens **without data**, on purpose: its document may reach nothing, and the Workspace server never signs in to a Gateway as the viewer. The semantic route exists (below). **Preview with data** (**Preview with data** on the Builds tab, the console's `POST /api/deploys` with `previewInstance`; [publishing.md](publishing.md#deploying-a-build-from-the-control-service)): the console reads the build from the Workspace server and sends it, as the signed-in person, to the Gateway's `preview` channel (`PUT /api/v1/apps/{name}/channels/preview`, then `PUT /api/v1/app-instances/{instance}/channels/preview`). The answer has the preview's address on the apps host (`/apps/<instance>~preview/`, see "Every instance has the subpath"), and the console keeps the preview in its deploy record. The Gateway decides whether the person may send it: its publisher role, as for a version. The person opens the preview at the Gateway, signed in as themselves, so the data and the semantic figures are what they may see and a person without a role on the instance sees nothing. It is read only (a preview's changes are refused: plan 21's draft layer, CH01, is not built). The sandboxed preview above stays as it is; no bridge lets its document reach a server. The Gateway refuses a preview of an instance production does not have, so nothing a preview sends reaches production. Example: Ana chooses the Gateway `edge` and the instance `sales` and presses **Preview with data**; the panel shows **Open the preview**, a link to `https://apps.example.com/apps/sales~preview/`, and the build's records list "Sent sales to edge as the preview of sales (version 2 of the preview channel)".
 - **Publish** (a person who may read the project, and holds the publisher role on the Gateway). The workspace page's **Publish** asks the console to deploy the build to a Gateway the console manages, as the signed-in person (`POST /api/deploys`, see [publishing.md](publishing.md#deploying-a-build-from-the-control-service)); the Workspace server only serves the built files. The Gateway checks the app (`POST /api/v1/apps/check`, its refusal is shown in its words) and stores the version (`PUT /api/v1/apps/{name}`), and the console's answer has the app version. Each deploy is in the console's audit and deploy record with the person's name.
 

@@ -13,6 +13,7 @@ __pycache__/
 .fonts/
 .duckdb-archives/
 .native-archives/
+.bun-archives/
 .jdbc-jars/
 .apt-archives/
 

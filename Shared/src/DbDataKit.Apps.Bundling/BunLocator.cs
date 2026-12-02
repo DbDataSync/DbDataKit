@@ -23,13 +23,22 @@ public sealed record BunIdentity(string Path, string Sha256, string? Version, st
 }
 
 /// <summary>
-/// Finds the Bun a build runs (plan 26 AP23): the one the repository pins in <c>bun.pin</c> and <c>scripts/fetch-bun.sh</c> downloads, hash-checked, into <c>.bun/&lt;rid&gt;/</c>. The rules, in order: a path named by the caller
-/// (<c>--bun</c>), the <see cref="EnvironmentVariable"/> variable, <c>.bun/&lt;rid&gt;/</c> in a folder above the start folders (checked against the program hash in the <c>bun.pin</c> beside it, so a changed byte is refused),
-/// then <c>bun</c> on the PATH (not checked: the pin is the way to a Bun that is). Nothing is downloaded here, and no package install script ever runs (the bundler passes <c>--ignore-scripts</c>).
+/// Finds the Bun a build runs (plan 26 AP23): the one the repository pins in <c>bun.pin</c>. The rules, in order: a path named by the caller
+/// (<c>--bun</c>, the Workspace's <c>apps.bun</c>), the <see cref="EnvironmentVariable"/> variable, <c>bun/</c> in the program's own folder (where the
+/// Workspace's release package puts the pinned Bun), <c>.bun/&lt;rid&gt;/</c> in a folder above the start folders (where <c>scripts/fetch-bun.sh</c> puts it
+/// in a checkout; checked against the program hash in the <c>bun.pin</c> beside it, so a changed byte is refused), then <c>bun</c> on the PATH.
+/// <see cref="Check"/> then holds whatever was found against the pin, wherever it came from. Nothing is downloaded here, and no package install
+/// script ever runs (the bundler passes <c>--ignore-scripts</c>).
 /// </summary>
 public static class BunLocator
 {
     public const string EnvironmentVariable = "DBDATAKIT_BUN";
+
+    /// <summary>The folder, beside the program, where a release package puts the pinned Bun and a copy of <c>bun.pin</c>.</summary>
+    public const string PackageFolder = "bun";
+
+    /// <summary>How a build's record says the Bun was found in the program's own folder.</summary>
+    public const string ProgramFolderSource = "the program's own folder (bun/)";
 
     /// <summary>The .NET runtime identifier the pin names this platform by (<c>linux-x64</c>, <c>win-x64</c>, <c>osx-arm64</c>...).</summary>
     public static string CurrentRid()
@@ -44,7 +53,8 @@ public static class BunLocator
     /// <param name="startFolders">Where to look upwards for <c>.bun/&lt;rid&gt;</c> and <c>bun.pin</c>: the working folder and the program's folder by default.</param>
     /// <param name="path">The PATH value (tests replace it).</param>
     /// <param name="rid">The platform (tests replace it).</param>
-    public static BunLocation Locate(string? explicitPath = null, Func<string, string?>? environment = null, IEnumerable<string>? startFolders = null, string? path = null, string? rid = null)
+    /// <param name="programFolder">The program's own folder, whose <c>bun/</c> holds the Bun its release package carries: <see cref="AppContext.BaseDirectory"/> by default.</param>
+    public static BunLocation Locate(string? explicitPath = null, Func<string, string?>? environment = null, IEnumerable<string>? startFolders = null, string? path = null, string? rid = null, string? programFolder = null)
     {
         environment ??= Environment.GetEnvironmentVariable;
         rid ??= CurrentRid();
@@ -57,6 +67,8 @@ public static class BunLocator
             return File.Exists(named) ? new(System.IO.Path.GetFullPath(named), EnvironmentVariable, null) : new(null, null, $"The Bun named by {EnvironmentVariable}, {named}, does not exist.");
 
         var binary = rid.StartsWith("win", StringComparison.Ordinal) ? "bun.exe" : "bun";
+        var own = System.IO.Path.Combine(programFolder ?? AppContext.BaseDirectory, PackageFolder, binary);
+        if (File.Exists(own)) return new(System.IO.Path.GetFullPath(own), ProgramFolderSource, null);
         foreach (var start in starts)
             for (var folder = start; folder is not null; folder = System.IO.Path.GetDirectoryName(folder))
             {
@@ -72,7 +84,7 @@ public static class BunLocator
         foreach (var folder in (path ?? environment("PATH") ?? "").Split(separator, StringSplitOptions.RemoveEmptyEntries))
         {
             var candidate = System.IO.Path.Combine(folder, binary);
-            if (File.Exists(candidate)) return new(candidate, "PATH (not checked against bun.pin)", null);
+            if (File.Exists(candidate)) return new(candidate, "PATH", null);
         }
 
         var version = pinFile is null ? null : PinValue(pinFile, "VERSION");
@@ -95,7 +107,32 @@ public static class BunLocator
                 .Any(l => string.Equals(l[(l.IndexOf('=') + 1)..], hash, StringComparison.OrdinalIgnoreCase));
             if (recorded) return new BunIdentity(full, hash, PinValue(pin, "VERSION"), pin);
         }
-        return new BunIdentity(full, hash, null, null);
+        return BunPin.BuiltIn.Records(hash) ? new BunIdentity(full, hash, BunPin.BuiltIn.Version, BunPin.BuiltInSource) : new BunIdentity(full, hash, null, null);
+    }
+
+    /// <summary>
+    /// Holds the Bun <paramref name="location"/> found against the pin, wherever it was found: the program is run only when its SHA-256 is the
+    /// one <paramref name="pin"/> (the built-in pin by default) records for this platform, or one an administrator allowed in
+    /// <paramref name="allowedSha256"/> (the setting <paramref name="allowSetting"/> names). Any other program is refused, and the refusal names its
+    /// path, how it was found and its SHA-256. A location that found nothing keeps its own problem.
+    /// </summary>
+    public static BunCheck Check(BunLocation location, IReadOnlyCollection<string>? allowedSha256 = null, BunPin? pin = null, string? rid = null, string allowSetting = "apps.allowedBunSha256")
+    {
+        if (!location.Found) return new BunCheck(location, null, false, false, location.Problem);
+        pin ??= BunPin.BuiltIn;
+        rid ??= CurrentRid();
+        var identity = Identify(location.Path!);
+        var expected = pin.ProgramSha256(rid);
+        if (expected is not null && string.Equals(identity.Sha256, expected, StringComparison.OrdinalIgnoreCase))
+            return new BunCheck(location, identity with { Version = pin.Version, Pin = identity.Pin ?? pin.Source }, true, false, null);
+        if (allowedSha256 is not null && allowedSha256.Any(a => string.Equals(a, identity.Sha256, StringComparison.OrdinalIgnoreCase)))
+            return new BunCheck(location, identity, false, true, null);
+        var pinned = expected is null
+            ? $"{pin.Source} records no Bun for this platform ({rid})"
+            : $"it is not the Bun {pin.Version} that {pin.Source} records for this platform (SHA-256 {expected})";
+        return new BunCheck(location, identity, false, false,
+            $"The Bun at {identity.Path} (found by {location.Source}) has SHA-256 {identity.Sha256}, and {pinned}, so it is not run. "
+            + $"Use the pinned Bun (the server's release package carries it in its {PackageFolder}/ folder), or allow this program by adding its SHA-256 to {allowSetting} in server.yaml.");
     }
 
     private static string? FindPin(string start)
@@ -114,4 +151,22 @@ public static class BunLocator
         return Convert.ToHexStringLower(SHA256.HashData(stream));
     }
 
+}
+
+/// <summary>
+/// Whether a build may run the Bun that was found: <see cref="Pinned"/> when its SHA-256 is the pinned program's, <see cref="AllowedBySetting"/>
+/// when an administrator allowed that SHA-256; otherwise <see cref="Problem"/> says why it is refused, naming the program's path and SHA-256.
+/// </summary>
+public sealed record BunCheck(BunLocation Location, BunIdentity? Identity, bool Pinned, bool AllowedBySetting, string? Problem)
+{
+    public bool Usable => Problem is null;
+
+    /// <summary>
+    /// One line for a build's notes: the pinned Bun as <see cref="BunIdentity.Describe"/> says it, or, for an allowed program, that it is not the
+    /// pinned Bun and which setting allowed its SHA-256.
+    /// </summary>
+    public string Describe(string allowSetting = "apps.allowedBunSha256") => Identity is null ? Problem ?? ""
+        : AllowedBySetting
+            ? $"Bun at {Identity.Path} (SHA-256 {Identity.Sha256}), allowed by {allowSetting}: it is not the pinned Bun{(BunPin.BuiltIn.Version is { } v ? " " + v : "")}, found by {Location.Source}."
+            : Identity.Describe(Location.Source);
 }
