@@ -25,7 +25,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(directory);
-        File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  mcp-clients:\n    other: { reads-data: refuse }\n");
+        File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  - match: { agent: built-in }\n    actions: { reads-data: refuse }\n");
         app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
@@ -167,13 +167,14 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
         var read = new Operation<ApprovalStatusInput, ApprovalStatus>("probe", "read", "Reads data", EffectClass.TargetReadOnly,
             (_, input, _) => Task.FromResult(new ApprovalStatus(input.Id, "x", "x", "x", null, null, null)));
         var pipeline = app.Services.GetRequiredService<OperationPipeline>();
-        OperationCaller Through(string client) => OperationCaller.Of("ana", ["viewer"], OperationConnection.McpClient, client);
+        var builtIn = OperationCaller.Of("ana", ["viewer"], OperationConnection.EmbeddedAgent, "cloud-model");
+        var outside = OperationCaller.Of("ana", ["viewer"], OperationConnection.McpClient, "claude-desktop");
 
-        var refused = await pipeline.InvokeAsync(read, Through("other"), new JsonObject { ["id"] = "1" });
-        var allowed = await pipeline.InvokeAsync(read, Through("claude-desktop"), new JsonObject { ["id"] = "1" });
+        var refused = await pipeline.InvokeAsync(read, builtIn, new JsonObject { ["id"] = "1" });
+        var allowed = await pipeline.InvokeAsync(read, outside, new JsonObject { ["id"] = "1" });
 
         Assert.Equal(OperationErrorKinds.Rule, refused.Error!.Kind);
-        Assert.Contains("the MCP client 'other'", refused.Error.Message);
+        Assert.Contains("the rule 'reads-data: refuse' of the built-in agent, set in agent-policy.yml", refused.Error.Message);
         Assert.True(allowed.Ok, allowed.Error?.Message);
     }
 }

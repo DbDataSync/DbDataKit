@@ -45,41 +45,45 @@
       "additionalProperties": false,
       "properties": { "person": { "enum": ["on", "off"] }, "work": { "enum": ["on", "off"] } }
     },
-    "data-rules": {
+    "fallback": {
       "type": "object",
-      "description": "The agent data rules: per channel, per model provider and per MCP client, whether an agent may run the tools that read data. The strictest rule that applies to a call wins.",
+      "description": "Where a slot's list of models may fall through to when its first model fails. cloud: refuse is a tenant-only install: a slot never falls through to a cloud provider.",
       "additionalProperties": false,
-      "properties": {
-        "channels": { "type": "object", "description": "A channel's name and its rule, for every agent in that channel.", "additionalProperties": { "$ref": "#/$defs/channelRule" } },
-        "model-providers": { "type": "object", "description": "A model provider's name and its rule, for an agent the product runs on it.", "additionalProperties": { "$ref": "#/$defs/sourceRule" } },
-        "mcp-clients": { "type": "object", "description": "An MCP client's name and its rule, for an agent that connects through it.", "additionalProperties": { "$ref": "#/$defs/sourceRule" } },
-        "cloud-providers": {
-          "description": "The earlier form: reads-data holds for every model provider whose definition is a cloud one. fallback: refuse keeps cloud providers out of a slot's fallback.",
-          "type": "object",
-          "additionalProperties": false,
-          "properties": { "reads-data": { "enum": ["allow", "ask", "refuse"] }, "fallback": { "enum": ["allow", "refuse"] } }
+      "properties": { "cloud": { "enum": ["allow", "refuse"] } }
+    },
+    "data-rules": {
+      "type": "array",
+      "description": "The agent data rules: each a match (which agents' calls it is about) and actions (what happens to them). Every rule that applies to a call is read and the strictest wins; the order does not matter.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["match", "actions"],
+        "properties": {
+          "match": {
+            "type": "object",
+            "description": "A rule applies to a call when every key fits it; a key left out fits every call.",
+            "additionalProperties": false,
+            "properties": {
+              "channel": { "type": "string", "minLength": 1, "description": "The call's channel." },
+              "model-provider": { "type": "string", "minLength": 1, "description": "The model provider the built-in agent runs on." },
+              "model-location": { "enum": ["cloud", "local"], "description": "The locality of the connection of the model provider the built-in agent runs on." },
+              "agent": { "enum": ["outside", "built-in"], "description": "The kind of agent: outside, through an MCP client, or built-in, the product's own agent on a model provider." }
+            }
+          },
+          "actions": {
+            "type": "object",
+            "description": "A trait of the operations the rule acts on, and allow, ask or refuse.",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": { "reads-data": { "$ref": "#/$defs/ruleKind" } }
+          }
         }
       }
     }
   },
   "$defs": {
     "setting": { "enum": ["ask", "ask-once", "do-not-ask"] },
-    "ruleKind": { "enum": ["allow", "refuse"] },
-    "channelRule": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": { "reads-data": { "$ref": "#/$defs/ruleKind" } }
-    },
-    "sourceRule": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "reads-data": {
-          "description": "allow or refuse in every channel, or one of them per channel: { prod: refuse }.",
-          "oneOf": [ { "$ref": "#/$defs/ruleKind" }, { "type": "object", "additionalProperties": { "$ref": "#/$defs/ruleKind" } } ]
-        }
-      }
-    },
+    "ruleKind": { "enum": ["allow", "ask", "refuse"] },
     "limitSet": {
       "type": "object",
       "additionalProperties": false,

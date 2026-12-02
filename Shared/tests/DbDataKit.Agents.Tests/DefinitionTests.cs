@@ -145,7 +145,7 @@ public sealed class DefinitionTests
     public void A_prompting_setting_below_the_policy_minimum_is_refused_with_a_suggestion()
     {
         var definition = AgentDefinitionLoader.Load(Complete, "agent.yml").Definition!;
-        var policy = new AgentPolicy(new PromptingPolicy(new Dictionary<Traits, Prompting> { [Traits.WritesData] = Prompting.Ask }, new Dictionary<string, Prompting>()), PolicyLimits.None, DataRule.Allow);
+        var policy = new AgentPolicy(new PromptingPolicy(new Dictionary<Traits, Prompting> { [Traits.WritesData] = Prompting.Ask }, new Dictionary<string, Prompting>()), PolicyLimits.None);
 
         var diags = AgentChecker.Check(definition, "agent.yml", Catalog(), policy);
 
@@ -185,7 +185,8 @@ public sealed class DefinitionTests
           install: { cost: 2000.00 }
           notify-at: 90
         data-rules:
-          cloud-providers: { reads-data: refuse }
+          - match: { model-location: cloud }
+            actions: { reads-data: refuse }
         """;
 
     [Fact]
@@ -202,14 +203,15 @@ public sealed class DefinitionTests
         Assert.Equal(new LimitSet(Cost: 100.00m), p.Limits.Person);
         Assert.Equal(new LimitSet(Cost: 2000.00m), p.Limits.Install);
         Assert.Equal(90, p.Limits.NotifyAtPercent);
-        Assert.Equal(DataRule.Refuse, p.CloudReadsData);
+        var rule = Assert.Single(p.DataRules);
+        Assert.Equal((new AgentDataMatch(ModelLocation: "cloud"), "reads-data: refuse", 1), (rule.Match, rule.Setting, rule.Item));
         Assert.True(p.CloudFallback);
     }
 
     [Fact]
     public void A_policy_can_refuse_the_fall_through_to_a_cloud_provider_and_it_reads_back_and_is_described_as_a_tightening()
     {
-        var tenant = AgentPolicyLoader.Load("agent-policy: 1\ndata-rules:\n  cloud-providers:\n    fallback: refuse\n", "p.yml").Policy!;
+        var tenant = AgentPolicyLoader.Load("agent-policy: 1\nfallback:\n  cloud: refuse\n", "p.yml").Policy!;
         Assert.False(tenant.CloudFallback);
         Assert.False(tenant.AllowsFallbackTo(cloud: true));
         Assert.True(tenant.AllowsFallbackTo(cloud: false));
@@ -218,92 +220,134 @@ public sealed class DefinitionTests
         var tightens = PolicyEditing.Describe(AgentPolicy.None, tenant).Single();
         Assert.False(tightens.Loosens);
         Assert.True(PolicyEditing.Describe(tenant, AgentPolicy.None).Single().Loosens);
-        var bad = AgentPolicyLoader.Load("agent-policy: 1\ndata-rules:\n  cloud-providers: { fallback: never }", "p.yml");
+        var bad = AgentPolicyLoader.Load("agent-policy: 1\nfallback: { cloud: never }", "p.yml");
         Assert.Contains(bad.Diagnostics, d => d.Message.Contains("not a fallback rule"));
     }
 
     private const string DataRules = """
         agent-policy: 1
+        fallback:
+          cloud: refuse
         data-rules:
-          channels:
-            prod: { reads-data: refuse }
-            dev: { reads-data: allow }
-          model-providers:
-            cloud-model: { reads-data: { prod: refuse, test: allow } }
-            local-model: { reads-data: allow }
-          mcp-clients:
-            claude-desktop: { reads-data: refuse }
-          cloud-providers: { reads-data: ask, fallback: refuse }
+          - match: { channel: prod }
+            actions: { reads-data: refuse }
+          - match: { channel: dev }
+            actions: { reads-data: allow }
+          - match: { model-provider: cloud-model, channel: prod }
+            actions: { reads-data: refuse }
+          - match: { model-provider: local-model }
+            actions: { reads-data: allow }
+          - match: { agent: outside, channel: prod }
+            actions: { reads-data: refuse }
+          - match: { model-location: cloud }
+            actions: { reads-data: ask }
+          - match: {}
+            actions: { reads-data: allow }
         """;
 
     [Fact]
-    public void The_agent_data_rules_of_channels_model_providers_and_mcp_clients_load_and_read_back()
+    public void The_agent_data_rules_load_as_a_list_and_read_back()
     {
         var result = AgentPolicyLoader.Load(DataRules, "agent-policy.yml");
         Assert.True(result.Ok, string.Join('\n', result.Diagnostics));
         var p = result.Policy!;
-        string Show(AgentDataRule r) => $"{r.Source} {r.Name}{(r.Channel is null ? "" : $"/{r.Channel}")} {r.Setting}";
+        string Show(AgentDataRule r) => $"{r.Item} {r.Match.Yaml} {r.Setting}";
         Assert.Equal(
-            ["Channel dev reads-data: allow", "Channel prod reads-data: refuse", "McpClient claude-desktop reads-data: refuse", "ModelProvider cloud-model/prod reads-data: refuse",
-             "ModelProvider cloud-model/test reads-data: allow", "ModelProvider local-model reads-data: allow"],
-            p.DataRules.Select(Show).Order(StringComparer.Ordinal));
-        Assert.Equal(DataRule.Ask, p.CloudReadsData);
+            ["1 { channel: prod } reads-data: refuse", "2 { channel: dev } reads-data: allow", "3 { channel: prod, model-provider: cloud-model } reads-data: refuse",
+             "4 { model-provider: local-model } reads-data: allow", "5 { channel: prod, agent: outside } reads-data: refuse", "6 { model-location: cloud } reads-data: ask", "7 {} reads-data: allow"],
+            p.DataRules.Select(Show));
+        Assert.Equal("the model provider 'cloud-model' for the channel 'prod'", p.DataRules[2].Subject);
+        Assert.Equal("every outside agent for the channel 'prod'", p.DataRules[4].Subject);
+        Assert.Equal("every cloud model provider", p.DataRules[5].Subject);
+        Assert.Equal("every agent", p.DataRules[6].Subject);
         Assert.False(p.CloudFallback);
 
         var written = PolicyEditing.Write(p);
         var back = AgentPolicyLoader.Load(written, "agent-policy.yml");
         Assert.True(back.Ok, written + string.Join('\n', back.Diagnostics));
-        Assert.Equal(p.DataRules.Select(Show).Order(StringComparer.Ordinal), back.Policy!.DataRules.Select(Show).Order(StringComparer.Ordinal));
-        Assert.Equal((DataRule.Ask, false), (back.Policy.CloudReadsData, back.Policy.CloudFallback));
+        Assert.Equal(p.DataRules.Select(Show), back.Policy!.DataRules.Select(Show));
+        Assert.False(back.Policy.CloudFallback);
         Assert.Equal(written, PolicyEditing.Write(back.Policy));
         Assert.Empty(PolicyEditing.Describe(p, back.Policy));
     }
 
     [Fact]
-    public void The_earlier_cloud_providers_rule_becomes_a_rule_of_each_cloud_model_provider()
+    public void The_earlier_nested_form_is_refused_naming_the_file_and_cloud_providers_is_told_to_use_model_location_cloud()
     {
-        var policy = AgentPolicyLoader.Load("agent-policy: 1\ndata-rules:\n  cloud-providers: { reads-data: refuse }\n", "agent-policy.yml").Policy!;
-        var providers = new[]
-        {
-            new ModelProviderDefinition("claude", "anthropic", "https://api.anthropic.com", true, "chat", "api-key", "k", []),
-            new ModelProviderDefinition("ollama-local", "ollama", "http://localhost:11434/v1", false, "chat", "none", null, []),
-        };
-        var rules = AgentDataRules.From(policy, "agent-policy.yml", providers);
-        var rule = Assert.Single(rules.Rules);
-        Assert.Equal((AgentDataSource.ModelProvider, "claude", "refuse", true), (rule.Source, rule.Name, rule.Kind, rule.FromCloudProviders));
-        Assert.Equal("agent-policy.yml", rules.Where);
-        Assert.Empty(AgentDataRules.From(AgentPolicyLoader.Load("agent-policy: 1\n", "p.yml").Policy!, "p.yml", providers).Rules);
+        var result = AgentPolicyLoader.Load("""
+            agent-policy: 1
+            data-rules:
+              channels:
+                prod: { reads-data: refuse }
+              mcp-clients:
+                claude-desktop: { reads-data: refuse }
+              cloud-providers: { reads-data: ask, fallback: refuse }
+            """, "agent-policy.yml");
+
+        Assert.False(result.Ok);
+        Assert.Null(result.Policy);
+        var errors = result.Diagnostics.Where(d => d.Severity == ConfigSeverity.Error).ToList();
+        Assert.All(errors, e => Assert.Equal("agent-policy.yml", e.Path));
+        Assert.Contains(errors, e => e.Message.Contains("`data-rules` in agent-policy.yml is a mapping", StringComparison.Ordinal) && e.Message.Contains("list of rules", StringComparison.Ordinal));
+        var cloud = Assert.Single(errors, e => e.Message.Contains("`cloud-providers` in agent-policy.yml is no longer read", StringComparison.Ordinal));
+        Assert.Contains("use `match: { model-location: cloud }`", cloud.Message, StringComparison.Ordinal);
+        Assert.Contains("`- { match: { model-location: cloud }, actions: { reads-data: ask } }`", cloud.Fix, StringComparison.Ordinal);
+        Assert.Contains("`fallback: { cloud: refuse }`", cloud.Fix, StringComparison.Ordinal);
+        Assert.Equal(7, cloud.Line);
+        var clients = Assert.Single(errors, e => e.Message.Contains("`mcp-clients` in agent-policy.yml is no longer read", StringComparison.Ordinal));
+        Assert.Contains("`match: { agent: outside }`", clients.Fix, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_mcp_client_key_of_a_match_is_refused_naming_the_file_and_saying_outside_agents_are_matched_by_their_connection()
+    {
+        var result = AgentPolicyLoader.Load("agent-policy: 1\ndata-rules:\n  - match: { mcp-client: claude-desktop, channel: prod }\n    actions: { reads-data: refuse }\n", "agent-policy.yml");
+        Assert.False(result.Ok);
+        var error = Assert.Single(result.Diagnostics, d => d.Severity == ConfigSeverity.Error);
+        Assert.Equal(("agent-policy.yml", 3), (error.Path, error.Line));
+        Assert.Contains("`mcp-client` in `match` of the rule 1 of `data-rules` in agent-policy.yml is no longer read: an outside agent is matched by the connection it comes through (`model-provider`)", error.Message, StringComparison.Ordinal);
+        Assert.Contains("agent: outside", error.Fix, StringComparison.Ordinal);
     }
 
     [Fact]
     public void Removing_or_relaxing_an_agent_data_rule_loosens_the_install_and_adding_one_does_not()
     {
-        var strict = AgentPolicyLoader.Load("agent-policy: 1\ndata-rules:\n  channels:\n    prod: { reads-data: refuse }\n", "p.yml").Policy!;
-        var relaxed = AgentPolicyLoader.Load("agent-policy: 1\ndata-rules:\n  channels:\n    prod: { reads-data: allow }\n", "p.yml").Policy!;
+        var strict = AgentPolicyLoader.Load("agent-policy: 1\ndata-rules:\n  - { match: { channel: prod }, actions: { reads-data: refuse } }\n", "p.yml").Policy!;
+        var relaxed = AgentPolicyLoader.Load("agent-policy: 1\ndata-rules:\n  - { match: { channel: prod }, actions: { reads-data: allow } }\n", "p.yml").Policy!;
+        var asks = AgentPolicyLoader.Load("agent-policy: 1\ndata-rules:\n  - { match: { channel: prod }, actions: { reads-data: ask } }\n", "p.yml").Policy!;
 
         var added = Assert.Single(PolicyEditing.Describe(AgentPolicy.None, strict));
         Assert.False(added.Loosens);
-        Assert.Equal("Refuses an agent in the channel 'prod' the tools that read data. (data-rules: channels: prod: reads-data: refuse)", added.Text);
+        Assert.Equal("Refuses an agent in the channel 'prod' the tools that read data. (data-rules: match: { channel: prod }, actions: reads-data: refuse)", added.Text);
         var removed = Assert.Single(PolicyEditing.Describe(strict, AgentPolicy.None));
         Assert.True(removed.Loosens);
-        Assert.Contains("(data-rules: channels: prod: reads-data: removed)", removed.Text);
+        Assert.Contains("(data-rules: match: { channel: prod }, actions: reads-data: removed)", removed.Text);
         Assert.True(Assert.Single(PolicyEditing.Describe(strict, relaxed)).Loosens);
         Assert.Equal("agent data rule of the channel 'prod'", PolicyEditing.Describe(strict, relaxed)[0].Setting);
+        Assert.True(Assert.Single(PolicyEditing.Describe(strict, asks)).Loosens);
+        Assert.False(Assert.Single(PolicyEditing.Describe(relaxed, asks)).Loosens);
+        // a second rule with the same match that is less strict changes nothing: the strictest counts
+        var both = AgentPolicyLoader.Load("agent-policy: 1\ndata-rules:\n  - { match: { channel: prod }, actions: { reads-data: refuse } }\n  - { match: { channel: prod }, actions: { reads-data: allow } }\n", "p.yml").Policy!;
+        Assert.Empty(PolicyEditing.Describe(strict, both));
     }
 
     [Theory]
-    [InlineData("  channels:\n    prod: { reads-data: ask }", "not an agent data rule")]
-    [InlineData("  channels:\n    prod: { reads-data: { prod: refuse } }", "`reads-data` of `prod` is `allow` or `refuse`.")]
-    [InlineData("  channels:\n    prod: refuse", "The rule of `prod` is a mapping")]
-    [InlineData("  model-providers:\n    cloud-model: { writes-data: refuse }", "writes-data")]
-    [InlineData("  model-providers:\n    cloud-model: { reads-data: { prod: never } }", "not an agent data rule")]
-    [InlineData("  mcp-clients: [claude-desktop]", "`mcp-clients` is a mapping")]
-    [InlineData("  people:\n    ana: { reads-data: refuse }", "people")]
+    [InlineData("  - { match: { channel: prod }, actions: { reads-data: maybe } }", "not an agent data rule")]
+    [InlineData("  - { match: { channel: prod }, actions: { writes-data: refuse } }", "writes-data")]
+    [InlineData("  - { match: { channel: prod }, actions: {} }", "maps a trait")]
+    [InlineData("  - { match: { channel: prod } }", "has no `actions`")]
+    [InlineData("  - { actions: { reads-data: refuse } }", "has no `match`")]
+    [InlineData("  - { match: { people: ana }, actions: { reads-data: refuse } }", "people")]
+    [InlineData("  - { match: { model-location: orbit }, actions: { reads-data: refuse } }", "not a model location")]
+    [InlineData("  - { match: { agent: robot }, actions: { reads-data: refuse } }", "not a kind of agent")]
+    [InlineData("  - { match: { channel: [prod, dev] }, actions: { reads-data: refuse } }", "names one channel")]
+    [InlineData("  - refuse", "is a mapping")]
+    [InlineData("  prod", "is a list of rules")]
     public void A_wrong_agent_data_rule_is_refused_with_its_line(string rules, string expected)
     {
         var result = AgentPolicyLoader.Load("agent-policy: 1\ndata-rules:\n" + rules + "\n", "agent-policy.yml");
         Assert.False(result.Ok);
-        Assert.Contains(result.Diagnostics, d => d.Message.Contains(expected, StringComparison.Ordinal) && d.Line >= 3);
+        Assert.Contains(result.Diagnostics, d => (d.Message + " " + d.Fix).Contains(expected, StringComparison.Ordinal) && d.Line >= 3);
     }
 
     [Theory]
@@ -312,7 +356,7 @@ public sealed class DefinitionTests
     [InlineData("agent-policy: 1\nprompting:\n  tools:\n    x: never", 4, "not a prompting setting")]
     [InlineData("agent-policy: 1\nlimits:\n  notify-at: 100", 3, "percentage")]
     [InlineData("agent-policy: 1\nlimits:\n  person: { turns: 0 }", 3, "whole number")]
-    [InlineData("agent-policy: 1\ndata-rules:\n  cloud-providers: { reads-data: maybe }", 3, "not a data rule")]
+    [InlineData("agent-policy: 1\ndata-rules:\n  - { match: {}, actions: { reads-data: maybe } }", 3, "not an agent data rule")]
     [InlineData("agent-policy: 1\nbogus: 1", 2, "bogus")]
     public void A_bad_policy_is_refused_with_file_line_and_words(string yaml, int line, string words)
     {
@@ -364,11 +408,15 @@ public sealed class DefinitionTests
         Assert.Equal(AgentPolicyLoader.PromptingKeys.Order(), Props(root.GetProperty("properties").GetProperty("prompting")));
         Assert.Equal(AgentPolicyLoader.LimitKeys.Order(), Props(root.GetProperty("properties").GetProperty("limits")));
         Assert.Equal(Enum.GetValues<Traits>().Where(t => t != Traits.None).SelectMany(t => t.Names()).Order(), Props(minimums));
-        Assert.Equal(AgentPolicyLoader.DataRuleNames.Order(), root.GetProperty("properties").GetProperty("data-rules").GetProperty("properties").GetProperty("cloud-providers").GetProperty("properties").GetProperty("reads-data").GetProperty("enum").EnumerateArray().Select(e => e.GetString()!).Order());
-        Assert.Equal(AgentPolicyLoader.DataRuleKeys.Order(), Props(root.GetProperty("properties").GetProperty("data-rules")));
-        Assert.Equal(AgentDataRules.Kinds.Order(), root.GetProperty("$defs").GetProperty("ruleKind").GetProperty("enum").EnumerateArray().Select(e => e.GetString()!).Order());
-        Assert.Equal(AgentDataRules.TraitNames.Order(), Props(root.GetProperty("$defs").GetProperty("channelRule")));
-        Assert.Equal(AgentDataRules.TraitNames.Order(), Props(root.GetProperty("$defs").GetProperty("sourceRule")));
+        var rule = root.GetProperty("properties").GetProperty("data-rules").GetProperty("items");
+        string[] Values(JsonElement e) => [.. e.GetProperty("enum").EnumerateArray().Select(v => v.GetString()!).Order()];
+        Assert.Equal(AgentPolicyLoader.RuleKeys.Order(), Props(rule));
+        Assert.Equal(AgentDataMatch.Keys.Order(), Props(rule.GetProperty("properties").GetProperty("match")));
+        Assert.Equal(ModelProviderConnection.Localities.Order(), Values(rule.GetProperty("properties").GetProperty("match").GetProperty("properties").GetProperty("model-location")));
+        Assert.Equal(AgentDataMatch.AgentKinds.Order(), Values(rule.GetProperty("properties").GetProperty("match").GetProperty("properties").GetProperty("agent")));
+        Assert.Equal(AgentDataRules.TraitNames.Order(), Props(rule.GetProperty("properties").GetProperty("actions")));
+        Assert.Equal(AgentDataRules.Kinds.Order(), Values(root.GetProperty("$defs").GetProperty("ruleKind")));
+        Assert.Equal(AgentPolicyLoader.FallbackKeys.Order(), Props(root.GetProperty("properties").GetProperty("fallback")));
     }
 
     private static bool Valid(string schemaText, string json)
@@ -388,11 +436,13 @@ public sealed class DefinitionTests
         Assert.False(Valid(agent, """{"agent":1,"name":"a","audience":"back-end","model":{"slot":"d"},"bogus":1}"""));
 
         var policy = AgentPolicyLoader.Schema();
-        Assert.True(Valid(policy, """{"agent-policy":1,"prompting":{"minimums":{"writes-data":"ask"},"tools":{"x":"ask-once"}},"limits":{"person":{"cost":1},"notify-at":80},"data-rules":{"cloud-providers":{"reads-data":"refuse"}}}"""));
+        Assert.True(Valid(policy, """{"agent-policy":1,"prompting":{"minimums":{"writes-data":"ask"},"tools":{"x":"ask-once"}},"limits":{"person":{"cost":1},"notify-at":80},"fallback":{"cloud":"refuse"},"data-rules":[{"match":{"model-location":"cloud"},"actions":{"reads-data":"refuse"}}]}"""));
         Assert.False(Valid(policy, """{"agent-policy":1,"prompting":{"minimums":{"writes-stuff":"ask"}}}"""));
         Assert.False(Valid(policy, """{"agent-policy":1,"limits":{"notify-at":100}}"""));
-        Assert.True(Valid(policy, """{"agent-policy":1,"data-rules":{"channels":{"prod":{"reads-data":"refuse"}},"model-providers":{"cloud-model":{"reads-data":{"prod":"refuse"}}},"mcp-clients":{"claude-desktop":{"reads-data":"allow"}}}}"""));
-        Assert.False(Valid(policy, """{"agent-policy":1,"data-rules":{"channels":{"prod":{"reads-data":{"prod":"refuse"}}}}}"""));
-        Assert.False(Valid(policy, """{"agent-policy":1,"data-rules":{"channels":{"prod":{"reads-data":"ask"}}}}"""));
+        Assert.True(Valid(policy, """{"agent-policy":1,"data-rules":[{"match":{"channel":"prod"},"actions":{"reads-data":"refuse"}},{"match":{"model-provider":"cloud-model","channel":"prod"},"actions":{"reads-data":"ask"}},{"match":{"agent":"outside"},"actions":{"reads-data":"allow"}},{"match":{},"actions":{"reads-data":"allow"}}]}"""));
+        Assert.False(Valid(policy, """{"agent-policy":1,"data-rules":{"channels":{"prod":{"reads-data":"refuse"}}}}"""));
+        Assert.False(Valid(policy, """{"agent-policy":1,"data-rules":[{"match":{"mcp-client":"claude-desktop"},"actions":{"reads-data":"refuse"}}]}"""));
+        Assert.False(Valid(policy, """{"agent-policy":1,"data-rules":[{"match":{"model-location":"orbit"},"actions":{"reads-data":"refuse"}}]}"""));
+        Assert.False(Valid(policy, """{"agent-policy":1,"data-rules":[{"match":{"channel":"prod"}}]}"""));
     }
 }
