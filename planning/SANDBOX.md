@@ -115,7 +115,6 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 | SANDBOX-13 | Removing a package version's shared folder: the launcher takes a request that removes a folder under `shared` by its path, only from the account that shared it, and refuses while a run reads that folder. The Runner's package cleanup asks for it once a version is retired and no channel serves it. Example: Ana retires `orders` 1.3.0; after its last run ends, the Runner asks the launcher to remove `packages/orders/1.3.0`, and the removal is audited | SANDBOX-5 | S | tests: another account's removal is refused; a removal while a run reads the folder is refused; a retired version's folder is gone after its last run and its audit row is written |
 | SANDBOX-14 | Review how the launcher is installed and updated. Today the Runner and the Workspace each carry a copy of the launcher, and each install copies it to `/opt/dbdatakit-sandbox` and restarts it. To settle: which copy wins when the two products are at different versions; whether a restart stops the other product's runs; who removes the launcher when both products are gone. The review also covers container mode: where the Runner and the Workspace run as container images, a package install of them on the host adds little; the host may then need only the launcher and the container platform, with the products shipped as images that reach the launcher through its mounted socket and folders. Options include a launcher installed and upgraded on its own, with each product requiring a minimum version. The outcome is a design for the owner, then the rework, which may also change the INSTALLER subject's Linux install | none | S | the owner has approved a design, and the install tests cover an upgrade of one product while the other's run is in flight |
 | SANDBOX-15 | Flight SQL and ODBC behind the database connection API: `DbDataKit.Connectors` opens `database/1` over `FlightSqlProvider` and `OdbcProvider` as it does for the other engines, so a Flight SQL server and the engines reached only through ODBC are databases like the others. A query streams Arrow record batches, a write goes through the write gate as batched inserts, and the catalog is read with Flight SQL's metadata calls (`FlightSqlMetadataReader`) and ODBC's catalog functions (`OdbcCatalogReader`) | none | S | the existing connection tests pass unchanged; new tests call each through the database connection API: Flight SQL against testenv's `flight` profile, ODBC against SQL Server through ODBC Driver 18 |
-| SANDBOX-16 | The Workspace installs and checks its own Bun. The Workspace's release package and its install fetch the Bun that `bun.pin` names, check it against its hash, and put it in the Workspace's own folder; an administrator no longer runs a script from a checkout. Before every build, any Bun, wherever it was found (the folder, `apps.bun`, `DBDATAKIT_BUN` or the PATH), is checked against the pin; one that doesn't match is refused, naming its path and hash. An administrator can allow a specific other hash in the Workspace's settings, and builds with it are labelled with that hash. Example: Ana installs a Workspace; its app builds use the pinned Bun 1.3.14 with nothing more to set up, and a Bun 1.2 on the PATH is never used unless she allows its hash | none | S | tests: a fresh install builds an app with the pinned Bun; a Bun on the PATH with another hash is refused, naming it; an allowed hash builds and the build record names it |
 | SANDBOX-17 | Build calls polyglot-sql through the shared library `DbDataKit.Sql.Polyglot` directly. Remove the adapter of SANDBOX-4: `DbDataBuild.Sql.Polyglot` and its types `PolyglotOutcome` and `PolyglotValidation` are deleted, and Build's callers use `PolyglotSql` and `PolyglotResult`, adding Build's parse hints (`SqlParseHints.ForParser`) where Build parses its canonical dialect | none | S | Build's unit suite passes with no `DbDataBuild.Sql.Polyglot` type left in the repository |
 | SANDBOX-18 | Interface packages for the run's own services: progress, steps, logs, the work queue and tracking get versioned interface packages with nothing else in them (like `DbDataKit.Connections.Api*`), split out of the job library; the library keeps the implementations, and a job compiles against the interfaces only | none | M | a test job that references only the interface packages and the connection APIs builds and runs on the Runner; the existing job tests pass unchanged |
 | SANDBOX-19 | The in-process backing: an Unsandboxed (allowed) job's connection-API slots are filled with the connectors directly (`DbDataKit.Connectors`), with the binding's login in the job's process and the outbound list checked when each connection opens; today they are filled only with hosted handles | SANDBOX-18 | M | the same job passes sandboxed (hosted) and unsandboxed (in process) with no change to its code; an address off the list is refused in process too |
@@ -129,6 +128,8 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
   Bun and the package store (`docs/apps.md`). Where no launcher answers and `sandbox.missing` is `allow`, Bun runs as before: in a network
   namespace with no route and a cleared environment on Linux, as the server's own user, labelled Unsandboxed (allowed). On Windows and macOS, where no launcher runs,
   `sandbox.missing` decides the same way, and at `allow` the build runs without a namespace and says so.
+  The Workspace's release package carries the pinned Bun in `bun/`, and every build checks the Bun it found against the pin built into the
+  Workspace; another program runs only when its SHA-256 is in `apps.allowedBunSha256`, and the build's record says so (`docs/apps.md`).
 - **Author SQL in DuckDB** (Build models, model tests, sample and seed queries): contained by DuckDB's own settings, with no process sandbox and no
   SANDBOX step: external access and extensions off, file reads limited to the folders the feature names (`allowed_directories`), the settings
   locked (`lock_configuration`), and no login or address of a target. A process sandbox would guard only against a fault in DuckDB itself, which
@@ -933,6 +934,47 @@ and the folder it is fetched into stay in Build's folder (`DbDataBuild/scripts/p
 `DbDataBuild/native/`), so the native cache, `scripts/check_native_cache.py` and Build's release need no change. Options: (a) as built;
 (b) move them to the root as DuckDB's are (`polyglot.pin`, `scripts/fetch-polyglot.sh`, `.polyglot/<rid>/`), with the cache action, the check,
 Build's scripts and docs in the same task. Recommendation: (b), as a task of its own after SANDBOX-17.
+
+### SANDBOX-P45: the Workspace's package carries Bun, rather than its install downloading it
+
+Default, awaiting the owner. Ana installs the Workspace from its zip, its MSI or Scoop on a machine with no access to GitHub. Built: the release job
+downloads the Bun of `bun.pin` for the package's platform (from the Actions cache, hash-checked) and puts it in `bun/` beside the program, so every
+install method brings it and an install needs no network; each package is about 35 MB larger (the Linux zip is 49 MB). Options: (a) as built;
+(b) the install downloads Bun from the pin's address at install time, which keeps the package small but fails offline and needs the same code in
+`install.sh`, `install.ps1`, the MSI and Scoop; (c) a separate release asset installed by a command, as the Gateway's PDF export component is.
+Recommendation: (a).
+
+### SANDBOX-P46: which Bun wins when an administrator names one and the package carries one
+
+Default, awaiting the owner. Ana sets `apps.bun: /opt/bun-1.3.15/bun` and allows its hash, and the package's `bun/bun` is there too. Built: the
+rules are `apps.bun`, `DBDATAKIT_BUN`, the package's `bun/`, a checkout's `.bun/`, then the `PATH`, so the program she named runs. Options: (a) as
+built; (b) the package's `bun/` first, so another Bun runs only when that folder is removed. Recommendation: (a): a named program is still checked
+against the pin and the allowed hashes, so naming one cannot bypass the check.
+
+### SANDBOX-P47: the setting that allows another Bun
+
+Default, awaiting the owner. Ana writes `apps: { allowedBunSha256: [4b1d...] }` in the Workspace's `server.yaml`. Built: a list of SHA-256 values,
+64 hexadecimal characters each, in either letter case; anything else stops the settings from loading, naming the file and the line; the list is
+empty by default. A build with an allowed program has `bun.allowed_by: apps.allowedBunSha256` and `pinned: false` in its `result.json`, its first
+note says so, and the Builds tab shows "Not the pinned Bun". Options: (a) as built; (b) another name (`allowed_bun_sha256`, in the snake case of
+other sections; the `apps:` keys are camel case today); (c) also allow by version, which a hash cannot fake but a version string can.
+Recommendation: (a).
+
+### SANDBOX-P48: the Gateway's `apps build` and the pin
+
+Default, awaiting the owner. Ben runs `dbdatagateway apps build --src app --out dist` on his laptop with Bun 1.2 on his `PATH`. Built: the Workspace
+checks every Bun against the pin; the Gateway's command line keeps its rules (a `.bun/` folder is checked against the `bun.pin` beside it, any other
+Bun runs as it is), and its package does not carry Bun. Options: (a) as built; (b) `apps build` checks every Bun against the built-in pin too, with
+an `--allow-bun-sha256` option, and the Gateway's package carries Bun as the Workspace's does. Recommendation: (b), as a task of its own, so an app
+built by hand and one built on the Workspace use the same program.
+
+### SANDBOX-P49: Bun's licence in the Workspace's package
+
+Awaiting the owner. The Workspace's package now redistributes Bun's program. Bun is MIT licensed, and its program links JavaScriptCore (WebKit),
+which is under the LGPL 2. Built: the package carries the program and a copy of `bun.pin`, with no licence text of Bun's. Options: (a) add Bun's
+licence file (from the pinned release's tag, hash-checked like the archive) to `bun/`, and a line to the package's notices; (b) leave it as built;
+(c) drop Bun from the package and go back to an install-time download (SANDBOX-P45 (b)). Recommendation: (a), after a check of what the LGPL asks of
+a redistributed program that links it.
 
 ## Needs from other subjects
 
