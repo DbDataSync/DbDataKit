@@ -1,7 +1,8 @@
 # DbDataKit.Connections.Api.Database
 
 The database connection API, version 1 (`database/1`): `IDatabaseConnection`, for a database. Rows travel as Apache Arrow record batches in both
-directions. The shipped connectors open it for SQL Server, PostgreSQL, MySQL and MariaDB, Oracle and DuckDB (`DbDataKit.Connectors`).
+directions. The shipped connectors open it for SQL Server, PostgreSQL, MySQL and MariaDB, Oracle, DuckDB, an Arrow Flight SQL server and an ODBC data source
+(`DbDataKit.Connectors`).
 
 | Call | What it does |
 | --- | --- |
@@ -10,9 +11,10 @@ directions. The shipped connectors open it for SQL Server, PostgreSQL, MySQL and
 | `ExecuteAsync(command)` | Runs a statement that returns no rows, such as an `UPDATE` or a `CREATE TABLE`, and returns the rows it changed, or -1 when the database does not say. |
 | `ReadCatalogAsync(request)` | The tables and views of a schema, or one table, with their columns as Arrow fields and their primary key. |
 
-`Engine` names the database (`sqlserver`, `postgres`, `mysql`, `oracle`, `duckdb`). The SQL is the database's own, and so is the way a parameter
-is written in it: `@since` for SQL Server, PostgreSQL and MySQL, `:since` for Oracle, `$since` for DuckDB. The parameter's name is given without
-its sign.
+`Engine` names the database (`sqlserver`, `postgres`, `mysql`, `oracle`, `duckdb`, `flightsql`, `odbc`). The SQL is the database's own, and so
+is the way a parameter is written in it: `@since` for SQL Server, PostgreSQL and MySQL, `:since` for Oracle, `$since` for DuckDB. A Flight SQL
+server and an ODBC driver take positional `?` markers, so on those two the text writes `@since` and the connector sends `?` with the values in
+order. The parameter's name is given without its sign.
 
 ```csharp
 var command = new DatabaseCommand("select id, total from sales.orders where changed > @since",

@@ -24,21 +24,7 @@ public sealed class SqlServerComposer() : BuilderComposer(EngineId.SqlServer)
         string source;
         try { source = new SqlConnectionStringBuilder(connectionString).DataSource; }
         catch (Exception e) when (e is ArgumentException or FormatException or KeyNotFoundException) { return null; }
-        source = source.Trim();
-        if (source.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase)) source = source[4..];
-        else if (source.Contains(':', StringComparison.Ordinal) && !source.StartsWith('[')) return null;   // np:, lpc:, admin: name a pipe or this machine's memory
-        var port = 1433;
-        var comma = source.LastIndexOf(',');
-        if (comma >= 0)
-        {
-            if (!int.TryParse(source[(comma + 1)..].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out port) || port is < 1 or > 65535) return null;
-            source = source[..comma];
-        }
-        var slash = source.IndexOf('\\');
-        if (slash >= 0) source = source[..slash];
-        source = source.Trim().Trim('[', ']');
-        if (source is "" or "." or "(local)" or "(localdb)") source = "localhost";
-        return new ConnectionEndpoint(source.ToLowerInvariant(), port);
+        return SqlServerDataSource.ReadEndpoint(source);
     }
 
     protected override void ApplyAddress(IKeyBag bag, AddressSpec a, ConnectionContext ctx)
