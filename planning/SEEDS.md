@@ -25,8 +25,8 @@ so a seed differs from a sample only in where it lives and that it is published 
   `WriteGate`, on DuckDB, SQL Server and PostgreSQL. The caller passes the model's tables as `TableShape`s, a gate over the target's connection and
   its dialect; the target tables already exist. It reuses SAMPLEDATA's loader and runner (`TableQueryLoader`, `TableQueryRunner.SettingsFor`,
   `TableQueryData`, `TableFile`) and Transfer's staging, `key_reconcile_delete` and the staged update and insert of `ScopedStatements`. Seed
-  queries are author SQL. Until a SANDBOX task covers the DuckDB queries of samples and seeds (none names them yet), they run as sample queries
-  run: in our own DuckDB, with extensions off and file reads limited to `seeds/`, and no login or address of the target.
+  queries are author SQL, contained by DuckDB's own settings as sample queries are, with no SANDBOX step: in our own DuckDB, with external access
+  and extensions off, file reads limited to `seeds/`, the settings locked, and no login or address of the target.
 
 ## Tasks
 
