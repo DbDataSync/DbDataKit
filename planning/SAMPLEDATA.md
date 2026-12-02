@@ -85,6 +85,14 @@ check (Build's `validate`) does not run as she types, as it does beside a model'
 the wrong length, or a column the model does not have, is named above the grid. **Options:** (a) as built; (b) run the draft's check beside the grid
 too (it saves the draft as she types, as the forms do). **Recommendation:** (a) until Build's check reports table files, then (b).
 
+### SAMPLEDATA-P7: saving a Store row leaves a NULL boolean NULL (default, awaiting the owner)
+
+**Scenario.** A `territory` row has `active` NULL. Ana opens it in the Store's form, changes its name and clicks **Save**. The checkbox shows
+unticked; since `@dbdatakit/store-ui` reads the form with the shared grid's `parseCell`, an untouched checkbox is no value, so the update sends only
+`name` and `active` stays NULL. Before, the form read an unticked box as `false`, so every save of that row also set `active` to false. Ticking and
+unticking the box sends `false`. The release notes say so. **Options:** (a) as built; (b) an unticked box is `false` again, as before.
+**Recommendation:** (a): a save changes only what the person changed.
+
 ## Open designs
 
 ### Sample data by query, per model
