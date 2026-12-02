@@ -124,142 +124,24 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-23 | **Chromium's libraries from the package cache:** the `playwright` jobs of the console and of Build ask Playwright for the packages it needs (`npx playwright install-deps --dry-run chromium` prints the `apt-get install` command), install that list through `.github/actions/apt-cache` with `packages:`, and run `npx playwright install chromium` without `--with-deps`, so an outage of Ubuntu's servers does not fail the browser stories; `scripts/check_apt_cache.py` refuses `--with-deps` in a workflow | none | S | both `playwright` jobs pass with the cache filled, their logs show no request to Ubuntu's servers, and the check's test refuses a workflow that runs `--with-deps` |
 | CI-24 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-24" (first seen 2026-12-01, on the pull request of `work/agenttools`, which changes neither the spec nor the Runner): the console's Playwright story `runner.spec.ts:38` writes a gone instance's row straight into the running Runner's SQLite `state.db` with Node's `DatabaseSync` and no busy timeout, so a write of the Runner on the same file at that moment fails the insert at once with `database is locked`. Inferred from the log: the failure came 1.2 s into the test, at that insert. Give the test's connection a busy timeout (or retry the insert while the file is busy), or have the Runner write the row through what it already offers | none | S | the story passes in CI, and a test of the helper that writes the row shows it waiting for a lock another connection holds instead of failing |
 | CI-25 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-25" (first seen 2026-12-02, on the pull request of `work/agenttools`, which does not change Build): Build's `WebServerTests.A_request_without_the_token_for_another_host_or_from_another_origin_is_refused` sends `GET /api/file?path=dbdatabuild.yml` without the token and got `OK` where `Forbidden` is expected (`WebServerTests.cs:106`); the requests before it in the same test, `POST /api/run` without the token among them, were refused. `docs/ci-lessons.md` already says it fails in the full unit suite and passes alone, so look for state the class shares with other tests (the server's one-time link, the token, the port, a fixture shared across classes) that lets a request without the token through. Cause not known; a worker with high reasoning effort does it | none | S | the cause is named in the fix's commit and in `docs/ci-lessons.md`; a test reproduces it (or the order of tests that let the request through runs in the suite); the unit suite passes 20 runs in a row on Linux with the class among the others |
+| CI-26 | **Leaner retry:** (1) a job in which more than 20 tests failed in one run retries none of them (a mass failure has one cause), and its retry report and summary say so; (2) the planted-test job `test-retry` leaves Repository checks and every other workflow: the probe (`scripts/test_retry_probe.py`) stays for a run by hand when the retry setup changes, and `docs/ci-lessons.md` says when and how to run it | none | S | a test of `scripts/test_retry.py` shows 21 failures not retried and 20 retried; no workflow runs the probe (`check_test_retry.py` or a test checks it); the docs describe running it by hand |
 
 ## Proposed decisions
 
-### CI-P4: what an affected suite runs (default, awaiting the owner)
-
-**Scenario.** A pull request changes a file under `DbDataGateway/src/DbDataGateway.Server/Serving/`. The Gateway's own files changed, so Gateway CI
-runs everything but Windows. The console references the Gateway, so Kit CI runs its unit tests (`DbDataKit.Server.Tests` on Linux). The console's
-servers job, which starts a real Gateway against SQL Server, and its browser stories do not run, because the console's own files did not change.
-
-**Options.**
-1. (Built) A suite whose own files changed runs its engine jobs, its image and compose jobs and its browser stories (`own`, `engines`); a suite that
-   only references the change runs its unit tests (`dotnet`). The console's browser stories also run when a web package changed. Each suite runs its
-   whole unit suite (its solution filter); only Shared CI narrows it to the affected projects. The previous engines (`state-older-engines`) never run
-   on a pull request.
-2. Also run the console's servers job and browser stories when a product they start changed (the Gateway, Runner, Workspace, Store, Sync's and
-   Build's command lines).
-3. Narrow every product's unit run to its affected test projects, as Shared CI does.
-
-**Recommendation.** 2: the console's servers job is the one end-to-end test of a Gateway or Runner change before it reaches `next`. Option 3 later,
-when the products' unit runs are measured.
-
-### CI-P5: files the script cannot place (default, awaiting the owner)
-
-**Scenario.** A pull request adds `licenses/THIRD-PARTY.txt`, or `.github/CODEOWNERS`. No project, package or rule names it.
-
-**Options.**
-1. (Built) A file no rule places selects every suite with every leg, Windows included. A change to `.github/actions/`, the root build settings, the
-   DuckDB or Bun pin or their fetch scripts, `scripts/apt-install.sh`, this workflow or `scripts/affected.py` does the same (`EVERYTHING`).
-2. Such a file selects tier 1 only, and a person adds `ci:full` when it matters.
-
-**Recommendation.** 1: a skipped suite is a test that did not run; the files are rare, and the run's summary names the file that selected everything,
-so a rule can be added for it.
-
-### CI-P6: the label `ci:full` and the check to require (default, awaiting the owner)
-
-**Scenario.** A reviewer adds the label `ci:full` to a pull request whose run has finished. Nothing starts: a label does not start the workflow, and
-a re-run reads the labels the first run saw. The reviewer pushes an empty commit (`git commit --allow-empty`), and the new run selects everything.
-
-**Options.**
-1. (Built) The label takes effect on the next push. The check to require in a branch protection is `Pull request / Pull request passed`, which
-   every pull request reports, whatever it skips.
-2. The workflow also starts when a label is added. Adding any other label then cancels the running checks and starts them again, because a newer run
-   of a pull request cancels the older one.
-
-**Recommendation.** 1: labels are added more often than `ci:full` is.
-
-### CI-P7: the licence of the xunit v3 retry package (default, awaiting the owner)
-
-**Scenario.** Every xunit v3 test project references `Microsoft.Testing.Extensions.Retry` (2.5.1), which gives `dotnet test` its
-`--retry-failed-tests 1`. Unlike the test platform itself (MIT), this package is published under Microsoft's "Testing Platform Tools" licence, and
-NuGet asks to accept it. That licence lets anyone use it to test applications released under an open source licence. For any other application, an
-organisation with more than 250 PCs or users, or $1M in yearly revenue, may use it only with a paid Visual Studio subscription, and a smaller one
-with up to five people at once. This repository is MIT today, so its use here is allowed. If DbDataKit were later released under a closed licence, its CI would need that subscription or another retry.
-
-**Options.**
-1. (Built) Use the package. It retries in the test platform itself, restarts the test host for the failed tests only, and handles theories and
-   `--minimum-expected-tests`.
-2. Retry xunit v3 suites with `scripts/test_retry.py` too (as the VSTest suites are): run the suite, then run it again with `--filter-method` for the
-   failed tests. No licence question; about 60 more lines in the script, and a theory's cases all run again, as with VSTest.
-
-**Recommendation.** 1 while the repository is open source; switch to 2 before any release under a closed licence.
-
-### CI-P8: which test runs retry (default, awaiting the owner)
-
-**Scenario.** A vitest test of `Shared/web/console` fails once in Kit CI's `web` job, or a Python test in `scripts/tests` fails once in Repository
-checks. Neither is retried: the job fails, and the reviewer reruns it if the failure matches `docs/ci-flakes.md`. On a person's machine, a
-Playwright story that fails is not retried either (`retries: process.env.CI ? 1 : 0`).
-
-**Options.**
-1. (Built) The .NET suites (xunit v3 and VSTest) and the two Playwright suites retry, in every CI workflow except the release workflows (they test
-   what a green CI run already tested). Vitest, the Python tests and `dist/tests` do not. Playwright retries on CI only, so a person running a story
-   sees its first failure.
-2. Also vitest: `--retry=1` with its JSON reporter, read by `test_retry.py report` (a fourth reader, about 30 lines).
-3. Also the release workflows, so a flake does not stop a release.
-
-**Recommendation.** 1, and 2 when the first vitest flake is listed in `docs/ci-flakes.md`: no vitest or Python flake is known today.
-
-### CI-P9: a limit on how many tests are retried (default, awaiting the owner)
-
-**Scenario.** The SQL Server container of Runner CI's `engines` job stops halfway through the suite, and 180 tests fail. Each is run once more, the
-second run fails the same way, and the step takes twice as long; on a slow runner the job may reach its `timeout-minutes` and be cancelled, so its
-failures show as a cancellation.
-
-**Options.**
-1. (Built) No limit: every failed test runs once more, as the request says.
-2. No retry when more than 20 tests failed in one run (`--retry-failed-tests-max-tests 20` for xunit v3, the same limit in `test_retry.py vstest`):
-   so many failures are not flakes, the job fails at once, and the log says the retry was skipped and why. A flaky test among them is not retried.
-
-**Recommendation.** 2: a mass failure has one cause, and running it again costs runner time and can turn a failure into a cancellation.
-
-### CI-P10: the reviewer's rerun after the automatic retry (default, awaiting the owner)
-
-**Scenario.** `SchedulerTests.A_loop_that_stalled_and_wakes_up(Sqlite)` fails on Windows, is retried in the job, and fails again, with the
-signature its entry in `docs/ci-flakes.md` lists. The reviewer's rule (`.claude/agents/reviewer.md`, step 3) is to rerun a job whose failure
-matches an entry, so the reviewer reruns the job: the test runs a third and a fourth time.
-
-**Options.**
-1. (Built) The rule stays as it is: the reviewer reruns a job once when its failure matches an entry.
-2. A test failure that matches an entry is real once it has failed twice in one job: the reviewer reports it, and the entry's fix task gets
-   priority. The reviewer still reruns a job once for the infrastructure failures of `docs/ci-lessons.md` ("Infrastructure"), such as a container
-   that did not start, which no test retry covers.
-
-**Recommendation.** 2: the automatic retry already gives a flake its second chance, and a test that fails twice in a row is failing often enough to
-block. It changes `.claude/agents/reviewer.md` and this subject's "Flakes" section.
-
-### CI-P11: the retry report's shape and where it is kept (default, awaiting the owner)
-
-**Scenario.** CI-16's status page lists the tests retried in the last week. It lists the repository's artifacts, keeps those named
-`retry-report-*` from the last seven days, downloads each and reads its `tests`. A job in which no test failed uploaded nothing, so the page counts
-retried tests but cannot say how many jobs ran without one.
-
-**Options.**
-1. (Built) One JSON file per job, `schema: retry-report/1` (described in `docs/ci-lessons.md`, "Retries and the retry report"), uploaded only when
-   a test failed at least once, as the artifact `retry-report-<job>-<run attempt>`, kept 30 days. Tests that failed twice are in it too, as
-   `failed`. It is a CI file, not a product format, so it is not in `docs/formats.json`; its `schema` field carries its version.
-2. As 1, and every job uploads a report, empty when no test failed, so a reader can also count the jobs that ran clean (one more artifact per
-   job, about 60 per full run).
-3. As 1, and the promotion run (CI-2) also collects the week's reports into one file on the branch `status`, so readers do not each page through
-   the artifacts API.
-
-**Recommendation.** 1 now; 3 with CI-2 if CI-16 finds the artifact listing slow.
-
-### CI-P12: when the planted-test job runs (default, awaiting the owner)
-
-**Scenario.** A pull request changes `Shared/src/DbDataKit.Store/Store.cs`. Repository checks runs the job `test-retry`, which builds two small
-planted test projects, installs Playwright and runs each runner twice (about 3 minutes on its own runner, beside the solution build). A pull
-request that changes only `scripts/test_retry.py` does not run it: the script's own tests in `scripts/tests` run instead.
-
-**Options.**
-1. (Built) It runs when a .NET project is affected (a package update included) and on every push to `main` or `next`.
-2. Only on a push and in the full run, and on a pull request that changes the retry's own files (`scripts/test_retry*`,
-   `.github/actions/retry-report/`, `Directory.Packages.props`, the Playwright configurations). It needs a leg of its own in `scripts/affected.py`.
-
-**Recommendation.** 1 until CI-2's full run exists, then 2.
-
 ## Open designs
+
+### Replacing the Microsoft retry package
+
+**Later** (the owner, 2026-12-02: keep it for now). The xunit v3 test projects retry a failed test with `Microsoft.Testing.Extensions.Retry`,
+under the Microsoft Testing Platform Tools licence, not an open-source one: an organization may use it to develop and test software released under
+an OSI-approved licence (this repository is MIT), and an Enterprise (over 250 PCs or users, or over US$1M in revenue) may not use it for anything
+else. If the code is ever developed or released under other terms, the package has to go. The repository's own `scripts/test_retry.py` already
+retries the VSTest suites (Sync and Build) and could cover the xunit v3 projects too.
+
+Open questions:
+
+- Replace it now, or only when the licence would stop applying?
+- Is `scripts/test_retry.py` the replacement, or another open-source retry?
 
 ### Windows legs for projects with Windows-only code paths
 
