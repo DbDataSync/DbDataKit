@@ -78,6 +78,7 @@ SUITES = {
     "workspace": Suite("dbdataworkspace-ci.yml", folders=["DbDataWorkspace/"]),
     "dist": Suite("dist-ci.yml"),
     "dist-msi": Suite("dist-msi-ci.yml"),
+    "sandbox-wslc": Suite("sandbox-wslc.yml"),
 }
 
 # Changed files that only tier 1 checks (beside PRODUCT_IGNORE): the repository's own scripts and their tests, and the workflows that no pull request
@@ -133,6 +134,8 @@ PATH_RULES = [
     (["dist/compose/**"], {"kit": ("dotnet", "own", "engines"), "dist": None}),
     (["dist/msi.py", "dist/tests/**", "DbDataKit/scripts/**", "DbDataRunner/scripts/**"], {"dist-msi": None}),
     (["dist/**", "**/dist.json"], {"dist": None}),
+    # wslc on a Windows Server 2025 runner: the sandbox launcher's library and the probe
+    (["Shared/src/DbDataKit.Sandbox/**", "Shared/tests/DbDataKit.Sandbox.WslcProbe/**"], {"sandbox-wslc": None}),
     ([".github/workflows/_shared.yml", ".github/workflows/shared-ci.yml"], {"shared": None}),
     # every suite's own workflow: the suite with every leg
 ] + [([f".github/workflows/{suite.workflow}"], {name: None}) for name, suite in SUITES.items()]

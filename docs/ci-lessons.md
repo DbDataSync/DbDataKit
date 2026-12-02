@@ -561,8 +561,8 @@ second jar on the class path). It downloads them when it builds, unless JDBC is 
 each suite, whether it runs, which of its legs run, and why. The workflow then calls the suites:
 
 - **Tier 1, always:** Repository checks (`checks`) and Planning work in progress (`wip`).
-- **Tier 2, what the change affects:** the product workflows (Build, Gateway, Kit, Runner, Store, Sync, Workspace), Shared CI, Distribution files
-  and Distribution MSI, each with the legs the answer names. A suite that is not needed shows as skipped.
+- **Tier 2, what the change affects:** the product workflows (Build, Gateway, Kit, Runner, Store, Sync, Workspace), Shared CI, Distribution files,
+  Distribution MSI and the Sandbox wslc check, each with the legs the answer names. A suite that is not needed shows as skipped.
 - **Pull request passed:** one check that is green when every job above passed or was skipped as not needed.
 
 How `scripts/affected.py` chooses:
