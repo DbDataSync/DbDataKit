@@ -4,8 +4,11 @@ using System.Runtime.CompilerServices;
 using Apache.Arrow;
 using DbDataKit.Connections.Api;
 using DbDataKit.Connections.Api.Database;
+using DbDataKit.Connections.FlightSql;
 using DbDataKit.Dialect;
 using DbDataKit.Metadata;
+using DbDataKit.Odbc.Metadata;
+using DbDataKit.Secrets;
 using DbDataKit.Transfer;
 using DbDataKit.Transfer.SqlServer;
 using Microsoft.Data.SqlClient;
@@ -25,7 +28,8 @@ public sealed record DatabaseConnectorOptions
 
 /// <summary>
 /// The database connection API over the suite's providers (<see cref="IDbProvider"/>): the provider opens the connection with its login and read-only recipe, a query's rows are converted to Arrow record batches with the canonical type table, a write goes
-/// through the write gate to the engine's bulk route (SQL Server's bulk copy, PostgreSQL's binary <c>COPY</c>, batched inserts elsewhere), and the catalog is read with the engine's catalog reader.
+/// through the write gate to the engine's bulk route (SQL Server's bulk copy, PostgreSQL's binary <c>COPY</c>, batched inserts elsewhere), and the catalog is read with the engine's catalog reader: an ODBC data source's with the driver's
+/// catalog functions on a connection of its own, a Flight SQL server's with the protocol's metadata calls.
 /// </summary>
 public static class DatabaseConnector
 {
@@ -36,13 +40,40 @@ public static class DatabaseConnector
         if (provider is null && !ShippedConnectors.Databases.TryGet(context.Definition.Engine, out provider))
             throw ApiFailures.Refused(ConnectionApiFailureKind.Unsupported, "engine-not-shipped", $"The connection `{context.Definition.Name}` is a `{context.Definition.Engine}` connection, which no shipped connector opens (they open {string.Join(", ", ShippedConnectors.Databases.Engines)}).");
         DbConnection connection;
-        try { connection = await provider.OpenAsync(context, cancellationToken).ConfigureAwait(false); }
+        SecretValue? catalogLogin = null;
+        try
+        {
+            try
+            {
+                // the driver's catalog functions run on a connection of their own, opened when the catalog is read; the login may be gone by then, so the string is kept with the connection
+                if (provider.Engine.Value == OdbcEngine) catalogLogin = SecretValue.From(provider.Composer.Compose(context));
+                connection = await provider.OpenAsync(context, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                catalogLogin?.Dispose();
+                throw;
+            }
+        }
         catch (ConnectionFailureException e) { throw ApiFailures.Exception(e.Failure, e); }
         catch (ConnectionPolicyException e) { throw new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Permission, "connection-policy"), e.Message, e); }
-        return new DatabaseConnection(connection, provider, context, options ?? new DatabaseConnectorOptions());
+        return new DatabaseConnection(connection, provider, context, options ?? new DatabaseConnectorOptions(), catalogLogin);
     }
 
-    /// <summary>The catalog reader of an engine over an open connection; an engine with no reader of its own is read through <c>INFORMATION_SCHEMA</c>.</summary>
+    internal const string OdbcEngine = "odbc";
+
+    /// <summary>
+    /// The catalog reader of an engine over an open connection; an engine with no reader of its own is read through <c>INFORMATION_SCHEMA</c>. An ODBC data source is read with the driver's catalog functions (<see cref="OdbcCatalogReader"/>)
+    /// on a connection of its own, opened here with <paramref name="odbcLogin"/> and closed when the reader is disposed. A Flight SQL server has no reader here: its catalog is read with the protocol's metadata calls (<see cref="FlightSqlCatalog"/>).
+    /// </summary>
+    internal static async Task<ICatalogReader> CatalogReaderOfAsync(string engine, DbConnection connection, ISqlDialect dialect, SecretValue? odbcLogin, TimeSpan statementTimeout, CancellationToken cancellationToken)
+    {
+        if (engine != OdbcEngine) return CatalogReaderOf(engine, connection, dialect);
+        if (odbcLogin is null) throw new InvalidOperationException("An ODBC connection's catalog needs the connection string it was opened with.");
+        return await OdbcCatalogReader.OpenAsync(odbcLogin.RevealString(), OdbcCatalogOptions.Default with { StatementTimeout = statementTimeout }, cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The catalog reader of an engine read over the connection itself; an engine with no reader of its own is read through <c>INFORMATION_SCHEMA</c>.</summary>
     internal static ICatalogReader CatalogReaderOf(string engine, DbConnection connection, ISqlDialect dialect) => engine switch
     {
         "sqlserver" => new SqlServerCatalogReader(connection, dialect),
@@ -62,24 +93,43 @@ internal sealed class DatabaseConnection : IDatabaseConnection
     private readonly FailureClassifier _failures;
     private readonly WriteGate _gate;
     private readonly int _commandSeconds;
+    private readonly SecretValue? _catalogLogin;
+    private readonly bool _positional;
     private QueryResult? _open;
 
-    public DatabaseConnection(DbConnection connection, IDbProvider provider, ConnectionContext context, DatabaseConnectorOptions options)
+    public DatabaseConnection(DbConnection connection, IDbProvider provider, ConnectionContext context, DatabaseConnectorOptions options, SecretValue? catalogLogin = null)
     {
         _connection = connection;
         _provider = provider;
         _dialect = provider.Dialect(context.Definition);
         _failures = new FailureClassifier([provider.FailureMapper]);
         _commandSeconds = context.Definition.Timeouts.CommandS;
+        _catalogLogin = catalogLogin;
         Engine = provider.Engine.Value;
+        // an ODBC driver takes positional markers only, so the API's @name markers are rewritten to ? and bound in order
+        _positional = Engine == DatabaseConnector.OdbcEngine;
         // the gate owns the connection: disposing it closes the connection
-        _gate = new WriteGate(new AdoWriteExecutor(connection, _dialect, TimeSpan.FromSeconds(_commandSeconds)), new WriteGateOptions(options.Command, options.Log ?? new DiscardLog())
+        _gate = new WriteGate(Executor(TimeSpan.FromSeconds(_commandSeconds)), new WriteGateOptions(options.Command, options.Log ?? new DiscardLog())
         {
             Access = context.ReadOnly ? Transfer.AccessMode.ReadOnly : Transfer.AccessMode.ReadWrite,
         });
     }
 
     public string Engine { get; }
+
+    /// <summary>The statement executor over the connection, with the positional rewrite on an ODBC connection.</summary>
+    private IWriteExecutor Executor(TimeSpan timeout)
+    {
+        var ado = new AdoWriteExecutor(_connection, _dialect, timeout);
+        return _positional ? new PositionalWriteExecutor(ado, _dialect) : ado;
+    }
+
+    /// <summary>A Flight SQL server is reached read-only: its client sends queries and no statement that changes data.</summary>
+    private void RefuseWritesOnFlightSql(string what)
+    {
+        if (_connection is FlightSqlConnection)
+            throw ApiFailures.Refused(ConnectionApiFailureKind.Unsupported, "engine-read-only", $"A Flight SQL connection only reads: {what} is not sent to the server. Run it on a connection to the database behind the server.");
+    }
 
     public async Task<IDatabaseResult> QueryAsync(DatabaseCommand command, int batchRows = 8192, CancellationToken cancellationToken = default)
     {
@@ -91,11 +141,18 @@ internal sealed class DatabaseConnection : IDatabaseConnection
         try
         {
             cmd = _connection.CreateCommand();
-            cmd.CommandText = command.Text;
             cmd.CommandTimeout = Seconds(command.Timeout);
-            Bind(cmd, command.Parameters);
+            if (_positional) BindPositional(cmd, command.Text, command.Parameters);
+            else
+            {
+                cmd.CommandText = command.Text;
+                Bind(cmd, command.Parameters);
+            }
             var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            _open = new QueryResult(cmd, reader, ArrowRowReader.Plan(reader), batchRows, this);
+            _open = reader is FlightSqlDataReader flight
+                // a Flight SQL server sends Arrow already: its batches are handed over as they came, cut to the size asked for
+                ? new QueryResult(cmd, reader, flight.ArrowSchema, token => QueryResult.Cut(flight.ReadBatchesAsync(token), batchRows), this)
+                : Rows(cmd, reader, ArrowRowReader.Plan(reader), batchRows);
             return _open;
         }
         catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
@@ -105,9 +162,21 @@ internal sealed class DatabaseConnection : IDatabaseConnection
         }
     }
 
+    /// <summary>A result read row by row from the driver and converted to Arrow with the canonical type table.</summary>
+    private QueryResult Rows(DbCommand cmd, DbDataReader reader, ArrowRowReader plan, int batchRows)
+    {
+        return new QueryResult(cmd, reader, plan.Schema, Batches, this);
+
+        async IAsyncEnumerable<RecordBatch> Batches([EnumeratorCancellation] CancellationToken token)
+        {
+            while (await plan.ReadAsync(reader, batchRows, token).ConfigureAwait(false) is { } batch) yield return batch;
+        }
+    }
+
     public async Task<long> ExecuteAsync(DatabaseCommand command, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
+        RefuseWritesOnFlightSql("a statement");
         var parameters = (command.Parameters ?? new Dictionary<string, object?>()).Select(p =>
         {
             var name = ParameterStyleAdapter.StripSigil(p.Key);
@@ -116,7 +185,7 @@ internal sealed class DatabaseConnection : IDatabaseConnection
         }).ToList();
         var statement = new SqlStatement("statement", command.Text, parameters, new WriteIntent("statement", WriteKind.Any, "statement"));
         // a timeout of its own runs the statement on an executor with that timeout, over the same connection and the same log; that executor is not disposed, as it would close the connection
-        var gate = command.Timeout is null ? _gate : _gate.Sibling(new AdoWriteExecutor(_connection, _dialect, TimeSpan.FromSeconds(Seconds(command.Timeout))));
+        var gate = command.Timeout is null ? _gate : _gate.Sibling(Executor(TimeSpan.FromSeconds(Seconds(command.Timeout))));
         try { return await gate.ExecuteAsync(statement, cancellationToken).ConfigureAwait(false); }
         catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested) { throw Classified(e); }
     }
@@ -125,6 +194,7 @@ internal sealed class DatabaseConnection : IDatabaseConnection
     {
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(batches);
+        RefuseWritesOnFlightSql($"a write to {table}");
         await using var rows = batches.GetAsyncEnumerator(cancellationToken);
         try
         {
@@ -135,7 +205,7 @@ internal sealed class DatabaseConnection : IDatabaseConnection
             {
                 SqlConnection sql => new SqlServerBulkWriter(sql),
                 NpgsqlConnection npgsql => new TransferPostgresWriter(npgsql),
-                _ => new BatchInsertBulkWriter(_dialect, new AdoWriteExecutor(_connection, _dialect, TimeSpan.FromSeconds(_commandSeconds))),
+                _ => new BatchInsertBulkWriter(_dialect, Executor(TimeSpan.FromSeconds(_commandSeconds))),
             };
             return await _gate.BulkWriteAsync(new WriteIntent("write", WriteKind.Insert, table.ToString()), writer, target, Rest(first, rows), new BulkOptions(), cancellationToken).ConfigureAwait(false);
         }
@@ -151,33 +221,54 @@ internal sealed class DatabaseConnection : IDatabaseConnection
     public async IAsyncEnumerable<DatabaseCatalogEntry> ReadCatalogAsync(DatabaseCatalogRequest? request = null, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         request ??= new DatabaseCatalogRequest();
-        var reader = DatabaseConnector.CatalogReaderOf(Engine, _connection, _dialect);
-        var filter = new TableFilter(null, request.Schema is null ? null : LikePattern.Escape(request.Schema), request.Table is null ? null : LikePattern.Escape(request.Table), new HashSet<TableKind> { TableKind.Table, TableKind.View });
-        var shapes = reader.CrawlAsync(filter, cancellationToken).GetAsyncEnumerator(cancellationToken);
-        await using (shapes.ConfigureAwait(false))
+        var source = _connection is FlightSqlConnection flight
+            ? FlightSqlCatalog.ReadAsync(flight, request, TimeSpan.FromSeconds(_commandSeconds), cancellationToken)
+            : CrawlAsync(request, cancellationToken);
+        var entries = source.GetAsyncEnumerator(cancellationToken);
+        await using (entries.ConfigureAwait(false))
         {
             while (true)
             {
-                TableShape shape;
                 try
                 {
-                    if (!await shapes.MoveNextAsync().ConfigureAwait(false)) yield break;
-                    shape = shapes.Current;
+                    if (!await entries.MoveNextAsync().ConfigureAwait(false)) yield break;
                 }
                 catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested) { throw Classified(e); }
 
+                yield return entries.Current;
+            }
+        }
+    }
+
+    /// <summary>The catalog through the engine's catalog reader: the tables and views the request names, each with its columns and primary key.</summary>
+    private async IAsyncEnumerable<DatabaseCatalogEntry> CrawlAsync(DatabaseCatalogRequest request, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var reader = await DatabaseConnector.CatalogReaderOfAsync(Engine, _connection, _dialect, _catalogLogin, TimeSpan.FromSeconds(_commandSeconds), cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var filter = new TableFilter(null, request.Schema is null ? null : LikePattern.Escape(request.Schema), request.Table is null ? null : LikePattern.Escape(request.Table), new HashSet<TableKind> { TableKind.Table, TableKind.View });
+            await foreach (var shape in reader.CrawlAsync(filter, cancellationToken).ConfigureAwait(false))
+            {
                 // a name pattern matches without regard to case on some engines; the request names exact names
                 if (request.Schema is not null && shape.Table.Schema != request.Schema) continue;
                 if (request.Table is not null && shape.Table.Name != request.Table) continue;
                 yield return ArrowRowReader.Entry(shape);
             }
         }
+        finally
+        {
+            if (reader is IAsyncDisposable owned) await owned.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
-        if (_open is { Closed: false } open) await open.DisposeAsync().ConfigureAwait(false);
-        await _gate.DisposeAsync().ConfigureAwait(false);
+        try
+        {
+            if (_open is { Closed: false } open) await open.DisposeAsync().ConfigureAwait(false);
+            await _gate.DisposeAsync().ConfigureAwait(false);
+        }
+        finally { _catalogLogin?.Dispose(); }
     }
 
     internal ConnectionApiException Classified(Exception e) => e switch
@@ -203,6 +294,29 @@ internal sealed class DatabaseConnection : IDatabaseConnection
         }
     }
 
+    /// <summary>The API's <c>@name</c> markers rewritten to <c>?</c> (skipping strings, comments and quoted names), with one parameter per marker in order; a name used twice is bound twice.</summary>
+    private void BindPositional(DbCommand cmd, string text, IReadOnlyDictionary<string, object?>? parameters)
+    {
+        if (parameters is not { Count: > 0 })
+        {
+            cmd.CommandText = text;
+            return;
+        }
+
+        var values = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in parameters) values[ParameterStyleAdapter.StripSigil(key)] = value;
+        var positional = ParameterStyleAdapter.ToPositional(text, PositionalWriteExecutor.NamedSource(_dialect));
+        cmd.CommandText = positional.Sql;
+        foreach (var name in positional.ParameterOrder)
+        {
+            if (!values.TryGetValue(name, out var value))
+                throw ApiFailures.Refused(ConnectionApiFailureKind.Syntax, "parameter-missing", $"The statement names the parameter '{name}', which the command gives no value for.");
+            var p = cmd.CreateParameter();
+            p.Value = ParameterValues.Adapt(_dialect.Id, value) ?? DBNull.Value;
+            cmd.Parameters.Add(p);
+        }
+    }
+
     internal void Closed(QueryResult result)
     {
         if (ReferenceEquals(_open, result)) _open = null;
@@ -214,25 +328,47 @@ internal sealed class DatabaseConnection : IDatabaseConnection
     }
 }
 
-internal sealed class QueryResult(DbCommand command, DbDataReader reader, ArrowRowReader plan, int batchRows, DatabaseConnection owner) : IDatabaseResult
+/// <summary>An open result: its columns, and its record batches, read once as the caller asks for each.</summary>
+internal sealed class QueryResult(DbCommand command, DbDataReader reader, Schema schema, Func<CancellationToken, IAsyncEnumerable<RecordBatch>> batches, DatabaseConnection owner) : IDatabaseResult
 {
     private bool _read;
 
     public bool Closed { get; private set; }
 
-    public Schema Schema => plan.Schema;
+    public Schema Schema => schema;
 
     public async IAsyncEnumerable<RecordBatch> ReadBatchesAsync([EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         if (_read) throw ApiFailures.Refused(ConnectionApiFailureKind.Unsupported, "result-read", "The result was read already: run the query again to read its rows again.");
         _read = true;
-        while (true)
+        var rows = batches(cancellationToken).GetAsyncEnumerator(cancellationToken);
+        await using (rows.ConfigureAwait(false))
         {
-            RecordBatch? batch;
-            try { batch = await plan.ReadAsync(reader, batchRows, cancellationToken).ConfigureAwait(false); }
-            catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested) { throw owner.Classified(e); }
-            if (batch is null) yield break;
-            yield return batch;
+            while (true)
+            {
+                try
+                {
+                    if (!await rows.MoveNextAsync().ConfigureAwait(false)) yield break;
+                }
+                catch (Exception e) when (e is not OperationCanceledException || !cancellationToken.IsCancellationRequested) { throw owner.Classified(e); }
+
+                yield return rows.Current;
+            }
+        }
+    }
+
+    /// <summary>The batches as they come, each one longer than <paramref name="rows"/> cut into slices of at most that many rows.</summary>
+    public static async IAsyncEnumerable<RecordBatch> Cut(IAsyncEnumerable<RecordBatch> batches, int rows, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        await foreach (var batch in batches.WithCancellation(cancellationToken).ConfigureAwait(false))
+        {
+            if (batch.Length <= rows)
+            {
+                yield return batch;
+                continue;
+            }
+
+            for (var offset = 0; offset < batch.Length; offset += rows) yield return batch.Slice(offset, Math.Min(rows, batch.Length - offset));
         }
     }
 

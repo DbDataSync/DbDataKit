@@ -14,7 +14,7 @@ public static class DatabaseApi
 
 /// <summary>
 /// A query or a statement in the database's own SQL, with its parameters by name. The text writes each parameter as the database's driver expects it: <c>@name</c> for SQL Server, PostgreSQL and MySQL, <c>:name</c> for Oracle,
-/// <c>$name</c> for DuckDB. A name is given here without its sign (<c>since</c>, not <c>@since</c>). Values are .NET values: <c>int</c>, <c>long</c>, <c>decimal</c>, <c>string</c>, <c>DateTime</c>, <c>DateOnly</c>, <c>byte[]</c>, <c>null</c>.
+/// <c>$name</c> for DuckDB, <c>@name</c> for a Flight SQL server and an ODBC data source (sent as positional <c>?</c> markers). A name is given here without its sign (<c>since</c>, not <c>@since</c>). Values are .NET values: <c>int</c>, <c>long</c>, <c>decimal</c>, <c>string</c>, <c>DateTime</c>, <c>DateOnly</c>, <c>byte[]</c>, <c>null</c>.
 /// </summary>
 /// <param name="Timeout">How long the database may take; null is the connection's own command timeout.</param>
 public sealed record DatabaseCommand(string Text, IReadOnlyDictionary<string, object?>? Parameters = null, TimeSpan? Timeout = null);
@@ -48,7 +48,7 @@ public sealed record DatabaseCatalogEntry(string? Catalog, string? Schema, strin
 /// </summary>
 public interface IDatabaseConnection : IAsyncDisposable
 {
-    /// <summary>The database engine the connection reaches (<c>sqlserver</c>, <c>postgres</c>, <c>mysql</c>, <c>oracle</c>, <c>duckdb</c>), so a caller writes its SQL for it.</summary>
+    /// <summary>The database engine the connection reaches (<c>sqlserver</c>, <c>postgres</c>, <c>mysql</c>, <c>oracle</c>, <c>duckdb</c>, <c>flightsql</c>, <c>odbc</c>), so a caller writes its SQL for it.</summary>
     string Engine { get; }
 
     /// <summary>Runs a query and opens its result. One result is open at a time on a connection.</summary>

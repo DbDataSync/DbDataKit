@@ -239,12 +239,14 @@ The Runner checks each call before anything reaches the system:
   the parse refuses it. A statement polyglot-sql cannot parse is refused too. PostgreSQL's `table orders` is one: write
   `select * from orders` instead.
 - Before a database connection opens, the host and port in its secret connection string must be the ones saved with the connection. Then the
-  address must be on the Runner's outbound list. A file server and an HTTP API are checked against the list the same way, and every connection
+  address must be on the Runner's outbound list. While the list limits the Runner, a connection string with no address the Runner can read is
+  refused with `outbound-unknown`. An ODBC string that names a DSN (`DSN=warehouse`) is one, because its server is in the driver manager's
+  settings: write `Driver={ODBC Driver 18 for SQL Server};Server=db.example,1433;...` instead. A file server and an HTTP API are checked against the list the same way, and every connection
   an HTTP client opens is checked too, so a redirect or a paging link to a host that is not listed is refused.
 - An HTTP request names a path under the connection's address. A full address such as `https://other.example/orders` is refused.
 
 A refused call fails in the task with a `ConnectionApiException` of kind `Permission` and a code: `binding-read-only`,
-`address-outside-connection`, `outbound-refused` or `outbound-mismatch`. Example: a job that runs `delete from orders` on a read-only
+`address-outside-connection`, `outbound-refused`, `outbound-mismatch` or `outbound-unknown`. Example: a job that runs `delete from orders` on a read-only
 `warehouse` slot gets "The slot 'warehouse' is bound to the connection 'warehouse_db' for reading only, so a statement that changes the database
 is refused before it reaches the system. [binding-read-only]".
 

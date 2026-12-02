@@ -201,6 +201,46 @@ public sealed class RunnerConnectorRuntimeTests : IDisposable
     }
 
     [Fact]
+    public async Task Flight_sql_and_odbc_connections_are_checked_against_the_outbound_list_by_the_address_in_their_connection_string()
+    {
+        var gate = new OutboundGate(OutboundList.Parse(["tcp://127.0.0.1:1", "tcp://db.example:1433"], "test"), "runner", _audit);
+        var definitions = new[]
+        {
+            new ConnectionDefinition { Name = "lake", Engine = "flightsql" },
+            new ConnectionDefinition { Name = "far-lake", Engine = "flightsql" },
+            new ConnectionDefinition { Name = "named", Engine = "odbc" },
+            new ConnectionDefinition { Name = "far-odbc", Engine = "odbc" },
+            new ConnectionDefinition { Name = "moved-odbc", Engine = "odbc", Address = new AddressSpec { Host = "db.example", Port = 1433 } },
+        };
+        var runtime = Runtime(definitions, gate, new Dictionary<string, string>
+        {
+            ["lake"] = "grpc://127.0.0.1:1;user=u;password=pw-1",
+            ["far-lake"] = "grpc+tls://flight.example:31337;token=pw-2",
+            ["named"] = "DSN=warehouse;UID=u;PWD=pw-3",
+            ["far-odbc"] = "Driver={ODBC Driver 18 for SQL Server};Server=tcp:other.example,1433;UID=u;PWD=pw-4",
+            ["moved-odbc"] = "Driver={ODBC Driver 18 for SQL Server};Server=evil.example;UID=u;PWD=pw-5",
+        });
+
+        Assert.Equal("outbound-refused", (await Refused(() => runtime.OpenAsync(Open("a", "far-lake", DatabaseApi.Id), CancellationToken.None))).Failure.Code);
+        Assert.Contains(_audit.Outbound, r => r is { Host: "flight.example", Port: 31337 });
+        Assert.Equal("outbound-refused", (await Refused(() => runtime.OpenAsync(Open("b", "far-odbc", DatabaseApi.Id), CancellationToken.None))).Failure.Code);
+        Assert.Contains(_audit.Outbound, r => r is { Host: "other.example", Port: 1433 });
+        var mismatch = await Refused(() => runtime.OpenAsync(Open("c", "moved-odbc", DatabaseApi.Id), CancellationToken.None));
+        Assert.Equal("outbound-mismatch", mismatch.Failure.Code);
+        Assert.Contains("evil.example:1433", mismatch.Message);
+        Assert.DoesNotContain("pw-5", mismatch.Message);
+
+        // a DSN keeps its server in the driver manager's settings, so the runner cannot check it while a list limits it
+        var unknown = await Refused(() => runtime.OpenAsync(Open("d", "named", DatabaseApi.Id), CancellationToken.None));
+        Assert.Equal("outbound-unknown", unknown.Failure.Code);
+        Assert.DoesNotContain("pw-3", unknown.Message);
+
+        // a listed address passes the check: the failure that follows is the connection's own (nothing listens there), never a refusal
+        var unreachable = await Assert.ThrowsAsync<ConnectionApiException>(() => runtime.OpenAsync(Open("e", "lake", DatabaseApi.Id), CancellationToken.None));
+        Assert.NotEqual(ConnectionApiFailureKind.Permission, unreachable.Failure.Kind);
+    }
+
+    [Fact]
     public void A_file_store_goes_where_its_server_or_endpoint_says()
     {
         Assert.Equal(new OutboundDestination("files.example", 22), HostedDestinations.FileStore(new ConnectionDefinition { Name = "a", Kind = ConnectionKinds.Sftp, FileServer = new FileServerSpec { Host = "Files.Example" } }));

@@ -2,7 +2,7 @@
   <PropertyGroup>
     <RootNamespace>DbDataKit.Connectors</RootNamespace>
     <PackageId>DbDataKit.Connectors</PackageId>
-    <Description>The shipped connectors: the files, database and HTTP connection APIs (version 1) over the suite's own clients. Files: SFTP, SCP, FTPS, SMB, S3 and Azure Blob. Databases: SQL Server, PostgreSQL, MySQL and MariaDB, Oracle, DuckDB, rows as Arrow record batches. HTTP: any API with its connection's sign-in.</Description>
+    <Description>The shipped connectors: the files, database and HTTP connection APIs (version 1) over the suite's own clients. Files: SFTP, SCP, FTPS, SMB, S3 and Azure Blob. Databases: SQL Server, PostgreSQL, MySQL and MariaDB, Oracle, DuckDB, Arrow Flight SQL servers and ODBC data sources, rows as Arrow record batches. HTTP: any API with its connection's sign-in.</Description>
     <NoWarn>$(NoWarn);CS1573;CS1572</NoWarn>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
@@ -23,6 +23,8 @@
     <ProjectReference Include="..\DbDataKit.Connections.MySql\DbDataKit.Connections.MySql.csproj" />
     <ProjectReference Include="..\DbDataKit.Connections.Oracle\DbDataKit.Connections.Oracle.csproj" />
     <ProjectReference Include="..\DbDataKit.Connections.DuckDb\DbDataKit.Connections.DuckDb.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connections.FlightSql\DbDataKit.Connections.FlightSql.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connections.Odbc\DbDataKit.Connections.Odbc.csproj" />
     <ProjectReference Include="..\DbDataKit.Metadata\DbDataKit.Metadata.csproj" />
     <ProjectReference Include="..\DbDataKit.Transfer\DbDataKit.Transfer.csproj" />
     <ProjectReference Include="..\DbDataKit.Transfer.SqlServer\DbDataKit.Transfer.SqlServer.csproj" />
