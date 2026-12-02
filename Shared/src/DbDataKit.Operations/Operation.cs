@@ -207,11 +207,11 @@ public sealed class OperationInputException(string message, Exception? inner = n
 /// </summary>
 public sealed class OperationFailedException(string message, Exception? inner = null) : Exception(message, inner)
 {
-    /// <summary>Why it failed, when a web caller is answered with a status of its own: <see cref="OperationFailures.NotFound"/> or <see cref="OperationFailures.Conflict"/>; null for any other failure.</summary>
+    /// <summary>Why it failed, when a web caller is answered with a status of its own: <see cref="OperationFailures.NotFound"/>, <see cref="OperationFailures.Conflict"/> or <see cref="OperationFailures.Forbidden"/>; null for any other failure.</summary>
     public string? Reason { get; init; }
 }
 
-/// <summary>The reasons a handler may give a failure (<see cref="OperationFailedException.Reason"/>), so a web endpoint answers 404 or 409 as an API of the same thing did before it was an operation.</summary>
+/// <summary>The reasons a handler may give a failure (<see cref="OperationFailedException.Reason"/>), so a web endpoint answers 404, 409 or 403 as an API of the same thing did before it was an operation.</summary>
 public static class OperationFailures
 {
     /// <summary>What the input names is not there (the note, the person): a web call is answered 404.</summary>
@@ -219,4 +219,7 @@ public static class OperationFailures
 
     /// <summary>What the input asks for clashes with what is there (an address another account holds): a web call is answered 409.</summary>
     public const string Conflict = "conflict";
+
+    /// <summary>What the input names is someone else's to change (a draft is its owner's), or a place the operation never writes: a web call is answered 403. It compares the person, never a role.</summary>
+    public const string Forbidden = "forbidden";
 }

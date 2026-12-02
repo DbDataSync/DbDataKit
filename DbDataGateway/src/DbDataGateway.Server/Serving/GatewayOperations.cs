@@ -178,7 +178,7 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
             return answer;
         })
     {
-        Role = OperationRoles.Viewer,
+        Needs = [Need.OnServer(OperationRoles.Viewer)],
         TargetInput = ["model"],
         DataSchema = QuerySchema,
     };
@@ -209,7 +209,7 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
             return Body(await store.ReadRowsAsync(StoreOf(caller), input.Model, input.Entity, query, cancellation).ConfigureAwait(false));
         })
     {
-        Role = OperationRoles.Viewer,
+        Needs = [Need.OnServer(OperationRoles.Viewer)],
         TargetInput = ["model"],
         DataSchema = RowsSchema,
     };
@@ -226,7 +226,7 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
         })
     {
         // writing master data is an author's, as on the store module's route
-        Role = OperationRoles.Author,
+        Needs = [Need.OnServer(OperationRoles.Author)],
         TargetInput = ["model"],
         Text = done => done.ChangeRequest is { } id ? $"The batch waits for the model's approver as the change request {id}." : $"Wrote {done.Applied} change(s).",
     };
@@ -242,14 +242,14 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
         EffectClass.RepoFilesOnly, (caller, input, _) => Task.FromResult(Checked(DraftsOf(caller).AddLayout(input.Kind, input.Name, input.Layout, true))))
     {
         // a person's own documents: a viewer drafts them, as on the views module's screens
-        Role = OperationRoles.Viewer,
+        Needs = [Need.OnServer(OperationRoles.Viewer)],
         TargetInput = ["name"],
     };
 
     public Operation<ViewPinInput, ViewChecked> ViewPin => new("view", "pin", "Pins one widget to a dashboard of yours, placed in the default layout below what is there",
         EffectClass.RepoFilesOnly, (caller, input, _) => Task.FromResult(Checked(DraftsOf(caller).Pin(input.Dashboard, input.WidgetId, input.Widget, true))))
     {
-        Role = OperationRoles.Viewer,
+        Needs = [Need.OnServer(OperationRoles.Viewer)],
         TargetInput = ["dashboard"],
     };
 
@@ -290,7 +290,7 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
         (caller, input, _) => Task.FromResult(Checked(DraftsOf(caller).Draft(kind, input.Name, input.Document, true))))
     {
         // a person's own documents: a viewer drafts them, as on the views module's screens
-        Role = OperationRoles.Viewer,
+        Needs = [Need.OnServer(OperationRoles.Viewer)],
         TargetInput = ["name"],
     };
 

@@ -166,6 +166,9 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// <summary>What the person holds on <paramref name="instance"/> (what <see cref="RelayAsync"/> checks a relayed call against): the lower of their role here and what the server lets this console grant, or what the identity home says.</summary>
     public ServerRole RolesHeldOn(RegisteredInstance instance, string userId, UserRole role) => HeldOn(instance, userId, role).Roles;
 
+    /// <summary>What the person holds in each project of <paramref name="instance"/>, as the identity home assigns it (the console's ceiling still limits it); null when the home says nothing of projects.</summary>
+    public IReadOnlyDictionary<string, ServerRole>? ProjectRolesHeldOn(RegisteredInstance instance, string userId, UserRole role) => HeldOn(instance, userId, role).Projects;
+
     /// <summary>
     /// A call to a registered server as the signed-in person that keeps the answer a stream (plan 30 PB06: a promotion reads a package's files from one group and sends them to another, so neither the body sent nor the one read can be held as JSON in memory).
     /// <paramref name="path"/> is the server's own (<c>api/v1/...</c>, no leading slash); <paramref name="content"/> goes as it is. The caller disposes the response. The relay's rules are the same as for a screen's call: a runner takes only the calls of
@@ -251,8 +254,9 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
             }
         }
 
-        // a Workspace server's routes each name the role they need: the relay checks it against what the person holds (in the route's project too) before forwarding, and the server checks it again
-        if (ServerProducts.RoleNeeded(product, context.Request.Method, path) is { } needed)
+        // a Workspace server's routes each name the role they need: the relay checks it against what the person holds (in the route's project too) before forwarding, and the server checks it again.
+        // A route the server answers through its operations is passed on unjudged: the operation decides, refuses with its own sentence and records the refusal.
+        if (!ServerProducts.ServerDecides(product, context.Request.Method, path) && ServerProducts.RoleNeeded(product, context.Request.Method, path) is { } needed)
         {
             var (roles, projects) = HeldOn(instance, userId, role);
             if (ServerProducts.ProjectOf(product, context.Request.Method, path) is { } project && projects?.TryGetValue(project, out var inProject) == true) roles |= inProject;

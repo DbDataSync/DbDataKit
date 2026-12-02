@@ -48,23 +48,23 @@ public sealed class UserOperations(IUserAccounts users, ISessionStore sessions, 
 {
     public Operation<UserListInput, UserList> List => new("user", "list", "Lists the people who can sign in here: role, whether enabled, address and the ways each signs in", EffectClass.OfflineOnly,
         (_, _, _) => Task.FromResult(new UserList([.. users.List().Select(Summarise)])))
-    { Role = OperationRoles.Admin };
+    { Needs = [Need.OnServer(OperationRoles.Admin)] };
 
     public Operation<UserUpdateInput, UserSummary> Update => new("user", "update", "Changes a person's role, whether they may sign in, or their address", EffectClass.RepoFilesOnly,
         (_, input, _) => Task.FromResult(UpdateUser(input)))
-    { Role = OperationRoles.Admin, TargetInput = ["id"], AsksEveryTime = true };
+    { Needs = [Need.OnServer(OperationRoles.Admin)], TargetInput = ["id"], AsksEveryTime = true };
 
     public Operation<UserCredentialRemoveInput, UserCredentialRemoved> RemoveCredential => new("user", "credential-remove", "Removes one way a person signs in (never their last)", EffectClass.RepoFilesOnly,
         (_, input, _) => Task.FromResult(RemoveOne(input)))
-    { Role = OperationRoles.Admin, TargetInput = ["id"], Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes };
+    { Needs = [Need.OnServer(OperationRoles.Admin)], TargetInput = ["id"], Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes };
 
     public Operation<InviteCreateInput, CreatedInvite> CreateInvite => new("invite", "create", "Makes an invitation link for a new person or for one who lost their way in; the link is shown once", EffectClass.RepoFilesOnly,
         (caller, input, _) => Task.FromResult(Invite(caller, input)))
-    { Role = OperationRoles.Admin, TargetInput = ["email", "for_user_id"], Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Outward };
+    { Needs = [Need.OnServer(OperationRoles.Admin)], TargetInput = ["email", "for_user_id"], Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Outward };
 
     public Operation<InviteListInput, InviteList> ListInvites => new("invite", "list", "Lists the invitations not yet used and not expired", EffectClass.OfflineOnly,
         (_, _, _) => Task.FromResult(new InviteList([.. invites.ListOutstanding().Select(i => new InviteSummary(i.Id, i.Role.ToString(), i.UserId, i.CreatedAtUtc, i.ExpiresAtUtc))])))
-    { Role = OperationRoles.Admin };
+    { Needs = [Need.OnServer(OperationRoles.Admin)] };
 
     /// <summary>Every operation of users and invitations, in the order the golden list of tools has them.</summary>
     public IReadOnlyList<Operation> All => [List, Update, RemoveCredential, CreateInvite, ListInvites];

@@ -48,6 +48,7 @@ public static class OperationActions
             {
                 OperationFailures.NotFound => new NotFoundObjectResult(body),
                 OperationFailures.Conflict => new ConflictObjectResult(body),
+                OperationFailures.Forbidden => new ObjectResult(body) { StatusCode = StatusCodes.Status403Forbidden },
                 _ => new BadRequestObjectResult(body),
             },
             _ => new ObjectResult(body) { StatusCode = StatusCodes.Status403Forbidden },

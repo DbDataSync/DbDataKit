@@ -10,8 +10,8 @@ namespace DbDataKit.Server;
 /// <summary>
 /// The operations of the servers this console manages, as the console offers them to agents beside its own: each paired server lists its operations through the relay
 /// (<see cref="ConsoleRelay.OperationsOfAsync"/>), and each one becomes a <see cref="RelayedOperation"/> named after its server (<c>package_publish_on_runner_east</c>). An agent's call of one runs
-/// through the console's <see cref="OperationPipeline"/> (the agent data rules, the approval in the person's inbox, the audit) and is then sent to the server as the person, where the server checks
-/// their roles. A server's list is kept for a few minutes; a server that does not answer offers what it listed last, or nothing, and a description this console cannot read is left out and logged.
+/// through the console's <see cref="OperationPipeline"/> (its needs, the agent data rules, the approval in the person's inbox, the audit) and is then sent to the server as the person, where the
+/// server checks its needs again with the same code. A server's list is kept for a few minutes; a server that does not answer offers what it listed last, or nothing, and a description this console cannot read is left out and logged.
 /// Design: docs/agent-tools.md#the-consoles-mcp-endpoint
 /// </summary>
 public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleRelay relay, IUserAccounts users, ILogger<ConsoleServerOperations> logger, TimeProvider? clock = null)
@@ -47,8 +47,8 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
     }
 
     /// <summary>
-    /// The caller of one operation: for a server's operation, the person with the roles they hold on that server (the ones the relay's token gives them there), so the console's role check and the
-    /// server's agree; for the console's own, the caller as it is.
+    /// The caller of one operation: for a server's operation, the person with the roles they hold on that server and in each of its projects (the ones the relay's token gives them there), so the
+    /// console's check of the operation's needs reads the project from the input as the server does, and the two agree; for the console's own, the caller as it is.
     /// </summary>
     public OperationCaller CallerOn(Operation operation, OperationCaller caller)
     {
@@ -56,8 +56,12 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
         ArgumentNullException.ThrowIfNull(caller);
         if (operation is not RelayedOperation { Server: { } server }) return caller;
         if (!_instances.TryGetValue(server, out var instanceId) || instances.Registry.Find(instanceId) is not { } instance || users.Get(caller.Person) is not { } user)
-            return caller with { Roles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) };
-        return caller with { Roles = OperationEndpoints.RoleNames(relay.RolesHeldOn(instance, user.Id, user.Role)) };
+            return caller with { Roles = new HashSet<string>(StringComparer.OrdinalIgnoreCase), Grants = [] };
+        return caller with
+        {
+            Roles = OperationEndpoints.RoleNames(relay.RolesHeldOn(instance, user.Id, user.Role)),
+            Grants = OperationEndpoints.ProjectGrants(relay.ProjectRolesHeldOn(instance, user.Id, user.Role)),
+        };
     }
 
     private async Task<IReadOnlyList<JsonObject>> DescriptionsOfAsync(RegisteredInstance instance, CancellationToken cancellation)

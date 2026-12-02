@@ -42,7 +42,13 @@ public static class OperationEndpoints
             }
         }
         var result = await pipeline.InvokeAsync(operation, who, input, approver?.Invoke(context), null, context.RequestAborted);
-        if (result.Error is not { } error) return Results.Json(result.Output);
+        return result.Error is { } error ? Refused(error) : Results.Json(result.Output);
+    }
+
+    /// <summary>The answer to a call that gave no output: <c>{ error, kind }</c>, 400 for an input that does not fit, the failure's status (<see cref="StatusOf"/>), and 403 for every refusal of the decision point.</summary>
+    public static IResult Refused(OperationError error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
         return Results.Json(new JsonObject { ["error"] = error.Message, ["kind"] = error.Kind }, statusCode: error.Kind switch
         {
             OperationErrorKinds.Input => StatusCodes.Status400BadRequest,
@@ -51,7 +57,7 @@ public static class OperationEndpoints
         });
     }
 
-    /// <summary>The status of a failure: 404 when what the input names is not there, 409 when it clashes with what is there, 422 otherwise.</summary>
+    /// <summary>The status of a failure: 404 when what the input names is not there, 409 when it clashes with what is there, 403 when it is someone else's, 422 otherwise.</summary>
     public static int StatusOf(OperationError error)
     {
         ArgumentNullException.ThrowIfNull(error);
@@ -59,10 +65,19 @@ public static class OperationEndpoints
         {
             OperationFailures.NotFound => StatusCodes.Status404NotFound,
             OperationFailures.Conflict => StatusCodes.Status409Conflict,
+            OperationFailures.Forbidden => StatusCodes.Status403Forbidden,
             _ => StatusCodes.Status422UnprocessableEntity,
         };
     }
 
     /// <summary>The role names a <see cref="ServerRole"/> stands for, with what it implies (an admin is also <c>operator</c> and <c>viewer</c>): the roles of an <see cref="OperationCaller"/>.</summary>
     public static IReadOnlySet<string> RoleNames(ServerRole role) => new HashSet<string>(ServerRoles.Names(ServerRoles.Close(role)), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The roles a person holds in each project, as an <see cref="OperationCaller"/>'s grants of kind <c>project</c>: the role names of each (with what they imply), limited by <paramref name="ceiling"/>
+    /// when one is given (what the server lets the console grant). Null or empty: none.
+    /// </summary>
+    public static IReadOnlyList<OperationGrant> ProjectGrants(IReadOnlyDictionary<string, ServerRole>? projects, ServerRole? ceiling = null) =>
+        projects is null ? [] : [.. projects.OrderBy(p => p.Key, StringComparer.Ordinal)
+            .Select(p => new OperationGrant("project", p.Key, RoleNames(ceiling is { } limit ? ServerRoles.Lower(p.Value, limit) : p.Value)))];
 }

@@ -19,7 +19,8 @@ namespace DbDataKit.Authoring.Server;
 /// <item><c>GET /api/v1/info</c>: who the server is (any role).</item>
 /// <item><c>GET /api/v1/projects</c> (viewer) and <c>POST /api/v1/projects</c> (admin, <c>{"id", "title"?, "kind"?}</c>): the projects hosted, and a new one. <c>GET /api/v1/projects/{project}</c> (viewer of that project): one project and the
 /// package it becomes on a Runner (<c>package</c>, null for a kind that makes none).</item>
-/// <item>the workspace calls of <see cref="DbDataKit.Authoring.WorkspaceApi"/> (list, create, abandon, the files of a draft: list, read, write, move, delete; changes, history, commit, push, merge), the same as every kind of project has, and <c>GET /api/v1/projects/{project}/workspaces/{id}/events</c> (viewer): what happened to a draft, from the state module.</item>
+/// <item>the workspace calls, the same as every kind of project has: those the Workspace's operations cover run them (<see cref="WorkspaceScreenRoutes"/>: list, create, abandon, the files of a draft:
+/// list, read, write, delete; commit; check), the rest are <see cref="DbDataKit.Authoring.WorkspaceApi"/>'s (move, changes, history, push, merge); and <c>GET /api/v1/projects/{project}/workspaces/{id}/events</c> (viewer): what happened to a draft, from the state module.</item>
 /// <item><c>GET /api/v1/app-build</c> (viewer): whether this server can build an app, and what it lacks. <c>POST .../workspaces/{id}/builds</c> (author) asks for a build of a draft; <c>GET .../builds</c>, <c>.../builds/{build}</c> and <c>.../builds/{build}/preview[/{path}]</c> (viewer) read them and show the built app, read only
 /// (<see cref="WorkspaceBuilds"/>, <see cref="WorkspacePreview"/>). This server sends a build nowhere: the console reads it and deploys it.</item>
 /// <item><c>GET .../builds/{build}/contents</c> and <c>.../builds/{build}/files/{sha256}</c> (viewer): what a build holds to send and its record (<see cref="BuildContents"/>, <see cref="BuildRecord"/>), and each file by hash, which the control service reads to deploy the build.</item>
@@ -87,7 +88,12 @@ public static class WorkspaceManagement
         }
     };
 
-    public static void Map(IEndpointRouteBuilder app, string instanceId, string product, string version, WorkspaceStore store, WorkspaceProjects projects, IAuditLog audit, Action<string> log, Workspaces workspaces, WorkspaceBuilds builds, DbDataKit.Outbound.OutboundGate? outbound = null)
+    /// <summary>
+    /// Maps the management API. <paramref name="operations"/> are the Workspace's operations, which answer the screens' calls they cover (<see cref="WorkspaceScreenRoutes"/>) through
+    /// <paramref name="pipeline"/>, the server's pipeline.
+    /// </summary>
+    public static void Map(IEndpointRouteBuilder app, string instanceId, string product, string version, WorkspaceStore store, WorkspaceProjects projects, IAuditLog audit, Action<string> log, Workspaces workspaces, WorkspaceBuilds builds,
+        WorkspaceOperations operations, DbDataKit.Operations.OperationPipeline pipeline, DbDataKit.Outbound.OutboundGate? outbound = null)
     {
         app.MapGet("/api/v1/info", () => Results.Json(new JsonObject
         {
@@ -146,7 +152,9 @@ public static class WorkspaceManagement
 
         // ---- workspaces: the shared calls, and the history this server keeps ----
 
-        DbDataKit.Authoring.WorkspaceApi.Map(app, projects, workspaces, new WorkspaceApiOptions("dbdataworkspace.local", Outbound: outbound, Changed: Recorder(store, log)));
+        // the calls the operations cover run them; the shared calls answer the rest (moving a file, the history, push and merge)
+        WorkspaceScreenRoutes.Map(app, operations, pipeline);
+        DbDataKit.Authoring.WorkspaceApi.Map(app, projects, workspaces, new WorkspaceApiOptions("dbdataworkspace.local", Outbound: outbound, Changed: Recorder(store, log), HostRunsOperations: true));
 
         app.MapGet("/api/v1/projects/{project}/workspaces/{id}/events", (string project, string id, HttpContext context) =>
         {
@@ -228,21 +236,7 @@ public static class WorkspaceManagement
             });
         });
 
-        // the draft checked by its kind's own validators (the ones the standalone product runs); a finding is a diagnostic, never an error status
-        app.MapGet("/api/v1/projects/{project}/workspaces/{id}/check", async (string project, string id, HttpContext context) =>
-        {
-            if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
-            if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
-            var kind = projects.Kinds.Find(store.FindProject(hosted.Id)!.Kind);
-            if (kind is null) return Results.Json(new { error = $"The project '{hosted.Id}' is of a kind this server does not know ({store.FindProject(hosted.Id)!.Kind})." }, statusCode: StatusCodes.Status409Conflict);
-            var diagnostics = await DraftCheck.RunAsync(kind, workspaces.RootOf(workspace), context.RequestAborted);
-            return Results.Json(new JsonObject
-            {
-                ["kind"] = kind.Name,
-                ["ok"] = !diagnostics.Any(d => d.IsError),
-                ["diagnostics"] = new JsonArray([.. diagnostics.Select(d => (JsonNode?)new JsonObject { ["severity"] = d.Severity, ["code"] = d.Code, ["message"] = d.Message, ["file"] = d.File, ["line"] = d.Line })]),
-            });
-        });
+        // the draft checked by its kind's own validators is the operation workspace check (WorkspaceScreenRoutes); a finding is a diagnostic, never an error status
 
         // compile, lowered text and the offline sample of a draft (plan 33 SC20l): the product's own program on a copy or read only, offline, the draft untouched; an author writes what a compile made through the file routes
         static JsonArray DiagnosticsJson(IEnumerable<ProjectDiagnostic> found) => new([.. found.Select(d => (JsonNode?)new JsonObject { ["severity"] = d.Severity, ["code"] = d.Code, ["message"] = d.Message, ["file"] = d.File, ["line"] = d.Line })]);

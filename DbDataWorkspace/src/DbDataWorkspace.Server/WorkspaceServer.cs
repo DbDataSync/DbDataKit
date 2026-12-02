@@ -147,13 +147,13 @@ public static class WorkspaceServer
         var builds = new WorkspaceBuilds(settings.Directory, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), log, kinds, sandbox);
         app.Lifetime.ApplicationStopping.Register(builds.Dispose);
         var projects = new WorkspaceProjects(settings.Directory, store, kinds);
-        WorkspaceManagement.Map(app, instanceId, WorkspaceSettings.Product, Version, store, projects, audit, log, workspaces, builds, outbound);
-
-        // the Workspace's own operations, which the console offers to agents on its MCP endpoint: run here as the person the console's token names, with their roles on this server, and recorded
-        // in the management audit
+        // the Workspace's own operations, which its screens' calls run and the console offers to agents on its MCP endpoint: run here as the person the console's token names, with their roles on
+        // this server and in each project, and recorded in the management audit
         var http = app.Services.GetRequiredService<IHttpContextAccessor>();
         var operations = new WorkspaceOperations(store, projects, workspaces, builds, caller => http.HttpContext?.ManagementTokenOrNull()?.SubjectName ?? caller.Person, WorkspaceManagement.Recorder(store, log));
-        app.MapServerOperations(new OperationCatalog(operations.All), new OperationPipeline(new OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) }));
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) });
+        WorkspaceManagement.Map(app, instanceId, WorkspaceSettings.Product, Version, store, projects, audit, log, workspaces, builds, operations, pipeline, outbound);
+        app.MapServerOperations(new OperationCatalog(operations.All), pipeline);
         return app;
     }
 

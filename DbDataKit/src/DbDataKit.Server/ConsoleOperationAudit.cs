@@ -34,6 +34,8 @@ public sealed class ConsoleOperationAudit(AuditLog audit, ILogger<ConsoleOperati
         var detail = new Dictionary<string, object?> { ["caller"] = entry.Caller.Describe(), ["outcome"] = entry.Outcome };
         if (entry.Rule is not null) detail["rule"] = entry.Rule;
         if (entry.Approval is not null) detail["approval"] = entry.Approval;
+        // the target is the first object the operation's needs name; the others, and the input that names what it acted on, are here
+        if (entry.Details.Count > 0) detail["details"] = entry.Details;
         var noun = entry.Operation.Split(' ')[0];
         return new AuditEvent("person", entry.Caller.Person, VerbOf(entry.Operation), OutcomeOf(entry.Outcome),
             ViaKind: entry.Caller.Connection switch
@@ -44,7 +46,7 @@ public sealed class ConsoleOperationAudit(AuditLog audit, ILogger<ConsoleOperati
                 _ => "console",
             },
             ViaId: entry.Caller.Via,
-            TargetKind: entry.Target is null ? null : noun.Replace('-', '_'),
+            TargetKind: entry.Target is null ? null : entry.Objects.Count > 0 ? entry.Objects[0].Kind : noun.Replace('-', '_'),
             TargetId: entry.Target is { Length: > 300 } target ? target[..300] : entry.Target,
             Detail: JsonSerializer.Serialize(detail));
     }
