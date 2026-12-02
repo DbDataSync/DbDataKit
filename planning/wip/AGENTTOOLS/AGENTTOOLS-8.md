@@ -7,10 +7,14 @@
   for both. Every input names its project first (`WorkspaceOperations.ProjectInput`). The Workspace's golden lists them after the commands.
 - slice 2: the Workspace maps them with `MapServerOperations`; `ServerOperationAudit` (`DbDataKit.Web`) writes each call into the management audit
   as the person's (`file.write`, the target, `ok` or the refusal). `WorkspaceOperationsTests`.
+- slice 3: `AgentAuthorsOnWorkspaceTests` (`DbDataKit.Server.Servers.Tests`): through the console's `/mcp`, an agent makes a build, a sync and a store
+  project, a draft, writes, commits, checks and builds each as the person, each change waiting in the console's inbox; a denied write and a denied
+  abandon change nothing. Publishing is not in it: the console's deploy (`POST /api/deploys`) is not an operation yet.
 
 ## Not built yet
 
-- slice 3: the console's MCP test through /mcp
+- publishing a build through `/mcp`: needs the console's deploy as an operation (AGENTTOOLS-7, delivery)
+- preview through `/mcp` (an app's built page, a Build draft's compile and sample, a Sync draft's scripts)
 - slice 4: the build-helper agent on a Workspace build project
 
 ## Open questions

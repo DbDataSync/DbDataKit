@@ -1,0 +1,167 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using DbDataKit.State;
+using DbDataKit.Web.Trust;
+using DbDataWorkspace.Server;
+using DbDataWorkspace.Tests;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DbDataKit.Server.Servers.Tests;
+
+/// <summary>
+/// An outside agent authors on a Workspace server through the console's MCP endpoint, as the person who connected it: the Workspace's own operations are tools named after it
+/// (<c>file_write_on_workspace</c>), each change waits in the person's inbox on the console and runs on the Workspace as the person once they approve it, a read runs at once, and a denied step
+/// changes nothing. A Build, a Sync and a Store project are each made, drafted, written, committed, checked and built this way (the stand-in <c>dbdatabuild</c> and <c>dbdatasync</c> of the
+/// Workspace's tests play the programs; a Store model is checked in process).
+/// </summary>
+public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
+{
+    private readonly string root = Path.Combine(Path.GetTempPath(), "ddk-agent-workspace-" + Guid.NewGuid().ToString("N")[..8]);
+    private WebApplication workspace = null!;
+    private WebApplication console = null!;
+    private HttpClient http = null!;
+    private string session = null!;
+    private string token = null!;
+    private int ids;
+
+    public async ValueTask InitializeAsync()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("the stand-in dbdatabuild and dbdatasync are shell scripts");
+        var workspaceDirectory = Path.Combine(root, "workspace");
+        Directory.CreateDirectory(workspaceDirectory);
+        workspace = WorkspaceServer.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0")) { BuildExecutable = FakeBuild.Create(), SyncExecutable = FakeSync.Create() },
+            WorkspaceServer.Certificate(workspaceDirectory), _ => { });
+        await workspace.StartAsync();
+
+        var consoleDirectory = Path.Combine(root, "console");
+        console = ConsoleHost.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
+        await console.StartAsync();
+        var code = WorkspaceState.Pairing(workspaceDirectory).Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Author | ServerRole.Approver));
+        await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(new Uri(workspace.Urls.First()), code.Code, "Workspace", default);
+        http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
+
+        var ana = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", "ana@example.com", UserRole.Admin, emailVerified: true);
+        session = console.Services.GetRequiredService<ISessionStore>().Create(ana.Id).Id;
+        var client = (string)(await Send(HttpMethod.Post, "/api/agents/clients", new McpClientBody("claude-code"))).Body!["id"]!;
+        token = (string)(await Send(HttpMethod.Post, $"/api/agents/clients/{client}/tokens", new McpClientTokenBody())).Body!["token"]!;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        http?.Dispose();
+        if (console is not null) { await console.StopAsync(); await console.DisposeAsync(); }
+        if (workspace is not null) { await workspace.StopAsync(); await workspace.DisposeAsync(); }
+        try { Directory.Delete(root, true); }
+        catch (IOException ex) { Console.Error.WriteLine($"The test folder {root} was not removed: {ex.Message}"); }
+    }
+
+    private async Task<(HttpStatusCode Status, JsonNode? Body)> Send(HttpMethod method, string path, object? body = null, string? bearer = null)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (bearer is null) request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
+        else request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        if (body is not null) request.Content = JsonContent.Create(body);
+        using var response = await http.SendAsync(request);
+        var text = await response.Content.ReadAsStringAsync();
+        return (response.StatusCode, text.Length > 0 && text[0] is '{' or '[' ? JsonNode.Parse(text) : null);
+    }
+
+    /// <summary>One tool call through <c>/mcp</c> with the agent's token.</summary>
+    private async Task<JsonNode> Call(string tool, JsonObject arguments)
+    {
+        var message = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = ++ids, ["method"] = "tools/call", ["params"] = new JsonObject { ["name"] = tool, ["arguments"] = arguments } };
+        var (status, body) = await Send(HttpMethod.Post, "/mcp", message, token);
+        Assert.Equal(HttpStatusCode.OK, status);
+        return body!["result"]!;
+    }
+
+    private static string Text(JsonNode result) => (string)result["content"]![0]!["text"]!;
+
+    /// <summary>A read: it runs at once, as the person, and gives its output.</summary>
+    private async Task<JsonNode> Read(string tool, JsonObject arguments)
+    {
+        var result = await Call(tool, arguments);
+        Assert.False((bool)result["isError"]!, Text(result));
+        return result["structuredContent"]!;
+    }
+
+    /// <summary>A change: nothing runs until the person answers it in the console's inbox; on a yes it runs once on the Workspace, and the agent reads what it gave with <c>approval_status</c>.</summary>
+    private async Task<JsonNode?> Change(string tool, JsonObject arguments, bool approve = true)
+    {
+        var asked = await Call(tool, arguments);
+        Assert.True((bool)asked["isError"]!);
+        Assert.Contains("waits for", Text(asked));
+        var waiting = Assert.Single((await Send(HttpMethod.Get, "/api/agents/approvals")).Body!.AsArray())!;
+        Assert.Equal(("claude-code", tool), ((string)waiting["agent"]!, (string)waiting["tool"]!));
+        var request = (string)waiting["id"]!;
+
+        var (answered, answer) = await Send(HttpMethod.Post, $"/api/agents/approvals/{request}", new AnswerBody(approve));
+        Assert.Equal(HttpStatusCode.OK, answered);
+        var status = await Read("approval_status", new JsonObject { ["id"] = request });
+        if (!approve)
+        {
+            Assert.Equal("denied", (string)status["status"]!);
+            return null;
+        }
+        Assert.True((bool)answer!["ran"]!, answer.ToJsonString());
+        Assert.Equal(("approved", true), ((string)status["status"]!, (bool)status["ran"]!));
+        return JsonNode.Parse((string)status["output"]!);
+    }
+
+    [Theory]
+    [InlineData("build", "dbdatabuild.yml")]
+    [InlineData("sync", "config/notes.md")]
+    [InlineData("store", "models/notes.md")]
+    public async Task An_agent_makes_drafts_writes_commits_checks_and_builds_a_project_as_the_person_each_change_waiting_for_their_approval(string kind, string path)
+    {
+        var project = $"{kind}-orders";
+        await Change("project_create_on_workspace", new JsonObject { ["project"] = project, ["kind"] = kind });
+        var draft = (string)(await Change("workspace_create_on_workspace", new JsonObject { ["project"] = project, ["name"] = "agent" }))!["id"]!;
+        var at = new JsonObject { ["project"] = project, ["workspace"] = draft };
+
+        // the agent reads the draft's files at once, and its write waits for Ana
+        Assert.NotEmpty((await Read("file_list_on_workspace", (JsonObject)at.DeepClone()))["files"]!.AsArray());
+        var before = kind == "build" ? (string)(await Read("file_read_on_workspace", new JsonObject { ["project"] = project, ["workspace"] = draft, ["path"] = path }))["content"]! : "";
+        var written = await Change("file_write_on_workspace", new JsonObject { ["project"] = project, ["workspace"] = draft, ["path"] = path, ["content"] = before + "# written by the agent\n" });
+        Assert.Equal(path, (string)written!["path"]!);
+        Assert.True((bool)(await Change("workspace_commit_on_workspace", new JsonObject { ["project"] = project, ["workspace"] = draft, ["message"] = "The agent's change" }))!["committed"]!);
+
+        var check = await Read("workspace_check_on_workspace", (JsonObject)at.DeepClone());
+        Assert.True((bool)check["ok"]!, check.ToJsonString());
+        var build = (string)(await Change("build_start_on_workspace", (JsonObject)at.DeepClone()))!["id"]!;
+        JsonNode shown = null!;
+        for (var i = 0; i < 300; i++)
+        {
+            shown = await Read("build_show_on_workspace", new JsonObject { ["project"] = project, ["workspace"] = draft, ["build"] = build });
+            if ((string)shown["status"]! is "succeeded" or "failed") break;
+            await Task.Delay(100);
+        }
+        Assert.True((string)shown["status"]! == "succeeded", shown.ToJsonString());
+
+        // the Workspace ran each change as Ana, through her own roles there: the draft and its commit are hers
+        var drafts = await Read("workspace_list_on_workspace", new JsonObject { ["project"] = project });
+        var mine = Assert.Single(drafts["workspaces"]!.AsArray())!;
+        Assert.Equal(("Ana", true), ((string)mine["owner"]!, (bool)mine["mine"]!));
+        var audited = console.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: "file.write.on.workspace")).Select(r => r.Entry).ToList();
+        Assert.Contains(audited, e => (e.Outcome, e.ViaKind, e.ViaId, e.TargetId) == (AuditEvent.Ok, "mcp_client", "claude-code", path));
+    }
+
+    [Fact]
+    public async Task A_denied_step_changes_nothing_on_the_workspace()
+    {
+        await Change("project_create_on_workspace", new JsonObject { ["project"] = "territories", ["kind"] = "store" });
+        var draft = (string)(await Change("workspace_create_on_workspace", new JsonObject { ["project"] = "territories", ["name"] = "agent" }))!["id"]!;
+        var at = new JsonObject { ["project"] = "territories", ["workspace"] = draft };
+        var files = (await Read("file_list_on_workspace", (JsonObject)at.DeepClone()))["files"]!.ToJsonString();
+
+        Assert.Null(await Change("file_write_on_workspace", new JsonObject { ["project"] = "territories", ["workspace"] = draft, ["path"] = "models/extra.md", ["content"] = "no" }, approve: false));
+        Assert.Null(await Change("workspace_abandon_on_workspace", (JsonObject)at.DeepClone(), approve: false));
+
+        Assert.Equal(files, (await Read("file_list_on_workspace", (JsonObject)at.DeepClone()))["files"]!.ToJsonString());
+        Assert.Empty((await Read("workspace_changes_on_workspace", (JsonObject)at.DeepClone()))["changes"]!.AsArray());
+        Assert.Single((await Read("workspace_list_on_workspace", new JsonObject { ["project"] = "territories" }))["workspaces"]!.AsArray());
+    }
+}
