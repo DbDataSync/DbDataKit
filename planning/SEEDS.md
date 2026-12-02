@@ -35,22 +35,9 @@ so a seed differs from a sample only in where it lives and that it is published 
 | SEEDS-2 | Build projects: publishing a version includes `seeds/`, and deploying it on a Runner loads them with the seed loader (`Seeds` and `SeedTarget` in `DbDataKit.SampleData`). | none | M | a test deploys a version, then a second one with a row added, one changed and one removed, and the target matches each time, in CI |
 | SEEDS-3 | Store projects: the same for a store project's entities. | none | M | the same test as SEEDS-2 on a store project, in CI |
 | SEEDS-4 | An editor screen: a Seeds tab in the build and store project Designers lists each seed with its table and rows, runs a seed to preview what a deploy would load, and shows the deploy's planned inserts, updates and deletes against a channel. | SEEDS-2, SEEDS-3 | M | a browser story adds a seed, previews it and sees the planned changes, in CI |
+| SEEDS-5 | **A delete guard on seed loads (low priority):** a seed load takes the delete guard Sync's reconcile and Transfer's `key_reconcile_delete` already have (`DeleteGuard`: `mode: none` or `mode: ratio` with `maxRatio`, default 0.5), set per seed with the same YAML, so a seed that would delete more than its threshold of its table's rows is refused until confirmed. The deploy's review (SEEDS-4) highlights such a seed and asks for a confirmation of that seed, the same in every channel; a deploy by command takes the confirmation as an option. Reuses the guard's types and YAML converter rather than a seed-only setting | SEEDS-4 | S | a test deploys a seed emptied to its header and sees it refused naming the table and the counts, then loaded once confirmed; a seed with `mode: none` loads with no confirmation; SEEDS-4's screen test shows the highlight |
 
 ## Proposed decisions
-
-### SEEDS-P1: a load that deletes most of a seed's table (default, awaiting the owner)
-
-**Scenario.** An author empties `seeds/ref/country.csv` by mistake (or keeps only its header) and deploys the version to `prod`, where
-`ref.country` holds 250 rows that the models join to.
-
-**Options.**
-1. (Built) The load deletes the 250 rows, as for any other change to the seed: the seed owns the whole table, and `SeedTarget.PlanAsync` gives the
-   counts a screen shows before the deploy (SEEDS-4). No delete guard runs (Transfer's `key_reconcile_delete` is called with `DeleteGuard.None`).
-2. The deploy warns when a seed deletes more than half of its table's rows (or all of them), naming the table and the counts, and loads anyway.
-3. Transfer's ratio guard refuses the load until the author confirms.
-
-**Recommendation.** 1: an empty seed is a valid seed (a status list that is retired), the planned counts are on the deploy's screen, and a refusal
-in one channel would make `prod` differ from the others. 2 is cheap to add if the owner wants a warning in the deploy's log.
 
 ### SEEDS-P2: what counts as a changed row (default, awaiting the owner)
 
