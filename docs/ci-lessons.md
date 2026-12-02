@@ -544,6 +544,8 @@ second jar on the class path). It downloads them when it builds, unless JDBC is 
 
 ### Build conformance (nightly `dbdatabuild-conformance-full`)
 
+The full conformance run is a job of the promotion run, twice a day on `next`; it has no schedule of its own ("The promotion run").
+
 | Signature | Cause | Fix |
 | --- | --- | --- |
 | `EngineDifferenceProbes...(name: "sqlserver2025-160")`: `N undocumented difference(s): re_matches: engine-error ...` on the nightly only, the PR runs are green | the 2025 probes fall back to the documented differences of the plain `sqlserver` probe (`KnownKey`). Moving `mssql` to SQL Server 2025 made the plain probe agree with DuckDB, so its entries were deleted (cc41cf6e), and the level-160 run lost the entries it shared (REGEXP_LIKE does not exist below compatibility level 170). The PR jobs do not run the 2025 engine; only the nightly does | give the 160 run its own `sqlserver2025-160:<id>` entry with the reason. When an engine entry is deleted from `Known`, run the probe on every engine that falls back to it (`sqlserver2025-160`, locally with `DBDATAKIT_TEST_MSSQL2025` set to any SQL Server 2025) |
@@ -560,7 +562,8 @@ second jar on the class path). It downloads them when it builds, unless JDBC is 
 **What the change affects**, runs `scripts/affected.py` on the files the pull request changes and writes its answer as a table in the run's summary:
 each suite, whether it runs, which of its legs run, and why. The workflow then calls the suites:
 
-- **Tier 1, always:** Repository checks (`checks`) and Planning work in progress (`wip`).
+- **Tier 1, always:** Repository checks (`checks`), and Planning work in progress (`wip`) on a pull request into `next`. A pull request into
+  `main` skips `wip`: the promotion run checks for work in progress on every commit it moves `main` to.
 - **Tier 2, what the change affects:** the product workflows (Build, Gateway, Kit, Runner, Store, Sync, Workspace), Shared CI, Distribution files,
   Distribution MSI and the Sandbox wslc check, each with the legs the answer names. A suite that is not needed shows as skipped.
 - **Pull request passed:** one check that is green when every job above passed or was skipped as not needed.
@@ -597,8 +600,16 @@ python3 -I scripts/affected.py --base origin/next
 ```
 
 **A push** to `main` or `next` runs every leg of each product whose path list matches, Windows and engines included, so whatever a pull request
-skipped is run within the hour of its merge. This holds until the daily full run on `next` has been green for a week; pushes then run only what
-their pull request ran. A push starts the product workflows as before: a push that changes **only** planning, documentation or Markdown starts no
+skipped is run within the hour of its merge. Once the promotion run ("The promotion run") has been green on `next` for a week, pushes can run only
+what their pull request ran, and every leg then runs only in the promotion run:
+
+- The repository variable `DBDATAKIT_CI_PUSH_AFFECTED` is not set (as now): a push runs every leg.
+- It is `true`: the first job of each suite (`_changes.yml`) runs `scripts/affected.py` on the pushed range (`before..after`) and runs the legs
+  it answers for that suite, with Build's slow engines off, as on the pull request. Set it with
+  `gh variable set DBDATAKIT_CI_PUSH_AFFECTED --body true`, or in Settings, Secrets and variables, Actions, Variables. Delete it to go back.
+  Distribution files, Distribution MSI and the Sandbox wslc check keep their own path lists either way.
+
+A push starts the product workflows as before: a push that changes **only** planning, documentation or Markdown starts no
 product suite. The list is `PRODUCT_IGNORE` in `scripts/ci_paths.py`, written as the `paths-ignore` of the `push` trigger of every product CI
 (`scripts/tests/test_ci_paths.py` keeps the workflows and the list equal):
 
@@ -763,24 +774,26 @@ python3 -I scripts/test_retry_probe.py --out /tmp/retry-probe --playwright-dir D
 | `Unknown option '--retry-failed-tests'` when a test program starts | the test project does not reference `Microsoft.Testing.Extensions.Retry` | add `<PackageReference Include="Microsoft.Testing.Extensions.Retry" />` beside `xunit.v3` in the project, or put the project under `Shared/tests` |
 | `error: unknown option: --retry-failed-tests` when a built test program is run directly (`tests/<Name>/bin/Release/net10.0/<Name>`) | without `<UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>` the program runs xunit's own console runner, which has no retry; `dotnet test --project` starts it in Microsoft.Testing.Platform mode either way. The projects under `Shared/tests` set it; the products' test projects do not | run it with `dotnet test --project`, or set the property in the project |
 | `error NU1010: The following PackageReference items do not define a corresponding PackageVersion item` for every package of every project, `xunit.v3` included | `Directory.Packages.props` is not well-formed XML, for example `--` inside a `<!-- -->` comment, which XML forbids; MSBuild then reads no `PackageVersion` at all | keep `--` out of the file's comments; `python3 -c "import xml.dom.minidom as m; m.parse('Directory.Packages.props')"` names the line |
+| `dotnet test --solution DbDataKit.Shared.slnx` stops at once with `Unable to proceed with project '.../DbDataKit.Runner.TestPackage.csproj'. Ensure you have a runnable project type` | `Shared/tests/Directory.Build.props` gives every project under `Shared/tests` the retry package, and it makes a helper project (a test package, a child program, a probe) look like a test program to `dotnet test`; the helpers remove `xunit.v3` but kept the retry package | a project under `Shared/tests` that is not a test removes both: `<PackageReference Remove="xunit.v3" />` and `<PackageReference Remove="Microsoft.Testing.Extensions.Retry" />` |
 | `vstest: the run failed (exit code 1) and its results name no failed test` | the build failed, the test host crashed, or no test matched the filter; nothing can be run again by name | read the log above the line; a crash names the test that was running in the host's own output |
 | the report step prints `no Playwright report at ...` | the browser stories did not run, or the run stopped before writing its report (a `webServer` that never started) | read the step that ran `npx playwright test` |
 
 ### The next branch
 
 Code reaches `main` through `next` (CLAUDE.md, "Branches"). A subject's pull request from `work/<slug>` goes into `next` and merges when its checks
-are green. Planning and docs go to `main` straight away. **Planned:** a promotion run that fast-forwards `main` to a commit of `next` whose full
-run passed. Until it exists, code reaches `main` by hand: when the owner says so, a session or the reviewer fast-forwards `main` to a commit
-of `next` whose runs on `next` are green (`git push origin <sha>:refs/heads/main`, a fast-forward only, never forced). The first such push brings
-`promotion.yml` to `main`, so its schedule can run.
+are green. Planning and docs go to `main` straight away. Code reaches `main` through the promotion run ("The promotion run"), which
+fast-forwards `main` to a commit of `next` that passed tier 3. Its schedule and its dispatch work only once `promotion.yml` is on `main`. Until
+then, when the owner says so, a session or the reviewer fast-forwards `main` by hand to a commit of `next` whose runs on `next` are green
+(`git push origin <sha>:refs/heads/main`, a fast-forward only, never forced). The first such push brings `promotion.yml` to `main`.
 
 Every task branch and every `work/<slug>` starts from `origin/next` and merges `next` when it moves, so it is tested against the code it will merge
 into. `next` always contains `main`, so a branch made from it has every planning and docs change too.
 
 What runs where:
 
-- A pull request into `next` or `main`: the workflow **Pull request**, which runs Repository checks, Planning work in progress (it fails while a
-  file exists under `planning/wip/`) and the suites the change affects ("Which changes start which workflow").
+- A pull request into `next`: the workflow **Pull request**, which runs Repository checks, Planning work in progress (it fails while a file
+  exists under `planning/wip/`) and the suites the change affects ("Which changes start which workflow"). A pull request into `main` runs the
+  same, without Planning work in progress.
 - A push to `next` (a pull request merged into it): the same workflows as a push to `main`.
 - A push to `main`: those workflows, and **Merge main into next** (`.github/workflows/merge-main-into-next.yml`). It merges `main` into `next`, or
   fast-forwards `next` when `next` has nothing of its own, and pushes without forcing. A conflict fails the run: its summary names the files, and
@@ -788,7 +801,7 @@ What runs where:
 
 `scripts/check_branches.py` (in Repository checks) fails when a workflow or script pushes to `main`, pushes every branch, or pushes without naming
 a branch, and when a workflow runs for `main` but not for `next`. The one file it allows to push to `main` is the promotion run's,
-`.github/workflows/promotion.yml`, which does not exist yet.
+`.github/workflows/promotion.yml`, and it fails when that file forces a push (`--force`, `-f`, `--force-with-lease`, a `+` refspec).
 
 Example: a session pushes a change to `planning/CI.md` to `main`. Within a few minutes **Merge main into next** shows "Merged 'main' (…) into
 'next'", and `git log origin/next -1` is a merge commit with that change.
@@ -801,6 +814,77 @@ Example: a session pushes a change to `planning/CI.md` to `main`. Within a few m
 | a merge commit `Merge main (...) into next` on `next` has no product CI run | the workflow pushes with its own token, and a push made with that token starts no workflow | expected: what it brings from `main` is planning and docs, or code that was tested on `next` already |
 | `check_branches.py`: `<file>:<line>: runs on pull requests into main and not on pull requests into next` | a workflow lists `main` in `branches:` of a trigger and not `next` | add `next` (`branches: [main, next]`); a workflow meant for `main` alone goes in `MAIN_ONLY` of the check, with the reason |
 | `check_branches.py`: `` `git push` writes main `` or `names no destination` | a workflow or script pushes to `main`, or runs a bare `git push` whose branch depends on what is checked out | push code to `next` through a pull request; in a script, name the branch (`git push origin "$SHA:refs/heads/<branch>"`) |
+
+### The promotion run
+
+The workflow **Promotion** (`.github/workflows/promotion.yml`) runs tier 3 on one commit: every suite with every leg. When it was started on
+`next` and every suite passed, it fast-forwards `main` to that commit.
+
+What tier 3 runs: Repository checks, Planning work in progress, Shared CI (with the State and Scheduling suites on the previous engines), the
+CI of every product (Build, Gateway, the console, Runner, Store, Sync, Workspace) with its engines, Windows legs, web tests and browser stories,
+Build's slow engines and its full conformance run (`dbdatabuild-conformance-full.yml`, which has no schedule of its own), Distribution files,
+Distribution MSI and the Sandbox wslc check. Each is its own workflow, called with no selection, so it runs what a push runs when everything
+changed.
+
+When it runs:
+
+- **Twice a day** (03:41 and 15:41 UTC). The schedule runs on `main`, whose head is not the commit to test, so the scheduled run only starts
+  a run on `next`. It starts nothing when `next` is the same commit as `main`, or when the head of `next` already has a green or running
+  Promotion run.
+- **By hand**, on any branch:
+
+  ```
+  gh workflow run promotion.yml --ref next                     # tier 3 on the head of next, then the fast-forward of main when green
+  gh workflow run promotion.yml --ref next -f promote=false    # tier 3 only; the summary says what the fast-forward would do
+  gh workflow run promotion.yml --ref main                     # tier 3 on the head of main, before a stable release
+  ```
+
+  A run started on any branch but `next` never pushes: its last job says what it would do.
+
+The run's last two jobs:
+
+- **Tier 3 report** (`scripts/promotion.py report`) writes the run's summary. A red run lists the suites that did not pass (failed, cancelled
+  or skipped) and the jobs that failed in them. Every run lists the tests retried in the last seven days, from the retry reports of every CI
+  run ("Retries and the retry report"): each test, how often it passed on its retry, how often it failed twice, in which jobs, and its newest
+  failure. The job fails when a suite did not pass, so `main` stays where it was.
+- **Fast-forward main** pushes the tested commit to `main` with `git push origin "$SHA:refs/heads/main"`, a plain push that GitHub refuses
+  when it is not a fast-forward. It needs nothing but the run's own token with `contents: write`: the commits are already in the repository, so
+  this token may move `main` over changes to workflow files too. A push made with this token starts no workflow, so `main` runs nothing again
+  for a commit tier 3 has tested. The protection of `main` may block force pushes and deletion; a rule that requires a pull request or a status
+  check refuses this push.
+
+To see the tests retried in the last week from a machine:
+
+```
+python3 -I scripts/promotion.py retried --repo DbDataSync/DbDataKit
+```
+
+**A stable release** (`suite-release.yml` and each product's release workflow, without `beta`, `snapshot` or `dry_run`) needs a green tier 3
+run. The step **Require a green tier 3 run** (`scripts/promotion.py require-green`) passes in two cases:
+
+- The commit has a successful Promotion run that was dispatched (a scheduled run on `main` tests nothing and does not count).
+- The nearest commit before it (first parents) has one, only planning, documentation or Markdown changed since, and the commit's own
+  Repository checks run is green.
+
+Otherwise the release stops before it builds anything, naming the missing run. Example: `main` is at a commit of `next` that the promotion run
+moved it to, followed by a planning push. The release of `main` passes, because the planning commit is covered by the run on the commit before
+it. A beta or a snapshot needs no tier 3 run.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| **Fast-forward main** fails with `main (...) has commits that the tested commit ... lacks, so it cannot be fast-forwarded` | a planning or docs push reached `main` after the head of `next` was made, and **Merge main into next** has not brought it into `next` yet (or failed with a conflict) | nothing, when **Merge main into next** is green: the next Promotion run tests the merge and moves `main`. When it failed, fix that first ("The next branch") |
+| **Fast-forward main** fails with `moved during the run, so the push is not a fast-forward` | a push reached `main` while tier 3 ran | as above |
+| **Fast-forward main** fails with `The protection of main refused the push of GitHub Actions` | a branch protection or ruleset on `main` requires a pull request or a status check | the owner's setting: protect `main` against force pushes and deletion only, or let GitHub Actions bypass the rule |
+| **Tier 3 report** fails and lists a suite as `skipped` | a suite's job did not start, often because the called workflow did not parse | open the suite's job in the run; a workflow that does not parse fails at once with no jobs ("Workflow files") |
+| a stable release fails at `Require a green tier 3 run` with `no successful 'Promotion' run (promotion.yml) covers ...` | no dispatched Promotion run passed on the commit, or code changed after the nearest one | start one on `main` (`gh workflow run promotion.yml --ref main`) and release again when it is green, or release the commit `main` was promoted to (`-f sha=<commit>`) |
+| a scheduled Promotion run on `main` shows only the job `start` | the schedule only starts the run on `next`; its notice says why it started nothing (no new commit, or a run already green or running) | look at the runs on `next` (`Tier 3 on next`) |
+
+### Workflow files
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| Shared CI's job `DbDataKit (...)` passes in seconds on a push or in the promotion run, its steps Restore, Build and Test skipped, and on Windows fails at `Post Run actions/setup-dotnet` with `Cache folder path is retrieved for .NET CLI but doesn't exist on disk` | the steps ran only `if: steps.pick.outputs.count != '0'`; the step `pick` runs only on a pull request, so elsewhere its output is null, and GitHub compares null and `'0'` as the number 0, which makes them equal | test the input first: `if: ${{ !inputs.affected-only || steps.pick.outputs.count != '0' }}`. A step's output that may be missing is never compared with `'0'` or `''` alone |
+| a run is named after the workflow's path (`.github/workflows/x.yml`), fails at once and has no jobs; the API gives no reason | the file is not valid YAML, or not a valid workflow. A colon followed by a space inside a value that is not quoted is the usual cause: `run-name: ${{ ... 'Promotion: start' ... }}` | quote the value. To find the line before pushing, run `actionlint` (`pip install actionlint-py` in a virtual environment): it names the file, the line and the column |
 
 ### Telemetry tests (plan 22a GP28, GP29)
 

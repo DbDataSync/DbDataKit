@@ -23,8 +23,9 @@ Branching and releases are in [releases.md](releases.md).
   SQL Server and PostgreSQL), `dbdatakit-ci.yml`, `dbdatarunner-ci.yml` and `dbdatastore-ci.yml` (SQLite plus an engines job; Linux
   only), `_changes.yml` (a job skipped by it still reports success), `repo-checks.yml`. Every job has a timeout; superseded pull request runs
   are cancelled.
-- **Nightly:** only `dbdatabuild-conformance-full.yml` (daily 05:00, skipped when nothing of Build's or `testenv/` changed; also called by
-  `dbdatabuild-release.yml`, which `suite-release.yml` calls).
+- **Twice a day:** `promotion.yml` runs every suite with every leg on `next` (Build's full conformance included), and fast-forwards `main`
+  when they all pass (`ci-lessons.md`, "The promotion run"). `dbdatabuild-conformance-full.yml` is also called by `dbdatabuild-release.yml`,
+  which `suite-release.yml` calls.
 - **Playwright:** the console's suite (`DbDataKit.Server.Web.Tests`, 12 specs, which also walks Build and Proxy through the console) and Sync's
   (`DbDataSync.Web.Tests`, 24 specs). Build's own suite (`DbDataBuild.Web.Tests`, 4 specs) reaches its page through `dbdatabuild ui mcp`. Specs run one at a time in the order of their file names.
 - **ODBC:** installed by steps in the workflows (`unixodbc`, `msodbcsql18`); `scripts/install-odbc.sh` does the same on a Debian or Ubuntu machine (a cloud session) and the workflows could call it.
@@ -34,7 +35,7 @@ Branching and releases are in [releases.md](releases.md).
 ## Rules
 
 1. **Variable names:** every variable of a test, harness or CI step is `DBDATAKIT_TEST_<NAME>`, one name for one meaning, with no fallback to an old name (`docs/testing-environment.md`).
-2. **Which engines gate every push:** SQL Server and PostgreSQL. MySQL, MariaDB, Oracle and the rest run when their code changes (and Build's conformance nightly).
+2. **Which engines gate every push:** SQL Server and PostgreSQL. MySQL, MariaDB, Oracle and the rest run when their code changes (and in the promotion run).
 3. **The shared libraries' live tests** gate every pull request that touches them (`Shared/**`, `testenv/`).
 
 ## Not built (add a task when it becomes an issue)

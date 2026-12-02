@@ -126,6 +126,16 @@ class DirectPushes(unittest.TestCase):
         self.assertEqual(1, len(found), found)
         self.assertTrue(found[0].startswith(".github/workflows/other.yml:"), found)
 
+    def test_the_promotion_run_may_not_force_its_push(self):
+        for command in ('git push --force origin "$SHA:refs/heads/main"', 'git push -f origin "$SHA:refs/heads/$TARGET"',
+                        'git push --force-with-lease=main origin "$SHA:refs/heads/main"', 'git push origin "+$SHA:refs/heads/main"'):
+            with self.subTest(command=command):
+                found = problems_of({".github/workflows/promotion.yml": step(command)})
+                self.assertEqual(1, len(found), found)
+                self.assertIn("forces the push", found[0])
+                self.assertTrue(found[0].startswith(".github/workflows/promotion.yml:13:"), found)
+        self.assertEqual([], problems_of({".github/workflows/promotion.yml": step('git push origin "$SHA:refs/heads/$TARGET"')}))
+
     def test_tests_and_dependencies_are_not_read(self):
         self.assertEqual([], problems_of({"scripts/tests/test_x.py": 'git("push", "origin", "main")\n',
                                           "Shared/web/node_modules/x/run.sh": "git push origin main\n"}))

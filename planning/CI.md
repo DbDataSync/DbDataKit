@@ -31,7 +31,10 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
   containers.
 - **Slow jobs held back by a label.** `_changes.yml` has a `slow` output that is true after a merge, on request, and on a pull request only with the
   `ci:full` label. Only Build uses it.
-- **One scheduled full run:** Build's conformance suite (`dbdatabuild-conformance-full`, nightly).
+- **Tier 3 and the promotion of `next`** (`docs/ci-lessons.md`, "The promotion run"): the workflow **Promotion** runs every suite with every leg
+  (Build's full conformance included) on `next` twice a day and by hand, lists the tests retried in the last week, and fast-forwards `main` to
+  the tested commit when it is green. A stable release refuses a commit without a green tier 3 run. A push to `main` or `next` still runs every
+  leg; the repository variable `DBDATAKIT_CI_PUSH_AFFECTED` switches pushes to what their pull request ran.
 - **Windows legs** run on every push in seven workflows: the Gateway, Runner, Sync, Shared, `dist`, and two in `dist-msi`. On a pull request they
   run only when a Windows-specific project or file changed.
 - **Flakes:** recorded in `docs/ci-lessons.md` and rerun by the reviewer; `docs/ci-flakes.md` starts the tracked list.
@@ -62,18 +65,19 @@ These run in a few minutes. A pull request that changes only docs or planning ru
 Example: Ben changes `Shared/web/sync-ui/src/RefreshPanel.tsx`. Tier 2 runs vitest for `sync-ui` and the packages that depend on it (`workspace`, the
 console), the console's web build, and the browser stories. No .NET project builds and no engine starts.
 
-**Tier 3: weekly, and on demand.** Everything, on every platform it supports:
+**Tier 3: twice a day on `next`, and on demand.** Everything, on every platform it supports:
 
 - every .NET suite on Linux and Windows;
 - every engine, including the previous release of each state engine;
 - every browser story;
 - the installers: the MSI, the Scoop and install scripts, the compose quickstart;
-- Build's conformance suite, which moves from nightly to here;
+- Build's conformance suite;
 - the connection conformance suites of SANDBOX's connectors, with their test-server containers;
 - the sandbox backends and the hostile-job tests (SANDBOX);
 - the compatibility job against the previous release.
 
-It runs on `main` every week. It also runs on any commit by hand, and must be green on the commit a stable release ships.
+It runs on `next` twice a day, and a green run moves `main` to the tested commit. It also runs on any branch by hand, and must be green on the
+commit a stable release ships.
 
 **After a merge to `main`.** Tier 2 runs again for the merged change, because `main` may have moved since the pull request's run. Nothing more.
 
@@ -101,14 +105,13 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 
 - **Before shipping:** a stable release ships only a commit with a green tier 3 run. The release workflow checks that before it builds, and refuses with
   a message naming the run, or the missing run, when there's none. A snapshot or beta release doesn't need one.
-- **Getting the run:** the person cutting the release starts tier 3 on the commit by hand when the weekly run didn't cover it.
+- **Getting the run:** the person cutting the release starts tier 3 on the commit by hand when no promotion run covered it.
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CI-2 | **The promotion run and the release gate.** One workflow runs tier 3 (every suite, Linux and Windows) on `next` once or twice a day and by hand; when it is green it fast-forwards `main` to that commit (its file is `.github/workflows/promotion.yml`, the one file `scripts/check_branches.py` lets push to `main`), and `scripts/check_no_wip.py` runs here instead of on pull requests into `main`. Build's nightly conformance run moves into it. A red run names the failed suites, and every run lists the tests retried in the last week from the jobs' retry reports (`docs/ci-lessons.md`, "Retries and the retry report"). The stable release workflow refuses a commit without a green tier 3 run. Once the promotion run has been green on `next` for a week, a push to `main` or `next` runs only what its pull request ran (`_changes.yml` calls `scripts/affected.py` with the push's range) instead of every leg of each product | none | M | a run started by hand covers every suite in tier 3 and moves `main` to the tested commit when green; a red run leaves `main` where it was; a stable release on a commit with no green run is refused, naming the missing run |
-| CI-3 | **The flake list.** `docs/ci-flakes.md` holds every flake rerun in the last month, each with its fix task; the weekly run reports the list; the CI docs (`docs/ci-lessons.md`, `docs/agent-workflow.md`, the release docs) describe the tiers | CI-2 | S | the list holds every flake rerun in the last month; the docs name the workflows that exist |
+| CI-3 | **The flake list.** `docs/ci-flakes.md` holds every flake rerun in the last month, each with its fix task; the weekly run reports the list; the CI docs (`docs/ci-lessons.md`, `docs/agent-workflow.md`, the release docs) describe the tiers | none | S | the list holds every flake rerun in the last month; the docs name the workflows that exist |
 | CI-4 | The compatibility job runs the previous release's programs against the current build (waits for the first stable release); the release workflows write `release.json` with the compatibility generation, so the console's "outside N-1" mark shows for a release from GitHub, not only from a mirror | none | M | the `compatibility` job pairs the previous stable console with the current Gateway and Runner and the reverse, and a publish and a query pass; a snapshot release carries `release.json` with its generation and the console's Upgrades page marks a release outside N-1 from it |
 | CI-6 | Run the other products' suites on the 2025 engines (SQL Server 2025, pgvector PostgreSQL) | none | S | the Gateway, Runner and Build conformance jobs pass on the 2025 profiles |
 | CI-7 | Split the Sync integration CI job: engine suites in one job, pairs and Runner suites in another, each starting only its containers (re-measure first) | none | S | each job finishes in under 25 minutes with a limit of 30; the union of the filters is the old filter |
@@ -257,10 +260,11 @@ retried tests but cannot say how many jobs ran without one.
    `failed`. It is a CI file, not a product format, so it is not in `docs/formats.json`; its `schema` field carries its version.
 2. As 1, and every job uploads a report, empty when no test failed, so a reader can also count the jobs that ran clean (one more artifact per
    job, about 60 per full run).
-3. As 1, and the promotion run (CI-2) also collects the week's reports into one file on the branch `status`, so readers do not each page through
+3. As 1, and the promotion run also collects the week's reports into one file on the branch `status`, so readers do not each page through
    the artifacts API.
 
-**Recommendation.** 1 now; 3 with CI-2 if CI-16 finds the artifact listing slow.
+**Recommendation.** 1 now; 3 if CI-16 finds the artifact listing slow (the promotion run reads the last week's reports in about two seconds
+today, three pages of artifacts).
 
 ### CI-P12: when the planted-test job runs (default, awaiting the owner)
 
@@ -273,7 +277,69 @@ request that changes only `scripts/test_retry.py` does not run it: the script's 
 2. Only on a push and in the full run, and on a pull request that changes the retry's own files (`scripts/test_retry*`,
    `.github/actions/retry-report/`, `Directory.Packages.props`, the Playwright configurations). It needs a leg of its own in `scripts/affected.py`.
 
-**Recommendation.** 1 until CI-2's full run exists, then 2.
+**Recommendation.** 1 until the promotion run has run tier 3 on `next` for a while, then 2.
+
+### CI-P13: when the promotion run runs, and when it starts nothing (default, awaiting the owner)
+
+**Scenario.** On Tuesday a pull request merges into `next` at 10:00 and another at 14:00. At 15:41 UTC the scheduled run on `main` starts tier 3 on
+the head of `next`; it takes one to two hours (77 jobs; the first green scratch run took 2 hours on busy runners), is green at 17:30, and `main` moves. At 03:41 the next morning nothing new is on `next`, so the
+scheduled run starts nothing. On Wednesday the 15:41 run is red because a Windows test failed twice; at 03:41 on Thursday, with no new commit on
+`next`, the schedule starts tier 3 on the same commit again.
+
+**Options.**
+1. (Built) Twice a day, at 03:41 and 15:41 UTC. The schedule starts nothing when `next` is the same commit as `main`, or when the head of `next`
+   already has a green or running run; a red head is tested again by the next schedule, which gives a flaky failure a second chance.
+2. As 1, but a red head is not tested again until `next` moves or a person starts a run: a real failure costs one tier 3 run, not two a day.
+3. Once a day.
+
+**Recommendation.** 2 once the flake list (CI-3) is short; 1 until then, while flaky Windows tests still turn runs red.
+
+### CI-P14: what tier 3 leaves out (default, awaiting the owner)
+
+**Scenario.** A change to the DAX emitter merges into `next` without touching the files that start the Analysis Services job on a pull request.
+The promotion run is green and moves `main`, but the semantic suite never ran against a real Analysis Services.
+
+**Options.**
+1. (Built) Tier 3 runs every suite as a push runs it when everything changed. It leaves out the jobs that run only by hand or on their own
+   files: Shared CI's Analysis Services job (Windows, about 6 minutes plus installing Analysis Services), Sync's staging benchmarks, and the
+   release workflows' packaging. The compatibility job against the previous release (CI-4), SANDBOX's connection conformance suites and its
+   hostile-job tests do not exist yet; each joins tier 3 as its own workflow when its task builds it.
+2. Also the Analysis Services job in every promotion run.
+
+**Recommendation.** 2: tier 3 is the one place a Windows-only conformance suite can run without a person remembering it, and twice a day costs
+about 20 Windows runner minutes.
+
+### CI-P15: which releases need a green tier 3 run (default, awaiting the owner)
+
+**Scenario.** Ana releases only the Runner with `gh workflow run dbdatarunner-release.yml --ref main` on the commit `main` was promoted to, then
+a planning push lands on `main` and she releases the Gateway on the new head. Both pass the gate: the first commit has its own green Promotion
+run, the second only changed planning since. A beta of the Gateway on a commit tier 3 never ran on passes too.
+
+**Options.**
+1. (Built) Every release workflow (the suite release and each product's own) checks it before it builds, unless the release is a beta, a
+   snapshot or a dry run. A run counts when it was dispatched (a scheduled run on `main` tests nothing) and succeeded on the commit, or on the
+   nearest commit before it when only planning, documentation or Markdown changed since and the commit's Repository checks run is green. A run
+   on any branch counts, since it tested the same commit.
+2. Only the suite release checks it; a product's own release keeps its check of the product's CI run.
+3. As 1, and a beta needs it too.
+
+**Recommendation.** 1: a product released alone ships to the same people as the suite.
+
+### CI-P16: what a push runs once the switch is on (default, awaiting the owner)
+
+**Scenario.** The owner sets `DBDATAKIT_CI_PUSH_AFFECTED` to `true`. A pull request with the label `ci:full` changes
+`Shared/src/DbDataKit.Store/Store.cs` and merges into `next`. The push to `next` runs what `scripts/affected.py` answers for the pushed commits:
+Shared CI with its engines and the unit tests of the products that reference the library, without Windows and without Build's slow engines. The
+label does not reach the push, so the push runs less than the pull request did; everything else runs in the next promotion run.
+
+**Options.**
+1. (Built) The push asks `scripts/affected.py` for the pushed range (`before..after`), with no labels, and turns Build's slow engines off.
+   Distribution files, Distribution MSI and the Sandbox wslc check keep their own path lists, as before. A push whose `before` commit is not
+   in the history (the first push of a branch) runs every leg.
+2. As 1, and the push reads the labels of the pull request it merged (one more API call per suite), so a `ci:full` pull request runs
+   everything again on its push.
+
+**Recommendation.** 1: the promotion run covers the rest within half a day, and a merged pull request ran its own selection already.
 
 ## Open designs
 

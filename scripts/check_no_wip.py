@@ -6,7 +6,8 @@ open questions, defaults it took, things for other subjects. Before it reports t
 file, an answer into the product docs, an open question or a default into the subject's proposed decisions, a need into "Needs from other subjects")
 and deletes the file. This check fails while any file exists
 under planning/wip/ and lists each file with its open items (its headings and list lines). It ignores nothing: the folder normally does not exist.
-CI runs it on pull requests into next or main and on pushes to either only, so a branch may carry wip files.
+CI runs it on pull requests into next, in every promotion run (before `main` moves to a commit of next) and on pushes to next or main only, so a
+branch may carry wip files.
 Run from anywhere: python3 -I scripts/check_no_wip.py [root]
 """
 import os

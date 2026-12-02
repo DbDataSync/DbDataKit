@@ -45,6 +45,7 @@ jobs:
     uses: ./.github/workflows/_changes.yml
     with:
       selection: ${{ inputs.selection }}
+      suite: store
       paths: '^(DbDataStore/|Shared/|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdatastore-|_)|actions/setup-product))'
 
   # The program is the runtime of a model's package (plan 33 SC23 deleted the server): its command line on both systems. The deploy and contract tasks on a real runner and real engines are

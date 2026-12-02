@@ -7,7 +7,8 @@ name: Pull request
 #             the affected projects (those whose files changed and every project that references them), their engine jobs only when their own
 #             files changed, the Windows legs only when a Windows-specific project changed, the web tests and browser stories when a web
 #             package or the console changed. The run's summary shows the answer as a table, with the reason for each suite.
-#   tier 1    every pull request, whatever it changes: the repository checks and the planning check (`checks`, `wip`).
+#   tier 1    every pull request, whatever it changes: the repository checks (`checks`), and on a pull request into `next` the planning check
+#             (`wip`). Into `main` the planning check is the promotion run's (promotion.yml), which runs it on the commit it moves `main` to.
 #   tier 2    the product suites the answer names, each called with its legs. A suite that is not needed shows as skipped.
 #   done      one check that is green when everything that ran passed: the check to require in a branch protection.
 #
@@ -54,6 +55,7 @@ jobs:
       selection: ${{ needs.affected.outputs.suites && toJSON(fromJSON(needs.affected.outputs.suites).repo) || '' }}
 
   wip:
+    if: ${{ github.base_ref != 'main' }}
     uses: ./.github/workflows/planning-wip.yml
 
   # Tier 2: the suites the change affects.
