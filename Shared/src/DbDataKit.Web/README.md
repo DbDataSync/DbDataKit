@@ -22,7 +22,7 @@ Trust between a console and the servers it manages (plan 13, W12).
 * `ConsoleTokenValidator` (the server): the algorithm must be EdDSA and nothing else; the issuer must be a paired console (`IPairedClients`); the signature must verify with that console's key; then audience, expiry
   (30 s of clock skew forgiven), lifetime, the console's **ceiling** (a token claiming a role the ceiling does not allow is refused, not trimmed), and last that the token id has not been seen (`IReplayCache`).
   A refused token is never remembered, so garbage cannot fill the cache. The result carries a `TokenFailure` for the server's log; a caller is only told it was refused.
-* `ServerRole` is a set: Viewer, Operator, Author, Approver, Admin. Operator, Author, Approver and Admin can read, Admin can operate; Admin does not approve plans and Author does not either (`ServerRoles.Close`).
+* `ServerRole` is a set: Viewer, Operator, Author, Approver, Admin. Operator, Author and Approver can read; Admin holds every other role (operator, author, approver and viewer); Author does not approve and Approver does not author; Publisher stands alone (`ServerRoles.Close`).
 * `ConsoleSigningKey`: the key pair (BouncyCastle Ed25519, since .NET has none), its fingerprint, the 32-byte seed to keep protected.
 
 ## Pairing (server side)

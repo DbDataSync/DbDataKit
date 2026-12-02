@@ -68,7 +68,7 @@ draft). A web endpoint answers those with 404, 409 and 403; the other adapters a
    operation that only reads definitions is not recorded ([The record of every call](#the-record-of-every-call)).
 
 The caller (`OperationCaller`) is made by the adapter. It holds the person's account name, their role names with what each role implies (an
-`admin` is also `operator` and `viewer`), the roles they hold on single objects (`Grants`: `author` in project `sales`), their group names, the scope (the server, or a project or an app on it), the channel, how the call came
+`admin` is also `operator`, `author`, `approver` and `viewer`), the roles they hold on single objects (`Grants`: `author` in project `sales`), their group names, the scope (the server, or a project or an app on it), the channel, how the call came
 (web, command line, MCP client, embedded agent) and, for an agent, the model provider or MCP client it runs through. An agent always acts as the
 person who connected it. `Describe()` gives the caller in one line:
 

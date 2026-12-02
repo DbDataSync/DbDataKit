@@ -24,7 +24,7 @@ public enum OperationConnection
 /// through. The adapter that received the call makes the caller; the decision point and the audit get all of it, so a condition added later reads what is already there. Only the decision point reads the roles.
 /// </summary>
 /// <param name="Person">The person's account name.</param>
-/// <param name="Roles">The roles the person holds on the server the operation runs on, by name, with what each implies already added (an admin also holds <c>operator</c> and <c>viewer</c>). Their roles on
+/// <param name="Roles">The roles the person holds on the server the operation runs on, by name, with what each implies already added (an admin also holds <c>operator</c>, <c>author</c>, <c>approver</c> and <c>viewer</c>). Their roles on
 /// one object of it (a project, an app) are <see cref="Grants"/>.</param>
 /// <param name="Connection">How the call came.</param>
 /// <param name="Via">The model provider (an embedded agent) or the MCP client (an outside agent) the agent runs through; null for a person's own call.</param>

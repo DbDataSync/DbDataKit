@@ -332,6 +332,8 @@ and of the console makes it (`DbDataKit.Operations`), and no route or screen che
   of the project `sales` may write files in `sales` only.
 - **A call without the role reaches the operation.** The operation refuses it with a sentence that names each need you do not hold and the roles
   you hold there, and the server's audit records the refusal.
+- **The audit names the object.** The first object a call names is its target. The other objects, and the input that says what the call acts
+  on (a file's path), are in the entry's details. An operation that names no object has that input as its target.
 - **The console checks first.** For an agent's call of a server's operation, the console reads the project from the input as the server does and
   refuses the call before sending it. The server checks the needs again when the call arrives.
 
@@ -348,8 +350,7 @@ each call with the project as its target and the file's path in its details (`pa
 
 The Workspace's screens run these calls through the operations: a project's drafts (list, make, abandon), a draft's files (list, read, write,
 delete), its commit and its check. The other calls of its screens (the project list, a draft's changes, merge and history, builds) check the
-same roles in the Workspace's own routes, the roles in a project included. In those routes, `admin` holds `operator` and `viewer` only: an
-administrator of the Workspace who merges a draft on its screens needs `approver` too.
+same roles in the Workspace's own routes, the roles in a project included, and `admin` holds every role there too.
 
 ## Agent data rules
 

@@ -415,39 +415,6 @@ agent for the projects with `project_list_on_workspace`.
 
 **Recommendation.** Option 3: Cy sees the same list on the screen and through the agent, and the decision stays in the pipeline.
 
-### AGENTTOOLS-P53: what the audit records beside an operation's first object (default, awaiting the owner)
-
-**Context.** The audit records the first object the needs name as the call's target and the other objects in its details. An operation also names
-the input that says what it acts on (`TargetInput`, a file's path), which was the target before.
-
-**Scenario.** Bo writes `models/orders.sql` in a draft of `sales`. An auditor reads `management-audit.log`.
-
-**Options.**
-
-1. As built (the default): the target is `sales`, and the details hold `path 'models/orders.sql'`, then any other objects. An operation with no
-   object keeps the `TargetInput` value as its target.
-2. The target is `sales`, and the path is not recorded: only objects are.
-3. The target stays the path, and the project goes in the details.
-
-**Recommendation.** Option 1: the auditor finds every call in a project by its target and still sees which file changed.
-
-### AGENTTOOLS-P54: whether `admin` holds every role on the routes not on operations yet (default, awaiting the owner)
-
-**Context.** The decision point lets `admin` satisfy every need. The routes that still check a role themselves use `ManagementAuthorization`, where
-`admin` implies `operator` and `viewer` only (`ServerRoles.Close`), and the console's relay uses the same rule for them.
-
-**Scenario.** Ada is an administrator of the Workspace with no other role. She merges a draft with `workspace_merge_on_workspace` through her agent,
-then clicks Merge on the Workspace's screen.
-
-**Options.**
-
-1. As built (the default): the agent's merge runs; the screen's merge is refused until that route moves onto the operation (AGENTTOOLS-8).
-2. `ServerRoles.Close` gives `admin` every role now, so every route agrees at once. Every server's role checks change with it, among them the role
-   ceiling a console is joined with: a console allowed `admin` could then act as author and approver on that server.
-
-**Recommendation.** Option 1, since the routes move onto operations in AGENTTOOLS-7 to AGENTTOOLS-9 and a ceiling of `admin` keeps its present
-meaning until then.
-
 ### AGENTTOOLS-P55: how a refusal for another person's draft answers (default, awaiting the owner)
 
 **Context.** A draft is its owner's: a write, a commit or an abandon of someone else's draft is refused by the operation's handler with "A
@@ -478,7 +445,7 @@ a relayed operation's input; the audit's first object as the target. What is lef
   caller its roles on other servers, since no console operation spans servers.
 - **One check.** No route, screen or controller checks a role itself; each moves onto its operations when they are built (the Workspace's
   remaining screens: AGENTTOOLS-8; the console's areas: AGENTTOOLS-7; the Runner's and the Gateway's routes: AGENTTOOLS-9). Until then those
-  routes check with `ManagementAuthorization`, where `admin` holds `operator` and `viewer` only (AGENTTOOLS-P54).
+  routes check with `ManagementAuthorization`, whose roles (`ServerRoles.Close`) agree with the decision point: `admin` holds every other role.
 - **Later, as additions:** a role becomes a named set of permissions on operations, the five built-in roles are predefined sets, and a role a person
   makes is another set; a new kind of object is a new scope name. The open design "A permissions model for people and agents" builds on this.
 

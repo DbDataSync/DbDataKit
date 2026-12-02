@@ -16,7 +16,7 @@ public class ManagementAuthorizationTests
 
     public static IEnumerable<object[]> Matrix()
     {
-        // role held x effect class -> allowed. A role is a set: Operator, Author and Approver can read, Admin can operate and read, and none of Author, Approver, Admin implies another.
+        // role held x effect class -> allowed. A role is a set: Operator, Author and Approver can read, Admin holds every other role, and neither of Author and Approver implies the other.
         (EffectClass Effect, ServerRole Needs)[] effects =
         [
             (EffectClass.OfflineOnly, ServerRole.Viewer), (EffectClass.TargetReadOnly, ServerRole.Viewer), (EffectClass.RepoFilesOnly, ServerRole.Author),

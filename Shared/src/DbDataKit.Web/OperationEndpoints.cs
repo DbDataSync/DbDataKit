@@ -70,7 +70,7 @@ public static class OperationEndpoints
         };
     }
 
-    /// <summary>The role names a <see cref="ServerRole"/> stands for, with what it implies (an admin is also <c>operator</c> and <c>viewer</c>): the roles of an <see cref="OperationCaller"/>.</summary>
+    /// <summary>The role names a <see cref="ServerRole"/> stands for, with what it implies (an admin is also <c>operator</c>, <c>author</c>, <c>approver</c> and <c>viewer</c>): the roles of an <see cref="OperationCaller"/>.</summary>
     public static IReadOnlySet<string> RoleNames(ServerRole role) => new HashSet<string>(ServerRoles.Names(ServerRoles.Close(role)), StringComparer.OrdinalIgnoreCase);
 
     /// <summary>

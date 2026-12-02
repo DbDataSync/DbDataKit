@@ -218,8 +218,7 @@ holds on the whole server or in that project.
 These calls of the screens run the Workspace's operations: a project's drafts (list, make, abandon), a draft's files (list, read, write, delete), its
 commit and its check. The operation checks the role, as it does for an agent's call ([docs/agent-tools.md](../docs/agent-tools.md#who-may-run-an-operation)).
 A call without the role answers 403 with the operation's sentence, such as "'file write' needs 'author' on project 'orders', and bo holds viewer
-there. Nothing ran.", and `management-audit.log` records the refusal. On these calls `admin` holds every role; on the other calls it holds
-`operator` and `viewer`.
+there. Nothing ran.", and `management-audit.log` records the refusal. `admin` holds every role, on these calls and on the others.
 
 | Call | Role |
 | --- | --- |
