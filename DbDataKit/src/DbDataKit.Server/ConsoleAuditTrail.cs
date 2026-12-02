@@ -11,8 +11,9 @@ using Microsoft.Extensions.Logging;
 namespace DbDataKit.Server;
 
 /// <summary>
-/// What the console records in the install's audit (UI05), as the one middleware that sees every call: a sign-in, an invitation made and the person who redeemed it, a person's roles changed, a server paired, confirmed, rejected,
-/// linked or forgotten, any other change made through the console's own API, and every <b>write</b> a person relays to a server (who, which server, the method and the path, the status). Reads are not recorded.
+/// What the console records in the install's audit (UI05), as the one middleware that sees every call: a sign-in, the person who redeemed an invitation, a server paired, confirmed, rejected,
+/// linked or forgotten, any other change made through the console's own API, and every <b>write</b> a person relays to a server (who, which server, the method and the path, the status). Reads are not recorded,
+/// and neither is a route that calls one of the console's operations (<see cref="OperationRoute"/>): the operation records that call (<see cref="ConsoleOperationAudit"/>).
 /// <para>
 /// Never a value: only the method, the path without its query, the status and the names the route carries; the body of a request is not read. An entry is written after the call has been answered, and a failure to write it is logged and
 /// never fails the call. The entries have no age limit until an administrator sets one (the <c>audit</c> module's rule). Calls that only look at a thing with a POST (a check, a dry run, diagnostics as you type)
@@ -50,9 +51,11 @@ public static partial class ConsoleAuditTrail
         // a join token made or cancelled is audited by the console's joins (server.invite, server.invite.cancel), with the token's id and never its value
         if (path.Equals("/api/join-tokens", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/api/join-tokens/", StringComparison.OrdinalIgnoreCase)) return null;
 
+        // the routes that call one of the console's operations: the operation records the call (ConsoleOperationAudit), so it is one entry in one shape
+        if (OperationRoute(method, path)) return null;
+
         if (HttpMethods.IsPost(method))
         {
-            if (path.Equals("/api/invites", StringComparison.OrdinalIgnoreCase)) return new Rule("invite.create", null, null);
             if (path.Equals("/api/invites/complete-registration", StringComparison.OrdinalIgnoreCase)) return new Rule("invite.redeem", "user", null, FromResponse: true);
             if (path.Equals("/api/auth/passkey/complete", StringComparison.OrdinalIgnoreCase)) return new Rule("signin.passkey", "user", null, FromResponse: true);
             if (path.Equals("/api/auth/windows", StringComparison.OrdinalIgnoreCase)) return new Rule("signin.windows", "user", null, FromResponse: true);
@@ -64,8 +67,6 @@ public static partial class ConsoleAuditTrail
         // the sign-in ceremonies' first halves, sign-out and the invitation's first half change nothing worth a line
         if (path.StartsWith("/api/auth/", StringComparison.OrdinalIgnoreCase) || path.Equals("/api/invites/begin-registration", StringComparison.OrdinalIgnoreCase)) return null;
 
-        if (HttpMethods.IsPut(method) && UserOf().Match(path) is { Success: true } user) return new Rule("user.update", "user", Uri.UnescapeDataString(user.Groups[1].Value));
-        if (HttpMethods.IsDelete(method) && UserCredential().Match(path) is { Success: true } credential) return new Rule("user.credential_remove", "user", Uri.UnescapeDataString(credential.Groups[1].Value));
         if (HttpMethods.IsDelete(method) && PendingServer().Match(path) is { Success: true } reject) return new Rule("server.reject", "server", Uri.UnescapeDataString(reject.Groups[1].Value));
         if (HttpMethods.IsDelete(method) && InstanceOf().Match(path) is { Success: true } forget) return new Rule("server.forget", "server", Uri.UnescapeDataString(forget.Groups[1].Value));
 
@@ -79,6 +80,12 @@ public static partial class ConsoleAuditTrail
         if (HttpMethods.IsPost(method) && ReadingSegments.Contains(path.Split('/')[^1])) return null;
         return new Rule("console.write", "path", path);
     }
+
+    /// <summary>Whether the route calls one of the console's operations (making an invitation, changing a person, removing a way in), which records the call itself.</summary>
+    public static bool OperationRoute(string method, string path) =>
+        (HttpMethods.IsPost(method) && path.Equals("/api/invites", StringComparison.OrdinalIgnoreCase))
+        || (HttpMethods.IsPut(method) && UserOf().IsMatch(path))
+        || (HttpMethods.IsDelete(method) && UserCredential().IsMatch(path));
 
     /// <summary>ok for a call that went through, refused for a refusal of who they are or what they may do, failed for anything else.</summary>
     public static string OutcomeOf(int status) => status switch { < 400 => AuditEvent.Ok, 401 or 403 => AuditEvent.Refused, _ => AuditEvent.Failed };

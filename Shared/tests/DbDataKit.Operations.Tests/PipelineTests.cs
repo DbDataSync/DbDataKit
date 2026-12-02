@@ -150,7 +150,7 @@ public sealed class PipelineTests
         var pipeline = new OperationPipeline(new OperationPipelineOptions { Results = [new AddsAProperty()], Audit = audit });
 
         var fault = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            pipeline.InvokeAsync(new Notes().List, OperationCaller.Of("ana", ["viewer"], OperationConnection.Web), null));
+            pipeline.InvokeAsync(new Notes().List, OperationCaller.Of("ana", ["viewer"], OperationConnection.McpClient, "claude-desktop"), null));
 
         Assert.Contains("AddsAProperty", fault.Message);
         Assert.Contains("does not fit its schema", fault.Message);
@@ -346,9 +346,76 @@ public sealed class PipelineTests
     }
 
     [Fact]
+    public async Task The_target_is_the_first_of_the_target_inputs_the_call_gives()
+    {
+        var audit = new OperationAuditLog();
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Audit = audit });
+        var find = new Operation<NoteSearchInput, NoteList>("note", "pick", "Picks notes", EffectClass.RepoFilesOnly, (_, _, _) => Task.FromResult(new NoteList([])))
+        {
+            TargetInput = ["prefix", "channel"],
+        };
+        var ana = OperationCaller.Of("ana", ["author"], OperationConnection.Web);
+
+        await pipeline.InvokeAsync(find, ana, new JsonObject { ["channel"] = "prod", ["prefix"] = "Q3" });
+        await pipeline.InvokeAsync(find, ana, new JsonObject { ["channel"] = "prod" });
+
+        Assert.Equal(["Q3", "prod"], audit.Entries.Select(e => e.Target));
+    }
+
+    [Fact]
+    public void The_catalog_refuses_a_target_input_that_is_not_text_or_a_number_or_is_named_twice()
+    {
+        var tags = new Operation<NoteAddInput, Note>("note", "tag", "Tags a note", EffectClass.RepoFilesOnly, (_, _, _) => Task.FromResult(new Note("n1", "t", 0, [], false, "ana"))) { TargetInput = ["title", "tags"] };
+        Assert.Equal("The operation 'note tag' says its input names its target in 'tags', and its input has no text or number property of that name.", OperationCatalog.Problem(tags));
+        var twice = new Operation<NoteAddInput, Note>("note", "tag", "Tags a note", EffectClass.RepoFilesOnly, (_, _, _) => Task.FromResult(new Note("n1", "t", 0, [], false, "ana"))) { TargetInput = ["title", "priority", "title"] };
+        Assert.Equal("The operation 'note tag' names a target input twice.", OperationCatalog.Problem(twice));
+    }
+
+    [Fact]
+    public async Task An_operation_that_asks_every_time_asks_an_agent_again_in_the_same_session_and_never_asks_a_person()
+    {
+        var notes = new Notes();
+        var add = new Operation<NoteAddInput, Note>("note", "add", "Adds a note", EffectClass.RepoFilesOnly, notes.Add.Handler as Func<OperationCaller, NoteAddInput, CancellationToken, Task<Note>> ?? throw new InvalidOperationException())
+        {
+            AsksEveryTime = true,
+        };
+        var pipeline = new OperationPipeline();
+        var session = new OperationSession();
+        var approver = new RecordingApprover(true, true, true);
+        var agent = OperationCaller.Of("ana", ["author"], OperationConnection.McpClient, "claude-desktop");
+
+        Assert.True((await pipeline.InvokeAsync(add, agent, new JsonObject { ["title"] = "one" }, approver, session)).Ok);
+        Assert.True((await pipeline.InvokeAsync(add, agent, new JsonObject { ["title"] = "two" }, approver, session)).Ok);
+        // without the mark, the same writes of definitions ask once per session
+        Assert.True((await pipeline.InvokeAsync(notes.Add, agent, new JsonObject { ["title"] = "three" }, approver, session)).Ok);
+        Assert.True((await pipeline.InvokeAsync(notes.Add, agent, new JsonObject { ["title"] = "four" }, approver, session)).Ok);
+        Assert.True((await pipeline.InvokeAsync(add, OperationCaller.Of("ana", ["author"], OperationConnection.Web), new JsonObject { ["title"] = "five" }, approver, session)).Ok);
+
+        Assert.Equal(3, approver.Asked.Count);
+    }
+
+    [Fact]
+    public async Task A_persons_read_of_definitions_is_not_recorded_and_their_agents_is()
+    {
+        var audit = new OperationAuditLog();
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Audit = audit });
+        var notes = new Notes();
+
+        await pipeline.InvokeAsync(notes.List, OperationCaller.Of("ana", ["viewer"], OperationConnection.Web), null);
+        await pipeline.InvokeAsync(notes.List, OperationCaller.Of("ana", ["viewer"], OperationConnection.CommandLine), null);
+        await pipeline.InvokeAsync(notes.List, OperationCaller.Of("ana", ["viewer"], OperationConnection.McpClient, "claude-desktop"), null);
+        await pipeline.InvokeAsync(notes.Search, OperationCaller.Of("ana", ["viewer"], OperationConnection.Web), new JsonObject { ["channel"] = "prod" });
+        await pipeline.InvokeAsync(notes.Add, OperationCaller.Of("ana", ["viewer"], OperationConnection.Web), new JsonObject { ["title"] = "Q3" });
+
+        // the agent's list; the person's read of data; the person's refused change
+        Assert.Equal([("note list", OperationConnection.McpClient), ("note search", OperationConnection.Web), ("note add", OperationConnection.Web)],
+            audit.Entries.Select(e => (e.Operation, e.Caller.Connection)));
+    }
+
+    [Fact]
     public void The_catalog_refuses_a_target_input_the_input_does_not_have()
     {
-        var bad = new Operation<NoteListInput, NoteList>("note", "find", "Finds notes", EffectClass.OfflineOnly, (_, _, _) => Task.FromResult(new NoteList([]))) { TargetInput = "id" };
+        var bad = new Operation<NoteListInput, NoteList>("note", "find", "Finds notes", EffectClass.OfflineOnly, (_, _, _) => Task.FromResult(new NoteList([]))) { TargetInput = ["id"] };
         Assert.Equal("The operation 'note find' says its input names its target in 'id', and its input has no text or number property of that name.", OperationCatalog.Problem(bad));
         Assert.Null(OperationCatalog.Problem(new Notes().Remove));
     }

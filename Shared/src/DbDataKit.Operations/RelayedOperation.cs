@@ -14,7 +14,7 @@ public static class OperationDescriptions
     /// <summary>The property of a listing that holds the descriptions.</summary>
     public const string OperationsProperty = "operations";
 
-    /// <summary>One operation's description: <c>{ noun, verb, summary, effect, traits, role, rule_kinds, channel_input, target_input, input_schema, output_schema }</c>.</summary>
+    /// <summary>One operation's description: <c>{ noun, verb, summary, effect, traits, role, rule_kinds, channel_input, target_input, asks_every_time, input_schema, output_schema }</c>; <c>target_input</c> is a list of names, in order.</summary>
     public static JsonObject Of(Operation operation)
     {
         ArgumentNullException.ThrowIfNull(operation);
@@ -28,7 +28,8 @@ public static class OperationDescriptions
             ["role"] = operation.Role,
             ["rule_kinds"] = new JsonArray([.. operation.RuleKinds.Select(k => (JsonNode)JsonValue.Create(k)!)]),
             ["channel_input"] = operation.ChannelInput,
-            ["target_input"] = operation.TargetInput,
+            ["target_input"] = new JsonArray([.. operation.TargetInput.Select(t => (JsonNode)JsonValue.Create(t)!)]),
+            ["asks_every_time"] = operation.AsksEveryTime,
             ["input_schema"] = operation.InputSchema,
             ["output_schema"] = operation.OutputSchema,
         };
@@ -95,6 +96,12 @@ public sealed class RelayedOperation : Operation
         foreach (var node in description["rule_kinds"] as JsonArray ?? [])
             if (node is JsonValue v && v.TryGetValue<string>(out var kind)) kinds.Add(kind);
             else return (null, $"{called} of {server} lists a rule kind that is not a name.");
+        var targets = new List<string>();
+        if (description["target_input"] is not null and not JsonArray)
+            return (null, $"{called} of {server} gives its target input as other than a list of names.");
+        foreach (var node in description["target_input"] as JsonArray ?? [])
+            if (node is JsonValue v && v.TryGetValue<string>(out var target)) targets.Add(target);
+            else return (null, $"{called} of {server} lists a target input that is not a name.");
 
         var operation = new RelayedOperation(noun, verb, summary, effect, input, output, send)
         {
@@ -102,7 +109,8 @@ public sealed class RelayedOperation : Operation
             Role = role,
             RuleKinds = kinds,
             ChannelInput = Text("channel_input"),
-            TargetInput = Text("target_input"),
+            TargetInput = targets,
+            AsksEveryTime = description["asks_every_time"] is JsonValue asks && asks.TryGetValue<bool>(out var every) && every,
             Server = server,
         };
         return OperationCatalog.Problem(operation) is { } problem ? (null, problem) : (operation, null);

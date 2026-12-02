@@ -138,7 +138,7 @@ public sealed record OperationPipelineOptions
     /// <summary>The result stages, in order, after the handler.</summary>
     public IReadOnlyList<IOperationResultStage> Results { get; init; } = [];
 
-    /// <summary>Where every call is recorded, with the whole caller; null records nothing.</summary>
+    /// <summary>Where the calls are recorded, with the whole caller: every agent's call, and a person's call unless the operation only reads definitions; null records nothing.</summary>
     public IOperationAudit? Audit { get; init; }
 
     public TimeProvider Time { get; init; } = TimeProvider.System;
@@ -148,8 +148,8 @@ public sealed record OperationPipelineOptions
 /// The one path every adapter calls an operation through. The decision point is here and nowhere else. It checks a call in this order and stops at the first refusal: the role the operation names against
 /// the caller's role names; the input against the operation's schema (and sets the caller's channel from it when the operation's input names one); for an agent's call, the agent data rules
 /// (<see cref="IOperationRuleStage"/>); for an agent's call, the person's approval as the operation's traits, the host's prompting and the rules say (reads do not ask, writes of definitions ask once per
-/// session, writes of data, structure changes, deletes, outward and elevated steps ask every time; an approver that queues the step ends the call there, as pending). Then the handler runs, the result stages shape its output (<see cref="IOperationResultStage"/>), and
-/// the audit records the call with the whole caller and how it ended. A refusal says why in a sentence that is the same whichever adapter the call came through.
+/// session, writes of data, structure changes, deletes, outward and elevated steps ask every time, and so does an operation that says it does, <see cref="Operation.AsksEveryTime"/>; an approver that queues the step ends the call there, as pending). Then the handler runs, the result stages shape its output (<see cref="IOperationResultStage"/>), and
+/// the audit records the call with the whole caller and how it ended: every call of an agent, and every call of a person except one of an operation that only reads definitions. A refusal says why in a sentence that is the same whichever adapter the call came through.
 /// </summary>
 public sealed class OperationPipeline
 {
@@ -195,7 +195,7 @@ public sealed class OperationPipeline
         catch (JsonException ex) { return Refuse(call, OperationErrorKinds.Input, $"The input of '{operation.Name}' could not be read: {ex.Message} Nothing ran."); }
         if (operation.ChannelInput is { } channelInput && given[channelInput] is JsonValue channelValue && channelValue.TryGetValue<string>(out var channel))
             call.Caller = caller = caller with { Channel = channel };
-        if (operation.TargetInput is { } targetInput && given[targetInput] is JsonValue targetValue)
+        if (operation.TargetInput.Select(name => given[name]).OfType<JsonValue>().FirstOrDefault() is { } targetValue)
             call.Target = targetValue.TryGetValue<string>(out var text) ? text : targetValue.ToJsonString();
 
         if (caller.IsAgent)
@@ -205,7 +205,7 @@ public sealed class OperationPipeline
             if (rule.Kind == OperationRules.Refuse)
                 return Refuse(call, OperationErrorKinds.Rule, $"'{operation.Name}' is refused for {caller.Person}'s agent by {rule.Rule}. Nothing ran.");
 
-            var setting = rule.Kind == OperationRules.Ask ? Prompting.Ask : (_options.Prompting ?? ((o, _) => McpGate.Default(o.Traits)))(operation, caller);
+            var setting = rule.Kind == OperationRules.Ask || operation.AsksEveryTime ? Prompting.Ask : (_options.Prompting ?? ((o, _) => McpGate.Default(o.Traits)))(operation, caller);
             if (setting == Prompting.AskOnce && session?.WasApproved(operation.Name) == true)
                 call.Approval = OperationApprovals.Earlier;
             else if (setting is Prompting.Ask or Prompting.AskOnce)
@@ -297,8 +297,12 @@ public sealed class OperationPipeline
         return OperationResult.Refused(kind, message);
     }
 
-    private void Record(Call call, string outcome, string? message) =>
+    private void Record(Call call, string outcome, string? message)
+    {
+        // a person browsing a server's own records leaves no entries; their agent's same call does, and so does a person's call that changes something or reads data
+        if (!call.Caller.IsAgent && (call.Operation.Traits & ~Traits.ReadsDefinitions) == Traits.None) return;
         _options.Audit?.Record(new OperationAuditEntry(_options.Time.GetUtcNow(), call.Operation.Name, call.Caller, outcome, message, call.Rule, call.Approval) { Target = call.Target });
+    }
 
     /// <summary>What the audit is told of one call as the decision point goes along.</summary>
     private sealed class Call(Operation operation, OperationCaller caller)
