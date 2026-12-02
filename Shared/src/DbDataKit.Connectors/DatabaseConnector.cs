@@ -43,9 +43,17 @@ public static class DatabaseConnector
         SecretValue? catalogLogin = null;
         try
         {
-            connection = await provider.OpenAsync(context, cancellationToken).ConfigureAwait(false);
-            // the driver's catalog functions run on a connection of their own, opened when the catalog is read; the login may be gone by then, so the string is kept with the connection
-            if (provider.Engine.Value == OdbcEngine) catalogLogin = SecretValue.From(provider.Composer.Compose(context));
+            try
+            {
+                // the driver's catalog functions run on a connection of their own, opened when the catalog is read; the login may be gone by then, so the string is kept with the connection
+                if (provider.Engine.Value == OdbcEngine) catalogLogin = SecretValue.From(provider.Composer.Compose(context));
+                connection = await provider.OpenAsync(context, cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                catalogLogin?.Dispose();
+                throw;
+            }
         }
         catch (ConnectionFailureException e) { throw ApiFailures.Exception(e.Failure, e); }
         catch (ConnectionPolicyException e) { throw new ConnectionApiException(new ConnectionApiFailure(ConnectionApiFailureKind.Permission, "connection-policy"), e.Message, e); }
