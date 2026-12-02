@@ -349,15 +349,23 @@ def task_dependencies(planning, subjects):
     deps = {}
     slugs = {name[:-3] for name in subjects}
     for name in subjects:
-        for line in read(os.path.join(planning, name)).splitlines():
-            row = TASK_ROW.match(line + "\n")
-            if not row or not is_id_prefix(row.group(1), slugs):
-                continue
-            cells = [c.strip() for c in line.strip().strip("|").split("|")]
-            if len(cells) < 3:
-                continue
-            ident = cells[0].strip("*")
-            deps[ident] = (name, [f"{a}-{n}" for a, p, n in ID.findall(cells[2]) if not p and is_id_prefix(a, slugs)])
+        for ident, depends in text_task_dependencies(read(os.path.join(planning, name)), slugs).items():
+            deps[ident] = (name, depends)
+    return deps
+
+
+def text_task_dependencies(text, slugs):
+    """{task id: [task ids in its "Depends on" cell]} of the task rows of one subject's text; slugs are the subjects' slugs."""
+    deps = {}
+    for line in text.splitlines():
+        row = TASK_ROW.match(line + "\n")
+        if not row or not is_id_prefix(row.group(1), slugs):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 3:
+            continue
+        ident = cells[0].strip("*")
+        deps[ident] = [f"{a}-{n}" for a, p, n in ID.findall(cells[2]) if not p and is_id_prefix(a, slugs)]
     return deps
 
 

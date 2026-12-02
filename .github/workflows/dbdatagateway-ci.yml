@@ -9,19 +9,9 @@ name: DbDataGateway CI
 # environment changed; the run then still reports success. The shared libraries' own suite is shared-ci.yml, run once, not per product.
 
 on:
-  # Planning, documentation and Markdown alone start nothing here (scripts/ci_paths.py, PRODUCT_IGNORE): scripts/check_doc_inputs.py in
-  # Repository checks reads what the build takes from them. The two lists are the same, so a pull request and its merge agree.
-  pull_request:
-    branches: [main, next]
-    paths-ignore:
-      - 'planning/**'
-      - '.claude/**'
-      - 'docs/**'
-      - '**.md'
-      - 'DbDataKit/docs/**'
-      - 'DbDataSync/docs/**'
-      - 'DbDataBuild/docs/**'
-      - 'DbDataGateway/docs/**'
+  # A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it with the legs scripts/affected.py chose.
+  # Planning, documentation and Markdown alone start nothing on a push (scripts/ci_paths.py, PRODUCT_IGNORE): scripts/check_doc_inputs.py in
+  # Repository checks reads what the build takes from them.
   push:
     branches: [main, next]
     paths-ignore:
@@ -36,6 +26,11 @@ on:
   # Everything, whatever changed.
   workflow_dispatch:
   workflow_call:
+    inputs:
+      selection:
+        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs everything a push runs."
+        type: string
+        default: ''
 
 # A newer push to a PR supersedes the older run; runs on main and next always complete.
 concurrency:
@@ -53,13 +48,15 @@ jobs:
   changes:
     uses: ./.github/workflows/_changes.yml
     with:
+      selection: ${{ inputs.selection }}
+      suite: gateway
       paths: '^(DbDataGateway/|Shared/|testenv/|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatagateway-|_)|actions/(setup-product|apt-cache)))'
 
   # The Windows service, DPAPI, ACLs, the 32-bit worker and the text ODBC driver only exist here, so this is the only job that
   # exercises them; it also packages the release zip as a smoke test.
   windows:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.windows == 'true' }}
     runs-on: windows-latest
     # Measured 2026-11-22: 12 to 17 minutes (the test step 9.4 to 12.7), and one run, whose test step took 15.7, was cancelled at the
     # old 20-minute limit. The limit keeps about half again the slowest run, so a hung test still fails.
@@ -76,7 +73,7 @@ jobs:
         shell: pwsh
         run: |
           # the failed tests are named again at the end: between them the hosts' own log lines run to thousands of lines
-          dotnet test --project tests/DbDataGateway.Tests -c Release --no-build --minimum-expected-tests 100 2>&1 | Tee-Object -FilePath gateway-tests.log
+          dotnet test --project tests/DbDataGateway.Tests -c Release --no-build --minimum-expected-tests 100 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" 2>&1 | Tee-Object -FilePath gateway-tests.log
           $code = $LASTEXITCODE
           Write-Host '--- failed tests ---'
           Select-String -Path gateway-tests.log -Pattern 'failed.*DbDataGateway\.Tests' -Context 0,6 | ForEach-Object { Write-Host $_.Line; $_.Context.PostContext | ForEach-Object { Write-Host "    $_" } }
@@ -84,12 +81,18 @@ jobs:
       - name: Package (smoke test)
         run: ./build/package.ps1 -Version 0.0.0-ci
         shell: pwsh
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: gateway-windows
 
   # Linux against a real SQL Server (the ODBC and SqlClient paths) and a real PostgreSQL, plus everything that is not Windows-specific. The server is the
   # shared one from testenv/, the same SQL Server the shared libraries' live tests use.
   linux:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
     runs-on: ubuntu-latest
     # Measured 2026-11-22: 10.5 to 12 minutes on a fast runner and about 16 on a slow one (the test step alone is 8 to 11.7 minutes,
     # and it grows with the suite). The limit keeps about half again the slowest run, so a hung test still fails; when a run nears
@@ -106,9 +109,11 @@ jobs:
         working-directory: .
         run: testenv/selftest.sh
       - name: Start SQL Server and PostgreSQL (shared test engines)
+        if: ${{ needs.changes.outputs.engines == 'true' }}
         working-directory: .
         run: testenv/testenv.sh up mssql postgres
       - name: Point the suite at them
+        if: ${{ needs.changes.outputs.engines == 'true' }}
         working-directory: .
         run: testenv/testenv.sh env dbdatagateway --dotenv >> "$GITHUB_ENV"
       # the suite starts many hosts in one process, each with file watchers: the runner's 128 inotify instances ran out once (ConfigWatchTests)
@@ -147,7 +152,7 @@ jobs:
         run: |
           # the failed tests are named again at the end: between them the hosts' own log lines run to thousands of lines
           set +e
-          dotnet test --project tests/DbDataGateway.Tests -c Release --no-build --minimum-expected-tests 100 2>&1 | tee gateway-tests.log
+          dotnet test --project tests/DbDataGateway.Tests -c Release --no-build --minimum-expected-tests 100 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" 2>&1 | tee gateway-tests.log
           code=${PIPESTATUS[0]}
           echo '--- failed tests ---'
           grep -A6 -E 'failed.*DbDataGateway\.Tests' gateway-tests.log || true
@@ -160,15 +165,21 @@ jobs:
           test ! -e "$RUNNER_TEMP/zip-smoke/worker"
           "$RUNNER_TEMP/zip-smoke/dbdatagateway" help | grep -q 'dbdatagateway'
       - name: Stop the shared engines
-        if: always()
+        if: ${{ always() && needs.changes.outputs.engines == 'true' }}
         working-directory: .
         run: testenv/testenv.sh down
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: gateway-linux
 
   # The shared Flight SQL client (DbDataKit.Connections.FlightSql) against a real `dbdatagateway server` in front of SQL Server and DuckDB: queries, every
   # compression, prepared and inline parameters, login failures, and the read-only checks. The script builds and starts the gateway; see its header.
   flightsql-e2e:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.engines == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

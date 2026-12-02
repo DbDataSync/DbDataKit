@@ -7,6 +7,7 @@
   <ItemGroup>
     <None Include="Fixtures\catalog-cache\*" CopyToOutputDirectory="PreserveNewest" LinkBase="Fixtures\catalog-cache" />
     <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.Testing.Extensions.Retry" />
     <Using Include="Xunit" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\..\src\DbDataWorkspace.Server\DbDataWorkspace.Server.csproj" />

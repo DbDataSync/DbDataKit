@@ -7,8 +7,9 @@ truth; their header comments say how to dispatch them. What a release contains a
 
 - **Code reaches `main` through `next`.** The branches and who writes each are in CLAUDE.md, "Branches". A subject's ready tasks are combined on
   `work/<slug>`, and its pull request goes into `next`, merged with a merge commit. Planning and docs are pushed to `main` straight away, and the
-  workflow **Merge main into next** merges each push to `main` into `next`. **Planned:** a promotion run that fast-forwards
-  `main` to a commit of `next` whose full run passed. Until it exists, code waits on `next` (docs/ci-lessons.md, "The next branch").
+  workflow **Merge main into next** merges each push to `main` into `next`. The workflow **Promotion** (`promotion.yml`) runs every suite
+  with every leg on `next` twice a day, and when they all pass it fast-forwards `main` to the tested commit (docs/ci-lessons.md, "The promotion
+  run").
 - **No branch protection and no ruleset.** The committers follow the batch model by convention. Revisit if more people commit.
 - **CI is change-based.** Each product has one CI workflow that runs on pull requests into `main` or `next` and on pushes to either. A first `changes`
   job diffs the pull request (or the push) and the suites run only when the product's folder, `Shared/`, `testenv/` or the product's
@@ -35,8 +36,7 @@ truth; their header comments say how to dispatch them. What a release contains a
    `testenv/`), not once per product.
 3. Conflicts are ordinary merge or rebase conflicts on the batch branch, resolved before the pull request is merged.
 
-`dbdatabuild-conformance-full.yml` runs every engine in one job nightly on `main` (skipped when nothing of Build's changed in the last day),
-on request, and as the gate inside Build's release.
+`dbdatabuild-conformance-full.yml` runs every engine in one job in every promotion run, on request, and as the gate inside Build's release.
 
 ## Compatibility between releases
 
@@ -66,7 +66,10 @@ gh workflow run suite-release.yml --ref <branch> -f snapshot=true  # a snapshot 
 inputs; an empty `version` means the clock now).
 
 **The guard.** Unless it is a snapshot, a release refuses to run when dispatched against anything but `main`, and when the commit (the tip, or
-`sha`) is not on `main`. It also needs a gate on that exact commit:
+`sha`) is not on `main`. A stable release (not a beta, a snapshot or a dry run) also needs a green tier 3 run: a successful Promotion run on the
+commit, or on the nearest commit before it when only planning, documentation or Markdown changed since. Without one it stops before building,
+naming the missing run; `gh workflow run promotion.yml --ref main` starts one on the newest commit of `main` (`scripts/promotion.py
+require-green`, docs/ci-lessons.md, "The promotion run"). Every release that is not a snapshot also needs a gate on that exact commit:
 
 - the console, Gateway, Runner, Store, Workspace and Sync look up a successful run of the product's CI workflow for the commit (a lookup, not a re-run;
   any successful run counts, so a flake that was re-run to green is accepted). A commit that changes only planning, documentation or Markdown starts no

@@ -5,19 +5,9 @@ name: DbDataKit CI
 # settings changed; the run then still reports success. The shared libraries' own suite is shared-ci.yml, run once, not per product.
 
 on:
-  # Planning, documentation and Markdown alone start nothing here (scripts/ci_paths.py, PRODUCT_IGNORE): scripts/check_doc_inputs.py in
-  # Repository checks reads what the build takes from them. The two lists are the same, so a pull request and its merge agree.
-  pull_request:
-    branches: [main, next]
-    paths-ignore:
-      - 'planning/**'
-      - '.claude/**'
-      - 'docs/**'
-      - '**.md'
-      - 'DbDataKit/docs/**'
-      - 'DbDataSync/docs/**'
-      - 'DbDataBuild/docs/**'
-      - 'DbDataGateway/docs/**'
+  # A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it with the legs scripts/affected.py chose.
+  # Planning, documentation and Markdown alone start nothing on a push (scripts/ci_paths.py, PRODUCT_IGNORE): scripts/check_doc_inputs.py in
+  # Repository checks reads what the build takes from them.
   push:
     branches: [main, next]
     paths-ignore:
@@ -32,6 +22,11 @@ on:
   # Everything, whatever changed.
   workflow_dispatch:
   workflow_call:
+    inputs:
+      selection:
+        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs everything a push runs."
+        type: string
+        default: ''
 
 # A newer push to a PR supersedes the older run; runs on main and next always complete.
 concurrency:
@@ -49,16 +44,21 @@ jobs:
   changes:
     uses: ./.github/workflows/_changes.yml
     with:
+      selection: ${{ inputs.selection }}
+      suite: kit
       paths: '^(DbDataKit/|Shared/|DbDataBuild/|DbDataSync/|DbDataGateway/|DbDataStore/|DbDataWorkspace/|dist/compose/|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatakit-|_)|actions/(setup-product|apt-cache)))'
 
   # The host, its sign-in and its command line run on both systems; the Windows service registration is only exercised here against fakes.
   test:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        # the Windows leg runs on a pull request only when a Windows-specific project changed (scripts/affected.py)
+        exclude:
+          - os: ${{ needs.changes.outputs.windows != 'true' && 'windows-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -71,12 +71,18 @@ jobs:
       # The host's state tests (ConsoleStateEngineTests, ConsoleActivityTests, the state verbs) run on SQL Server and PostgreSQL; without the engines they skip, 31 of them (docs/ci-lessons.md).
       # Docker is on the Linux runner only.
       - name: Start the test SQL Server and PostgreSQL
-        if: runner.os == 'Linux'
+        if: ${{ runner.os == 'Linux' && needs.changes.outputs.engines == 'true' }}
         working-directory: .
         run: |
           testenv/testenv.sh up mssql postgres
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
-      - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10
+      - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: kit-test-${{ matrix.os }}
 
   # The real programs in one run (plan 13a, T12): Gateways, a runner and a Workspace started from their built output, a console in the test between them (the Build and Sync servers' tests went with them,
   # plan 33 SC23); a SQL Server and a PostgreSQL from testenv/ are up for that job.
@@ -84,7 +90,7 @@ jobs:
   # package, SQL Server to PostgreSQL and SQL Server to SQL Server; they take about five minutes.
   servers:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.engines == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -123,15 +129,21 @@ jobs:
         run: |
           testenv/testenv.sh up mssql postgres
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
-      - run: dotnet test --project tests/DbDataKit.Server.Servers.Tests -c Debug --no-build --minimum-expected-tests 4
+      - run: dotnet test --project tests/DbDataKit.Server.Servers.Tests -c Debug --no-build --minimum-expected-tests 4 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
         env:
           DBDATAKIT_TEST_REQUIRE_APP_STORE: 'true'
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: kit-servers
 
   # The web app in a real browser against a real console: the first-run invitation, a passkey made in a virtual authenticator, signing out and back in with it, the users list,
   # pairing a real runner, and (M12) the Monitoring page with a Gateway that locked a user out.
   playwright:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.web == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # A PostgreSQL for the stories that need one (the apps host and authoring stories, the state move).
@@ -250,11 +262,18 @@ jobs:
         run: npx playwright test
         env:
           DBDATAKIT_TEST_E2E_PG: Host=127.0.0.1;Port=5432;Username=postgres;Password=e2e;Database=warehouse
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: kit-playwright
+          playwright: DbDataKit/tests/DbDataKit.Server.Web.Tests/results/playwright.json
 
   # The image the console is delivered as: it builds, becomes healthy, serves its web app, and does not run as root.
   image:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     defaults:
@@ -285,7 +304,7 @@ jobs:
   # Each compose file of dist/compose starts a product with the console: the product announces itself on the console's private port, waits as pending, and is paired when confirmed (plan 13a, L03).
   compose:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.own == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:

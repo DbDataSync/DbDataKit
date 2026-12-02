@@ -1,28 +1,66 @@
 name: Changed paths
 
-# Did anything this product builds against change? Called by every product's CI as its first job (plan 13, F10), so the rule exists
-# once. `build` is false when the pull request or push touched none of the paths, and the product's jobs are then skipped (the run still
-# reports success). A run with no base to compare with (workflow_dispatch, a first push) treats everything as changed.
+# Which of a product's jobs run. Called by every product's CI as its first job, so the rule exists once.
+#
+# On a pull request, the workflow `Pull request` (pull-request.yml) has already worked out with scripts/affected.py which suites run and which of
+# their legs, and passes the suite's answer as `selection`. This job hands it on: `build` is the suite's `run`, and `dotnet`, `own`, `engines`,
+# `windows`, `web` and `pins` are its legs (docs/ci-lessons.md, "Which changes start which workflow").
+#
+# On a push to `main` or `next`, and by hand, there is no selection: `build` is false when the push touched none of `paths` (the product's jobs are
+# then skipped and the run still reports success), and every leg is on. A run with no base to compare with (workflow_dispatch, a first push) treats
+# everything as changed. The promotion run (promotion.yml) calls each suite this way, so tier 3 runs every leg.
 # `slow` is for Build's slower engines: after a merge and on request, and on a pull request only with the `ci:full` label.
+#
+# Pushes that run only what their pull request ran: when the repository variable DBDATAKIT_CI_PUSH_AFFECTED is `true`, a push to `main` or `next`
+# asks scripts/affected.py what the pushed commits affect (the range `before..after` of the push, as a pull request's files) and runs this suite's
+# legs from its answer, `slow` off, as if the push were the pull request. Every leg then runs only in the promotion run. The variable is unset, so
+# pushes run every leg; set it with `gh variable set DBDATAKIT_CI_PUSH_AFFECTED --body true` (or Settings, Secrets and variables, Actions,
+# Variables), and delete it to go back. A suite that does not pass `suite` runs every leg either way.
 
 on:
   workflow_call:
     inputs:
       paths:
-        description: Extended regular expression matched against each changed file name; a match means the product's jobs run.
+        description: Extended regular expression matched against each changed file name of a push; a match means the product's jobs run.
         type: string
         required: true
       ignore:
         description: Extended regular expression; a changed file that matches it is left out before `paths` is matched (empty leaves nothing out).
         type: string
         default: ''
+      selection:
+        description: "The suite's answer from scripts/affected.py as JSON ({run, dotnet, own, engines, windows, web, pins}); empty on a push or by hand."
+        type: string
+        default: ''
+      suite:
+        description: "The suite's key in scripts/affected.py (SUITES), for a push when DBDATAKIT_CI_PUSH_AFFECTED is on; empty runs every leg on a push."
+        type: string
+        default: ''
     outputs:
       build:
-        description: "'true' when a listed path changed or there is nothing to compare with."
+        description: "'true' when the suite runs: selected on a pull request, or a listed path changed on a push, or there is nothing to compare with."
         value: ${{ jobs.changes.outputs.build }}
       slow:
         description: "'true' unless this is a pull request without the ci:full label."
         value: ${{ jobs.changes.outputs.slow }}
+      dotnet:
+        description: "'true' when the suite's .NET build and unit tests run (always without a selection)."
+        value: ${{ jobs.changes.outputs.dotnet }}
+      own:
+        description: "'true' when the suite's own files changed, so its image builds and end-to-end jobs run (always without a selection)."
+        value: ${{ jobs.changes.outputs.own }}
+      engines:
+        description: "'true' when the suite's jobs start database engines (always without a selection)."
+        value: ${{ jobs.changes.outputs.engines }}
+      windows:
+        description: "'true' when the suite's Windows legs run (always without a selection)."
+        value: ${{ jobs.changes.outputs.windows }}
+      web:
+        description: "'true' when the suite's web tests and browser stories run (always without a selection)."
+        value: ${{ jobs.changes.outputs.web }}
+      pins:
+        description: "'true' when the pinned downloads are fetched and checked (always without a selection)."
+        value: ${{ jobs.changes.outputs.pins }}
 
 permissions:
   contents: read
@@ -34,8 +72,15 @@ jobs:
     outputs:
       build: ${{ steps.diff.outputs.build }}
       slow: ${{ steps.diff.outputs.slow }}
+      dotnet: ${{ steps.diff.outputs.dotnet }}
+      own: ${{ steps.diff.outputs.own }}
+      engines: ${{ steps.diff.outputs.engines }}
+      windows: ${{ steps.diff.outputs.windows }}
+      web: ${{ steps.diff.outputs.web }}
+      pins: ${{ steps.diff.outputs.pins }}
     steps:
       - uses: actions/checkout@v7
+        if: ${{ inputs.selection == '' }}
         with:
           fetch-depth: 0
       - id: diff
@@ -46,7 +91,33 @@ jobs:
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           PATHS: ${{ inputs.paths }}
           IGNORE: ${{ inputs.ignore }}
+          SELECTION: ${{ inputs.selection }}
+          SUITE: ${{ inputs.suite }}
+          PUSH_AFFECTED: ${{ vars.DBDATAKIT_CI_PUSH_AFFECTED }}
         run: |
+          slow=true
+          if [ "$EVENT" = "pull_request" ]; then
+            case ",$LABELS," in *,ci:full,*) ;; *) slow=false ;; esac
+          fi
+          push_affected=false
+          if [ -z "$SELECTION" ] && [ "$EVENT" = "push" ] && [ "$PUSH_AFFECTED" = "true" ] && [ -n "$SUITE" ] \
+            && git rev-parse --verify --quiet "$BEFORE^{commit}" >/dev/null; then
+            push_affected=true
+            slow=false
+          fi
+          echo "slow=$slow" >> "$GITHUB_OUTPUT"
+          if [ -n "$SELECTION" ]; then
+            echo "the selection of scripts/affected.py: $SELECTION"
+            echo "$SELECTION" | jq -r '"build=\(.run // false)", (["dotnet", "own", "engines", "windows", "web", "pins"][] as $leg | "\($leg)=\(.[$leg] // false)")' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$push_affected" = "true" ]; then
+            answer=$(python3 -I scripts/affected.py --base "$BEFORE" --head HEAD | jq -c --arg suite "$SUITE" '.suites[$suite]')
+            echo "DBDATAKIT_CI_PUSH_AFFECTED is on: the push runs what its pull request ran. The answer for $SUITE: $answer"
+            echo "$answer" | jq -r '"build=\(.run // false)", (["dotnet", "own", "engines", "windows", "web", "pins"][] as $leg | "\($leg)=\(.[$leg] // false)")' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          for leg in dotnet own engines windows web pins; do echo "$leg=true" >> "$GITHUB_OUTPUT"; done
           build=true
           case "$EVENT" in
             pull_request) base="origin/$BASE_REF"; range="$base...HEAD" ;;
@@ -61,9 +132,4 @@ jobs:
           else
             echo "::notice::no base to compare with ($EVENT), so everything is treated as changed."
           fi
-          slow=true
-          if [ "$EVENT" = "pull_request" ]; then
-            case ",$LABELS," in *,ci:full,*) ;; *) slow=false ;; esac
-          fi
           echo "build=$build" >> "$GITHUB_OUTPUT"
-          echo "slow=$slow" >> "$GITHUB_OUTPUT"

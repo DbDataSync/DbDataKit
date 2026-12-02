@@ -129,6 +129,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 -I scripts/ci_paths.py require-green --workflow .github/workflows/dbdataworkspace-ci.yml --sha "$SHA"
 
+      # A stable release ships only a commit that tier 3 passed: a successful Promotion run on it, or on the nearest commit before it when only
+      # planning, documentation or Markdown changed since (scripts/promotion.py). A beta, a snapshot and a dry run do not need one.
+      - name: Require a green tier 3 run (a stable release)
+        if: ${{ !inputs.dry_run && !inputs.snapshot && !inputs.beta }}
+        shell: bash
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 -I scripts/promotion.py require-green --sha "$SHA"
+
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: DbDataWorkspace/global.json

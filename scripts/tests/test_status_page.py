@@ -1,0 +1,191 @@
+import datetime
+import os
+import re
+import subprocess
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import check_plans  # noqa: E402
+import plan_status  # noqa: E402
+import status_page  # noqa: E402
+from gitenv import clean_env, run_git  # noqa: E402
+from plan_repo import PlanRepo, git, subject, write  # noqa: E402
+
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+NOW = datetime.datetime(2026, 1, 9, 12, 0, tzinfo=datetime.timezone.utc)
+
+
+def table(text, heading):
+    """{first cell: [the other cells]} of the first table after the heading."""
+    part = text.split(heading, 1)[1]
+    rows = {}
+    for line in part.splitlines():
+        if line.startswith("|") and not line.startswith("| ---"):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            rows[re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", cells[0]).strip("*")] = cells[1:]
+        elif rows and not line.startswith("|"):
+            break
+    return rows
+
+
+def dated_commit(root, message, when):
+    stamp = when.strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    subprocess.run(["git", "-C", root, "add", "-A"], check=True, capture_output=True, env=clean_env())
+    subprocess.run(["git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty",
+                    "-m", message], check=True, capture_output=True, env=clean_env({"GIT_COMMITTER_DATE": stamp, "GIT_AUTHOR_DATE": stamp}))
+
+
+class StatusPageOfAPlanningFolder(PlanRepo, unittest.TestCase):
+    def page(self, **kwargs):
+        kwargs.setdefault("base", "main")
+        kwargs.setdefault("now", NOW)
+        kwargs.setdefault("retried", False)
+        return status_page.page(self.work, **kwargs)
+
+    def test_a_plan_row_counts_what_plan_status_prints(self):
+        ids = ("ALPHABETA-1", "ALPHABETA-3", "ALPHABETA-4", "ALPHABETA-5", "ALPHABETA-6", "ALPHABETA-7", "ALPHABETA-2")
+        self.add_plan("READY", *ids)
+        rows, _ = plan_status.statuses(self.work, [(i, "") for i in ids])
+        expected = {s: sum(1 for r in rows if r[2] == s) for s in plan_status.STATUSES}
+        cells = table(self.page(), "## Plans")["READY"]
+        got = dict(zip(("tasks",) + status_page.COLUMNS, (int(c) for c in cells)))
+        self.assertEqual(len(ids), got["tasks"])
+        self.assertEqual(expected["merged"], got["merged"])
+        self.assertEqual(expected["in progress"], got["ready"] + got["in progress"])
+        self.assertEqual(expected["blocked"], got["blocked"])
+        self.assertEqual(expected["not started"], got["not started"])
+        self.assertEqual(expected["unknown"], got["unknown"])
+
+    def test_a_branch_with_its_wip_file_is_in_progress_and_one_without_is_ready(self):
+        self.assertEqual("ready", status_page.task_statuses(self.work, ["ALPHABETA-3"], "main")["ALPHABETA-3"])
+        git(self.work, "checkout", "-q", "-b", "backup/alphabeta-3")
+        write(self.work, "planning/wip/ALPHABETA/ALPHABETA-3.md", "# ALPHABETA-3\n\nbuilt: nothing yet\n")
+        self.commit("ALPHABETA-3: the wip file")
+        git(self.work, "push", "-q", "origin", "backup/alphabeta-3:refs/heads/backup/alphabeta-3")
+        git(self.work, "fetch", "-q", "origin")
+        self.assertEqual("in progress", status_page.task_statuses(self.work, ["ALPHABETA-3"], "main")["ALPHABETA-3"])
+
+    def test_each_subject_shows_its_rows_by_status_and_its_open_proposals(self):
+        text = subject("ALPHABETA", [(2, "none"), (3, "none"), (4, "ALPHABETA-2"), (5, "none"), (7, "none")])
+        write(self.work, "planning/ALPHABETA.md", text + "### ALPHABETA-P1: a question (awaiting the owner)\n\nx\n\n### ALPHABETA-P2: another\n\nx\n")
+        self.commit("Planning: two proposals")
+        page = self.page()
+        self.assertEqual(["queued", "5", "1", "0", "1", "3", "2"], table(page, "## Subjects")["ALPHABETA"])
+        self.assertIn("5 open tasks in 1 subjects: 1 ready, 0 in progress, 1 blocked, 3 not started. 2 open proposed decisions.", page)
+
+    def test_the_counts_say_which_branch_and_commit_they_are_from(self):
+        sha = git(self.work, "rev-parse", "HEAD").strip()
+        page = self.page(base="next", repo="o/r")
+        self.assertIn(f"from `next` at [{sha[:10]}](https://github.com/o/r/commit/{sha})", page)
+        self.assertIn("It counts on `next`, which holds all planning", page)
+        self.assertIn(f"](https://github.com/o/r/blob/{sha}/planning/ALPHABETA.md)", page)
+
+    def test_the_trend_has_a_point_per_day_from_the_first_commit_of_planning(self):
+        day = datetime.datetime(2026, 1, 3, 10, 0, tzinfo=datetime.timezone.utc)
+        git(self.work, "checkout", "-q", "--orphan", "history")
+        git(self.work, "rm", "-q", "-r", "--cached", ".")
+        for path in ("planning", "docs"):
+            subprocess.run(["rm", "-rf", os.path.join(self.work, path)], check=True)
+        write(self.work, "README.md", "before planning\n")
+        dated_commit(self.work, "Before planning/ existed", day - datetime.timedelta(days=5))
+        write(self.work, "planning/README.md", "# Planning\n\n| # | Subject | Goal | Status | Assigned |\n| --- | --- | --- | --- | --- |\n"
+                                               "| 1 | [ALPHABETA](ALPHABETA.md) | g | queued | unassigned |\n")
+        write(self.work, "planning/ALPHABETA.md", subject("ALPHABETA", [(1, "none"), (2, "none")]))
+        dated_commit(self.work, "Planning: start", day)                                       # 01-03: the backlog starts at 2
+        write(self.work, "planning/ALPHABETA.md", subject("ALPHABETA", [(1, "none"), (2, "none"), (3, "none"), (4, "none")]))
+        dated_commit(self.work, "Planning: two more", day + datetime.timedelta(hours=3))       # 01-03: 2 opened
+        dated_commit(self.work, "An unrelated change", day + datetime.timedelta(days=1))      # 01-04: nothing
+        write(self.work, "planning/ALPHABETA.md", subject("ALPHABETA", [(2, "none"), (3, "none"), (4, "none"), (5, "none")]))
+        dated_commit(self.work, "ALPHABETA-1: done; ALPHABETA-5 added", day + datetime.timedelta(days=3))  # 01-06: 1 opened, 1 closed
+        write(self.work, "planning/ALPHABETA.md", subject("ALPHABETA", [(5, "none")]))
+        dated_commit(self.work, "ALPHABETA-2, 3 and 4", day + datetime.timedelta(days=4))     # 01-07: 3 closed
+        days = status_page.daily(status_page.tasks_at(self.work, status_page.planning_commits(self.work)), NOW.date())
+        self.assertEqual([
+            ("2026-01-03", 2, 0, 4), ("2026-01-04", 0, 0, 4), ("2026-01-05", 0, 0, 4), ("2026-01-06", 1, 1, 4),
+            ("2026-01-07", 0, 3, 1), ("2026-01-08", 0, 0, 1), ("2026-01-09", 0, 0, 1)], [(d.isoformat(), o, c, b) for d, o, c, b in days])
+        page = self.page()
+        self.assertIn("From 2026-01-03, the first commit of `planning/`, to 2026-01-09", page)
+        charts = re.findall(r"```mermaid\n(.*?)```", page, re.S)
+        self.assertEqual(2, len(charts))
+        for chart in charts:
+            labels = re.search(r"x-axis \[(.*)\]", chart).group(1).split(", ")
+            self.assertEqual(7, len(labels), chart)
+            for values in re.findall(r"(?:bar|line) \[(.*)\]", chart):
+                self.assertEqual(7, len(values.split(", ")), chart)
+        self.assertIn('bar [2, 0, 0, 1, 0, 0, 0]', charts[0])
+        self.assertIn('line [0, 0, 0, 1, 3, 0, 0]', charts[0])
+        self.assertIn('line [4, 4, 4, 4, 1, 1, 1]', charts[1])
+
+    def test_a_partial_clone_fetches_the_old_subject_files_in_one_request(self):
+        git(self.remote, "config", "uploadpack.allowFilter", "true")
+        git(self.remote, "config", "uploadpack.allowAnySHA1InWant", "true")
+        partial = os.path.join(self.tmp.name, "partial")
+        run_git(self.tmp.name, "clone", "-q", "--filter=blob:none", "--no-checkout", "file://" + self.remote, partial)
+        commits = status_page.planning_commits(partial)
+        self.assertEqual(2, len(commits))
+        blobs = {blob for sha, _ in commits for _, blob in status_page.subject_blobs(partial, sha)}
+        shas = [sha for sha, _ in commits]
+        self.assertEqual(2, status_page.fetch_missing(partial, shas, blobs))
+        self.assertEqual(0, status_page.fetch_missing(partial, shas, blobs))
+        self.assertEqual([ids for _, ids in status_page.tasks_at(self.work, status_page.planning_commits(self.work))],
+                         [ids for _, ids in status_page.tasks_at(partial, commits)])
+
+    def test_the_retried_tests_come_from_the_promotion_reader_or_say_why_not(self):
+        rows = [{"suite": "S", "test": "T.flaky", "runner": "xunit", "flaky": 2, "failed": 0, "where": {"Runner CI / linux"},
+                 "last": "2026-01-08T00:00:00Z", "last_run": "https://x/run", "first_failure": "boom"}]
+        page = self.page(repo="o/r", retried=True, fetch_retried=lambda: (rows, 3))
+        self.assertIn("## Tests retried in the last 7 days\n\n1 test(s), from 3 retry report(s).", page)
+        self.assertIn("| T.flaky | S | 2 | 0 | Runner CI / linux | [2026-01-08](https://x/run) | boom |", page)
+
+        def broken():
+            raise subprocess.CalledProcessError(1, ["gh", "api"])
+        page = self.page(repo="o/r", retried=True, fetch_retried=broken)
+        self.assertIn("The retry reports could not be read:", page)
+        self.assertIn("no repository was given", self.page(retried=True))
+
+
+class StatusPageOfThisRepository(unittest.TestCase):
+    """The page of this checkout counts what the subject files at HEAD hold and what plan_status.py answers."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.page = status_page.page(REPO, base="next", now=datetime.datetime.now(datetime.timezone.utc), retried=False)
+
+    def test_each_subject_row_counts_the_rows_of_its_file(self):
+        planning = os.path.join(REPO, "planning")
+        files = check_plans.subject_files(planning)
+        tasks = check_plans.task_dependencies(planning, files)
+        rows = table(self.page, "## Subjects")
+        for name in files:
+            self.assertEqual(str(sum(1 for f, _ in tasks.values() if f == name)), rows[name[:-3]][1], name)
+        self.assertEqual(f"**{len(tasks)}**", rows["Total"][1])
+
+    def test_each_plan_row_counts_what_plan_status_answers(self):
+        rows = table(self.page, "## Plans")
+        for name, _, ids in status_page.plans_now(REPO):
+            answer, _ = plan_status.statuses(REPO, [(i, "") for i in ids], base="next")
+            cells = [int(c) for c in rows[name]]
+            got = dict(zip(("tasks",) + status_page.COLUMNS, cells))
+            for status in ("merged", "blocked", "not started", "unknown"):
+                self.assertEqual(sum(1 for r in answer if r[2] == status), got[status], (name, status))
+            self.assertEqual(sum(1 for r in answer if r[2] == "in progress"), got["ready"] + got["in progress"], name)
+
+    def test_the_trend_starts_at_the_first_commit_of_planning_and_ends_at_the_rows_of_head(self):
+        out = subprocess.run(["git", "-C", REPO, "log", "--first-parent", "--reverse", "--format=%ct", "HEAD", "--", "planning/"],
+                             capture_output=True, text=True, check=True, env=clean_env()).stdout.split()
+        first = datetime.datetime.fromtimestamp(int(out[0]), datetime.timezone.utc).date()
+        self.assertIn(f"From {first.isoformat()}, the first commit of `planning/`", self.page)
+        if subprocess.run(["git", "-C", REPO, "status", "--porcelain", "--", "planning/"], capture_output=True, text=True, check=True,
+                          env=clean_env()).stdout.strip():
+            self.skipTest("planning/ has changes that are not committed, and the trend reads the commits")
+        planning = os.path.join(REPO, "planning")
+        total = len(check_plans.task_dependencies(planning, check_plans.subject_files(planning)))
+        last = table(self.page, "| Day | Opened |")
+        newest = next(iter(last.values()))
+        self.assertEqual(str(total), newest[2])
+
+
+if __name__ == "__main__":
+    unittest.main()
