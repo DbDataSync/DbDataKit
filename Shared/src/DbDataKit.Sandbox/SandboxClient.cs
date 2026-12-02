@@ -1,4 +1,6 @@
+using System.IO.Pipes;
 using System.Net.Sockets;
+using System.Security.Principal;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -16,7 +18,7 @@ namespace DbDataKit.Sandbox;
 /// Disposing the run, or the caller's death, closes the connection, and the launcher then deletes the run's folder. A service on the host and a
 /// service in a container with the launcher's socket and folder mounted call it the same way.
 /// </summary>
-/// <param name="socketPath">The launcher's socket, as this caller sees it.</param>
+/// <param name="socketPath">The launcher's socket, as this caller sees it; on Windows its named pipe, <c>\\.\pipe\dbdatakit-sandbox</c>.</param>
 /// <param name="root">The launcher's root folder, as this caller sees it (the host's folder, or where it is mounted in the caller's container).</param>
 public sealed class SandboxClient(string socketPath, string root)
 {
@@ -25,6 +27,12 @@ public sealed class SandboxClient(string socketPath, string root)
 
     /// <summary>The launcher's root folder as this caller sees it.</summary>
     public string Root { get; } = root;
+
+    /// <summary>The prefix that marks <see cref="SocketPath"/> as a named pipe on Windows.</summary>
+    public const string PipePrefix = @"\\.\pipe\";
+
+    /// <summary>How long the client waits for a named pipe to accept the connection before it says no launcher answers.</summary>
+    public TimeSpan PipeConnectTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// Opens a run. Throws <see cref="SandboxUnavailableException"/> when no launcher answers or the launcher has no container platform (the
@@ -36,7 +44,7 @@ public sealed class SandboxClient(string socketPath, string root)
         return new SandboxRun(id, Path.Combine(Root, "runs", id), stream, reader);
     }
 
-    private async Task<(NetworkStream Stream, SandboxProtocol.LineReader Reader, string Id)> OpenAsync(object first, CancellationToken cancel)
+    private async Task<(Stream Stream, SandboxProtocol.LineReader Reader, string Id)> OpenAsync(object first, CancellationToken cancel)
     {
         var (stream, reader) = await ConnectAsync(first, cancel);
         try
@@ -57,8 +65,9 @@ public sealed class SandboxClient(string socketPath, string root)
     }
 
     // connects to the launcher and sends the first message
-    private async Task<(NetworkStream Stream, SandboxProtocol.LineReader Reader)> ConnectAsync(object first, CancellationToken cancel)
+    private async Task<(Stream Stream, SandboxProtocol.LineReader Reader)> ConnectAsync(object first, CancellationToken cancel)
     {
+        if (SocketPath.StartsWith(PipePrefix, StringComparison.OrdinalIgnoreCase)) return await ConnectPipeAsync(first, cancel);
         if (!File.Exists(SocketPath))
             throw new SandboxUnavailableException($"No sandbox launcher answers on {SocketPath}: the socket is not there.");
         var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
@@ -80,6 +89,31 @@ public sealed class SandboxClient(string socketPath, string root)
         catch
         {
             await stream.DisposeAsync();
+            throw;
+        }
+    }
+
+    // On Windows: the launcher reads the caller's account from the pipe at identification level, so it can tell who the caller is and cannot act as it.
+    private async Task<(Stream Stream, SandboxProtocol.LineReader Reader)> ConnectPipeAsync(object first, CancellationToken cancel)
+    {
+        var pipe = new NamedPipeClientStream(".", SocketPath[PipePrefix.Length..], PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
+        try
+        {
+            await pipe.ConnectAsync(PipeConnectTimeout, cancel);
+        }
+        catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException)
+        {
+            await pipe.DisposeAsync();
+            throw new SandboxUnavailableException($"No sandbox launcher answers on {SocketPath}: {e.Message}", e);
+        }
+        try
+        {
+            await SandboxProtocol.WriteAsync(pipe, first, cancel);
+            return (pipe, new SandboxProtocol.LineReader(pipe, int.MaxValue));
+        }
+        catch
+        {
+            await pipe.DisposeAsync();
             throw;
         }
     }
@@ -144,10 +178,10 @@ public sealed class SandboxClient(string socketPath, string root)
 /// <summary>An open run on the launcher: its id, its folder as the caller sees it, and the connection that keeps it open.</summary>
 public sealed class SandboxRun : IAsyncDisposable
 {
-    private readonly NetworkStream stream;
+    private readonly Stream stream;
     private readonly SandboxProtocol.LineReader reader;
 
-    internal SandboxRun(string id, string folder, NetworkStream stream, SandboxProtocol.LineReader reader)
+    internal SandboxRun(string id, string folder, Stream stream, SandboxProtocol.LineReader reader)
     {
         Id = id;
         Folder = folder;
@@ -176,10 +210,10 @@ public sealed class SandboxRun : IAsyncDisposable
 /// <summary>An open share: the staging folder the caller fills, then seals into the launcher's <c>shared</c> folder.</summary>
 public sealed class SandboxShareHandle : IAsyncDisposable
 {
-    private readonly NetworkStream stream;
+    private readonly Stream stream;
     private readonly SandboxProtocol.LineReader reader;
 
-    internal SandboxShareHandle(string id, string folder, string path, NetworkStream stream, SandboxProtocol.LineReader reader)
+    internal SandboxShareHandle(string id, string folder, string path, Stream stream, SandboxProtocol.LineReader reader)
     {
         Id = id;
         Folder = folder;

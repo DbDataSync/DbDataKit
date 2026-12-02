@@ -1,4 +1,7 @@
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Sandbox;
@@ -9,6 +12,9 @@ namespace DbDataKit.Sandbox;
 /// it, and cannot put a link where the launcher will bind a folder. A run's folder belongs to the caller's group with mode 2770: the caller (by its
 /// group) and the sandbox account (which runs with the caller's group) read and write it, files made in it keep that group, and no other account
 /// reaches it.
+/// <para>On Windows, access lists do the same: the root and everything under it belong to the launcher's account, SYSTEM and the Administrators, with
+/// nothing inherited from above, and a run's folder adds the caller's account (its SID, read from the named pipe) with the right to change what is
+/// in it. A container reaches its folders through a file server wslc starts as the launcher's account, so the run itself needs no entry.</para>
 /// </summary>
 public static partial class SandboxFolders
 {
@@ -22,9 +28,33 @@ public static partial class SandboxFolders
         Directory.CreateDirectory(settings.Root);
         Directory.CreateDirectory(settings.RunsFolder);
         Directory.CreateDirectory(settings.SharedFolder);
-        if (OperatingSystem.IsWindows()) return;
+        if (OperatingSystem.IsWindows())
+        {
+            Restrict(settings.Root, null);
+            return;
+        }
         File.SetUnixFileMode(settings.RunsFolder, RunsMode);
         File.SetUnixFileMode(settings.SharedFolder, SharedMode);
+    }
+
+    /// <summary>Makes a run's folder for the caller: for its group on Linux, for its account on Windows.</summary>
+    public static void CreateRunFolder(string folder, SandboxCaller caller)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(folder);
+            try
+            {
+                Restrict(folder, caller.Sid is { } sid ? new SecurityIdentifier(sid) : null);
+            }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException or ArgumentException or InvalidOperationException)
+            {
+                Directory.Delete(folder);
+                throw new IOException($"The launcher could not give the run's folder {folder} to the account {caller}: {e.Message}", e);
+            }
+            return;
+        }
+        CreateRunFolder(folder, caller.Gid);
     }
 
     /// <summary>Makes a run's folder for the caller's group <paramref name="callerGid"/>.</summary>
@@ -32,7 +62,7 @@ public static partial class SandboxFolders
     {
         if (OperatingSystem.IsWindows())
         {
-            Directory.CreateDirectory(folder);
+            CreateRunFolder(folder, SandboxCaller.Self());
             return;
         }
         Directory.CreateDirectory(folder, (UnixFileMode)0x1C0); // 0700 until its group is set
@@ -79,7 +109,13 @@ public static partial class SandboxFolders
     /// <summary>The entry's kind and whether any execute bit is set, read with <c>statx</c> without following a link.</summary>
     public static (EntryKind Kind, bool Executable) Stat(string path)
     {
-        if (OperatingSystem.IsWindows()) return (Directory.Exists(path) ? EntryKind.Folder : EntryKind.File, false);
+        if (OperatingSystem.IsWindows())
+        {
+            // a link, a junction or any other reparse point is neither a plain file nor a folder
+            var attributes = File.GetAttributes(path);
+            if ((attributes & FileAttributes.ReparsePoint) != 0) return (EntryKind.Other, false);
+            return ((attributes & FileAttributes.Directory) != 0 ? EntryKind.Folder : EntryKind.File, false);
+        }
         // struct statx: stx_mode (u16) at offset 28; the struct is the same on every architecture
         Span<byte> buffer = stackalloc byte[256];
         if (Statx(-100 /* AT_FDCWD */, path, 0x100 /* AT_SYMLINK_NOFOLLOW */, 0x3 /* STATX_TYPE | STATX_MODE */, ref buffer[0]) != 0)
@@ -95,11 +131,38 @@ public static partial class SandboxFolders
     /// </summary>
     public static void TakeOver(string path, UnixFileMode mode)
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (OperatingSystem.IsWindows())
+        {
+            if (Stat(path).Kind == EntryKind.Other) throw new IOException($"{path} is not a file or a folder.");
+            Restrict(path, null);
+            return;
+        }
         if (Stat(path).Kind == EntryKind.Other) throw new IOException($"{path} is not a file or a folder.");
         if (Lchown(path, (int)GetEffectiveUid(), (int)GetEffectiveGid()) != 0)
             throw new IOException($"The launcher could not take {path} over (errno {Marshal.GetLastPInvokeError()}).");
         File.SetUnixFileMode(path, mode);
+    }
+
+    /// <summary>
+    /// Gives a file or folder an access list of its own on Windows, with nothing inherited from above: full control for the launcher's account,
+    /// SYSTEM and the Administrators, and the right to change what is in it for <paramref name="caller"/> when one is named. The launcher's
+    /// account becomes the owner, so an account that made the entry can no longer change its access list.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static void Restrict(string path, SecurityIdentifier? caller)
+    {
+        var self = WindowsIdentity.GetCurrent().User ?? throw new InvalidOperationException("The launcher's account has no SID.");
+        var folder = Directory.Exists(path);
+        var inherit = folder ? InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit : InheritanceFlags.None;
+        FileSystemSecurity security = folder ? new DirectorySecurity() : new FileSecurity();
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.SetOwner(self);
+        foreach (var sid in new[] { self, new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null) }.Distinct())
+            security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+        if (caller is not null && caller != self)
+            security.AddAccessRule(new FileSystemAccessRule(caller, FileSystemRights.Modify | FileSystemRights.Synchronize, inherit, PropagationFlags.None, AccessControlType.Allow));
+        if (security is DirectorySecurity d) new DirectoryInfo(path).SetAccessControl(d);
+        else new FileInfo(path).SetAccessControl((FileSecurity)security);
     }
 
     [LibraryImport("libc", EntryPoint = "statx", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]

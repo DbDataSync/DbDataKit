@@ -25,80 +25,89 @@ public static class SandboxProtocol
 {
     internal static async Task ServeAsync(SandboxLauncher launcher, Socket client, ILogger log, CancellationToken cancel)
     {
+        using (client)
+        await using (var stream = new NetworkStream(client, ownsSocket: false))
+            await ServeAsync(launcher, stream, () => PeerCredentials(client), log, cancel);
+    }
+
+    /// <summary>
+    /// Serves one connection. <paramref name="caller"/> reads the caller's account from the connection itself (a Unix socket's peer credentials, a
+    /// named pipe client's token); it is called once the first message is read, as a named pipe allows only then.
+    /// </summary>
+    internal static async Task ServeAsync(SandboxLauncher launcher, Stream stream, Func<SandboxCaller> caller, ILogger log, CancellationToken cancel)
+    {
         try
         {
-            using (client)
-            await using (var stream = new NetworkStream(client, ownsSocket: false))
+            var reader = new LineReader(stream, launcher.Settings.MaxRequestBytes);
+            var request = await reader.ReadAsync(cancel);
+            if (request is null) return;
+            var account = caller();
+            if (!account.IsServed(launcher.Settings))
             {
-                var reader = new LineReader(stream, launcher.Settings.MaxRequestBytes);
-                var request = await reader.ReadAsync(cancel);
-                if (request is null) return;
-                var (uid, gid) = PeerCredentials(client);
-                if (!launcher.Settings.ServedAccounts.Contains(uid))
+                var served = account.Sid is null
+                    ? string.Join(", ", launcher.Settings.ServedAccounts.Order())
+                    : string.Join(", ", launcher.Settings.ServedSids.Order(StringComparer.OrdinalIgnoreCase));
+                await WriteAsync(stream, SandboxResult.Refuse($"The launcher does not serve the account {account}; it serves {served}."), cancel);
+                return;
+            }
+            if (reader.TooLong)
+            {
+                await WriteAsync(stream, SandboxResult.Refuse($"The request is longer than {launcher.Settings.MaxRequestBytes} bytes."), cancel);
+                return;
+            }
+            if (IsLimits(request))
+            {
+                await WriteAsync(stream, new JsonObject { ["limits"] = JsonSerializer.SerializeToNode(SandboxLimits.Of(launcher.Settings), SandboxRequest.Json) }, cancel);
+                return;
+            }
+            if (SandboxShare.IsShare(request, out var sharePath))
+            {
+                await ShareAsync(launcher, stream, reader, sharePath!, account, log, cancel);
+                return;
+            }
+            var (run, answer) = await launcher.OpenAsync(request, account, cancel);
+            if (run is null)
+            {
+                await WriteAsync(stream, answer!, cancel);
+                return;
+            }
+            await using (run)
+            {
+                log.LogInformation("Opened the run {Id} ({CallerRun}) for the account {Account}.", run.Id, run.Request.Run, account);
+                await WriteAsync(stream, new JsonObject { ["id"] = run.Id }, cancel);
+                var start = await reader.ReadAsync(cancel);
+                if (start is null) return;
+                if (!IsStart(start))
                 {
-                    await WriteAsync(stream, SandboxResult.Refuse(
-                        $"The launcher does not serve the account {uid}; it serves {string.Join(", ", launcher.Settings.ServedAccounts.Order())}."), cancel);
+                    await WriteAsync(stream, SandboxResult.Refuse("The launcher expected {\"start\":true}."), cancel);
                     return;
                 }
-                if (reader.TooLong)
+                var execution = run.StartAsync(cancel);
+                // the caller's next read is its close; a caller that closes during the run stops it
+                var closed = reader.ReadToEndAsync(cancel);
+                if (await Task.WhenAny(execution, closed) == closed)
                 {
-                    await WriteAsync(stream, SandboxResult.Refuse($"The request is longer than {launcher.Settings.MaxRequestBytes} bytes."), cancel);
-                    return;
-                }
-                if (IsLimits(request))
-                {
-                    await WriteAsync(stream, new JsonObject { ["limits"] = JsonSerializer.SerializeToNode(SandboxLimits.Of(launcher.Settings), SandboxRequest.Json) }, cancel);
-                    return;
-                }
-                if (SandboxShare.IsShare(request, out var sharePath))
-                {
-                    await ShareAsync(launcher, stream, reader, sharePath!, (int)gid, log, cancel);
-                    return;
-                }
-                var (run, answer) = await launcher.OpenAsync(request, (int)gid, cancel);
-                if (run is null)
-                {
-                    await WriteAsync(stream, answer!, cancel);
-                    return;
-                }
-                await using (run)
-                {
-                    log.LogInformation("Opened the run {Id} ({CallerRun}) for the account {Uid}.", run.Id, run.Request.Run, uid);
-                    await WriteAsync(stream, new JsonObject { ["id"] = run.Id }, cancel);
-                    var start = await reader.ReadAsync(cancel);
-                    if (start is null) return;
-                    if (!IsStart(start))
-                    {
-                        await WriteAsync(stream, SandboxResult.Refuse("The launcher expected {\"start\":true}."), cancel);
-                        return;
-                    }
-                    var execution = run.StartAsync(cancel);
-                    // the caller's next read is its close; a caller that closes during the run stops it
-                    var closed = reader.ReadToEndAsync(cancel);
-                    if (await Task.WhenAny(execution, closed) == closed)
-                    {
-                        log.LogInformation("The caller of the run {Id} closed it before it ended.", run.Id);
-                        await closed;
-                        return;
-                    }
-                    await WriteAsync(stream, await execution, cancel);
+                    log.LogInformation("The caller of the run {Id} closed it before it ended.", run.Id);
                     await closed;
+                    return;
                 }
+                await WriteAsync(stream, await execution, cancel);
+                await closed;
             }
         }
-        catch (Exception e) when (e is IOException or SocketException or OperationCanceledException or HttpRequestException)
+        catch (Exception e) when (e is IOException or SocketException or OperationCanceledException or HttpRequestException or ObjectDisposedException)
         {
             // the caller went away, or the launcher is stopping: there is no one to answer, and the run was closed above
             log.LogWarning(e, "The sandbox launcher lost a caller.");
         }
     }
 
-    private static async Task ShareAsync(SandboxLauncher launcher, Stream stream, LineReader reader, string path, int gid, ILogger log, CancellationToken cancel)
+    private static async Task ShareAsync(SandboxLauncher launcher, Stream stream, LineReader reader, string path, SandboxCaller caller, ILogger log, CancellationToken cancel)
     {
         string? id, folder, refusal;
         try
         {
-            (id, folder, refusal) = SandboxShare.Open(launcher.Settings, path, gid);
+            (id, folder, refusal) = SandboxShare.Open(launcher.Settings, path, caller);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -173,12 +182,12 @@ public static class SandboxProtocol
     }
 
     // struct ucred { pid_t pid; uid_t uid; gid_t gid; }, read with SO_PEERCRED (17) at SOL_SOCKET (1) on Linux
-    private static (long Uid, long Gid) PeerCredentials(Socket client)
+    private static SandboxCaller PeerCredentials(Socket client)
     {
-        if (!OperatingSystem.IsLinux()) return (-1, -1);
+        if (!OperatingSystem.IsLinux()) return new SandboxCaller(-1, -1);
         Span<byte> credentials = stackalloc byte[12];
         client.GetRawSocketOption(1, 17, credentials);
-        return (BitConverter.ToUInt32(credentials[4..8]), BitConverter.ToUInt32(credentials[8..12]));
+        return new SandboxCaller(BitConverter.ToUInt32(credentials[4..8]), (int)BitConverter.ToUInt32(credentials[8..12]));
     }
 
     /// <summary>Reads lines of UTF-8, each at most a given number of bytes; a longer line is read to its end and dropped.</summary>
