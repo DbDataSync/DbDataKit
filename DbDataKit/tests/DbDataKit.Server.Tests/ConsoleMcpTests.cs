@@ -21,12 +21,21 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     private WebApplication app = null!;
     private HttpClient http = null!;
     private int ids;
+    private readonly Clock clock = new();
+
+    /// <summary>The console's clock: a test moves it, so a day passes without waiting.</summary>
+    private sealed class Clock : TimeProvider
+    {
+        public TimeSpan Offset { get; set; }
+        public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + Offset;
+    }
 
     public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(directory);
         File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  - match: { agent: built-in }\n    actions: { reads-data: refuse }\n");
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"),
+            configure: services => services.AddSingleton<TimeProvider>(clock));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
     }
@@ -130,6 +139,50 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"/api/agents/approvals/{second}", session, new AnswerBody(false, "not now"))).Status);
         Assert.True(app.Services.GetRequiredService<IUserAccounts>().Get(bo.Id)!.Enabled);
         Assert.Equal("denied", (string)(await Call(token, "approval_status", new JsonObject { ["id"] = second }))["result"]!["structuredContent"]!["status"]!);
+    }
+
+    [Fact]
+    public async Task What_an_approved_step_gave_is_read_once_and_never_written_to_the_agents_record()
+    {
+        var (_, session) = SignIn("Ana", UserRole.Admin);
+        var token = await TokenFor(session, "claude-desktop");
+        await Call(token, "invite_create", new JsonObject { ["role"] = "Viewer", ["email"] = "bo@example.com" });
+        var request = (string)Assert.Single((await Send(HttpMethod.Get, "/api/agents/approvals", session)).Body!.AsArray())!["id"]!;
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"/api/agents/approvals/{request}", session, new AnswerBody(true))).Status);
+
+        // the first read gives the invitation link
+        var first = (await Call(token, "approval_status", new JsonObject { ["id"] = request }))["result"]!["structuredContent"]!;
+        Assert.Equal(("approved", true), ((string)first["status"]!, (bool)first["ran"]!));
+        var link = (string)JsonNode.Parse((string)first["output"]!)!["url"]!;
+        var secret = link[(link.LastIndexOfAny(['/', '=', '#']) + 1)..];
+        Assert.True(secret.Length >= 16, link);
+
+        // the second says the step ran and gives no output
+        var second = (await Call(token, "approval_status", new JsonObject { ["id"] = request }))["result"]!["structuredContent"]!;
+        Assert.Equal(("approved", true), ((string)second["status"]!, (bool)second["ran"]!));
+        Assert.Null(second["output"]);
+
+        // the agents' record holds the step and its outcome, never the link
+        var record = (await Send(HttpMethod.Get, "/api/agents/audit", session)).Body!.ToJsonString()
+            + (await Send(HttpMethod.Get, "/api/agents/approvals?pending=false&all=true", session)).Body!.ToJsonString();
+        Assert.Contains(request, record);
+        Assert.DoesNotContain(secret, record);
+    }
+
+    [Fact]
+    public async Task What_an_approved_step_gave_is_gone_24_hours_after_it_ran_when_the_agent_never_read_it()
+    {
+        var (_, session) = SignIn("Ana", UserRole.Admin);
+        var (bo, _) = SignIn("Bo", UserRole.Viewer);
+        var token = await TokenFor(session, "claude-desktop");
+        await Call(token, "user_update", new JsonObject { ["id"] = bo.Id, ["role"] = "Admin" });
+        var request = (string)Assert.Single((await Send(HttpMethod.Get, "/api/agents/approvals", session)).Body!.AsArray())!["id"]!;
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, $"/api/agents/approvals/{request}", session, new AnswerBody(true))).Status);
+
+        clock.Offset = ConsoleMcp.OutputKeptFor + TimeSpan.FromMinutes(1);
+        var status = (await Call(token, "approval_status", new JsonObject { ["id"] = request }))["result"]!["structuredContent"]!;
+        Assert.Equal(("approved", true), ((string)status["status"]!, (bool)status["ran"]!));
+        Assert.Null(status["output"]);
     }
 
     [Fact]

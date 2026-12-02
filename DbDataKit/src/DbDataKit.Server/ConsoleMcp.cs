@@ -21,7 +21,7 @@ public sealed record ApprovalStatusInput([property: Description("The request's i
 /// <param name="Tool">The tool the agent called.</param>
 /// <param name="Preview">The line the person was shown.</param>
 /// <param name="Ran">Whether the step ran: null while it waits or after a no.</param>
-/// <param name="Output">What the step gave, as JSON text, while the console still holds it (in memory, until it restarts); null otherwise.</param>
+/// <param name="Output">What the step gave, as JSON text, on the first read within 24 hours of the run (held in memory only, so a restart also loses it); null otherwise.</param>
 /// <param name="Error">Why the approved step did not run, or how it failed; null otherwise.</param>
 public sealed record ApprovalStatus(string Id, string Status, string Tool, string Preview, bool? Ran, string? Output, string? Error);
 
@@ -34,7 +34,7 @@ public sealed record ApprovalStatus(string Id, string Status, string Tool, strin
 /// The transport is the Gateway's (<see cref="McpHttp"/>): one JSON answer per POST, no stream and no session, so a step the policy asks about once per session asks every time here.
 /// Design: docs/agent-tools.md#the-consoles-mcp-endpoint
 /// </summary>
-public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipeline, ConsoleAgents agents, IUserAccounts users, ConsoleServerOperations servers, ILogger<ConsoleMcp> logger)
+public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipeline, ConsoleAgents agents, IUserAccounts users, ConsoleServerOperations servers, ILogger<ConsoleMcp> logger, TimeProvider? time = null)
 {
     /// <summary>Where the endpoint answers.</summary>
     public const string Path = "/mcp";
@@ -45,8 +45,13 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
     /// <summary>The version the endpoint's steps carry in the inbox; it tells them from a step a <c>ui mcp</c> server asked about, which that server runs itself.</summary>
     public const string RequestVersion = "mcp/1";
 
-    // what an approved step gave, for the agent's approval status; kept in memory only, so an invitation link or a list of people is never written to the agents' record
-    private readonly ConcurrentDictionary<Guid, string> _outputs = new();
+    /// <summary>How long what an approved step gave is held for the agent when it does not read it.</summary>
+    public static readonly TimeSpan OutputKeptFor = TimeSpan.FromHours(24);
+
+    // what an approved step gave, and when it ran, for the agent's approval status: kept in memory only, so an invitation link or a list of people is never written
+    // to the agents' record, and only until the agent's first read or for OutputKeptFor, so a link is not held longer than the agent needs it
+    private readonly ConcurrentDictionary<Guid, (string Output, DateTimeOffset RanAt)> _outputs = new();
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
 
     /// <summary>The operation that tells an agent where a step it asked for stands.</summary>
     public Operation<ApprovalStatusInput, ApprovalStatus> Status => new("approval", "status", "Says where a step that waits for your approval stands: waiting, approved (and what it gave), denied or expired",
@@ -129,7 +134,8 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
         }
         if (result.Error is { } error)
             return Outcome(error.Kind == OperationErrorKinds.Failed ? AgentEventKinds.ToolFailed : AgentEventKinds.ToolRefused, false, error.Message);
-        _outputs[row.Id] = result.Output!.ToJsonString();
+        DropStaleOutputs();
+        _outputs[row.Id] = (result.Output!.ToJsonString(), _time.GetUtcNow());
         return Outcome(AgentEventKinds.ToolCalled, true, null);
     }
 
@@ -148,8 +154,22 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
             .OrderByDescending(a => a.OccurredAt).FirstOrDefault();
         if (outcome is null) return new ApprovalStatus(id, row.Status, row.Tool, row.Preview, false, null, "It was approved and did not run: ask for it again.");
         return outcome.Kind == AgentEventKinds.ToolCalled
-            ? new ApprovalStatus(id, row.Status, row.Tool, row.Preview, true, _outputs.TryGetValue(row.Id, out var output) ? output : null, null)
+            ? new ApprovalStatus(id, row.Status, row.Tool, row.Preview, true, TakeOutput(row.Id), null)
             : new ApprovalStatus(id, row.Status, row.Tool, row.Preview, false, null, outcome.Detail![prefix.Length..]);
+    }
+
+    // the output of a step that ran, removed as it is read so a second read has none; one held past OutputKeptFor is dropped instead
+    private string? TakeOutput(Guid request)
+    {
+        DropStaleOutputs();
+        return _outputs.TryRemove(request, out var held) && _time.GetUtcNow() - held.RanAt < OutputKeptFor ? held.Output : null;
+    }
+
+    private void DropStaleOutputs()
+    {
+        var now = _time.GetUtcNow();
+        foreach (var (request, held) in _outputs)
+            if (now - held.RanAt >= OutputKeptFor) _outputs.TryRemove(request, out _);
     }
 
     /// <summary>Puts an agent's step in the person's inbox, as an outside agent's step through the client.</summary>
