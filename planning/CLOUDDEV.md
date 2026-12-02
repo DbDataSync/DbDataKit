@@ -193,7 +193,12 @@ Gateway's inbox).
 - Option 2: the same names, without the module's tools: one way to the Gateway, one inbox.
 - Option 3: the console's own names as they are (the machine's name in them); the list then differs per machine and cannot be committed.
 
-Recommendation: option 1, since the module is what an end user's agent reaches and is worth trying in development.
+A change through the module waits in the Gateway's inbox, which takes an approval only from another person than the requester, signed in through the
+Gateway's identity home (`McpApprovals.DecideAsync`, read in the code, not tried): in the development instance, where the development administrator is
+the only person, such a change can never be approved, while reads through the module work.
+
+Recommendation: option 1, since the module's reads are what an end user's agent sees and are worth trying in development; option 2 if listing tools
+whose changes cannot be approved confuses more than it helps.
 
 ## Shared areas touched
 
