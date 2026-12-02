@@ -5,19 +5,9 @@ name: DbDataRunner CI
 # settings changed; the run then still reports success. The shared libraries' own suite is shared-ci.yml, run once, not per product.
 
 on:
-  # Planning, documentation and Markdown alone start nothing here (scripts/ci_paths.py, PRODUCT_IGNORE): scripts/check_doc_inputs.py in
-  # Repository checks reads what the build takes from them. The two lists are the same, so a pull request and its merge agree.
-  pull_request:
-    branches: [main, next]
-    paths-ignore:
-      - 'planning/**'
-      - '.claude/**'
-      - 'docs/**'
-      - '**.md'
-      - 'DbDataKit/docs/**'
-      - 'DbDataSync/docs/**'
-      - 'DbDataBuild/docs/**'
-      - 'DbDataGateway/docs/**'
+  # A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it with the legs scripts/affected.py chose.
+  # Planning, documentation and Markdown alone start nothing on a push (scripts/ci_paths.py, PRODUCT_IGNORE): scripts/check_doc_inputs.py in
+  # Repository checks reads what the build takes from them.
   push:
     branches: [main, next]
     paths-ignore:
@@ -32,6 +22,11 @@ on:
   # Everything, whatever changed.
   workflow_dispatch:
   workflow_call:
+    inputs:
+      selection:
+        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs everything a push runs."
+        type: string
+        default: ''
 
 # A newer push to a PR supersedes the older run; runs on main and next always complete.
 concurrency:
@@ -49,12 +44,13 @@ jobs:
   changes:
     uses: ./.github/workflows/_changes.yml
     with:
+      selection: ${{ inputs.selection }}
       paths: '^(DbDataRunner/|DbDataSandbox/|Shared/|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdatarunner-|_)|actions/setup-product))'
 
   # The server, its management API, the scheduler and real task processes, on SQLite (the engines job adds PostgreSQL and SQL Server). The `windows` job below runs the same on Windows.
   test:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -70,7 +66,7 @@ jobs:
   # The same suite with both test engines up, so the tests that skip without one run (and fail, not skip, if one is missing): the state of the runner on PostgreSQL and on SQL Server.
   engines:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.engines == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -96,7 +92,7 @@ jobs:
   # Not here: a replication on the runner (SyncOnRunner needs SQL Server and PostgreSQL, which a Windows runner has no container for; plan 28a R27d).
   windows:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.windows == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:

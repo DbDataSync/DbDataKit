@@ -3,41 +3,8 @@ name: Repository checks
 # Rules about the repository as a whole rather than one product: one version of each NuGet package (scripts/check_package_versions.py),
 # every job that needs the DuckDB engine reads it from the cache (scripts/check_duckdb_cache.py), and so does every job that needs the Build native library (scripts/check_native_cache.py), every image build and job installs its apt packages through the cache (scripts/check_apt_cache.py), every job that builds the JDBC test projects reads their jars from the cache (scripts/check_jdbc_cache.py), one solution that lists every project and builds (DbDataKit.slnx, scripts/check_solution.py), no document or script that uses a retired command name or one that does not exist (scripts/check_docs_commands.py), and a UI coverage matrix (docs/ui-coverage.md) that names every screen file (scripts/check_ui_coverage.py), an editors table (docs/ui-editors.md) with a row for every registered stored format (scripts/check_ui_editors.py), and a planning folder whose index, subjects, task ids and references agree, with no document linking to a plan or subject that is gone (scripts/check_plans.py), and formats that keep the freeze rule: a frozen format is not edited and a bumped version has its entry in docs/formats.json (scripts/check_formats.py), no environment variable name with a product prefix in any tracked file (scripts/check_env_names.py), and no secret named `dbdatakit:...` (scripts/check_secret_names.py), and no `catch` that throws a new exception without passing the caught one (scripts/check_caught_exceptions.py), and no new reference to a deleted plan or its row ids (scripts/check_old_plan_refs.py), and no workflow or script that writes main other than the promotion run, nor one that guards main and not next (scripts/check_branches.py).
 
+# A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it as its first tier.
 on:
-  pull_request:
-    paths:
-      - '**/*.cs'
-      - '**.md'
-      - '**/*.json'
-      - '**/*.yml'
-      - '**/*.yaml'
-      - '**/*.sh'
-      - '**/*.ps1'
-      - '**/*.ts'
-      - '**/*.tsx'
-      - '**/*.csproj'
-      - '**/*.slnx'
-      - '**/*.slnf'
-      - 'duckdb.pin'
-      - 'DbDataBuild/scripts/polyglot.pin'
-      - 'DbDataBuild/scripts/fetch-native.sh'
-      - 'chromium.pin'
-      - 'fonts.pin'
-      - 'licenses/fonts/**'
-      - '**/*.props'
-      - '**/*.targets'
-      - 'scripts/**'
-      - 'docs/ui-coverage.md'
-      - 'docs/ui-editors.md'
-      - 'docs/formats.json'
-      - 'planning/**'
-      - 'docs/**'
-      - '**/docs/**'
-      - '.claude/**'
-      - 'Shared/web/*/src/pages/**'
-      - '.github/workflows/**'
-      - '.github/actions/**'
-      - '**/Dockerfile'
   push:
     branches: [main, next]
     paths:
@@ -61,6 +28,12 @@ on:
       - '.github/workflows/**'
       - '.github/actions/**'
       - '**/Dockerfile'
+  workflow_call:
+    inputs:
+      selection:
+        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs everything a push runs."
+        type: string
+        default: ''
   workflow_dispatch:
 
 permissions:
@@ -73,9 +46,12 @@ concurrency:
 jobs:
   # A change to planning, documentation or Markdown alone (scripts/ci_paths.py, PRODUCT_IGNORE) runs only the Python checks and the compatibility
   # matrix: the solution build and the pin downloads are skipped (the run still reports success). The expression is PRODUCT_IGNORE's; a test keeps them equal.
+  # On a pull request (called by the workflow Pull request) the solution builds when a .NET project is affected, and the pins are fetched when a
+  # pin or its script changed (scripts/affected.py).
   changes:
     uses: ./.github/workflows/_changes.yml
     with:
+      selection: ${{ inputs.selection }}
       paths: '.'
       ignore: '^(planning/|\.claude/|docs/|DbDataKit/docs/|DbDataSync/docs/|DbDataBuild/docs/|DbDataGateway/docs/)|\.md$'
 
@@ -113,25 +89,25 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: python3 -I scripts/check_solution.py
-      - if: ${{ needs.changes.outputs.build == 'true' }}
+      - if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
         uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - if: ${{ needs.changes.outputs.build == 'true' }}
+      - if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
         uses: ./.github/actions/duckdb-cache
       - name: Fetch the pinned DuckDB engine (the projects that use it stop the build without it)
-        if: ${{ needs.changes.outputs.build == 'true' }}
+        if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
         run: scripts/fetch-duckdb.sh
-      - if: ${{ needs.changes.outputs.build == 'true' }}
+      - if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
         uses: ./.github/actions/jdbc-cache
-      - if: ${{ needs.changes.outputs.build == 'true' }}
+      - if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
         run: dotnet build DbDataKit.slnx -c Release
 
   # The DuckDB pin (duckdb.pin): every platform's archive and library download and match their recorded hashes, and the PowerShell
   # script does the same on Windows, in Windows PowerShell 5.1 and in PowerShell 7.
   duckdb-pin-linux:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.pins == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -145,7 +121,7 @@ jobs:
 
   duckdb-pin-windows:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.pins == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -164,7 +140,7 @@ jobs:
   # and the library is installed from the cache folder (a file:// base; on Windows that is file:///D:/a/...).
   native-pin-linux:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.pins == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -177,7 +153,7 @@ jobs:
 
   native-pin-windows:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.pins == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -193,7 +169,7 @@ jobs:
   # hashes, and the PowerShell script does the same on Windows, in Windows PowerShell 5.1 and in PowerShell 7.
   chromium-pin-linux:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.pins == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -209,7 +185,7 @@ jobs:
 
   chromium-pin-windows:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.pins == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -225,7 +201,7 @@ jobs:
   # does the same on Windows, in Windows PowerShell 5.1 and in PowerShell 7.
   fonts-pin-linux:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.pins == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -237,7 +213,7 @@ jobs:
 
   fonts-pin-windows:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.pins == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 10
     steps:

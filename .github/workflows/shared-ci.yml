@@ -1,37 +1,14 @@
 name: Shared CI
 
-# The shared libraries' own suite (Shared/), run once on Linux and Windows against the shared engines from testenv/, on a pull request
-# into `main` or `next` and on every push to either that touches the shared code or the test environment. Each product's CI also runs when Shared/
+# The shared libraries' own suite (Shared/), run once on Linux and Windows against the shared engines from testenv/, on every push to `main` or
+# `next` that touches the shared code or the test environment. A pull request does not start it: the workflow Pull request (pull-request.yml) calls
+# it with the legs scripts/affected.py chose, and then builds and tests only the shared projects the change affects, on Windows only when a
+# Windows-specific project changed, with the engines only when a shared project's own files changed. Each product's CI also runs when Shared/
 # changes, so a shared change is proven against every product; this is the libraries' own tests, which used to run once per product.
 # The job itself is _shared.yml, which can also be dispatched on its own. A change to Markdown alone (a library's README) starts nothing: scripts/check_doc_inputs.py
 # in Repository checks reads what a build takes from Markdown.
 
 on:
-  pull_request:
-    branches: [main, next]
-    paths:
-      - "Shared/**"
-      - "DbDataSandbox/**"   # the sandbox launcher's program, tested in the job that tests its library under gVisor
-      - "testenv/**"
-      - "duckdb.pin"
-      - "scripts/fetch-duckdb.*"
-      - "chromium.pin"
-      - "fonts.pin"
-      - "scripts/fetch-chromium.*"
-      - "scripts/fetch-fonts.*"
-      - "Directory.Build.props"
-      - "Directory.Packages.props"
-      - "global.json"
-      - ".github/workflows/shared-ci.yml"
-      - ".github/workflows/_shared.yml"
-      - "scripts/apt-install.sh"
-      - ".github/actions/apt-cache/**"
-      # sources of other products that shared tests read: the command-timeout scan of Sync's drivers and engine (DbDataKit.Sync.Drivers.Abstractions.Tests),
-      # the transfer gate's scan of Build (DbDataKit.Transfer.Tests), the Gateway's engine list (DbDataKit.Connections.Descriptor.Tests)
-      - "DbDataSync/src/**"
-      - "DbDataBuild/src/**"
-      - "DbDataGateway/src/DbDataGateway.Server/Data/GatewaySources.cs"
-      - "!**.md"    # Markdown alone starts nothing (scripts/ci_paths.py); the last match wins, so this is last
   push:
     branches: [main, next]
     paths:
@@ -57,6 +34,12 @@ on:
       - "DbDataBuild/src/**"
       - "DbDataGateway/src/DbDataGateway.Server/Data/GatewaySources.cs"
       - "!**.md"    # Markdown alone starts nothing (scripts/ci_paths.py); the last match wins, so this is last
+  workflow_call:
+    inputs:
+      selection:
+        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs everything a push runs."
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       engines:
@@ -85,20 +68,37 @@ permissions:
   contents: read
 
 jobs:
+  # On a push every leg is on; on a pull request, the legs scripts/affected.py chose.
+  changes:
+    uses: ./.github/workflows/_changes.yml
+    with:
+      selection: ${{ inputs.selection }}
+      paths: '.'
+
   dbdatakit:
+    needs: changes
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
     uses: ./.github/workflows/_shared.yml
     with:
-      # The live tests run against the shared engines every time (a dispatch can still switch them off).
-      engines: ${{ github.event_name != 'workflow_dispatch' || inputs.engines }}
+      # The live tests run against the shared engines every time their own code changed (a dispatch can still switch them off).
+      engines: ${{ (github.event_name != 'workflow_dispatch' || inputs.engines) && needs.changes.outputs.engines == 'true' }}
+      windows: ${{ needs.changes.outputs.windows == 'true' }}
+      # on a pull request, only the shared projects the change affects
+      affected-only: ${{ github.event_name == 'pull_request' }}
 
   # The PDF exporter on the pinned Chromium (plan 32 DBR15): the pin and the bundled fonts are fetched and hash-checked, the visuals' print page is built, and the exporter's tests and the
   # module's export tests run against that browser. They fail, not skip, here (DBDATAKIT_TEST_REQUIRE_CHROMIUM): a skipped export test is a test that did not run. The same pin on Windows.
   views-export:
     name: PDF export on the pinned Chromium (${{ matrix.os }})
+    needs: changes
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        # the Windows leg runs on a pull request only when a Windows-specific project changed (scripts/affected.py)
+        exclude:
+          - os: ${{ needs.changes.outputs.windows != 'true' && 'windows-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -154,6 +154,8 @@ jobs:
   # are up; this one fails by name when the semantic layer breaks and requires both engines instead of skipping.
   semantic-fixtures:
     name: Semantic fixtures (SQL Server, PostgreSQL)
+    needs: changes
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.engines == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -184,8 +186,11 @@ jobs:
   # PostgreSQL 16 (with pgvector), started from the older testenv profiles. The jobs above run the same suites on the current engines (SQL Server 2025, PostgreSQL 17),
   # so together they are N and N-1. `testenv.sh env dbdatakit-older` points DBDATAKIT_TEST_SQLSERVER and DBDATAKIT_TEST_POSTGRES at the older servers (so every engine-backed
   # test runs on them) and sets the DBDATAKIT_TEST_REQUIRE_* variables, so a server that does not answer fails the run instead of skipping it. Nothing else in this workflow changed.
+  # Not on a pull request: the previous engines are part of the full run.
   state-older-engines:
     name: State and Scheduling suites (SQL Server 2022, PostgreSQL 16)
+    needs: changes
+    if: ${{ needs.changes.outputs.build == 'true' && github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

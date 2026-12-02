@@ -1,0 +1,275 @@
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import affected  # noqa: E402
+
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+WORKFLOWS = os.path.join(REPO, ".github", "workflows")
+
+
+def runs(result):
+    return {name for name, legs in result["suites"].items() if legs["run"]}
+
+
+class TheRepositoryTests(unittest.TestCase):
+    """The rules on the repository as it is."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.http = affected.affected(REPO, ["Shared/src/DbDataKit.Connections.Http/HttpConnections.cs"])
+
+    def test_a_shared_library_selects_the_projects_that_reference_it(self):
+        projects = self.http["projects"]
+        self.assertEqual(["Shared/src/DbDataKit.Connections.Http/DbDataKit.Connections.Http.csproj"], self.http["changed_projects"])
+        self.assertIn("Shared/src/DbDataKit.Runner.Kit.Http/DbDataKit.Runner.Kit.Http.csproj", projects)      # the Runner kit
+        self.assertIn("DbDataKit/src/DbDataKit.Server/DbDataKit.Server.csproj", projects)                     # the console
+        self.assertIn("DbDataGateway/src/DbDataGateway.Server/DbDataGateway.Server.csproj", projects)         # the Gateway
+        for suite in ("shared", "kit", "gateway", "runner"):
+            self.assertTrue(self.http["suites"][suite]["run"], suite)
+            self.assertTrue(self.http["suites"][suite]["dotnet"], suite)
+
+    def test_engine_tests_run_only_for_the_projects_whose_own_files_changed(self):
+        suites = self.http["suites"]
+        self.assertTrue(suites["shared"]["engines"])
+        for suite in ("kit", "gateway", "runner", "sync", "workspace", "build"):
+            self.assertFalse(suites[suite]["engines"], suite)      # no SQL Server, Oracle or MySQL container for Sync's engine tests
+            self.assertFalse(suites[suite]["own"], suite)
+        self.assertFalse(suites["store"]["run"])
+        self.assertFalse(any(legs["windows"] for legs in suites.values()))
+        self.assertFalse(suites["dist"]["run"] or suites["dist-msi"]["run"])
+
+    def test_documentation_and_planning_select_tier_1_only(self):
+        result = affected.affected(REPO, ["docs/ci-lessons.md", "planning/CI.md", "DbDataKit/docs/order.txt", "Shared/README.md",
+                                          "scripts/check_plans.py", "scripts/tests/test_check_plans.py", ".github/workflows/suite-release.yml"])
+        self.assertFalse(result["tier2"])
+        self.assertEqual({"repo"}, runs(result))
+        self.assertFalse(any(result["suites"]["repo"][leg] for leg in affected.LEGS))
+
+    def test_a_web_package_selects_its_dependents_and_the_browser_stories_and_no_dotnet(self):
+        result = affected.affected(REPO, ["Shared/web/sync-ui/src/RefreshPanel.tsx"])
+        self.assertIn("sync-ui", result["web"])
+        self.assertIn("console", result["web"])
+        self.assertEqual([], result["projects"])
+        self.assertEqual({"repo", "kit"}, runs(result))
+        kit = result["suites"]["kit"]
+        self.assertTrue(kit["web"])
+        self.assertFalse(kit["dotnet"] or kit["engines"] or kit["windows"])
+
+    def test_a_windows_specific_project_runs_the_windows_legs(self):
+        result = affected.affected(REPO, ["Shared/src/DbDataKit.Hosting.WindowsService/WindowsServiceHost.cs"])
+        self.assertTrue(result["windows"])
+        self.assertTrue(result["suites"]["shared"]["windows"])
+        self.assertFalse(result["suites"]["dist"]["windows"])
+
+    def test_a_product_workflow_runs_its_suite_with_every_leg(self):
+        result = affected.affected(REPO, [".github/workflows/dbdatarunner-ci.yml"])
+        runner = result["suites"]["runner"]
+        self.assertTrue(runner["dotnet"] and runner["engines"] and runner["own"])
+        self.assertEqual({"repo", "runner"}, runs(result))
+
+    def test_the_test_environment_starts_the_engines_and_no_windows_leg(self):
+        result = affected.affected(REPO, ["testenv/docker-compose.yml"])
+        for suite in ("shared", "sync", "gateway", "build"):
+            self.assertTrue(result["suites"][suite]["engines"], suite)
+            self.assertFalse(result["suites"][suite]["windows"], suite)
+
+    def test_root_build_settings_select_everything(self):
+        result = affected.affected(REPO, ["Directory.Packages.props"])
+        self.assertTrue(result["everything"])
+        self.assertTrue(all(legs["run"] and legs["windows"] for legs in result["suites"].values()))
+
+    def test_the_label_ci_full_selects_everything(self):
+        result = affected.affected(REPO, ["docs/ci-lessons.md"], labels=["ci:full"])
+        self.assertTrue(result["tier2"])
+        self.assertIn("ci:full", result["everything"])
+
+    def test_a_test_that_reads_another_products_sources_runs_when_they_change(self):
+        result = affected.affected(REPO, ["DbDataGateway/src/DbDataGateway.Server/Data/GatewaySources.cs"])
+        self.assertIn("Shared/tests/DbDataKit.Connections.Descriptor.Tests/DbDataKit.Connections.Descriptor.Tests.csproj", result["projects"])
+        self.assertTrue(result["suites"]["shared"]["run"])
+
+    def test_every_project_of_the_solution_is_read(self):
+        graph = affected.Graph(REPO)
+        self.assertGreater(len(graph.projects), 100)
+        missing = sorted({r for refs in graph.references.values() for r in refs if r not in graph.references})
+        self.assertEqual([], missing, "a reference that is not a project of DbDataKit.slnx")
+
+
+class RulesTests(unittest.TestCase):
+    """The rules on a small tree of their own."""
+
+    FILES = {
+        "DbDataKit.slnx": "<Solution>\n" + "".join(f'  <Project Path="{p}" />\n' for p in [
+            "Shared/src/DbDataKit.A/DbDataKit.A.csproj", "Shared/src/DbDataKit.B/DbDataKit.B.csproj",
+            "Shared/tests/DbDataKit.B.Tests/DbDataKit.B.Tests.csproj", "DbDataSync/src/DbDataSync.Core/DbDataSync.Core.csproj",
+            "DbDataGateway/src/DbDataGateway.Server/DbDataGateway.Server.csproj", "DbDataRunner/src/DbDataRunner.Server/DbDataRunner.Server.csproj",
+            "DbDataSandbox/src/DbDataSandbox/DbDataSandbox.csproj"]) + "</Solution>\n",
+        "Shared/DbDataKit.Shared.slnx": "<Solution>\n  <Project Path=\"src/DbDataKit.A/DbDataKit.A.csproj\" />\n"
+                                        "  <Project Path=\"src/DbDataKit.B/DbDataKit.B.csproj\" />\n"
+                                        "  <Project Path=\"tests/DbDataKit.B.Tests/DbDataKit.B.Tests.csproj\" />\n</Solution>\n",
+        "Shared/src/DbDataKit.A/DbDataKit.A.csproj": "<Project>\n  <ItemGroup>\n    <EmbeddedResource Include=\"..\\..\\web\\visuals\\schemas\\*.json\" />\n"
+                                                     "    <PackageReference Include=\"Npgsql\" />\n  </ItemGroup>\n</Project>\n",
+        "Shared/src/DbDataKit.A/A.cs": "",
+        "Shared/src/DbDataKit.B/DbDataKit.B.csproj": "<Project>\n  <ItemGroup>\n    <ProjectReference Include=\"..\\DbDataKit.A\\DbDataKit.A.csproj\" />\n"
+                                                     "  </ItemGroup>\n</Project>\n",
+        "Shared/tests/DbDataKit.B.Tests/DbDataKit.B.Tests.csproj": "<Project>\n  <ItemGroup>\n    <ProjectReference Include=\"..\\..\\src\\DbDataKit.B\\DbDataKit.B.csproj\" />\n"
+                                                                    "  </ItemGroup>\n</Project>\n",
+        # a product references a shared library by its short name
+        "DbDataSync/src/DbDataSync.Core/DbDataSync.Core.csproj": "<Project>\n  <ItemGroup>\n    <DbDataKitReference Include=\"B\" />  <!-- <DbDataKitReference Include=\"Gone\" /> -->\n"
+                                                                 "  </ItemGroup>\n</Project>\n",
+        "DbDataSync/Directory.Build.props": "<Project />\n",
+        "DbDataGateway/src/DbDataGateway.Server/DbDataGateway.Server.csproj": "<Project>\n  <ItemGroup>\n    <ProjectReference Include=\"$(DbDataKitRoot)src\\DbDataKit.A\\DbDataKit.A.csproj\" />\n"
+                                                                             "  </ItemGroup>\n</Project>\n",
+        "DbDataGateway/build/package.ps1": "",
+        # an imported file holds a reference
+        "DbDataRunner/src/DbDataRunner.Server/DbDataRunner.Server.csproj": "<Project>\n  <Import Project=\"..\\..\\..\\DbDataSandbox\\beside.targets\" />\n</Project>\n",
+        "DbDataSandbox/beside.targets": "<Project>\n  <PropertyGroup>\n    <_Sandbox>$(MSBuildThisFileDirectory)src/DbDataSandbox/DbDataSandbox.csproj</_Sandbox>\n"
+                                        "  </PropertyGroup>\n  <ItemGroup>\n    <ProjectReference Include=\"$(_Sandbox)\" />\n  </ItemGroup>\n</Project>\n",
+        "DbDataSandbox/src/DbDataSandbox/DbDataSandbox.csproj": "<Project />\n",
+        "DbDataSandbox/src/DbDataSandbox/Program.cs": "",
+        "Shared/web/package.json": json.dumps({"workspaces": ["shell", "admin", "visuals"]}),
+        "Shared/web/shell/package.json": json.dumps({"name": "@dbdatakit/shell"}),
+        "Shared/web/admin/package.json": json.dumps({"name": "@dbdatakit/admin", "dependencies": {"@dbdatakit/shell": "*", "react": "*"}}),
+        "Shared/web/visuals/package.json": json.dumps({"name": "@dbdatakit/visuals"}),
+    }
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        for rel, text in self.FILES.items():
+            path = os.path.join(self.root, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+
+    def tearDown(self):
+        shutil.rmtree(self.root)
+
+    def run_on(self, *files, labels=()):
+        return affected.affected(self.root, files, labels)
+
+    def test_references_are_followed_through_other_projects(self):
+        result = self.run_on("Shared/src/DbDataKit.A/A.cs")
+        self.assertEqual(sorted(["Shared/src/DbDataKit.A/DbDataKit.A.csproj", "Shared/src/DbDataKit.B/DbDataKit.B.csproj",
+                                 "Shared/tests/DbDataKit.B.Tests/DbDataKit.B.Tests.csproj", "DbDataSync/src/DbDataSync.Core/DbDataSync.Core.csproj",
+                                 "DbDataGateway/src/DbDataGateway.Server/DbDataGateway.Server.csproj"]), result["projects"])
+        self.assertTrue(result["suites"]["sync"]["dotnet"])
+        self.assertFalse(result["suites"]["sync"]["engines"])
+        self.assertFalse(result["suites"]["runner"]["run"])
+
+    def test_a_reference_in_a_comment_is_not_one(self):
+        self.assertEqual(["Shared/src/DbDataKit.B/DbDataKit.B.csproj"], affected.Graph(self.root).references["DbDataSync/src/DbDataSync.Core/DbDataSync.Core.csproj"])
+
+    def test_a_reference_in_an_imported_file_counts_and_the_file_is_an_input(self):
+        result = self.run_on("DbDataSandbox/src/DbDataSandbox/Program.cs")
+        self.assertIn("DbDataRunner/src/DbDataRunner.Server/DbDataRunner.Server.csproj", result["projects"])
+        self.assertTrue(result["suites"]["runner"]["dotnet"])
+        result = self.run_on("DbDataSandbox/beside.targets")
+        self.assertIn("DbDataRunner/src/DbDataRunner.Server/DbDataRunner.Server.csproj", result["changed_projects"])
+
+    def test_a_file_a_project_includes_from_outside_its_folder_changes_it(self):
+        result = self.run_on("Shared/web/visuals/schemas/view.schema.json")
+        self.assertIn("Shared/src/DbDataKit.A/DbDataKit.A.csproj", result["changed_projects"])
+        self.assertIn("visuals", result["changed_web"])
+
+    def test_a_build_file_changes_every_project_under_its_folder(self):
+        result = self.run_on("DbDataSync/Directory.Build.props")
+        self.assertEqual(["DbDataSync/src/DbDataSync.Core/DbDataSync.Core.csproj"], result["changed_projects"])
+        self.assertTrue(result["suites"]["sync"]["engines"])
+
+    def test_web_packages_select_their_dependents(self):
+        result = self.run_on("Shared/web/shell/src/a.ts")
+        self.assertEqual(["admin", "shell"], result["web"])
+        self.assertTrue(result["suites"]["sync"]["web"])
+        self.assertFalse(result["suites"]["sync"]["dotnet"])
+        self.assertEqual(["admin", "shell", "visuals"], self.run_on("Shared/web/package-lock.json")["web"])
+
+    def test_a_windows_file_runs_the_windows_legs_of_its_suite(self):
+        result = self.run_on("DbDataGateway/build/package.ps1")
+        gateway = result["suites"]["gateway"]
+        self.assertTrue(gateway["run"] and gateway["windows"] and gateway["engines"])
+
+    def test_a_file_no_rule_places_selects_everything(self):
+        result = self.run_on("somewhere/new.txt")
+        self.assertIn("somewhere/new.txt", result["everything"])
+        self.assertTrue(all(legs["run"] for legs in result["suites"].values()))
+
+    def test_a_file_of_a_suite_outside_its_projects_selects_that_suite(self):
+        result = self.run_on("DbDataSync/tests/fixtures/a.yaml")
+        self.assertIsNone(result["everything"])
+        self.assertTrue(result["suites"]["sync"]["engines"])
+        self.assertFalse(result["suites"]["sync"]["windows"])
+        self.assertFalse(result["suites"]["gateway"]["run"])
+
+    def test_the_solution_filter_lists_the_affected_projects_of_one_solution(self):
+        result = self.run_on("Shared/src/DbDataKit.B/B.cs")
+        count = affected.write_slnf(result, "Shared/DbDataKit.Shared.slnx", "Shared/affected.slnf", self.root)
+        self.assertEqual(2, count)
+        with open(os.path.join(self.root, "Shared/affected.slnf"), encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertEqual({"solution": {"path": "DbDataKit.Shared.slnx",
+                                       "projects": ["src/DbDataKit.B/DbDataKit.B.csproj", "tests/DbDataKit.B.Tests/DbDataKit.B.Tests.csproj"]}}, data)
+        self.assertEqual(0, affected.write_slnf(self.run_on("DbDataSandbox/src/DbDataSandbox/Program.cs"), "Shared/DbDataKit.Shared.slnx",
+                                                "Shared/affected.slnf", self.root))
+
+    def test_the_command_writes_the_answer_for_a_workflow(self):
+        out = os.path.join(self.root, "out.txt")
+        summary = os.path.join(self.root, "summary.md")
+        os.environ["GITHUB_OUTPUT"], os.environ["GITHUB_STEP_SUMMARY"] = out, summary
+        try:
+            with open(os.devnull, "w") as quiet:
+                stdout, sys.stdout = sys.stdout, quiet
+                try:
+                    affected.main(["--root", self.root, "--files", "Shared/src/DbDataKit.A/A.cs", "--github-output"])
+                finally:
+                    sys.stdout = stdout
+        finally:
+            del os.environ["GITHUB_OUTPUT"], os.environ["GITHUB_STEP_SUMMARY"]
+        with open(out, encoding="utf-8") as f:
+            lines = dict(line.rstrip("\n").split("=", 1) for line in f)
+        self.assertEqual("true", lines["tier2"])
+        self.assertTrue(json.loads(lines["suites"])["gateway"]["run"])
+        with open(summary, encoding="utf-8") as f:
+            self.assertIn("| gateway | yes | yes |", f.read())
+
+
+class WorkflowTests(unittest.TestCase):
+    def read(self, name):
+        with open(os.path.join(WORKFLOWS, name), encoding="utf-8") as f:
+            return f.read()
+
+    def test_only_the_pull_request_workflow_starts_on_a_pull_request(self):
+        # delete-merged-branch.yml acts on a pull request that closed; it tests nothing
+        allowed = {"pull-request.yml", "delete-merged-branch.yml"}
+        for name in sorted(os.listdir(WORKFLOWS)):
+            if name.endswith(".yml") and name not in allowed:
+                self.assertNotRegex(self.read(name), r"(?m)^  pull_request(_target)?:", name)
+        self.assertRegex(self.read("pull-request.yml"), r"(?m)^  pull_request:\n    branches: \[main, next\]\n")
+
+    def test_the_pull_request_workflow_calls_every_suite_with_its_selection(self):
+        text = self.read("pull-request.yml")
+        for name, suite in affected.SUITES.items():
+            key = f"['{name}']" if "-" in name else f".{name}"
+            block = re.search(rf"(?ms)^  {re.escape('checks' if name == 'repo' else name)}:\n(.*?)(?=^  \S|\Z)", text)
+            self.assertIsNotNone(block, name)
+            self.assertIn(f"uses: ./.github/workflows/{suite.workflow}", block.group(1), name)
+            self.assertIn(f"fromJSON(needs.affected.outputs.suites){key}", block.group(1), name)
+            called = self.read(suite.workflow)
+            self.assertRegex(called, r"(?ms)^  workflow_call:\n    inputs:\n      selection:", suite.workflow)
+        self.assertIn("uses: ./.github/workflows/planning-wip.yml", text)
+        self.assertRegex(self.read("planning-wip.yml"), r"(?m)^  workflow_call:")
+
+    def test_the_product_suites_hand_the_selection_to_their_changes_job(self):
+        for name, suite in affected.SUITES.items():
+            text = self.read(suite.workflow)
+            if "_changes.yml" in text:
+                self.assertIn("      selection: ${{ inputs.selection }}\n", text, suite.workflow)
+
+
+if __name__ == "__main__":
+    unittest.main()
