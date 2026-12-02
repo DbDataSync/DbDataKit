@@ -6,7 +6,7 @@ namespace DbDataKit.Runner.Api;
 
 /// <summary>
 /// What the runner adds to the shared publish API for its <c>integration</c> kind (plan 30 PB02): the channel the host serves, the trigger-loop check, the task projection a served version replaces, the progress migration and the holds of an
-/// activation (runs in flight, the instances' readiness, the sandbox run), and the posture of a binding that shares production's connection. The rules are <see cref="RunnerPublishing"/>'s; this is how <see cref="DefinitionsApi"/> reaches them.
+/// activation (runs in flight, the instances' readiness, the trial run), and the posture of a binding that shares production's connection. The rules are <see cref="RunnerPublishing"/>'s; this is how <see cref="DefinitionsApi"/> reaches them.
 /// A publisher does not browse (only an administrator and a viewer list), a refused registry rule answers 400 as the runner always did, and the runner's own <c>require_signatures</c> is what requires signatures.
 /// </summary>
 internal sealed class IntegrationKindHook(RunnerPublishing publishing) : IDefinitionKindHook

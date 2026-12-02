@@ -104,6 +104,19 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
     /// <summary>The channels this runner serves.</summary>
     public IReadOnlyCollection<string> Channels => settings.Channels;
 
+    /// <summary>How this runner runs author code: through the sandbox launcher the <c>sandbox:</c> section names, and unsandboxed only for a version an administrator allowed.</summary>
+    private AuthorCodePolicy AuthorCodeOf(DbDataKit.Sandbox.SandboxServiceSettings sandbox)
+    {
+        var choices = new PostureChoices(state);
+        return new AuthorCodePolicy
+        {
+            Launcher = sandbox.Client(),
+            Missing = sandbox.Missing,
+            Allowance = (package, version) => choices.Find(PostureSetting.VersionScope(package, version), PostureSetting.Unsandboxed.Name),
+            AuditService = settings.ServiceId,
+        };
+    }
+
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         // a program that cannot start a task is not started: the missing file is named now, not at the first run
@@ -142,6 +155,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
             Connectors = settings.Connectors?.Invoke(catalog, secrets, slots),
             Logger = _log,
             InheritedVariables = [.. new TaskExecutorOptions { DataDirectory = settings.Directory }.InheritedVariables, .. settings.TaskEnvironment],
+            AuthorCode = settings.Sandbox is { } sandbox ? AuthorCodeOf(sandbox) : null,
         });
 
         // the runs a process that died left behind: those of a SQLite state are this runner's alone; a group's are only marked when no instance of it is live (another one may be running them)
