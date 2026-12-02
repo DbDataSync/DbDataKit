@@ -126,6 +126,9 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// <summary>Tells the serving groups this server is paired with what a task's run wrote (plan 24a UC13); null: nothing is sent (a test, a tool).</summary>
     public RunnerDataChanges? DataChanges { get; init; }
 
+    /// <summary>Makes the connector runtime that serves hosted connections (<see cref="RunnerHostedConnections"/>); null until the server is built, which sets it over its outbound gate and audit.</summary>
+    public Func<DbDataKit.Runner.Connections.IConnectionCatalog, DbDataKit.Secrets.ISecretResolver, DbDataKit.Runner.Protocol.Server.ISlotResolver, DbDataKit.Runner.Protocol.Server.IConnectorRuntime>? Connectors { get; init; }
+
     /// <summary>How often the server reads its outbound list in its state again, when something other than the file says (tests); null: <c>outbound_refresh_seconds</c> of <c>server.yaml</c> (<see cref="DbDataKit.Outbound.OutboundSettings.ReadRefresh"/>).</summary>
     public TimeSpan? OutboundRefresh { get; init; }
 
@@ -148,6 +151,7 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
         SecretStore = SecretStore,
         ActivationMaxWait = ActivationMaxWait,
         WrapRunner = DataChanges is { } changes ? runner => new DataChangeRunner(runner, changes) : null,
+        Connectors = Connectors,
     };
 
     public string ServerYaml => Path.Combine(Directory, "server.yaml");

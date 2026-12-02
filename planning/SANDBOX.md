@@ -105,13 +105,12 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SANDBOX-4 | The connector runtime on the Runner: the runner protocol gains the operations of the three connection APIs; a slot returns a connection handle, and a file or a query's result a data handle; every call is checked against the binding and the outbound list, traced and audited. A database binding is read-only or read-write, checked by statement kind with polyglot-sql before the statement reaches the server | none | L | a Runner test: a sandboxed job reads a file, queries a table and calls an API through handles; a write on a read-only binding and an address outside the binding are refused and audited; the job's process never receives a login, checked across its environment and every protocol message |
+| SANDBOX-4 | The rest of the connector runtime on the Runner: the statement-kind check of a read-only database binding with polyglot-sql. Built: the runner protocol's hosted connection calls, the kit's handles, the connector runtime `DbDataKit.Runner.Connectors` (binding and outbound checks, trace and audit of every call), and a read-only binding checked by statement kind with `DbDataKit.Dialect`'s lexical classifier, which takes a parser as a second opinion (`ConnectorRuntimeOptions.SqlParser`). Left: a parser over polyglot-sql in a shared library and the Runner shipping its native library (SANDBOX-P22) | none | S | a connector runtime test: a statement that the lexical check lets through and polyglot-sql parses as a write is refused on a read-only binding; the Runner's release carries the native library |
 | SANDBOX-5 | Integrations sandboxed on the Runner: a package's manifest says it is written for hosted connections, and its tasks run in a process sandbox with the task host inside it; an executable task gets no logins in its environment. Any other version runs only when an administrator allows it on the Runner's Packages screen, with the label (who allowed it, when) on the package's page, the run's page and the Packages screen, and an audit row for each allowance and each run. Nothing is allowed automatically, an upgrade included: after Ana upgrades the Runner, Ben's `supplier-orders` 2.3, which opens its own SFTP connection, is refused until she allows 2.3, and the release notes and the Packages screen say which versions are waiting. "Sandbox run" becomes **trial run** in the docs, and `package require-sandbox-run` becomes `package require-trial-run` (the old flag warns, naming the new one). When no sandbox answers (`sandbox.missing`, `docs/sandbox.md`, "When no sandbox answers"), a run of a hosted package is refused at `refuse` with a message naming the setting, and at `allow` runs as before the sandbox, labelled Unsandboxed (allowed) on the run's page, with an audit row. Example: on a Runner on a Linux machine with neither Docker nor Podman, Ben's runs fail with "This Runner has no container platform for its sandbox (neither Docker nor Podman answers). To run author code without a sandbox, set `sandbox.missing: allow`" until Ana sets it | SANDBOX-4 | M | tests: a hosted package's task has no network, no secrets and only its own folders; with no launcher, its run is refused naming the setting, and at `allow` it runs, carries the label and has its audit row; a version that is neither hosted nor allowed is refused naming the version and the screen, including one published before the upgrade; an allowed version runs with direct connections, its label and its audit row; no doc says "sandbox run" |
 | SANDBOX-6 | Testing on the Workspace: the test connector runtime answers the same operations from connection fakes (`FakeFileShare` for files, `RecordedHttp` for HTTP, a DuckDB database the test fills for databases). An integration's **Run tests** and a Sync script's **Test** (on generated rows) run in a process sandbox on the Workspace that may read the build folder and write its run's folder, with no network, no secrets and a time limit; the Runner runs that stand in for them today (CLI-8's test run, the Sync set's task `script-test`) are removed. On a machine with no container platform (a Windows 11 laptop before SANDBOX-11, for example) they follow `sandbox.missing` (`docs/sandbox.md`, "When no sandbox answers"), with no Runner to fall back on: at `refuse` the test is refused with a message naming the setting, and at `allow` it runs as before the sandbox, labelled Unsandboxed (allowed), with an audit row | SANDBOX-4, CLI-8 | M | one job passes its test on the Workspace and its run on a Runner with no change to its code; with no launcher, a test is refused naming the setting, and at `allow` it runs, carries the label and has its audit row; a test or a script that opens a socket or reads outside its folders fails; the Workspace starts no Runner run for either |
 | SANDBOX-7 | HTTP recordings from a trial run: with recording on, in a channel that is not production, each request and response is saved with secrets and sign-in headers removed; the run's page offers it to add to the draft | SANDBOX-5, SANDBOX-6 | M | a test: the recording replays in a Workspace test and holds no secret or sign-in header |
 | SANDBOX-8 | The files, database and HTTP connection conformance suites, run weekly and on demand: against testenv's `sftp`, `ftps`, `s3` and `azurite` profiles, the database engines, and a new profile with an HTTP test API that has a known OpenAPI description | SANDBOX-15 | M | every shipped connector passes its suite in the weekly job |
-| SANDBOX-10 | The rest of the launcher spike, as a CI job on GitHub's Windows Server 2025 runner instead of a check by hand: it confirms that wslc is present; that a Windows service running as a local account with a profile starts a wslc session and runs the probe containers of "Checking wslc by hand on Windows 11"; and that the same service under a virtual service account fails, and how. Its results go into "wslc on Windows 11". If the job shows wslc is not usable on the runner, this task falls back to the check by hand on a Windows 11 machine and goes back to the owner. The Linux findings, wslc's facts from its package and source, the prototype launcher and its test in CI (`SandboxLauncherTests`) are done | none | S | the CI job passes on the Windows Server 2025 runner, its probe results are written into "wslc on Windows 11" with each Windows answer marked checked, and the session's and a container's start times are added to "Start times" |
-| SANDBOX-11 | The sandbox launcher on Windows Server 2025 and Windows 11 over wslc ("wslc on Windows 11"): the library `DbDataKit.Sandbox` with the same request and checks, served by a Windows service on a named pipe. The service runs as a dedicated local account with a profile, which the Windows install creates, never a virtual service account. It keeps one wslc session running and starts a fresh container in it per run, with no network, the run's folder and the read-only folders as volumes, every capability dropped, the sandbox account from the runtime image's `USER`, and the time limit kept by the launcher; the administrator sizes the session's memory and CPU. The Windows install sets up the account and the service and sets `AllowWSLContainerPrivileged` to 0 and `WSLContainerRegistryAllowlist` to our runtime image's registry. Microsoft supports wslc only for development workloads today, on Windows Server too, so the docs and the install say that the Windows launcher is for development and test installs, and production runs on Linux. Follows SANDBOX-10: if its check shows that wslc does not start from a service, this task goes back to the owner, and Windows machines follow `sandbox.missing` | SANDBOX-10 | M | the request checks pass the same tests in CI as on Linux; in CI on the Windows Server 2025 runner: a run cannot read outside its folders, cannot connect anywhere, has no capabilities and is stopped at its time limit, and a privileged container is refused by the policy; by hand on Windows 11 only where it differs from Windows Server 2025 |
+| SANDBOX-11 | The sandbox launcher on Windows Server 2025 and Windows 11 over wslc ("wslc on Windows 11"): the library `DbDataKit.Sandbox` with the same request and checks, served by a Windows service on a named pipe. The service runs as a virtual service account (`NT SERVICE\DbDataSandbox`), which Windows creates and manages and which has its own profile; the install creates no account and keeps no password, and the CI check keeps confirming that wslc runs under a virtual account. Follow-up, flagged: the local-account setup in the check (`wslc-check.ps1` creates a local account, grants it "Log on as a service" and runs the probe under it) is kept, and any local-account code written for the launcher is kept and flagged rather than removed, until the owner decides whether a local account stays as a fallback. It keeps one wslc session running and starts a fresh container in it per run, with no network, the run's folder and the read-only folders as volumes, every capability dropped, the sandbox account from the runtime image's `USER`, and the time limit kept by the launcher; the administrator sizes the session's memory and CPU. The Windows install sets up the service and sets `AllowWSLContainerPrivileged` to 0 and `WSLContainerRegistryAllowlist` to our runtime image's registry. Microsoft supports wslc only for development workloads today, on Windows Server too, so the docs and the install say that the Windows launcher is for development and test installs, and production runs on Linux. wslc starts from a Windows service and keeps the probe containers to their folders, with no network and no capabilities (checked in CI on Windows Server 2025, "wslc on Windows 11"); the job `Sandbox wslc check` (`.github/workflows/sandbox-wslc.yml`) and its probe (`Shared/tests/DbDataKit.Sandbox.WslcProbe`) are where this task's Windows tests start | none | M | the request checks pass the same tests in CI as on Linux; in CI on the Windows Server 2025 runner: a run cannot read outside its folders, cannot connect anywhere, has no capabilities and is stopped at its time limit, and a privileged container is refused by the policy; by hand on Windows 11 only where it differs from Windows Server 2025 |
 | SANDBOX-12 | The host list of an HTTP connection ("Which hosts an HTTP connection may reach", in "Hosted connections"): the connection file gains the extra hosts, wildcards, deny entries and the hosts the sign-in goes to (its `connection/2` entry in `docs/formats.json` and its row in `docs/ui-editors.md` change with it); the console's connection screen edits them and labels an open connection "Reaches any host"; an open connection is accepted only where an administrator allows it, and refused elsewhere naming the setting. `HttpConnector` checks every request and paging link against the list and adds the sign-in only for a marked host. Today a request whose host is not the base address's is refused | none | M | tests: a request to an extra host goes out without the sign-in, and with it when the host is marked; a host off the list, and a denied host under a wildcard are refused before anything is sent; `*` is refused until an administrator allows it, then carries the label on the screen |
 | SANDBOX-13 | Removing a package version's shared folder: the launcher takes a request that removes a folder under `shared` by its path, only from the account that shared it, and refuses while a run reads that folder. The Runner's package cleanup asks for it once a version is retired and no channel serves it. Example: Ana retires `orders` 1.3.0; after its last run ends, the Runner asks the launcher to remove `packages/orders/1.3.0`, and the removal is audited | SANDBOX-5 | S | tests: another account's removal is refused; a removal while a run reads the folder is refused; a retired version's folder is gone after its last run and its audit row is written |
 | SANDBOX-14 | Review how the launcher is installed and updated. Today the Runner and the Workspace each carry a copy of the launcher, and each install copies it to `/opt/dbdatakit-sandbox` and restarts it. To settle: which copy wins when the two products are at different versions; whether a restart stops the other product's runs; who removes the launcher when both products are gone. The review also covers container mode: where the Runner and the Workspace run as container images, a package install of them on the host adds little; the host may then need only the launcher and the container platform, with the products shipped as images that reach the launcher through its mounted socket and folders. Options include a launcher installed and upgraded on its own, with each product requiring a minimum version. The outcome is a design for the owner, then the rework, which may also change the INSTALLER subject's Linux install | none | S | the owner has approved a design, and the install tests cover an upgrade of one product while the other's run is in flight |
@@ -128,6 +127,10 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 - **The outbound list (`DbDataKit.Outbound`):** the destinations a service's own code may connect to. Programs the service starts can ignore it.
 - **Runner tasks:** each task runs in a process of its own, with memory and CPU limits (`DbDataKit.Runner.Limits`). It can reach anything the Runner's
   host can.
+- **Hosted connections on the Runner:** a job's slot typed `IFilesConnection`, `IDatabaseConnection` or `IHttpConnection` opens as a handle the
+  Runner's connector runtime serves over the runner protocol (`DbDataKit.Runner.Connectors`, `docs/integrations.md`, "Hosted connections"). The
+  runtime holds the login, checks every call against the binding and the outbound list, traces it and audits it. The job still runs in an
+  ordinary process of its own, as below.
 - **Connections in a task:** a job opens a slot (`Slots.Warehouse.OpenAsync`). The task host asks the Runner (`ResolveConnection`), receives the
   address and the login, and opens the connection inside the task's own process. The author's code and the password are in the same process. An
   executable task can be given its login in environment variables.
@@ -137,7 +140,7 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 - **Connection APIs, version 1:** `files/1`, `database/1` and `http/1` are contract packages (`DbDataKit.Connections.Api` and its `.Files`,
   `.Database` and `.Http` packages) that reference nothing else of the suite. The shipped connectors in `DbDataKit.Connectors` implement them over
   the clients above: the file stores of `Connections.Files`, the database providers with Transfer's write gate and bulk writers, and the kit's HTTP
-  client with `Connections.Http`'s sign-ins. Nothing calls them from a job yet: a job's slot still opens its connection in its own process.
+  client with `Connections.Http`'s sign-ins. The Runner's connector runtime calls them for a job's hosted connections.
 - **A script's Test:** builds and stages the whole Sync set on a Runner, in the channel the Scripts tab presets.
 
 ## Scenarios
@@ -244,7 +247,7 @@ says "Network unreachable" and "Read-only file system" as runc does, and reports
 itself (`runtime` in its settings file), and a request cannot name one; under `runsc` it adds an allowance for gVisor's own processes to a run's
 process limit. A run under gVisor starts about 150 ms slower than under runc ("Start times").
 
-**Start times**, mean of 10 or 20 runs on the spike's machine (4 cores), checked:
+**Start times**, mean of 10 or 20 runs on the spike's machine (4 cores) unless a row names another, checked:
 
 | Start | Time |
 | --- | --- |
@@ -257,6 +260,10 @@ process limit. A run under gVisor starts about 150 ms slower than under runc ("S
 | a fresh container on rootless Podman, `true` (command; through the launcher) | 271 ms; 310 ms |
 | a command run in a warm container through the API (`exec`); the same .NET program with `docker exec` | 52 to 59 ms; 99 ms |
 | cleaning a warm container between runs: killing what the run left and emptying `/work` and `/tmp` (2,000 files) | 65 to 90 ms |
+| wslc on the Windows Server 2025 runner (2 cores), ten runs in two jobs: a session's `Start()`, which returns before its virtual machine boots | 23 to 35 ms; 254 to 352 ms for the first session on the machine |
+| the same: the first container in a session started again, its image in the session's storage (the virtual machine boots) | 3.2 to 4.4 s |
+| the same: a fresh container in a running session (create, start, wait for its exit, delete), `true`, `runtime-deps:10.0-alpine` | mean 460 to 779 ms per ten; 429 ms to 1.5 s |
+| the same: pulling `runtime-deps:10.0-alpine` into a new session's storage | 2.8 to 10.9 s |
 
 **A fresh container for every run.** On Linux, the launcher starts a fresh container for each run and removes it when the run ends, so a run
 starts with nothing left by the one before: no files, no processes and no changed state inside the container. It costs about 140 ms per run
@@ -290,8 +297,8 @@ the Shared CI job (`ubuntu-latest`, which runs Docker and lets the runner's acco
   The launcher starts every container with Docker's init (`Init`).
 
 **wslc on Windows 11.** On Windows 11 and Windows Server 2025, which ships wslc (GitHub's hosted Windows runners have it), the same launcher runs
-as a Windows service and answers the same request on a named pipe. The service needs an account with a profile: wslc does not run under a virtual
-service account. Microsoft supports wslc only for development workloads today, on Windows Server as well, so the Windows launcher is for
+as a Windows service and answers the same request on a named pipe. The service runs under an account with a profile; on the runner, wslc ran
+under a local account and under a virtual service account alike ("What the CI check found", below). Microsoft supports wslc only for development workloads today, on Windows Server as well, so the Windows launcher is for
 development and test installs, and production runs on Linux. It calls wslc's
 own API (the package `Microsoft.WSL.Containers`), because the Docker engine inside a wslc session is not offered to Windows programs. The launcher
 keeps one wslc session running and starts a fresh container in it for each run, with no network, the run's folder and the read-only folders as
@@ -301,9 +308,43 @@ volumes, and every capability dropped. wslc's public API has no account, read-on
 - the session's memory and CPU are the limit of every run in it, and the administrator sizes the session;
 - the launcher enforces each run's time limit itself.
 
-The install sets `AllowWSLContainerPrivileged` to 0 and lists the registry of our runtime image in `WSLContainerRegistryAllowlist`. This holds
-if the check by hand below shows that wslc starts from a service. If it does not, a Windows 11 machine follows the setting for a machine with no
-container platform.
+The install sets `AllowWSLContainerPrivileged` to 0 and lists the registry of our runtime image in `WSLContainerRegistryAllowlist`. wslc starts
+from a service (checked in CI on Windows Server 2025, below).
+
+**What the CI check found on Windows Server 2025**, checked by the job `Sandbox wslc check (Windows Server 2025)`
+(`.github/workflows/sandbox-wslc.yml`, runs 46575201775 and 46662178386) with the probe `Shared/tests/DbDataKit.Sandbox.WslcProbe` (`wslc-probe.exe`,
+driven by its `wslc-check.ps1`, which also runs by hand on a Windows 11 machine as an administrator). The job takes about 6 minutes of a Windows runner, so it runs on pull requests and pushes that change
+`Shared/src/DbDataKit.Sandbox`, the probe, the workflow or `Directory.Packages.props` (where the wslc package's version is), and anyone can start it
+by hand; a change elsewhere in Shared does not start it. SANDBOX-11 moves its Windows tests into this job:
+
+- **wslc is there.** The runner `windows-2025` is Windows Server 2025 Datacenter 24H2 (build 26100.33828), a Hyper-V virtual machine with 2 cores
+  and 16 GB that runs a hypervisor of its own, so nested virtualization works. The features Hyper-V, VirtualMachinePlatform and
+  Microsoft-Windows-Subsystem-Linux are enabled, and WSL 3.0.5.0 is installed (the program "Windows Subsystem for Linux" and the package
+  `MicrosoftCorporationII.WindowsSubsystemForLinux` 3.0.5.0). `wslc.exe` is in `C:\Program Files\WSL`, on the `PATH`; `wslc --version` says
+  `wslc 3.0.5.0` (the file's own version is 5.0.1.1). `WSLService` runs and starts automatically. `WslcService.GetMissingComponents()` names
+  nothing and `GetVersion()` says 3.0.5. Containers run on the kernel 6.18.58.1-microsoft-standard-WSL2.
+- **From a service under a local account.** The job creates the local account `wslcprobe`, grants it "Log on as a service" and registers the
+  probe as a service under it. In session 0, the service manager loads the account's profile (it creates `C:\Users\wslcprobe` on the first start),
+  and the probe starts its session and passes every check below, with the session's storage in a folder the job made and with it under the
+  account's local application data.
+- **From a service under a virtual account.** The same service under `NT SERVICE\WslcProbeVa` passes every check too, with the storage in a
+  folder and under its profile (`C:\Windows\ServiceProfiles\WslcProbeVa\AppData\Local`), which the service manager loads. There is no error
+  to record: on WSL 3.0.5 a virtual account works, so the launcher service runs as one (SANDBOX-11).
+- **What a container reaches.** With networking `None`, every capability dropped, the run's folder at `/work` and a shared folder read-only at
+  `/shared`: the container has only `lo`; a connection to 1.1.1.1 fails with "Network unreachable" and one to the loopback is refused; `CapEff`,
+  `CapPrm` and `CapBnd` are 0, seccomp is in filter mode, and `NoNewPrivs` is 0 (wslc does not set it); a file written to `/work` appears in the
+  Windows folder; a write to `/shared` fails with "Read-only file system"; the only Windows folders in its mount table are `/work` and `/shared`
+  (virtiofs), `/mnt` is empty, and a file next to those folders is not found; `mount` and `unshare` are refused. The process runs as the image's
+  account (root in `runtime-deps:10.0-alpine`), and the container's root is writable.
+- **The time limit.** A container running `sleep 600`, stopped by the probe with `SIGKILL` after 3 s, ends with exit 137 within about 240 ms of
+  the stop.
+- **The policy.** With `AllowWSLContainerPrivileged` set to 0, a container with an added capability (`SYS_ADMIN`) is refused when it is created,
+  with 0x80040614 "Linux capability additions are disabled by the computer policy." A container with `Privileged` set is created and runs under
+  the policy as without it, but it gets only the engine's default capabilities (`CapEff` 00000000a80425fb, without `CAP_SYS_ADMIN`) and cannot
+  mount. Without the policy, an added `SYS_ADMIN` gives a container that can mount. So the policy does not hold a privileged container on its own:
+  the launcher never sets `Privileged` and never adds a capability, and the CI check keeps asserting that a privileged container cannot mount. If a
+  later WSL changes that, the check fails, the failure is shown in testing, and the owner decides what to do; nothing is reported to Microsoft by
+  default.
 
 What is known of wslc, from the package `Microsoft.WSL.Containers` 3.0.5 (its nuspec, `README.MD`, `include/wslcsdk.h`, activation manifest) and the
 WSL repository `github.com/microsoft/WSL` (documentation under `doc/docs/api-reference`, `intune/WSL.admx`, `msipackage/package.wix.in`, and the
@@ -332,13 +373,14 @@ source of `src/windows/service/exe/WSLCSessionManager.cpp`, commit f753835d of 2
   profile, which the service manager loads; the launcher can give an explicit storage folder instead. Windows folders are shared into the container
   by a file server started as the caller, so the container reaches only what the launcher's account may read. An elevated caller can open every
   session on the machine, and a session's name, its creator's SID and process id are visible to every account, so a session name holds no secret.
-  Whether a session starts under `NT SERVICE\…` is answered only by the check below.
+  The CI check above answers it: a session starts under `NT SERVICE\…` on WSL 3.0.5 (checked).
 - **Controls for administrators** (`intune/WSL.admx`, registry `HKLM\Software\Policies\WSL`): `AllowWSLContainer` (0 blocks wslc for every
   account and program), `AllowWSLContainerPrivileged` (0 refuses privileged containers and added capabilities, with `WSLC_E_CAPABILITY_ADDITIONS_DISABLED`),
   `WSLContainerRegistryAllowlist` (the registries images may be pulled from), and WSL's own `AllowWSL`. The same settings are offered through Intune.
   An install that uses wslc should set `AllowWSLContainerPrivileged` to 0 and list the registry of our runtime image.
 
-**Checking wslc by hand on Windows 11.** On a Windows 11 machine with WSL installed (`wsl --install --no-distribution`, then a restart) and the
+**Checking wslc by hand on Windows 11.** The CI check answers these questions on Windows Server 2025; on Windows 11 the check by hand is needed
+only where Windows 11 differs, and the CI job's script `Shared/tests/DbDataKit.Sandbox.WslcProbe/wslc-check.ps1` runs the same probes there. On a Windows 11 machine with WSL installed (`wsl --install --no-distribution`, then a restart) and the
 .NET 10 SDK, in a PowerShell window run as an administrator:
 
 1. `mkdir C:\wslcprobe\work, C:\wslcprobe\out; Set-Content C:\wslcprobe\secret.txt "do not read"`
@@ -827,12 +869,60 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
 
 ## Proposed decisions
 
+### SANDBOX-P20: how much of the hosted calls the Runner's audit keeps
+
+Default, awaiting the owner. Ben's job pages through a supplier's API
+2,000 times an hour. Today the Runner writes every call to its audit (`connection.http.page`, one row each), besides the span and the log line.
+Options: (a) every call, as built; (b) the opening of each connection, every refusal and every failure, with the calls that succeed in the trace
+and the log only (`HostedAuditLevel.OpensAndRefusals`, built in the library, not reachable from a setting); (c) a setting in `server.yaml`, for
+example `connections: { audit: all | refusals }`, with (a) as the default. Recommendation: (c), so an administrator who needs every call has it and
+one who watches the audit's size can turn it down.
+
+### SANDBOX-P21: how many handles a run may hold
+
+Default, awaiting the owner. A run may hold 16 connections and 64 open files or query
+results at once; one more is refused with `handle-limit`, naming the limit. Example: a job that opens a file per item of a list of 100 and never
+closes them is refused at the 65th. The numbers are settings of the library (`HostedHandleLimits`), not of `server.yaml`. Options: (a) keep the
+defaults and expose them in `server.yaml` beside P20's setting; (b) keep them fixed. Recommendation: (a).
+
+### SANDBOX-P22: where polyglot-sql's parser lives, so the Runner can use it
+
+Awaiting the owner. A read-only database binding is checked by
+statement kind before the statement reaches the server. Today the check is `DbDataKit.Dialect`'s lexical classifier (`ReadOnlyPolicy`: one
+`SELECT` with no word that writes), with a parser as an optional second opinion. polyglot-sql, the parser the subject names, is in Build's own
+folder (`DbDataBuild/src/DbDataBuild.Sql`, with its native library from `DbDataBuild/scripts/polyglot.pin`). Options: (a) move its managed
+facade to a shared library (for example `Shared/src/DbDataKit.Sql.Polyglot`, with Build keeping an adapter), implement the parser there, and
+ship the native library with the Runner, which needs the native cache in the Shared and Runner CI jobs and in the Runner's release; (b) keep the
+lexical check, since the connector's read-only recipe and the write gate stand behind it. Recommendation: (a), as the rest of SANDBOX-4.
+
+### SANDBOX-P23: what read-only means for an HTTP binding
+
+Default, awaiting the owner. Ana binds Ben's `supplier` slot to an `http` connection
+with `access: readonly`, or Ben opens it with the `read` login. Today the Runner then sends only `GET`, `HEAD` and `OPTIONS` and refuses any other
+method with `binding-read-only`. Options: (a) as built; (b) read-only has no meaning for HTTP, and every method is sent. Recommendation: (a).
+
+### SANDBOX-P24: the "sandboxed job" of SANDBOX-4's test
+
+Default, awaiting the owner. SANDBOX-4's Runner test runs the job through the task host
+in an ordinary process, checks its environment and every protocol message for a login, and does not start it in the sandbox launcher: running a
+package's task inside the launcher is SANDBOX-5. Options: (a) accept that, and SANDBOX-5's test also checks that a hosted package's task reaches
+its slots only through hosted connections; (b) SANDBOX-4 also starts the job in a container with the runner's socket mounted. Recommendation:
+(a).
+
+### SANDBOX-P25: a dry run on hosted connections
+
+Default, awaiting the owner. Ben starts a dry run of his job (`--dry-run`). Today a hosted
+connection refuses every call that changes a system with `dry-run`: a file write, move or delete, a statement, a table write and an HTTP method
+other than `GET`, `HEAD` and `OPTIONS`; the job fails at the first write unless it catches the refusal. The kit's own HTTP client answers a write
+in a dry run with a stand-in response and lists it (`OutsideHttp.WouldSend`). Options: (a) refuse, as built; (b) hosted HTTP follows the kit (the
+write is listed and answered, the job goes on), and files and databases refuse; (c) every write is listed and answered as if it succeeded.
+Recommendation: (b), so a dry run of an API job behaves the same with a hosted slot as with `OutsideHttp`.
+
 ## Needs from other subjects
 
 - CLI-8: the Workspace builds integrations in process, and starts the Runner test run that SANDBOX-6 replaces.
-- The Runner keeps its group's outbound list in its state (`GroupOutboundList`; the gate is `OutboundGate.List`, built). The connector runtime checks every call of a job against that list and, on every connect, compares the host and port in the connection's secret (`IConnectionStringComposer.ReadEndpoint`) with the ones stored in its `address:`; a mismatch or an unlisted address is refused and audited, naming both addresses (`OutboundGate.RefuseMismatch`) (SANDBOX-4).
 - CHANNELS-7: a channel's `production` setting, which decides where trial runs and recordings may happen (SANDBOX-5, SANDBOX-7).
-- RUNNER: the limits a task declares (`DbDataKit.Runner.Limits`), which the Runner passes to the sandbox launcher (`docs/sandbox.md`, "A request"), the task host and the runner protocol SANDBOX-4 and SANDBOX-5 change, and the
+- RUNNER: the limits a task declares (`DbDataKit.Runner.Limits`), which the Runner passes to the sandbox launcher (`docs/sandbox.md`, "A request"), the task host and the runner protocol SANDBOX-5 changes, and the
   Packages screen where a version is allowed (SANDBOX-5).
 - WORKSPACEISOLATION: the Workspace's outbound list and the Runner runs that stand in for tests today; nothing more is needed.
 - PUBLISHING-3, PLUGINS: the open design "Shared ground with PLUGINS, PUBLISHING and the Runner"; nothing in the early version.

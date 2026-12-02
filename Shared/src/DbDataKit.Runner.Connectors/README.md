@@ -1,0 +1,25 @@
+# DbDataKit.Runner.Connectors
+
+The connector runtime of the Runner. A task whose slot is typed as a connection API (`IFilesConnection`, `IDatabaseConnection`,
+`IHttpConnection`) asks the runner to open it over the runner protocol (`OpenConnection`). `RunnerConnectorRuntime` opens the connection the
+channel binds the slot to, with the login the runner holds, and the task gets a handle. Every call on the handle is carried out here.
+
+What happens on each call:
+
+- **The binding.** The slot's connection must be of a kind that serves the API asked for (`api-mismatch` otherwise). A binding is read-only when
+  the connection says `access: readonly` or the task asked for the `read` login. On a read-only binding, a database query must be one `SELECT`
+  (checked by statement kind with `DbDataKit.Dialect`'s classifier, and the parser given as `ConnectorRuntimeOptions.SqlParser` when there is one),
+  and a statement, a write, a file write, move or delete, and an HTTP request other than `GET`, `HEAD` or `OPTIONS` are refused with
+  `Permission` and the code `binding-read-only`, before anything reaches the system.
+- **The outbound list.** Before a database connection opens, the host and port in its secret connection string are compared with the address
+  stored with it: a mismatch is refused naming both (`outbound-mismatch`), and the address is checked against the service's outbound list
+  (`outbound-refused`). A file store's server is checked the same way. An HTTP connection's address is checked when it opens, and every
+  connection its client opens goes through the gate's handler, so a redirect or a paging link to a host that is not listed is refused too.
+- **The trace and the audit.** Each call is a span of the source `DbDataKit.Connectors`, a log line, and a `HostedCall` written to the
+  `IHostedCallAudit` the host gives: the run, the slot, the connection, the operation, a path, table or method and path (never a query string, a
+  statement's text, a value or a login), the outcome and its code, the HTTP status, bytes, rows and the time taken.
+
+```csharp
+var runtime = new RunnerConnectorRuntime(catalog, secrets, slotResolver, new ConnectorRuntimeOptions { Outbound = gate, Audit = audit, Log = log });
+var executor = new TaskExecutor(state, protocolHost, new TaskExecutorOptions { Slots = slotResolver, Connectors = runtime, ... });
+```
