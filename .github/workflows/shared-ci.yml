@@ -149,10 +149,10 @@ jobs:
           [ "$RUNNER_OS" = "Linux" ] && echo "DBDATAKIT_TEST_NOSANDBOX=true" >> "$GITHUB_ENV" || true
       - name: Exporter tests
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Views.Export.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+        run: dotnet test --project tests/DbDataKit.Views.Export.Tests --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Module export tests
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Views.Hosting.Tests --filter-class "*ViewsExportTests" --filter-class "*CustomViewExportTests" --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+        run: dotnet test --project tests/DbDataKit.Views.Hosting.Tests --filter-class "*ViewsExportTests" --filter-class "*CustomViewExportTests" --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
         if: ${{ always() }}
@@ -188,7 +188,7 @@ jobs:
         run: scripts/fetch-duckdb.sh
       - name: Test
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Semantic.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+        run: dotnet test --project tests/DbDataKit.Semantic.Tests --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Stop the shared engines
         if: always()
         run: testenv/testenv.sh down
@@ -223,16 +223,16 @@ jobs:
         run: testenv/testenv.sh env dbdatakit-older --dotenv >> "$GITHUB_ENV"
       - name: Test State
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.State.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+        run: dotnet test --project tests/DbDataKit.State.Tests --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Test State.Engines
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.State.Engines.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+        run: dotnet test --project tests/DbDataKit.State.Engines.Tests --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Test State.Cli
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.State.Cli.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+        run: dotnet test --project tests/DbDataKit.State.Cli.Tests --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Test Scheduling
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Scheduling.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+        run: dotnet test --project tests/DbDataKit.Scheduling.Tests --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Stop the previous engines
         if: always()
         run: testenv/testenv.sh down
@@ -317,7 +317,7 @@ jobs:
         working-directory: Shared
         env:
           DBDATAKIT_TEST_SSAS_PROBE: "1"
-        run: dotnet test --project tests/DbDataKit.Semantic.Tests --filter-class "*SsasProbe" --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+        run: dotnet test --project tests/DbDataKit.Semantic.Tests --filter-class "*SsasProbe" --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: What the probe got
         if: inputs.ssas_probe
         shell: pwsh
@@ -325,14 +325,14 @@ jobs:
       - name: Semantic suite against Analysis Services
         if: ${{ !inputs.ssas_probe }}
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Semantic.Tests --report-xunit-trx --report-xunit-trx-filename ssas.trx --retry-failed-tests 1 --results-directory "${{ runner.temp }}/retry-results"
+        run: dotnet test --project tests/DbDataKit.Semantic.Tests --report-xunit-trx --report-xunit-trx-filename ssas.trx --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --results-directory "${{ runner.temp }}/retry-results"
       - name: Record a session through the XMLA forwarder
         if: ${{ inputs.ssas_record && !inputs.ssas_probe }}
         working-directory: Shared
         env:
           DBDATAKIT_TEST_SSAS_RECORD: "1"
           DBDATAKIT_TEST_XMLA_RECORDING_DIR: ${{ runner.temp }}\xmla-recording
-        run: dotnet test --project tests/DbDataKit.Semantic.Tests --filter-class "*SsasRecordingTests" --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+        run: dotnet test --project tests/DbDataKit.Semantic.Tests --filter-class "*SsasRecordingTests" --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Upload the recording
         if: ${{ always() && inputs.ssas_record && !inputs.ssas_probe }}
         uses: actions/upload-artifact@v7

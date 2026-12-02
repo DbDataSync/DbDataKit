@@ -76,7 +76,7 @@ jobs:
         run: |
           testenv/testenv.sh up mssql postgres
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
-      - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
         if: ${{ always() }}
@@ -127,7 +127,7 @@ jobs:
         run: |
           testenv/testenv.sh up mssql postgres
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
-      - run: dotnet test --project tests/DbDataKit.Server.Servers.Tests -c Debug --no-build --minimum-expected-tests 4 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      - run: dotnet test --project tests/DbDataKit.Server.Servers.Tests -c Debug --no-build --minimum-expected-tests 4 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
         env:
           DBDATAKIT_TEST_REQUIRE_APP_STORE: 'true'
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"

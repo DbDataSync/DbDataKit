@@ -8,7 +8,7 @@ namespace DbDataKit.Server;
 /// the person's MCP clients and signs in as the same user, with the same id and role, so the inbox shows the step to that person and only that person can answer it. What such a request may reach is limited to
 /// the outside endpoints (<see cref="Allows"/>). It goes away with <c>ui mcp</c>; an MCP client's own way in is its token as a bearer token (<see cref="McpClientCredentials"/>).
 /// </summary>
-public sealed class AgentTokenCredentials(AgentStore store, IUserAccounts users) : IPasswordCredentials
+public sealed class AgentTokenCredentials(AgentStore store, IUserAccounts users, McpClientConnections external) : IPasswordCredentials
 {
     /// <summary>The paths a request signed in with a token may use: the outside agent's ask, its answer and the record it posts. Everything else of the console is for a person signed in.</summary>
     public const string AllowedPrefix = "/api/agents/outside/";
@@ -27,6 +27,8 @@ public sealed class AgentTokenCredentials(AgentStore store, IUserAccounts users)
     public UserRecord? Verify(string userName, string password)
     {
         if (store.VerifyToken(password) is not { } person || !string.Equals(person, userName.Trim(), StringComparison.Ordinal)) return null;
+        // a token of a client whose external model connection is gone or does not read is refused here too
+        if (store.VerifyClientToken(password) is { } client && external.StateOf(client.Connection) != ExternalConnectionState.Usable) return null;
         var user = users.Get(person);
         return user is { Enabled: true } ? user : null;
     }
@@ -34,15 +36,24 @@ public sealed class AgentTokenCredentials(AgentStore store, IUserAccounts users)
 
 /// <summary>
 /// An MCP client's token as a bearer token (<c>Authorization: Bearer ddka_...</c>): it signs in as the person who registered the client, while the person's account is enabled, the token is neither revoked nor
-/// expired and the client is still registered. The principal names the client, so an operation it calls is an agent's call through that client.
+/// expired, the client is still registered and the external model connection it was registered through is still one that reads. The principal names the client and its connection, so an operation it calls is
+/// an agent's call through that client, matched by the agent data rules through the connection. A token whose connection was removed removes the connection's clients and is refused.
 /// </summary>
-public sealed class McpClientCredentials(AgentStore store, IUserAccounts users) : IAgentClientCredentials
+public sealed class McpClientCredentials(AgentStore store, IUserAccounts users, McpClientConnections external) : IAgentClientCredentials
 {
     public string Prefix => AgentStore.TokenPrefix;
 
     public AgentClientSignIn? Verify(string token)
     {
         if (store.VerifyClientToken(token) is not { } signIn) return null;
-        return users.Get(signIn.Person) is { Enabled: true } user ? new AgentClientSignIn(user, signIn.ClientId, signIn.ClientName) : null;
+        switch (external.StateOf(signIn.Connection))
+        {
+            case ExternalConnectionState.Removed:
+                external.RemoveClientsOf(signIn.Connection, "its file was gone at the next call");
+                return null;
+            case ExternalConnectionState.NotUsable:
+                return null;
+        }
+        return users.Get(signIn.Person) is { Enabled: true } user ? new AgentClientSignIn(user, signIn.ClientId, signIn.ClientName, signIn.Connection) : null;
     }
 }

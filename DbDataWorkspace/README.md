@@ -206,11 +206,21 @@ Every call needs a token a paired console issued; the roles are the suite's (`Db
 | `POST .../{id}/commit`, `POST .../{id}/push` | author, the owner |
 | `POST .../{id}/merge` | approver (a project that follows a git remote is pushed to, never merged here) |
 | `GET .../{id}/builds/{build}/contents`, `GET .../{id}/builds/{build}/files/{sha256}` | viewer (what a build holds to send, its record and each file by hash: what the console reads to deploy it) |
+| `GET /api/v1/operations` | viewer (the Workspace's operations, with their roles, traits and schemas: what the console offers to agents) |
+| `POST /api/v1/operations/{noun}/{verb}` | the role the operation names, on the whole server (a person's call; the console's own token is refused) |
 | `GET /api/v1/state` and the maintenance calls | the shared state API (`DbDataKit.State.Api`) |
 
 A build of a project whose kind produces something to publish (`build`, `sync`, `store`, `integration`) is the kind's check followed by its artifact in `builds/<project>/<id>/artifact/` (`package.yaml` and `files/` for a Runner, `models/` for a Gateway); the console deploys it to a Runner or a Gateway as the person (`POST /api/deploys`). The calls that sent a build, ran its tasks, read a Gateway's catalog or kept publisher keys answer `410 Gone` with the console's call to use instead ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)).
 
 The `integration` kind (IX20) is a manifest (`package.yaml`), job classes in `src/*.csx` (or a `.csproj` for a compiled project), and test scripts in `tests/`: the check is `dbdatarunner package build` into a scratch folder (no .NET SDK needed for csx), a build runs `package test` first and then writes the package, and a compiled project is built with `dotnet publish` only where the SDK is installed (a server without it says so, `DBD-WS-INTEGRATION-SDK`). The programs are `dbdatarunner` and `dotnet`, found beside the server or on PATH (`RunnerExecutable`, `DotnetExecutable`, `IntegrationSources` and `IntegrationCache` name them and the NuGet feeds otherwise); see [`docs/integrations.md`](../docs/integrations.md).
+
+The operations are the life of a project from a draft to a build: `project list|create`, `workspace list|create|abandon|changes|commit|merge|check`,
+`file list|read|write|delete` and `build start|show` (`WorkspaceOperations` in `DbDataKit.Authoring.Server`). They do the same work as the routes
+above and record a draft's events the same way; each call is written to `management-audit.log` as the person's (`file.write`, its target, `ok` or
+the refusal). The console offers them to an outside agent on its MCP endpoint as `file_write_on_workspace` and so on, and sends a call here once
+the person approved it ([docs/agent-tools.md](../docs/agent-tools.md#the-workspaces-tools)). Example: `POST /api/v1/operations/file/write` with
+`{"project":"territories","workspace":"<draft id>","path":"models/regions.yaml","content":"..."}` writes the file as the person the token
+names, and is refused with "A workspace is its owner's." when the draft is someone else's.
 
 The console relays an explicit table of these (`ServerProducts.WorkspaceRoutes` in `DbDataKit.Server`: 45 routes, each with its role, checked at the relay against what the person holds, in the route's project too, and by the server again), not the whole API.
 

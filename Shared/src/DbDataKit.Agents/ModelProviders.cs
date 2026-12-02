@@ -24,6 +24,9 @@ public sealed record ModelProviderDefinition(string Name, string Kind, string En
     /// <summary>The locality of the provider's connection as the file spells it, <c>cloud</c> or <c>local</c>: what an agent data rule on <c>model-location</c> names.</summary>
     public string Location => Cloud ? "cloud" : "local";
 
+    /// <summary>True for an external model connection: the model runs in an outside agent, which connects through an MCP client registered through this connection; the console never calls it.</summary>
+    public bool IsExternal => Kind == ModelProviderSpec.External;
+
     public ModelEntry? Model(string id) => Models.FirstOrDefault(m => m.Id == id);
 }
 
@@ -42,7 +45,7 @@ public sealed class ModelProviderResult(ModelProviderDefinition? definition, IRe
 /// </summary>
 public static class ModelProviderConnection
 {
-    public static readonly string[] Kinds = ["anthropic", "openai", "foundry", "ollama", "openai-compatible"];
+    public static readonly string[] Kinds = ["anthropic", "openai", "foundry", "ollama", "openai-compatible", ModelProviderSpec.External];
 
     public static readonly string[] Purposes = ["chat", "embeddings"];
 
@@ -62,6 +65,7 @@ public static class ModelProviderConnection
     {
         var m = d.ModelProvider ?? throw new ArgumentException("The connection has no model_provider section.", nameof(d));
         var endpoint = (d.Endpoint ?? ModelProviderSpec.DefaultEndpoint(m.Provider) ?? "").TrimEnd('/');
+        // an external connection says its locality (the loader requires it); a provider that does not is cloud, except a local server
         var cloud = m.Locality is { } locality ? locality == "cloud" : m.Provider != "ollama";
         var key = d.SignIn?.Method == "api_key" ? d.SignIn.KeySecret : null;
         // a provider with no key takes none; one with a key sends it the way its provider does unless the file says how

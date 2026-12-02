@@ -38,11 +38,11 @@ public static class QualityCheckTask
 
     /// <summary>
     /// The task as a package's manifest declares it: by hand only (no schedule of its own; see the plan row), the package's <paramref name="slots"/>, one run at a time, one attempt (a re-check that could not run is started again by a
-    /// person), and the step <see cref="StepName"/>.
+    /// person), the step <see cref="StepName"/>, and a dry run (<see cref="TaskCapabilities.DryRun"/>: <see cref="QualityCheckJob"/> then says what it would evaluate and records nothing).
     /// </summary>
     public static PackageTask Declare(IReadOnlyList<ConnectionSlot> slots, TimeSpan? timeout = null) =>
         new(Name, new TaskEntry(), new Schedule(), [TaskTrigger.ByHand()], Inputs, slots, ProgressDeclaration.Empty,
-            new TaskLimits(Timeout: timeout ?? TimeSpan.FromMinutes(30), Concurrency: 1, Attempts: 1), [], [], Steps: [new TaskStep(StepName)]);
+            new TaskLimits(Timeout: timeout ?? TimeSpan.FromMinutes(30), Concurrency: 1, Attempts: 1), [], [TaskCapabilities.DryRun], Steps: [new TaskStep(StepName)]);
 
     /// <summary>Why a dataset input is refused before anything is opened, or null.</summary>
     public static string? Refusal(string? dataset)

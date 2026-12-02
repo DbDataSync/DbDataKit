@@ -6,7 +6,7 @@ fast-forwards `main` to that commit. This script does the parts of it that read 
 
   report --needs JSON [--run-id ID] [--days 7] [--repo owner/name]
       Writes the run's summary: the suites that failed (from the `needs` of the report job) with their failed jobs, and every test retried in
-      the last `--days` days, from the retry reports the CI jobs uploaded (artifacts `retry-report-*`, schema `retry-report/1`). Exits 1 when a
+      the last `--days` days, from the retry reports the CI jobs uploaded (artifacts `retry-report-*`, schema `retry-report/1` or `/2`). Exits 1 when a
       suite failed, was cancelled or did not run, so the fast-forward that follows does not happen.
 
   retried [--days 7] [--repo owner/name]
@@ -36,7 +36,8 @@ import ci_paths  # noqa: E402  (find_green, PRODUCT_IGNORE, the Repository check
 WORKFLOW_FILE = "promotion.yml"
 WORKFLOW_NAME = "Promotion"
 REPORT_PREFIX = "retry-report-"
-REPORT_SCHEMA = "retry-report/1"
+# /2 adds `not_retried` (runs with too many failures to retry), which the list of retried tests does not use, so both read the same.
+REPORT_SCHEMAS = ("retry-report/1", "retry-report/2")
 REPORT_FILE = "retry-report.json"
 
 # The jobs of promotion.yml that run a suite, with the name a person knows it by. A job missing here is shown by its key.
@@ -98,7 +99,7 @@ def read_report(archive):
         if REPORT_FILE not in z.namelist():
             return None
         report = json.loads(z.read(REPORT_FILE).decode("utf-8"))
-    return report if report.get("schema") == REPORT_SCHEMA else None
+    return report if report.get("schema") in REPORT_SCHEMAS else None
 
 
 def collect(reports):

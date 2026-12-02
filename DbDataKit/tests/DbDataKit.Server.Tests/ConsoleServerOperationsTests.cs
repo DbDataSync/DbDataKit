@@ -30,7 +30,8 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
     {
         // the fake server's own operations, served the way every server serves them, through its own pipeline
         server = await PairableServer.StartAsync(map: (web, _, _) => web.MapServerOperations(new OperationCatalog(notes.Operations), new OperationPipeline()));
-        Directory.CreateDirectory(directory);
+        Directory.CreateDirectory(Path.Combine(directory, "connections"));
+        File.WriteAllText(Path.Combine(directory, "connections", "outside-agents.yml"), McpClientsTests.OutsideAgents);
         File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  - { match: { agent: outside }, actions: { reads-data: refuse } }\n");
         app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
@@ -67,7 +68,7 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
 
     private async Task<string> TokenFor(string session, string client)
     {
-        var id = (string)(await Send(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody(client))).Body!["id"]!;
+        var id = (string)(await Send(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody(client, Connection: "outside-agents"))).Body!["id"]!;
         return (string)(await Send(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", session, new McpClientTokenBody())).Body!["token"]!;
     }
 

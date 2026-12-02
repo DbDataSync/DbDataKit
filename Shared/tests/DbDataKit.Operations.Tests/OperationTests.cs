@@ -160,7 +160,7 @@ public sealed class OperationTests
     {
         var notes = new Notes();
         var approver = new RecordingApprover(true);
-        var result = await new OperationPipeline(_ => Prompting.Ask).InvokeAsync(notes.List, OperationCaller.Of("ana", ["viewer"], OperationConnection.McpClient), null, approver);
+        var result = await new OperationPipeline(_ => Prompting.Ask).InvokeAsync(notes.List, OperationCaller.Of("ana", ["viewer"], OperationConnection.McpClient, "claude-desktop"), null, approver);
 
         Assert.True(result.Ok);
         Assert.Single(approver.Asked);

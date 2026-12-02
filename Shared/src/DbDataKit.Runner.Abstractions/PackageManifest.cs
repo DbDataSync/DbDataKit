@@ -181,6 +181,9 @@ public sealed record PackageTask(
     /// <summary>Whether the task creates, alters or drops tables (it declares the capability <see cref="TaskCapabilities.Ddl"/>): a runner starts it only on a request the control service signed after a person approved the statements.</summary>
     public bool IsDdl => Capabilities.Contains(TaskCapabilities.Ddl, StringComparer.Ordinal);
 
+    /// <summary>Whether the task's run honours a dry run (it declares the capability <see cref="TaskCapabilities.DryRun"/>): a runner refuses a dry run of any other task, which would run for real.</summary>
+    public bool SupportsDryRun => Capabilities.Contains(TaskCapabilities.DryRun, StringComparer.Ordinal);
+
     public PackageTask(string name, TaskEntry entry)
         : this(name, entry, new Schedule(), [], [], [], ProgressDeclaration.Empty, TaskLimits.None, [], [])
     {
@@ -195,6 +198,13 @@ public static class TaskCapabilities
     /// a paired server that is not the control service is refused.
     /// </summary>
     public const string Ddl = "ddl";
+
+    /// <summary>
+    /// The task's run honours a dry run: given the reserved input <c>dbdatakit.dry_run</c> it reads what it reads and changes nothing it would keep. A runner queues a dry run only of a task that declares it; a dry run of any other task
+    /// is refused, since the task would ignore the word and run for real. A <see cref="Ddl"/> task's dry run needs no approval only when the task declares this.
+    /// </summary>
+    public const string DryRun = "dry-run";
+
 }
 
 /// <summary>A package manifest, <c>package/1</c>: what the package is, how it starts, what it was built against and the tasks it holds.</summary>

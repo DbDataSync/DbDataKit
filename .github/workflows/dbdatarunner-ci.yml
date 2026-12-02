@@ -69,7 +69,7 @@ jobs:
       - run: dotnet build DbDataRunner.slnf -c Release
       - name: The program carries the polyglot library
         run: test -f src/DbDataRunner.Server/bin/Release/net10.0/runtimes/linux-x64/native/libpolyglot_sql_ffi.so
-      - run: dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --minimum-expected-tests 12 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      - run: dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --minimum-expected-tests 12 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
         if: ${{ always() }}
@@ -98,7 +98,7 @@ jobs:
           echo "DBDATAKIT_TEST_REQUIRE_POSTGRES=true" >> "$GITHUB_ENV"
           echo "DBDATAKIT_TEST_REQUIRE_SQLSERVER=true" >> "$GITHUB_ENV"
       - run: dotnet build DbDataRunner.slnf -c Release
-      - run: dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --minimum-expected-tests 27 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      - run: dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --minimum-expected-tests 27 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
         if: ${{ always() }}
@@ -137,20 +137,20 @@ jobs:
       - name: Build the runner
         run: dotnet build DbDataRunner.slnf -c Release
       - name: Server tests (real servers and task processes, SQLite)
-        run: dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --minimum-expected-tests 12 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+        run: dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --minimum-expected-tests 12 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       # The shared libraries have their own global.json (the Microsoft Testing Platform runner), so these run from their folder, one project per step so a failure names its suite.
       - name: Engine tests (artifact cache and hard-link views, scheduler, runtimes)
         if: ${{ !cancelled() }}
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Runner.Tests -c Release --minimum-expected-tests 50 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+        run: dotnet test --project tests/DbDataKit.Runner.Tests -c Release --minimum-expected-tests 50 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Executor tests (the task host, real processes)
         if: ${{ !cancelled() }}
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Runner.Execution.Tests -c Release --minimum-expected-tests 15 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+        run: dotnet test --project tests/DbDataKit.Runner.Execution.Tests -c Release --minimum-expected-tests 15 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Limit tests (job object, watchdog)
         if: ${{ !cancelled() }}
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Runner.Limits.Tests -c Release --minimum-expected-tests 10 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+        run: dotnet test --project tests/DbDataKit.Runner.Limits.Tests -c Release --minimum-expected-tests 10 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Publish the program as it ships (framework-dependent, win-x64)
         if: ${{ !cancelled() }}
         run: dotnet publish src/DbDataRunner.Server -c Release -r win-x64 --self-contained false -p:DebugType=none -p:DebugSymbols=false -o "$env:RUNNER_TEMP\runner-install"
