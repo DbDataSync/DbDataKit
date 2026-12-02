@@ -5,7 +5,7 @@ namespace DbDataKit.Operations;
 
 /// <summary>
 /// The operations a service offers. It refuses to be made, naming the operation, when one breaks the rules every adapter relies on: a noun and a verb of lower-case words, a summary, a role, the traits
-/// its effect class implies, rule kinds that are not the generic ones, a channel input the input has, an output that is a JSON object, and a name no other operation has.
+/// its effect class implies, a server named in lower-case words, rule kinds that are not the generic ones, a channel input the input has, an output that is a JSON object, and a name no other operation has.
 /// </summary>
 public sealed partial class OperationCatalog
 {
@@ -35,6 +35,8 @@ public sealed partial class OperationCatalog
         ArgumentNullException.ThrowIfNull(operation);
         if (!Word().IsMatch(operation.Noun) || !Word().IsMatch(operation.Verb))
             return $"The operation '{operation.Name}' needs a noun and a verb of lower-case letters, digits and hyphens.";
+        if (operation.Server is { } server && !Word().IsMatch(server))
+            return $"The operation '{operation.Name}' names its server in other than lower-case letters, digits and hyphens.";
         if (string.IsNullOrWhiteSpace(operation.Summary)) return $"The operation '{operation.Name}' has no summary (the help line and the tool's description).";
         if (string.IsNullOrWhiteSpace(operation.Role)) return $"The operation '{operation.Name}' names no role, so nothing would allow it.";
         var implied = TraitTable.For(operation.Effect) & TraitTable.Changing;
