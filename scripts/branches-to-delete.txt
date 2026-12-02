@@ -228,3 +228,8 @@ planning/ci-22-metadata-flake
 # --- group 32: planning/agenttools-p13 and backup/agenttools-answers (2026-12-01), both contained in next at 65f2ceee8 (#533, git rev-list <branch> --not next is empty); neither is a pull request's head and neither carries a task id, so no workflow deletes them
 planning/agenttools-p13
 backup/agenttools-answers
+# --- group 33: the scratch branches of CI-2's test runs (2026-12-02): each holds a copy of the promotion run with a push trigger for that branch (and a scratch target), commits that are never merged; backup/ci-2-promotion-target is the branch the green run fast-forwarded in place of main
+backup/ci-2-promotion-red
+backup/ci-2-promotion-green
+backup/ci-2-promotion-full
+backup/ci-2-promotion-target
