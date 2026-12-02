@@ -28,17 +28,34 @@ public abstract class Operation
         Role = OperationRoles.For(effect);
     }
 
+    /// <summary>An operation known by its description rather than its types (another server's, <see cref="RelayedOperation"/>): its schemas are the ones given.</summary>
+    private protected Operation(string noun, string verb, string summary, EffectClass effect, JsonObject inputSchema, JsonObject outputSchema)
+        : this(noun, verb, summary, effect, typeof(JsonObject), typeof(JsonObject))
+    {
+        _input = (JsonObject)inputSchema.DeepClone();
+        _output = (JsonObject)outputSchema.DeepClone();
+    }
+
     /// <summary>The thing it acts on, as the command line's noun (<c>note</c>).</summary>
     public string Noun { get; }
 
     /// <summary>What it does, as the command line's verb (<c>add</c>).</summary>
     public string Verb { get; }
 
-    /// <summary>The stable name: the noun and the verb (<c>note add</c>), the command a person types after the program's name.</summary>
-    public string Name => $"{Noun} {Verb}";
+    /// <summary>
+    /// The stable name: the noun and the verb (<c>note add</c>), the command a person types after the program's name. An operation of another server names that server too (<c>package publish on
+    /// runner-east</c>), so the person's approval, the refusal and the audit say where it runs.
+    /// </summary>
+    public string Name => Server is null ? $"{Noun} {Verb}" : $"{Noun} {Verb} on {Server}";
 
-    /// <summary>The name as one token (<c>note_add</c>): the MCP tool's and the agent tool's name, the same form the commands' tools have.</summary>
-    public string ToolName => $"{Noun}_{Verb}".Replace('-', '_');
+    /// <summary>The name as one token (<c>note_add</c>, <c>package_publish_on_runner_east</c>): the MCP tool's and the agent tool's name, the same form the commands' tools have.</summary>
+    public string ToolName => Name.Replace(' ', '_').Replace('-', '_');
+
+    /// <summary>
+    /// The server it runs on, when a service offers another server's operation (the console offers a paired server's, <see cref="RelayedOperation"/>), as lower-case words (<c>runner-east</c>); null for
+    /// the service's own operation.
+    /// </summary>
+    public string? Server { get; init; }
 
     /// <summary>One line a person reads in the help and an agent reads as the tool's description.</summary>
     public string Summary { get; }
@@ -62,10 +79,23 @@ public abstract class Operation
     public string? ChannelInput { get; init; }
 
     /// <summary>
-    /// The property of its input that names what it acts on (<c>id</c> for a note's id), as the input schema spells it, or null when it acts on no one thing (a list, a search). The audit entry of every
-    /// call records that property's value as <see cref="OperationAuditEntry.Target"/>, and nothing else of the input, as the management API's audit records the target of a command.
+    /// The properties of its input that name what it acts on (<c>["id"]</c> for a note's id), as the input schema spells them, in order; empty when it acts on no one thing (a list, a search). The audit
+    /// entry of every call records the value of the first of them the call gives as <see cref="OperationAuditEntry.Target"/>, and nothing else of the input, as the management API's audit records the
+    /// target of a command. Several are for an operation called with one of several ways to name its target (<c>invite create</c>: <c>["email", "for_user_id"]</c>).
     /// </summary>
-    public string? TargetInput { get; init; }
+    public IReadOnlyList<string> TargetInput { get; init; } = [];
+
+    /// <summary>
+    /// Whether an agent's call of it asks the person every time, whatever its traits and the host's prompting say: for a change no trait describes that the person sees each time (the console's
+    /// <c>user update</c>, which changes a person's role or disables an account). A person's own call never asks.
+    /// </summary>
+    public bool AsksEveryTime { get; init; }
+
+    /// <summary>
+    /// Whether it stores roles as data and checks none itself (the roles an identity home assigns to a person or maps to a group, the role ceiling of a join token). <see cref="OperationSurface.Audit"/>
+    /// then lets its handler use the type <c>ServerRole</c> and still reports every other role check; <see cref="OperationSurface.RoleStoring"/> lists the operations so marked, so each exemption is reviewed.
+    /// </summary>
+    public bool StoresRoles { get; init; }
 
     /// <summary>
     /// The JSON Schema of its output written by hand (with <see cref="DataSchemas"/>), for an output whose type cannot say its shape (a <see cref="JsonObject"/>). Null: the schema is made from the output type.

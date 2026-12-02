@@ -26,14 +26,15 @@ public sealed record ApprovalStatusInput([property: Description("The request's i
 public sealed record ApprovalStatus(string Id, string Status, string Tool, string Preview, bool? Ran, string? Output, string? Error);
 
 /// <summary>
-/// The console's MCP endpoint (<c>POST /mcp</c>): the console's operations as MCP tools over streamable HTTP, for an agent that connects through one of the person's MCP clients. The agent signs in with the
+/// The console's MCP endpoint (<c>POST /mcp</c>): the console's operations, and those of the servers it manages (<see cref="ConsoleServerOperations"/>), as MCP tools over streamable HTTP, for an agent
+/// that connects through one of the person's MCP clients. A server's operation runs through the same steps here and is then sent to that server as the person, where the server checks their roles. The agent signs in with the
 /// client's token as a bearer token and every tool runs as that person, with their role here, through the console's <see cref="OperationPipeline"/>: the agent data rules of the client and of the
 /// call's channel hold, and a step whose traits ask for the person's approval does not run at once. It waits in the person's inbox on the Agents page and the agent is told the request's id. When the
 /// person approves it there, the console runs the step once, as the person is then; a no, or no answer within a day, means it never runs. <c>approval status</c> tells the agent where its request stands.
 /// The transport is the Gateway's (<see cref="McpHttp"/>): one JSON answer per POST, no stream and no session, so a step the policy asks about once per session asks every time here.
 /// Design: docs/agent-tools.md#the-consoles-mcp-endpoint
 /// </summary>
-public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipeline, ConsoleAgents agents, IUserAccounts users, ILogger<ConsoleMcp> logger)
+public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipeline, ConsoleAgents agents, IUserAccounts users, ConsoleServerOperations servers, ILogger<ConsoleMcp> logger)
 {
     /// <summary>Where the endpoint answers.</summary>
     public const string Path = "/mcp";
@@ -46,12 +47,11 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
 
     // what an approved step gave, for the agent's approval status; kept in memory only, so an invitation link or a list of people is never written to the agents' record
     private readonly ConcurrentDictionary<Guid, string> _outputs = new();
-    private OperationMcp? _mcp;
 
     /// <summary>The operation that tells an agent where a step it asked for stands.</summary>
     public Operation<ApprovalStatusInput, ApprovalStatus> Status => new("approval", "status", "Says where a step that waits for your approval stands: waiting, approved (and what it gave), denied or expired",
         EffectClass.OfflineOnly, (caller, input, _) => Task.FromResult(StatusOf(caller, input.Id)))
-    { Role = OperationRoles.Viewer, TargetInput = "id" };
+    { Role = OperationRoles.Viewer, TargetInput = ["id"] };
 
     /// <summary>Answers one POST to the endpoint.</summary>
     public async Task<IResult> PostAsync(HttpContext context)
@@ -68,14 +68,19 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
             return Results.Json(new { error = "The token signs in as nobody." }, statusCode: StatusCodes.Status401Unauthorized);
         var caller = AgentClientClaims.Caller(context.User, person);
         var inbox = new Inbox(agents.Store, caller.Person, client);
-        var mcp = _mcp ??= new OperationMcp(new OperationCatalog(ConsoleOperations.All(services)), pipeline, "dbdatakit", ConsoleHost.Version)
-        {
-            Instructions = "Each tool is one operation of the dbdatakit console, run as the person who connected you, with their role. A tool that changes something does not run at once: it waits for that person's "
-                + "approval on the console's Agents page, and you are given the request's id. Ask approval_status with that id to see whether it ran and what it gave.",
-        };
         return await McpHttp.AnswerAsync(context, async (message, cancellation) =>
         {
-            try { return await mcp.HandleAsync(message, caller, inbox, session: null, cancellation); }
+            try
+            {
+                var mcp = new OperationMcp(new OperationCatalog(await OfferedAsync(cancellation)), pipeline, "dbdatakit", ConsoleHost.Version)
+                {
+                    CallerFor = servers.CallerOn,
+                    Instructions = "Each tool is one operation of the dbdatakit console, or of a server it manages (the tool's name ends with 'on' and the server), run as the person who connected you, "
+                        + "with their role there. A tool that changes something does not run at once: it waits for that person's approval on the console's Agents page, and you are given the request's id. "
+                        + "Ask approval_status with that id to see whether it ran and what it gave.",
+                };
+                return await mcp.HandleAsync(message, caller, inbox, session: null, cancellation);
+            }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 logger.LogError(ex, "The console's MCP endpoint failed to answer a message for {Person} through {Client}", caller.Person, client);
@@ -103,11 +108,11 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
             agents.Store.RecordAudit(null, null, kind, row.Person, row.Agent, row.AgentVersion, Origin, row.Tool, row.Arguments, $"{row.Id:D}: {error ?? "ran"}");
             return (ran, error);
         }
-        if (ConsoleOperations.All(services).FirstOrDefault(o => o.ToolName == row.Tool) is not { } operation)
+        if ((await OfferedAsync(cancellation)).FirstOrDefault(o => o.ToolName == row.Tool) is not { } operation)
             return Outcome(AgentEventKinds.ToolFailed, false, $"The console no longer offers '{row.Tool}'. Nothing ran.");
         if (users.Get(row.Person) is not { Enabled: true } user)
             return Outcome(AgentEventKinds.ToolRefused, false, "The person who approved it cannot sign in any more. Nothing ran.");
-        var caller = OperationActions.CallerOf(user.Id, user.Role, OperationConnection.McpClient) with { Via = row.Agent };
+        var caller = servers.CallerOn(operation, OperationActions.CallerOf(user.Id, user.Role, OperationConnection.McpClient) with { Via = row.Agent });
         JsonNode? input;
         try { input = JsonNode.Parse(row.Arguments ?? "{}"); }
         catch (System.Text.Json.JsonException ex)
@@ -127,6 +132,9 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
         _outputs[row.Id] = result.Output!.ToJsonString();
         return Outcome(AgentEventKinds.ToolCalled, true, null);
     }
+
+    /// <summary>What the endpoint offers: the console's own operations, then those of the servers it manages (<see cref="ConsoleServerOperations"/>).</summary>
+    public async Task<IReadOnlyList<Operation>> OfferedAsync(CancellationToken cancellation) => [.. ConsoleOperations.All(services), .. await servers.AllAsync(cancellation)];
 
     private ApprovalStatus StatusOf(OperationCaller caller, string id)
     {

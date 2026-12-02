@@ -1,4 +1,5 @@
 using DbDataKit.Operations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DbDataKit.Web.Auth.Controllers;
@@ -23,9 +24,11 @@ public sealed record UserSummary(
 public sealed record UpdateUserRequest(string? Role, bool? Enabled, string? Email = null);
 
 /// <summary>
-/// Who exists, what they may do, and how they get in. Admin-only by the fallback policy. Each route runs one of <see cref="UserOperations"/> as the signed-in person, the same operation an agent calls.
+/// Who exists, what they may do, and how they get in. Each route runs one of <see cref="UserOperations"/> as the signed-in person, the same operation an agent calls. Any signed-in person reaches the
+/// route and the operation's decision point refuses one who is not an administrator, so a refused call is recorded by the operation like any other.
 /// </summary>
 [ApiController]
+[Authorize(Policy = Policies.Viewer)]
 [Route("api/users")]
 public sealed class UsersController(UserOperations operations, OperationPipeline pipeline, CurrentUser currentUser)
     : ControllerBase
