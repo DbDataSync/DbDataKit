@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DbDataBuild.Core;
+using DbDataKit.Sql.Polyglot;
 
 namespace DbDataBuild.Sql.Analysis;
 
@@ -19,7 +21,7 @@ public static class AstHasher
 
     public static (string? Hash, string? Error) Hash(string sql)
     {
-        var parsed = Polyglot.Parse(sql, Dialects.Canonical);
+        var parsed = PolyglotSql.Parse(SqlParseHints.ForParser(sql), Dialects.Canonical);
         if (!parsed.Ok) return (null, parsed.Error);
         var node = JsonNode.Parse(parsed.Data!)!;
         Normalize(node);

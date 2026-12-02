@@ -1,9 +1,11 @@
 using System.Globalization;
+using DbDataBuild.Core;
 using DbDataBuild.Lowering;
 using DbDataBuild.Sql;
 using DbDataBuild.Targets;
 using DbDataBuild.Targets.DuckDb;
 using DbDataBuild.Targets.Rules;
+using DbDataKit.Sql.Polyglot;
 using DuckDB.NET.Data;
 
 namespace DbDataBuild.Tests.Conformance;
@@ -112,7 +114,7 @@ public sealed class EngineProbe : IDisposable
         catch (Exception ex) { return "ERR " + ex.Message; }
     }
 
-    public string LoweredAst(string sql) { var p = Polyglot.Parse(Lowered(sql), Dialects.Canonical); return p.Ok ? p.Data! : "PARSE " + p.Error; }
+    public string LoweredAst(string sql) { var p = PolyglotSql.Parse(SqlParseHints.ForParser(Lowered(sql)), Dialects.Canonical); return p.Ok ? p.Data! : "PARSE " + p.Error; }
 
     public async Task<Outcome> OnEngineAsync(string rendered)
     {

@@ -1,4 +1,6 @@
 using System.Text.Json.Nodes;
+using DbDataBuild.Core;
+using DbDataKit.Sql.Polyglot;
 
 namespace DbDataBuild.Sql.Analysis;
 
@@ -23,7 +25,7 @@ public static class SliceAnalyzer
 
     public static IReadOnlyList<SliceBlocker> Analyze(string sql, string column)
     {
-        var parsed = Polyglot.Parse(sql, Dialects.Canonical);
+        var parsed = PolyglotSql.Parse(SqlParseHints.ForParser(sql), Dialects.Canonical);
         if (!parsed.Ok || JsonNode.Parse(parsed.Data!) is not JsonArray { Count: > 0 } statements) return [];
         return Node(statements[0]!, column, new Dictionary<string, JsonNode>(StringComparer.OrdinalIgnoreCase)).DistinctBy(b => (b.Kind, b.Detail)).ToList();
     }
