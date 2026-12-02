@@ -449,3 +449,12 @@ example the variable names of plan 33 SC31a).
 - **New: Paste rows in a Store entity's grid.** A range copied from a spreadsheet and pasted into the Rows grid, or after clicking **Paste rows**, shows in an editable grid with each cell checked, and **Add N rows** sends the rows as one write of inserts. What to do: nothing.
 - **Changed: the Store's forms check a date, a time, a date and time and a GUID as they are typed.** A value such as `2024-02-30` in a date attribute, or `abc` in a GUID attribute, is marked against its field and is not sent; a date and time is written `YYYY-MM-DD HH:MM[:SS]`. The Store still checks every rule. What to do: nothing; an app that fills a form's fields from code gives these values in those shapes.
 - **New for app authors: `@dbdatakit/data-grid`.** `@dbdatakit/store-ui` draws its grid with it and brings it into an app's package store. What to do: nothing.
+
+## The sandbox launcher on Windows
+
+- **New: the sandbox launcher runs on Windows 11 and Windows Server 2025 over wslc, for development and test installs.** `install.ps1
+  -InstallService` of the Runner or the Workspace sets up the service `DbDataSandbox` under `NT SERVICE\DbDataSandbox` when wslc is installed, and
+  the Runner and the Workspace reach it on the pipe `\\.\pipe\dbdatakit-sandbox`. The install changes no machine-wide wslc policy and does not
+  start the service. No runtime image for wslc is published yet. What to do: for a development install on Windows, list a runtime image whose
+  `USER` is an unprivileged account under `runtimes` in `%ProgramData%\DbDataKit\sandbox\sandbox.yaml`, or put it as `images\dotnet.tar` in that
+  folder, then `sc.exe start DbDataSandbox` (docs/sandbox.md, "Windows (wslc)"). Production runs on Linux.

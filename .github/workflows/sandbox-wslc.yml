@@ -83,7 +83,13 @@ jobs:
       - name: The launcher's suite on Windows (request checks, the named pipe)
         shell: pwsh
         working-directory: Shared
-        run: dotnet test --project tests/DbDataKit.Sandbox.Tests -c Release
+        run: dotnet test --project tests/DbDataKit.Sandbox.Tests -c Release --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: sandbox-wslc
       - name: Try a container with the wslc command
         shell: pwsh
         continue-on-error: true

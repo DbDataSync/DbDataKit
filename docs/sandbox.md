@@ -1,6 +1,7 @@
 # The sandbox launcher
 
-The sandbox launcher, `dbdatakit-sandbox`, runs author code in containers on a Linux machine. The Runner and the Workspace ask it for each run.
+The sandbox launcher, `dbdatakit-sandbox`, runs author code in containers on a Linux machine, and on Windows for development and test installs
+("Windows (wslc)"). The Runner and the Workspace ask it for each run.
 It starts a fresh container for the run and removes the container when the run ends. The container has no network, sees only the run's own folder
 and the folders the request names, runs as an unprivileged account with no capabilities, and is held to memory, CPU, process and time limits.
 
@@ -218,6 +219,122 @@ stops the start, naming the file:
 
 An upgraded service has no such line, so it refuses until an administrator sets `allow`.
 
+## Windows (wslc)
+
+On Windows 11 and Windows Server 2025 the launcher runs author code in wslc, WSL's containers. Microsoft supports wslc for development workloads
+only, so the Windows launcher is for development and test installs. Run production on Linux.
+
+The launcher runs as the Windows service `DbDataSandbox` under its virtual account `NT SERVICE\DbDataSandbox`. Windows creates and manages that
+account, so the install creates no account and keeps no password. The launcher answers the same requests as on Linux on the named pipe
+`\\.\pipe\dbdatakit-sandbox`, and checks them the same way.
+
+### Install it
+
+`install.ps1 -InstallService` sets the launcher up for the Runner or the Workspace when wslc is installed (`wsl --install --no-distribution`, then
+a restart). The same step by hand, as an administrator:
+
+```
+dotnet "C:\Program Files\DbDataRunner\sandbox\dbdatakit-sandbox.dll" install --serve "NT SERVICE\DbDataRunner"
+sc.exe start DbDataSandbox
+```
+
+What the install does:
+
+- It copies the program to `%ProgramFiles%\DbDataKit\sandbox` (`--to` names another folder).
+- It writes `%ProgramData%\DbDataKit\sandbox\sandbox.yaml`, or adds the account to the file that is there.
+- It gives the folder `%ProgramData%\DbDataKit\sandbox` to SYSTEM, the Administrators and the service's account alone.
+- It registers the service `DbDataSandbox`. It does not start it.
+
+The install changes no machine-wide wslc setting. "Hardening a machine used only by the suite" lists the two an administrator may set.
+
+### The settings on Windows
+
+The settings file takes the keys of the Linux file, with these differences:
+
+```yaml
+root: C:\ProgramData\DbDataKit\sandbox            # runs\, shared\, session\ and images\ live under it
+runtimes:
+  dotnet: ghcr.io/<owner>/dbdatakit-sandbox-dotnet@sha256:<digest>
+serve: ['NT SERVICE\DbDataRunner', 'NT SERVICE\DbDataWorkspace']   # Windows account names, or SIDs
+pipe: dbdatakit-sandbox
+session:                  # the one wslc session every run's container starts in
+  name: dbdatakit-sandbox
+  storage: C:\ProgramData\DbDataKit\sandbox\session
+  memory_mb: 4096
+  cpus: 2
+limits:
+  timeout_seconds: 600
+```
+
+The values above, apart from `runtimes` and `serve`, are the defaults. `socket`, `socket_group`, `platform`, `runtime` and `sandbox_uid` are not
+used on Windows.
+
+A Runner or a Workspace on Windows reaches the launcher at `\\.\pipe\dbdatakit-sandbox` and `%ProgramData%\DbDataKit\sandbox` unless its
+`server.yaml` names others:
+
+```yaml
+sandbox:
+  socket: \\.\pipe\dbdatakit-sandbox
+  root: C:\ProgramData\DbDataKit\sandbox
+```
+
+### Who may call it
+
+The pipe's access list lets in only the accounts under `serve` and the launcher's own account, and refuses every connection from another
+machine. The launcher then reads each caller's account from its connection and refuses an account that is not listed, naming it:
+`The launcher does not serve the account S-1-5-21-…-1001; it serves S-1-5-80-….`
+
+A run's folder belongs to the launcher's account, SYSTEM and the Administrators, and the caller's account may change what is in it. No other
+account reaches it.
+
+### The session and its containers
+
+A wslc session is a small virtual machine, and starting one takes seconds. The launcher starts one session when it starts and keeps it
+running. Each run gets a fresh container in it, removed when the run ends.
+
+The launcher starts every container with:
+
+- no network: the container has only a loopback interface;
+- every capability dropped. The launcher never asks for a privileged container or an added capability;
+- the run's folder at `/work` and each `readOnly` folder at `/input/<path>`, and no other Windows folder;
+- the request's command and variables, with `/work` as the working folder, and the proxy variables empty, so a run does not see the machine's
+  proxy settings.
+
+wslc cannot set a container's account, read-only root, or memory, CPU or process limit. So on Windows:
+
+- A run has its image's account. The launcher refuses an image that runs as root, or that sets an entry point (the request's command would only be
+  its arguments): `The image … runs as root (its USER is ''). On wslc a run has its image's account, …`. Our runtime image
+  (`DbDataSandbox/runtime-image`) is the Linux runtime image with the unprivileged account 65534 as its `USER`.
+- The session's `memory_mb` and `cpus` are what all the runs in it share. Size the session for the runs you expect at once.
+- The launcher stops a run at its time limit itself.
+
+What stays different from Linux: the container's root can be written (each run's container is new, so nothing it writes outlives the run);
+wslc does not set `no-new-privileges`, which matters little with every capability dropped and an image with no set-user-id program of its own; a
+process a run leaves behind is not reaped until the container ends.
+
+The image of a runtime comes from its registry the first time a run needs it. A machine that cannot reach the registry can be given the image as a
+file instead: save it (`wslc save -o dotnet.tar <image>`) and put it in `images\<runtime>.tar` under the launcher's folder. The launcher loads it
+into its session when it starts.
+
+When the launcher starts, it removes the containers and run folders an earlier launcher left behind, then runs a probe container. A probe that
+fails stops the start; the Application event log says why.
+
+### Hardening a machine used only by the suite
+
+wslc has two machine-wide policies under `HKLM\Software\Policies\WSL`, also offered through Intune. They hold for every account and every
+program on the machine that uses wslc, so the install does not set them. On a machine that runs only the suite, an administrator may set them:
+
+- `AllowWSLContainerPrivileged` set to 0 refuses a container with an added capability. Anyone else on the machine then cannot run a container
+  that needs one. It does not hold a container marked privileged: wslc gives such a container only its default capabilities, which cannot mount.
+- `WSLContainerRegistryAllowlist` (the key's string values, one registry each) lets images come only from the listed registries, such as the
+  registry of our runtime image. Anyone else on the machine then cannot pull from another registry, and `wslc build` is refused while the list
+  has an entry.
+
+```
+reg add HKLM\Software\Policies\WSL /v AllowWSLContainerPrivileged /t REG_DWORD /d 0 /f
+reg add HKLM\Software\Policies\WSL\WSLContainerRegistryAllowlist /v AllowedRegistry1 /t REG_SZ /d ghcr.io /f
+```
+
 ## Planned changes
 
 - **In progress:** the Runner and the Workspace will run author code through the launcher. The Workspace runs its app builds through it now
@@ -225,3 +342,6 @@ An upgraded service has no such line, so it refuses until an administrator sets 
   as before, in the services' own processes. Both services read and check the `sandbox:` section when they start.
 - **Planned:** a request that removes a shared folder by its path, allowed only to the account that shared it. The Runner will send it when it
   prunes a package version that no run uses any more, so old versions no longer need removing by hand.
+- **Planned:** each release publishes our runtime image for wslc (`DbDataSandbox/runtime-image`) to ghcr.io, and the Windows install writes it,
+  pinned by digest, under `runtimes`. Until then the Windows install writes no runtime, and the service does not start until an administrator
+  lists one, or gives the image as a file in `images\<runtime>.tar`.
