@@ -132,6 +132,9 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
     /// <summary>Where the sandbox launcher is and what author code does when it does not answer; null until the server is built, which reads the <c>sandbox:</c> section of <c>server.yaml</c>.</summary>
     public DbDataKit.Sandbox.SandboxServiceSettings? Sandbox { get; init; }
 
+    /// <summary>What allows a version of author code to run unsandboxed (<see cref="DbDataKit.Runner.RunnerHostSettings.UnsandboxedAllowance"/>); null: the administrators' choices in the state. Code only, for tests.</summary>
+    public Func<string, string, PostureChoice?>? UnsandboxedAllowance { get; init; }
+
     /// <summary>How often the server reads its outbound list in its state again, when something other than the file says (tests); null: <c>outbound_refresh_seconds</c> of <c>server.yaml</c> (<see cref="DbDataKit.Outbound.OutboundSettings.ReadRefresh"/>).</summary>
     public TimeSpan? OutboundRefresh { get; init; }
 
@@ -156,6 +159,7 @@ public sealed record RunnerSettings(string Directory, Uri Listen)
         WrapRunner = DataChanges is { } changes ? runner => new DataChangeRunner(runner, changes) : null,
         Connectors = Connectors,
         Sandbox = Sandbox,
+        UnsandboxedAllowance = UnsandboxedAllowance,
     };
 
     public string ServerYaml => Path.Combine(Directory, "server.yaml");

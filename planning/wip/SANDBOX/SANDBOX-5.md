@@ -17,8 +17,14 @@ Branch `backup/sandbox-5`, from `origin/next` 281c265f6.
 
 ## Built so far
 
-(nothing yet)
+- Executor: suite code as before (labelled), hosted author code in the launcher's container (task host and package shared by hash, relay
+  socket in the run folder, no login), other author code only with the `unsandboxed` allowance of its version; refusals name the version and
+  the screen, or `sandbox.missing`; audit rows `runner.run.unsandboxed`. Tests: `SandboxedTaskTests` (6 on SQLite, the container one with Docker).
+- Server: `sandbox:` section into the host; API: run `isolation`, version `isolation`, `waiting_versions`, the allowance's scope check;
+  screens: Packages (Runs as, Allow unsandboxed, waiting line), Runs (Runs as). `SandboxRuleTests` written, not yet run.
+- Trial run rename: verb, API route, docs; `scripts/tests/test_trial_run_word.py`.
+- Docs: integrations.md "How a package runs", sandbox.md, Runner README, ui-editors row, release notes.
 
 ## Open questions and defaults
 
-(none yet)
+Written as SANDBOX-P55 to SANDBOX-P63 in the subject file.

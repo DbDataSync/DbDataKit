@@ -27,7 +27,7 @@ public sealed class RunnerHarness : IAsyncDisposable
     private readonly bool _ownsDirectory;
 
     /// <param name="staging">Whether this runner follows staged versions and activates them (R17). Off by default: the older tests drive the manual publish API and expect a staged version to stay staged until they activate it.</param>
-    /// <param name="allowEveryVersion">Records an allowance of every version of every package to run unsandboxed (the tests of the sandbox rule turn it off).</param>
+    /// <param name="allowEveryVersion">Every version of every package runs unsandboxed, allowed by "test" (the tests of the sandbox rule turn it off).</param>
     /// <param name="sharedState">The state of another harness: a second runner of the same group (or, on SQLite, a second server on the same file, which needs that harness's <paramref name="directory"/> too).</param>
     public RunnerHarness(string engine, TimeSpan? tick = null, TimeSpan? grace = null, IReadOnlyList<string>? channels = null, StateSettings? sharedState = null, string? directory = null, long? maxArtifactBytes = null, TimeSpan? lease = null, bool staging = false, Func<PackageManifest, string?>? stagingContracts = null, TimeSpan? activationMaxWait = null, bool allowEveryVersion = true)
     {
@@ -51,11 +51,13 @@ public sealed class RunnerHarness : IAsyncDisposable
             Staging = staging,
             StagingContracts = stagingContracts,
             ActivationMaxWait = activationMaxWait ?? TimeSpan.FromMinutes(10),
+            UnsandboxedAllowance = allowEveryVersion ? EveryVersion : null,
         };
         State = RunnerState.Open(Directory, Settings.State, null, Settings.Group);
-        // the sample packages are author code that is not written for hosted connections: the tests that are not about the sandbox run them unsandboxed, as an administrator who allowed every version would
-        if (allowEveryVersion && sharedState is null) new PostureChoices(State).Record(RunnerModule.AllPackages, PostureSetting.Unsandboxed.Name, "test");
     }
+
+    /// <summary>The allowance the tests that are not about the sandbox give every version: the sample packages are author code that is not written for hosted connections, and run as they did before the sandbox.</summary>
+    private static PostureChoice EveryVersion(string package, string version) => new(RunnerModule.AllPackages, PostureSetting.Unsandboxed.Name, "test", DateTimeOffset.UnixEpoch, "every version, for a test");
 
     /// <summary>The value of the secret <c>shop_hook</c> in the runner's secret store (what a signed webhook is signed with).</summary>
     public const string WebhookSecret = "s3cret-for-tests";

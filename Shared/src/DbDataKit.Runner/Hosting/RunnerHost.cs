@@ -112,7 +112,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         {
             Launcher = sandbox.Client(),
             Missing = sandbox.Missing,
-            Allowance = (package, version) => choices.Find(PostureSetting.VersionScope(package, version), PostureSetting.Unsandboxed.Name),
+            Allowance = settings.UnsandboxedAllowance ?? ((package, version) => choices.Find(PostureSetting.VersionScope(package, version), PostureSetting.Unsandboxed.Name)),
             AuditService = settings.ServiceId,
         };
     }
