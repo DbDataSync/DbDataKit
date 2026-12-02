@@ -53,8 +53,16 @@ keep that model from being a rework (R1 to R8).
   The endpoint also offers the operations of every paired server: a server maps them with `MapServerOperations` (`DbDataKit.Web`, a listing and
   one route per operation under the management API), the console reads each server's listing through `ConsoleRelay.OperationsOfAsync` into
   `RelayedOperation`s named after the server (`package_publish_on_runner_east`, `ConsoleServerOperations`), runs an agent's call through its own
-  pipeline with the person's roles on that server, and sends it with `ConsoleRelay.CallOperationAsync` as the person. No server has operations yet
-  (AGENTTOOLS-8 and AGENTTOOLS-9).
+  pipeline with the person's roles on that server, and sends it with `ConsoleRelay.CallOperationAsync` as the person. The Workspace is the first
+  server with operations (below); the Runner and the Gateway have none yet (AGENTTOOLS-9).
+- **The Workspace's operations** (`WorkspaceOperations` in `DbDataKit.Authoring.Server`, `docs/agent-tools.md`, "The Workspace's tools"): `project
+  list|create`, `workspace list|create|abandon|changes|commit|merge|check`, `file list|read|write|delete`, `build start|show`, over the same code as
+  the management routes (a draft's events recorded by `WorkspaceManagement.Recorder` for both), every input naming its project first
+  (`WorkspaceOperations.ProjectInput`). The Workspace maps them with `MapServerOperations` and records each call in `management-audit.log` as the
+  person's (`ServerOperationAudit` in `DbDataKit.Web`); its golden lists them after the commands. `AgentAuthorsOnWorkspaceTests` (the console's
+  servers suite): through `/mcp` an agent makes a build, a sync and a store project, a draft, writes, commits, checks and builds each as the person,
+  each change waiting in the console's inbox, and a denied step changes nothing. The Workspace's screens still call the management routes, and its
+  command line's `project create|list` and `workspace list` are still commands on the server's directory.
 - **MCP clients.** A person registers **MCP clients** (`McpClientsController`, `/api/agents/clients`; rows of the `agents` state
   module) and issues each a token; the token, as a bearer token, signs in as that person through that client (`IAgentClientCredentials`,
   `AgentClientClaims` in `DbDataKit.Web`) and reaches only `/mcp`, `/api/agents/whoami` and `/api/agents/outside/` (`docs/agent-tools.md`, "MCP clients").
@@ -80,7 +88,7 @@ keep that model from being a rework (R1 to R8).
 | --- | --- | --- | --- | --- |
 | AGENTTOOLS-6 | The console's embedded agent on operations as the person, replacing the console-authority tools (no console-authority kind is kept; existing agent definitions keep working with the person's reach); the same tools as the console's MCP endpoint | none | M | `ConsoleAgentsTests`: the chat offers the same tools as the MCP endpoint for the same person; a viewer's agent cannot change anything; the console's `golden/mcp-tools.txt` lists the writes its agent can now reach |
 | AGENTTOOLS-7 | Console operations, area by area (one task branch each; the console's own users and invitations are built, with the mark of an operation that stores roles, ordered target inputs, an agent's change to people asking every time, and their routes recorded by the operations instead of the console's audit trail): the identity home's administration through the relay (people, groups, role assignments, clients, group and attribute mappings, tokens, service accounts: `IdentityAdminApi`, called by the console's `IdentityHost` and the Gateway's management; the `identity` verbs of planning/CLI.md; `identity assign`, `identity map-group` marked as storing roles), servers (with the join tokens, whose role ceiling is stored with the same mark), connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input properties that identify what it acts on (its target, for example a note's id), and its audit entry records the first one the call gives, as the management API does; nothing else of the input is recorded; when an area calls operations, the console's audit trail stops recording its routes (`DbDataKit/README.md`, "The audit trail") | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; in each area, a test sees a person's click on its screen recorded as one entry written by the operation and none by the trail, and a person's `reads-definitions` call not recorded while an agent's same call is; an operation that stores roles passes `OperationSurface.Audit` with the mark and is listed by `OperationSurface.RoleStoring` |
-| AGENTTOOLS-8 | The Workspace's own operations (`DbDataKit.Operations`, used by its screens and its command line), offered on the console's `/mcp` by mapping them with `MapServerOperations` (`docs/agent-tools.md`, "The console's MCP endpoint"): create, edit, check, build, preview and publish a project of every kind; the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay; the relay to the deleted Build server goes). No Workspace action is written again as a console operation; the Workspace checks the person's roles | none | L | an MCP test through the console's `/mcp` authors, builds and publishes a build, a sync and a store project as a person; each change waits for an approval in the console's inbox; a denied step changes nothing; the Workspace's `golden/mcp-tools.txt` lists its operations; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
+| AGENTTOOLS-8 | The rest of the Workspace's operations (the project's life from a draft to a build is built: "What exists today"): publishing a build of a project of every kind through the console's `/mcp` (the console's deploy, `POST /api/deploys`, becomes an operation of the delivery area of AGENTTOOLS-7, since the Workspace never calls a Runner or a Gateway; no Workspace action is written again as a console operation); preview (an app's built page, a Build draft's compile, lowered text, lineage and sample, a Sync draft's scripts, provisioning plan and Designer questions) and the other calls of the Workspace's screens as operations; the Workspace's screens calling the operations once the roles in a project are settled (AGENTTOOLS-P35, AGENTTOOLS-P45); the command line's `project create`, `project list` and `workspace list` calling them (planning/CLI.md, AGENTTOOLS-P44); the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay, its tools the Workspace's operations on one draft; the relay to the deleted Build server goes) | AGENTTOOLS-7 | L | `AgentAuthorsOnWorkspaceTests` also publishes the build of a build, a sync and a store project through `/mcp` as the person, the deploy waiting in the console's inbox; the Workspace's screens' tests pass unchanged on the operations; `WorkspaceServerTests` pass with the command line on the operations; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
 | AGENTTOOLS-9 | The Runner's and the Gateway's own operations (`DbDataKit.Operations`, used by their screens and command lines), offered on the console's `/mcp` by mapping them with `MapServerOperations`: packages, channels, runs; data sources, apps, semantic models. No server action is written again as a console operation; each server checks the person's roles | none | L | an MCP test through the console's `/mcp` publishes a package to `dev` and runs it, and adds a data source, each as the person, each change waiting in the console's inbox; the Runner's and the Gateway's `golden/mcp-tools.txt` list their operations |
 | AGENTTOOLS-10 | The Gateway's `mcp` module tools as the Gateway's own operations, with the agent data rules (the same operations the console offers on its `/mcp` once the Gateway maps them with `MapServerOperations`, written once); the operations the end user's app calls offered as tools (front end). Once they are operations, the module's tools write their lines through `OperationSurface.Golden` into the Gateway's existing `mcp-tools.txt`, in the same form as its other lines; CLOUDDEV-5's tool list for the Gateway comes from that file | none | M | the module's tests pass unchanged; a read through a client whose rule refuses data is refused naming the rule; the person's column masks still apply |
 | AGENTTOOLS-11 | Screens: the agent data rule of a channel, a model provider and an MCP client; MCP client registration and tokens over `/api/agents/clients` (`docs/ui-editors.md` rows) | none | M | Playwright: register a client, set its rule to refuse, see the refusal in its record |
@@ -143,6 +151,11 @@ auditor later reads Runner East's record of that publish.
 **Recommendation.** Option 1 now, and option 3 when the servers record their operations' calls (AGENTTOOLS-8, AGENTTOOLS-9): the auditor sees the
 agent on the server too, and the server still has one way to decide a call.
 
+**As built on the Workspace.** The Workspace records an operation's call the way its pipeline records a person's own: changes, refusals and failures,
+not a read of definitions. A call the console relays for an agent arrives as the person's, so the agent's reads leave no entry on the Workspace.
+Example: Ana's agent reads `models/regions.yaml` and then writes it through `/mcp`; the console's audit has both calls through her client, and the
+Workspace's `management-audit.log` has only `file.write` by Ana, with the path as its target. Option 3 would add the client's name to that line.
+
 ### AGENTTOOLS-P35: roles in a project for a server's operation (default, awaiting the owner)
 
 **Context.** For a server's operation the console checks the role the operation names against the roles the person holds on that server, and the
@@ -201,6 +214,49 @@ would now leave no entry, since the operation never sees it.
 3. The fallback policy keeps refusing Vic and nothing records it: the audit loses a viewer's attempt at an administrator's change.
 
 **Recommendation.** Option 1. Every later area that moves to operations does the same for its routes.
+
+### AGENTTOOLS-P44: whether the Workspace's command line calls its operations (default, awaiting the owner)
+
+**Context.** `dbdataworkspace project create <id>`, `project list` and `workspace list` work on the server's directory, as the machine's operator
+(`local:<user>`), with the server stopped or running, so an operator can give a new server its first project without a console. The Workspace's
+operations of the same names (`project create`, `project list`, `workspace list`) run as a person on the running server, reached through the
+console. planning/CLI.md lists the three commands as ones an operation replaces. The Workspace's golden lists each name twice today: the command,
+then the operation.
+
+**Scenario.** Olu installs a Workspace server and, before any console is paired, makes its first project from a shell. Later Ana's agent makes a
+project through the console's `/mcp`.
+
+**Options.**
+
+1. The commands stay as they are, beside the operations (built as the default): Olu runs `dbdataworkspace project create orders --kind sync`;
+   Ana's agent calls `project_create_on_workspace`. Two pieces of code make a project, and the golden lists `project_create` twice.
+2. The commands become the operations' verbs (`OperationVerbs`), run on the server's directory as the machine's operator holding `admin`, with the
+   options the input names: Olu runs `dbdataworkspace project create --project orders --kind sync`, and the positional `<id>` goes (a usage error
+   names the option). One piece of code, one line in the golden; the operation's handler opens the server's state from `--repo` for the command.
+3. As option 2, keeping `<id>` as the first word with a hand-written adapter over the pipeline.
+
+**Recommendation.** Option 2, as planning/CLI.md plans it; the release notes name the changed usage.
+
+### AGENTTOOLS-P45: when the Workspace's screens call its operations (default, awaiting the owner)
+
+**Context.** The console's screens call the Workspace's management routes (`PUT .../workspaces/{id}/files/{path}` and the others), which check the
+person's roles on the server and in the route's project (the token carries both). The operations check roles on the server only (AGENTTOOLS-P35).
+If the routes called the operations now, a person who is an author in one project only would lose the editing they have on the screens.
+
+**Scenario.** Bo is a viewer on the Workspace and an author in its project `sales`. Bo edits `models/orders.sql` of his draft of `sales` on the
+Workspace's Files screen.
+
+**Options.**
+
+1. The routes keep their own checks and call the same code as the operations; they move onto the operations when AGENTTOOLS-P35 is answered
+   (built as the default). Bo's save works; Bo's agent's `file_write_on_workspace` in `sales` is refused until then.
+2. The routes call the operations now, with a caller whose roles are the person's on the server and in the route's project. Bo's save works, and a
+   route and an agent's call of the same operation are decided with different roles.
+3. The routes call the operations now with the server's roles only. Bo's save is refused with "'file write' needs the role 'author', and bo holds
+   viewer here."
+
+**Recommendation.** Option 1, then move the routes with AGENTTOOLS-P35's answer, so a person's click and their agent's call are decided the same
+way.
 
 ## Requirements for the permissions model
 
