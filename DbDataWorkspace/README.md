@@ -175,7 +175,7 @@ They are never stored in the list, and the card shows them labelled "added by th
 
 | Path | What |
 | --- | --- |
-| `server.yaml` | the `state:` section (engine and connection), the `outbound:` list (where the server's own code may connect) and the `apps:` section (how an app is built: `packageStore`, `allowedPackages`, `packageStoreSha256`, `isolation: required\|auto`, `buildTimeoutSeconds`, `bun`; a server with no `packageStore` does not build) |
+| `server.yaml` | the `state:` section (engine and connection), the `outbound:` list (where the server's own code may connect) and the `apps:` section (how an app is built: `packageStore`, `allowedPackages`, `packageStoreSha256`, `isolation: required\|auto`, `buildTimeoutSeconds`, `bun`, `allowedBunSha256`; a server with no `packageStore` does not build, and a build runs only the Bun the package carries in `bun/` or another program whose SHA-256 `allowedBunSha256` lists: [docs/apps.md](../docs/apps.md#where-the-bun-that-builds-an-app-comes-from)) |
 | `state.db` | the state database on SQLite (the default); `DBDATAKIT_STATE_WORKSPACE_ENGINE` and `DBDATAKIT_STATE_WORKSPACE_CONNECTION`, or the `state:` section, name SQL Server or PostgreSQL |
 | `projects/<id>/` | a project the server made (a git repository); a project added by path stays where it is |
 | `workspaces/<project>/<id>/` and `<id>.json` | a workspace's worktree and the record that says whose it is (the layout Build's server has always had; `DbDataKit.Authoring`) |
