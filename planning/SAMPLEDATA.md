@@ -38,7 +38,6 @@ sync definition. The same sample data stands in for real data where an agent or 
 | SAMPLEDATA-3 | A store project has sample data per entity, from its queries in `samples/` or from the generator: a Sample command and a Sample button in the store project's Designer that shows the rows (in `@dbdatakit/data-grid`'s `GridView` or `EditGrid`). | none | M | A browser story runs Sample on a two-entity model and sees the same rows on two runs with the same seed, in CI |
 | SAMPLEDATA-4 | A sync project has sample data per source table, and a replication runs on it with no live system: sample source tables in, target rows out. | none | M | A test runs a replication on sample data and checks the target rows, in CI |
 | SAMPLEDATA-5 | Sample deployments: deploying a version can choose "with sample data", a seed number and a scale; it loads the version's `samples/` into the source tables and the seeds as usual, and when the tables already hold rows it warns plainly and asks for a second confirmation, in every channel. | SEEDS-2 | M | a test deploys a demo build project with sample data, and a browser story sees the warning and the second confirmation, in CI |
-| SAMPLEDATA-8 | `@dbdatakit/store-ui` calls `@dbdatakit/data-grid` directly and the adapter of SAMPLEDATA-7 is deleted: `GridView`, `inputKind`, `parseInput` and `formatCell` of `store-ui` (`views.tsx`, `fields.ts`), which map an entity's attributes onto the shared grid and keep the `sui-` names. | none | S | Store's UI tests pass with the adapter gone, in CI |
 
 ## Proposed decisions
 
@@ -76,7 +75,7 @@ does not update that row. **Options:** (a) as built; (b) a pasted row with an ex
 **Scenario.** The Store's forms now read a typed value with the shared grid's parsing. A date attribute given `2024-02-30` (by an app that fills the
 field from code), a time given `25:00` or a GUID given `abc` is marked against its field and nothing is sent; before, the text went to the Store,
 which refused it. A date and time must be written `YYYY-MM-DD HH:MM[:SS]` (the browser's date-time input always is). The Store's own UI tests pass
-unchanged, and the release notes say so. **Options:** (a) as built; (b) keep the Store's old pass-through for these kinds in the adapter.
+unchanged, and the release notes say so. **Options:** (a) as built; (b) `@dbdatakit/store-ui`'s forms send these kinds' text as typed, without the shared grid's checks.
 **Recommendation:** (a): the person sees the problem at once, and the Store still decides every rule.
 
 ### SAMPLEDATA-P6: the draft's check does not run beside the table file grid (default, awaiting the owner)
