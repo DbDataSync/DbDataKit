@@ -5,7 +5,7 @@ namespace DbDataKit.Operations;
 
 /// <summary>
 /// The operations a service offers. It refuses to be made, naming the operation, when one breaks the rules every adapter relies on: a noun and a verb of lower-case words, a summary, a role, the traits
-/// its effect class implies, a server named in lower-case words, rule kinds that are not the generic ones, a channel input the input has, an output that is a JSON object, and a name no other operation has.
+/// its effect class implies, a server named in lower-case words, rule kinds that are not the generic ones, a channel input the input has, target inputs that are text or number properties of the input, an output that is a JSON object, and a name no other operation has.
 /// </summary>
 public sealed partial class OperationCatalog
 {
@@ -54,8 +54,9 @@ public sealed partial class OperationCatalog
         catch (ArgumentException ex) { return $"The input of the operation '{operation.Name}': {ex.Message}"; }
         if (operation.ChannelInput is { } channel && !IsText(input["properties"]?[channel]))
             return $"The operation '{operation.Name}' says its input names the channel in '{channel}', and its input has no text property of that name.";
-        if (operation.TargetInput is { } target && !IsScalar(input["properties"]?[target]))
-            return $"The operation '{operation.Name}' says its input names its target in '{target}', and its input has no text or number property of that name.";
+        if (operation.TargetInput.FirstOrDefault(target => !IsScalar(input["properties"]?[target])) is { } notScalar)
+            return $"The operation '{operation.Name}' says its input names its target in '{notScalar}', and its input has no text or number property of that name.";
+        if (operation.TargetInput.Distinct(StringComparer.Ordinal).Count() != operation.TargetInput.Count) return $"The operation '{operation.Name}' names a target input twice.";
         return null;
     }
 
