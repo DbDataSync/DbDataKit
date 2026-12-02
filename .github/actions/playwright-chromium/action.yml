@@ -27,7 +27,8 @@ runs:
       # under "Missing system dependencies (N):" (exit code 1), or "All system dependencies are installed." (exit code 0). It downloads nothing.
       run: |
         set -uo pipefail
-        version="$(npx --no-install playwright --version | awk '{print $2}')"
+        # the release of playwright-core, which holds the package list and the browser's build (read from its package.json: npx costs a second)
+        version="$(node -p "require('playwright-core/package.json').version" 2>/dev/null || true)"
         if [ -z "$version" ]; then echo "::error::playwright-chromium: no Playwright in $PWD; run npm ci first"; exit 1; fi
         # exit code 1 is an answer (packages are missing), so the step's -e must not end it here
         status=0
