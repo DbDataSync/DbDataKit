@@ -46,7 +46,7 @@ jobs:
     with:
       selection: ${{ inputs.selection }}
       suite: kit
-      paths: '^(DbDataKit/|Shared/|DbDataBuild/|DbDataSync/|DbDataGateway/|DbDataStore/|DbDataWorkspace/|dist/compose/|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatakit-|_)|actions/(setup-product|apt-cache)))'
+      paths: '^(DbDataKit/|Shared/|DbDataBuild/|DbDataSync/|DbDataGateway/|DbDataStore/|DbDataWorkspace/|dist/compose/|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatakit-|_)|actions/(setup-product|apt-cache|playwright-chromium)))'
 
   # The host, its sign-in and its command line run on both systems; the Windows service registration is only exercised here against fakes.
   test:
@@ -258,11 +258,15 @@ jobs:
           scripts/fetch-bun.sh
           echo "$GITHUB_WORKSPACE/.bun/linux-x64" >> "$GITHUB_PATH"
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-      - name: Install the browser
+      - name: Install the test packages
         working-directory: DbDataKit/tests/DbDataKit.Server.Web.Tests
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
+        run: npm ci
+      # Chromium's Ubuntu packages from the package cache, then the browser: docs/ci-lessons.md, "Package mirror outages"
+      - name: Install the browser
+        uses: ./.github/actions/playwright-chromium
+        with:
+          name: kit-playwright
+          working-directory: DbDataKit/tests/DbDataKit.Server.Web.Tests
       - name: Run the browser tests
         working-directory: DbDataKit/tests/DbDataKit.Server.Web.Tests
         run: npx playwright test

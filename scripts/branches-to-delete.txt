@@ -236,3 +236,5 @@ backup/ci-2-promotion-target
 # --- group 34: the scratch branches of the status page's test run (2026-12-02): backup/ci-16-status-scratch holds a copy of the workflow Status page with a push trigger for that branch, commits that are never merged; backup/ci-16-status-target is the branch it wrote STATUS.md to in place of status
 backup/ci-16-status-scratch
 backup/ci-16-status-target
+# --- group 35: the scratch branch of CI-23's test runs (2026-12-02): backup/ci-23-try holds a workflow with a push trigger for that branch that times Playwright's --with-deps install against .github/actions/playwright-chromium, commits that are never merged
+backup/ci-23-try
