@@ -1,4 +1,5 @@
 using DbDataBuild.Sql;
+using DbDataKit.Sql.Polyglot;
 
 namespace DbDataBuild.Tests.Unit;
 
@@ -10,11 +11,11 @@ namespace DbDataBuild.Tests.Unit;
 public class PolyglotKnownGapsTests
 {
     public PolyglotKnownGapsTests() =>
-        Assert.True(Polyglot.IsAvailable(), "Native polyglot library not found. Run scripts/fetch-native.sh.");
+        Assert.True(PolyglotSql.IsAvailable(), "Native polyglot library not found. Run scripts/fetch-native.sh.");
 
     private static string To(string target, string sql, string options = "{}")
     {
-        var (o, text) = Polyglot.TranspileOne(sql, Dialects.Canonical, Dialects.ForTarget(target), options);
+        var (o, text) = PolyglotSql.TranspileOne(sql, Dialects.Canonical, Dialects.ForTarget(target), options);
         Assert.True(o.Ok, o.Error);
         return text!;
     }
@@ -57,8 +58,8 @@ public class PolyglotKnownGapsTests
     public void Unsupported_constructs_pass_through_tsql_silently_even_with_unsupported_level_raise(string sql)
     {
         const string raise = """{"unsupportedLevel":"raise"}""";
-        Assert.True(Polyglot.Transpile(sql, Dialects.Canonical, "tsql", raise).Ok);
-        Assert.True(Polyglot.Transpile(sql, Dialects.Canonical, "fabric", raise).Ok);
+        Assert.True(PolyglotSql.Transpile(sql, Dialects.Canonical, "tsql", raise).Ok);
+        Assert.True(PolyglotSql.Transpile(sql, Dialects.Canonical, "fabric", raise).Ok);
     }
 
     [Theory]
@@ -69,7 +70,7 @@ public class PolyglotKnownGapsTests
     public void Unsupported_level_raise_catches_unnest_regex_and_join_using_natural(string sql)
     {
         const string raise = """{"unsupportedLevel":"raise"}""";
-        Assert.False(Polyglot.Transpile(sql, Dialects.Canonical, "tsql", raise).Ok);
-        Assert.True(Polyglot.Transpile(sql, Dialects.Canonical, "tsql").Ok); // default mode passes them through
+        Assert.False(PolyglotSql.Transpile(sql, Dialects.Canonical, "tsql", raise).Ok);
+        Assert.True(PolyglotSql.Transpile(sql, Dialects.Canonical, "tsql").Ok); // default mode passes them through
     }
 }

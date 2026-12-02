@@ -5,6 +5,7 @@ using DbDataBuild.Models;
 using DbDataBuild.Sql;
 using DbDataBuild.Sql.Analysis;
 using DbDataBuild.Sql.Matrix;
+using DbDataKit.Sql.Polyglot;
 
 namespace DbDataBuild.Targets.Rendering;
 
@@ -122,7 +123,7 @@ public sealed class LoadRenderer(SupportMatrix matrix, MatrixLinter linter, Proj
         if (!TargetNames.All.Contains(engine))
         {
             // an origin that is not one of the three engines (a DuckDB file, an ODBC source) runs the resolver in the dialect it was lowered to: there is nothing to transpile and no engine rule to apply, and its own parser is the check
-            var verdict = Polyglot.Validate(loweredSql, Dialects.Canonical);
+            var verdict = PolyglotSql.Validate(loweredSql, Dialects.Canonical);
             if (!verdict.Valid)
             {
                 diags.Add(new Diagnostic(DiagnosticCatalog.InputResolverInvalid, new(file, 0, 0), $"{who} cannot be rendered: the DuckDB parser reported: {verdict.Error ?? verdict.ErrorsJson}."));

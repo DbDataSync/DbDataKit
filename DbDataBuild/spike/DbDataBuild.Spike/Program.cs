@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using DbDataBuild.Core;
 using DbDataBuild.Models.Yaml;
 using DbDataBuild.Sql;
+using DbDataKit.Sql.Polyglot;
 using DuckDB.NET.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.SqlServer.TransactSql.ScriptDom;
@@ -35,7 +36,7 @@ if (mode == "covered")
     {
         var id = ((YamlScalar)m.Get("id")!).Value;
         if (!matched.Contains(id)) continue;
-        var ast = DbDataBuild.Sql.Ast.AstNode.Parse(Polyglot.Parse(((YamlScalar)m.Get("sql")!).Value, Dialects.Canonical).Data!);
+        var ast = DbDataBuild.Sql.Ast.AstNode.Parse(PolyglotSql.Parse(SqlParseHints.ForParser(((YamlScalar)m.Get("sql")!).Value), Dialects.Canonical).Data!);
         foreach (var t in ast.Descendants().Where(n => n.Type != "function").Select(n => n.Type).Distinct())
             (evidence.TryGetValue("node:" + t, out var l) ? l : evidence["node:" + t] = []).Add(id);
         foreach (var dt in ast.Descendants().Where(n => n.Type is "cast" or "try_cast")
@@ -55,8 +56,8 @@ if (mode == "fabric-vs-tsql")
 {
     foreach (var c in constructs)
     {
-        var (_, ts) = Polyglot.TranspileOne(c.Sql, Dialects.Canonical, "tsql");
-        var (_, fb) = Polyglot.TranspileOne(c.Sql, Dialects.Canonical, "fabric");
+        var (_, ts) = PolyglotSql.TranspileOne(c.Sql, Dialects.Canonical, "tsql");
+        var (_, fb) = PolyglotSql.TranspileOne(c.Sql, Dialects.Canonical, "fabric");
         if (ts != fb) Console.WriteLine($"## {c.Id}\nduckdb : {c.Sql}\ntsql   : {ts}\nfabric : {fb}\n");
     }
     return 0;
@@ -65,7 +66,7 @@ if (mode == "t")
 {
     foreach (var t in new[] { "sqlserver", "fabric", "postgres" })
     {
-        var (o, sql) = Polyglot.TranspileOne(args[1], Dialects.Canonical, Dialects.ForTarget(t), "{\"unsupportedLevel\":\"raise\"}");
+        var (o, sql) = PolyglotSql.TranspileOne(args[1], Dialects.Canonical, Dialects.ForTarget(t), "{\"unsupportedLevel\":\"raise\"}");
         Console.WriteLine($"-- {t}\n{(o.Ok ? sql : "ERROR: " + o.Error)}\n");
     }
     return 0;
@@ -74,7 +75,7 @@ if (mode == "pgvalidate")
 {
     foreach (var stmt in args.Skip(1))
     {
-        var v = Polyglot.Validate(stmt, "postgresql");
+        var v = PolyglotSql.Validate(stmt, "postgresql");
         Console.WriteLine($"{(v.Valid ? "OK  " : "FAIL")} {stmt.Replace("\n", " ")[..Math.Min(70, stmt.Replace("\n", " ").Length)]}  {(v.Valid ? "" : v.ErrorsJson + v.Error)}");
     }
     return 0;
@@ -83,7 +84,7 @@ if (mode == "analyze")
 {
     // analyze <sql> <schemaJson>: polyglot_analyze_query with a schema
     var opts2 = "{\"dialect\":\"duckdb\",\"schema\":" + args[2] + "}";
-    Console.WriteLine(Polyglot.AnalyzeQuery(args[1], opts2) is { Ok: true } ok ? ok.Data : "ERR");
+    Console.WriteLine(PolyglotSql.AnalyzeQuery(SqlParseHints.ForParser(args[1]), opts2) is { Ok: true } ok ? ok.Data : "ERR");
     return 0;
 }
 if (mode == "matrix-check")
@@ -102,25 +103,25 @@ if (mode == "ast-types")
     foreach (var m in y.Items.Cast<YamlMapping>())
     {
         var id = ((YamlScalar)m.Get("id")!).Value; var sql0 = ((YamlScalar)m.Get("sql")!).Value;
-        var ast = DbDataBuild.Sql.Ast.AstNode.Parse(Polyglot.Parse(sql0, Dialects.Canonical).Data!);
+        var ast = DbDataBuild.Sql.Ast.AstNode.Parse(PolyglotSql.Parse(SqlParseHints.ForParser(sql0), Dialects.Canonical).Data!);
         Console.WriteLine($"{id,-20} {string.Join(",", ast.Descendants().Select(n => n.Type).Distinct().Where(t => t is not ("column" or "identifier" or "table" or "select" or "from" or "alias")))}");
     }
     return 0;
 }
-if (mode == "ast") { Console.WriteLine(Polyglot.Parse(args[1], Dialects.Canonical).Data); return 0; }
+if (mode == "ast") { Console.WriteLine(PolyglotSql.Parse(SqlParseHints.ForParser(args[1]), Dialects.Canonical).Data); return 0; }
 return mode == "transpile" ? Transpile() : Diff(args[2], args[3]);
 
 static string Str(YamlMapping m, string k) => ((YamlScalar)m.Get(k)!).Value;
 
 int Transpile()
 {
-    var sb = new StringBuilder($"polyglot-sql {Polyglot.Version()} @ {Polyglot.PinnedCommit[..7]}\n\n");
+    var sb = new StringBuilder($"polyglot-sql {PolyglotSql.Version()} @ {PolyglotSql.PinnedCommit[..7]}\n\n");
     foreach (var c in constructs)
     {
         sb.AppendLine($"### {c.Id}  (expect: {c.Expect})\nduckdb: `{c.Sql}`");
         foreach (var t in new[] { "sqlserver", "fabric", "postgres" })
         {
-            var (o, sql) = Polyglot.TranspileOne(c.Sql, Dialects.Canonical, Dialects.ForTarget(t), opts);
+            var (o, sql) = PolyglotSql.TranspileOne(c.Sql, Dialects.Canonical, Dialects.ForTarget(t), opts);
             sb.AppendLine(o.Ok ? $"  {t,-9}: `{sql}`" : $"  {t,-9}: ERROR ({o.Status}) {o.Error}");
         }
         sb.AppendLine();
@@ -155,7 +156,7 @@ int Diff(string mssql, string pg)
     foreach (var table in new[] { "t", "u" }) { Copy(duck, ms, table); Copy(duck, pgc, table); }
 
     var sb = new StringBuilder();
-    sb.AppendLine($"polyglot-sql {Polyglot.Version()} @ {Polyglot.PinnedCommit[..7]}");
+    sb.AppendLine($"polyglot-sql {PolyglotSql.Version()} @ {PolyglotSql.PinnedCommit[..7]}");
     sb.AppendLine($"SQL Server {ver}");
     sb.AppendLine($"PostgreSQL {pgVer}");
     sb.AppendLine("fabric* = Fabric-transpiled text executed on SQL Server as a proxy (no Fabric engine here).\n");
@@ -168,7 +169,7 @@ int Diff(string mssql, string pg)
         var cells = new List<string>();
         foreach (var (target, conn) in new (string, DbConnection)[] { ("sqlserver", ms), ("fabric", ms), ("postgres", pgc) })
         {
-            var (o, sql) = Polyglot.TranspileOne(c.Sql, Dialects.Canonical, Dialects.ForTarget(target), opts);
+            var (o, sql) = PolyglotSql.TranspileOne(c.Sql, Dialects.Canonical, Dialects.ForTarget(target), opts);
             string verdict, note = "";
             if (!o.Ok) { verdict = "TRANSPILE_ERR"; note = o.Error ?? ""; }
             else

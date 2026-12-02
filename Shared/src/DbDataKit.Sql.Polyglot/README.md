@@ -5,7 +5,8 @@ The suite's SQL parser and transpiler: a managed facade over the native library 
 
 - `PolyglotSql` parses SQL into polyglot's JSON AST, transpiles between dialects, formats, validates and analyses a query. It never throws on
   SQL the engine cannot read: the result has a status and the engine's message. The calls take polyglot's dialect names (`duckdb`, `tsql`,
-  `postgresql`, `mysql`, `oracle`, `fabric`).
+  `postgresql`, `mysql`, `oracle`, `fabric`). `TranspileOne` transpiles a text that holds one statement and returns its SQL; a text with two or
+  more statements fails with status 5.
 - `PolyglotStatementParser` is an `ISqlParser` for `DbDataKit.Dialect`'s `ReadOnlyPolicy`. It gives the kind of each statement, and a
   statement that reads at its root is still a write when any part of it writes: a data-modifying common table expression, `select ... into`,
   a row lock (`for update`, `for share`), or a sequence advanced or set (`next value for`, `nextval`, `setval`). A text it cannot parse gives
