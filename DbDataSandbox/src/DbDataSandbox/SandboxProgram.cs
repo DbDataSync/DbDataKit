@@ -16,16 +16,21 @@ namespace DbDataSandbox;
 /// with; adds the account to the settings file (made when missing) with the release's runtimes; makes the launcher's folders; and writes its
 /// systemd unit (default <c>/etc/systemd/system</c>). It does not start the launcher.</item>
 /// </list>
+/// On Windows the same commands run the launcher on wslc, answering on a named pipe (default settings
+/// <c>%ProgramData%\DbDataKit\sandbox\sandbox.yaml</c>), and <c>install --serve &lt;account&gt; [--settings &lt;file&gt;] [--to &lt;folder&gt;]</c>
+/// registers it as the Windows service <c>DbDataSandbox</c> (default <c>--to</c>: <c>%ProgramFiles%\DbDataKit\sandbox</c>).
 /// </summary>
 public static class SandboxProgram
 {
-    private const string Usage = "Usage: dbdatakit-sandbox serve|check [--settings <file>]   (default " + SandboxSettingsFile.DefaultPath + ")\n" +
-        "       dbdatakit-sandbox install --serve <account> [--runtime runc|runsc] [--settings <file>] [--to <folder>] [--unit-dir <folder>]";
+    private static readonly string Usage = "Usage: dbdatakit-sandbox serve|check [--settings <file>]   (default " + SandboxSettingsFile.DefaultPathHere + ")\n" +
+        (OperatingSystem.IsWindows()
+            ? "       dbdatakit-sandbox install --serve <account> [--settings <file>] [--to <folder>]"
+            : "       dbdatakit-sandbox install --serve <account> [--runtime runc|runsc] [--settings <file>] [--to <folder>] [--unit-dir <folder>]");
 
     /// <summary>Where <c>install</c> puts the program unless told otherwise.</summary>
     public const string DefaultProgramFolder = "/opt/dbdatakit-sandbox";
 
-    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop)
+    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, CancellationToken stop, ILoggerFactory? hostLogging = null)
     {
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
         {
@@ -33,8 +38,8 @@ public static class SandboxProgram
             return args.Length == 0 ? 2 : 0;
         }
         var command = args[0];
-        var path = SandboxSettingsFile.DefaultPath;
-        string? serve = null, runtime = null;
+        var path = SandboxSettingsFile.DefaultPathHere;
+        string? serve = null, runtime = null, unitDirGiven = null, toGiven = null;
         var to = DefaultProgramFolder;
         var unitDir = "/etc/systemd/system";
         for (var i = 1; i < args.Length; i++)
@@ -51,13 +56,34 @@ public static class SandboxProgram
                 case "--settings": path = value; break;
                 case "--serve": serve = value; break;
                 case "--runtime": runtime = value; break;
-                case "--to": to = value; break;
-                default: unitDir = value; break;
+                case "--to": to = toGiven = value; break;
+                default: unitDir = unitDirGiven = value; break;
             }
         }
         if (command is not ("serve" or "check" or "install"))
         {
             await error.WriteLineAsync($"dbdatakit-sandbox: '{command}' is not a command. {Usage}");
+            return 2;
+        }
+#if WINDOWS
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+        {
+            if (command == "install")
+            {
+                if (serve is null || runtime is not null || unitDirGiven is not null)
+                {
+                    await error.WriteLineAsync($"dbdatakit-sandbox install: on Windows it takes --serve <account> (the service's account, like NT SERVICE\\DbDataRunner), --settings and --to. {Usage}");
+                    return 2;
+                }
+                return await Windows.WindowsLauncher.InstallAsync(path, serve, toGiven ?? Windows.WindowsLauncher.DefaultProgramFolder, output, error);
+            }
+            using var windowsLogging = hostLogging is null ? LoggerFactory.Create(b => b.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Information)) : null;
+            return await Windows.WindowsLauncher.ServeAsync(path, command == "check", hostLogging ?? windowsLogging!, output, error, stop);
+        }
+#endif
+        if (OperatingSystem.IsWindows())
+        {
+            await error.WriteLineAsync("dbdatakit-sandbox: this build runs the launcher on Linux; on Windows, run the build in the Windows package of the Runner or the Workspace.");
             return 2;
         }
         if (command == "install") return await InstallAsync(path, serve, runtime, to, unitDir, output, error);

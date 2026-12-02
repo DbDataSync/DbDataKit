@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The sandbox launcher's container platform on Windows: wslc (WSL's containers), through its own API. Design: docs/sandbox.md -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <!-- wslc's C# projection was compiled against the Windows SDK projection 10.0.26100.79; an older one does not build. -->
+    <WindowsSdkPackageVersion>10.0.26100.80</WindowsSdkPackageVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <RootNamespace>DbDataKit.Sandbox.Wslc</RootNamespace>
+    <Description>The sandbox launcher's container platform on Windows: one wslc session kept running, and a fresh container in it for each run, with no network, every capability dropped and the run's folders as volumes.</Description>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WSL.Containers" />
+    <ProjectReference Include="..\DbDataKit.Sandbox\DbDataKit.Sandbox.csproj" />
+    <InternalsVisibleTo Include="DbDataKit.Sandbox.Wslc.Tests" />
+  </ItemGroup>
+</Project>

@@ -463,3 +463,12 @@ example the variable names of plan 33 SC31a).
   csx integration whose source still names the old namespace fails `dbdatarunner package build` with the finding `DBD-INT-RENAMED`, naming the file,
   the line and the new name. What to do: replace `DbDataKit.Runner.Kit` with `DbDataKit.Jobs` in `using` lines, qualified names and package
   references, then build and publish the package again. The manifest key `built_against.kit` of `package/1` keeps its name.
+
+## The sandbox launcher on Windows
+
+- **New: the sandbox launcher runs on Windows 11 and Windows Server 2025 over wslc, for development and test installs.** `install.ps1
+  -InstallService` of the Runner or the Workspace sets up the service `DbDataSandbox` under `NT SERVICE\DbDataSandbox` when wslc is installed, and
+  the Runner and the Workspace reach it on the pipe `\\.\pipe\dbdatakit-sandbox`. The install changes no machine-wide wslc policy and does not
+  start the service. No runtime image for wslc is published yet. What to do: for a development install on Windows, list a runtime image whose
+  `USER` is an unprivileged account under `runtimes` in `%ProgramData%\DbDataKit\sandbox\sandbox.yaml`, or put it as `images\dotnet.tar` in that
+  folder, then `sc.exe start DbDataSandbox` (docs/sandbox.md, "Windows (wslc)"). Production runs on Linux.

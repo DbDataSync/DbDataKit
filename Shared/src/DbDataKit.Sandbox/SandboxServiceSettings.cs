@@ -8,7 +8,7 @@ namespace DbDataKit.Sandbox;
 /// <code>
 /// sandbox:
 ///   missing: refuse                              # or allow; a file without the line is refuse
-///   socket: /var/lib/dbdatakit-sandbox/sandbox.sock
+///   socket: /var/lib/dbdatakit-sandbox/sandbox.sock  # on Windows the launcher's pipe, \\.\pipe\dbdatakit-sandbox
 ///   root: /var/lib/dbdatakit-sandbox             # the launcher's folder as this service sees it (where it is mounted, in a container)
 /// </code>
 /// </summary>
@@ -20,8 +20,13 @@ public sealed record SandboxServiceSettings(SandboxMissing Missing, string Socke
     /// <summary>The section's name in <c>server.yaml</c>.</summary>
     public const string Section = "sandbox";
 
-    /// <summary>The settings of a file with no section: refuse, and the launcher's default socket and folder.</summary>
-    public static SandboxServiceSettings Default { get; } = new(SandboxMissing.Refuse, SandboxSettingsFile.DefaultSocket, SandboxSettingsFile.DefaultRoot);
+    /// <summary>
+    /// The settings of a file with no section: refuse, and the launcher's default socket and folder; on Windows its default pipe
+    /// (<c>\\.\pipe\dbdatakit-sandbox</c>) and folder (<c>%ProgramData%\DbDataKit\sandbox</c>).
+    /// </summary>
+    public static SandboxServiceSettings Default { get; } = OperatingSystem.IsWindows()
+        ? new(SandboxMissing.Refuse, SandboxClient.PipePrefix + SandboxSessionSettings.DefaultPipe, SandboxSettingsFile.DefaultWindowsRoot)
+        : new(SandboxMissing.Refuse, SandboxSettingsFile.DefaultSocket, SandboxSettingsFile.DefaultRoot);
 
     /// <summary>The section of <paramref name="serverYaml"/>; <see cref="Default"/> when the file or the section is absent. A value it does not take fails naming the file.</summary>
     public static SandboxServiceSettings Load(string serverYaml)
@@ -52,8 +57,9 @@ public sealed record SandboxServiceSettings(SandboxMissing Missing, string Socke
         var missing = SandboxMissingSetting.Parse(Text("missing"), source);
         var socket = Text("socket") ?? Default.Socket;
         var folder = Text("root") ?? Default.Root;
-        if (!Path.IsPathRooted(socket) || !Path.IsPathRooted(folder))
-            throw new SandboxSettingsException($"{source}: `{Section}.socket` and `{Section}.root` must be absolute paths.");
+        var pipe = socket.StartsWith(SandboxClient.PipePrefix, StringComparison.OrdinalIgnoreCase);
+        if ((!pipe && !Path.IsPathRooted(socket)) || !Path.IsPathRooted(folder))
+            throw new SandboxSettingsException($"{source}: `{Section}.socket` and `{Section}.root` must be absolute paths (or, for `socket` on Windows, a pipe like {SandboxClient.PipePrefix}{SandboxSessionSettings.DefaultPipe}).");
         return new SandboxServiceSettings(missing, socket, folder);
     }
 

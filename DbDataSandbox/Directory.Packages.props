@@ -7,5 +7,7 @@
   <ItemGroup>
     <PackageVersion Include="DbDataKit.Sandbox" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Config.Yaml" Version="$(DbDataKitVersion)" />
+    <PackageVersion Include="DbDataKit.Sandbox.Wslc" Version="$(DbDataKitVersion)" />
+    <PackageVersion Include="DbDataKit.Hosting.WindowsService" Version="$(DbDataKitVersion)" />
   </ItemGroup>
 </Project>

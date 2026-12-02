@@ -63,6 +63,12 @@ public sealed record SandboxLauncherSettings(string Root, IReadOnlyDictionary<st
     public IReadOnlySet<long> ServedAccounts { get; init; } = new HashSet<long>();
 
     /// <summary>
+    /// The accounts (SIDs) the launcher answers on its named pipe on Windows, read from the token of the pipe's client. The pipe's access list
+    /// names the same accounts, so the list is checked twice.
+    /// </summary>
+    public IReadOnlySet<string> ServedSids { get; init; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// The container platform's runtime: <c>runc</c>, or <c>runsc</c> for gVisor where the administrator registered it with the platform. The
     /// launcher sets it on every container; a request cannot name one.
     /// </summary>
