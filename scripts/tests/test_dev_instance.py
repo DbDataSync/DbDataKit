@@ -387,6 +387,34 @@ class Lifecycle(Checkout):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual((self.repo / ".dev" / "gateway" / "development-token").read_text(), token.read_text())
 
+    def test_start_prints_the_console_port_for_the_preview(self):
+        result, ran = self.run_script("start")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("dev-instance: preview: port 7800 (the console, https://localhost:7800)\n", result.stdout)
+        run = next(line for line in ran if line.startswith("run dbdatakit "))
+        self.assertNotIn("--public-url", run, "unset, the public address is the address the console listens on")
+        self.run_script("stop", "console")
+        result, ran = self.run_script("start", "console")
+        self.assertIn("dev-instance: preview: port 7800", result.stdout, "each start of the console prints it")
+
+    def test_the_public_address_is_the_one_the_preview_opens_and_a_change_names_the_restart(self):
+        preview = "https://7800-preview.example"
+        result, ran = self.run_script("start", "console", env={**self.env, "DBDATAKIT_DEV_PUBLIC_URL": preview})
+        self.assertEqual(0, result.returncode, result.stderr)
+        run = next(line for line in ran if line.startswith("run dbdatakit "))
+        self.assertIn(f" --public-url {preview} ", run)
+        self.assertIn(f"dev-instance: preview: port 7800 (the console, https://localhost:7800; its public address is {preview})", result.stdout)
+
+        result, ran = self.run_script("start", "console", env={**self.env, "DBDATAKIT_DEV_PUBLIC_URL": preview})
+        self.assertEqual("", result.stdout + result.stderr, "the same address: nothing to do")
+        result, ran = self.run_script("start", "console")
+        self.assertIn("the console runs with another public address than DBDATAKIT_DEV_PUBLIC_URL (none); scripts/dev-instance.sh restart console applies it",
+                      result.stdout)
+        self.assertEqual([], [line for line in ran if line.startswith("run ")], "the running console is left as it is")
+        result, ran = self.run_script("restart", "console")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertNotIn("--public-url", next(line for line in ran if line.startswith("run dbdatakit ")))
+
     def test_stop_leaves_no_process_and_a_new_start_does_not_join_again(self):
         self.run_script("start")
         pids = self.pids()
