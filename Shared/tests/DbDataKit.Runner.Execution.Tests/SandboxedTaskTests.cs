@@ -1,0 +1,306 @@
+using System.Net;
+using System.Net.Sockets;
+using DbDataKit.Connections;
+using DbDataKit.Connections.Files;
+using DbDataKit.Connectors;
+using DbDataKit.Runner.Connections;
+using DbDataKit.Runner.Connectors;
+using DbDataKit.Sandbox;
+using DbDataKit.Secrets;
+using DbDataKit.State;
+
+namespace DbDataKit.Runner.Execution.Tests;
+
+/// <summary>
+/// How the executor runs author code: a task written for hosted connections runs in a container of the sandbox launcher, with the real task host inside it, no network, no login and only its own folders, and reaches its
+/// hosted slot through the relay socket in its run folder; with no launcher it is refused naming <c>sandbox.missing</c>, or at <c>allow</c> runs labelled and audited; a version that is neither hosted nor allowed is refused
+/// naming the version and the screen; an allowed version runs in a process of its own, labelled and audited. The tests that start containers skip where no Docker engine answers on <c>/var/run/docker.sock</c> (or on
+/// <c>DBDATAKIT_TEST_CONTAINER_SOCKET</c>), and fail there with <c>DBDATAKIT_TEST_REQUIRE_DOCKER=true</c>.
+/// </summary>
+public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine>, IDisposable
+{
+    private const string Image = "mcr.microsoft.com/dotnet/runtime:10.0";
+    private const string InboxPassword = "inbox-pw-5ab3c1";
+    private const string DirectPassword = "direct-pw-77e0d9";
+    private static readonly string DockerSocket = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_CONTAINER_SOCKET") is { Length: > 0 } socket ? socket : DockerApi.DockerSocket;
+
+    private readonly Engine _engine;
+    private readonly string _root = Directory.CreateTempSubdirectory("dbdatakit-sbx-").FullName;
+
+    public SandboxedTaskTests(Engine engine)
+    {
+        _engine = engine;
+        Directory.CreateDirectory(Path.Combine(Launcher, "runs"));
+        Directory.CreateDirectory(Path.Combine(Launcher, "shared"));
+    }
+
+    public static TheoryData<string> Engines => ExecutionEngines.Engines;
+
+    private string Launcher => Path.Combine(_root, "launcher");
+
+    private static CancellationToken Cancel => TestContext.Current.CancellationToken;
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* a file a container wrote as its own account can stay in temp */ }
+    }
+
+    private Func<StateDatabase, AuthorCodePolicy> Policy(string socket, SandboxMissing missing) => database =>
+    {
+        var choices = new PostureChoices(database);
+        return new AuthorCodePolicy
+        {
+            Launcher = new SandboxClient(socket, Launcher),
+            Missing = missing,
+            Allowance = (package, version) => choices.Find(PostureSetting.VersionScope(package, version), PostureSetting.Unsandboxed.Name),
+            AuditService = "dbdatarunner",
+        };
+    };
+
+    private string NoLauncher => Path.Combine(_root, "no-launcher.sock");
+
+    private static IReadOnlyList<AuditRecord> Unsandboxed(ExecutorHarness h) =>
+        new AuditLog(h.Database, "dbdatarunner").Read(new AuditQuery(Verb: AuthorCodePolicy.UnsandboxedRunVerb, Limit: 20));
+
+    private static string Text(ExecutorHarness h, Guid run) => string.Join("\n", h.Log(run).Select(l => l.Message));
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task A_version_that_is_neither_hosted_nor_allowed_is_refused_naming_the_version_and_the_screen_and_no_process_starts(string engine)
+    {
+        using var h = new ExecutorHarness(engine, s => s.AuthorCode = Policy(NoLauncher, SandboxMissing.Allow));
+        // a version published before the Runner applied the rule is such a version: its manifest declares nothing, and nobody allowed it
+        var request = await h.SampleRequest("ok") with { Code = RunCode.Author };
+
+        var result = await h.Executor.RunAsync(request, Cancel);
+
+        Assert.Equal(TaskEndState.Failed, result.End.State);
+        Assert.Null(result.ExitCode);
+        Assert.Equal(AuthorCodePolicy.NotAllowedMessage(ExecutorHarness.Package, "1.0.0", "ok"), result.End.Failure!.Message);
+        Assert.Contains("Version 1.0.0 of 'sample' is not written for hosted connections", result.End.Failure.Message);
+        Assert.Contains("the Runner's Packages screen", result.End.Failure.Message);
+        Assert.DoesNotContain("(pid ", Text(h, result.RunId));
+        Assert.Equal(Monitoring.RunOutcome.Failed, h.Runs.Get(result.RunId)!.Run.Outcome);
+        Assert.Empty(Unsandboxed(h));
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task An_allowed_version_runs_in_a_process_of_its_own_with_its_label_and_an_audit_row(string engine)
+    {
+        using var h = new ExecutorHarness(engine, s => s.AuthorCode = Policy(NoLauncher, SandboxMissing.Refuse));
+        new PostureGuard(h.Database, "dbdatarunner").Choose(PostureSetting.Unsandboxed, PostureSetting.VersionScope(ExecutorHarness.Package, "1.0.0"), "ana", "opens its own SFTP connection", confirmed: true);
+        var request = await h.SampleRequest("ok") with { Code = RunCode.Author };
+
+        var result = await h.Executor.RunAsync(request, Cancel);
+
+        Assert.True(result.End.State == TaskEndState.Succeeded, $"{result.End.State}: {result.End.Failure}\n{Text(h, result.RunId)}");
+        var run = h.Runs.Get(result.RunId)!;
+        Assert.Equal(RunIsolation.Unsandboxed, run.Isolation);
+        Assert.StartsWith("allowed by ana on ", run.IsolationNote);
+        Assert.Equal("Unsandboxed (allowed)", RunIsolation.Label(run.Isolation));
+        Assert.Contains("(pid ", Text(h, result.RunId));
+        var row = Assert.Single(Unsandboxed(h));
+        Assert.Equal(result.RunId.ToString("D"), row.Entry.TargetId);
+        Assert.Contains("\"reason\":\"allowed\"", row.Entry.Detail);
+        Assert.Contains("\"allowed_by\":\"ana\"", row.Entry.Detail);
+        // the allowance itself is in the audit too, with who chose it
+        Assert.Contains(new AuditLog(h.Database, "dbdatarunner").Read(new AuditQuery(Verb: PostureGuard.ChooseVerb, Limit: 20)), r => r.Entry.ActorId == "ana");
+
+        // another version of the same package is not allowed by it
+        var next = await h.SampleRequest("ok") with { Code = RunCode.Author, PackageVersion = "1.0.1" };
+        var refused = await h.Executor.RunAsync(next, Cancel);
+        Assert.Equal(TaskEndState.Failed, refused.End.State);
+        Assert.Contains("Version 1.0.1 of 'sample'", refused.End.Failure!.Message);
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task Suite_code_runs_as_before_with_its_label(string engine)
+    {
+        using var h = new ExecutorHarness(engine, s => s.AuthorCode = Policy(NoLauncher, SandboxMissing.Refuse));
+        var request = await h.SampleRequest("ok");
+
+        var result = await h.Executor.RunAsync(request, Cancel);
+
+        Assert.Equal(TaskEndState.Succeeded, result.End.State);
+        Assert.Equal(RunIsolation.Suite, h.Runs.Get(result.RunId)!.Isolation);
+        Assert.Empty(Unsandboxed(h));
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task With_no_launcher_a_hosted_task_is_refused_naming_the_setting(string engine)
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the sandbox runs on Linux; elsewhere the message names the platform");
+        using var h = new ExecutorHarness(engine, s => s.AuthorCode = Policy(NoLauncher, SandboxMissing.Refuse));
+        var request = await h.SampleRequest("ok") with { Code = RunCode.Author, Hosted = true };
+
+        var result = await h.Executor.RunAsync(request, Cancel);
+
+        Assert.Equal(TaskEndState.Failed, result.End.State);
+        Assert.StartsWith("This Runner has no container platform for its sandbox (neither Docker nor Podman answers). To run author code without a sandbox, set `sandbox.missing: allow`.", result.End.Failure!.Message);
+        Assert.DoesNotContain("(pid ", Text(h, result.RunId));
+        Assert.Empty(Unsandboxed(h));
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task With_no_launcher_and_sandbox_missing_allow_a_hosted_task_runs_with_its_label_and_an_audit_row_and_no_login(string engine)
+    {
+        using var h = new ExecutorHarness(engine, s => s.AuthorCode = Policy(NoLauncher, SandboxMissing.Allow));
+        var request = await h.SampleRequest("ok") with { Code = RunCode.Author, Hosted = true };
+
+        var result = await h.Executor.RunAsync(request, Cancel);
+
+        Assert.True(result.End.State == TaskEndState.Succeeded, $"{result.End.State}: {result.End.Failure}\n{Text(h, result.RunId)}");
+        var run = h.Runs.Get(result.RunId)!;
+        Assert.Equal(RunIsolation.Unsandboxed, run.Isolation);
+        Assert.StartsWith("no sandbox answered and sandbox.missing is allow", run.IsolationNote);
+        Assert.Contains("This run is unsandboxed (allowed)", Text(h, result.RunId));
+        var row = Assert.Single(Unsandboxed(h));
+        Assert.Contains("\"reason\":\"no-sandbox\"", row.Entry.Detail);
+    }
+
+    [Fact]
+    public async Task In_the_launchers_container_a_hosted_task_has_no_network_no_login_and_only_its_folders_and_reaches_its_slot_through_the_runner()
+    {
+        _engine.Need();
+        var hostFile = Path.Combine(_root, "state-secret.txt");
+        await File.WriteAllTextAsync(hostFile, "the runner's state password", Cancel);
+        var inbox = Directory.CreateDirectory(Path.Combine(_root, "inbox")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(inbox, "orders.csv"), "id\n1\n", Cancel);
+        using var listener = new TcpListener(IPAddress.Any, 0);
+        listener.Start();
+        var address = $"{HostAddress()}:{((IPEndPoint)listener.LocalEndpoint).Port}";
+
+        var secrets = new SecretResolverChain([new EnvSecretProvider(n => n switch { "INBOX_PW" => InboxPassword, "DIRECT_CS" => $"Host=db.example;Port=5432;Database=d;Username=svc;Password={DirectPassword}", _ => null })]);
+        var catalog = new InMemoryConnectionCatalog(
+        [
+            new ConnectionDefinition
+            {
+                Name = "inbox_files", Kind = ConnectionKinds.Sftp, FileServer = new FileServerSpec { Host = "files.example", HostKeys = ["SHA256:AAAA"] },
+                SignIn = new SignInSpec { Method = "basic", User = "files", PasswordSecret = "env:INBOX_PW" },
+            },
+            new ConnectionDefinition
+            {
+                Name = "direct_db", Engine = "postgres", Address = new AddressSpec { Host = "db.example", Port = 5432, Database = "d" },
+                Auth = new LoginSpec { Mode = AuthMode.Sql, ConnectionStringSecret = "env:DIRECT_CS" },
+            },
+        ]);
+        DefinitionPublisher? publisher = null;
+        RunnerSlotResolver? resolver = null;
+        await using var served = Serve();
+        using var h = new ExecutorHarness(StateEngineIds.Sqlite, s =>
+        {
+            s.AuthorCode = Policy(served.Socket, SandboxMissing.Refuse);
+            s.Slots = (db, redactor) =>
+            {
+                publisher = new DefinitionPublisher(db, RunnerPackages.Kinds(), new PayloadStore(db), "runner");
+                return resolver = new RunnerSlotResolver(publisher, catalog, secrets, redactor);
+            };
+            s.Connectors = slots => new RunnerConnectorRuntime(catalog, secrets, slots, new ConnectorRuntimeOptions
+            {
+                OpenFiles = (definition, _, _) => Task.FromResult(FileConnector.Over(new PathFileStore(inbox), definition.Name)),
+            });
+        });
+        foreach (var (slot, connection) in new[] { ("inbox", "inbox_files"), ("direct", "direct_db") })
+            publisher!.Bind(ExecutorHarness.Channel, "integration", ExecutorHarness.Package, slot, connection, "test");
+        ConnectionSlot[] slots = [new("inbox", "sftp"), new("direct", "postgres", Env: SlotEnvironmentFormats.SyncSecret)];
+        var request = await h.SampleRequest("sandbox-probe", r => r.Inputs = new Dictionary<string, string> { ["host_file"] = hostFile, ["address"] = address });
+        request = request with { Code = RunCode.Author, Hosted = true, Slots = slots, ConnectionHandles = resolver!.Handles(request.Task, slots), Limits = new TaskLimits(Timeout: TimeSpan.FromSeconds(120), MemoryMb: 512) };
+
+        var result = await h.Executor.RunAsync(request, Cancel);
+
+        var log = Text(h, result.RunId);
+        Assert.True(result.End.State == TaskEndState.Succeeded, $"{result.End.State}: {result.End.Failure}\n{log}");
+        Assert.Equal(RunIsolation.Sandboxed, h.Runs.Get(result.RunId)!.Isolation);
+        Assert.Contains("in the sandbox (run ", log);
+        // the sandbox account, its run folder as the working folder, and nothing of the Runner's environment but the endpoint and the token
+        Assert.Contains("uid: 65534", log);
+        Assert.Contains("cwd: /work", log);
+        var variables = log.Split('\n').Single(l => l.StartsWith("variables: ", StringComparison.Ordinal));
+        Assert.DoesNotContain("DBDATAKIT_SECRET", variables);
+        Assert.Contains("DBDATAKIT_RUNNER_TOKEN", variables);
+        foreach (var login in new[] { InboxPassword, DirectPassword }) Assert.DoesNotContain(login, log);
+        // no file of the host, and no network: the listener on the machine sees nothing
+        Assert.Contains("host file: ", log);
+        Assert.DoesNotContain("host file: read", log);
+        Assert.Contains($"connect {address}: failed", log);
+        Assert.Contains("connect 1.1.1.1:80: failed", log);
+        Assert.False(listener.Pending(), "the listener saw a connection from the sandbox");
+        // the hosted slot is served by the runner through the socket in the run folder; the slot of the older kind is refused its login
+        Assert.Contains("files: orders.csv", log);
+        Assert.Contains("direct: refused", log);
+        Assert.Contains("reaches its slots only through hosted connections", log);
+    }
+
+    private static string HostAddress() =>
+        System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork)?.ToString() ?? "127.0.0.1";
+
+    private sealed class Served(string socket, CancellationTokenSource stop, Task serving, Socket listener) : IAsyncDisposable
+    {
+        public string Socket { get; } = socket;
+
+        public async ValueTask DisposeAsync()
+        {
+            await stop.CancelAsync();
+            listener.Dispose();
+            try { await serving; }
+            catch (OperationCanceledException) { /* stopped */ }
+            stop.Dispose();
+        }
+    }
+
+    // the launcher on a socket in the test's folder, serving this process's account
+    private Served Serve()
+    {
+        var path = Path.Combine(_root, "launcher.sock");
+        var listener = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        listener.Bind(new UnixDomainSocketEndPoint(path));
+        listener.Listen();
+        var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        var settings = new SandboxLauncherSettings(Launcher, new Dictionary<string, string> { ["dotnet"] = Image }) { ServedAccounts = new HashSet<long> { OwnUid() } };
+        return new Served(path, stop, new SandboxLauncher(settings, _engine.Docker).ServeAsync(listener, stop.Token), listener);
+    }
+
+    private static long OwnUid()
+    {
+        var line = File.ReadLines("/proc/self/status").First(l => l.StartsWith("Uid:", StringComparison.Ordinal));
+        return long.Parse(line.Split('\t', StringSplitOptions.RemoveEmptyEntries)[1], System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The Docker engine on this machine, with the image pulled once for the class; or why there is none.</summary>
+    public sealed class Engine : IAsyncLifetime
+    {
+        private string? _missing;
+
+        internal DockerApi Docker { get; } = new(DockerSocket);
+
+        public void Need()
+        {
+            if (_missing is null) return;
+            Assert.False(string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_REQUIRE_DOCKER"), "true", StringComparison.OrdinalIgnoreCase), "Docker is required but " + _missing);
+            Assert.Skip(_missing);
+        }
+
+        public async ValueTask InitializeAsync()
+        {
+            if (!OperatingSystem.IsLinux()) { _missing = "the sandbox runs on Linux"; return; }
+            if (!File.Exists(DockerSocket)) { _missing = $"no Docker engine socket at {DockerSocket}"; return; }
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+                if (!await Docker.ImageExistsAsync(Image, timeout.Token)) await Docker.PullAsync(Image, timeout.Token);
+            }
+            catch (Exception e) when (e is HttpRequestException or SocketException or InvalidOperationException or OperationCanceledException or ContainerPlatformUnavailableException)
+            {
+                _missing = $"the Docker engine at {DockerSocket} did not answer or could not pull {Image}: {e}";
+            }
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Docker.Dispose();
+            return ValueTask.CompletedTask;
+        }
+    }
+}
