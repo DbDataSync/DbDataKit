@@ -282,7 +282,7 @@ request that changes only `scripts/test_retry.py` does not run it: the script's 
 ### CI-P13: when the promotion run runs, and when it starts nothing (default, awaiting the owner)
 
 **Scenario.** On Tuesday a pull request merges into `next` at 10:00 and another at 14:00. At 15:41 UTC the scheduled run on `main` starts tier 3 on
-the head of `next`; it takes about an hour, is green at 16:50, and `main` moves. At 03:41 the next morning nothing new is on `next`, so the
+the head of `next`; it takes one to two hours (77 jobs; the first green scratch run took 2 hours on busy runners), is green at 17:30, and `main` moves. At 03:41 the next morning nothing new is on `next`, so the
 scheduled run starts nothing. On Wednesday the 15:41 run is red because a Windows test failed twice; at 03:41 on Thursday, with no new commit on
 `next`, the schedule starts tier 3 on the same commit again.
 
