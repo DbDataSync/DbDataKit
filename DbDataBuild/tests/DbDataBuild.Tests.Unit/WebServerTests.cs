@@ -32,7 +32,10 @@ public sealed class WebServerTests : IDisposable
     {
         var request = new HttpRequestMessage(method, Url(path));
         if (token) request.Headers.Add("X-DDB-Token", server.Token);
-        if (host != null) request.Headers.Host = host;
+        // A Host that matches none of the listener's prefixes is answered by the listener itself, not the router. On Linux and macOS (the
+        // managed HttpListener) that 404 is followed on the same connection by a second, empty "200 OK" when the listener closes it, and a
+        // client that reuses the connection takes that 200 for the answer to its next request. Such a request goes on a connection of its own.
+        if (host != null) { request.Headers.Host = host; request.Headers.ConnectionClose = true; }
         if (origin != null) request.Headers.Add("Origin", origin);
         if (body != null) request.Content = new StringContent(body, Encoding.UTF8, new MediaTypeHeaderValue("application/json"));
         return await http.SendAsync(request);
@@ -109,6 +112,18 @@ public sealed class WebServerTests : IDisposable
         var wrongType = new HttpRequestMessage(HttpMethod.Post, Url("/api/run")) { Content = new StringContent("{}", Encoding.UTF8, "text/plain") };
         wrongType.Headers.Add("X-DDB-Token", server.Token);
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await http.SendAsync(wrongType)).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_answer_to_a_request_after_one_for_another_host_is_its_own()
+    {
+        // The listener's own 404 for another host is followed by a stray empty 200 on that connection (see Send). Sent on a connection that
+        // carried the next request too, about one pair in a hundred read that 200 as the next answer; the pairs repeat to show the order holds.
+        for (var i = 0; i < 200; i++)
+        {
+            Assert.Contains((await Run("project_compile", host: "evil.example")).StatusCode, new[] { HttpStatusCode.NotFound, (HttpStatusCode)421 });
+            Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Get, "/api/file?path=dbdatabuild.yml", token: false)).StatusCode);
+        }
     }
 
     [Fact]

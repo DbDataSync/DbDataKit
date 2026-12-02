@@ -136,6 +136,27 @@ Example: on `dbo.Lines`, Ana opens **Verify**, clicks **Add check**, names it `r
 
 Example: on the replication `orders`, Ana picks the target `dw` and the database `warehouse` on the Overview, opens Table Mappings, ticks `dbo.customers` and `dbo.invoices` and clicks **Create 2 mappings**. Two files appear under `config/replications/orders/table-mappings/` marked not saved; `dbo.invoices` has no key in the source, so on its Column Mapping tab she ticks `invoice_no` under Primary key, presses **Save mapping**, then **Save** in the chrome for the rest.
 
+## A table's rows in the grid
+
+A table file of a draft opens in Files in a grid, with **YAML** one click away: `samples/<schema>/<table>.yaml` in a build, store or sync project,
+and `seeds/<schema>/<table>.yaml` in a build or store project. The format is `DbDataKit.SampleData`'s table file (its README, "Table files"), and the
+grid is `@dbdatakit/data-grid`. A person types in the cells, or copies a range in Excel and pastes it into a cell. Each cell is checked against its
+column's type as it changes, and a cell that does not fit is marked and listed under the grid with its row and column. **Save** writes the rows into
+the file, one row per line; the columns, the hints for generated rows and the comments outside the rows are kept as they are and are edited in the
+YAML.
+
+Where the types come from:
+
+- A build project declares the table (`models/<schema>/<table>.yml`, or `models/<schema>.<table>.yml`): from its `columns`, with its `grain` as the
+  key. The line above the grid names the model file and opens it.
+- No model declares the table, or the project is a store or sync project: from the file's own `columns` written as `{name, type}`. A column with no
+  type is not checked.
+
+Example: Ana opens `samples/staging/customers.yaml` (`columns: [customer_id, name, joined_on]`, no rows yet). She clicks **Add row**, then pastes
+three rows copied from a spreadsheet with its header row into the first cell. The grid leaves out the header, shows three rows and marks
+`2024-02-30` in **Joined on**: "A date as YYYY-MM-DD." She types `2024-02-29`, the mark goes, and **Save** writes
+`- [2, Grace, 2024-02-29]` into the file.
+
 ## Reading a database while authoring
 
 The Workspace holds no login of a customer database and never opens one. What a project's databases hold is read on a Runner, as a task run as the person who asked, with the login a channel binds to the project's slot: discovery of databases, schemas, tables and columns, a query's columns, the connection test, and each package's `preflight` before it is served in production. Before anything is published, **Set up for development** binds a slot in a non-production channel on the Runner with a login the person types once (it is sent to the Runner and kept nowhere in the Workspace). What discovery finds is committed in the draft as `catalog-cache.yaml` with the channel and Runner group it was read from, refreshed only on request with the difference shown, and read offline by the pickers and the draft's check; no row, sample, value statistic, login or address is kept. The design, with what is built and examples: [docs/authoring-metadata.md](../docs/authoring-metadata.md).
@@ -206,11 +227,21 @@ Every call needs a token a paired console issued; the roles are the suite's (`Db
 | `POST .../{id}/commit`, `POST .../{id}/push` | author, the owner |
 | `POST .../{id}/merge` | approver (a project that follows a git remote is pushed to, never merged here) |
 | `GET .../{id}/builds/{build}/contents`, `GET .../{id}/builds/{build}/files/{sha256}` | viewer (what a build holds to send, its record and each file by hash: what the console reads to deploy it) |
+| `GET /api/v1/operations` | viewer (the Workspace's operations, with their roles, traits and schemas: what the console offers to agents) |
+| `POST /api/v1/operations/{noun}/{verb}` | the role the operation names, on the whole server (a person's call; the console's own token is refused) |
 | `GET /api/v1/state` and the maintenance calls | the shared state API (`DbDataKit.State.Api`) |
 
 A build of a project whose kind produces something to publish (`build`, `sync`, `store`, `integration`) is the kind's check followed by its artifact in `builds/<project>/<id>/artifact/` (`package.yaml` and `files/` for a Runner, `models/` for a Gateway); the console deploys it to a Runner or a Gateway as the person (`POST /api/deploys`). The calls that sent a build, ran its tasks, read a Gateway's catalog or kept publisher keys answer `410 Gone` with the console's call to use instead ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)).
 
 The `integration` kind (IX20) is a manifest (`package.yaml`), job classes in `src/*.csx` (or a `.csproj` for a compiled project), and test scripts in `tests/`: the check is `dbdatarunner package build` into a scratch folder (no .NET SDK needed for csx), a build runs `package test` first and then writes the package, and a compiled project is built with `dotnet publish` only where the SDK is installed (a server without it says so, `DBD-WS-INTEGRATION-SDK`). The programs are `dbdatarunner` and `dotnet`, found beside the server or on PATH (`RunnerExecutable`, `DotnetExecutable`, `IntegrationSources` and `IntegrationCache` name them and the NuGet feeds otherwise); see [`docs/integrations.md`](../docs/integrations.md).
+
+The operations are the life of a project from a draft to a build: `project list|create`, `workspace list|create|abandon|changes|commit|merge|check`,
+`file list|read|write|delete` and `build start|show` (`WorkspaceOperations` in `DbDataKit.Authoring.Server`). They do the same work as the routes
+above and record a draft's events the same way; each call is written to `management-audit.log` as the person's (`file.write`, its target, `ok` or
+the refusal). The console offers them to an outside agent on its MCP endpoint as `file_write_on_workspace` and so on, and sends a call here once
+the person approved it ([docs/agent-tools.md](../docs/agent-tools.md#the-workspaces-tools)). Example: `POST /api/v1/operations/file/write` with
+`{"project":"territories","workspace":"<draft id>","path":"models/regions.yaml","content":"..."}` writes the file as the person the token
+names, and is refused with "A workspace is its owner's." when the draft is someone else's.
 
 The console relays an explicit table of these (`ServerProducts.WorkspaceRoutes` in `DbDataKit.Server`: 45 routes, each with its role, checked at the relay against what the person holds, in the route's project too, and by the server again), not the whole API.
 

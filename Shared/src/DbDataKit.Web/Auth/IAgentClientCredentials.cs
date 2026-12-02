@@ -4,8 +4,8 @@ using DbDataKit.State;
 
 namespace DbDataKit.Web.Auth;
 
-/// <summary>Who an MCP client's token signs in as: the person and the client's name.</summary>
-public sealed record AgentClientSignIn(UserRecord User, string ClientId, string ClientName);
+/// <summary>Who an MCP client's token signs in as: the person, the client's id and name, and the external model connection the client was registered through.</summary>
+public sealed record AgentClientSignIn(UserRecord User, string ClientId, string ClientName, string? Connection = null);
 
 /// <summary>
 /// The tokens of the MCP clients a host accepts (<c>Authorization: Bearer &lt;token&gt;</c>): an outside agent that connects through a registered client signs in as the person who registered it. A host that
@@ -33,6 +33,9 @@ public static class AgentClientClaims
     /// <summary>The id of that MCP client.</summary>
     public const string ClientId = "dbdata_mcp_client_id";
 
+    /// <summary>The external model connection that MCP client was registered through.</summary>
+    public const string Connection = "dbdata_mcp_client_connection";
+
     /// <summary>The MCP client's name when the principal signed in with a client's token; null for a person's own sign-in.</summary>
     public static string? ClientOf(ClaimsPrincipal user)
     {
@@ -40,13 +43,20 @@ public static class AgentClientClaims
         return user.HasClaim(PasswordCredentials.MethodClaim, Method) ? user.FindFirst(Client)?.Value : null;
     }
 
+    /// <summary>The external model connection of the MCP client the principal signed in through; null for a person's own sign-in.</summary>
+    public static string? ConnectionOf(ClaimsPrincipal user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return user.HasClaim(PasswordCredentials.MethodClaim, Method) ? user.FindFirst(Connection)?.Value : null;
+    }
+
     /// <summary>
-    /// The caller of an operation a principal makes, from the person's own caller (<paramref name="person"/>, which the host made from the roles): the same person through the MCP client, so the agent data
-    /// rules of that client and the approvals of an agent hold, when the principal signed in with a client's token; <paramref name="person"/> unchanged otherwise.
+    /// The caller of an operation a principal makes, from the person's own caller (<paramref name="person"/>, which the host made from the roles): the same person through the MCP client and its external
+    /// model connection, so the agent data rules of that connection and the approvals of an agent hold, when the principal signed in with a client's token; <paramref name="person"/> unchanged otherwise.
     /// </summary>
     public static OperationCaller Caller(ClaimsPrincipal user, OperationCaller person)
     {
         ArgumentNullException.ThrowIfNull(person);
-        return ClientOf(user) is { } client ? person with { Connection = OperationConnection.McpClient, Via = client } : person;
+        return ClientOf(user) is { } client ? person with { Connection = OperationConnection.McpClient, Via = client, ModelConnection = ConnectionOf(user) } : person;
     }
 }

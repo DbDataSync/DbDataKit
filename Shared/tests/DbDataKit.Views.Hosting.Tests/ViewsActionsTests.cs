@@ -315,12 +315,16 @@ public sealed class ViewsActionsTests : IDisposable
         Assert.StartsWith("widget orders, batch ", call.Via);
         Assert.Equal("b-1", call.IdempotencyKey);
         Assert.Empty(fake.Calls);                                                  // not thirty single calls
-        // the audit says what it was without a value
+        // the audit says what it was without a value: each field of its detail is an id (the request's trace, the batch), a count or a name. The
+        // fields are compared one by one rather than the text searched for an edited value, since a random id can hold the same digits ("df5300cf...").
         var row = h.Audit.Read(new AuditQuery(Verb: ViewsAuditVerbs.Batch, Limit: 5)).Single().Entry;
         var detail = JsonNode.Parse(row.Detail!)!;
-        Assert.Equal((30, 30, "sales", "applied"), (detail["lines"]!.GetValue<int>(), detail["changes"]!.GetValue<int>(), detail["model"]!.GetValue<string>(), detail["status"]!.GetValue<string>()));
-        Assert.Equal(call.BatchId, detail["batch_id"]!.GetValue<string>());
-        Assert.DoesNotContain("300", row.Detail);
+        var expected = new JsonObject
+        {
+            ["trace_id"] = Assert.IsType<string>(detail["trace_id"]?.GetValue<string>()),
+            ["batch_id"] = call.BatchId, ["lines"] = 30, ["changes"] = 30, ["model"] = "sales", ["entities"] = new JsonArray("orders"), ["status"] = "applied",
+        };
+        Assert.True(JsonNode.DeepEquals(expected, detail), $"The audit's detail is {row.Detail}; expected exactly {expected.ToJsonString()}.");
     }
 
     [Fact]

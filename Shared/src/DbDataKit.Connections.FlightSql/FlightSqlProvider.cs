@@ -35,6 +35,15 @@ public sealed class FlightSqlComposer : IConnectionStringComposer
         return string.Join(';', parts);
     }
 
+    /// <summary>The host and port of the string's address (<c>grpc://host:port</c>); null when the string does not follow the grammar.</summary>
+    public ConnectionEndpoint? ReadEndpoint(string connectionString)
+    {
+        ArgumentNullException.ThrowIfNull(connectionString);
+        // a string that does not parse names no address: the caller treats it as one it cannot check, and opening it fails with the grammar's own message
+        if (!FlightSqlLoginValue.TryParse(connectionString, out var login)) return null;
+        return new ConnectionEndpoint(login.Host.Trim('[', ']').ToLowerInvariant(), login.Port);
+    }
+
     public string ApplyPassThroughCredentials(string baseConnectionString, string user, SecretValue password, ConnectionPolicy? policy = null) =>
         throw new ConnectionPolicyException("a Flight SQL data source takes no pass-through credentials: the upstream login is the data source's");
 

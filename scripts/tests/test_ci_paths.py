@@ -42,15 +42,17 @@ class GlobTests(unittest.TestCase):
 
 
 class WorkflowFilterTests(unittest.TestCase):
-    def test_every_product_ci_ignores_the_same_paths_on_both_triggers(self):
+    def test_every_product_ci_ignores_the_same_paths_on_a_push_and_has_no_pull_request_trigger(self):
+        # a pull request runs the workflow Pull request, which calls the product CIs (scripts/affected.py; test_affected.py)
         for name in ci_paths.PRODUCT_WORKFLOWS:
             text = workflow(name)
-            for event in ("push", "pull_request"):
-                self.assertEqual(ci_paths.PRODUCT_IGNORE, ci_paths.trigger_filter(text, event, "paths-ignore"), f"{name} {event}")
+            self.assertEqual(ci_paths.PRODUCT_IGNORE, ci_paths.trigger_filter(text, "push", "paths-ignore"), f"{name} push")
+            self.assertNotRegex(text, r"(?m)^  pull_request:", name)
 
     def test_no_other_workflow_runs_on_every_push_and_pull_request_unfiltered_except_the_fast_ones(self):
         # A new CI workflow that triggers on main without a path filter would run its suite for a planning merge: add it to PRODUCT_WORKFLOWS (or here, if it is fast).
-        fast = {"planning-wip.yml", "repo-checks.yml", "backup-branch-cleanup.yml", "delete-merged-branch.yml", "merge-main-into-next.yml"}
+        fast = {"planning-wip.yml", "repo-checks.yml", "backup-branch-cleanup.yml", "delete-merged-branch.yml", "merge-main-into-next.yml",
+                "pull-request.yml"}   # pull-request.yml starts on every pull request and chooses what to run with scripts/affected.py
         for name in sorted(os.listdir(WORKFLOWS)):
             if not name.endswith(".yml") or name in fast or name in ci_paths.PRODUCT_WORKFLOWS:
                 continue
@@ -75,13 +77,13 @@ class WorkflowFilterTests(unittest.TestCase):
     def test_code_changes_still_start_the_product_suites(self):
         for name in ci_paths.PRODUCT_WORKFLOWS:
             text = workflow(name)
-            for event in ("push", "pull_request"):
+            for event in ("push",):
                 ignore = ci_paths.trigger_filter(text, event, "paths-ignore")
                 for f in CODE:
                     self.assertTrue(ci_paths.would_run(None, ignore, [f]), f"{name} {event} skips {f}")
                 self.assertTrue(ci_paths.would_run(None, ignore, ["planning/ROLES.md", CODE[0]]))
         shared = workflow("shared-ci.yml")
-        for event in ("push", "pull_request"):
+        for event in ("push",):
             self.assertTrue(ci_paths.would_run(ci_paths.trigger_filter(shared, event, "paths"), None, ["Shared/src/DbDataKit.Store/Store.cs"]))
             # a shared test that reads another product's source runs when that source changes
             for scanned in ["DbDataSync/src/DbDataSync.TaskRunner/Runner/SetPreflight.cs", "DbDataBuild/src/DbDataBuild.Execution/MutationGate.cs",
@@ -90,7 +92,7 @@ class WorkflowFilterTests(unittest.TestCase):
 
     def test_repository_checks_and_planning_wip_start_for_docs_only_changes(self):
         checks = workflow("repo-checks.yml")
-        for event in ("push", "pull_request"):
+        for event in ("push",):
             paths = ci_paths.trigger_filter(checks, event, "paths")
             for f in DOCS_ONLY:
                 self.assertTrue(ci_paths.would_run(paths, None, [f]), f"Repository checks {event} skips {f}")

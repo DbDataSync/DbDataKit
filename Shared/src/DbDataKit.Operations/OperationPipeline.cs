@@ -62,6 +62,12 @@ public sealed record OperationError(string Kind, string Message)
 
 public static class OperationErrorKinds
 {
+    /// <summary>
+    /// The caller is not one the pipeline can decide: an agent's caller that does not name its model provider or MCP client (<see cref="OperationCaller.Via"/>). A fault of the code that made the caller, not
+    /// of the person or the agent. Nothing ran.
+    /// </summary>
+    public const string Caller = "caller";
+
     /// <summary>The input does not fit the operation's schema. Nothing ran.</summary>
     public const string Input = "input";
 
@@ -100,7 +106,16 @@ public sealed record OperationRuleDecision(string Kind, string? Rule = null)
 {
     public static readonly OperationRuleDecision Allow = new(OperationRules.Allow);
 
+    /// <summary>
+    /// For a refusal that no rule made, why the stage cannot decide the call: what decides an agent's access cannot be read (<c>agent-policy.yml does not read: ...</c>, <c>the location of model provider
+    /// 'cloud-model' can't be read</c>). The refusal the caller reads and the audit carry it; null for an answer of a rule.
+    /// </summary>
+    public string? Reason { get; init; }
+
     public static OperationRuleDecision Refuse(string rule) => new(OperationRules.Refuse, rule);
+
+    /// <summary>A refusal because what decides the agent's access cannot be read, whatever the rules say: the stage stops the agent and says why, and never loosens.</summary>
+    public static OperationRuleDecision Stop(string reason) => new(OperationRules.Refuse) { Reason = reason };
 
     public static OperationRuleDecision Ask(string rule) => new(OperationRules.Ask, rule);
 }
@@ -145,7 +160,7 @@ public sealed record OperationPipelineOptions
 }
 
 /// <summary>
-/// The one path every adapter calls an operation through. The decision point is here and nowhere else. It checks a call in this order and stops at the first refusal: the role the operation names against
+/// The one path every adapter calls an operation through. The decision point is here and nowhere else. It checks a call in this order and stops at the first refusal: for an agent's call, that it names the model provider or MCP client it runs through (<see cref="OperationCaller.Via"/>); the role the operation names against
 /// the caller's role names; the input against the operation's schema (and sets the caller's channel from it when the operation's input names one); for an agent's call, the agent data rules
 /// (<see cref="IOperationRuleStage"/>); for an agent's call, the person's approval as the operation's traits, the host's prompting and the rules say (reads do not ask, writes of definitions ask once per
 /// session, writes of data, structure changes, deletes, outward and elevated steps ask every time, and so does an operation that says it does, <see cref="Operation.AsksEveryTime"/>; an approver that queues the step ends the call there, as pending). Then the handler runs, the result stages shape its output (<see cref="IOperationResultStage"/>), and
@@ -180,6 +195,10 @@ public sealed class OperationPipeline
         ArgumentNullException.ThrowIfNull(caller);
         var call = new Call(operation, caller);
 
+        // what an agent runs through decides which rules hold for it: an agent's caller without it is a fault of the code that made the caller, so nothing runs
+        if (caller.IsAgent && string.IsNullOrWhiteSpace(caller.Via))
+            return Refuse(call, OperationErrorKinds.Caller, $"'{operation.Name}' is refused: this agent's call does not name its model provider or MCP client. Nothing ran.");
+
         if (!caller.Roles.Contains(operation.Role))
             return Refuse(call, OperationErrorKinds.Role,
                 $"'{operation.Name}' needs the role '{operation.Role}', and {caller.Person} holds {(caller.Roles.Count == 0 ? "no role" : string.Join(", ", caller.Roles.Order(StringComparer.Ordinal)))} here. Nothing ran.");
@@ -202,6 +221,8 @@ public sealed class OperationPipeline
         {
             var rule = await RulesAsync(operation, caller, given, cancellation).ConfigureAwait(false);
             call.Rule = rule.Rule;
+            if (rule.Reason is { } reason)
+                return Refuse(call, OperationErrorKinds.Rule, $"'{operation.Name}' is refused for {caller.Person}'s agent: {reason}. Nothing ran.");
             if (rule.Kind == OperationRules.Refuse)
                 return Refuse(call, OperationErrorKinds.Rule, $"'{operation.Name}' is refused for {caller.Person}'s agent by {rule.Rule}. Nothing ran.");
 
@@ -286,7 +307,7 @@ public sealed class OperationPipeline
         return strictest;
 
         static OperationRuleDecision Explained(IOperationRuleStage stage, OperationRuleDecision decision) =>
-            string.IsNullOrWhiteSpace(decision.Rule)
+            string.IsNullOrWhiteSpace(decision.Rule) && (decision.Kind != OperationRules.Refuse || string.IsNullOrWhiteSpace(decision.Reason))
                 ? throw new InvalidOperationException($"The rule stage {stage.GetType().Name} answered '{decision.Kind}' without naming the rule; a refusal and an ask say which rule and where it was set.")
                 : decision;
     }

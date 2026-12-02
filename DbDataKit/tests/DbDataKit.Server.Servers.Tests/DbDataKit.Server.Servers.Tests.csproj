@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.Testing.Extensions.Retry" />
     <Using Include="Xunit" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
@@ -22,5 +23,8 @@
     <DbDataKitReference Include="Runner.Client" />   <!-- the client that sends the replication set and asks a runner what only a paired client may (plan 33 SC23d2) -->
     <!-- the vendored package store an app build uses (made from the web workspace once per run, or DBDATAKIT_TEST_APP_STORE), as the Gateway's and the Workspace's tests take it -->
     <Compile Include="..\..\..\DbDataGateway\tests\DbDataGateway.Tests\Support\AppStoreSupport.cs" Link="Support\AppStoreSupport.cs" />
+    <!-- the stand-in dbdatabuild and dbdatasync the Workspace's tests run, for an agent authoring Build and Sync projects through the console -->
+    <Compile Include="..\..\..\DbDataWorkspace\tests\DbDataWorkspace.Tests\FakeBuild.cs" Link="Support\FakeBuild.cs" />
+    <Compile Include="..\..\..\DbDataWorkspace\tests\DbDataWorkspace.Tests\FakeSync.cs" Link="Support\FakeSync.cs" />
   </ItemGroup>
 </Project>

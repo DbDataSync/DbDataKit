@@ -51,3 +51,21 @@ public static class ServerOperations
         return new OperationCaller(token.SubjectId, OperationEndpoints.RoleNames(ManagementAuthorization.Effective(token)), OperationConnection.Web);
     }
 }
+
+/// <summary>
+/// A server's record of its operations' calls, in its management audit (<see cref="IAuditLog"/>), in the shape of the management API's other entries: the person and the console the token names, the
+/// operation as <c>project.create</c>, its target and how it ended (<c>ok</c>, or the kind of refusal and its sentence). A call the console relays for an agent arrives as the person's own, so it is
+/// recorded as theirs; the console's audit names the agent and its client.
+/// Design: docs/agent-tools.md#the-consoles-mcp-endpoint
+/// </summary>
+public sealed class ServerOperationAudit(IAuditLog audit, IHttpContextAccessor http) : IOperationAudit
+{
+    public void Record(OperationAuditEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        var token = http.HttpContext?.ManagementTokenOrNull();
+        var outcome = entry.Outcome == OperationAuditOutcomes.Ran ? "ok" : entry.Message is { } message ? $"{entry.Outcome}: {message}" : entry.Outcome;
+        audit.Append(new AuditEntry(entry.At, token?.Client.Id ?? "", token?.Client.Name ?? "", entry.Caller.Person, token?.SubjectName, token?.IsConsole ?? false,
+            entry.Operation.Replace(' ', '.'), entry.Target, outcome, token?.TokenId ?? ""));
+    }
+}

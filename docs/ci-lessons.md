@@ -107,6 +107,7 @@ The CI runners are small (two cores, Windows and Linux), run many jobs at once, 
 | Sync `golden-path` step 04 times out at exactly 15 s on the first SQL Server connection of a Sync process | the first connection of a process takes about 15 s on a busy machine, and the step's wait is 15 s | give the step a wait that does not depend on the first connection (20 s or the connection test's own signal) |
 | Sync TaskRunner integration tests: four fail in one run (about 34 s each), then the node dies; green on reruns | a busy shared machine (not proven); the tests now fail with the failed run's own log (`AssertSucceeded`) | read the log in the failure; fix what it names |
 | Build `WebServerTests.A_request_without_the_token_for_another_host_or_from_another_origin_is_refused` fails in the full unit suite, passes alone (once) | not known; something in the full run it depends on | run the class alone to confirm, then look for shared static state (the server's one-time link, the port) |
+| Build `WebServerTests.A_request_without_the_token_for_another_host_or_from_another_origin_is_refused` fails on Linux with `Expected: Forbidden`, `Actual: OK` for the request with `Origin: https://evil.example`, the one right after the request with `Host: evil.example` | on Linux and macOS the managed `HttpListener` answers a request whose Host matches none of its prefixes with its own 404, keeps the connection for another request, and then closes it with a second, empty `HTTP/1.1 200 OK`. A client that sends its next request on that pooled connection before the stray 200 arrives reads the 200 as its answer: 21 pairs of 2000 in a loop against a bare `HttpListener`. It is a race between the client and the listener, so the test also fails alone, about one run in a hundred | a test that sends a request the listener itself refuses (another Host) sends it with `Connection: close`, so its connection never carries the next request (`WebServerTests.Send`); `The_answer_to_a_request_after_one_for_another_host_is_its_own` repeats the pair 200 times and fails without it |
 | the console story `pending-servers.spec.ts` (reject case) finds the rejected server back in the list | a rejected server re-announces within 30 s, so the row can reappear before the assertion | assert after the next announcement, or hold the announcer while the assertion runs |
 | Sync `BulkLoadIntegrationTests.AMultiSegmentInitialLoad_ThatPartlyCollides_RollsBackWhatItAlreadyEnqueued` gets `Succeeded` where it expects `Failed` (line 312, once) | the collision may not be guaranteed before the first segment completes | make the collision deterministic (a barrier before the first segment completes) |
 | Build `McpServerTests.A_cancelled_request_stops_its_command_and_gets_no_reply_while_the_server_goes_on` fails at `host.Started.Wait(10 s)` on `unit (windows-latest)` (once) | a loaded Windows runner starving the thread pool that runs the in-process fake host (a guess) | wait on the host's own signal with a longer limit |
@@ -545,6 +546,8 @@ second jar on the class path). It downloads them when it builds, unless JDBC is 
 
 ### Build conformance (nightly `dbdatabuild-conformance-full`)
 
+The full conformance run is a job of the promotion run, twice a day on `next`; it has no schedule of its own ("The promotion run").
+
 | Signature | Cause | Fix |
 | --- | --- | --- |
 | `EngineDifferenceProbes...(name: "sqlserver2025-160")`: `N undocumented difference(s): re_matches: engine-error ...` on the nightly only, the PR runs are green | the 2025 probes fall back to the documented differences of the plain `sqlserver` probe (`KnownKey`). Moving `mssql` to SQL Server 2025 made the plain probe agree with DuckDB, so its entries were deleted (cc41cf6e), and the level-160 run lost the entries it shared (REGEXP_LIKE does not exist below compatibility level 170). The PR jobs do not run the 2025 engine; only the nightly does | give the 160 run its own `sqlserver2025-160:<id>` entry with the reason. When an engine entry is deleted from `Known`, run the probe on every engine that falls back to it (`sqlserver2025-160`, locally with `DBDATAKIT_TEST_MSSQL2025` set to any SQL Server 2025) |
@@ -557,16 +560,67 @@ second jar on the class path). It downloads them when it builds, unless JDBC is 
 
 ### Which changes start which workflow
 
-A push to `main` or a pull request that changes **only** planning, documentation or Markdown starts no product suite. The list is `PRODUCT_IGNORE` in
-`scripts/ci_paths.py`, written as the same `paths-ignore` on both triggers (`push` and `pull_request`) of every product CI, so a pull request and its merge
-behave alike (`scripts/tests/test_ci_paths.py` keeps the workflows and the list equal):
+**A pull request** into `main` or `next` starts one workflow, **Pull request** (`.github/workflows/pull-request.yml`). Its first job,
+**What the change affects**, runs `scripts/affected.py` on the files the pull request changes and writes its answer as a table in the run's summary:
+each suite, whether it runs, which of its legs run, and why. The workflow then calls the suites:
 
-| Changed path | Product CIs (Build incl. its conformance groups, Gateway, Kit, Runner, Store, Sync, Workspace) | Shared CI, Distribution files, Distribution MSI | Repository checks | Planning work in progress |
+- **Tier 1, always:** Repository checks (`checks`), and Planning work in progress (`wip`) on a pull request into `next`. A pull request into
+  `main` skips `wip`: the promotion run checks for work in progress on every commit it moves `main` to.
+- **Tier 2, what the change affects:** the product workflows (Build, Gateway, Kit, Runner, Store, Sync, Workspace), Shared CI, Distribution files,
+  Distribution MSI and the Sandbox wslc check, each with the legs the answer names. A suite that is not needed shows as skipped.
+- **Pull request passed:** one check that is green when every job above passed or was skipped as not needed.
+
+Tier 2 starts with tier 1, not after it: a pull request whose planning check fails still runs its suites, so the author sees both results in one run.
+
+How `scripts/affected.py` chooses:
+
+- **The projects:** the .NET projects whose files changed, and every project that references them, directly or through others. It reads the
+  references from the `.csproj` files of `DbDataKit.slnx` (`ProjectReference`, `DbDataKitReference`, the `.props` and `.targets` files a project
+  imports) and the files a project includes from outside its folder. A build file (`Directory.Build.props`, `global.json`, a solution filter) changes
+  every project under its folder.
+- **The web packages:** the packages under `Shared/web` whose files changed, and every package that depends on them, from each `package.json`.
+- **A suite runs** when one of its folders holds an affected project, when its jobs build an affected project (the console's servers and browser
+  jobs start the other products), or when it tests an affected web package. Its .NET build and unit tests run on Linux.
+- **Engines and images** (a suite's engine jobs, the console's image and compose jobs, Build's conformance groups) run only when the suite's own files
+  changed, or `testenv/` changed. A suite that only references the changed code runs its unit tests and skips its engine tests.
+- **Windows legs** run only when a Windows-specific project or file changed: `WINDOWS` in the script (Windows hosting, the Gateway's 32-bit ODBC
+  worker and package script, the MSI, any PowerShell script).
+- **The console's browser stories and web tests** run when a web package or the console's own files changed.
+- **Everything** runs when a file every build or job reads changed (`EVERYTHING` in the script: the root build settings, `.github/actions/`, the
+  pins), when a file matches no rule (a file the script cannot place is never skipped), or when the pull request has the label `ci:full`.
+- **Tier 1 only:** planning, documentation and Markdown (`PRODUCT_IGNORE` in `scripts/ci_paths.py`), the repository's Python scripts and their
+  tests, and the workflows a pull request does not run (`TIER1_ONLY` in the script).
+
+Example: a change to `Shared/src/DbDataKit.Connections.Http` runs Shared CI with its engines, and the unit tests of Build, Gateway, Kit, Runner,
+Sync and Workspace, whose projects reference the library. Sync's engine suite does not start, so no SQL Server, Oracle or MySQL container starts
+for it. Shared CI builds and tests only the shared projects the change affects, from a solution filter the script writes.
+
+To see the answer for a branch before pushing it:
+
+```
+python3 -I scripts/affected.py --base origin/next
+```
+
+**A push** to `main` or `next` runs every leg of each product whose path list matches, Windows and engines included, so whatever a pull request
+skipped is run within the hour of its merge. Once the promotion run ("The promotion run") has been green on `next` for a week, pushes can run only
+what their pull request ran, and every leg then runs only in the promotion run:
+
+- The repository variable `DBDATAKIT_CI_PUSH_AFFECTED` is not set (as now): a push runs every leg.
+- It is `true`: the first job of each suite (`_changes.yml`) runs `scripts/affected.py` on the pushed range (`before..after`) and runs the legs
+  it answers for that suite, with Build's slow engines off, as on the pull request. Set it with
+  `gh variable set DBDATAKIT_CI_PUSH_AFFECTED --body true`, or in Settings, Secrets and variables, Actions, Variables. Delete it to go back.
+  Distribution files, Distribution MSI and the Sandbox wslc check keep their own path lists either way.
+
+A push starts the product workflows as before: a push that changes **only** planning, documentation or Markdown starts no
+product suite. The list is `PRODUCT_IGNORE` in `scripts/ci_paths.py`, written as the `paths-ignore` of the `push` trigger of every product CI
+(`scripts/tests/test_ci_paths.py` keeps the workflows and the list equal):
+
+| Changed path in a push | Product CIs (Build incl. its conformance groups, Gateway, Kit, Runner, Store, Sync, Workspace) | Shared CI, Distribution files | Repository checks | Planning work in progress |
 | --- | --- | --- | --- | --- |
 | `planning/**`, `.claude/**`, `docs/**` (`docs/formats.json` included) | not started | not started | runs; its solution build and pin downloads are skipped | runs |
 | any `*.md` (READMEs, `CLAUDE.md`, `DESIGN.md`, the agent kit's `SKILL.md`, template READMEs) | not started | not started (`!**.md` last in their `paths`) | as above | runs |
 | `DbDataKit/docs/**`, `DbDataSync/docs/**` (the console's module docs, `order.txt` included), `DbDataBuild/docs/**`, `DbDataGateway/docs/**` | not started | not started | as above | runs |
-| anything else, or any of the above together with anything else | as before: started, and the first job (`changes`, `_changes.yml`) decides per product | as before | runs everything | runs |
+| anything else, or any of the above together with anything else | started; the first job (`changes`, `_changes.yml`) decides per product from its path list, and every leg runs, Windows included | as before | runs everything | runs |
 
 Some of those files are read by a build or a test (the console's build turns `DbDataKit/docs` and `DbDataSync/docs` into `/docs/<module>/` and a
 Playwright story opens them; Sync's suite reads `docs/install.md` and the commands of its docs; Shared's suite compares `docs/engine-support.md` and
@@ -580,29 +634,212 @@ green run rather than run the tests again. `scripts/check_docs_commands.py` keep
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
-| a pull request or a push to `main` shows only **Repository checks** and **Planning work in progress** (and Backup branch cleanup on `main`); no product CI run exists for the commit | the change is planning, documentation or Markdown only, so the product CIs were not started; this is the filter, not a fault | nothing to do. To tell a skipped workflow from one that is missing: `gh api "repos/<owner>/<repo>/actions/runs?head_sha=<sha>" --jq '.workflow_runs[].name'` lists what started; run `python3 -I -c "import sys; sys.path.insert(0, 'scripts'); import ci_paths; print([f for f in sys.argv[1:] if not ci_paths.matches(ci_paths.PRODUCT_IGNORE, f)])" $(git diff --name-only <base>...<sha>)`: an empty list means every product CI was skipped by design; a path listed there means the product CIs should have started, so look for a YAML error in the workflow (the Actions tab shows a failed run with no jobs) or a run still queued |
-| a product CI run exists but every job after `changes` is skipped and the run is green | the change touched files outside `PRODUCT_IGNORE` but none of that product's paths (its `_changes.yml` expression) | expected; the run still counts as green for a release |
-| a release fails at `Require a green CI run that covers this commit` with `... changed after the nearest green run and has not been tested` | a commit between the nearest green run and the one released changed code, and no run of the product's CI covers it (a skipped or cancelled run, a commit in the middle of a push) | dispatch the product's CI on `main`, or release the commit that has the run (`-f sha=`); the guard is `scripts/ci_paths.py require-green` |
+| a pull request shows **Pull request** with only `What the change affects`, `checks`, `wip` and `Pull request passed`; every suite is skipped | the change is planning, documentation, Markdown or a repository script, so tier 2 has nothing to run; this is the rule, not a fault | nothing to do |
+| a suite you expected is skipped on a pull request, or runs without its engines or its Windows leg | `scripts/affected.py` found no path from the changed files to that suite: a project reads a file without naming it in its `.csproj`, or a test scans another product's sources | run `python3 -I scripts/affected.py --base origin/next` and read the suite's `why`. Name the file in the `.csproj`, or add the test to `READS` in the script, with a test in `scripts/tests/test_affected.py`. To run everything on the pull request now, add the label `ci:full` and push again (a label alone does not start a run, and a re-run reads the labels the first run saw) |
+| a test fails on `next` (Windows, or an engine suite) after its pull request was green | the pull request ran that suite without the leg, because the change only referenced the failing code or was not Windows-specific; the push to `next` runs every leg | fix it like any other failure; if the change should have run the leg, add its project to `WINDOWS` in the script, or label such pull requests `ci:full` |
+| a pull request fails at `What the change affects` | the script failed (a `.csproj` or `package.json` it cannot read); the suites are skipped and `checks` runs as on a push | read the error; `Pull request passed` stays red until the script runs |
+| a push to `main` shows only **Repository checks** and **Planning work in progress** (and Backup branch cleanup); no product CI run exists for the commit | the change is planning, documentation or Markdown only, so the product CIs were not started; this is the filter, not a fault | nothing to do. To tell a skipped workflow from one that is missing: `gh api "repos/<owner>/<repo>/actions/runs?head_sha=<sha>" --jq '.workflow_runs[].name'` lists what started; run `python3 -I -c "import sys; sys.path.insert(0, 'scripts'); import ci_paths; print([f for f in sys.argv[1:] if not ci_paths.matches(ci_paths.PRODUCT_IGNORE, f)])" $(git diff --name-only <base>...<sha>)`: an empty list means every product CI was skipped by design; a path listed there means the product CIs should have started, so look for a YAML error in the workflow (the Actions tab shows a failed run with no jobs) or a run still queued |
+| a product CI run of a push exists but every job after `changes` is skipped and the run is green | the push touched files outside `PRODUCT_IGNORE` but none of that product's paths (its `_changes.yml` expression) | expected; the run still counts as green for a release |
+| a release fails at `Require a green CI run that covers this commit` with `... changed after the nearest green run and has not been tested` | a commit between the nearest green run and the one released changed code, and no run of the product's CI covers it (a skipped or cancelled run, a commit in the middle of a push) | dispatch the product's CI on `main`, or release the commit that has the run (`-f sha=`); the guard is `scripts/ci_paths.py require-green`. A run called by **Pull request** does not count: the guard looks up runs of the product's own workflow |
 | a release of a planning-only commit fails with `... has no successful 'Repository checks' run` | the commit has no run of the product's CI (planning only), so the guard needs the standalone checks of that commit to be green | wait for Repository checks on that commit, or dispatch it |
-| a pull request with more than 300 changed files does not start a product CI it should | GitHub evaluates path filters on the first 300 changed files only; if those are all planning and docs, the code beyond them is not seen | split the change, or dispatch the product's CI on the branch (`gh workflow run <product>-ci.yml --ref <branch>`, which runs everything) |
-| a required status check stays "Expected — Waiting for status to be reported" and the pull request cannot merge | branch protection requires a check from a workflow whose path filter skipped it: a workflow that does not start reports nothing, so the check never arrives (a job skipped by its `if:` inside a started run does report, as success) | keep required checks to workflows with no trigger filter (Repository checks' `package-versions` job, Planning work in progress), or give the filtered workflow's checks a twin: a small workflow with the inverse filter (`paths` = `PRODUCT_IGNORE`) whose job has the same name and only reports success. Branch protection is not on yet; whoever turns it on picks the required checks with this in mind |
-| a new workflow runs its suite on every planning merge | it triggers on `push`/`pull_request` to `main` without a path filter | give it `PRODUCT_IGNORE` as `paths-ignore` and add it to `PRODUCT_WORKFLOWS` in `scripts/ci_paths.py` (or, if it is fast, to the list in `scripts/tests/test_ci_paths.py`); the test fails until one is done |
+| a push with more than 300 changed files does not start a product CI it should | GitHub evaluates path filters on the first 300 changed files only; if those are all planning and docs, the code beyond them is not seen | dispatch the product's CI on the branch (`gh workflow run <product>-ci.yml --ref <branch>`, which runs everything) |
+| a required status check stays "Expected — Waiting for status to be reported" and the pull request cannot merge | branch protection requires a check under a name **Pull request** does not report: a suite's checks are named `Pull request / <suite> / <job>`, and a skipped suite reports only its calling job | require `Pull request / Pull request passed`, which every pull request reports. Branch protection is not on yet; whoever turns it on picks that check |
+| a new workflow runs its suite on every planning merge | it triggers on `push` to `main` without a path filter | give it `PRODUCT_IGNORE` as `paths-ignore` and add it to `PRODUCT_WORKFLOWS` in `scripts/ci_paths.py` (or, if it is fast, to the list in `scripts/tests/test_ci_paths.py`); the test fails until one is done |
+| `test_affected.py` fails naming a workflow with a `pull_request` trigger | a workflow other than **Pull request** starts on a pull request | remove the trigger and give the workflow a `workflow_call` with a `selection` input; add the suite to `SUITES` in `scripts/affected.py` and a job that calls it to `pull-request.yml` |
+
+### Retries and the retry report
+
+A test that fails in CI runs once more in the same job:
+
+- It passes the second time: the job does not fail. The test is a flake, and the job's retry report lists it.
+- It fails the second time: the job fails, and the retry report lists it too.
+
+Every test that runs is judged this way. A test is never skipped because it failed.
+
+A run in which more than 20 tests failed retries none of them. So many failures at once have one cause, such as an engine that did not start or a
+broken shared library, and running them again only doubles the time the job takes to fail. The run fails, and its retry report and the job's
+summary say how many tests failed in it. "A run" is one test program for xunit v3 (each project of a `--solution` run counts on its own) and one
+command for VSTest. Playwright has no such limit, so it retries every story that failed.
+
+Each test runner retries in its own way:
+
+- **xunit v3** (Shared, the console, Gateway, Runner, Store, Workspace, the sandbox program): the package `Microsoft.Testing.Extensions.Retry`. Every
+  xunit v3 test project references it (`Shared/tests/Directory.Build.props` for the shared projects, the project file for the others). A CI step adds
+  four options to `dotnet test --project ...` or to a built test program:
+
+  ```
+  dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+  ```
+
+  The extension starts the test program again for the failed tests only. With `--retry-failed-tests-max-tests 20` it starts nothing again when more
+  than 20 tests failed, and the log shows a single attempt. Each attempt writes a TRX file under
+  `retry-results/Retries/<id>/<attempt>/`, and the log ends with `Retry summary` and a list of the flaky tests. The package is published under
+  Microsoft's "Testing Platform Tools" licence, not an open source licence. That licence allows its use to test applications released under an
+  open source licence; this repository is MIT.
+- **VSTest** (xunit v2: Sync and Build): `dotnet test` has no retry, so a CI step runs it through `scripts/test_retry.sh`:
+
+  ```
+  bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test DbDataSync.slnf --no-build --configuration Release --filter "Category!=Integration"
+  ```
+
+  The script runs the command with a TRX logger. When tests fail, it runs the command again with a filter that names only them, inside the command's
+  own filter (`(Category!=Integration)&(FullyQualifiedName=...|...)`), and writes each attempt's TRX files in the same layout as xunit v3. When
+  more than 20 tests failed, it prints `vstest: 22 tests failed, more than 20, so none is run again` and exits with the first run's exit code. A theory's
+  cases share one name, so all its cases run again, and only the cases that failed the first time decide the job. The command must not give
+  `--results-directory` or a TRX logger itself. On Windows the step needs `shell: bash`.
+- **Playwright** (the console's and Build's browser stories): `retries: process.env.CI ? 1 : 0` in `playwright.config.ts`, and on CI the JSON
+  reporter writes `results/playwright.json`. A story that passes on its retry is "flaky" in Playwright's own summary and does not fail the run. A
+  story that spends a one-time pairing code before it fails will fail again on its retry for that reason; the report's first failure is the one to read.
+
+Every job that runs tests ends with the step **Report the retried tests**, which uses `.github/actions/retry-report` with `if: ${{ always() }}`:
+
+```yaml
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: runner-windows                     # unique in the run: the suite, the job and its matrix values
+          playwright: DbDataKit/tests/DbDataKit.Server.Web.Tests/results/playwright.json   # only in a job that runs Playwright
+```
+
+The step runs `scripts/test_retry.py report`. When at least one test failed in the job, it does three things:
+
+- It writes the retry report and uploads it as the artifact `retry-report-<name>-<run attempt>`, kept 30 days.
+- It adds a warning to the run for each test, `Retried test (passed on the retry)` or `Retried test (failed twice)`, so the checks page of a green
+  pull request still shows its flakes. A run that was not retried gets one warning, `Tests not retried (more than 20 failed)`, with the
+  number of tests that failed in it.
+- It adds a table of the tests to the job's summary, and under `Tests not retried in <job>` each run that was not retried, with its first failure.
+
+A job in which no test failed uploads nothing.
+
+**The report** is one JSON file per job, `retry-report.json`:
+
+```json
+{
+  "schema": "retry-report/2",
+  "repository": "DbDataSync/DbDataKit",
+  "workflow": "DbDataRunner CI",
+  "job": "runner-windows",
+  "os": "Windows",
+  "run_id": 12345678901,
+  "run_attempt": 1,
+  "run_url": "https://github.com/DbDataSync/DbDataKit/actions/runs/12345678901",
+  "sha": "52e90e790...",
+  "ref": "refs/pull/540/merge",
+  "date": "2026-12-02T09:14:03Z",
+  "tests": [
+    {
+      "suite": "DbDataKit.Runner.Tests",
+      "test": "DbDataKit.Runner.Tests.SchedulerTests.A_loop_that_stalled_and_wakes_up(engine: \"Sqlite\")",
+      "runner": "xunit-v3",
+      "result": "flaky",
+      "attempts": ["failed", "passed"],
+      "first_failure": "System.TimeoutException : Gave up waiting for 1 runs to have started"
+    }
+  ],
+  "not_retried": [
+    {
+      "suites": ["DbDataKit.State.Engines.Tests"],
+      "runner": "xunit-v3",
+      "failed": 48,
+      "limit": 20,
+      "first_failure": "DbDataKit.State.Engines.Tests.MigrationTests.Applies_every_step(engine: \"Postgres\"): Npgsql.NpgsqlException : Failed to connect to 127.0.0.1:15432"
+    }
+  ]
+}
+```
+
+- `job` is the step's `name`; `os` is the runner's (`Linux`, `Windows`); `date` is when the report was written, in UTC.
+- `tests` holds every test that failed at least once in the job:
+  - `suite` is the test assembly (`DbDataKit.Runner.Tests`) or, for Playwright, the folder of the configuration (`DbDataKit.Server.Web.Tests`).
+  - `test` is the name the runner reports, a theory's arguments included; a Playwright story is `<file>:<line> › <describe> › <title>`, as
+    `docs/ci-flakes.md` names it.
+  - `runner` is `xunit-v3`, `vstest` or `playwright`.
+  - `result` is `flaky` (it failed in one attempt and passed in another) or `failed` (it failed in every attempt it ran in).
+  - `attempts` lists each attempt's outcome in order. A theory case that passed first and failed when its theory ran again shows
+    `["passed", "failed"]`, and it does not fail the job.
+  - `first_failure` is the first failed attempt's message, cut at 4,000 characters.
+- `not_retried` holds each run in which more than 20 tests failed, so none was run again. Its tests are not listed in `tests`:
+  - `suites` are the test assemblies of the run.
+  - `runner` is `xunit-v3` or `vstest`.
+  - `failed` is the number of tests that failed in the run, and `limit` is 20.
+  - `first_failure` is the name and message of the first failed test, in the order of their names.
+- `retry-report/1` is the same without `not_retried`. The promotion run reads both.
+- A version with other fields or other meanings gets the next `schema` number. A reader checks `schema` first and skips a file whose number it
+  does not know.
+
+To list the tests retried in the last week, a job or a person lists the repository's artifacts whose names start with `retry-report-` and that
+were created in the last seven days, downloads each one and reads its `tests`. The artifacts API filters by exact name only, so the listing keeps
+the prefix itself:
+
+```
+gh api --paginate "repos/<owner>/<repo>/actions/artifacts?per_page=100" \
+  --jq '.artifacts[] | select(.name | startswith("retry-report-")) | [.created_at, .name, .archive_download_url] | @tsv'
+```
+
+**The check.** `scripts/check_test_retry.py`, in Repository checks, fails in these cases:
+
+- A workflow step runs xunit v3 tests without the four options.
+- A step runs `dotnet test` on a VSTest project without the script.
+- A job that runs tests has no report step.
+- A Playwright configuration does not retry once on CI or has no JSON reporter.
+- A workflow runs `scripts/test_retry_probe.py`.
+
+The release workflows are left out of the first four: they build what a green CI run already tested.
+
+**Checking the retry by hand.** `scripts/test_retry_probe.py` shows that the retry works with each runner, on planted tests. No workflow runs it.
+Run it on a machine after changing the retry setup:
+
+- `Microsoft.Testing.Extensions.Retry`, `xunit.v3`, `xunit`, `xunit.runner.visualstudio`, `Microsoft.NET.Test.Sdk` or `@playwright/test` gets a
+  new version.
+- `scripts/test_retry.py`, the options of the xunit v3 test steps, or the `retries` or reporters of a Playwright configuration change.
+
+```
+cd DbDataBuild/tests/DbDataBuild.Web.Tests && npm ci && cd -     # only for the Playwright case
+python3 -I scripts/test_retry_probe.py --out /tmp/retry-probe --playwright-dir DbDataBuild/tests/DbDataBuild.Web.Tests
+```
+
+Leave out `--playwright-dir` to check only xunit v3 and VSTest; `--runner xunit-v3` picks one runner. The probe builds small test projects at the
+package versions of `Directory.Packages.props`, which takes about a minute. With each runner it plants a test that passes, one that fails once, one
+that fails every time and a theory of 21 cases that fail every time, and runs three cases:
+
+- **once:** only the test that fails once fails. The run passes, and the report lists that test as `flaky`.
+- **twice:** the test that fails every time fails too. The run fails, and the report lists that test as `failed`.
+- **mass:** the 21 cases fail as well, 22 tests in all. The run fails, no test runs again, and the report names the run under `not_retried`.
+  Playwright skips this case.
+
+The last line is `the retry works for xunit-v3, vstest, playwright: ...` when every case behaves. Otherwise each problem is printed as an
+`::error::` line, and the reports of each case are in the `--out` folder. Mention the run and its result in the pull request that changes the
+retry setup.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| a green job shows the warning `Retried test (passed on the retry)` | a flaky test: it failed and then passed with no change | find it in `docs/ci-flakes.md`; when it is not there, add its entry with a fix task, as for any new flake |
+| a red job shows the warning `Tests not retried (more than 20 failed)` and its log shows one attempt | more than 20 tests failed in one run, so the retry ran none of them again | read the first failure the warning and the summary name; it is usually the one cause, such as an engine container that did not start |
+| `check_test_retry.py` names a step `runs an xunit v3 suite without --retry-failed-tests 1` (or `--retry-failed-tests-max-tests 20`) | a new test step was written without the options | add `--retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"`, and the report step at the end of the job |
+| `Unknown option '--retry-failed-tests'` when a test program starts | the test project does not reference `Microsoft.Testing.Extensions.Retry` | add `<PackageReference Include="Microsoft.Testing.Extensions.Retry" />` beside `xunit.v3` in the project, or put the project under `Shared/tests` |
+| `error: unknown option: --retry-failed-tests` when a built test program is run directly (`tests/<Name>/bin/Release/net10.0/<Name>`) | without `<UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>` the program runs xunit's own console runner, which has no retry; `dotnet test --project` starts it in Microsoft.Testing.Platform mode either way. The projects under `Shared/tests` set it; the products' test projects do not | run it with `dotnet test --project`, or set the property in the project |
+| `error NU1010: The following PackageReference items do not define a corresponding PackageVersion item` for every package of every project, `xunit.v3` included | `Directory.Packages.props` is not well-formed XML, for example `--` inside a `<!-- -->` comment, which XML forbids; MSBuild then reads no `PackageVersion` at all | keep `--` out of the file's comments; `python3 -c "import xml.dom.minidom as m; m.parse('Directory.Packages.props')"` names the line |
+| `dotnet test --solution DbDataKit.Shared.slnx` stops at once with `Unable to proceed with project '.../DbDataKit.Runner.TestPackage.csproj'. Ensure you have a runnable project type` | `Shared/tests/Directory.Build.props` gives every project under `Shared/tests` the retry package, and it makes a helper project (a test package, a child program, a probe) look like a test program to `dotnet test`; the helpers remove `xunit.v3` but kept the retry package | a project under `Shared/tests` that is not a test removes both: `<PackageReference Remove="xunit.v3" />` and `<PackageReference Remove="Microsoft.Testing.Extensions.Retry" />` |
+| `vstest: the run failed (exit code 1) and its results name no failed test` | the build failed, the test host crashed, or no test matched the filter; nothing can be run again by name | read the log above the line; a crash names the test that was running in the host's own output |
+| the report step prints `no Playwright report at ...` | the browser stories did not run, or the run stopped before writing its report (a `webServer` that never started) | read the step that ran `npx playwright test` |
 
 ### The next branch
 
 Code reaches `main` through `next` (CLAUDE.md, "Branches"). A subject's pull request from `work/<slug>` goes into `next` and merges when its checks
-are green. Planning and docs go to `main` straight away. **Planned:** a promotion run that fast-forwards `main` to a commit of `next` whose full
-run passed. Until it exists, code reaches `main` by hand: when the owner says so, a session or the reviewer fast-forwards `main` to a commit
-of `next` whose runs on `next` are green (`git push origin <sha>:refs/heads/main`, a fast-forward only, never forced). The first such push brings
-`promotion.yml` to `main`, so its schedule can run.
+are green. Planning and docs go to `main` straight away. Code reaches `main` through the promotion run ("The promotion run"), which
+fast-forwards `main` to a commit of `next` that passed tier 3. Its schedule and its dispatch work only once `promotion.yml` is on `main`. Until
+then, when the owner says so, a session or the reviewer fast-forwards `main` by hand to a commit of `next` whose runs on `next` are green
+(`git push origin <sha>:refs/heads/main`, a fast-forward only, never forced). The first such push brings `promotion.yml` to `main`.
 
 Every task branch and every `work/<slug>` starts from `origin/next` and merges `next` when it moves, so it is tested against the code it will merge
 into. `next` always contains `main`, so a branch made from it has every planning and docs change too.
 
 What runs where:
 
-- A pull request into `next`: the same workflows as a pull request into `main` (the product CIs, Shared CI, Distribution files, Distribution MSI,
-  Repository checks, and Planning work in progress, which fails while a file exists under `planning/wip/`).
+- A pull request into `next`: the workflow **Pull request**, which runs Repository checks, Planning work in progress (it fails while a file
+  exists under `planning/wip/`) and the suites the change affects ("Which changes start which workflow"). A pull request into `main` runs the
+  same, without Planning work in progress.
 - A push to `next` (a pull request merged into it): the same workflows as a push to `main`.
 - A push to `main`: those workflows, and **Merge main into next** (`.github/workflows/merge-main-into-next.yml`). It merges `main` into `next`, or
   fast-forwards `next` when `next` has nothing of its own, and pushes without forcing. A conflict fails the run: its summary names the files, and
@@ -610,7 +847,7 @@ What runs where:
 
 `scripts/check_branches.py` (in Repository checks) fails when a workflow or script pushes to `main`, pushes every branch, or pushes without naming
 a branch, and when a workflow runs for `main` but not for `next`. The one file it allows to push to `main` is the promotion run's,
-`.github/workflows/promotion.yml`, which does not exist yet.
+`.github/workflows/promotion.yml`, and it fails when that file forces a push (`--force`, `-f`, `--force-with-lease`, a `+` refspec).
 
 Example: a session pushes a change to `planning/CI.md` to `main`. Within a few minutes **Merge main into next** shows "Merged 'main' (…) into
 'next'", and `git log origin/next -1` is a merge commit with that change.
@@ -623,6 +860,122 @@ Example: a session pushes a change to `planning/CI.md` to `main`. Within a few m
 | a merge commit `Merge main (...) into next` on `next` has no product CI run | the workflow pushes with its own token, and a push made with that token starts no workflow | expected: what it brings from `main` is planning and docs, or code that was tested on `next` already |
 | `check_branches.py`: `<file>:<line>: runs on pull requests into main and not on pull requests into next` | a workflow lists `main` in `branches:` of a trigger and not `next` | add `next` (`branches: [main, next]`); a workflow meant for `main` alone goes in `MAIN_ONLY` of the check, with the reason |
 | `check_branches.py`: `` `git push` writes main `` or `names no destination` | a workflow or script pushes to `main`, or runs a bare `git push` whose branch depends on what is checked out | push code to `next` through a pull request; in a script, name the branch (`git push origin "$SHA:refs/heads/<branch>"`) |
+
+### The promotion run
+
+The workflow **Promotion** (`.github/workflows/promotion.yml`) runs tier 3 on one commit: every suite with every leg. When it was started on
+`next` and every suite passed, it fast-forwards `main` to that commit.
+
+What tier 3 runs: Repository checks, Planning work in progress, Shared CI (with the State and Scheduling suites on the previous engines), the
+CI of every product (Build, Gateway, the console, Runner, Store, Sync, Workspace) with its engines, Windows legs, web tests and browser stories,
+Build's slow engines and its full conformance run (`dbdatabuild-conformance-full.yml`, which has no schedule of its own), Distribution files,
+Distribution MSI and the Sandbox wslc check. Each is its own workflow, called with no selection, so it runs what a push runs when everything
+changed.
+
+When it runs:
+
+- **Twice a day** (03:41 and 15:41 UTC). The schedule runs on `main`, whose head is not the commit to test, so the scheduled run only starts
+  a run on `next`. It starts nothing when `next` is the same commit as `main`, or when the head of `next` already has a green or running
+  Promotion run.
+- **By hand**, on any branch:
+
+  ```
+  gh workflow run promotion.yml --ref next                     # tier 3 on the head of next, then the fast-forward of main when green
+  gh workflow run promotion.yml --ref next -f promote=false    # tier 3 only; the summary says what the fast-forward would do
+  gh workflow run promotion.yml --ref main                     # tier 3 on the head of main, before a stable release
+  ```
+
+  A run started on any branch but `next` never pushes: its last job says what it would do.
+
+The run's last two jobs:
+
+- **Tier 3 report** (`scripts/promotion.py report`) writes the run's summary. A red run lists the suites that did not pass (failed, cancelled
+  or skipped) and the jobs that failed in them. Every run lists the tests retried in the last seven days, from the retry reports of every CI
+  run ("Retries and the retry report"): each test, how often it passed on its retry, how often it failed twice, in which jobs, and its newest
+  failure. The job fails when a suite did not pass, so `main` stays where it was.
+- **Fast-forward main** pushes the tested commit to `main` with `git push origin "$SHA:refs/heads/main"`, a plain push that GitHub refuses
+  when it is not a fast-forward. It needs nothing but the run's own token with `contents: write`: the commits are already in the repository, so
+  this token may move `main` over changes to workflow files too. A push made with this token starts no workflow, so `main` runs nothing again
+  for a commit tier 3 has tested. The protection of `main` may block force pushes and deletion; a rule that requires a pull request or a status
+  check refuses this push.
+
+To see the tests retried in the last week from a machine:
+
+```
+python3 -I scripts/promotion.py retried --repo DbDataSync/DbDataKit
+```
+
+**A stable release** (`suite-release.yml` and each product's release workflow, without `beta`, `snapshot` or `dry_run`) needs a green tier 3
+run. The step **Require a green tier 3 run** (`scripts/promotion.py require-green`) passes in two cases:
+
+- The commit has a successful Promotion run that was dispatched (a scheduled run on `main` tests nothing and does not count).
+- The nearest commit before it (first parents) has one, only planning, documentation or Markdown changed since, and the commit's own
+  Repository checks run is green.
+
+Otherwise the release stops before it builds anything, naming the missing run. Example: `main` is at a commit of `next` that the promotion run
+moved it to, followed by a planning push. The release of `main` passes, because the planning commit is covered by the run on the commit before
+it. A beta or a snapshot needs no tier 3 run.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| **Fast-forward main** fails with `main (...) has commits that the tested commit ... lacks, so it cannot be fast-forwarded` | a planning or docs push reached `main` after the head of `next` was made, and **Merge main into next** has not brought it into `next` yet (or failed with a conflict) | nothing, when **Merge main into next** is green: the next Promotion run tests the merge and moves `main`. When it failed, fix that first ("The next branch") |
+| **Fast-forward main** fails with `moved during the run, so the push is not a fast-forward` | a push reached `main` while tier 3 ran | as above |
+| **Fast-forward main** fails with `The protection of main refused the push of GitHub Actions` | a branch protection or ruleset on `main` requires a pull request or a status check | the owner's setting: protect `main` against force pushes and deletion only, or let GitHub Actions bypass the rule |
+| **Tier 3 report** fails and lists a suite as `skipped` | a suite's job did not start, often because the called workflow did not parse | open the suite's job in the run; a workflow that does not parse fails at once with no jobs ("Workflow files") |
+| a stable release fails at `Require a green tier 3 run` with `no successful 'Promotion' run (promotion.yml) covers ...` | no dispatched Promotion run passed on the commit, or code changed after the nearest one | start one on `main` (`gh workflow run promotion.yml --ref main`) and release again when it is green, or release the commit `main` was promoted to (`-f sha=<commit>`) |
+| a scheduled Promotion run on `main` shows only the job `start` | the schedule only starts the run on `next`; its notice says why it started nothing (no new commit, or a run already green or running) | look at the runs on `next` (`Tier 3 on next`) |
+
+### The status page
+
+`STATUS.md` on the branch `status` shows where every plan and subject stands and how the backlog moves. GitHub draws it, charts included. Open it
+at `https://github.com/DbDataSync/DbDataKit/blob/status/STATUS.md`. It is rewritten every three hours.
+
+The workflow **Status page** (`.github/workflows/status.yml`) writes it every three hours (at 23 minutes past), after each Promotion run, and when
+started by hand (`gh workflow run status.yml`). It checks out `next` with its history, runs `scripts/status_page.py` (Python, standard library
+only; no build and no engine) and adds one commit with the new `STATUS.md` on top of `status`. The run takes about 15 seconds. The checkout
+leaves out the contents of old files (`--filter=blob:none`, which `sparse-checkout` turns on), and the script fetches the old subject files the
+trend reads in one request.
+
+The page counts on `next`. `next` holds all planning: a planning push to `main` reaches it through **Merge main into next**, and a subject's task
+branches merge into it. The page shows:
+
+- **Totals:** the open tasks of every subject by status, and the open proposed decisions.
+- **Plans:** each plan of `planning/plans/`, its tasks counted by status.
+- **Subjects:** each subject in the order of `planning/README.md`, with its index status, its open tasks by status and its open proposed decisions.
+- **Trend:** two Mermaid charts with one point per day, from the first commit of `planning/` to today. The first shows the tasks opened and closed
+  each day. The second shows the open tasks at the end of each day. A table under them holds the same numbers.
+- **Tests retried in the last 7 days:** the table the Tier 3 report shows ("The promotion run"), read from the retry reports.
+
+A task's status is the one `scripts/plan_status.py` prints, with two differences:
+
+- **Merged** means a commit on `next` names the task, where `plan_status.py` looks at `main` unless it is given `--base next`.
+- **In progress** is split in two. A task is **ready** when the head of its branch `backup/<slug>-<n>` has no wip file for it
+  (`planning/wip/<SLUG>/<SLUG>-<n>.md`), so it waits for the reviewer. It is **in progress** while the file is there.
+
+The trend reads every first-parent commit of `next` that changed `planning/`, dated by when it landed. A task is opened on the day its row first
+appears in a subject's task table and closed on the day the row leaves it. A row leaves when the task merges, when it moves to another subject under
+a new id, or when it is dropped. The rows of the first commit of `planning/` are the backlog the trend starts with, not tasks opened that day.
+
+To see the page of your own checkout, without the retried tests:
+
+```
+python3 -I scripts/status_page.py --no-retried > /tmp/STATUS.md
+```
+
+`scripts/check_branches.py` lets only `.github/workflows/status.yml` push to `status`, and lets that file push nowhere else and never force.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| **Status page** fails at `Commit the page to the branch status` with `rejected` or `non-fast-forward` | `status` moved between the fetch and the push. The run's concurrency group lets one run at a time, so this happens only when someone pushed to `status` by hand | rerun it. Never push to `status` yourself: the next run builds on what it finds |
+| the page says `The retry reports could not be read: ...` | the artifacts API failed or the run lacked `actions: read` | the next run tries again; the Promotion run's summary has the same table |
+| the trend shows a day where many tasks were both opened and closed | a subject was split, merged or renumbered that day: its rows left under the old ids and came back under new ones | expected; the open-tasks line shows the net change |
+
+### Workflow files
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| Shared CI's job `DbDataKit (...)` passes in seconds on a push or in the promotion run, its steps Restore, Build and Test skipped, and on Windows fails at `Post Run actions/setup-dotnet` with `Cache folder path is retrieved for .NET CLI but doesn't exist on disk` | the steps ran only `if: steps.pick.outputs.count != '0'`; the step `pick` runs only on a pull request, so elsewhere its output is null, and GitHub compares null and `'0'` as the number 0, which makes them equal | test the input first: `if: ${{ !inputs.affected-only || steps.pick.outputs.count != '0' }}`. A step's output that may be missing is never compared with `'0'` or `''` alone |
+| a run is named after the workflow's path (`.github/workflows/x.yml`), fails at once and has no jobs; the API gives no reason | the file is not valid YAML, or not a valid workflow. A colon followed by a space inside a value that is not quoted is the usual cause: `run-name: ${{ ... 'Promotion: start' ... }}` | quote the value. To find the line before pushing, run `actionlint` (`pip install actionlint-py` in a virtual environment): it names the file, the line and the column |
 
 ### Telemetry tests (plan 22a GP28, GP29)
 
@@ -736,6 +1089,7 @@ Example: a session pushes a change to `planning/CI.md` to `main`. Within a few m
 | `ConsoleHousekeepingTests...(engine: "mssql")` (or another test that opens a state database on the testenv SQL Server) fails with `SqlException: Execution Timeout Expired` / `Unknown error 258` at `SqlTransaction.Commit()` in `StateMigrator.InTransaction`, under `StateDatabase.EnsureSchema` | the engine was slow, not the migration: the test's database is new and its own (`ScratchStateDatabase`), so no other test migrates it, and a commit takes no locks; it only waits for its log write. As far as this reading of SqlClient goes, that wait is bounded by the connection's `Connect Timeout` (15 s by default), and the test ended after 24 s. Re-run once; listed in `docs/ci-flakes.md` |
 | `Repository checks` fails in `test_check_plans.CheckPlans.test_the_repository_is_consistent` with `planning/plans/<NAME>.md: names <TASK>, which is neither a task of a subject nor merged ...; the git history is missing or shallow` (on `main` since the first plans, AGENTDEV and SYNCDONE) | the job checks out a shallow clone (fetch-depth 1); the workflow step runs `check_plans.py --history-optional`, but the unittest that checks the repository called `check.problems(root)` without it, so every plan entry whose task had left its subject failed | the repository test passes `history_optional=True`, as the step does; `CheckPlanFiles` keeps proving the history check on a small git repository of its own; a check run on the repository both by a workflow step and by a unittest gets the same options in both, tried on a `git clone --depth 1` |
 | `ConnectionChannelTests.No_secret_part_of_the_address_is_in_the_failure_the_row_or_the_log(failure: "dns")` fails once in a while with `Assert.DoesNotContain() Failure: Sub-string found`, `Found: "9f3a"` inside `...-009fd86c9f3a for channel alerts` | the test searched the log for the hex fragment `9f3a` of a secret, and every log line carries the message's random GUID, which holds a given four-hex-digit run about once in a thousand runs | a fragment a test searches for to prove a leak holds a character no GUID, timestamp or generated id is written with (a letter past `f`, `&`, `=`, `%`); `ConnectionChannelTests.A_secret_fragment_is_found_when_planted...` checks each fragment that way and that a planted one is still found |
+| Views.Hosting `ViewsActionsTests.Thirty_staged_edits_are_one_call_to_the_store_of_thirty_changes_as_the_viewer` fails once in a while with `Assert.DoesNotContain() Failure: Sub-string found`, `"300"` inside `"batch_id":"df5300cf..."` of the audit's detail | the test proved no edited value reached the audit by searching the detail's whole text for `300`, and the detail holds the batch's random id and the request's trace id, and a 32-digit hex id holds a given three-digit run in about one run of 140 | a test that proves a value is not in a record compares the record's fields one by one (here the detail must be exactly the trace id, the batch id, the counts, the model, the entities and the status); a search of the whole text also matches the digits of a generated id |
 
 ## Working in a session (not CI, but it costs the same time)
 

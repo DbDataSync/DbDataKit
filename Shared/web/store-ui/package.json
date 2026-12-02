@@ -13,6 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@dbdatakit/data-grid": "*",
     "react": "^19.2.8",
     "react-dom": "^19.2.8"
   },

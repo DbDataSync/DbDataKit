@@ -185,7 +185,7 @@ It validates the manifest, stages the version, and when every instance is ready 
 
 **Built** (IX16, IX17; the runner's side is in [`DbDataRunner/README.md`](../DbDataRunner/README.md)):
 
-- A **dry run** (`tasks run <task> --dry-run`) runs the task so that it reads the outside system and the kit refuses writes. The job sees `Run.DryRun`; progress is not saved, the file ledger and the inbox are not changed, `OutsideHttpOptions.DryRun` refuses a request that is not a read, a `WriteGate` with `DryRun` runs no statement, and the run's log lists what it would have done (`Dry run, would: ...`). A job tells its own clients: `new OutsideHttp(client, new OutsideHttpOptions { DryRun = Run.DryRun, OnWouldSend = Run.WouldDo })`, and calls `Run.WouldDo(...)` where it skips a write of its own. **A job that writes through its own HTTP client or code bypasses the kit's guard: the guarantee holds for the kit's clients and landing helpers only.** A dry run starts no task that follows it. Test a job's dry run with `new RunSimulator<Job>(dryRun: true)`.
+- A **dry run** (`tasks run <task> --dry-run`) is queued only for a task whose manifest declares the capability `dry-run` (`capabilities: [dry-run]`); the Runner refuses it for any other task, naming the task, because that task would run for real. The manifest the kit generates for an integration does not declare it. A dry run runs the task so that it reads the outside system and the kit refuses writes. The job sees `Run.DryRun`; progress is not saved, the file ledger and the inbox are not changed, `OutsideHttpOptions.DryRun` refuses a request that is not a read, a `WriteGate` with `DryRun` runs no statement, and the run's log lists what it would have done (`Dry run, would: ...`). A job tells its own clients: `new OutsideHttp(client, new OutsideHttpOptions { DryRun = Run.DryRun, OnWouldSend = Run.WouldDo })`, and calls `Run.WouldDo(...)` where it skips a write of its own. **A job that writes through its own HTTP client or code bypasses the kit's guard: the guarantee holds for the kit's clients and landing helpers only.** A dry run starts no task that follows it. Test a job's dry run with `new RunSimulator<Job>(dryRun: true)`.
 - A **sandbox run** is a run that succeeded in a channel other than `prod`, where the slots are bound to that channel's own (sandbox) connections. An administrator may require one before a version is promoted (`package require-sandbox-run on`): `activate` and `switch` on `prod` then refuse a version that has had none (a dry run does not count).
 - In a **non-production channel** a task is refused the connection `prod` binds the same slot to when its run starts, unless an administrator recorded the choice (`package allow-production-binding`); a slot with no binding in the channel is refused naming the slot. The manifest does not say which slots send, so every slot whose connection is not read-only is held to the rule.
 
@@ -239,12 +239,14 @@ The Runner checks each call before anything reaches the system:
   the parse refuses it. A statement polyglot-sql cannot parse is refused too. PostgreSQL's `table orders` is one: write
   `select * from orders` instead.
 - Before a database connection opens, the host and port in its secret connection string must be the ones saved with the connection. Then the
-  address must be on the Runner's outbound list. A file server and an HTTP API are checked against the list the same way, and every connection
+  address must be on the Runner's outbound list. While the list limits the Runner, a connection string with no address the Runner can read is
+  refused with `outbound-unknown`. An ODBC string that names a DSN (`DSN=warehouse`) is one, because its server is in the driver manager's
+  settings: write `Driver={ODBC Driver 18 for SQL Server};Server=db.example,1433;...` instead. A file server and an HTTP API are checked against the list the same way, and every connection
   an HTTP client opens is checked too, so a redirect or a paging link to a host that is not listed is refused.
 - An HTTP request names a path under the connection's address. A full address such as `https://other.example/orders` is refused.
 
 A refused call fails in the task with a `ConnectionApiException` of kind `Permission` and a code: `binding-read-only`,
-`address-outside-connection`, `outbound-refused` or `outbound-mismatch`. Example: a job that runs `delete from orders` on a read-only
+`address-outside-connection`, `outbound-refused`, `outbound-mismatch` or `outbound-unknown`. Example: a job that runs `delete from orders` on a read-only
 `warehouse` slot gets "The slot 'warehouse' is bound to the connection 'warehouse_db' for reading only, so a statement that changes the database
 is refused before it reaches the system. [binding-read-only]".
 

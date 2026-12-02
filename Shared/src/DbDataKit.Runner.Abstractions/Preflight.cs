@@ -28,12 +28,12 @@ public static class Preflight
     public const int MaxDocumentBytes = 60 * 1024;
 
     /// <summary>
-    /// The task as a manifest declares it: by hand only, the package's <paramref name="slots"/>, one run at a time, one attempt, and the step <see cref="StepName"/>. Its <paramref name="inputs"/> (none by default) each have a default, since a
-    /// control service starts it with none.
+    /// The task as a manifest declares it: by hand only, the package's <paramref name="slots"/>, one run at a time, one attempt, the step <see cref="StepName"/>, and a dry run (<see cref="TaskCapabilities.DryRun"/>: a preflight
+    /// that declares itself this way says what it would read and reads nothing). Its <paramref name="inputs"/> (none by default) each have a default, since a control service starts it with none.
     /// </summary>
     public static PackageTask Declare(IReadOnlyList<ConnectionSlot> slots, TimeSpan? timeout = null, IReadOnlyList<TaskInput>? inputs = null) =>
         new(TaskName, new TaskEntry(), new Schedule(), [TaskTrigger.ByHand()], inputs ?? [], slots, ProgressDeclaration.Empty,
-            new TaskLimits(Timeout: timeout ?? TimeSpan.FromMinutes(30), Concurrency: 1, Attempts: 1), [], [], Steps: [new TaskStep(StepName)]);
+            new TaskLimits(Timeout: timeout ?? TimeSpan.FromMinutes(30), Concurrency: 1, Attempts: 1), [], [TaskCapabilities.DryRun], Steps: [new TaskStep(StepName)]);
 
     /// <summary>
     /// The document one part of a preflight records: the part's name, its findings and, when it fits, the <paramref name="detail"/> it was read from (a command's own document). A detail that would take the document past

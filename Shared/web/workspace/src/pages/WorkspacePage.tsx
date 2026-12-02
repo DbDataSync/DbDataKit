@@ -24,6 +24,7 @@ import { SyncScriptsPanel } from './SyncScriptsPanel'
 import { SyncFileEditor, SyncSetOverview } from './SyncSetPanel'
 import { IntegrationManifestEditor, IntegrationOverview } from './IntegrationPanel'
 import { editorKindOf } from '../editors'
+import { TableFileFileEditor } from './TableFilePanel'
 import { useLiveCheck } from '../useLiveCheck'
 
 const when = (iso: string) => (iso ? new Date(iso).toLocaleString() : '')
@@ -77,7 +78,7 @@ function FileEditor({ project, id, kind, path, paths, editable, canWrite, onGone
   const problem = pathProblem(target.trim())
   const editorKind = editorKindOf(kind, path)
   const catalog = useCatalogRead(project, id)
-  const live = useLiveCheck({ project, id, text, enabled: editorKind !== null && editable && canWrite && !loaded.isLoading && !loaded.error, flush: async () => (typedHere && dirty ? await save.mutateAsync() : file.saved) })
+  const live = useLiveCheck({ project, id, text, enabled: editorKind !== null && editorKind !== 'table-file' && editable && canWrite && !loaded.isLoading && !loaded.error, flush: async () => (typedHere && dirty ? await save.mutateAsync() : file.saved) })
   const onText = (value: string) => { if (closed.current) return; setTypedHere(true); draft.edit(path, value) }
   return (
     <div data-testid="wsp-editor" data-path={path}>
@@ -117,7 +118,10 @@ function FileEditor({ project, id, kind, path, paths, editable, canWrite, onGone
       {!loaded.error && !loaded.isLoading && editorKind === 'integration-manifest' && (
         <IntegrationManifestEditor path={path} text={text} onText={onText} readOnly={!editable || !canWrite} live={live} onOpen={onOpen} />
       )}
-      {!loaded.error && !loaded.isLoading && editorKind !== null && editorKind !== 'store-model' && editorKind !== 'build-file' && editorKind !== 'integration-manifest' && (
+      {!loaded.error && !loaded.isLoading && editorKind === 'table-file' && (
+        <TableFileFileEditor kind={kind} path={path} paths={paths} text={text} onText={onText} readOnly={!editable || !canWrite} onOpen={onOpen} />
+      )}
+      {!loaded.error && !loaded.isLoading && editorKind !== null && editorKind !== 'store-model' && editorKind !== 'build-file' && editorKind !== 'integration-manifest' && editorKind !== 'table-file' && (
         <SyncFileEditor kind={editorKind} path={path} text={text} onText={onText} readOnly={!editable || !canWrite} live={live} onOpen={onOpen} catalog={catalog.read} paths={paths} />
       )}
       {!loaded.error && !loaded.isLoading && editorKind === null && (

@@ -15,7 +15,9 @@ a time). This page is the machine side of a session with several workers: worktr
 - A finished worktree is removed (`git worktree remove -f -f .claude/worktrees/agent-<id>`); its branch stays until the `work/<slug>` pull request that
   carries it merges (`docs/branch-cleanup.md`).
 - `python3 -I scripts/plan_status.py <NAME>` prints the plan `planning/plans/<NAME>.md` with the status of each task: merged, in progress, blocked or not
-  started. It reads the local refs, so run `git fetch origin` first; with `--remote` it asks `origin` for the `backup/*` branches.
+  started. It reads the local refs, so run `git fetch origin` first; with `--remote` it asks `origin` for the `backup/*` branches. A task counts as
+  merged when a commit on `main` names it; with `--base next` a commit on `next` counts too, as on the status page (`docs/ci-lessons.md`, "The status
+  page"), which shows every plan and subject at once.
 - `check_solution.py` and `check_docs_commands.py` also scan `.claude/worktrees`, so in the main checkout they can fail only because agent worktrees exist:
   run them from a clean path or ignore a complaint that names only a worktree path.
 
@@ -78,3 +80,4 @@ When the owner's plan has a usage window (for example a 5-hour limit), the sessi
 | Reserved words (`exit`, `identity`) as column names | Only the engine legs find them; run the SQL Server and PostgreSQL legs of a new module before the first push when disk allows |
 | A stop hook nags to push while CI runs | Answer with the run state; push when idle |
 | Disk full | Prune docker images, remove finished worktrees, one build at a time |
+| A `git worktree add` fails (a stale local branch of that name) and the next command runs in the shared checkout, merging or committing there | Chain the steps so a failure stops them: `git worktree add -B <branch> <dir> origin/next && cd <dir> && git merge ...`; `-B` reuses a stale local branch. If it happens, `git merge --abort` or `git reset --keep` the shared checkout back to where it was, and say so in the report |

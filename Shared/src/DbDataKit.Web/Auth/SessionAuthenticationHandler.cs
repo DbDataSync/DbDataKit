@@ -123,6 +123,7 @@ public sealed class SessionAuthenticationHandler(
             new Claim(AgentClientClaims.Client, signIn.ClientName),
             new Claim(AgentClientClaims.ClientId, signIn.ClientId),
         ]);
+        if (signIn.Connection is { Length: > 0 } connection) ((ClaimsIdentity)ticket.Principal.Identity!).AddClaim(new Claim(AgentClientClaims.Connection, connection));
         return AuthenticateResult.Success(ticket);
     }
 

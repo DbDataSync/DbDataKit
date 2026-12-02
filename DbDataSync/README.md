@@ -84,6 +84,10 @@ off) and has no cached target columns refuses its first pass before anything is 
 keeps no position and no hold, and the next pass after the setup is applied (its next scheduled time, or **Run now**) captures a position and starts the initial
 load. A segment of an initial load that finds its table gone gives the load up the same way rather than leaving the mapping held as loading.
 
+### A dry run on a Runner
+
+Of a set's tasks, only `preflight` takes the Runner's dry run (`dbdatarunner tasks run <package>/<channel>/preflight --dry-run`): it says what it would read and reads nothing. The Runner refuses a dry run of a drain or of `provision`, naming the task, because a drain would load the target and `provision` would create tables for real. To see what `provision` would do, read its plan on the Provisioning tab before **Apply on the Runner**.
+
 ### A bulk load as a person asks it
 
 The drain's `requests` input takes a bulk load as asked, and the drain divides it against the source (as the Sync API did before the server was deleted):

@@ -10,7 +10,7 @@ namespace DbDataKit.State;
 /// </para>
 /// <para>
 /// <b>Scope.</b> One copy per install (<see cref="Module"/>): the console hosts the back-end agents. A group's front-end agents (AG25) keep <see cref="GroupModule"/>, the same migrations.
-/// Migrations are appended, never edited; the third adds the memories of AG19, the fifth the MCP clients and the client of a token.
+/// Migrations are appended, never edited; the third adds the memories of AG19, the fifth the MCP clients and the client of a token, the sixth the external model connection of a client.
 /// </para>
 /// </summary>
 public static class AgentsModule
@@ -216,6 +216,14 @@ public static class AgentsModule
 
         -- The client a token was issued for. A token with none (made before clients were kept) signs in only where an outside agent's token always could.
         ALTER TABLE {table:agent_token} {{addcolumn}} client {{key}} NULL;
+        """,
+        """
+        -- An MCP client is registered through an external model connection: connection_name is that connection's name, which the agent data rules match the client's calls by, and removing the connection removes
+        -- its clients. A client registered before clients had a connection is removed here with its tokens (a clean break before the first release): its owner registers it again through a connection.
+        DELETE FROM {table:agent_token} WHERE client IS NOT NULL;
+        DELETE FROM {table:mcp_client};
+        ALTER TABLE {table:mcp_client} {{addcolumn}} connection_name {{key}} NULL;
+        CREATE INDEX {index:mcp_client_by_connection} ON {table:mcp_client}(connection_name);
         """,
     ];
 

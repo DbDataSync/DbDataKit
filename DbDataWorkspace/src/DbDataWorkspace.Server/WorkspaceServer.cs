@@ -4,6 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 using DbDataKit.Authoring.Server;
 using DbDataKit.Hosting;
 using DbDataKit.Hosting.Certificates;
+using DbDataKit.Operations;
 using DbDataKit.Outbound;
 using DbDataKit.State;
 using DbDataKit.State.Api;
@@ -102,6 +103,8 @@ public static class WorkspaceServer
 
         // what the join step of the start needs: the joins this server waits on (the console's callback confirms them) and where the joined console is kept
         builder.Services.AddSingleton<PendingJoins>();
+        // the operations read who the current call's token names (the person's name for a commit, and the audit's console and token)
+        builder.Services.AddHttpContextAccessor();
         builder.Services.AddSingleton(new JoinTarget(state, clients, instanceId, fingerprint));
 
         var app = builder.Build();
@@ -143,8 +146,14 @@ public static class WorkspaceServer
             new RunnerTool(settings.RunnerExecutable, sources: settings.IntegrationSources, cache: settings.IntegrationCache ?? Path.Combine(settings.Directory, "integration-cache")), new DotnetTool(settings.DotnetExecutable));
         var builds = new WorkspaceBuilds(settings.Directory, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), log, kinds, sandbox);
         app.Lifetime.ApplicationStopping.Register(builds.Dispose);
-        WorkspaceManagement.Map(app, instanceId, WorkspaceSettings.Product, Version, store, new WorkspaceProjects(settings.Directory, store, kinds), audit, log, workspaces, builds,
-            outbound);
+        var projects = new WorkspaceProjects(settings.Directory, store, kinds);
+        WorkspaceManagement.Map(app, instanceId, WorkspaceSettings.Product, Version, store, projects, audit, log, workspaces, builds, outbound);
+
+        // the Workspace's own operations, which the console offers to agents on its MCP endpoint: run here as the person the console's token names, with their roles on this server, and recorded
+        // in the management audit
+        var http = app.Services.GetRequiredService<IHttpContextAccessor>();
+        var operations = new WorkspaceOperations(store, projects, workspaces, builds, caller => http.HttpContext?.ManagementTokenOrNull()?.SubjectName ?? caller.Person, WorkspaceManagement.Recorder(store, log));
+        app.MapServerOperations(new OperationCatalog(operations.All), new OperationPipeline(new OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) }));
         return app;
     }
 

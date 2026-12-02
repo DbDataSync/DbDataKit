@@ -172,6 +172,8 @@ export const keyReferenceFor = (name: string): string => `secret:dbdatakit:serve
 
 /** A starting file for a provider of a kind: a connection of kind `model-provider` (plan 27a IX01), with the key reference this console keeps a typed key under. */
 export function providerTemplate(kind: string, name: string, purpose: 'chat' | 'embeddings' = 'chat'): string {
+  // an external model connection: outside agents' MCP clients are registered through it; their model runs outside the console, so it has no address, key or models
+  if (kind === 'external') return `schema: connection/2\nkind: model-provider\nname: ${name}\nmodel_provider:\n  provider: external\n  locality: cloud   # or local: where the outside agents' model runs\n`
   const models: Record<string, string> = {
     anthropic: '    - { id: claude-sonnet-4-5, window: 200000, max_output: 8192, price: { input: 3, output: 15 } }',
     openai: '    - { id: gpt-4.1, window: 1000000, max_output: 16384, price: { input: 2, output: 8 } }',

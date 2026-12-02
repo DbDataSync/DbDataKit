@@ -1,0 +1,45 @@
+using DbDataKit.Agents;
+
+namespace DbDataKit.Server;
+
+/// <summary>Where an external model connection stands for the MCP clients registered through it.</summary>
+public enum ExternalConnectionState
+{
+    /// <summary>The connection reads and is an external model connection: its clients' tokens sign in.</summary>
+    Usable,
+
+    /// <summary>There is no connection file of that name: the connection was removed, and so are its clients.</summary>
+    Removed,
+
+    /// <summary>The file is there but does not read, or is no longer an external model connection: its clients' calls are refused until it is one again.</summary>
+    NotUsable,
+}
+
+/// <summary>
+/// The external model connections MCP clients are registered through (connection files of kind <c>model-provider</c> with <c>provider: external</c>, read by <see cref="ConsoleModels"/>). Until access to
+/// connections by role exists, every signed-in person may use every one that reads. Removing a connection removes every client registered through it and revokes their tokens, whether it was removed on the
+/// console's screens or its file was deleted by hand (then at the next call of one of its clients). Design: docs/agent-tools.md#mcp-clients
+/// </summary>
+public sealed class McpClientConnections(ConsoleModels models, ConsoleConnections connections, ConsoleAgents agents)
+{
+    /// <summary>The external model connections a person may register a client through, by name: today every one that reads.</summary>
+    public IReadOnlyList<ModelProviderDefinition> Available() =>
+        [.. models.ReadProviders().Where(p => p.Result.Ok && p.Result.Definition!.IsExternal).Select(p => p.Result.Definition!).OrderBy(d => d.Name, StringComparer.Ordinal)];
+
+    /// <summary>Where the connection <paramref name="name"/> stands for its clients.</summary>
+    public ExternalConnectionState StateOf(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || !ConsoleConnections.IsName(name) || !File.Exists(connections.FileOf(name))) return ExternalConnectionState.Removed;
+        return Available().Any(d => d.Name == name) ? ExternalConnectionState.Usable : ExternalConnectionState.NotUsable;
+    }
+
+    /// <summary>Removes every client registered through <paramref name="name"/> and revokes their tokens, with one entry in the agents' record per client; returns how many were removed.</summary>
+    public int RemoveClientsOf(string name, string actor)
+    {
+        var removed = agents.Store.RemoveClientsThrough(name);
+        foreach (var client in removed)
+            agents.Store.RecordAudit(null, null, "mcp-client-removed", client.Owner, "console", "1", "console", null, null,
+                $"the MCP client '{client.Name}' was removed with the external model connection '{name}' ({actor}) and its tokens revoked");
+        return removed.Count;
+    }
+}

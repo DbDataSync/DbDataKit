@@ -5,7 +5,11 @@ An Arrow Flight SQL client shaped as ADO.NET: `FlightSqlConnection`, `FlightSqlC
 - `FlightSqlSettings`: address (host and port, or `grpc://`, `grpc+tcp://`, `grpc+tls://`, `http(s)://`), authentication (none, basic through the Flight handshake, or a bearer token), certificate validation, call headers for a gateway's data source and result compression, and prepared or inline parameters.
 - `FlightSqlFailureMapper` maps a gRPC status to the shared failure kinds (`IFailureMapper`).
 - Inline parameters need the caller to say how a value is written as a literal in the engine behind the server (`Func<object?, string>`); prepared parameters bind Arrow values and never become SQL text.
-- The reader reads `DoGet` itself so LZ4 and Zstd batches decode.
+- The reader reads `DoGet` itself so LZ4 and Zstd batches decode. `FlightSqlDataReader.ReadBatchesAsync` hands the rows not read yet over as
+  the server's own record batches, with `ArrowSchema` as their columns, for a caller that wants Arrow.
+- `FlightSqlMetadataReader` makes the catalog calls (`GetCatalogs`, `GetDbSchemas`, `GetTables`, `GetPrimaryKeys`, `GetImportedKeys`,
+  `GetSqlInfo`). A call the server does not offer returns null.
+- `FlightSqlComposer.ReadEndpoint` reads the host and port of a login value, which the Runner checks against its outbound list.
 
 A product turns its own connection settings into a `FlightSqlSettings`; nothing here knows about any product's configuration.
 

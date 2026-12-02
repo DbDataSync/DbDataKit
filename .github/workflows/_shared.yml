@@ -2,6 +2,8 @@ name: Shared tests
 
 # The shared libraries' own suite, on Linux and Windows. Called by shared-ci.yml when Shared/ or testenv/ changes, so it runs once
 # rather than once per product, and runnable by hand on any branch, which is how to see the suite's state independent of a change.
+# On a pull request (`affected-only`) it builds and tests only the projects of DbDataKit.Shared.slnx that the change affects, from a solution
+# filter scripts/affected.py writes, and the Windows leg runs only when `windows` is on.
 #
 # Linux needs unixODBC for DbDataKit.Odbc.Metadata's tests. The live database tests are gated on environment variables and skip
 # unless the shared engines are provided: with `engines` on, the Linux job starts SQL Server and PostgreSQL from testenv/
@@ -15,12 +17,24 @@ on:
         description: Start the shared SQL Server and PostgreSQL engines (testenv/) so the live tests run instead of skipping.
         type: boolean
         default: false
+      windows:
+        description: Run the Windows leg too.
+        type: boolean
+        default: true
+      affected-only:
+        description: Build and test only the projects the pull request affects (scripts/affected.py); off runs the whole solution.
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       engines:
         description: Start the shared SQL Server and PostgreSQL engines (testenv/) so the live tests run instead of skipping.
         type: boolean
         default: false
+      windows:
+        description: Run the Windows leg too.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -31,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: ${{ fromJSON(inputs.windows && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     # Observed: Linux 2 minutes, Windows 6. The ceiling is for a hung test or a slow runner, so it fails instead of waiting for GitHub's
     # six-hour default; engines add a minute or two to start.
@@ -41,11 +55,27 @@ jobs:
         working-directory: Shared
     steps:
       - uses: actions/checkout@v7
+        with:
+          # the pull request's history, for scripts/affected.py
+          fetch-depth: ${{ inputs.affected-only && '0' || '1' }}
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
           cache: true
           cache-dependency-path: "Shared/**/*.csproj"
+      # The solution filter of the affected projects; `count` is 0 when the change affects none (only DbDataSandbox/, say), and nothing is built here.
+      - name: Choose the affected projects
+        id: pick
+        if: ${{ inputs.affected-only }}
+        shell: bash
+        working-directory: .
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          py=$(command -v python3 || command -v python)
+          out=$("$py" -I scripts/affected.py --base "origin/$BASE_REF" --write-slnf Shared/DbDataKit.Shared.slnx Shared/affected.slnf)
+          echo "$out"
+          echo "count=$(echo "$out" | sed -E 's/.*: ([0-9]+) project.*/\1/')" >> "$GITHUB_OUTPUT"
       - name: Install unixODBC
         if: runner.os == 'Linux'
         uses: ./.github/actions/apt-cache
@@ -131,17 +161,28 @@ jobs:
           docker version --format 'Docker engine {{.Server.Version}}, API {{.Server.APIVersion}}'
           echo "DBDATAKIT_TEST_REQUIRE_DOCKER=true" >> "$GITHUB_ENV"
 
+      # Without affected-only the pick step is skipped and its `count` is null, which GitHub compares equal to '0' (both become the number 0),
+      # so the steps below test affected-only first, or they would be skipped on every push.
       - name: Restore
-        run: dotnet restore DbDataKit.Shared.slnx
+        if: ${{ !inputs.affected-only || steps.pick.outputs.count != '0' }}
+        run: dotnet restore ${{ inputs.affected-only && 'affected.slnf' || 'DbDataKit.Shared.slnx' }}
       - name: Build
-        run: dotnet build DbDataKit.Shared.slnx --no-restore -c Release
+        if: ${{ !inputs.affected-only || steps.pick.outputs.count != '0' }}
+        run: dotnet build ${{ inputs.affected-only && 'affected.slnf' || 'DbDataKit.Shared.slnx' }} --no-restore -c Release
       - name: Test
-        run: dotnet test --solution DbDataKit.Shared.slnx --no-build -c Release
+        if: ${{ !inputs.affected-only || steps.pick.outputs.count != '0' }}
+        run: dotnet test --solution ${{ inputs.affected-only && 'affected.slnf' || 'DbDataKit.Shared.slnx' }} --no-build -c Release --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
 
       - name: Stop the shared engines
         if: always() && runner.os == 'Linux' && inputs.engines
         working-directory: .
         run: testenv/testenv.sh down
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: shared-tests-test-${{ matrix.os }}
 
   # The sandbox launcher's tests again under gVisor, installed as an administrator installs it: gVisor's own release, pinned and hash-checked
   # (DbDataSandbox/src/DbDataSandbox/gvisor.pin), registered with Docker as the runtime runsc by install-gvisor.sh; the launcher then sets runsc
@@ -170,7 +211,7 @@ jobs:
           DBDATAKIT_TEST_REQUIRE_DOCKER: "true"
         run: |
           dotnet build tests/DbDataSandbox.Tests -c Release
-          tests/DbDataSandbox.Tests/bin/Release/net10.0/DbDataSandbox.Tests
+          tests/DbDataSandbox.Tests/bin/Release/net10.0/DbDataSandbox.Tests --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Install gVisor's pinned release
         working-directory: .
         run: sudo bash DbDataSandbox/src/DbDataSandbox/install-gvisor.sh
@@ -178,4 +219,10 @@ jobs:
         env:
           DBDATAKIT_TEST_REQUIRE_DOCKER: "true"
           DBDATAKIT_TEST_CONTAINER_RUNTIME: runsc
-        run: tests/DbDataKit.Sandbox.Tests/bin/Release/net10.0/DbDataKit.Sandbox.Tests --filter-class DbDataKit.Sandbox.Tests.SandboxLauncherTests
+        run: tests/DbDataKit.Sandbox.Tests/bin/Release/net10.0/DbDataKit.Sandbox.Tests --filter-class DbDataKit.Sandbox.Tests.SandboxLauncherTests --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: shared-tests-gvisor

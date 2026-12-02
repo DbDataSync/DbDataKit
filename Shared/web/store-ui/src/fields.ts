@@ -1,45 +1,31 @@
+import { formatValue, inputKind as gridInputKind, parseCell, type GridColumn, type InputKind as GridInputKind, type Parsed as GridParsed } from '@dbdatakit/data-grid'
 import type { AttributeSchema, EntitySchema, RowChange, RowValues } from './types'
 
-/** Which input an attribute is edited with. The server's rules decide what is accepted; this only chooses a control and parses what was typed. */
-export type InputKind = 'checkbox' | 'select' | 'integer' | 'number' | 'date' | 'time' | 'datetime' | 'text' | 'textarea' | 'json'
+/**
+ * The adapter between the Store's attributes and the shared grid's columns: the cell parsing lives in `@dbdatakit/data-grid`, and these keep the
+ * names and the behaviour the Store's controls have always had (a checkbox is `'true'` or not; a select's value is the text chosen).
+ */
+export type InputKind = GridInputKind
 
-export function inputKind(attribute: AttributeSchema): InputKind {
-  if (attribute.allowed?.length) return 'select'
-  switch (attribute.kind) {
-    case 'boolean': return 'checkbox'
-    case 'int8': case 'int16': case 'int32': case 'int64': return 'integer'
-    case 'decimal': case 'float': case 'double': return 'number'
-    case 'date': return 'date'
-    case 'time': return 'time'
-    case 'timestamp': return 'datetime'
-    case 'json': return 'json'
-    case 'string': return attribute.length === null || attribute.length > 255 ? 'textarea' : 'text'
-    default: return 'text'
-  }
+/** The grid's column for an attribute: its kind and type, its list of values, its length. NULL is the Store's to refuse, so the column takes it. */
+export function columnOf(attribute: AttributeSchema): GridColumn {
+  return { name: attribute.name, title: attribute.title, kind: attribute.kind, type: attribute.type, allowed: attribute.allowed, length: attribute.length }
 }
 
-export type Parsed = { ok: true; value: unknown } | { ok: false; message: string }
+/** Which input an attribute is edited with. The server's rules decide what is accepted; this only chooses a control and parses what was typed. */
+export function inputKind(attribute: AttributeSchema): InputKind {
+  return gridInputKind(columnOf(attribute))
+}
+
+export type Parsed = GridParsed
 
 /** What a typed value means for the wire. Empty means "no value" (null); the server's `required` and defaults say whether that is allowed. */
 export function parseInput(attribute: AttributeSchema, text: string): Parsed {
   const kind = inputKind(attribute)
   if (kind === 'checkbox') return { ok: true, value: text === 'true' }
   if (text.trim() === '') return { ok: true, value: null }
-  switch (kind) {
-    case 'integer':
-      return /^-?\d+$/.test(text.trim()) ? { ok: true, value: Number(text.trim()) } : { ok: false, message: 'A whole number.' }
-    case 'number': {
-      const n = Number(text.trim())
-      return Number.isFinite(n) ? { ok: true, value: n } : { ok: false, message: 'A number.' }
-    }
-    case 'json':
-      try { return { ok: true, value: JSON.parse(text) } } catch { return { ok: false, message: 'Not valid JSON.' } }
-    case 'datetime': {
-      const t = Date.parse(text)
-      return Number.isNaN(t) ? { ok: false, message: 'A date and time.' } : { ok: true, value: new Date(t).toISOString() }
-    }
-    default: return { ok: true, value: text }
-  }
+  if (kind === 'select') return { ok: true, value: text }
+  return parseCell(columnOf(attribute), text)
 }
 
 /** A stored value as the text of its input. */
@@ -52,10 +38,7 @@ export function toInput(attribute: AttributeSchema, value: unknown): string {
 
 /** A stored value as a grid cell shows it. */
 export function formatCell(_attribute: AttributeSchema, value: unknown): string {
-  if (value === null || value === undefined) return ''
-  if (typeof value === 'boolean') return value ? 'yes' : 'no'
-  if (typeof value === 'object') return JSON.stringify(value)
-  return String(value)
+  return formatValue(value)
 }
 
 export function keyOf(entity: EntitySchema, values: RowValues): RowValues {
@@ -97,6 +80,27 @@ export function draftChange(entity: EntitySchema, original: { values: RowValues;
   if (original === null) return { change: { action: 'insert', entity: entity.name, values }, problems }
   if (Object.keys(values).length === 0) return { change: null, problems }
   return { change: { action: 'update', entity: entity.name, key: keyOf(entity, original.values), expected_version: original.version, values }, problems }
+}
+
+/**
+ * The inserts that rows pasted into an entity's grid make, one per row that is not empty: each cell read as its attribute's grid column reads it (so a
+ * spreadsheet's `TRUE` or `1` is true), an empty cell left out so the model's defaults apply. Null when a cell does not parse; the grid shows why.
+ */
+export function pastedInserts(entity: EntitySchema, attributes: readonly AttributeSchema[], rows: readonly (readonly (string | null)[])[]): RowChange[] | null {
+  const changes: RowChange[] = []
+  for (const row of rows) {
+    if (row.every((cell) => cell === null || cell.trim() === '')) continue
+    const values: RowValues = {}
+    for (const [i, attribute] of attributes.entries()) {
+      const text = row[i] ?? null
+      if (text === null || text.trim() === '') continue
+      const parsed = attribute.allowed?.length ? { ok: true as const, value: text.trim() } : parseCell(columnOf(attribute), text)
+      if (!parsed.ok) return null
+      values[attribute.name] = parsed.value
+    }
+    changes.push({ action: 'insert', entity: entity.name, values })
+  }
+  return changes
 }
 
 function sameValue(a: unknown, b: unknown): boolean {

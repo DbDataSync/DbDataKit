@@ -73,6 +73,39 @@ public sealed class ModelProviderTests
         Assert.Contains(ModelProviderConnection.Load(Good.Replace("sign_in: { method: api_key, key_secret: env:ANTHROPIC_API_KEY }\n", ""), "p.yml").Diagnostics, d => d.Message.Contains("needs `sign_in"));
     }
 
+    private const string External = "schema: connection/2\nkind: model-provider\nname: outside-agents\nmodel_provider:\n  provider: external\n  locality: cloud\n";
+
+    [Fact]
+    public void An_external_model_connection_reads_with_its_locality_and_no_address_key_or_models()
+    {
+        var p = ModelProviderConnection.Load(External, "connections/outside-agents.yml").Definition!;
+
+        Assert.Equal(("outside-agents", "external", "", true, "cloud", "chat", "none"), (p.Name, p.Kind, p.Endpoint, p.Cloud, p.Location, p.Purpose, p.AuthStyle));
+        Assert.True(p.IsExternal);
+        Assert.Null(p.ApiKeySecret);
+        Assert.Empty(p.Models);
+        Assert.False(ModelProviderConnection.Load(Good, "p.yml").Definition!.IsExternal);
+        Assert.Equal("local", ModelProviderConnection.Load(External.Replace("locality: cloud", "locality: local"), "l.yml").Definition!.Location);
+    }
+
+    [Theory]
+    [InlineData("  locality: cloud\n", "", "model_provider.locality", "`locality` is missing")]
+    [InlineData("name: outside-agents\n", "name: outside-agents\nendpoint: https://agents.example.com\n", "endpoint", "no `endpoint`")]
+    [InlineData("name: outside-agents\n", "name: outside-agents\nsign_in: { method: api_key, key_secret: env:K }\n", "sign_in", "no `sign_in`")]
+    [InlineData("  locality: cloud\n", "  locality: cloud\n  models: [ { id: m } ]\n", "model_provider.models", "lists no models")]
+    [InlineData("  locality: cloud\n", "  locality: cloud\n  purpose: embeddings\n", "model_provider.purpose", "not for embeddings")]
+    [InlineData("  locality: cloud\n", "  locality: cloud\n  auth_style: bearer\n", "model_provider.auth_style", "no `auth_style`")]
+    public void An_external_model_connection_with_an_address_a_key_models_or_no_locality_is_refused_naming_the_key(string from, string to, string key, string expected)
+    {
+        var result = ModelProviderConnection.Load(External.Replace(from, to), "connections/outside-agents.yml");
+
+        Assert.False(result.Ok);
+        var d = Assert.Single(result.Diagnostics, x => x.Message.Contains(expected));
+        Assert.Equal("connections/outside-agents.yml", d.Path);
+        Assert.True(d.Line > 0);
+        Assert.Contains(key.Split('.')[^1], d.Message + d.Fix + key);
+    }
+
     [Fact]
     public void A_connection_of_another_kind_is_not_a_provider()
     {
