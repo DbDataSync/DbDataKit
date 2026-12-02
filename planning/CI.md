@@ -298,6 +298,54 @@ each of them again, and the job takes twice as long to fail.
 **Recommendation.** 1 for now: a server that does not start usually fails the `webServer` check before any story runs, so nothing is retried. 3
 if a browser job is ever seen retrying a mass failure (the console's job has about 140 story files, so such a retry costs real time).
 
+### CI-P24: the browser jobs install only what the runner lacks (default, awaiting the owner)
+
+**Scenario.** The runner image has `libasound2t64` at an older version, and Chromium needs nine font packages the image does not have.
+`npx playwright install-deps --dry-run chromium` no longer prints an `apt-get install` command with Playwright's whole list (1.64.1 and 1.65.0, the
+releases the two jobs use). It simulates the install and prints only the packages missing on this runner: the nine fonts. `--with-deps` installed
+the same nine and also upgraded `libasound2t64` to the mirror's version ("2 upgraded, 9 newly installed").
+
+**Options.**
+1. (Built) Install the missing packages Playwright names. Packages the image already has stay at the image's version, and Chromium launched with
+   them in every scratch run.
+2. Install Playwright's whole list, as `--with-deps` did. Playwright prints that list only on the way to running `apt-get`, so the action would
+   have to catch it with a stand-in `sudo` on `PATH`. That depends on how Playwright calls `sudo`, and a job running as root skips `sudo`, so
+   Playwright would run `apt-get` against the mirror.
+
+**Recommendation.** 1: it installs what Chromium needs, and asks Playwright the documented way.
+
+### CI-P25: Playwright's answer is kept per runner image (default, awaiting the owner)
+
+**Scenario.** The dry run took 5 to 13 seconds on a runner (apt reads its package lists from a cold disk). With it in every job, the step took about
+6 seconds longer than `--with-deps`. Times of the package part, until the browser download starts, from the scratch runs on `backup/ci-23-try`:
+
+| Install | Runs | Seconds |
+| --- | --- | --- |
+| `--with-deps` | 8 | 8.5, 8.8, 9.5, 10.0, 14.7, 17.1, 20.5, 227 (the mirror was slow in that one) |
+| the action, both caches filled | 7 | 7.8 to 9.5 |
+| the action, Playwright's answer not kept yet (dry run) | 5 | 11.4 to 18.6 |
+
+**Options.**
+1. (Built) Keep Playwright's answer in the Actions cache under the job, the Playwright release and the runner image (`ImageOS`, `ImageVersion`),
+   and run the dry run only when one of them is new. GitHub rolls a new image out over days, so a week can see two answers per job.
+2. Run the dry run in every job: one cache entry fewer, about 6 seconds more per browser job.
+3. Key the answer on the Playwright release and the ISO week instead of the image: fewer dry runs, but a new image within the week that lacks one
+   more package would fail Chromium's launch until the next week.
+
+**Recommendation.** 1: it is the only option measured cheaper than `--with-deps`, and a new image never gets a stale answer.
+
+### CI-P26: the check also refuses `playwright install-deps` (default, awaiting the owner)
+
+**Scenario.** A new job runs `sudo npx playwright install-deps chromium` and then `npx playwright install chromium`. That is `--with-deps` in two
+steps: Playwright runs `apt-get update` and `apt-get install` against the mirror.
+
+**Options.**
+1. (Built) `scripts/check_apt_cache.py` refuses `playwright install-deps` without `--dry-run` in a workflow or action step, as it refuses
+   `--with-deps`.
+2. Refuse only `--with-deps`, as the task said.
+
+**Recommendation.** 1: both run apt against the mirror.
+
 ## Open designs
 
 ### Replacing the Microsoft retry package

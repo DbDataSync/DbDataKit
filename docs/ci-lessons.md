@@ -498,15 +498,19 @@ How it works, and what to keep true when you add an image or a job that installs
   1. `npx playwright install-deps --dry-run chromium` asks Playwright which of Chromium's packages the runner lacks. Playwright simulates the
      install (`apt-get install -s`) against the runner's package lists, downloads nothing, and prints the missing packages one per line under
      `Missing system dependencies (N):`, or `All system dependencies are installed.`
-  2. The action passes those names to `.github/actions/apt-cache` as `packages:`, under the name `<job>-<Playwright release>`
-     (`build-playwright-1.65.0`). The release is in the cache key, so a new Playwright release starts its own folder, and a changed list of
-     packages changes the key's hash too.
-  3. `npx playwright install chromium` downloads the browser itself from Playwright's servers.
+  2. The action keeps that answer in the Actions cache under the job, the Playwright release and the runner image
+     (`playwright-deps-build-playwright-1.65.0-ubuntu26-20261129.15.1-X64`). The dry run takes 5 to 13 seconds on a runner, because apt reads
+     its package lists from a cold disk, so a job runs it only when the Playwright release or the runner image is new. GitHub rolls a new image
+     out over days, so two images can be in use at once, each with its own answer.
+  3. The action passes the names to `.github/actions/apt-cache` as `packages:`, under the name `<job>-<Playwright release>`
+     (`build-playwright-1.65.0`). A new Playwright release therefore starts its own folder, and a changed list of packages changes the key's
+     hash too.
+  4. `npx playwright install chromium` downloads the browser itself from Playwright's servers.
 
   `--with-deps` and `install-deps` without `--dry-run` run `apt-get update` and `apt-get install` against the mirror, so `check_apt_cache.py`
-  fails a workflow or action step that runs them. With the folder in the cache, the job installs the packages without `apt-get update` and
-  without a download, so the step is shorter than `--with-deps` was. On a miss (a new week, a new Playwright release, a new runner image) the
-  action downloads them first, as `--with-deps` did.
+  fails a workflow or action step that runs them. With both caches filled, the job installs the packages without the dry run, without
+  `apt-get update` and without a download. On a miss (a new week, a new Playwright release, a new runner image) the action asks Playwright and
+  downloads the packages first, as `--with-deps` did.
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
