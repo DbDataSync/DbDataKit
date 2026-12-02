@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { StoreError } from './types'
-import { DraftBannerView, FormView, GridView, HistoryView, InstancePickerView, ViolationList } from './views'
+import { GridView } from '@dbdatakit/data-grid'
+import { columnOf, gridRowsOf, rowIdOf, shownAttributes } from './fields'
+import { StoreError, type EntitySchema, type StoredRow } from './types'
+import { DraftBannerView, FormView, HistoryView, InstancePickerView, ViolationList } from './views'
 import { territory } from './testing'
 
 const rows = [
@@ -9,25 +11,35 @@ const rows = [
   { values: { code: 'NA', name: 'North <b>', tier: null, active: false, quota: null }, version: 2, valid_from: null, valid_to: null },
 ]
 
+/** An entity's rows in data-grid's grid as `EntityGrid` draws them: the `sui-` names, the key as the row's id. */
+function entityGrid(entity: EntitySchema, shown: StoredRow[], offset: number, limit: number, options: { columns?: string[]; selected?: Record<string, unknown>; onPage?: () => void } = {}) {
+  return renderToStaticMarkup(
+    <GridView columns={shownAttributes(entity, options.columns).map(columnOf)} rows={gridRowsOf(entity, shown)} offset={offset} limit={limit}
+      selected={options.selected ? rowIdOf(entity, options.selected) : null} onPage={options.onPage} prefix="sui" />,
+  )
+}
+
 describe('the grid', () => {
   it('shows a column for each attribute, a row for each row, and escapes what is in them', () => {
-    const html = renderToStaticMarkup(<GridView entity={territory} rows={rows} offset={0} limit={25} />)
+    const html = entityGrid(territory, rows, 0, 25)
     expect(html.match(/<th /g)).toHaveLength(5)
     expect(html.match(/<tr /g)).toHaveLength(2)
     expect(html).toContain('North &lt;b&gt;')
     expect(html).toContain('yes')
     expect(html).toContain('1–2')
+    expect(html).toContain('data-testid="sui-grid"')
+    expect(html).toContain('data-key="EU"')
   })
 
   it('marks the selected row, and can show chosen columns only', () => {
-    const html = renderToStaticMarkup(<GridView entity={territory} rows={rows} offset={0} limit={25} selected={{ code: 'NA' }} columns={['code', 'name']} />)
+    const html = entityGrid(territory, rows, 0, 25, { selected: { code: 'NA' }, columns: ['code', 'name'] })
     expect(html.match(/<th /g)).toHaveLength(2)
     expect(html).toMatch(/aria-selected="true"[^>]*class="sui-selected"/)
   })
 
   it('says so when there are no rows, and the pager follows the page size', () => {
-    expect(renderToStaticMarkup(<GridView entity={territory} rows={[]} offset={0} limit={25} />)).toContain('No rows.')
-    const full = renderToStaticMarkup(<GridView entity={territory} rows={rows} offset={2} limit={2} onPage={() => {}} />)
+    expect(entityGrid(territory, [], 0, 25)).toContain('No rows.')
+    const full = entityGrid(territory, rows, 2, 2, { onPage: () => {} })
     expect(full).not.toMatch(/<button[^>]*disabled[^>]*>Next/)
     expect(full).not.toMatch(/<button[^>]*disabled[^>]*>Previous/)
   })

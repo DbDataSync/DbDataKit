@@ -1,4 +1,5 @@
-import { ErrorNote, FieldView, StoreError, ViolationList, formatCell, titleOf, type AttributeSchema, type EntitySchema, type StoredRow, type Violation } from '@dbdatakit/store-ui'
+import { formatValue } from '@dbdatakit/data-grid'
+import { ErrorNote, FieldView, StoreError, ViolationList, titleOf, type AttributeSchema, type EntitySchema, type StoredRow, type Violation } from '@dbdatakit/store-ui'
 import { DataTable, EmbedBlock, VegaChart } from '@dbdatakit/visuals'
 import { useScheme } from './scheme'
 import type { ReactNode } from 'react'
@@ -76,7 +77,7 @@ export function GridTable({ spec, entity, rows, total, offset, sort, filters, pa
               {spec.columns.map((c) => {
                 const a = attributeOf(entity, c.attribute)
                 const numeric = a && (a.kind === 'decimal' || a.kind.startsWith('int') || a.kind === 'double' || a.kind === 'float')
-                return <td key={c.attribute} className={numeric ? 'sui-num' : undefined}>{a ? formatCell(a, row.values[c.attribute]) : String(row.values[c.attribute] ?? '')}</td>
+                return <td key={c.attribute} className={numeric ? 'sui-num' : undefined}>{a ? formatValue(row.values[c.attribute]) : String(row.values[c.attribute] ?? '')}</td>
               })}
               {rowLinks && <td><Links links={spec.links} row={row.values} params={params} go={go} only="row" /></td>}
             </tr>
@@ -150,7 +151,7 @@ export function DetailPage({ spec, entity, row, params, go }: { spec: DetailSpec
           <dl>
             {s.attributes.map((x) => {
               const a = attributeOf(entity, x.name)
-              return <div key={x.name}><dt>{labelOf(entity, x.name, x.label)}</dt><dd>{a ? formatCell(a, row.values[x.name]) : String(row.values[x.name] ?? '')}</dd></div>
+              return <div key={x.name}><dt>{labelOf(entity, x.name, x.label)}</dt><dd>{a ? formatValue(row.values[x.name]) : String(row.values[x.name] ?? '')}</dd></div>
             })}
           </dl>
         </section>

@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { draftChange, editable, inputKind, keyOf, parseInput, titleOf, toInput } from './fields'
+import { inputKind, parseCell } from '@dbdatakit/data-grid'
+import { columnOf, draftChange, editable, keyOf, titleOf, toInput } from './fields'
 import { attribute, territory } from './testing'
+import type { AttributeSchema } from './types'
 
 const quota = territory.attributes.find((a) => a.name === 'quota')!
+const parse = (a: AttributeSchema, text: string) => parseCell(columnOf(a), text)
 
-describe('the control an attribute gets', () => {
+describe('the control an attribute gets, from data-grid\'s inputKind of its column', () => {
   it.each([
     [attribute({ name: 'a', allowed: ['x'] }), 'select'],
     [attribute({ name: 'a', kind: 'boolean' }), 'checkbox'],
@@ -15,18 +18,18 @@ describe('the control an attribute gets', () => {
     [attribute({ name: 'a', kind: 'json' }), 'json'],
     [attribute({ name: 'a', length: null }), 'textarea'],
     [attribute({ name: 'a', length: 40 }), 'text'],
-  ])('%j is a %s', (a, expected) => expect(inputKind(a)).toBe(expected))
+  ])('%j is a %s', (a, expected) => expect(inputKind(columnOf(a))).toBe(expected))
 })
 
 describe('what typed text means', () => {
   it('empty is no value, numbers are numbers, and nonsense says what it should be', () => {
-    expect(parseInput(quota, '')).toEqual({ ok: true, value: null })
-    expect(parseInput(quota, ' 12.5 ')).toEqual({ ok: true, value: 12.5 })
-    expect(parseInput(quota, 'abc')).toEqual({ ok: false, message: 'A number.' })
-    expect(parseInput(attribute({ name: 'n', kind: 'int32' }), '1.5')).toEqual({ ok: false, message: 'A whole number.' })
-    expect(parseInput(attribute({ name: 'j', kind: 'json' }), '{"a":1}')).toEqual({ ok: true, value: { a: 1 } })
-    expect(parseInput(attribute({ name: 'j', kind: 'json' }), '{')).toEqual({ ok: false, message: 'Not valid JSON.' })
-    expect(parseInput(attribute({ name: 'b', kind: 'boolean' }), 'true')).toEqual({ ok: true, value: true })
+    expect(parse(quota, '')).toEqual({ ok: true, value: null })
+    expect(parse(quota, ' 12.5 ')).toEqual({ ok: true, value: 12.5 })
+    expect(parse(quota, 'abc')).toEqual({ ok: false, message: 'A number.' })
+    expect(parse(attribute({ name: 'n', kind: 'int32' }), '1.5')).toEqual({ ok: false, message: 'A whole number.' })
+    expect(parse(attribute({ name: 'j', kind: 'json' }), '{"a":1}')).toEqual({ ok: true, value: { a: 1 } })
+    expect(parse(attribute({ name: 'j', kind: 'json' }), '{')).toEqual({ ok: false, message: 'Not valid JSON.' })
+    expect(parse(attribute({ name: 'b', kind: 'boolean' }), 'true')).toEqual({ ok: true, value: true })
   })
 
   it('a stored value round trips through its input text', () => {
@@ -52,6 +55,17 @@ describe('the change a form makes', () => {
   it('an update that changes nothing is no change, and clearing a value sends null', () => {
     expect(draftChange(territory, row, { name: 'North', tier: 'gold', active: 'true', quota: '10' }).change).toBeNull()
     expect(draftChange(territory, row, { name: 'North', tier: '', active: 'true', quota: '10' }).change).toMatchObject({ values: { tier: null } })
+  })
+
+  it('a checkbox sends what it was set to, and a boolean left NULL stays NULL until it is set', () => {
+    expect(draftChange(territory, row, { name: 'North', tier: 'gold', active: 'false', quota: '10' }).change).toMatchObject({ values: { active: false } })
+    const unset = { ...row, values: { ...row.values, active: null } }
+    expect(draftChange(territory, unset, { name: 'North', tier: 'gold', active: '', quota: '10' }).change).toBeNull()
+    expect(draftChange(territory, null, { code: 'EU', name: 'Europe', active: 'false' }).change).toMatchObject({ values: { active: false } })
+  })
+
+  it('an attribute with a list of values sends the text chosen', () => {
+    expect(draftChange(territory, row, { name: 'North', tier: 'silver', active: 'true', quota: '10' }).change).toMatchObject({ values: { tier: 'silver' } })
   })
 
   it('text that does not parse is a problem against its attribute and sends nothing', () => {

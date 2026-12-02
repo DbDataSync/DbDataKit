@@ -449,6 +449,8 @@ example the variable names of plan 33 SC31a).
 - **New: Paste rows in a Store entity's grid.** A range copied from a spreadsheet and pasted into the Rows grid, or after clicking **Paste rows**, shows in an editable grid with each cell checked, and **Add N rows** sends the rows as one write of inserts. What to do: nothing.
 - **Changed: the Store's forms check a date, a time, a date and time and a GUID as they are typed.** A value such as `2024-02-30` in a date attribute, or `abc` in a GUID attribute, is marked against its field and is not sent; a date and time is written `YYYY-MM-DD HH:MM[:SS]`. The Store still checks every rule. What to do: nothing; an app that fills a form's fields from code gives these values in those shapes.
 - **New for app authors: `@dbdatakit/data-grid`.** `@dbdatakit/store-ui` draws its grid with it and brings it into an app's package store. What to do: nothing.
+- **Breaking for app authors: `@dbdatakit/store-ui` no longer exports `GridView`, `inputKind`, `parseInput`, `formatCell` or the type `InputKind`.** They are `@dbdatakit/data-grid`'s. What to do: import `GridView`, `inputKind` and `parseCell` from `@dbdatakit/data-grid`, and `formatValue` in place of `formatCell`. Give `GridView` the columns `entity.attributes.map(columnOf)`, the rows `gridRowsOf(entity, rows)` and `prefix="sui"` (`columnOf` and `gridRowsOf` are `@dbdatakit/store-ui`'s), and give `inputKind` and `parseCell` `columnOf(attribute)`.
+- **Changed: saving a Store row no longer turns a boolean that is NULL into false.** The form sends a boolean only when the person sets its checkbox. What to do: nothing.
 
 ## The Workspace carries its own Bun and checks every Bun against the pin
 
