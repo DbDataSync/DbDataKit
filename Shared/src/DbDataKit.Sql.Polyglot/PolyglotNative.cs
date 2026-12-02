@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-namespace DbDataBuild.Sql.Native;
+namespace DbDataKit.Sql.Polyglot;
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct PolyglotResultNative
@@ -20,7 +20,7 @@ internal struct PolyglotValidationResultNative
     public int Status;
 }
 
-/// <summary>Raw P/Invoke surface of polyglot-sql-ffi (C ABI, JSON payloads). Strings are UTF-8.</summary>
+/// <summary>Raw P/Invoke surface of polyglot-sql-ffi (C ABI, JSON payloads). Strings are UTF-8. <see cref="PinnedCommit"/> is the commit of the release in <c>DbDataBuild/scripts/polyglot.pin</c>; a test ties the two.</summary>
 internal static class PolyglotNative
 {
     public const string Library = "polyglot_sql_ffi";

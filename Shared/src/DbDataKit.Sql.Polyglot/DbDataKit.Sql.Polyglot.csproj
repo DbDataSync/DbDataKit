@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.Sql.Polyglot</RootNamespace>
+    <Description>The polyglot-sql parser and transpiler for the suite: a managed facade over its native library (parse, transpile, format, validate, analyse) and a statement classifier that the read-only check of a database binding uses as its second opinion.</Description>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>true</IsPackable>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <NoWarn>$(NoWarn);CS1573;CS1572</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <ProjectReference Include="..\DbDataKit.Dialect\DbDataKit.Dialect.csproj" />
+    <InternalsVisibleTo Include="DbDataKit.Sql.Polyglot.Tests" />
+  </ItemGroup>
+
+  <!--
+    The native library, polyglot_sql_ffi, pinned by DbDataBuild/scripts/polyglot.pin: DbDataBuild/scripts/fetch-native.sh downloads it into
+    DbDataBuild/native/<rid>/ (CI from the native cache). Whatever is there is copied beside every program that references this library, as
+    runtimes/<rid>/native/<file>, where PolyglotNative looks for it. Without it the library builds, IsAvailable() is false and every call throws
+    DllNotFoundException; a program decides what that means for it (the Runner logs it and checks read-only statements lexically only).
+  -->
+  <PropertyGroup>
+    <PolyglotNativeRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..', 'DbDataBuild', 'native'))</PolyglotNativeRoot>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(PolyglotNativeRoot)')">
+    <None Include="$(PolyglotNativeRoot)**\*" Link="runtimes\%(RecursiveDir)native\%(Filename)%(Extension)" Visible="false"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Pack="true" PackagePath="runtimes\%(RecursiveDir)native\" />
+  </ItemGroup>
+</Project>

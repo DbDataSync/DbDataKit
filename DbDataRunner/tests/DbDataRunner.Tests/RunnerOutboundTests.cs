@@ -219,6 +219,35 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
         }
     }
 
+    /// <summary>The `connections:` section of server.yaml sets which hosted calls the audit keeps and the handle limits; every call and 16 and 64 without it; a wrong value stops the build naming the file and the line.</summary>
+    [Fact]
+    public async Task The_hosted_audit_and_handle_limits_come_from_server_yaml()
+    {
+        await using (var h = new RunnerHarness(StateEngineIds.Sqlite))
+        {
+            await h.StartAsync();
+            Assert.Equal(DbDataKit.Runner.Connectors.HostedConnectionSettings.Default, h.Services.GetRequiredService<DbDataKit.Runner.Connectors.HostedConnectionSettings>());
+        }
+
+        await using (var h = new RunnerHarness(StateEngineIds.Sqlite))
+        {
+            File.WriteAllText(h.Settings.ServerYaml, "connections:\n  audit: refusals\n  max_connections: 4\n  max_data_handles: 128\n");
+            await h.StartAsync();
+            var hosted = h.Services.GetRequiredService<DbDataKit.Runner.Connectors.HostedConnectionSettings>();
+            Assert.Equal(DbDataKit.Runner.Connectors.HostedAuditLevel.OpensAndRefusals, hosted.Audit);
+            Assert.Equal(4, hosted.Limits.Connections);
+            Assert.Equal(128, hosted.Limits.Data);
+        }
+
+        await using (var h = new RunnerHarness(StateEngineIds.Sqlite))
+        {
+            File.WriteAllText(h.Settings.ServerYaml, "connections:\n  audit: some\n");
+            var refused = Assert.Throws<DbDataKit.Runner.Connectors.HostedConnectionSettingsException>(() => RunnerServer.Build(h.Settings, RunnerServer.Certificate(h.Directory), _ => { }, h.State));
+            Assert.Contains("server.yaml", refused.Message);
+            Assert.Contains("`connections.audit` (line 2)", refused.Message);
+        }
+    }
+
     [Fact]
     public async Task A_copy_of_a_connection_on_an_unlisted_host_is_refused_naming_it()
     {

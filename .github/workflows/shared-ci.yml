@@ -15,6 +15,9 @@ on:
       - "testenv/**"
       - "duckdb.pin"
       - "scripts/fetch-duckdb.*"
+      - "DbDataBuild/scripts/polyglot.pin"   # the polyglot-sql library DbDataKit.Sql.Polyglot copies beside its programs
+      - "DbDataBuild/scripts/fetch-native.sh"
+      - ".github/actions/native-cache/**"
       - "chromium.pin"
       - "fonts.pin"
       - "scripts/fetch-chromium.*"
@@ -40,6 +43,9 @@ on:
       - "testenv/**"
       - "duckdb.pin"
       - "scripts/fetch-duckdb.*"
+      - "DbDataBuild/scripts/polyglot.pin"   # the polyglot-sql library DbDataKit.Sql.Polyglot copies beside its programs
+      - "DbDataBuild/scripts/fetch-native.sh"
+      - ".github/actions/native-cache/**"
       - "chromium.pin"
       - "fonts.pin"
       - "scripts/fetch-chromium.*"
