@@ -34,7 +34,7 @@ public sealed record ApprovalStatus(string Id, string Status, string Tool, strin
 /// The transport is the Gateway's (<see cref="McpHttp"/>): one JSON answer per POST, no stream and no session, so a step the policy asks about once per session asks every time here.
 /// Design: docs/agent-tools.md#the-consoles-mcp-endpoint
 /// </summary>
-public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipeline, ConsoleAgents agents, IUserAccounts users, ConsoleServerOperations servers, ILogger<ConsoleMcp> logger, TimeProvider? time = null)
+public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipeline, ConsoleAgents agents, IUserAccounts users, ConsoleServerOperations servers, McpClientConnections external, ILogger<ConsoleMcp> logger, TimeProvider? time = null)
 {
     /// <summary>Where the endpoint answers.</summary>
     public const string Path = "/mcp";
@@ -117,7 +117,12 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
             return Outcome(AgentEventKinds.ToolFailed, false, $"The console no longer offers '{row.Tool}'. Nothing ran.");
         if (users.Get(row.Person) is not { Enabled: true } user)
             return Outcome(AgentEventKinds.ToolRefused, false, "The person who approved it cannot sign in any more. Nothing ran.");
-        var caller = servers.CallerOn(operation, OperationActions.CallerOf(user.Id, user.Role, OperationConnection.McpClient) with { Via = row.Agent });
+        // the client that asked, and the external model connection it is registered through, as they are now: a client removed since (or its connection) runs nothing
+        if (agents.Store.ClientNamed(row.Person, row.Agent) is not { } client)
+            return Outcome(AgentEventKinds.ToolRefused, false, $"The MCP client '{row.Agent}' that asked for it was removed. Nothing ran.");
+        if (external.StateOf(client.Connection) != ExternalConnectionState.Usable)
+            return Outcome(AgentEventKinds.ToolRefused, false, $"The external model connection '{client.Connection}' of the MCP client '{row.Agent}' is gone or does not read. Nothing ran.");
+        var caller = servers.CallerOn(operation, OperationActions.CallerOf(user.Id, user.Role, OperationConnection.McpClient) with { Via = row.Agent, ModelConnection = client.Connection });
         JsonNode? input;
         try { input = JsonNode.Parse(row.Arguments ?? "{}"); }
         catch (System.Text.Json.JsonException ex)

@@ -94,10 +94,16 @@ its `locality`:
 
 ```yaml
 # connections/outside-agents.yml
+schema: connection/2
 kind: model-provider
-provider: external
-locality: cloud
+name: outside-agents
+model_provider:
+  provider: external
+  locality: cloud        # where the outside agents' model runs: cloud or local
 ```
+
+It is listed with the other model providers on the Models tab of the Agents page, where an administrator adds one with the kind `external`.
+A slot is never bound to it and Test does not apply to it, because its model runs in the outside agent and the console never calls it.
 
 A person registers a client by picking one of the external connections available to them, and owns the client. Until access to connections by
 role exists, every signed-in person may use every external connection, so the administrator decides whether outside agents can connect at all by
@@ -119,7 +125,7 @@ The token is shown once. The agent sends it as `Authorization: Bearer ddka_...` 
 person's role. `GET /api/agents/whoami` answers who a token signs in as:
 
 ```json
-{"person": "<account id>", "personName": "Tess", "role": "Viewer", "connection": "mcp-client", "client": "claude-desktop", "clientId": "<id>"}
+{"person": "<account id>", "personName": "Tess", "role": "Viewer", "connection": "mcp-client", "client": "claude-desktop", "clientId": "<id>", "modelConnection": "outside-agents"}
 ```
 
 - A client's name is unique per person, compared without regard to case, and only tells that person's clients apart. Two people may each
@@ -128,7 +134,8 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
   `model-location: cloud` when the connection's `locality` is `cloud`, holds for every client registered through it. A rule with
   `match: { agent: outside }` holds for every outside agent, through every connection, including one added later. A rule cannot name a client:
   its name is only its owner's label. `GET /api/agents/clients` lists your clients, each with its connection, the rules that hold for it and its
-  tokens; the secret of a token is never listed again.
+  tokens; the secret of a token is never listed again. `GET /api/agents/clients/connections` lists the external connections you may register a
+  client through, each with its locality.
 - A client carries the rules of the connection it was registered through, which an administrator sets in the install policy. Registering a
   client sets no rule, and a person cannot add one to their client. An administrator who wants people to choose defines two external
   connections, such as `outside-agents` and `outside-agents-no-data`, with the rule `match: { model-provider: outside-agents-no-data }`,
@@ -136,8 +143,10 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
   through the first and not through the second.
 - A token lasts 90 days unless `days` says otherwise, and at most 365 days.
 - Revoking a token (`DELETE /api/agents/tokens/<id>`) refuses its next call. Removing the client (`DELETE /api/agents/clients/<id>`) revokes every
-  token issued for it. Removing an external connection removes every client registered through it in the same way, and their tokens. The record
-  keeps an entry when a client is registered (`mcp-client-registered`) and when it is removed (`mcp-client-removed`).
+  token issued for it. Removing an external connection removes every client registered through it in the same way, and their tokens: Tess's
+  agent, connected through `outside-agents`, is refused its next call once an administrator removes `outside-agents`, and her client is no longer
+  listed. A step the client asked for that waits in the inbox does not run once its client or connection is gone. The record keeps an entry when a
+  client is registered (`mcp-client-registered`) and when it is removed (`mcp-client-removed`), saying when the removal came with its connection.
 - You see and remove your own clients. An administrator lists everyone's with `GET /api/agents/clients?all=true` and can remove any of them, but
   cannot issue a token for another person's client.
 - A token made on the Agents page before clients existed belongs to no client. It keeps its earlier sign-in to the outside endpoints
@@ -281,8 +290,6 @@ data-rules:
   `match: { model-location: cloud }`, `actions: { reads-data: refuse }` was set; her agent on `cloud-model-2` is refused the read like the agents
   on the earlier cloud providers. Tess's agent in Claude Desktop, registered through the external connection `outside-agents` with
   `locality: cloud`, is refused its `note search` by the same rule.
-- An outside agent is matched by `model-provider` and `model-location` once MCP clients are registered through connections. Until then an MCP
-  client names no connection, so these two keys match the built-in agent only, and a rule reaches outside agents with `agent: outside`.
 
 How a call is decided:
 

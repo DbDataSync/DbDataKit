@@ -56,9 +56,12 @@ keep that model from being a rework (R1 to R8).
   pipeline with the person's roles on that server, and sends it with `ConsoleRelay.CallOperationAsync` as the person. No server has operations yet
   (AGENTTOOLS-8 and AGENTTOOLS-9).
 - **MCP clients.** A person registers **MCP clients** (`McpClientsController`, `/api/agents/clients`; rows of the `agents` state
-  module) and issues each a token; the token, as a bearer token, signs in as that person through that client (`IAgentClientCredentials`,
+  module) through an **external model connection** (a `model-provider` connection with `provider: external` and its `locality`, read by
+  `ModelProviderConnection` and listed on the Models tab; `McpClientConnections` in the console: every signed-in person may use every one, and
+  removing one removes its clients and their tokens) and issues each a token; the token, as a bearer token, signs in as that person through that client (`IAgentClientCredentials`,
   `AgentClientClaims` in `DbDataKit.Web`) and reaches only `/mcp`, `/api/agents/whoami` and `/api/agents/outside/` (`docs/agent-tools.md`, "MCP clients").
-  `AgentClientClaims.Caller` makes such a principal's operation caller an agent's call through the client. The Agents page's outside-agent token is
+  `AgentClientClaims.Caller` makes such a principal's operation caller an agent's call through the client, with the client's connection as
+  `OperationCaller.ModelConnection`. The Agents page's outside-agent token is
   a token of the person's client of that name; its Basic sign-in (`AgentTokenCredentials`) is what a local `ui mcp --report-to` uses to record what
   it asked and ran.
 - **The Gateway's `mcp` module** (`POST /mcp`, `docs/serving-layer.md`, "The mcp module"): as the signed-in person by an identity-home token; tools call the
@@ -71,7 +74,8 @@ keep that model from being a rework (R1 to R8).
   `model-provider`, `model-location`) and `actions` (`reads-data: allow|ask|refuse`), enforced for operations by `AgentDataRuleStage`, every
   applying rule read and the strictest winning; the earlier mapping form and the key `mcp-client` are refused naming the file; the Agents page writes
   its cloud setting as `match: { model-location: cloud }` and tenant only as `fallback: { cloud: refuse }`. `model-provider` and `model-location`
-  match the built-in agent only until outside agents come through a connection (AGENTTOOLS-19). No masking or sample data for agents. The
+  match every agent through its connection (`OperationCaller.ModelConnection`): the built-in agent's model provider, or the external connection
+  of an outside agent's MCP client. No masking or sample data for agents. The
   console's agent and `ui mcp` call commands, which do not read the rules.
 
 ## Tasks
@@ -88,7 +92,6 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
 | AGENTTOOLS-16 | An install policy that does not read stops agents, not people (`docs/agent-tools.md`, "Agent data rules"): the console refuses to start while `agent-policy.yml` has an error, naming the file and the error; while it runs, every agent's call of an operation (through an MCP client or a model provider) is refused while the file does not read, naming the file and its first error; a person's own calls are not affected. Today a policy that does not read is read as no policy. With it, an agent's call is refused, whatever the rules, when the location of its model provider cannot be read (its connection file does not read, or the provider is not in the install's list), naming the provider (`the location of model provider 'cloud-model' can't be read`); a person's own calls are not affected. Today `AgentDataRuleStage` reads such a provider as fitting every `model-location` | none | S | a test starts the console with a broken file and sees it refuse, naming the file; a test breaks the file while the console runs and sees an MCP client's read and write refused while a person's call works; fixing the file restores the agent's calls; a test breaks a model provider's connection file in the middle of a conversation and sees the agent's next call refused naming the provider, and a person's call run |
 | AGENTTOOLS-18 | An agent's call that names no model provider or MCP client is refused (`docs/agent-tools.md`, "Agent data rules"): the operation pipeline refuses every agent's call whose `OperationCaller.Via` is empty, whatever the operation and the rules, naming the fault; today such a call is held to every provider and client rule | none | S | a test builds an agent's caller with no `Via` and sees an operation that reads nothing refused with that sentence, and a person's call with no `Via` run; the tests of the earlier behaviour are changed to it |
-| AGENTTOOLS-19 | MCP clients registered from an external model connection (`docs/agent-tools.md`, "MCP clients"), reworking today's clients (rows of the console's `agents` state module that any signed-in person registers by name): a `connection/2` of kind `model-provider` with `provider: external` (no endpoint and no key; its own properties such as `locality`), read with the other model-provider connections and listed on the Models tab (extend the loader of `model-provider` in `ConnectionDefinitionLoader` and `ModelProviders`, the `connection` entry of `docs/formats.json` and the Model providers row of `docs/ui-editors.md`, rather than a new format); `POST /api/agents/clients` names one of the external connections available to the person and is refused, naming the reason, when there is none (until role-based access to connections exists, every signed-in person may use every external connection); removing the connection revokes its clients and their tokens; a client's calls carry its connection, so the data rules match them by `model-provider` and `model-location`; the MCP clients row of `docs/ui-editors.md` changes with it. The owner answered that the `mcp-client` key of `match` is not needed: it is removed (a file that uses it is refused), and `agent: outside` matches every outside agent. Today `model-provider` and `model-location` match only the built-in agent (`AgentDataRuleStage.Applies` in `DbDataKit.Agents`): this task makes them match a client's calls through its connection | none | M | tests: with no external connection, a registration is refused naming the reason; with one, a person registers a client through it and its token works on `/mcp`; removing the connection ends the client's calls (its next call is refused) and its tokens; a rule `match: { model-location: cloud }`, `actions: { reads-data: refuse }` refuses a client's read through a connection whose `locality` is `cloud`: Tess's agent, registered through the external connection `outside-agents` with `locality: cloud`, is refused its `note search` by `match: { model-location: cloud }`, and `match: { agent: built-in, model-location: cloud }` does not refuse it |
 
 ## Needs from other subjects
 
@@ -200,6 +203,85 @@ would now leave no entry, since the operation never sees it.
 3. The fallback policy keeps refusing Vic and nothing records it: the audit loses a viewer's attempt at an administrator's change.
 
 **Recommendation.** Option 1. Every later area that moves to operations does the same for its routes.
+
+### AGENTTOOLS-P38: what happens to the MCP clients registered before clients had a connection (default, awaiting the owner)
+
+**Context.** An MCP client is now registered through an external model connection, and the agent data rules match its calls through that
+connection. The clients registered before this version name no connection. The suite is before its first release, so the upgrade keeps no
+compatibility code (`docs/release-notes-pending.md` says what changed).
+
+**Scenario.** Bob registered `cursor` last week and gave its token to Cursor. The console is upgraded, and the administrator adds the external
+connection `outside-agents` afterwards.
+
+**Options.**
+
+1. The upgrade of the console's state removes every client registered before, with its tokens (built as the default). Cursor's next call gets
+   401; Bob's client list is empty; he registers `cursor` again through `outside-agents` and gives Cursor the new token. A token made before
+   clients existed, which belongs to no client, is kept as it was.
+2. The clients are kept with no connection. Their tokens are refused with a message that names the client and says to register it again, and the
+   client stays listed as "registered before connections" until its owner removes it. More code, kept only for an upgrade before the first
+   release.
+3. The clients are kept and moved to an external connection when there is exactly one; refused otherwise. Bob's Cursor keeps working when the
+   administrator has added one connection, but the rules that hold for it change without Bob choosing the connection.
+
+**Recommendation.** Option 1: nothing is released yet, the release notes say what to do, and no client ends up with rules its owner did not pick.
+
+### AGENTTOOLS-P39: whether an external model connection must say its locality (default, awaiting the owner)
+
+**Context.** The agent data rules match an outside agent on `model-location` through the `locality` of its client's connection. A provider
+whose file leaves `locality` out is read as cloud, except `ollama`, which is local; `openai-compatible` must say it.
+
+**Scenario.** An administrator saves `connections/outside-agents.yml` with `model_provider: { provider: external }` and no `locality`.
+
+**Options.**
+
+1. `locality` is required (built as the default): the save is refused with "`locality` is missing: say whether the model of the outside agents
+   that connect through this connection runs in the cloud (`cloud`) or on your own machines (`local`)", naming the line.
+2. It is read as `cloud` when left out, the stricter reading, as for most providers: the file saves, and a rule on `model-location: cloud`
+   holds for its clients.
+
+**Recommendation.** Option 1: the console cannot know where an outside agent's model runs, so the administrator says it once.
+
+### AGENTTOOLS-P40: which external connection a client is registered through when the person names none (default, awaiting the owner)
+
+**Context.** `POST /api/agents/clients` takes `connection`. The Agents page's "Connect an outside agent" makes a token for a client named as
+the token, and registers that client when the person has none, and the page does not ask for a connection yet (the screens of clients are
+AGENTTOOLS-11).
+
+**Scenario.** Tess names her token `ui mcp` on the Agents page. The install has the external connections `outside-agents` and
+`outside-agents-no-data`; another install has only `outside-agents`.
+
+**Options.**
+
+1. With one external connection, a request that names none uses it; with several, it is refused naming them (built as the default): with one
+   connection Tess's client is registered through `outside-agents`; with two she reads "Name the external model connection the client 'ui mcp'
+   connects through: you may use 'outside-agents', 'outside-agents-no-data'." The API takes `connection` in both cases.
+2. A connection must always be named, by the API and by the page: the page gets a choice of connection now, before AGENTTOOLS-11.
+3. With several, the first by name is used. Tess may get the rules of a connection she did not choose.
+
+**Recommendation.** Option 1 until AGENTTOOLS-11 gives the page a choice of connection; then the page always sends one.
+
+### AGENTTOOLS-P41: an external connection whose file stops reading, or is deleted by hand (default, awaiting the owner)
+
+**Context.** Removing an external connection removes the clients registered through it and revokes their tokens. An administrator can also
+delete the file in the console's folder by hand, or save it with an error, or change it to another provider.
+
+**Scenario.** Tess's agent is connected through `outside-agents`. An administrator saves `connections/outside-agents.yml` with an error and
+fixes it ten minutes later. On another day the administrator deletes the file by hand while the console runs.
+
+**Options.**
+
+1. Built as the default: while the file does not read, or is no longer an external connection, the clients' calls are refused (401) and the
+   clients are kept; once it reads again their tokens work again. A file deleted by hand removes its clients and their tokens at the first call
+   of one of them, with the same entry in the record as a removal on the screen; a connection of the same name added later does not bring them
+   back.
+2. Any time the console sees that a connection is not a usable external connection (deleted, broken or changed), it removes its clients. A typo
+   saved by hand removes every client, and people register them again.
+3. Only a removal through the console removes clients; a file deleted by hand only refuses their calls, and they come back if a file of that
+   name returns.
+
+**Recommendation.** Option 1: a mistake in the file is mended without people registering their clients again, and a deleted connection ends its
+clients as a removal on the screen does.
 
 ## Requirements for the permissions model
 

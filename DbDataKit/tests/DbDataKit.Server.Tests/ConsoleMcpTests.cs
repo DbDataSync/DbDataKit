@@ -32,7 +32,8 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        Directory.CreateDirectory(directory);
+        Directory.CreateDirectory(Path.Combine(directory, "connections"));
+        File.WriteAllText(Path.Combine(directory, "connections", "outside-agents.yml"), McpClientsTests.OutsideAgents);
         File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  - match: { agent: built-in }\n    actions: { reads-data: refuse }\n");
         app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"),
             configure: services => services.AddSingleton<TimeProvider>(clock));
@@ -68,7 +69,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
 
     private async Task<string> TokenFor(string session, string client)
     {
-        var id = (string)(await Send(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody(client))).Body!["id"]!;
+        var id = (string)(await Send(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody(client, Connection: "outside-agents"))).Body!["id"]!;
         return (string)(await Send(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", session, new McpClientTokenBody())).Body!["token"]!;
     }
 
@@ -228,6 +229,31 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
 
         Assert.Equal(OperationErrorKinds.Rule, refused.Error!.Kind);
         Assert.Contains("the rule 'reads-data: refuse' of the built-in agent, set in agent-policy.yml", refused.Error.Message);
+        Assert.True(allowed.Ok, allowed.Error?.Message);
+    }
+
+    [Fact]
+    public async Task Tess_agent_through_the_cloud_connection_outside_agents_is_refused_by_the_cloud_rule_and_not_by_the_built_in_agents_one()
+    {
+        var (tess, session) = SignIn("Tess", UserRole.Viewer);
+        var token = await TokenFor(session, "claude-desktop");
+        var who = (await Send(HttpMethod.Get, "/api/agents/whoami", bearer: token)).Body!;
+        Assert.Equal(("claude-desktop", "outside-agents"), ((string)who["client"]!, (string)who["modelConnection"]!));
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Post, "/mcp", body: new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "ping" }, bearer: token)).Status);
+
+        // the caller the endpoint makes for Tess's token, run through the console's pipeline with the install's connections as they are
+        var search = new Operation<ApprovalStatusInput, ApprovalStatus>("note", "search", "Reads data", EffectClass.TargetReadOnly,
+            (_, input, _) => Task.FromResult(new ApprovalStatus(input.Id, "x", "x", "x", null, null, null)));
+        var pipeline = app.Services.GetRequiredService<OperationPipeline>();
+        var caller = OperationCaller.Of(tess.Id, ["viewer"], OperationConnection.McpClient, "claude-desktop") with { ModelConnection = (string)who["modelConnection"]! };
+
+        File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  - match: { model-location: cloud }\n    actions: { reads-data: refuse }\n");
+        var refused = await pipeline.InvokeAsync(search, caller, new JsonObject { ["id"] = "1" });
+        Assert.Equal(OperationErrorKinds.Rule, refused.Error!.Kind);
+        Assert.Contains("the rule 'reads-data: refuse' of every cloud model provider, set in agent-policy.yml", refused.Error.Message);
+
+        File.WriteAllText(Path.Combine(directory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  - match: { agent: built-in, model-location: cloud }\n    actions: { reads-data: refuse }\n");
+        var allowed = await pipeline.InvokeAsync(search, caller, new JsonObject { ["id"] = "1" });
         Assert.True(allowed.Ok, allowed.Error?.Message);
     }
 }

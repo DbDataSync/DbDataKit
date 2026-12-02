@@ -21,7 +21,7 @@ public sealed record KeyBody(string Key);
 
 public sealed record TestModelBody(string Model);
 
-public sealed record TokenBody(string? Name, int? Days = null);
+public sealed record TokenBody(string? Name, int? Days = null, string? Connection = null);
 
 public sealed record AnswerBody(bool Approve, string? Note = null);
 
@@ -37,7 +37,7 @@ public sealed record OutsideEventsBody(IReadOnlyList<OutsideEvent> Events);
 /// </summary>
 [ApiController]
 [Route("api/agents")]
-public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models, IUserAccounts users, ConsoleInstances instances, IBuildRelay? relay = null) : ControllerBase
+public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models, IUserAccounts users, ConsoleInstances instances, McpClientConnections external, IBuildRelay? relay = null) : ControllerBase
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
@@ -278,7 +278,18 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     {
         try
         {
-            var (row, secret) = agents.Store.CreateToken(PersonId, body.Name ?? "", body.Days is { } d ? TimeSpan.FromDays(d) : null);
+            // a token of the person's client of that name, or of a new client registered through the external model connection named, or through the only one there is
+            string? connection = null;
+            if (agents.Store.ClientNamed(PersonId, body.Name ?? "") is null)
+            {
+                var available = external.Available();
+                if (available.Count == 0) return BadRequest(new { error = McpClientsController.NoConnection });
+                var named = body.Connection?.Trim();
+                connection = string.IsNullOrEmpty(named) ? (available.Count == 1 ? available[0].Name : null) : available.FirstOrDefault(c => c.Name == named)?.Name;
+                if (connection is null)
+                    return BadRequest(new { error = $"Name the external model connection the client '{body.Name?.Trim()}' connects through: you may use {string.Join(", ", available.Select(c => $"'{c.Name}'"))}." });
+            }
+            var (row, secret) = agents.Store.CreateToken(PersonId, body.Name ?? "", connection, body.Days is { } d ? TimeSpan.FromDays(d) : null);
             agents.Store.RecordAudit(null, null, "token-made", PersonId, "console", "1", "console", null, null, $"a token named '{row.Name}' was made for an outside agent");
             return Ok(new { token = secret, user = PersonId, record = new { row.Id, row.Name, row.CreatedAt, row.ExpiresAt } });
         }
