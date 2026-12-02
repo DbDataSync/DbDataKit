@@ -13,7 +13,7 @@ using Microsoft.AspNetCore.Routing;
 namespace DbDataKit.Runner.Api;
 
 /// <summary>
-/// What the kit leaves to a person (plan 28a R25), as the console's run and task screens read and answer it. All under <c>/api/v1</c>:
+/// What DbDataKit.Jobs leaves to a person (plan 28a R25), as the console's run and task screens read and answer it. All under <c>/api/v1</c>:
 /// <list type="bullet">
 /// <item><c>GET .../tasks/{package}/{channel}/{task}/in-doubt</c>: the steps an earlier attempt began and left unanswered (chain, step, key, attempt, when). <c>POST .../tasks/.../steps/{name}/resolve</c> with
 /// <c>{"chain": "...", "key": "", "happened": true, "result": &lt;JSON&gt;, "retry": true}</c>: the operator says whether the step happened (and its result) or not, optionally queues a run to go on; audited as <c>runner.step.resolve</c>; 409 when the step is not waiting.</item>

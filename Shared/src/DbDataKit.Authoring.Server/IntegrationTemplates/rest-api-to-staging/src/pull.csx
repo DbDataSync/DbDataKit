@@ -1,10 +1,10 @@
 // Pulls the pages of a REST API into a staging table. The code is yours from here on: change the path, the paging style, the columns and the key.
-// What it uses of the kit: OutsideHttp (retries, rate limit, failure classes), CursorPaging, StagingLander (idempotent batches through the write gate).
+// What it uses of DbDataKit.Jobs: OutsideHttp (retries, rate limit, failure classes), CursorPaging, StagingLander (idempotent batches through the write gate).
 using System.Net.Http.Headers;
 using System.Text.Json;
 using DbDataKit.Dialect;
-using DbDataKit.Runner.Kit.Http;
-using DbDataKit.Runner.Kit.Landing;
+using DbDataKit.Jobs.Http;
+using DbDataKit.Jobs.Landing;
 using DbDataKit.Transfer;
 
 namespace RestPull;
@@ -24,7 +24,7 @@ public sealed class OrdersSlots : Slots
     public Slot<object> Staging { get; } = new("staging", kind: "database");
 }
 
-/// <summary>Named after the job (<c>PullOrders</c> + <c>Counters</c>): that is how the kit finds what a job counts, for the manifest and the console.</summary>
+/// <summary>Named after the job (<c>PullOrders</c> + <c>Counters</c>): that is how DbDataKit.Jobs finds what a job counts, for the manifest and the console.</summary>
 public static class PullOrdersCounters
 {
     public static readonly Counter Pages = new("pages");
@@ -110,7 +110,7 @@ public static class Outside
     /// </summary>
     public static OutsideHttp Open(ConnectionGrant grant, IRun run)
     {
-        // a connection of kind http: the runner handed over its definition and secrets, and the kit signs in as it says (API key, basic, OAuth 2, client certificate)
+        // a connection of kind http: the runner handed over its definition and secrets, and DbDataKit.Jobs signs in as it says (API key, basic, OAuth 2, client certificate)
         if (grant.HttpDefinition is not null) return OutsideHttp.Open(grant, run, new OutsideHttpOptions { Limit = (5, TimeSpan.FromSeconds(1)) });
         var address = grant.ConnectionString ?? (grant.Host is null ? throw new InvalidOperationException($"The connection '{grant.Connection}' has no address.") : $"https://{grant.Host}{(grant.Port is { } port ? ":" + port : "")}/");
         var client = new HttpClient { BaseAddress = new Uri(address.EndsWith('/') ? address : address + "/") };

@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 using DbDataKit.Runner;
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 using DbDataKit.Scheduling;
 using DbDataKit.State;
 
@@ -14,7 +14,7 @@ public sealed record QualityCheckSource(IQualitySource Source, IReadOnlyList<str
 
 /// <summary>
 /// The <c>check</c> task (plan 35 I3a): a read-only manual task of a package that evaluates the checks of the package's own datasets again, with the package's own slots and read logins, and records the results through the runner
-/// protocol (the kit's <see cref="EngineQuality"/>) under the run's own id, exactly as the task that loads a dataset does after its loads (I3). A check that passes now clears the block it set; nothing is loaded and nothing is written to a
+/// protocol (the DbDataKit.Jobs library's <see cref="EngineQuality"/>) under the run's own id, exactly as the task that loads a dataset does after its loads (I3). A check that passes now clears the block it set; nothing is loaded and nothing is written to a
 /// target. A package declares it with <see cref="Declare"/> and runs it with a job derived from <see cref="QualityCheckJob"/> that supplies its <see cref="IQualitySource"/>: Build's refresh package does; Sync's and Store's packages declare
 /// the same task once they have a source.
 /// </summary>

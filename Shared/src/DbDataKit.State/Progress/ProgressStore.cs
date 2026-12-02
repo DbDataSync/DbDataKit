@@ -206,7 +206,7 @@ public sealed class ProgressStore(StateDatabase database, ProgressKey key)
     }
 
     /// <summary>
-    /// Checkpoints and state values written together, with the run's outcome, in one transaction (the kit's commit of a run's progress): all move or none does. <paramref name="alsoWrite"/> runs in the same
+    /// Checkpoints and state values written together, with the run's outcome, in one transaction (the DbDataKit.Jobs library's commit of a run's progress): all move or none does. <paramref name="alsoWrite"/> runs in the same
     /// transaction, as in <see cref="Advance"/>.
     /// </summary>
     /// <returns>False when any of them was moved by another writer first; nothing is written then.</returns>

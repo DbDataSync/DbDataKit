@@ -25,9 +25,9 @@ public sealed record RuntimeReference(string Name, string Range);
 
 /// <summary>The contracts a package was built against, so staging can refuse one a runner cannot serve (plan 28a DR4). Versions are as the contract writes them: <c>10.0</c>, <c>1</c>, <c>dbdatakit.runner.v1</c>.</summary>
 /// <param name="Dotnet">The .NET runtime (<c>10.0</c>); required for an assembly package.</param>
-/// <param name="Kit">The kit's version (<c>1</c>, <c>1.2</c>), when the package uses it.</param>
+/// <param name="Jobs">The contract version of DbDataKit.Jobs (<c>1</c>, <c>1.2</c>), when the package uses it; the manifest key is <c>built_against.kit</c>, kept because <c>package/1</c> is frozen.</param>
 /// <param name="Protocol">The runner protocol's package name and version, <c>dbdatakit.runner.v1</c>.</param>
-public sealed record BuiltAgainst(string? Dotnet, string? Kit, string? Protocol);
+public sealed record BuiltAgainst(string? Dotnet, string? Jobs, string? Protocol);
 
 /// <summary>What starts a task inside the package: the type and method of an assembly package, extra arguments of an executable one.</summary>
 public sealed record TaskEntry(string? Type = null, string Method = TaskEntry.DefaultMethod, IReadOnlyList<string>? Args = null)

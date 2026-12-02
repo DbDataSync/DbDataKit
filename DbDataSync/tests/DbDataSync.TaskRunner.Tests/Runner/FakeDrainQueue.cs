@@ -1,11 +1,11 @@
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 using DbDataSync.TaskRunner.Runner;
 
 namespace DbDataSync.TaskRunner.Tests.Runner;
 
 /// <summary>
 /// The runner's queue of one owner, in memory, with the rules a drain relies on: one item in flight per (kind, subject, part), a claim only of a pending item, only the claimer starts, finishes or releases, and a cancel mark
-/// per item run. The real one is <c>ModuleWorkQueueStore</c> behind the protocol (tested on three engines in <c>EngineWorkProtocolTests</c> of the kit); this is what the drain's own logic is tested against.
+/// per item run. The real one is <c>ModuleWorkQueueStore</c> behind the protocol (tested on three engines in <c>EngineWorkProtocolTests</c> of DbDataKit.Jobs); this is what the drain's own logic is tested against.
 /// </summary>
 internal sealed class FakeDrainQueue : IDrainQueue
 {

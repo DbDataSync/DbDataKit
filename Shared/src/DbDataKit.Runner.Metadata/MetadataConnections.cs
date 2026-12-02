@@ -6,7 +6,7 @@ using DbDataKit.Connections.Postgres;
 using DbDataKit.Connections.SqlServer;
 using DbDataKit.Dialect;
 using DbDataKit.Metadata;
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 using DbDataKit.Secrets;
 
 namespace DbDataKit.Runner.Metadata;

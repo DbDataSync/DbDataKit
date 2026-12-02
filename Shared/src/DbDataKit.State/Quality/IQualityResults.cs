@@ -2,7 +2,7 @@ namespace DbDataKit.State;
 
 /// <summary>
 /// Where an evaluation of checks reads its baselines and writes its results (plan 35 I3): the <c>quality</c> module of the state that owns the results. <see cref="QualityStore"/> is the module itself, for a process that holds that
-/// state; a Runner task, which holds no connection to the Runner's state, writes through the runner protocol (the kit's <c>EngineQuality</c>), and the Runner records each result with <see cref="QualityStore.Record"/>, so the block rules
+/// state; a Runner task, which holds no connection to the Runner's state, writes through the runner protocol (the DbDataKit.Jobs library's <c>EngineQuality</c>), and the Runner records each result with <see cref="QualityStore.Record"/>, so the block rules
 /// are the store's whichever way a result comes.
 /// </summary>
 public interface IQualityResults

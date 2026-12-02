@@ -17,7 +17,7 @@ Actions (one script format) are declarative in Serving and run trusted code as a
   `knowledge` and `knowledge_vectors` state modules, the access filter, publishing a knowledge project, re-verification and "verify this answer" as
   libraries, the console's owner worklist and chunk preview.
 - Not hosted: the Gateway has no `knowledge` module; the read, index, query and suggestion commands exist as libraries and in the console only.
-- Outside-system connections (HTTP sign-in methods, OAuth 2 code, SFTP/SCP/FTPS, SMB, object storage), the integration kit, templates and the
+- Outside-system connections (HTTP sign-in methods, OAuth 2 code, SFTP/SCP/FTPS, SMB, object storage), the job library `DbDataKit.Jobs`, templates and the
   integration project kind are built (`docs/integrations.md`).
 - Evaluation sets: the library and the console's screen; runs were meant for the console's embedded runner, which was deleted.
 - Not built: actions (`action/1`), front-end agents, the knowledge app and components, the Workspace's collection of suggestions.
@@ -146,5 +146,5 @@ broken one falls back to the published item. Proven by a scripted run: the agent
 ## Shared areas touched
 
 - `DbDataKit.Knowledge*`, `DbDataKit.Agents`, a new `DbDataKit.Actions`, `DbDataKit.Authoring.Server` (kind recipe), `DbDataKit.Lineage`
-  (descriptions), `DbDataKit.Runner.Kit`, `Shared/web/*` (knowledge-ui, workspace, console).
+  (descriptions), `DbDataKit.Jobs`, `Shared/web/*` (knowledge-ui, workspace, console).
 - `docs/formats.json` (`action/1`), `docs/ui-editors.md`, `docs/knowledge.md`, `docs/agent-tools.md`, `docs/integrations.md`.

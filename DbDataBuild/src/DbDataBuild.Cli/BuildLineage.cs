@@ -29,7 +29,7 @@ internal static class BuildLineage
     };
 
     /// <summary>
-    /// The tables a refresh loaded (<c>connection, schema.table</c>), as the dataset lines a run reports with the Runner Kit's <c>run.Lineage</c> and a <c>data.changed</c> message carries (plan 24a UC13; the shared
+    /// The tables a refresh loaded (<c>connection, schema.table</c>), as the dataset lines a run reports with the DbDataKit.Jobs library's <c>run.Lineage</c> and a <c>data.changed</c> message carries (plan 24a UC13; the shared
     /// <see cref="RunTables"/>): the name the Gateway's graph holds for the table, the connection's address from the login in <paramref name="environment"/>.
     /// </summary>
     public static IReadOnlyList<string> LoadedDatasets(ProjectConfig config, Func<string, string?> environment, IEnumerable<(string Connection, string Model)> loaded)

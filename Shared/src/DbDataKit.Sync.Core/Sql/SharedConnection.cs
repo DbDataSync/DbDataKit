@@ -2,7 +2,7 @@ using System.Data.Common;
 using DbDataKit.Connections;
 using DbDataKit.Secrets;
 using DbDataKit.Sync.Core.Config;
-using KitAuth = DbDataKit.Connections.AuthMode;
+using ConnectionAuth = DbDataKit.Connections.AuthMode;
 using SyncAuth = DbDataKit.Sync.Core.Config.AuthMode;
 
 namespace DbDataKit.Sync.Core.Sql;
@@ -107,14 +107,14 @@ public static class SharedConnection
         {
             case SyncAuth.IntegratedAuth when options.IntegratedNeedsUser:
                 // no password: the composer writes the role name and leaves the rest to Kerberos or peer authentication
-                return new ResolvedLogin(LoginRole.Default, KitAuth.Sql, "sync")
+                return new ResolvedLogin(LoginRole.Default, ConnectionAuth.Sql, "sync")
                 {
                     UserName = connection.UserId ?? throw new InvalidOperationException("UserId is required even for IntegratedAuth on PostgreSQL."),
                 };
             case SyncAuth.IntegratedAuth:
-                return new ResolvedLogin(LoginRole.Default, KitAuth.Integrated, "sync");
+                return new ResolvedLogin(LoginRole.Default, ConnectionAuth.Integrated, "sync");
             case SyncAuth.SqlAuth:
-                return new ResolvedLogin(LoginRole.Default, KitAuth.Sql, "sync")
+                return new ResolvedLogin(LoginRole.Default, ConnectionAuth.Sql, "sync")
                 {
                     UserName = connection.UserId ?? throw new InvalidOperationException("UserId is required for SqlAuth connections."),
                     Password = SecretValue.From(credential ?? throw new InvalidOperationException("A resolved credential is required for SqlAuth connections.")),

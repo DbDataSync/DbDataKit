@@ -121,7 +121,7 @@ public static class SyncLineage
         return new LineageGraph(nodes.Values, edges.Distinct());
     }
     /// <summary>
-    /// The tables a pass of <paramref name="mapping"/> reads and writes, as the dataset lines of the Runner Kit's <c>run.Lineage</c> (<see cref="RunTables"/>; plan 24a UC13): a drain reports them after a pass that wrote rows, so the
+    /// The tables a pass of <paramref name="mapping"/> reads and writes, as the dataset lines of the DbDataKit.Jobs library's <c>run.Lineage</c> (<see cref="RunTables"/>; plan 24a UC13): a drain reports them after a pass that wrote rows, so the
     /// Runner tells its paired serving groups the targets changed, and the API's <c>data.changed</c> names the same tables. A source that is a hand-written query and an endpoint whose connection is not configured are left out.
     /// </summary>
     public static (IReadOnlyList<string> Reads, IReadOnlyList<string> Writes) TablesOf(ReplicationTaskConfig task, TableMappingConfig mapping, IReadOnlyDictionary<string, ConnectionConfig> connections)

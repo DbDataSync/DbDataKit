@@ -48,7 +48,7 @@ public sealed record TaskRunRequest
     /// <summary>Who asked for the run by hand (plan 28c E21), as the run records it; null for a run nobody asked for. The executor puts it in the process's environment (<see cref="DbDataKit.Runner.Protocol.RunnerProtocolNames.RequestedByVariable"/>), so a task that writes under a person's name reads it.</summary>
     public string? RequestedBy { get; init; }
 
-    /// <summary>The task's inputs as text; the kit binds them to the job's input record.</summary>
+    /// <summary>The task's inputs as text; DbDataKit.Jobs binds them to the job's input record.</summary>
     public IReadOnlyDictionary<string, string> Inputs { get; init; } = new Dictionary<string, string>();
 
     /// <summary>Connection slot to the name of a handle; names only, never a connection string or a secret.</summary>
@@ -100,7 +100,7 @@ public sealed record TaskRunResult(
     IReadOnlyList<StepRecord> InDoubtSteps)
 {
     /// <summary>
-    /// What the task reported it read and wrote with the Kit's <c>run.Lineage(reads, writes)</c> during this run, in the order it said it (plan 27a IX12); null when no process ran or the task reported none. The executor has already kept it
+    /// What the task reported it read and wrote with the DbDataKit.Jobs library's <c>run.Lineage(reads, writes)</c> during this run, in the order it said it (plan 27a IX12); null when no process ran or the task reported none. The executor has already kept it
     /// (<see cref="DbDataKit.State.TaskLineageStore"/>); a host that tells another server what the task changed reads it here.
     /// </summary>
     public IReadOnlyList<DbDataKit.Runner.Protocol.Server.LineageEntry>? Lineage { get; init; }

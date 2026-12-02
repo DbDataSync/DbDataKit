@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 
 namespace DbDataKit.Runner.TestPackage;
 
@@ -20,7 +20,7 @@ public sealed class Ok : RunnerJob<NoInput, NoProgress, NoSlots>
     }
 }
 
-/// <summary>Reports what it read and wrote with the Kit's run.Lineage: an outside system each way, a table of its own naming and a dataset identity (plan 27a IX12, plan 24a UC13).</summary>
+/// <summary>Reports what it read and wrote with the DbDataKit.Jobs library's run.Lineage: an outside system each way, a table of its own naming and a dataset identity (plan 27a IX12, plan 24a UC13).</summary>
 [RunnerTask("reports")]
 public sealed class Reports : RunnerJob<NoInput, NoProgress, NoSlots>
 {
@@ -73,7 +73,7 @@ public sealed class Lingers : RunnerJob<LingersInput, NoProgress, NoSlots>
     }
 }
 
-/// <summary>Throws: the kit classifies it as a permanent failure and sends the end message.</summary>
+/// <summary>Throws: DbDataKit.Jobs classifies it as a permanent failure and sends the end message.</summary>
 [RunnerTask("fails")]
 public sealed class Fails : RunnerJob<NoInput, NoProgress, NoSlots>
 {

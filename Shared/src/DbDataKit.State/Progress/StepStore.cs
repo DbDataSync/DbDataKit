@@ -51,7 +51,7 @@ public sealed class StepResultTooLargeException(string message) : InvalidOperati
 
 /// <summary>
 /// Steps of an attempt chain in the <c>runner_progress</c> module (plan 28b section 4): memoized by (task, chain, name, key) and never replayed. A step is complete only when its result is stored, a streamed result
-/// only when the payload write committed. A step that started and did not complete when a later attempt begins it is <b>in doubt</b>: this store reports it, and the caller (the kit's recovery, or an operator) decides.
+/// only when the payload write committed. A step that started and did not complete when a later attempt begins it is <b>in doubt</b>: this store reports it, and the caller (the DbDataKit.Jobs library's recovery, or an operator) decides.
 /// </summary>
 public sealed class StepStore(StateDatabase database, ProgressKey key, StepOptions? options = null)
 {

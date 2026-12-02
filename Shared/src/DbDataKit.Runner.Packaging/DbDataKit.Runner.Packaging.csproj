@@ -9,10 +9,10 @@
   <ItemGroup>
     <ProjectReference Include="..\DbDataKit.Scripting\DbDataKit.Scripting.csproj" />
     <ProjectReference Include="..\DbDataKit.Runner.Abstractions\DbDataKit.Runner.Abstractions.csproj" />
-    <ProjectReference Include="..\DbDataKit.Runner.Kit\DbDataKit.Runner.Kit.csproj" />
-    <ProjectReference Include="..\DbDataKit.Runner.Kit.Testing\DbDataKit.Runner.Kit.Testing.csproj" />
-    <ProjectReference Include="..\DbDataKit.Runner.Kit.Http\DbDataKit.Runner.Kit.Http.csproj" />
-    <ProjectReference Include="..\DbDataKit.Runner.Kit.Formats\DbDataKit.Runner.Kit.Formats.csproj" />
-    <ProjectReference Include="..\DbDataKit.Runner.Kit.Landing\DbDataKit.Runner.Kit.Landing.csproj" />
+    <ProjectReference Include="..\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />
+    <ProjectReference Include="..\DbDataKit.Jobs.Testing\DbDataKit.Jobs.Testing.csproj" />
+    <ProjectReference Include="..\DbDataKit.Jobs.Http\DbDataKit.Jobs.Http.csproj" />
+    <ProjectReference Include="..\DbDataKit.Jobs.Formats\DbDataKit.Jobs.Formats.csproj" />
+    <ProjectReference Include="..\DbDataKit.Jobs.Landing\DbDataKit.Jobs.Landing.csproj" />
   </ItemGroup>
 </Project>

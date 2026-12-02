@@ -1,6 +1,6 @@
 using System.Data.Common;
 using DbDataKit.Connections;
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 
 namespace DbDataKit.DataModel.Runner;
 

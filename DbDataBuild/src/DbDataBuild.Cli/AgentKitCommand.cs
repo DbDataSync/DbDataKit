@@ -11,7 +11,7 @@ namespace DbDataBuild.Cli;
 /// <summary>
 /// `dbdatabuild project agent-kit` (DESIGN.md 9.7). Effect class: repo files only. The knowledge an AI coding agent needs to work in a project as someone who knows the tool: a skill
 /// (SKILL.md: the rules, the loop, how to write models, how to read plans) and the JSON Schemas of every file and of every command's output. The files are embedded in the
-/// executable, so the kit always matches the version of the tool that writes it. By default nothing is written: the files are listed. `--write` installs them (default
+/// executable, so the agent kit always matches the version of the tool that writes it. By default nothing is written: the files are listed. `--write` installs them (default
 /// `.claude/skills/dbdatabuild/` in the project), `--check` fails if an installed copy differs from this version's.
 /// </summary>
 internal static class AgentKitCommand

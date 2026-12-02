@@ -1,4 +1,4 @@
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 using DbDataKit.Runner.Protocol.V1;
 using DbDataKit.State;
 using DbDataKit.State.Tracking;
@@ -10,7 +10,7 @@ namespace DbDataKit.Runner.Protocol.Server;
 /// <summary>
 /// The runner's side of <c>dbdatakit.runner.v1</c> (plan 28a R03b): each message is answered by the same backend logic as an in-process run (<c>InProcessRun</c> over the progress, step, unit, payload and run
 /// stores), for the one run the call's token names (<see cref="RunTokenInterceptor"/>). A call can only reach that run's progress, steps, units, payloads, inbox items and log; an id it names that the run was not
-/// handed (a payload, an inbox item, a step it did not begin) is refused. Exceptions of the stores become gRPC statuses the client turns back into the exceptions the kit's logic expects.
+/// handed (a payload, an inbox item, a step it did not begin) is refused. Exceptions of the stores become gRPC statuses the client turns back into the exceptions the DbDataKit.Jobs library's logic expects.
 /// </summary>
 internal sealed partial class RunnerProtocolService(RunSessions sessions, RunAnswers answers) : RunnerApi.RunnerApiBase
 {
@@ -58,7 +58,7 @@ internal sealed partial class RunnerProtocolService(RunSessions sessions, RunAns
         catch (DbDataKit.Connections.Api.ConnectionApiException ex)
         {
             // a hosted connection's refusal or failure reaches the task classified, with a message that holds no login
-            throw DbDataKit.Runner.Kit.Hosted.HostedWire.ToRpc(ex);
+            throw DbDataKit.Jobs.Hosted.HostedWire.ToRpc(ex);
         }
         catch (OperationCanceledException ex)
         {
@@ -119,7 +119,7 @@ internal sealed partial class RunnerProtocolService(RunSessions sessions, RunAns
         var session = Session(context);
         if (request.ProtocolVersion != RunnerProtocol.V1)
             throw Refuse(StatusCode.FailedPrecondition,
-                $"This runner serves the protocol '{RunnerProtocol.V1}' and the task speaks '{request.ProtocolVersion}', which it cannot serve. Build the package against a kit that speaks '{RunnerProtocol.V1}'.");
+                $"This runner serves the protocol '{RunnerProtocol.V1}' and the task speaks '{request.ProtocolVersion}', which it cannot serve. Build the package against a DbDataKit.Jobs version that speaks '{RunnerProtocol.V1}'.");
         return await session.StartAsync(() => BuildStart(session), context.CancellationToken).ConfigureAwait(false);
     });
 

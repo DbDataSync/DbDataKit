@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace DbDataRunner.Server;
 
 /// <summary>
-/// The Runner's producer of <c>data.changed/1</c> (plan 24a UC13): when a task's run ends, the datasets it reported writing with the Kit's <c>run.Lineage(reads, writes)</c> are told to the serving groups this server is paired with
+/// The Runner's producer of <c>data.changed/1</c> (plan 24a UC13): when a task's run ends, the datasets it reported writing with the DbDataKit.Jobs library's <c>run.Lineage(reads, writes)</c> are told to the serving groups this server is paired with
 /// (<c>gateways.json</c> in the server's directory; <c>gateway add</c>, the console's Link or <c>POST /api/v1/gateways</c>). A write line that is a dataset identity (<c>engine://server/database.schema.table</c>, what
 /// <c>LineageIdentity.Dataset</c> gives, the name a Gateway's graph holds) is sent; a free-text name a task chose for a table, and an outside system (<c>external://</c>), are not: no serving group serves them. The server signs as itself (a run has no
 /// person), delivery never changes the run, and a runner with no pairing sends nothing.

@@ -61,7 +61,7 @@ The runner starts the runtime's executable with the definition's directory as th
 * `PackageManifestValidator.Problems(manifest)` says what is wrong with a manifest that is well formed (it works on the model, so one built in code is checked the same way): names, the schedule (through `Schedule.Validate()` of `DbDataKit.Scheduling`), a connection slot a trigger uses and the task does not declare, a value declared twice in the progress, a limit of zero, a task an after-run trigger follows that does not exist, a trigger loop (`TriggerGraph.FindCycle`), defaults that do not parse in their type.
 * `PackageManifestWriter.Write(manifest)` writes the text back; reading it gives an equal manifest.
 * A task's `progress` is read straight into `ProgressDeclaration` of `DbDataKit.State`, the model `ProgressMigration.Plan` takes. Nothing is duplicated.
-* `steps`, `units` and `counters` list what the task declares so the console can show them before a run; none is required. For a .NET job they are generated from the C# declarations by `DbDataKit.Runner.Kit`'s `ManifestGenerator`.
+* `steps`, `units` and `counters` list what the task declares so the console can show them before a run; none is required. For a .NET job they are generated from the C# declarations by `DbDataKit.Jobs`'s `ManifestGenerator`.
 * Durations are a number and a unit (`500ms`, `30s`, `5m`, `2h`, `1d`).
 
 ## The task and run model

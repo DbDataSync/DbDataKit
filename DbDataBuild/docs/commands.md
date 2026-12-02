@@ -513,8 +513,8 @@ Usage: `dbdatabuild project agent-kit [options]`
 
 | Option | Meaning |
 |---|---|
-| `--check` | CI: fail if the installed kit differs from this version's; writes nothing |
-| `--dir` `<text>` | Where to install the kit, relative to the project (default: .claude/skills/dbdatabuild) |
+| `--check` | CI: fail if the installed agent kit differs from this version's; writes nothing |
+| `--dir` `<text>` | Where to install the agent kit, relative to the project (default: .claude/skills/dbdatabuild) |
 | `--mcp` | Also add the dbdatabuild MCP server to the project's .mcp.json (Claude Code starts it: `dbdatabuild ui mcp --project .`, read-only; other servers in the file are kept). With --write it writes the file, with --check it checks it, otherwise it only says what it would do. |
 | `--project` `<path>` | Project root |
 | `--write` | Install the files (default: list them and write nothing) |

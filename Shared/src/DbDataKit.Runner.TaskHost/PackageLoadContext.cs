@@ -5,8 +5,8 @@ namespace DbDataKit.Runner.TaskHost;
 
 /// <summary>
 /// The load context of one package (plan 28a R06): its assembly and the dependencies beside it, resolved from the package's own directory through its <c>deps.json</c> when there is one (and by file name
-/// when there is not). What the task host itself uses to speak to the runner (the kit, the protocol, their dependencies, the framework) always comes from the host's own context, even when the package
-/// ships a copy: a job and the kit must agree on the types they exchange, so a copy of the kit in the package is never loaded.
+/// when there is not). What the task host itself uses to speak to the runner (DbDataKit.Jobs, the protocol, their dependencies, the framework) always comes from the host's own context, even when the package
+/// ships a copy: a job and DbDataKit.Jobs must agree on the types they exchange, so a copy of DbDataKit.Jobs in the package is never loaded.
 /// </summary>
 internal sealed class PackageLoadContext : AssemblyLoadContext
 {
@@ -49,13 +49,13 @@ internal sealed class PackageLoadContext : AssemblyLoadContext
         return path is null ? 0 : LoadUnmanagedDllFromPath(path);
     }
 
-    /// <summary>The names of the assemblies the task host's own code needs: everything the host, the kit and the protocol reference, transitively.</summary>
+    /// <summary>The names of the assemblies the task host's own code needs: everything the host, DbDataKit.Jobs and the protocol reference, transitively.</summary>
     private static HashSet<string> SharedAssemblyNames()
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         var queue = new Queue<Assembly>();
         queue.Enqueue(typeof(PackageLoadContext).Assembly);
-        queue.Enqueue(typeof(Kit.RemoteJobHost).Assembly);
+        queue.Enqueue(typeof(global::DbDataKit.Jobs.RemoteJobHost).Assembly);
         queue.Enqueue(typeof(Protocol.RunnerEndpoint).Assembly);
         while (queue.Count > 0)
         {

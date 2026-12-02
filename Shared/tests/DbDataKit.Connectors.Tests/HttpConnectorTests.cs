@@ -3,7 +3,7 @@ using System.Text;
 using DbDataKit.Connections.Api;
 using DbDataKit.Connections.Api.Http;
 using DbDataKit.Connections.Http;
-using DbDataKit.Runner.Kit.Http;
+using DbDataKit.Jobs.Http;
 
 namespace DbDataKit.Connectors.Tests;
 

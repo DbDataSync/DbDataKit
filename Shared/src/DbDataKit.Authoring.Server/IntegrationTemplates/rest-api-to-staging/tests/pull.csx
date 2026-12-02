@@ -1,7 +1,7 @@
 // The job against the recorded answers of the API (tests/recordings/orders.json) and a staging table in memory: no network, no database.
 // A test is a script: it passes when it finishes and fails when it throws.
 using DbDataKit.Monitoring;
-using DbDataKit.Runner.Kit.Http;
+using DbDataKit.Jobs.Http;
 
 var recorded = RecordedHttp.FromFile(Path.Combine(Project, "tests", "recordings", "orders.json"));
 var warehouse = new MemoryWarehouse();

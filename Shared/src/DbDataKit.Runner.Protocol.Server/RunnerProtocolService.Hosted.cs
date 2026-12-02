@@ -3,7 +3,7 @@ using DbDataKit.Connections.Api;
 using DbDataKit.Connections.Api.Database;
 using DbDataKit.Connections.Api.Files;
 using DbDataKit.Connections.Api.Http;
-using DbDataKit.Runner.Kit.Hosted;
+using DbDataKit.Jobs.Hosted;
 using DbDataKit.Runner.Protocol.V1;
 using Google.Protobuf;
 using Grpc.Core;

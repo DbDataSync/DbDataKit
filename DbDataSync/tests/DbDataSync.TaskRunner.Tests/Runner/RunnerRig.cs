@@ -3,12 +3,12 @@ using System.Security.Cryptography;
 using DbDataKit.Monitoring;
 using DbDataKit.Runner;
 using DbDataKit.Runner.Execution;
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 using DbDataKit.Runner.Protocol.Server;
 using DbDataSync.TaskRunner.Runner;
 using Microsoft.Data.SqlClient;
 using Npgsql;
-using KitDatabase = DbDataKit.State.StateDatabase;
+using StateDb = DbDataKit.State.StateDatabase;
 
 namespace DbDataSync.TaskRunner.Tests.Runner;
 
@@ -45,7 +45,7 @@ internal sealed class RunnerRig : IDisposable
     private static readonly object Registration = new();
     private readonly List<Action> _cleanups = [];
 
-    private RunnerRig(KitDatabase database, RunnerProtocolHost host, TaskExecutor executor, string dataDirectory)
+    private RunnerRig(StateDb database, RunnerProtocolHost host, TaskExecutor executor, string dataDirectory)
     {
         Database = database;
         Host = host;
@@ -53,7 +53,7 @@ internal sealed class RunnerRig : IDisposable
         DataDirectory = dataDirectory;
     }
 
-    public KitDatabase Database { get; }
+    public StateDb Database { get; }
 
     public RunnerProtocolHost Host { get; }
 
@@ -105,12 +105,12 @@ internal sealed class RunnerRig : IDisposable
             engine,
             [DbDataKit.State.ProgressModule.Module, DbDataKit.State.RunsModule.Module, DbDataKit.Scheduling.SchedulingModule.Module, DbDataKit.State.RunnerModule.Module, DbDataKit.State.DefinitionsModule.Module, DbDataKit.State.Tracking.TrackingModule.Module],
             DbDataKit.State.StateScope.Standalone);
-        KitDatabase database;
+        StateDb database;
         if (engine == DbDataKit.State.StateEngineIds.Sqlite)
         {
             var directory = Directory.CreateTempSubdirectory("dbdatasync-e03-state-");
             cleanups.Add(() => Directory.Delete(directory.FullName, recursive: true));
-            database = new KitDatabase(Path.Combine(directory.FullName, "state.db"), layout, null, null);
+            database = new StateDb(Path.Combine(directory.FullName, "state.db"), layout, null, null);
         }
         else
         {
@@ -134,7 +134,7 @@ internal sealed class RunnerRig : IDisposable
             var connectionString = engine == DbDataKit.State.StateEngineIds.MsSql
                 ? new SqlConnectionStringBuilder(server) { InitialCatalog = name }.ConnectionString
                 : new NpgsqlConnectionStringBuilder(server) { Database = name }.ConnectionString;
-            database = new KitDatabase(engine, connectionString, layout, null, null);
+            database = new StateDb(engine, connectionString, layout, null, null);
         }
 
         var data = Directory.CreateTempSubdirectory("dbdatasync-e03-data-").FullName;
@@ -205,7 +205,7 @@ internal sealed class RunnerRig : IDisposable
     /// </summary>
     public static PackageManifest EngineManifest()
     {
-        var manifest = DbDataKit.Runner.Kit.ManifestGenerator.ForAssembly(
+        var manifest = DbDataKit.Jobs.ManifestGenerator.ForAssembly(
             typeof(DrainJob).Assembly, "sync-e03", new PackageLaunch(LaunchKind.Executable, Command: "dotnet", Args: ["{package}/engine/DbDataSync.TaskRunner.dll", "--runner"]));
         return manifest with { Tasks = [.. manifest.Tasks.Where(t => t.Name == "drain").Select(t => t with { Entry = new TaskEntry() })] };
     }

@@ -1,7 +1,7 @@
 using System.Data.Common;
 using DbDataKit.Runner;
 using DbDataKit.Sync.Drivers.Generic;
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 using DbDataKit.Runner.Protocol;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Secrets;

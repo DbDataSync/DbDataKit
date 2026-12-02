@@ -1,10 +1,10 @@
 using System.Runtime.InteropServices;
-using DbDataKit.Runner.Kit;
+using DbDataKit.Jobs;
 
 namespace DbDataBuild.Cli.Runner;
 
 /// <summary>
-/// The entry a runner starts for a Build package (plan 28c E01): `dbdatabuild --runner-task`, with the endpoint and the run token in the environment (never argv). It runs <see cref="RefreshJob"/> through the kit against the
+/// The entry a runner starts for a Build package (plan 28c E01): `dbdatabuild --runner-task`, with the endpoint and the run token in the environment (never argv). It runs <see cref="RefreshJob"/> through DbDataKit.Jobs against the
 /// runner's socket. The exit code only says whether the run's end reached the runner: 0 when it did (whatever the outcome), 66 when the runner could not be reached, 68 when stopped first.
 /// </summary>
 public static class RunnerHost
