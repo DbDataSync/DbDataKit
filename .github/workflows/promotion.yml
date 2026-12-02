@@ -18,10 +18,10 @@ name: Promotion
 #   gh workflow run promotion.yml --ref next -f promote=false      tier 3 only; the summary says what the fast-forward would do
 #   gh workflow run promotion.yml --ref main                       tier 3 on the head of main, for a stable release (it never pushes)
 #
-# The push needs a token that may update workflow files when the promoted commits change one: the secret DBDATAKIT_PROMOTION_TOKEN (a GitHub App
-# token or a fine-grained token with Contents and Workflows read and write on this repository). Without the secret it uses the run's own token,
-# which GitHub refuses for such a push. A push made with the run's own token starts no workflow; one made with the secret starts the push
-# workflows of `main`.
+# The push uses the run's own token with `contents: write` (the job's permissions). The commits it moves `main` to are already in the
+# repository, so it may move `main` over changes to workflow files too, which a push of new commits with this token may not. The protection of
+# `main` must let GitHub Actions push: blocking force pushes and deletion does; requiring a pull request or a status check does not. A push made
+# with this token starts no workflow, so `main` runs nothing again for a commit tier 3 has tested.
 
 run-name: "${{ github.event_name == 'schedule' && 'Promotion: start tier 3 on next' || format('Tier 3 on {0}', github.ref_name) }}"
 
@@ -165,7 +165,6 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          token: ${{ secrets.DBDATAKIT_PROMOTION_TOKEN || github.token }}
       - name: Fast-forward the target to the tested commit
         env:
           SHA: ${{ github.sha }}
@@ -195,8 +194,8 @@ jobs:
           if ! out=$(git push origin "$SHA:refs/heads/$TARGET" 2>&1); then
             echo "$out"
             case "$out" in
-              *"workflows"*"permission"*|*"workflow"*"without"*)
-                echo "::error::GitHub refused the push: the promoted commits change a workflow file, and the token may not update workflow files. Set the secret DBDATAKIT_PROMOTION_TOKEN (Contents and Workflows read and write) and run Promotion again." ;;
+              *"protected branch"*|*"GH006"*|*"GH013"*)
+                echo "::error::The protection of $TARGET refused the push of GitHub Actions. It may block force pushes and deletion, but not require a pull request or a status check for this push." ;;
               *"non-fast-forward"*|*"fetch first"*|*"rejected"*)
                 echo "::error::$TARGET moved during the run, so the push is not a fast-forward and was refused. The next Promotion run on next moves it." ;;
               *)
