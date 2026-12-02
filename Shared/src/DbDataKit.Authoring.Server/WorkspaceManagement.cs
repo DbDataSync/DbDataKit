@@ -58,6 +58,35 @@ public static class WorkspaceManagement
         ("POST", "/api/v1/publisher-keys/{name}/pair", ConsoleDoesIt + ConsoleSigns),
     ];
 
+    /// <summary>
+    /// What the server does when something happens to a draft, on a screen or through an operation: it records it in the state module. A save is not history (the commit that takes it is), and a record
+    /// that cannot be written is logged and never turns a finished git operation into an error.
+    /// </summary>
+    public static Action<WorkspaceChange> Recorder(WorkspaceStore store, Action<string> log) => change =>
+    {
+        try
+        {
+            switch (change.Kind)
+            {
+                case "created":
+                    store.RecordCreated(new WorkspaceRow(change.Workspace.Project, change.Workspace.Id, change.Workspace.Owner, change.Workspace.OwnerName, change.Workspace.Name, change.Workspace.Branch, change.Workspace.Base, change.Workspace.Created));
+                    break;
+                case "merged" or "abandoned":
+                    store.RecordEnded(change.Workspace.Project, change.Workspace.Id, change.Kind, change.ActorId, change.ActorName, change.Detail);
+                    break;
+                case "file-written" or "file-moved" or "file-deleted":
+                    break;      // a save is not history: the commit that takes it is (the module's kinds are the git ones)
+                default:
+                    store.RecordEvent(change.Workspace.Project, change.Workspace.Id, change.Kind, change.ActorId, change.ActorName, change.Detail);
+                    break;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log($"The record of '{change.Kind}' on workspace {change.Workspace.Project}/{change.Workspace.Id} could not be written: {ex.Message}");
+        }
+    };
+
     public static void Map(IEndpointRouteBuilder app, string instanceId, string product, string version, WorkspaceStore store, WorkspaceProjects projects, IAuditLog audit, Action<string> log, Workspaces workspaces, WorkspaceBuilds builds, DbDataKit.Outbound.OutboundGate? outbound = null)
     {
         app.MapGet("/api/v1/info", () => Results.Json(new JsonObject
@@ -117,30 +146,7 @@ public static class WorkspaceManagement
 
         // ---- workspaces: the shared calls, and the history this server keeps ----
 
-        DbDataKit.Authoring.WorkspaceApi.Map(app, projects, workspaces, new WorkspaceApiOptions("dbdataworkspace.local", Outbound: outbound, Changed: change =>
-        {
-            try
-            {
-                switch (change.Kind)
-                {
-                    case "created":
-                        store.RecordCreated(new WorkspaceRow(change.Workspace.Project, change.Workspace.Id, change.Workspace.Owner, change.Workspace.OwnerName, change.Workspace.Name, change.Workspace.Branch, change.Workspace.Base, change.Workspace.Created));
-                        break;
-                    case "merged" or "abandoned":
-                        store.RecordEnded(change.Workspace.Project, change.Workspace.Id, change.Kind, change.ActorId, change.ActorName, change.Detail);
-                        break;
-                    case "file-written" or "file-moved" or "file-deleted":
-                        break;      // a save is not history: the commit that takes it is (the module's kinds are the git ones)
-                    default:
-                        store.RecordEvent(change.Workspace.Project, change.Workspace.Id, change.Kind, change.ActorId, change.ActorName, change.Detail);
-                        break;
-                }
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                log($"The record of '{change.Kind}' on workspace {change.Workspace.Project}/{change.Workspace.Id} could not be written: {ex.Message}");
-            }
-        }));
+        DbDataKit.Authoring.WorkspaceApi.Map(app, projects, workspaces, new WorkspaceApiOptions("dbdataworkspace.local", Outbound: outbound, Changed: Recorder(store, log)));
 
         app.MapGet("/api/v1/projects/{project}/workspaces/{id}/events", (string project, string id, HttpContext context) =>
         {
