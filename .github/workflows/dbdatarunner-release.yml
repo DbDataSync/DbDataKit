@@ -175,6 +175,14 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
 
+      # the polyglot-sql library of both platforms, which each package carries beside the program (the read-only check of a hosted database connection parses with it)
+      - uses: ./.github/actions/native-cache
+        with:
+          rids: linux-x64 win-x64
+      - name: Fetch the pinned polyglot library
+        working-directory: DbDataBuild
+        run: scripts/fetch-native.sh all
+
       - name: Package win-x64 and linux-x64
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -190,6 +198,7 @@ jobs:
           mkdir "$RUNNER_TEMP/zip-smoke"
           unzip -q "artifacts/release/dbdatarunner-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
           test -f "$RUNNER_TEMP/zip-smoke/taskhost/dbdatakit-taskhost.dll"
+          test -f "$RUNNER_TEMP/zip-smoke/runtimes/linux-x64/native/libpolyglot_sql_ffi.so"
           "$RUNNER_TEMP/zip-smoke/dbdatarunner" help | grep -q 'dbdatarunner'
 
       - uses: actions/upload-artifact@v7

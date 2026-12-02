@@ -129,7 +129,8 @@ EVERYTHING = [
 PATH_RULES = [
     (["testenv/**"], {s: ("dotnet", "own", "engines") for s in ("shared", "build", "gateway", "kit", "runner", "sync", "workspace")}),
     (["chromium.pin", "fonts.pin", "licenses/fonts/**", "scripts/fetch-chromium.*", "scripts/fetch-fonts.*"], {"shared": None, "repo": ("pins",)}),
-    (["DbDataBuild/scripts/polyglot.pin", "DbDataBuild/scripts/fetch-native.sh"], {"build": None, "repo": ("pins",)}),
+    (["DbDataBuild/scripts/polyglot.pin", "DbDataBuild/scripts/fetch-native.sh"],
+     {"build": None, "shared": None, "runner": None, "dist-msi": None, "repo": ("pins",)}),
     (["scripts/install-odbc.sh"], {"gateway": None, "shared": None}),
     (["scripts/web-install.sh"], {"kit": ("web",)}),
     (["dist/compose/**"], {"kit": ("dotnet", "own", "engines"), "dist": None}),

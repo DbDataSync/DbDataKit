@@ -102,12 +102,14 @@ public static class RunnerServer
         var dataChanges = settings.DataChanges ?? RunnerDataChanges.Create(settings.Directory, secretStore, new LineLoggerProvider(log).CreateLogger("DbDataRunner.DataChanged"), outbound: outbound);
         // plan 28c E20d (group-wide): what is sent to any instance is kept in the group's state under the group's key, which the console hands each instance it joins; the instance's own store keeps the key and what it held before
         var groupSecrets = new RunnerGroupSecrets(state, () => secretStore.Open(), secretStore.Provider, () => secretStore.Exists);
+        // the connections: section of server.yaml says which hosted calls the audit keeps and how many handles a run may hold; a value it does not take stops the start
+        var hostedConnections = DbDataKit.Runner.Connectors.HostedConnectionSettings.Load(settings.ServerYaml);
         settings = settings with
         {
             SecretStore = settings.SecretStore ?? groupSecrets.Provider,
             DataChanges = dataChanges,
             // a slot a task opens as a hosted connection: checked against its binding and this outbound list, traced, and written to the runner's audit
-            Connectors = settings.Connectors ?? RunnerHostedConnections.Create(outbound, new AuditLog(state, RunnerState.ServiceId), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Connectors")),
+            Connectors = settings.Connectors ?? RunnerHostedConnections.Create(outbound, new AuditLog(state, RunnerState.ServiceId), new LineLoggerProvider(log).CreateLogger("DbDataRunner.Connectors"), hostedConnections),
         };
         var files = new PairingFiles(settings.ServerYaml, Group: state);
         var clients = files.Clients();
@@ -129,6 +131,7 @@ public static class RunnerServer
         // the sandbox: section: where the sandbox launcher is and what author code does when it does not answer; a value it does not take stops the start
         var sandbox = DbDataKit.Sandbox.SandboxServiceSettings.Load(settings.ServerYaml);
         builder.Services.AddSingleton(sandbox);
+        builder.Services.AddSingleton(hostedConnections);
         // stopping waits for the running tasks to take their cancellation, and then for the processes to go
         builder.Services.Configure<HostOptions>(h => h.ShutdownTimeout = TimeSpan.FromTicks(Math.Max(h.ShutdownTimeout.Ticks, (settings.CancellationGrace + TimeSpan.FromSeconds(30)).Ticks)));
         builder.WebHost.ConfigureKestrel(o =>

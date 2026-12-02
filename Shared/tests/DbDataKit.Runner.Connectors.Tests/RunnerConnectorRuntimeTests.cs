@@ -65,11 +65,12 @@ public sealed class RunnerConnectorRuntimeTests : IDisposable
         return file;
     }
 
-    private RunnerConnectorRuntime Runtime(IEnumerable<ConnectionDefinition> definitions, OutboundGate? gate = null, IReadOnlyDictionary<string, string>? connectionStrings = null) =>
+    private RunnerConnectorRuntime Runtime(IEnumerable<ConnectionDefinition> definitions, OutboundGate? gate = null, IReadOnlyDictionary<string, string>? connectionStrings = null, DbDataKit.Dialect.ISqlParser? parser = null) =>
         new(new InMemoryConnectionCatalog(definitions), new SecretResolverChain([new EnvSecretProvider(_ => null)]), new Logins(connectionStrings ?? new Dictionary<string, string>()), new ConnectorRuntimeOptions
         {
             Outbound = gate,
             Audit = _audit,
+            SqlParser = parser,
             OpenFiles = (d, s, ct) => System.Threading.Tasks.Task.FromResult(FileConnector.Over(new PathFileStore(Directory.CreateDirectory(Path.Combine(_root, "files")).FullName), d.Name)),
         });
 
@@ -98,6 +99,47 @@ public sealed class RunnerConnectorRuntimeTests : IDisposable
         Assert.Equal(2L, Convert.ToInt64(count.ExecuteScalar()));
         Assert.Equal(4, _audit.Calls.Count(c => c is { Operation: "database.query" or "database.execute", Outcome: HostedCallOutcome.Refused, FailureCode: "binding-read-only" }));
         Assert.Contains(_audit.Calls, c => c is { Operation: "database.read", Rows: 1 });
+    }
+
+    /// <summary>
+    /// `next value for` advances a sequence in a statement that is lexically one SELECT with no word that writes. The lexical check alone sends it to the database; with polyglot-sql's parse, which finds the
+    /// sequence call, the read-only binding refuses it before the database sees it, and a plain query still runs.
+    /// </summary>
+    [Fact]
+    public async Task A_statement_the_lexical_check_lets_through_and_polyglot_parses_as_a_write_is_refused_on_a_read_only_binding()
+    {
+        if (!DbDataKit.Sql.Polyglot.PolyglotSql.IsAvailable())
+        {
+            Assert.False(string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_REQUIRE_POLYGLOT"), "true", StringComparison.OrdinalIgnoreCase),
+                "The polyglot library is required (DBDATAKIT_TEST_REQUIRE_POLYGLOT=true) but does not load. Run DbDataBuild/scripts/fetch-native.sh.");
+            Assert.Skip("The polyglot library is not here: run DbDataBuild/scripts/fetch-native.sh.");
+        }
+
+        var definitions = new[] { new ConnectionDefinition { Name = "wh", Engine = "duckdb", Access = AccessMode.Readonly, Address = new AddressSpec { Database = Warehouse() } } };
+        const string advance = "select next value for order_ids";
+
+        var lexical = Runtime(definitions);
+        await using (var db = (IDatabaseConnection)(await lexical.OpenAsync(Open("warehouse", "wh", DatabaseApi.Id), CancellationToken.None)).Connection)
+        {
+            var reached = await Assert.ThrowsAnyAsync<Exception>(async () =>
+            {
+                await using var result = await db.QueryAsync(new DatabaseCommand(advance));
+                await foreach (var _ in result.ReadBatchesAsync()) { }
+            });
+            Assert.False(reached is ConnectionApiException { Failure.Code: "binding-read-only" }, "the lexical check alone refused it: " + reached.Message);
+        }
+
+        var parsed = Runtime(definitions, parser: new DbDataKit.Sql.Polyglot.PolyglotStatementParser());
+        await using (var db = (IDatabaseConnection)(await parsed.OpenAsync(Open("warehouse", "wh", DatabaseApi.Id), CancellationToken.None)).Connection)
+        {
+            var refused = await Refused(() => db.QueryAsync(new DatabaseCommand(advance)));
+            Assert.Equal("binding-read-only", refused.Failure.Code);
+            Assert.Contains("the parser did not classify it as a single SELECT", refused.Message);
+            await using var result = await db.QueryAsync(new DatabaseCommand("select count(*) from orders"));
+            await foreach (var batch in result.ReadBatchesAsync()) Assert.Equal(1, batch.Length);
+        }
+
+        Assert.Contains(_audit.Calls, c => c is { Operation: "database.query", Outcome: HostedCallOutcome.Refused, FailureCode: "binding-read-only" });
     }
 
     [Fact]
