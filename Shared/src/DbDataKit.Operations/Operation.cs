@@ -28,17 +28,34 @@ public abstract class Operation
         Role = OperationRoles.For(effect);
     }
 
+    /// <summary>An operation known by its description rather than its types (another server's, <see cref="RelayedOperation"/>): its schemas are the ones given.</summary>
+    private protected Operation(string noun, string verb, string summary, EffectClass effect, JsonObject inputSchema, JsonObject outputSchema)
+        : this(noun, verb, summary, effect, typeof(JsonObject), typeof(JsonObject))
+    {
+        _input = (JsonObject)inputSchema.DeepClone();
+        _output = (JsonObject)outputSchema.DeepClone();
+    }
+
     /// <summary>The thing it acts on, as the command line's noun (<c>note</c>).</summary>
     public string Noun { get; }
 
     /// <summary>What it does, as the command line's verb (<c>add</c>).</summary>
     public string Verb { get; }
 
-    /// <summary>The stable name: the noun and the verb (<c>note add</c>), the command a person types after the program's name.</summary>
-    public string Name => $"{Noun} {Verb}";
+    /// <summary>
+    /// The stable name: the noun and the verb (<c>note add</c>), the command a person types after the program's name. An operation of another server names that server too (<c>package publish on
+    /// runner-east</c>), so the person's approval, the refusal and the audit say where it runs.
+    /// </summary>
+    public string Name => Server is null ? $"{Noun} {Verb}" : $"{Noun} {Verb} on {Server}";
 
-    /// <summary>The name as one token (<c>note_add</c>): the MCP tool's and the agent tool's name, the same form the commands' tools have.</summary>
-    public string ToolName => $"{Noun}_{Verb}".Replace('-', '_');
+    /// <summary>The name as one token (<c>note_add</c>, <c>package_publish_on_runner_east</c>): the MCP tool's and the agent tool's name, the same form the commands' tools have.</summary>
+    public string ToolName => Name.Replace(' ', '_').Replace('-', '_');
+
+    /// <summary>
+    /// The server it runs on, when a service offers another server's operation (the console offers a paired server's, <see cref="RelayedOperation"/>), as lower-case words (<c>runner-east</c>); null for
+    /// the service's own operation.
+    /// </summary>
+    public string? Server { get; init; }
 
     /// <summary>One line a person reads in the help and an agent reads as the tool's description.</summary>
     public string Summary { get; }

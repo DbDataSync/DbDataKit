@@ -150,6 +150,27 @@ The command line reads the input from options named after the input's properties
 
 A run of the built-in agent that uses operation tools has no `AgentRunOptions.Gate` for them, because `OperationPipeline` already asks the person.
 
+## Another server's operations
+
+A server lists its operations to the console that manages it, and the console offers them to agents on its MCP endpoint
+([docs/agent-tools.md](../../../docs/agent-tools.md#the-consoles-mcp-endpoint)).
+
+- **On the server**: `app.MapServerOperations(catalog, pipeline)` (`ServerOperations` in `DbDataKit.Web`) serves `GET /api/v1/operations` and
+  `POST /api/v1/operations/<noun>/<verb>` under the management API. The list is `OperationDescriptions.Listing(operations)`: one object per
+  operation with its noun, verb, summary, effect class (`repo-files-only`), traits, role, rule kinds, channel input, target input and both schemas.
+  A call runs through the server's own pipeline as the person the console's token names, with the role names of what the token gives them there,
+  as that person's own call (`OperationConnection.Web`), so the server checks the role and does not ask for an approval again.
+- **On the console**: `RelayedOperation.From(description, server, send)` reads one line of the list into an operation whose `Server` is the
+  server's name in lower-case words (`RelayedOperation.ServerName("Runner East")` is `runner-east`). Its name and tool name end with that server
+  (`package publish on runner-east`, `package_publish_on_runner_east`), so the person's approval, a refusal and the audit say where it runs. Its
+  schemas are the listed ones, and its handler sends the call. A description with an effect class or a trait this version does not know, or one
+  `OperationCatalog` refuses, gives the sentence that says why and no operation. An output that does not fit the listed schema is a failure.
+- `OperationMcp.CallerFor` gives the caller of each operation. The console uses it to give the person's roles on the operation's server, so its own
+  role check agrees with the server's.
+
+The list is part of the management API, whose version both sides check on every call (`ManagementApi`). A reader ignores a property of a
+description it does not know.
+
 ## The audit and the golden list
 
 `OperationSurface.Audit(product, operations)` lists what is wrong, one sentence each naming the product and the operation. A product's test keeps the

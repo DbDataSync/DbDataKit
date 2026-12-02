@@ -15,11 +15,17 @@ public sealed class OperationMcp(OperationCatalog catalog, OperationPipeline pip
     /// <summary>What <c>initialize</c> tells the agent about the server; null says each tool is an operation run as the person, and that a change waits for their approval.</summary>
     public string? Instructions { get; init; }
 
+    /// <summary>
+    /// The caller of one operation, made from the client's caller; null calls every operation as that caller. A host that offers another server's operations (<see cref="RelayedOperation"/>) gives
+    /// the person's roles on that server here, so the role check is made against what they hold where the operation runs.
+    /// </summary>
+    public Func<Operation, OperationCaller, OperationCaller>? CallerFor { get; init; }
+
     /// <summary>One tool as <c>tools/list</c> gives it.</summary>
     public static JsonObject Describe(Operation operation) => new()
     {
         ["name"] = operation.ToolName,
-        ["description"] = $"{operation.Summary} [{operation.Effect.Describe()}]",
+        ["description"] = $"{operation.Summary}{(operation.Server is { } server ? $", on the server {server}" : "")} [{operation.Effect.Describe()}]",
         ["inputSchema"] = operation.InputSchema,
         ["outputSchema"] = operation.OutputSchema,
         ["annotations"] = new JsonObject
@@ -60,7 +66,7 @@ public sealed class OperationMcp(OperationCatalog catalog, OperationPipeline pip
                 var name = request["params"]?["name"] is JsonValue n && n.TryGetValue<string>(out var text) ? text : null;
                 if (name is null || catalog.Operations.FirstOrDefault(o => o.ToolName == name) is not { } operation)
                     return Error(id, -32602, name is null ? "A tool name is needed." : $"There is no tool '{name}'.");
-                var result = await pipeline.InvokeAsync(operation, caller, request["params"]?["arguments"], approver, session, cancellation).ConfigureAwait(false);
+                var result = await pipeline.InvokeAsync(operation, CallerFor?.Invoke(operation, caller) ?? caller, request["params"]?["arguments"], approver, session, cancellation).ConfigureAwait(false);
                 return Result(id, result.Error is { } error
                     ? new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = error.Message }), ["isError"] = true }
                     : new JsonObject
