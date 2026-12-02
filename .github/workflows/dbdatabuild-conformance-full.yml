@@ -74,8 +74,14 @@ jobs:
       - name: Conformance tests
         run: |
           eval "$(../testenv/testenv.sh env dbdatabuild)"
-          dotnet test tests/DbDataBuild.Tests.Conformance -c Release --no-build
+          bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test tests/DbDataBuild.Tests.Conformance -c Release --no-build
       - name: Stop the engines
         if: always()
         working-directory: .
         run: testenv/testenv.sh down
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: build-conformance-full

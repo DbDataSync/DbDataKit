@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <PackageReference Include="Microsoft.Testing.Extensions.Retry" />
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\DbDataStore.Server\DbDataStore.Server.csproj" />
   </ItemGroup>

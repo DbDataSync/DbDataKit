@@ -159,12 +159,18 @@ jobs:
         run: dotnet build ${{ inputs.affected-only && 'affected.slnf' || 'DbDataKit.Shared.slnx' }} --no-restore -c Release
       - name: Test
         if: ${{ steps.pick.outputs.count != '0' }}
-        run: dotnet test --solution ${{ inputs.affected-only && 'affected.slnf' || 'DbDataKit.Shared.slnx' }} --no-build -c Release
+        run: dotnet test --solution ${{ inputs.affected-only && 'affected.slnf' || 'DbDataKit.Shared.slnx' }} --no-build -c Release --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
 
       - name: Stop the shared engines
         if: always() && runner.os == 'Linux' && inputs.engines
         working-directory: .
         run: testenv/testenv.sh down
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: shared-tests-test-${{ matrix.os }}
 
   # The sandbox launcher's tests again under gVisor, installed as an administrator installs it: gVisor's own release, pinned and hash-checked
   # (DbDataSandbox/src/DbDataSandbox/gvisor.pin), registered with Docker as the runtime runsc by install-gvisor.sh; the launcher then sets runsc
@@ -193,7 +199,7 @@ jobs:
           DBDATAKIT_TEST_REQUIRE_DOCKER: "true"
         run: |
           dotnet build tests/DbDataSandbox.Tests -c Release
-          tests/DbDataSandbox.Tests/bin/Release/net10.0/DbDataSandbox.Tests
+          tests/DbDataSandbox.Tests/bin/Release/net10.0/DbDataSandbox.Tests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Install gVisor's pinned release
         working-directory: .
         run: sudo bash DbDataSandbox/src/DbDataSandbox/install-gvisor.sh
@@ -201,4 +207,10 @@ jobs:
         env:
           DBDATAKIT_TEST_REQUIRE_DOCKER: "true"
           DBDATAKIT_TEST_CONTAINER_RUNTIME: runsc
-        run: tests/DbDataKit.Sandbox.Tests/bin/Release/net10.0/DbDataKit.Sandbox.Tests --filter-class DbDataKit.Sandbox.Tests.SandboxLauncherTests
+        run: tests/DbDataKit.Sandbox.Tests/bin/Release/net10.0/DbDataKit.Sandbox.Tests --filter-class DbDataKit.Sandbox.Tests.SandboxLauncherTests --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: shared-tests-gvisor

@@ -634,6 +634,138 @@ green run rather than run the tests again. `scripts/check_docs_commands.py` keep
 | a new workflow runs its suite on every planning merge | it triggers on `push` to `main` without a path filter | give it `PRODUCT_IGNORE` as `paths-ignore` and add it to `PRODUCT_WORKFLOWS` in `scripts/ci_paths.py` (or, if it is fast, to the list in `scripts/tests/test_ci_paths.py`); the test fails until one is done |
 | `test_affected.py` fails naming a workflow with a `pull_request` trigger | a workflow other than **Pull request** starts on a pull request | remove the trigger and give the workflow a `workflow_call` with a `selection` input; add the suite to `SUITES` in `scripts/affected.py` and a job that calls it to `pull-request.yml` |
 
+### Retries and the retry report
+
+A test that fails in CI runs once more in the same job:
+
+- It passes the second time: the job does not fail. The test is a flake, and the job's retry report lists it.
+- It fails the second time: the job fails, and the retry report lists it too.
+
+Every test that runs is judged this way. A test is never skipped because it failed.
+
+Each test runner retries in its own way:
+
+- **xunit v3** (Shared, the console, Gateway, Runner, Store, Workspace, the sandbox program): the package `Microsoft.Testing.Extensions.Retry`. Every
+  xunit v3 test project references it (`Shared/tests/Directory.Build.props` for the shared projects, the project file for the others). A CI step adds
+  three options to `dotnet test --project ...` or to a built test program:
+
+  ```
+  dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+  ```
+
+  The extension starts the test program again for the failed tests only. Each attempt writes a TRX file under
+  `retry-results/Retries/<id>/<attempt>/`, and the log ends with `Retry summary` and a list of the flaky tests. The package is published under
+  Microsoft's "Testing Platform Tools" licence, not an open source licence. That licence allows its use to test applications released under an
+  open source licence; this repository is MIT.
+- **VSTest** (xunit v2: Sync and Build): `dotnet test` has no retry, so a CI step runs it through `scripts/test_retry.sh`:
+
+  ```
+  bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test DbDataSync.slnf --no-build --configuration Release --filter "Category!=Integration"
+  ```
+
+  The script runs the command with a TRX logger. When tests fail, it runs the command again with a filter that names only them, inside the command's
+  own filter (`(Category!=Integration)&(FullyQualifiedName=...|...)`), and writes each attempt's TRX files in the same layout as xunit v3. A theory's
+  cases share one name, so all its cases run again, and only the cases that failed the first time decide the job. The command must not give
+  `--results-directory` or a TRX logger itself. On Windows the step needs `shell: bash`.
+- **Playwright** (the console's and Build's browser stories): `retries: process.env.CI ? 1 : 0` in `playwright.config.ts`, and on CI the JSON
+  reporter writes `results/playwright.json`. A story that passes on its retry is "flaky" in Playwright's own summary and does not fail the run. A
+  story that spends a one-time pairing code before it fails will fail again on its retry for that reason; the report's first failure is the one to read.
+
+Every job that runs tests ends with the step **Report the retried tests**, which uses `.github/actions/retry-report` with `if: ${{ always() }}`:
+
+```yaml
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: runner-windows                     # unique in the run: the suite, the job and its matrix values
+          playwright: DbDataKit/tests/DbDataKit.Server.Web.Tests/results/playwright.json   # only in a job that runs Playwright
+```
+
+The step runs `scripts/test_retry.py report`. When at least one test failed in the job, it does three things:
+
+- It writes the retry report and uploads it as the artifact `retry-report-<name>-<run attempt>`, kept 30 days.
+- It adds a warning to the run for each test, `Retried test (passed on the retry)` or `Retried test (failed twice)`, so the checks page of a green
+  pull request still shows its flakes.
+- It adds a table of the tests to the job's summary.
+
+A job in which no test failed uploads nothing.
+
+**The report** is one JSON file per job, `retry-report.json`:
+
+```json
+{
+  "schema": "retry-report/1",
+  "repository": "DbDataSync/DbDataKit",
+  "workflow": "DbDataRunner CI",
+  "job": "runner-windows",
+  "os": "Windows",
+  "run_id": 12345678901,
+  "run_attempt": 1,
+  "run_url": "https://github.com/DbDataSync/DbDataKit/actions/runs/12345678901",
+  "sha": "52e90e790...",
+  "ref": "refs/pull/540/merge",
+  "date": "2026-12-02T09:14:03Z",
+  "tests": [
+    {
+      "suite": "DbDataKit.Runner.Tests",
+      "test": "DbDataKit.Runner.Tests.SchedulerTests.A_loop_that_stalled_and_wakes_up(engine: \"Sqlite\")",
+      "runner": "xunit-v3",
+      "result": "flaky",
+      "attempts": ["failed", "passed"],
+      "first_failure": "System.TimeoutException : Gave up waiting for 1 runs to have started"
+    }
+  ]
+}
+```
+
+- `job` is the step's `name`; `os` is the runner's (`Linux`, `Windows`); `date` is when the report was written, in UTC.
+- `tests` holds every test that failed at least once in the job:
+  - `suite` is the test assembly (`DbDataKit.Runner.Tests`) or, for Playwright, the folder of the configuration (`DbDataKit.Server.Web.Tests`).
+  - `test` is the name the runner reports, a theory's arguments included; a Playwright story is `<file>:<line> › <describe> › <title>`, as
+    `docs/ci-flakes.md` names it.
+  - `runner` is `xunit-v3`, `vstest` or `playwright`.
+  - `result` is `flaky` (it failed in one attempt and passed in another) or `failed` (it failed in every attempt it ran in).
+  - `attempts` lists each attempt's outcome in order. A theory case that passed first and failed when its theory ran again shows
+    `["passed", "failed"]`, and it does not fail the job.
+  - `first_failure` is the first failed attempt's message, cut at 4,000 characters.
+- A version with other fields or other meanings gets the next `schema` number. A reader checks `schema` first and skips a file whose number it
+  does not know.
+
+To list the tests retried in the last week, a job or a person lists the repository's artifacts whose names start with `retry-report-` and that
+were created in the last seven days, downloads each one and reads its `tests`. The artifacts API filters by exact name only, so the listing keeps
+the prefix itself:
+
+```
+gh api --paginate "repos/<owner>/<repo>/actions/artifacts?per_page=100" \
+  --jq '.artifacts[] | select(.name | startswith("retry-report-")) | [.created_at, .name, .archive_download_url] | @tsv'
+```
+
+**The check and the proof.** `scripts/check_test_retry.py`, in Repository checks, fails when a workflow step runs xunit v3 tests without the three
+options, runs `dotnet test` on a VSTest project without the script, or when a job that runs tests has no report step. It also fails when a Playwright
+configuration does not retry once on CI or has no JSON reporter. The release workflows are left out: they build what a green CI run already tested.
+The job **test-retry** of Repository checks runs `scripts/test_retry_probe.py`. With each runner, at the package versions of
+`Directory.Packages.props`, it plants a test that fails once and one that fails every time. It then checks two things:
+
+- With only the test that fails once, the run passes and the report lists that test as `flaky`.
+- With both tests, the run fails and the report lists the second test as `failed`.
+
+It runs when a .NET project is affected, a package update included, and on every push. To run it on a machine:
+
+```
+python3 -I scripts/test_retry_probe.py --out /tmp/retry-probe --playwright-dir DbDataBuild/tests/DbDataBuild.Web.Tests   # after npm ci there
+```
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| a green job shows the warning `Retried test (passed on the retry)` | a flaky test: it failed and then passed with no change | find it in `docs/ci-flakes.md`; when it is not there, add its entry with a fix task, as for any new flake |
+| `check_test_retry.py` names a step `runs an xunit v3 suite without --retry-failed-tests 1` | a new test step was written without the options | add `--retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"`, and the report step at the end of the job |
+| `Unknown option '--retry-failed-tests'` when a test program starts | the test project does not reference `Microsoft.Testing.Extensions.Retry` | add `<PackageReference Include="Microsoft.Testing.Extensions.Retry" />` beside `xunit.v3` in the project, or put the project under `Shared/tests` |
+| `error: unknown option: --retry-failed-tests` when a built test program is run directly (`tests/<Name>/bin/Release/net10.0/<Name>`) | without `<UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>` the program runs xunit's own console runner, which has no retry; `dotnet test --project` starts it in Microsoft.Testing.Platform mode either way. The projects under `Shared/tests` set it; the products' test projects do not | run it with `dotnet test --project`, or set the property in the project |
+| `error NU1010: The following PackageReference items do not define a corresponding PackageVersion item` for every package of every project, `xunit.v3` included | `Directory.Packages.props` is not well-formed XML, for example `--` inside a `<!-- -->` comment, which XML forbids; MSBuild then reads no `PackageVersion` at all | keep `--` out of the file's comments; `python3 -c "import xml.dom.minidom as m; m.parse('Directory.Packages.props')"` names the line |
+| `vstest: the run failed (exit code 1) and its results name no failed test` | the build failed, the test host crashed, or no test matched the filter; nothing can be run again by name | read the log above the line; a crash names the test that was running in the host's own output |
+| the report step prints `no Playwright report at ...` | the browser stories did not run, or the run stopped before writing its report (a `webServer` that never started) | read the step that ran `npx playwright test` |
+
 ### The next branch
 
 Code reaches `main` through `next` (CLAUDE.md, "Branches"). A subject's pull request from `work/<slug>` goes into `next` and merges when its checks

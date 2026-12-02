@@ -84,7 +84,13 @@ jobs:
           echo "DBDATAKIT_TEST_REQUIRE_APP_STORE=true" >> "$GITHUB_ENV"
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - run: dotnet build DbDataWorkspace.slnf -c Release
-      - run: dotnet test --project tests/DbDataWorkspace.Tests -c Release --no-build --minimum-expected-tests 12
+      - run: dotnet test --project tests/DbDataWorkspace.Tests -c Release --no-build --minimum-expected-tests 12 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: workspace-test-${{ matrix.os }}
 
   # The state module and the server over a real PostgreSQL and a real SQL Server (plan 22a, GP31): the same suite with both test engines up, so the tests that skip without one run (and fail, not skip, if one is missing).
   engines:
@@ -129,4 +135,10 @@ jobs:
           dotnet build src/DbDataBuild.Cli -c Debug
           echo "DBDATAKIT_TEST_REQUIRE_BUILD=true" >> "$GITHUB_ENV"
       - run: dotnet build DbDataWorkspace.slnf -c Release
-      - run: dotnet test --project tests/DbDataWorkspace.Tests -c Release --no-build --minimum-expected-tests 17
+      - run: dotnet test --project tests/DbDataWorkspace.Tests -c Release --no-build --minimum-expected-tests 17 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: workspace-engines
