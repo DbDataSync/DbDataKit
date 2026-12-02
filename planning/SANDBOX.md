@@ -530,7 +530,11 @@ has three implementations, chosen by how the job runs, with no change to the job
   checked against the outbound list when each connection opens. The job may also use anything else: NuGet packages, system libraries, its own network
   or file access, and our older direct clients (`ConnectionGrant`, `OutsideHttp`, the file clients). Those calls are unsupported but not blocked. An
   administrator allows each version on purpose, and the console and the audit label it.
-- **Under test:** fakes, recordings and generated responses, on the Workspace (SANDBOX-6).
+- **In a job's tests on the Workspace:** fakes, recordings and generated responses for every connection (SANDBOX-6). A test is not a run: nothing in
+  it reaches a real system.
+
+A run is always real. A run in a test channel is a real, end-to-end run against that channel's own connections; it uses recorded, faked or generated
+data only if a connection in that channel is bound to such a source, which is not built.
 
 ## Hosted connections
 
