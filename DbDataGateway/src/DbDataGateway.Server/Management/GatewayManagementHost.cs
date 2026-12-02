@@ -320,6 +320,11 @@ public static class GatewayManagementHost
                 var result = await GatewayMcpManagement.HandleAsync(app.Services.GetRequiredService<Serving.McpServices>().Approvals, context.ManagementToken(), context.Request.Method, context.Request.Path.Value! + context.Request.QueryString, body, context.RequestAborted);
                 return Results.Json(result.Body, statusCode: result.Status);
             });
+        // the Gateway's own operations, which the console offers to agents on its MCP endpoint: run here as the person the console's token names, with their roles on this server, and recorded in
+        // the audit; the mcp module offers the same operations to the Gateway's end users' agents
+        var http = app.Services.GetRequiredService<IHttpContextAccessor>();
+        app.MapServerOperations(new DbDataKit.Operations.OperationCatalog(GatewayMcpManagement.Operations(app.Services, () => http.HttpContext?.ManagementTokenOrNull()).All),
+            new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) }));
         app.MapMethods($"{GatewayManagement.Prefix}/{{**rest}}", ["GET", "POST", "PUT", "DELETE"], async (HttpContext context) =>
         {
             var caller = new ManagementCaller(context.ManagementToken());

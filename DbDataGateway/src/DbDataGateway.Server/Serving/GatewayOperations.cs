@@ -1,0 +1,355 @@
+using System.ComponentModel;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using DbDataKit.Cli;
+using DbDataKit.Operations;
+using DbDataKit.Serving;
+using DbDataKit.Serving.Semantic;
+using DbDataKit.Views;
+
+namespace DbDataGateway.Server.Serving;
+
+/// <summary>The input of an operation that takes nothing (a list).</summary>
+public sealed record GatewayNoInput;
+
+/// <summary>The input of an operation on one model.</summary>
+public sealed record GatewayModelInput([property: Description("The model's name.")] string Model);
+
+/// <summary>The input of <c>semantic-model query</c>.</summary>
+public sealed record SemanticQueryInput(
+    [property: Description("The semantic model's name.")] string Model,
+    [property: Description("The semantic request, e.g. {\"spec_version\":\"0.3\",\"kind\":\"query\",\"query\":{\"measures\":[\"orders.net_revenue\"],\"attributes\":[\"customers.region\"],\"limit\":20}}.")] JsonObject Request);
+
+/// <summary>A semantic model the caller may query.</summary>
+public sealed record SemanticModelLine(string Name, string? Title, int? Version);
+
+/// <summary>The semantic models the caller may query.</summary>
+public sealed record SemanticModelList(IReadOnlyList<SemanticModelLine> Models);
+
+/// <summary>A measure or an attribute of a semantic model, as the caller may see it.</summary>
+public sealed record SemanticMember(string Name, string? Title, string? Description, string? Type);
+
+/// <summary>What a semantic model offers the caller: its measures and attributes.</summary>
+public sealed record SemanticCatalog(string Model, IReadOnlyList<SemanticMember> Measures, IReadOnlyList<SemanticMember> Attributes);
+
+/// <summary>A dashboard or a report published to this group, with the version served.</summary>
+public sealed record ViewLine(string Kind, string Name, int? Version);
+
+/// <summary>The dashboards and reports published to this group.</summary>
+public sealed record ViewList(IReadOnlyList<ViewLine> Views);
+
+/// <summary>A master data model published to this group.</summary>
+public sealed record EntityModelLine(string Name, string? Title, int? Version, IReadOnlyList<string> Entities);
+
+/// <summary>The master data models published to this group.</summary>
+public sealed record EntityModelList(IReadOnlyList<EntityModelLine> Models);
+
+/// <summary>The input of <c>entity-row list</c>.</summary>
+public sealed record EntityRowsInput(
+    [property: Description("The model's name.")] string Model,
+    [property: Description("The entity's name.")] string Entity,
+    [property: Description("How many rows at most (100 when left out).")] int? Limit = null);
+
+/// <summary>The input of <c>entity-row write</c>.</summary>
+public sealed record EntityChangesInput(
+    [property: Description("The model's name.")] string Model,
+    [property: Description("The changes, as the store module's changes route takes them: {action: insert|update|delete, entity, key, values, expected_version, effective_from}.")] JsonArray Changes,
+    [property: Description("Why, in a sentence.")] string? Description = null);
+
+/// <summary>What a batch of changes did: written at once, or kept as a change request when the model asks for approval of the caller's writes.</summary>
+/// <param name="Applied">How many changes were written; 0 when the batch waits as a change request.</param>
+/// <param name="ChangeRequest">The change request's id, when the batch waits for the model's approver.</param>
+/// <param name="State">The change request's state, when there is one.</param>
+public sealed record EntityRowsWritten(int Applied, string? ChangeRequest, string? State);
+
+/// <summary>The input of <c>view validate</c>.</summary>
+public sealed record ViewValidateInput(
+    [property: Description("The document as JSON (dashboard/1 or report/1).")] JsonObject Document,
+    [property: Description("The kind you mean it to be, dashboard or report; leave out to accept either.")] string? Kind = null);
+
+/// <summary>The input of <c>dashboard draft</c> and <c>report draft</c>.</summary>
+public sealed record ViewDraftInput(
+    [property: Description("The document's name: lower case letters, digits, '_' and '-'.")] string Name,
+    [property: Description("The document as JSON: widgets whose encodings name the fields of a model, and their layouts; no URLs, no code, no raw HTML, no sql.")] JsonObject Document);
+
+/// <summary>The input of <c>layout add</c>.</summary>
+public sealed record LayoutAddInput(
+    [property: Description("The document's kind: dashboard or report.")] string Kind,
+    [property: Description("The document's name.")] string Name,
+    [property: Description("The layout as JSON.")] JsonObject Layout);
+
+/// <summary>The input of <c>view pin</c>.</summary>
+public sealed record ViewPinInput(
+    [property: Description("The dashboard's name.")] string Dashboard,
+    [property: Description("The id the widget gets.")] string WidgetId,
+    [property: Description("The widget as JSON, as a dashboard writes it.")] JsonObject Widget);
+
+/// <summary>What a check or a save of a dashboard or report gave.</summary>
+public sealed record ViewChecked(bool Valid, string Message);
+
+/// <summary>
+/// Who a call of the Gateway's operations is, as the serving and store code knows them, made by the host that received the call: the <c>mcp</c> module makes them from the identity home's user the
+/// token signed in, the management API from the person the console's token names. Null when the caller is not one the Gateway can serve (a person who is not of the identity home has no data
+/// source to read).
+/// </summary>
+/// <param name="Store">The caller of the group's store.</param>
+/// <param name="Serving">The caller of the serving services, whose home groups decide the data sources, the row rules and the column masks.</param>
+public sealed record GatewayOperationCallers(Func<OperationCaller, StoreCaller?> Store, Func<OperationCaller, GatewayCaller?> Serving);
+
+/// <summary>
+/// The Gateway's own operations: what an agent reads and drafts as the person, written once and offered by the <c>mcp</c> module to the Gateway's end users' agents (under the module's tool names) and
+/// by the console to agents on its MCP endpoint (mapped with <c>MapServerOperations</c>). Every read goes through the serving services or the group's store as the person, so their home groups decide
+/// the data sources, the row rules and the column masks; the pipeline checks each operation's role, and nothing here does. A dashboard or report draft is saved as a user document of the caller.
+/// Design: docs/serving-layer.md#the-mcp-module
+/// </summary>
+/// <param name="serving">The serving services the other modules use.</param>
+/// <param name="semantic">The semantic models this group serves.</param>
+/// <param name="store">The group's master data.</param>
+/// <param name="views">The dashboards and reports published to the group, when the host has them.</param>
+/// <param name="userViews">The person's own documents, where drafts are saved.</param>
+/// <param name="callers">Who a call is, as the serving and store code knows them.</param>
+public sealed class GatewayOperations(IServingServices serving, SemanticModels semantic, GroupStoreApi store, Func<GatewayViewsPublishing?> views, UserViewStore userViews, GatewayOperationCallers callers)
+{
+
+    private const string QuerySchema = """
+        {"type":"object","additionalProperties":false,"required":["status","columns","rows"],"properties":{
+          "status":{"type":"string","description":"ok, explained or unsupported."},
+          "reason":{"type":["string","null"],"description":"Why the request was not run, when it was not."},
+          "columns":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["name","type"],"properties":{"name":{"type":"string"},"type":{"type":"string"},"binding":{"type":"string"}}}},
+          "rows":{"type":"array","items":{"type":"array","items":{"type":["string","number","integer","boolean","null"]}},"description":"The rows, each an array in the order of the columns."},
+          "warnings":{"type":"array","items":{"type":["string","null"]}},
+          "request_hash":{"type":["string","null"]},
+          "remaining":{"type":["string","null"],"description":"What the engine left out, as JSON text, when it did not run every step."}}}
+        """;
+
+    private const string RowsSchema = """
+        {"type":"object","additionalProperties":false,"required":["rows","limit","offset"],"properties":{
+          "rows":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["values"],"properties":{
+            "values":{"type":"object","additionalProperties":{"type":["string","number","integer","boolean","null"]},"description":"The row's attributes as the caller's column rules leave them."},
+            "version":{"type":["string","number","integer","boolean","null"]},"valid_from":{"type":["string","null"]},"valid_to":{"type":["string","null"]}}}},
+          "limit":{"type":"integer"},"offset":{"type":"integer"},
+          "total":{"type":["integer","null"],"description":"How many rows the caller may read in all, for an entity with row rules."}}}
+        """;
+
+    private const string ModelSchema = """
+        {"type":"object","additionalProperties":false,"required":["name","entities"],"properties":{
+          "name":{"type":"string"},"title":{"type":["string","null"]},"approval":{"type":"string"},"instances":{"type":"string"},
+          "entities":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["name","key","attributes"],"properties":{
+            "name":{"type":"string"},"title":{"type":["string","null"]},"key":{"type":"array","items":{"type":"string"}},"history":{"type":"string"},"role":{"type":"string"},
+            "attributes":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["name","type"],"properties":{
+              "name":{"type":"string"},"title":{"type":["string","null"]},"type":{"type":"string"},"kind":{"type":"string"},
+              "length":{"type":["integer","null"]},"precision":{"type":["integer","null"]},"scale":{"type":["integer","null"]},
+              "required":{"type":"boolean"},"unique":{"type":"boolean"},"default":{"type":["string","number","integer","boolean","null"]},"pattern":{"type":["string","null"]},"min":{"type":["string","number","integer","boolean","null"]},"max":{"type":["string","number","integer","boolean","null"]},
+              "allowed":{"type":["array","null"],"items":{"type":["string","number","integer","boolean","null"]}},
+              "references":{"type":["object","null"],"additionalProperties":false,"properties":{"model":{"type":["string","null"]},"entity":{"type":["string","null"]},"attribute":{"type":["string","null"]}}},
+              "access":{"type":"string","description":"How the caller's column rules treat the attribute, when they do."}}}},
+            "rules":{"type":"array","items":{"type":"object","additionalProperties":false,"properties":{"kind":{"type":"string"},"attribute":{"type":["string","null"]},"group_by":{"type":"array","items":{"type":"string"}}}}}}}}}}
+        """;
+
+    public Operation<GatewayNoInput, SemanticModelList> SemanticModelListing => new("semantic-model", "list", "Lists the semantic models you may query: those whose data sources your home groups reach",
+        EffectClass.OfflineOnly, (caller, _, _) =>
+        {
+            var reader = ServingOf(caller);
+            return Task.FromResult(new SemanticModelList([.. semantic.All.Where(m => MayRead(reader, m)).Select(m => m.Name).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Order(StringComparer.OrdinalIgnoreCase).Select(name => new SemanticModelLine(name, null, null))]));
+        })
+    {
+        Text = list => list.Models.Count == 0 ? "There is no semantic model you may query." : string.Join('\n', list.Models.Select(m => m.Name)),
+    };
+
+    public Operation<GatewayModelInput, SemanticCatalog> SemanticModelDescribe => new("semantic-model", "describe", "Shows the measures and attributes of a semantic model, as you may see them",
+        EffectClass.OfflineOnly, async (caller, input, cancellation) =>
+        {
+            var reader = MustRead(caller, input.Model);
+            var catalog = await Serve(() => SemanticRest.CatalogAsync(serving, new ServingContext(reader), input.Model, cancellation)).ConfigureAwait(false);
+            return catalog.Deserialize<SemanticCatalog>(OperationJson.Options) ?? throw new InvalidOperationException($"The catalog of '{input.Model}' read as nothing.");
+        })
+    {
+        TargetInput = ["model"],
+    };
+
+    public Operation<SemanticQueryInput, JsonObject> SemanticModelQuery => new("semantic-model", "query", "Runs a read-only semantic query (measures, attributes, filters, limit) with your own access rules",
+        EffectClass.TargetReadOnly, async (caller, input, cancellation) =>
+        {
+            var reader = MustRead(caller, input.Model);
+            var answer = await Serve(() => SemanticRest.QueryAsync(serving, new ServingContext(reader), input.Model, input.Request.ToJsonString(), cancellation)).ConfigureAwait(false);
+            // what the engine left out is a document of its own; the output keeps it as text, so the output's schema stays closed
+            if (answer["remaining"] is { } remaining) answer["remaining"] = remaining.ToJsonString();
+            return answer;
+        })
+    {
+        Role = OperationRoles.Viewer,
+        TargetInput = ["model"],
+        DataSchema = QuerySchema,
+    };
+
+    public Operation<GatewayNoInput, ViewList> ViewListing => new("view", "list", "Lists the dashboards and reports published to this group, with the version served", EffectClass.OfflineOnly,
+        (_, _, _) => Task.FromResult(new ViewList([.. (views()?.List() ?? []).OrderBy(h => h.Name, StringComparer.Ordinal).Select(h => new ViewLine(h.Kind, h.Name, h.Active))])))
+    {
+        Text = list => list.Views.Count == 0 ? "No dashboard or report is published to this group." : string.Join('\n', list.Views.Select(v => $"{v.Kind} {v.Name} v{v.Version}")),
+    };
+
+    public Operation<GatewayNoInput, EntityModelList> EntityModelListing => new("entity-model", "list", "Lists the master data models published to this group, with their entities",
+        EffectClass.OfflineOnly, (_, _, _) => Task.FromResult(Read<EntityModelList>(store.Models())))
+    {
+        Text = list => list.Models.Count == 0 ? "No master data model is published to this group." : string.Join('\n', list.Models.Select(m => $"{m.Name}: {string.Join(", ", m.Entities)}")),
+    };
+
+    public Operation<GatewayModelInput, JsonObject> EntityModelDescribe => new("entity-model", "describe", "Shows the entities of a published master data model (attributes, keys, rules), as your column rules leave them",
+        EffectClass.OfflineOnly, (caller, input, _) => Task.FromResult(Body(store.SchemaFor(StoreOf(caller), input.Model))))
+    {
+        TargetInput = ["model"],
+        DataSchema = ModelSchema,
+    };
+
+    public Operation<EntityRowsInput, JsonObject> EntityRowListing => new("entity-row", "list", "Reads a page of rows of an entity of a published master data model, through your row and column rules",
+        EffectClass.TargetReadOnly, async (caller, input, cancellation) =>
+        {
+            var query = input.Limit is { } limit ? new Dictionary<string, string> { ["limit"] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture) } : new Dictionary<string, string>();
+            return Body(await store.ReadRowsAsync(StoreOf(caller), input.Model, input.Entity, query, cancellation).ConfigureAwait(false));
+        })
+    {
+        Role = OperationRoles.Viewer,
+        TargetInput = ["model"],
+        DataSchema = RowsSchema,
+    };
+
+    public Operation<EntityChangesInput, EntityRowsWritten> EntityRowWrite => new("entity-row", "write", "Writes a batch of inserts, updates and deletes to a published master data model; the model's own approval still applies",
+        EffectClass.TargetDataWrites, async (caller, input, cancellation) =>
+        {
+            var body = JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["changes"] = input.Changes.DeepClone(), ["description"] = input.Description });
+            var answer = await store.WriteChangesAsync(StoreOf(caller), input.Model, body, mayWrite: null, cancellation).ConfigureAwait(false);
+            var written = Body(answer);
+            return answer.Status == 202
+                ? new EntityRowsWritten(0, Text(written, "id"), Text(written, "state"))
+                : new EntityRowsWritten(written["applied"] is JsonValue applied && applied.TryGetValue<int>(out var count) ? count : 0, null, null);
+        })
+    {
+        // writing master data is an author's, as on the store module's route
+        Role = OperationRoles.Author,
+        TargetInput = ["model"],
+        Text = done => done.ChangeRequest is { } id ? $"The batch waits for the model's approver as the change request {id}." : $"Wrote {done.Applied} change(s).",
+    };
+
+    public Operation<ViewValidateInput, ViewChecked> ViewValidate => new("view", "validate", "Checks a dashboard or report document you wrote, without saving it, against the semantic models you may read",
+        EffectClass.OfflineOnly, (caller, input, _) => Task.FromResult(Checked(DraftsOf(caller).Validate(input.Kind, input.Document))));
+
+    public Operation<ViewDraftInput, ViewChecked> DashboardDraft => Draft("dashboard");
+
+    public Operation<ViewDraftInput, ViewChecked> ReportDraft => Draft("report");
+
+    public Operation<LayoutAddInput, ViewChecked> LayoutAdd => new("layout", "add", "Adds a layout to a dashboard or report of yours (a print layout for a dashboard, a phone canvas for a report); it is never the default",
+        EffectClass.RepoFilesOnly, (caller, input, _) => Task.FromResult(Checked(DraftsOf(caller).AddLayout(input.Kind, input.Name, input.Layout, true))))
+    {
+        // a person's own documents: a viewer drafts them, as on the views module's screens
+        Role = OperationRoles.Viewer,
+        TargetInput = ["name"],
+    };
+
+    public Operation<ViewPinInput, ViewChecked> ViewPin => new("view", "pin", "Pins one widget to a dashboard of yours, placed in the default layout below what is there",
+        EffectClass.RepoFilesOnly, (caller, input, _) => Task.FromResult(Checked(DraftsOf(caller).Pin(input.Dashboard, input.WidgetId, input.Widget, true))))
+    {
+        Role = OperationRoles.Viewer,
+        TargetInput = ["dashboard"],
+    };
+
+    /// <summary>Every operation of the Gateway, in the order of its golden list.</summary>
+    public IReadOnlyList<Operation> All =>
+    [
+        SemanticModelListing, SemanticModelDescribe, SemanticModelQuery,
+        ViewListing, ViewValidate, DashboardDraft, ReportDraft, LayoutAdd, ViewPin,
+        EntityModelListing, EntityModelDescribe, EntityRowListing, EntityRowWrite,
+    ];
+
+    /// <summary>
+    /// Whether a draft would be refused, checked without saving it: the sentence that refuses it, or null. The <c>mcp</c> module asks before it puts a draft to a person, so nobody is asked to approve
+    /// one that could never be saved; other operations have no such check and give null.
+    /// </summary>
+    public string? Precheck(Operation operation, OperationCaller caller, JsonObject input)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(input);
+        Func<UserViewDraftService, DraftResult>? check = operation.Name switch
+        {
+            "dashboard draft" or "report draft" => s => s.Draft(operation.Noun, Argument(input, "name"), Document(input, "document"), false),
+            "layout add" => s => s.AddLayout(Argument(input, "kind"), Argument(input, "name"), Document(input, "layout"), false),
+            "view pin" => s => s.Pin(Argument(input, "dashboard"), Argument(input, "widget_id"), Document(input, "widget"), false),
+            _ => null,
+        };
+        if (check is null) return null;
+        try
+        {
+            var result = check(DraftsOf(caller));
+            return result.Ok ? null : result.Message;
+        }
+        catch (OperationFailedException ex) { return ex.Message; }
+    }
+
+    private Operation<ViewDraftInput, ViewChecked> Draft(string kind) => new(kind, "draft",
+        $"Saves a {kind} you wrote as a draft of your own (a {kind}/1 document as data); check it with view validate first", EffectClass.RepoFilesOnly,
+        (caller, input, _) => Task.FromResult(Checked(DraftsOf(caller).Draft(kind, input.Name, input.Document, true))))
+    {
+        // a person's own documents: a viewer drafts them, as on the views module's screens
+        Role = OperationRoles.Viewer,
+        TargetInput = ["name"],
+    };
+
+    // a model is the caller's when every data source it reads is one of the data sources their home groups reach (what a query would be refused for otherwise)
+    private static bool MayRead(GatewayCaller caller, SemanticModel model) => model.Sources.Values.All(caller.Principal.CanUse);
+
+    private GatewayCaller ServingOf(OperationCaller caller) =>
+        callers.Serving(caller) ?? throw new OperationFailedException("Data is for the people and service accounts of the identity home.");
+
+    private StoreCaller StoreOf(OperationCaller caller) =>
+        callers.Store(caller) ?? throw new OperationFailedException("Master data is for the people and service accounts of the identity home.");
+
+    private GatewayCaller MustRead(OperationCaller caller, string name)
+    {
+        var reader = ServingOf(caller);
+        if (semantic.Find(SemanticModels.SourcePrefix + name) is not { } model)
+            throw new OperationFailedException($"There is no semantic model '{name}' on this server.") { Reason = OperationFailures.NotFound };
+        if (!MayRead(reader, model)) throw new OperationFailedException($"Not authorized for the semantic model '{name}': its data sources are not ones your home groups reach.");
+        return reader;
+    }
+
+    /// <summary>The caller's drafts: the models they may read are the ones a draft may name, so a model that is not theirs is "not bound", as it would be at publish.</summary>
+    private UserViewDraftService DraftsOf(OperationCaller caller)
+    {
+        var reader = callers.Serving(caller) ?? throw new OperationFailedException("Documents are for the people and service accounts of the identity home.");
+        var catalogs = semantic.All.Where(m => MayRead(reader, m))
+            .ToDictionary(m => m.Name, m => new ModelCatalog(m.Name, m.Version ?? 0, m.Catalog).Binding, StringComparer.Ordinal);
+        var name = reader.Name ?? caller.Person;
+        return new UserViewDraftService(userViews, reader.Id, name, $"{name} (agent)", new DraftOptions(AllowSql: false, Catalogs: catalogs));
+    }
+
+    private static ViewChecked Checked(DraftResult result) => result.Ok ? new ViewChecked(true, result.Message) : throw new OperationFailedException(result.Message);
+
+    /// <summary>A refusal of the serving services as the operation's failure, in their words.</summary>
+    private static async Task<JsonObject> Serve(Func<Task<JsonObject>> call)
+    {
+        try { return await call().ConfigureAwait(false); }
+        catch (ServingNotFoundException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.NotFound }; }
+        catch (ServingException ex) { throw new OperationFailedException(ex.Message, ex); }
+    }
+
+    /// <summary>The store's answer as the output, or its refusal as the operation's failure, in its words.</summary>
+    private static JsonObject Body(StoreAnswer answer)
+    {
+        if (answer.Status is >= 200 and < 300 && answer.Body is JsonObject body) return body;
+        throw new OperationFailedException(answer.Body is JsonObject o && o["error"] is { } e ? e.ToString() : $"The answer was {answer.Status}.")
+        {
+            Reason = answer.Status switch { 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, _ => null },
+        };
+    }
+
+    private static T Read<T>(StoreAnswer answer) where T : class =>
+        Body(answer).Deserialize<T>(OperationJson.Options) ?? throw new InvalidOperationException($"The store's answer read as no {typeof(T).Name}.");
+
+    private static string? Text(JsonObject node, string name) => node[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    private static string Argument(JsonObject input, string name) =>
+        Text(input, name) is { Length: > 0 } text ? text : throw new OperationFailedException($"The argument '{name}' is needed.");
+
+    private static JsonObject Document(JsonObject input, string name) =>
+        input[name] as JsonObject ?? throw new OperationFailedException($"The argument '{name}' is needed, as a JSON object.");
+}

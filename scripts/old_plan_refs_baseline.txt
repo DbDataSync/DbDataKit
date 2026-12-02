@@ -291,8 +291,7 @@ DbDataGateway/src/DbDataGateway.Server/Serving/GatewayCache.cs: 9
 DbDataGateway/src/DbDataGateway.Server/Serving/GatewayCustomViewApps.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Serving/GatewayDraftSweeper.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Serving/GatewayFeeds.cs: 2
-DbDataGateway/src/DbDataGateway.Server/Serving/GatewayMcp.cs: 5
-DbDataGateway/src/DbDataGateway.Server/Serving/GatewayMcpViews.cs: 1
+DbDataGateway/src/DbDataGateway.Server/Serving/GatewayMcp.cs: 4
 DbDataGateway/src/DbDataGateway.Server/Serving/GatewayServing.Queries.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Serving/GatewayServing.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Serving/GatewayVersionGate.cs: 2
@@ -2677,7 +2676,7 @@ docs/semantic/catalog.md: 4
 docs/semantic/models-and-semantic-models.md: 2
 docs/semantic/presentation.md: 1
 docs/semantic/semantic-sql.md: 2
-docs/serving-layer.md: 69
+docs/serving-layer.md: 68
 docs/suite-data-flow.md: 4
 docs/suite-listeners-and-auth.md: 6
 docs/suite-single-server-install.md: 1
