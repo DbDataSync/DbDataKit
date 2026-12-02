@@ -12,8 +12,9 @@ Three ways code can run:
 - **Sandboxed**, the default for author code.
 - **A runtime function** in the connector runtime, for work that has to sit next to the data: a version of a .NET assembly an administrator has approved, or a
   WebAssembly module.
-- **Unsandboxed (allowed)**, which runs as code runs today, with direct connections. An administrator allows a specific version, and the console and the
-  audit label it, so a deviation from the rule is visible without being blocked.
+- **Unsandboxed (allowed)**, which runs in its own process: the same connection APIs are backed by the connectors directly, with the binding's login
+  in that process and the outbound list checked when each connection opens, and the job may also use anything else, unsupported but not blocked. An
+  administrator allows a specific version, and the console and the audit label it, so a deviation from the rule is visible without being blocked.
 
 The suite moves to this one piece at a time: first files, databases and HTTP, sandboxed on the Runner and tested on the Workspace (the tasks), then
 the rest ("Later"). Sync and Build run as provided by the suite until their author code (scripts, drivers) moves.
@@ -85,7 +86,7 @@ These words have one meaning in this subject. Where a word is already used elsew
 | --- | --- |
 | **Provided by the suite** | Suite code, with its own connections. |
 | **Sandboxed** | Author code under a sandbox policy, reaching outside systems only through hosted connections. |
-| **Unsandboxed (allowed)** | A version of author code an administrator allowed to run as code runs today, with direct connections. |
+| **Unsandboxed (allowed)** | A version of author code an administrator allowed to run in its own process: the connection APIs are backed by the connectors directly, with the binding's login in that process and the outbound list checked when each connection opens; anything else the code uses is unsupported but not blocked ("The job contract"). |
 | **Added connector (trusted)** | A version of an added connector an administrator trusted to load in the connector runtime. |
 
 **Three verbs**
@@ -116,6 +117,11 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 | SANDBOX-15 | Flight SQL and ODBC behind the database connection API: `DbDataKit.Connectors` opens `database/1` over `FlightSqlProvider` and `OdbcProvider` as it does for the other engines, so a Flight SQL server and the engines reached only through ODBC are databases like the others. A query streams Arrow record batches, a write goes through the write gate as batched inserts, and the catalog is read with Flight SQL's metadata calls (`FlightSqlMetadataReader`) and ODBC's catalog functions (`OdbcCatalogReader`) | none | S | the existing connection tests pass unchanged; new tests call each through the database connection API: Flight SQL against testenv's `flight` profile, ODBC against SQL Server through ODBC Driver 18 |
 | SANDBOX-16 | The Workspace installs and checks its own Bun. The Workspace's release package and its install fetch the Bun that `bun.pin` names, check it against its hash, and put it in the Workspace's own folder; an administrator no longer runs a script from a checkout. Before every build, any Bun, wherever it was found (the folder, `apps.bun`, `DBDATAKIT_BUN` or the PATH), is checked against the pin; one that doesn't match is refused, naming its path and hash. An administrator can allow a specific other hash in the Workspace's settings, and builds with it are labelled with that hash. Example: Ana installs a Workspace; its app builds use the pinned Bun 1.3.14 with nothing more to set up, and a Bun 1.2 on the PATH is never used unless she allows its hash | none | S | tests: a fresh install builds an app with the pinned Bun; a Bun on the PATH with another hash is refused, naming it; an allowed hash builds and the build record names it |
 | SANDBOX-17 | Build calls polyglot-sql through the shared library `DbDataKit.Sql.Polyglot` directly. Remove the adapter of SANDBOX-4: `DbDataBuild.Sql.Polyglot` and its types `PolyglotOutcome` and `PolyglotValidation` are deleted, and Build's callers use `PolyglotSql` and `PolyglotResult`, adding Build's parse hints (`SqlParseHints.ForParser`) where Build parses its canonical dialect | none | S | Build's unit suite passes with no `DbDataBuild.Sql.Polyglot` type left in the repository |
+| SANDBOX-18 | Interface packages for the run's own services: progress, steps, logs, the work queue and tracking get versioned interface packages with nothing else in them (like `DbDataKit.Connections.Api*`), split out of the job library; the library keeps the implementations, and a job compiles against the interfaces only | none | M | a test job that references only the interface packages and the connection APIs builds and runs on the Runner; the existing job tests pass unchanged |
+| SANDBOX-19 | The in-process backing: an Unsandboxed (allowed) job's connection-API slots are filled with the connectors directly (`DbDataKit.Connectors`), with the binding's login in the job's process and the outbound list checked when each connection opens; today they are filled only with hosted handles | SANDBOX-18 | M | the same job passes sandboxed (hosted) and unsandboxed (in process) with no change to its code; an address off the list is refused in process too |
+| SANDBOX-20 | The older direct clients (`ConnectionGrant`, `OutsideHttp`, the file clients) are marked unsupported for new jobs in their docs and by the code analyzers, as a warning; they keep working | SANDBOX-19 | S | an analyzer test: a job that uses one gets the warning naming the supported interface to use instead; existing jobs build unchanged |
+| SANDBOX-21 | Rename the job library so "kit" names nothing: the `DbDataKit.Runner.Kit` namespace and packages (`.Kit`, `.Kit.Http`, `.Kit.Landing`, `.Kit.Testing`, `.Kit.Formats`, `.Kit.Changes`, `.Kit.Outbound`, `.Kit.Analyzers`) take the name SANDBOX-P31 settles, and every doc, comment, screen and template that says "the kit" names the library or the specific class instead. The old package names fail with a message naming the new ones; a check in `scripts/` refuses "the kit" and `Runner.Kit` in new text | SANDBOX-P31 answered | M | the solution builds under the new names; the check fails on a planted "the kit"; templates and docs use the new names |
+| SANDBOX-22 | A versioning strategy for the job contract (the connection APIs and the run's services, their interfaces and the records they pass), brought to the owner as a design first: how a version is numbered and frozen (like `docs/formats.json`), what change is allowed within a version (adding a member with a default, adding a record field) and what needs a new version, how two versions co-exist in one Runner and in one job (side-by-side interface packages, or an old version served through the new one), how a package says which versions it was built against, and how the Runner refuses one it cannot serve. Goal: once an interface is stable and supported, moving to a new version is simple and safe | none | S | the owner has approved the design; it is written into the APIs' docs and `docs/formats.json` lists the stable interfaces |
 
 ## What exists today
 
@@ -475,7 +481,8 @@ launcher has no container platform (`docs/sandbox.md`, "When no sandbox answers"
 - `refuse`, the value a new install starts with: the run fails and its message names the setting. Example: on a Runner on a Linux machine with
   neither Docker nor Podman, Ben's runs fail with "This Runner has no container platform for its sandbox (neither Docker nor Podman answers). To
   run author code without a sandbox, set `sandbox.missing: allow`".
-- `allow`: the work runs as code runs today, labelled Unsandboxed (allowed), and each run is audited.
+- `allow`: the work runs in its own process, with the connection APIs backed by the connectors directly ("The job contract"), labelled Unsandboxed
+  (allowed), and each run is audited.
 
 Today that covers a Linux machine without Docker or Podman, Windows Server, macOS, and a Windows 11 machine until the Windows launcher is built.
 
@@ -507,6 +514,20 @@ an image.
 the same on every platform, including Windows Server. C# stays on the process sandbox: C# compiled to WebAssembly is experimental, and a Roslyn script
 would need the .NET runtime itself compiled to WebAssembly. Without a worker process, an escape from the WebAssembly runtime lands next to the connector runtime's logins, so
 the WebAssembly runtime may run in a worker process that holds only the run's bindings.
+
+## The job contract
+
+Everything an integration job needs from the Runner and from the outside systems it is bound to goes through versioned interfaces: the connection
+APIs (files, database, HTTP), and the run's own services (progress, steps, logs, the work queue, tracking). These calls are supported. Each interface
+has three implementations, chosen by how the job runs, with no change to the job's code:
+
+- **Sandboxed:** hosted. Each call goes over the runner protocol to the connector runtime, which opens the connection, checks the call, traces it and
+  audits it.
+- **Unsandboxed (allowed):** in process. The same interfaces are backed by the connectors directly, with the binding's login inside the job's process,
+  checked against the outbound list when each connection opens. The job may also use anything else: NuGet packages, system libraries, its own network
+  or file access, and our older direct clients (`ConnectionGrant`, `OutsideHttp`, the file clients). Those calls are unsupported but not blocked. An
+  administrator allows each version on purpose, and the console and the audit label it.
+- **Under test:** fakes, recordings and generated responses, on the Workspace (SANDBOX-6).
 
 ## Hosted connections
 
@@ -590,7 +611,8 @@ that the address is on the Runner's outbound list, adds the sign-in, sends the r
 - **A .NET job in a process sandbox:** through the runner protocol, which gains the operations of each connection API. The kit's `Slot<T>` keeps its shape
   (`Slots.Warehouse.OpenAsync`), so existing jobs change little: what `OpenAsync` returns becomes a connection handle, served by the connector runtime, instead of a live client.
 - **A WebAssembly component (low priority):** through the same operations declared as a WIT interface, called directly inside the connector runtime.
-- **Unsandboxed (allowed):** as today, with a direct connection opened in its own process.
+- **Unsandboxed (allowed):** in its own process: the same connection APIs are backed by the connectors directly, with the binding's login in the job's
+  process, checked against the outbound list when each connection opens ("The job contract").
 
 **Results are data handles.** A query's result and a file are data handles held by the connector runtime. They are not data sent to the job. The job reads rows or bytes
 through a handle only when its own code needs to look at them. Otherwise it passes the handle on, and the data stays in the connector runtime.
@@ -904,6 +926,13 @@ and the folder it is fetched into stay in Build's folder (`DbDataBuild/scripts/p
 `DbDataBuild/native/`), so the native cache, `scripts/check_native_cache.py` and Build's release need no change. Options: (a) as built;
 (b) move them to the root as DuckDB's are (`polyglot.pin`, `scripts/fetch-polyglot.sh`, `.polyglot/<rid>/`), with the cache action, the check,
 Build's scripts and docs in the same task. Recommendation: (b), as a task of its own after SANDBOX-17.
+
+### SANDBOX-P31: the job library's new name
+
+Question, awaiting the owner. SANDBOX-21 renames the job library (`DbDataKit.Runner.Kit` and its packages) so that "kit" names nothing. Example: Ben's
+job references `DbDataKit.Runner.Kit.Http` today; after the rename it references the same code under the new name, and the old name fails with a
+message naming the new one. Options: (a) `DbDataKit.Jobs` (and `.Jobs.Http`, `.Jobs.Testing`, ...); (b) `DbDataKit.Runner.Jobs`; (c)
+`DbDataKit.Integrations`. Recommendation: (a), short, and says what the code is for, not where it runs.
 
 ## Needs from other subjects
 
