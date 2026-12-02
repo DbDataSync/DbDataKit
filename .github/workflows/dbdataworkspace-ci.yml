@@ -5,19 +5,9 @@ name: DbDataWorkspace CI
 # settings changed; the run then still reports success. The shared libraries' own suite is shared-ci.yml, run once, not per product.
 
 on:
-  # Planning, documentation and Markdown alone start nothing here (scripts/ci_paths.py, PRODUCT_IGNORE): scripts/check_doc_inputs.py in
-  # Repository checks reads what the build takes from them. The two lists are the same, so a pull request and its merge agree.
-  pull_request:
-    branches: [main, next]
-    paths-ignore:
-      - 'planning/**'
-      - '.claude/**'
-      - 'docs/**'
-      - '**.md'
-      - 'DbDataKit/docs/**'
-      - 'DbDataSync/docs/**'
-      - 'DbDataBuild/docs/**'
-      - 'DbDataGateway/docs/**'
+  # A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it with the legs scripts/affected.py chose.
+  # Planning, documentation and Markdown alone start nothing on a push (scripts/ci_paths.py, PRODUCT_IGNORE): scripts/check_doc_inputs.py in
+  # Repository checks reads what the build takes from them.
   push:
     branches: [main, next]
     paths-ignore:
@@ -32,6 +22,11 @@ on:
   # Everything, whatever changed.
   workflow_dispatch:
   workflow_call:
+    inputs:
+      selection:
+        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs everything a push runs."
+        type: string
+        default: ''
 
 # A newer push to a PR supersedes the older run; runs on main and next always complete.
 concurrency:
@@ -49,16 +44,21 @@ jobs:
   changes:
     uses: ./.github/workflows/_changes.yml
     with:
+      selection: ${{ inputs.selection }}
+      suite: workspace
       paths: '^(DbDataWorkspace/|DbDataBuild/|DbDataSandbox/|Shared/|DbDataGateway/tests/DbDataGateway\.Tests/Support/AppStoreSupport\.cs|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdataworkspace-|_)|actions/setup-product))'
 
   # The server, its pairing and its command line run on both systems; the Windows service registration is only exercised here against fakes.
   test:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        # the Windows leg runs on a pull request only when a Windows-specific project changed (scripts/affected.py)
+        exclude:
+          - os: ${{ needs.changes.outputs.windows != 'true' && 'windows-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -85,12 +85,18 @@ jobs:
           echo "DBDATAKIT_TEST_REQUIRE_APP_STORE=true" >> "$GITHUB_ENV"
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - run: dotnet build DbDataWorkspace.slnf -c Release
-      - run: dotnet test --project tests/DbDataWorkspace.Tests -c Release --no-build --minimum-expected-tests 12
+      - run: dotnet test --project tests/DbDataWorkspace.Tests -c Release --no-build --minimum-expected-tests 12 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: workspace-test-${{ matrix.os }}
 
   # The state module and the server over a real PostgreSQL and a real SQL Server (plan 22a, GP31): the same suite with both test engines up, so the tests that skip without one run (and fail, not skip, if one is missing).
   engines:
     needs: changes
-    if: ${{ needs.changes.outputs.build == 'true' }}
+    if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.engines == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -130,4 +136,10 @@ jobs:
           dotnet build src/DbDataBuild.Cli -c Debug
           echo "DBDATAKIT_TEST_REQUIRE_BUILD=true" >> "$GITHUB_ENV"
       - run: dotnet build DbDataWorkspace.slnf -c Release
-      - run: dotnet test --project tests/DbDataWorkspace.Tests -c Release --no-build --minimum-expected-tests 17
+      - run: dotnet test --project tests/DbDataWorkspace.Tests -c Release --no-build --minimum-expected-tests 17 --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
+      - name: Report the retried tests
+        if: ${{ always() }}
+        uses: ./.github/actions/retry-report
+        with:
+          name: workspace-engines

@@ -31,5 +31,6 @@
     <PackageVersion Include="DbDataKit.Runner.Packaging" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Runner.Limits" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Runner.Protocol.Server" Version="$(DbDataKitVersion)" />
+    <PackageVersion Include="DbDataKit.Sql.Polyglot" Version="$(DbDataKitVersion)" />
   </ItemGroup>
 </Project>

@@ -17,6 +17,17 @@ dotnet publish src/DbDataRunner.Server -c Release -r "$RID" --self-contained fal
   -p:DebugType=none -p:DebugSymbols=false -o "$STAGE"
 [ -f "$STAGE/taskhost/dbdatakit-taskhost.dll" ] || { echo "the package has no task host (taskhost/dbdatakit-taskhost.dll)" >&2; exit 1; }
 [ -f "$STAGE/sandbox/dbdatakit-sandbox.dll" ] || { echo "the package has no sandbox launcher (sandbox/dbdatakit-sandbox.dll)" >&2; exit 1; }
+# The polyglot-sql library (DbDataBuild/scripts/fetch-native.sh <rid>): the read-only check of a hosted database connection parses with it. The build copies
+# every platform's copy it finds; the package keeps its own platform's only.
+case "$RID" in
+  win-*) POLYGLOT=polyglot_sql_ffi.dll ;;
+  *)     POLYGLOT=libpolyglot_sql_ffi.so ;;
+esac
+[ -f "$STAGE/runtimes/$RID/native/$POLYGLOT" ] || { echo "the package has no polyglot-sql library (runtimes/$RID/native/$POLYGLOT): run DbDataBuild/scripts/fetch-native.sh $RID" >&2; exit 1; }
+for other in "$STAGE"/runtimes/*/native/libpolyglot_sql_ffi.so "$STAGE"/runtimes/*/native/polyglot_sql_ffi.dll; do
+  case "$other" in "$STAGE/runtimes/$RID/native/"*) ;; *) rm -f "$other" ;; esac
+done
+rm -f "$STAGE"/runtimes/*/native/.polyglot-commit
 case "$RID" in
   win-*) [ -f "$STAGE/dbdatarunner.exe" ] || { echo "the package has no dbdatarunner.exe" >&2; exit 1; } ;;
   *)     [ -f "$STAGE/dbdatarunner" ] || { echo "the package has no dbdatarunner" >&2; exit 1; } ;;
