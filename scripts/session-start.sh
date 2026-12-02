@@ -8,6 +8,11 @@
 # It runs in a Claude Code cloud session only (the harness sets CLAUDE_CODE_REMOTE=true there). DBDATAKIT_DEV_PREPARE_ON_START=1 runs it on any
 # machine, DBDATAKIT_DEV_PREPARE_ON_START=0 never.
 #
+# In a cloud session it also removes the IKVM packages from the NuGet cache (`${NUGET_PACKAGES:-~/.nuget/packages}/ikvm*`, about 4 GB): they are
+# the runtime of the JDBC test projects, which no build in a session builds (scripts/build-slot.sh sets DBDATAKIT_TEST_SKIP_JDBC=true), and a JDBC
+# build downloads them again. It says how much it freed. DBDATAKIT_KEEP_IKVM=true keeps them, for a session that builds JDBC on purpose. The folders
+# are renamed out of the cache at once and deleted in the background, so the hook does not wait for the disk.
+#
 # It never fails a session: every path exits 0, and a failed prepare shows only in its log. The hook does not wait for prepare: the run is detached
 # (its own session, no terminal, standard streams away from the harness's pipes), so the harness sees the hook end as soon as it has started it.
 # A resumed session runs prepare again, which skips each step whose inputs did not change. One background run at a time per checkout
@@ -32,6 +37,33 @@ run() {
 
 if [ "${1:-}" = "--run" ]; then
   run
+fi
+
+remove_ikvm() {
+  local packages="${NUGET_PACKAGES:-$HOME/.nuget/packages}" found=() d kb trash size
+  [ "${DBDATAKIT_KEEP_IKVM:-}" = "true" ] && return 0
+  for d in "$packages"/ikvm*; do
+    [ -d "$d" ] && found+=("$d")
+  done
+  [ "${#found[@]}" -gt 0 ] || return 0
+  kb="$(du -sk "${found[@]}" 2>/dev/null | awk '{ s += $1 } END { print s + 0 }')"
+  # a folder beside the cache, on the same volume, so the move is a rename and the cache no longer holds the packages when the hook returns
+  trash="$(dirname "$packages")/.ikvm-removed.$$"
+  if mkdir -p "$trash" 2>/dev/null && mv "${found[@]}" "$trash"/ 2>/dev/null; then
+    found=("$trash")
+  fi
+  if command -v setsid >/dev/null 2>&1; then
+    setsid rm -rf "${found[@]}" </dev/null >/dev/null 2>&1 &
+  else
+    nohup rm -rf "${found[@]}" </dev/null >/dev/null 2>&1 &
+  fi
+  size="$(awk -v kb="$kb" 'BEGIN { if (kb >= 1048576) printf "%.1f GB", kb / 1048576; else printf "%d MB", kb / 1024 }')"
+  # A SessionStart hook's standard output reaches the session's context: fixed wording and the size only.
+  echo "The IKVM packages were removed from the NuGet cache ($size freed): no build in a session needs them; DBDATAKIT_KEEP_IKVM=true keeps them."
+}
+
+if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ]; then
+  remove_ikvm
 fi
 
 case "${DBDATAKIT_DEV_PREPARE_ON_START:-}" in

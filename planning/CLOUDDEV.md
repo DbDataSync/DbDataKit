@@ -90,7 +90,11 @@ offers the running instance's MCP endpoints to the session through a development
   It always exits 0, also when prepare fails or is missing. One background prepare runs at a time per checkout (`.dev/session-start.lock`): a second
   start while one runs leaves it and its log alone. The hook builds in every cloud session (the harness sets `CLAUDE_CODE_REMOTE=true` there), at start
   and at resume, not after `/clear` or a compaction. On a developer's machine it builds only when `DBDATAKIT_DEV_PREPARE_ON_START=1`;
-  `DBDATAKIT_DEV_PREPARE_ON_START=0` turns it off everywhere, for example in a cloud environment used only for planning. Its tests are
+  `DBDATAKIT_DEV_PREPARE_ON_START=0` turns it off everywhere, for example in a cloud environment used only for planning.
+  In a cloud session the hook also removes the IKVM packages from the NuGet cache (`${NUGET_PACKAGES:-~/.nuget/packages}/ikvm*`, the JDBC test
+  projects' runtime, about 4 GB, which no build in a session needs) and prints `The IKVM packages were removed from the NuGet cache (3.9 GB freed)`;
+  it renames them out of the cache at once and deletes them in the background, so the hook still returns at once. `DBDATAKIT_KEEP_IKVM=true` keeps
+  them, for a session that builds JDBC on purpose; `DBDATAKIT_DEV_PREPARE_ON_START` does not change it. Its tests are
   `scripts/tests/test_session_start.py`.
 
 ## Tasks
@@ -99,7 +103,6 @@ offers the running instance's MCP endpoints to the session through a development
 | --- | --- | --- | --- | --- |
 | CLOUDDEV-4 | The preview, checked by hand: what is left of the task is the check in the Claude app. `start` prints the console's port for the preview and `DBDATAKIT_DEV_PUBLIC_URL` sets the console's public address (What exists today); the check finds out what the preview opens (a plain http or an https connection to the port, and its address), and CLOUDDEV-P15 decides what changes if it is plain http | none | S | by hand: the console's page in the preview of the Claude app, as the development administrator, with the development mode banner |
 | CLOUDDEV-7 | Docs: `docs/cloud-dev.md` (the loop, the instance, the preview, the forwarder, what to do when a step fails) and a pointer from `CLAUDE.md` | none | S | `check_doc_inputs.py` passes |
-| CLOUDDEV-9 | **The session start removes IKVM packages:** `scripts/session-start.sh` deletes `~/.nuget/packages/ikvm*` when it finds them (the JDBC test project's runtime, about 4 GB, which no build in a session needs: builds leave JDBC out), and says how much it freed; `DBDATAKIT_KEEP_IKVM=true` keeps them for a session that builds JDBC on purpose | none | S | a test of the hook with a fake NuGet folder holding `ikvm` packages sees them deleted and the line printed, and with the variable set sees them kept |
 
 ## Needs from other subjects
 
@@ -133,6 +136,19 @@ it does not trust, the pane shows an error: in a cloud session a plain http requ
 - Option 3: nothing changes; a developer opens the console another way (a tunnel of their own).
 
 Recommendation: option 2 if the check shows plain http (no product change, development only); nothing if the preview opens https.
+
+### CLOUDDEV-P16: where the session start removes IKVM packages (default, awaiting the owner)
+
+A developer runs Claude Code on their own machine with `DBDATAKIT_DEV_PREPARE_ON_START=1`, and their NuGet cache holds the IKVM packages because they
+build the JDBC test projects there.
+
+- Option 1 (built as the default): the hook removes them only in a cloud session (`CLAUDE_CODE_REMOTE=true`), whatever `DBDATAKIT_DEV_PREPARE_ON_START`
+  says; on a developer's machine they stay. In a cloud environment used only for planning (`DBDATAKIT_DEV_PREPARE_ON_START=0`) they are still removed.
+- Option 2: wherever the hook builds (a cloud session, or a machine with `DBDATAKIT_DEV_PREPARE_ON_START=1`), so the developer above loses them at each
+  session start unless they also set `DBDATAKIT_KEEP_IKVM=true`.
+- Option 3: everywhere the hook runs, a developer's machine included.
+
+Recommendation: option 1: the 4 GB matter on the small disk of a cloud session, and a developer's own cache is theirs.
 
 ### CLOUDDEV-P17: how the forwarder signs in to the console's MCP endpoint (default, awaiting the owner)
 
