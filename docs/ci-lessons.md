@@ -556,16 +556,54 @@ second jar on the class path). It downloads them when it builds, unless JDBC is 
 
 ### Which changes start which workflow
 
-A push to `main` or a pull request that changes **only** planning, documentation or Markdown starts no product suite. The list is `PRODUCT_IGNORE` in
-`scripts/ci_paths.py`, written as the same `paths-ignore` on both triggers (`push` and `pull_request`) of every product CI, so a pull request and its merge
-behave alike (`scripts/tests/test_ci_paths.py` keeps the workflows and the list equal):
+**A pull request** into `main` or `next` starts one workflow, **Pull request** (`.github/workflows/pull-request.yml`). Its first job,
+**What the change affects**, runs `scripts/affected.py` on the files the pull request changes and writes its answer as a table in the run's summary:
+each suite, whether it runs, which of its legs run, and why. The workflow then calls the suites:
 
-| Changed path | Product CIs (Build incl. its conformance groups, Gateway, Kit, Runner, Store, Sync, Workspace) | Shared CI, Distribution files, Distribution MSI | Repository checks | Planning work in progress |
+- **Tier 1, always:** Repository checks (`checks`) and Planning work in progress (`wip`).
+- **Tier 2, what the change affects:** the product workflows (Build, Gateway, Kit, Runner, Store, Sync, Workspace), Shared CI, Distribution files
+  and Distribution MSI, each with the legs the answer names. A suite that is not needed shows as skipped.
+- **Pull request passed:** one check that is green when every job above passed or was skipped as not needed.
+
+How `scripts/affected.py` chooses:
+
+- **The projects:** the .NET projects whose files changed, and every project that references them, directly or through others. It reads the
+  references from the `.csproj` files of `DbDataKit.slnx` (`ProjectReference`, `DbDataKitReference`, the `.props` and `.targets` files a project
+  imports) and the files a project includes from outside its folder. A build file (`Directory.Build.props`, `global.json`, a solution filter) changes
+  every project under its folder.
+- **The web packages:** the packages under `Shared/web` whose files changed, and every package that depends on them, from each `package.json`.
+- **A suite runs** when one of its folders holds an affected project, when its jobs build an affected project (the console's servers and browser
+  jobs start the other products), or when it tests an affected web package. Its .NET build and unit tests run on Linux.
+- **Engines and images** (a suite's engine jobs, the console's image and compose jobs, Build's conformance groups) run only when the suite's own files
+  changed, or `testenv/` changed. A suite that only references the changed code runs its unit tests and skips its engine tests.
+- **Windows legs** run only when a Windows-specific project or file changed: `WINDOWS` in the script (Windows hosting, the Gateway's 32-bit ODBC
+  worker and package script, the MSI, any PowerShell script).
+- **The console's browser stories and web tests** run when a web package or the console's own files changed.
+- **Everything** runs when a file every build or job reads changed (`EVERYTHING` in the script: the root build settings, `.github/actions/`, the
+  pins), when a file matches no rule (a file the script cannot place is never skipped), or when the pull request has the label `ci:full`.
+- **Tier 1 only:** planning, documentation and Markdown (`PRODUCT_IGNORE` in `scripts/ci_paths.py`), the repository's Python scripts and their
+  tests, and the workflows a pull request does not run (`TIER1_ONLY` in the script).
+
+Example: a change to `Shared/src/DbDataKit.Connections.Http` runs Shared CI with its engines, and the unit tests of Build, Gateway, Kit, Runner,
+Sync and Workspace, whose projects reference the library. Sync's engine suite does not start, so no SQL Server, Oracle or MySQL container starts
+for it. Shared CI builds and tests only the shared projects the change affects, from a solution filter the script writes.
+
+To see the answer for a branch before pushing it:
+
+```
+python3 -I scripts/affected.py --base origin/next
+```
+
+**A push** to `main` or `next` starts the product workflows as before: a push that changes **only** planning, documentation or Markdown starts no
+product suite. The list is `PRODUCT_IGNORE` in `scripts/ci_paths.py`, written as the `paths-ignore` of the `push` trigger of every product CI
+(`scripts/tests/test_ci_paths.py` keeps the workflows and the list equal):
+
+| Changed path in a push | Product CIs (Build incl. its conformance groups, Gateway, Kit, Runner, Store, Sync, Workspace) | Shared CI, Distribution files | Repository checks | Planning work in progress |
 | --- | --- | --- | --- | --- |
 | `planning/**`, `.claude/**`, `docs/**` (`docs/formats.json` included) | not started | not started | runs; its solution build and pin downloads are skipped | runs |
 | any `*.md` (READMEs, `CLAUDE.md`, `DESIGN.md`, the agent kit's `SKILL.md`, template READMEs) | not started | not started (`!**.md` last in their `paths`) | as above | runs |
 | `DbDataKit/docs/**`, `DbDataSync/docs/**` (the console's module docs, `order.txt` included), `DbDataBuild/docs/**`, `DbDataGateway/docs/**` | not started | not started | as above | runs |
-| anything else, or any of the above together with anything else | as before: started, and the first job (`changes`, `_changes.yml`) decides per product | as before | runs everything | runs |
+| anything else, or any of the above together with anything else | started; the first job (`changes`, `_changes.yml`) decides per product from its path list, and every leg runs, Windows included | as before | runs everything | runs |
 
 Some of those files are read by a build or a test (the console's build turns `DbDataKit/docs` and `DbDataSync/docs` into `/docs/<module>/` and a
 Playwright story opens them; Sync's suite reads `docs/install.md` and the commands of its docs; Shared's suite compares `docs/engine-support.md` and
@@ -579,13 +617,18 @@ green run rather than run the tests again. `scripts/check_docs_commands.py` keep
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
-| a pull request or a push to `main` shows only **Repository checks** and **Planning work in progress** (and Backup branch cleanup on `main`); no product CI run exists for the commit | the change is planning, documentation or Markdown only, so the product CIs were not started; this is the filter, not a fault | nothing to do. To tell a skipped workflow from one that is missing: `gh api "repos/<owner>/<repo>/actions/runs?head_sha=<sha>" --jq '.workflow_runs[].name'` lists what started; run `python3 -I -c "import sys; sys.path.insert(0, 'scripts'); import ci_paths; print([f for f in sys.argv[1:] if not ci_paths.matches(ci_paths.PRODUCT_IGNORE, f)])" $(git diff --name-only <base>...<sha>)`: an empty list means every product CI was skipped by design; a path listed there means the product CIs should have started, so look for a YAML error in the workflow (the Actions tab shows a failed run with no jobs) or a run still queued |
-| a product CI run exists but every job after `changes` is skipped and the run is green | the change touched files outside `PRODUCT_IGNORE` but none of that product's paths (its `_changes.yml` expression) | expected; the run still counts as green for a release |
-| a release fails at `Require a green CI run that covers this commit` with `... changed after the nearest green run and has not been tested` | a commit between the nearest green run and the one released changed code, and no run of the product's CI covers it (a skipped or cancelled run, a commit in the middle of a push) | dispatch the product's CI on `main`, or release the commit that has the run (`-f sha=`); the guard is `scripts/ci_paths.py require-green` |
+| a pull request shows **Pull request** with only `What the change affects`, `checks`, `wip` and `Pull request passed`; every suite is skipped | the change is planning, documentation, Markdown or a repository script, so tier 2 has nothing to run; this is the rule, not a fault | nothing to do |
+| a suite you expected is skipped on a pull request, or runs without its engines or its Windows leg | `scripts/affected.py` found no path from the changed files to that suite: a project reads a file without naming it in its `.csproj`, or a test scans another product's sources | run `python3 -I scripts/affected.py --base origin/next` and read the suite's `why`. Name the file in the `.csproj`, or add the test to `READS` in the script, with a test in `scripts/tests/test_affected.py`. To run everything on the pull request now, add the label `ci:full` and push again (a label alone does not start a run, and a re-run reads the labels the first run saw) |
+| a test fails on `next` (Windows, or an engine suite) after its pull request was green | the pull request ran that suite without the leg, because the change only referenced the failing code or was not Windows-specific; the push to `next` runs every leg | fix it like any other failure; if the change should have run the leg, add its project to `WINDOWS` in the script, or label such pull requests `ci:full` |
+| a pull request fails at `What the change affects` | the script failed (a `.csproj` or `package.json` it cannot read); the suites are skipped and `checks` runs as on a push | read the error; `Pull request passed` stays red until the script runs |
+| a push to `main` shows only **Repository checks** and **Planning work in progress** (and Backup branch cleanup); no product CI run exists for the commit | the change is planning, documentation or Markdown only, so the product CIs were not started; this is the filter, not a fault | nothing to do. To tell a skipped workflow from one that is missing: `gh api "repos/<owner>/<repo>/actions/runs?head_sha=<sha>" --jq '.workflow_runs[].name'` lists what started; run `python3 -I -c "import sys; sys.path.insert(0, 'scripts'); import ci_paths; print([f for f in sys.argv[1:] if not ci_paths.matches(ci_paths.PRODUCT_IGNORE, f)])" $(git diff --name-only <base>...<sha>)`: an empty list means every product CI was skipped by design; a path listed there means the product CIs should have started, so look for a YAML error in the workflow (the Actions tab shows a failed run with no jobs) or a run still queued |
+| a product CI run of a push exists but every job after `changes` is skipped and the run is green | the push touched files outside `PRODUCT_IGNORE` but none of that product's paths (its `_changes.yml` expression) | expected; the run still counts as green for a release |
+| a release fails at `Require a green CI run that covers this commit` with `... changed after the nearest green run and has not been tested` | a commit between the nearest green run and the one released changed code, and no run of the product's CI covers it (a skipped or cancelled run, a commit in the middle of a push) | dispatch the product's CI on `main`, or release the commit that has the run (`-f sha=`); the guard is `scripts/ci_paths.py require-green`. A run called by **Pull request** does not count: the guard looks up runs of the product's own workflow |
 | a release of a planning-only commit fails with `... has no successful 'Repository checks' run` | the commit has no run of the product's CI (planning only), so the guard needs the standalone checks of that commit to be green | wait for Repository checks on that commit, or dispatch it |
-| a pull request with more than 300 changed files does not start a product CI it should | GitHub evaluates path filters on the first 300 changed files only; if those are all planning and docs, the code beyond them is not seen | split the change, or dispatch the product's CI on the branch (`gh workflow run <product>-ci.yml --ref <branch>`, which runs everything) |
-| a required status check stays "Expected — Waiting for status to be reported" and the pull request cannot merge | branch protection requires a check from a workflow whose path filter skipped it: a workflow that does not start reports nothing, so the check never arrives (a job skipped by its `if:` inside a started run does report, as success) | keep required checks to workflows with no trigger filter (Repository checks' `package-versions` job, Planning work in progress), or give the filtered workflow's checks a twin: a small workflow with the inverse filter (`paths` = `PRODUCT_IGNORE`) whose job has the same name and only reports success. Branch protection is not on yet; whoever turns it on picks the required checks with this in mind |
-| a new workflow runs its suite on every planning merge | it triggers on `push`/`pull_request` to `main` without a path filter | give it `PRODUCT_IGNORE` as `paths-ignore` and add it to `PRODUCT_WORKFLOWS` in `scripts/ci_paths.py` (or, if it is fast, to the list in `scripts/tests/test_ci_paths.py`); the test fails until one is done |
+| a push with more than 300 changed files does not start a product CI it should | GitHub evaluates path filters on the first 300 changed files only; if those are all planning and docs, the code beyond them is not seen | dispatch the product's CI on the branch (`gh workflow run <product>-ci.yml --ref <branch>`, which runs everything) |
+| a required status check stays "Expected — Waiting for status to be reported" and the pull request cannot merge | branch protection requires a check under a name **Pull request** does not report: a suite's checks are named `Pull request / <suite> / <job>`, and a skipped suite reports only its calling job | require `Pull request / Pull request passed`, which every pull request reports. Branch protection is not on yet; whoever turns it on picks that check |
+| a new workflow runs its suite on every planning merge | it triggers on `push` to `main` without a path filter | give it `PRODUCT_IGNORE` as `paths-ignore` and add it to `PRODUCT_WORKFLOWS` in `scripts/ci_paths.py` (or, if it is fast, to the list in `scripts/tests/test_ci_paths.py`); the test fails until one is done |
+| `test_affected.py` fails naming a workflow with a `pull_request` trigger | a workflow other than **Pull request** starts on a pull request | remove the trigger and give the workflow a `workflow_call` with a `selection` input; add the suite to `SUITES` in `scripts/affected.py` and a job that calls it to `pull-request.yml` |
 
 ### The next branch
 
@@ -600,8 +643,8 @@ into. `next` always contains `main`, so a branch made from it has every planning
 
 What runs where:
 
-- A pull request into `next`: the same workflows as a pull request into `main` (the product CIs, Shared CI, Distribution files, Distribution MSI,
-  Repository checks, and Planning work in progress, which fails while a file exists under `planning/wip/`).
+- A pull request into `next` or `main`: the workflow **Pull request**, which runs Repository checks, Planning work in progress (it fails while a
+  file exists under `planning/wip/`) and the suites the change affects ("Which changes start which workflow").
 - A push to `next` (a pull request merged into it): the same workflows as a push to `main`.
 - A push to `main`: those workflows, and **Merge main into next** (`.github/workflows/merge-main-into-next.yml`). It merges `main` into `next`, or
   fast-forwards `next` when `next` has nothing of its own, and pushes without forcing. A conflict fails the run: its summary names the files, and

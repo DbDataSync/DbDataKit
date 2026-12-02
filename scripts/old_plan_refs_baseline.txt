@@ -2,7 +2,6 @@
 # them when the check was added. A file not listed may hold none. The list only shrinks: a file with fewer references than its count is a warning,
 # and `python3 -I scripts/check_old_plan_refs.py --shrink-baseline` lowers the counts and deletes the lines at zero.
 .github/actions/publish-suite-dist/action.yml: 1
-.github/workflows/_changes.yml: 1
 .github/workflows/_shared.yml: 2
 .github/workflows/dbdatabuild-ci.yml: 1
 .github/workflows/dbdatabuild-release.yml: 2

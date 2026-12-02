@@ -94,6 +94,12 @@ class TheRepositoryTests(unittest.TestCase):
         self.assertIn("Shared/tests/DbDataKit.Connections.Descriptor.Tests/DbDataKit.Connections.Descriptor.Tests.csproj", result["projects"])
         self.assertTrue(result["suites"]["shared"]["run"])
 
+    def test_a_source_file_several_test_projects_compile_changes_each_of_them(self):
+        result = affected.affected(REPO, ["DbDataSync/tests/Shared/TestEngines.cs"])
+        self.assertIn("DbDataSync/tests/DbDataSync.Cli.Tests/DbDataSync.Cli.Tests.csproj", result["changed_projects"])
+        self.assertIsNone(result["everything"])
+        self.assertTrue(result["suites"]["sync"]["engines"])
+
     def test_every_project_of_the_solution_is_read(self):
         graph = affected.Graph(REPO)
         self.assertGreater(len(graph.projects), 100)

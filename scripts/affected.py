@@ -94,6 +94,7 @@ TIER1_ONLY = [
     ".github/workflows/delete-*.yml",
     ".github/workflows/backup-branch-cleanup.yml",
     ".github/workflows/merge-main-into-next.yml",
+    ".github/workflows/planning-wip.yml",
     ".github/workflows/dbdatasync-benchmarks.yml",
     ".github/workflows/dbdatabuild-conformance-full.yml",
     ".gitignore",
@@ -185,7 +186,7 @@ def _matches(patterns, path):
 ITEM_INCLUDE = re.compile(r"<(\w+)\s[^>]*?\bInclude\s*=\s*\"([^\"]+)\"", re.S)
 IMPORT = re.compile(r"<Import\s[^>]*?\bProject\s*=\s*\"([^\"]+)\"", re.S)
 PROPERTY = re.compile(r"<(\w+)(?:\s[^>]*)?>([^<]*)</\1>")
-SKIPPED_ITEMS = {"PackageReference", "PackageVersion", "FrameworkReference", "Using", "InternalsVisibleTo", "AssemblyAttribute", "Compile"}
+SKIPPED_ITEMS = {"PackageReference", "PackageVersion", "FrameworkReference", "Using", "InternalsVisibleTo", "AssemblyAttribute"}
 
 
 # The repository root in a path after the MSBuild properties that name a folder are put in (MSBuildThisFileDirectory, DbDataKitRoot).
