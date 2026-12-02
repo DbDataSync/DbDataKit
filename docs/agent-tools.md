@@ -236,19 +236,20 @@ agent-policy: 1
 data-rules:
   - match: { channel: prod }                             # every agent, in prod
     actions: { reads-data: refuse }
-  - match: { model-provider: cloud-model, channel: prod } # the built-in agent on cloud-model, in prod only
+  - match: { model-provider: cloud-model, channel: prod } # every agent through cloud-model, in prod only
     actions: { reads-data: refuse }
-  - match: { model-provider: local-model }               # the built-in agent on local-model, in every channel
+  - match: { model-provider: local-model }               # every agent through local-model, in every channel
     actions: { reads-data: allow }
   - match: { agent: outside, channel: prod }             # every outside agent, through any MCP client, in prod only
     actions: { reads-data: refuse }
-  - match: { model-location: cloud }                     # the built-in agent on any cloud model provider, in every channel
+  - match: { model-location: cloud }                     # every agent through a cloud connection, in every channel
     actions: { reads-data: ask }
 ```
 
 - The keys of `match` are `channel`, `agent` (`outside` for an agent that connects through an MCP client, `built-in` for the console's own
-  agent on a model provider), `model-provider` (for the built-in agent on that provider) and `model-location` (for the built-in agent on any
-  model provider whose connection is of that kind); each value names one. A rule applies to a call when every key of its `match` fits the call:
+  agent on a model provider), `model-provider` (for an agent through that connection) and `model-location` (for an agent through any
+  connection whose `locality` is that one); each value names one. An agent's connection is the model provider the built-in agent runs on, or
+  the external connection an outside agent's MCP client is registered through. A rule applies to a call when every key of its `match` fits the call:
   `{ agent: outside, channel: prod }` holds for an outside agent in `prod`, and not in `dev`, and not for the built-in agent in `prod`. A
   `match` that sets no key, `match: {}`, holds for every agent's call.
 - `actions` maps a trait to `allow`, `ask` or `refuse`. `reads-data` is the one trait a rule acts on today; `ask` makes the call wait for the
@@ -258,11 +259,15 @@ data-rules:
   names a channel does not apply to it; a rule that names only the kind of agent, a model provider or `model-location` does. Example: with the rule
   `match: { channel: prod }`, `actions: { reads-data: refuse }`, an outside agent's `user list` through `claude-desktop` runs, because it reads the
   console's own records and is in no channel; the rule `match: { agent: outside }` with the same action would refuse it.
-- `match: { model-location: cloud }` holds for the built-in agent on every model provider whose connection is a cloud one, including a provider
-  added after the rule was written. The policy form of the Agents page writes this rule for its cloud setting. It does not hold for an outside
-  agent: an MCP client runs its own model, so a rule names outside agents with `agent: outside`. Example: Ana adds the cloud provider `cloud-model-2` a month
-  after the rule `match: { model-location: cloud }`, `actions: { reads-data: refuse }` was set; her agent on `cloud-model-2` is refused the read
-  like the agents on the earlier cloud providers.
+- `match: { model-location: cloud }` holds for every agent whose connection is a cloud one: the built-in agent on a cloud model provider,
+  including a provider added after the rule was written, and an outside agent whose MCP client is registered through an external connection with
+  `locality: cloud`. `match: { agent: built-in, model-location: cloud }` names the built-in agent alone. The policy form of the Agents page writes
+  `match: { model-location: cloud }` for its cloud setting. Example: Ana adds the cloud provider `cloud-model-2` a month after the rule
+  `match: { model-location: cloud }`, `actions: { reads-data: refuse }` was set; her agent on `cloud-model-2` is refused the read like the agents
+  on the earlier cloud providers. Tess's agent in Claude Desktop, registered through the external connection `outside-agents` with
+  `locality: cloud`, is refused its `note search` by the same rule.
+- An outside agent is matched by `model-provider` and `model-location` once MCP clients are registered through connections. Until then an MCP
+  client names no connection, so these two keys match the built-in agent only, and a rule reaches outside agents with `agent: outside`.
 
 How a call is decided:
 
