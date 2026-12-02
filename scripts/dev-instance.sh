@@ -19,6 +19,11 @@
 #   status    one line per service: running, with its process and address, or stopped. The exit code is 0 when every service named runs, 1 otherwise.
 #   restart   prepares the services named, then stops and starts each of them, and only them.
 #
+# The preview: when start starts the console it prints a line `dev-instance: preview: port <port> ...`, the port a session reports as its preview, so
+# the console's web app shows in the harness's preview pane. The console's public address (its `--public-url`: the address passkeys, invitation and
+# setup links are made from) is DBDATAKIT_DEV_PUBLIC_URL when it is set, the https address the preview opens; unset, it is the address the console
+# listens on. A running console started with another public address is named, with the restart that applies the new one.
+#
 # Each service runs with the development flag (`server run --development`): every request without credentials is the development administrator, so
 # neither a browser nor an agent signs in. The Gateway writes that person's personal access token at its start; start copies it to .dev/token (readable
 # by its owner only), the token an agent sends to the Gateway's mcp module.
@@ -281,9 +286,12 @@ pair() { # service: a single-use token from the console and the service's own pa
   fi
 }
 
+# The console's public address: the address the preview opens, or nothing (the address it listens on). It holds no spaces: it is one argument.
+PUBLIC_URL="${DBDATAKIT_DEV_PUBLIC_URL:-}"
+
 run_args() { # service -> the arguments of its `server run`; --development makes every request without credentials the development administrator
   case "$1" in
-    console) echo "server run --repo $(folder_of console) --web-root $ROOT/Shared/web/console/dist --development" ;;
+    console) echo "server run --repo $(folder_of console) --web-root $ROOT/Shared/web/console/dist${PUBLIC_URL:+ --public-url $PUBLIC_URL} --development" ;;
     # the Gateway serves Flight SQL and the mcp module, which an agent of the session reaches with .dev/token
     gateway) echo "server run --repo $(folder_of gateway) --Gateway:Modules:0=flightsql --Gateway:Modules:1=mcp --development" ;;
     *) echo "server run --repo $(folder_of "$1") --development" ;;
@@ -303,11 +311,22 @@ copy_token() {
   (umask 077 && rm -f "$TOKEN" && cp "$from" "$TOKEN")
 }
 
+preview_line() { # the console's port, for the session to report as its preview port
+  local address port
+  address="$(address_of console)"
+  port="${address##*:}"
+  port="${port%%/*}"
+  echo "dev-instance: preview: port $port (the console, $address${PUBLIC_URL:+; its public address is $PUBLIC_URL})"
+}
+
 start_service() { # service: starts it unless it runs, and waits until it answers
   local s=$1 pid mark="" args
   if pid="$(pid_of "$s")"; then
     if [ "$(dll_of "$s")" -nt "$RUN/$s.pid" ]; then
       echo "dev-instance: $s runs an older build than the one prepared; scripts/dev-instance.sh restart $s serves the new one"
+    fi
+    if [ "$s" = console ] && [ "$(cat "$RUN/console.public" 2>/dev/null)" != "$PUBLIC_URL" ]; then
+      echo "dev-instance: the console runs with another public address than DBDATAKIT_DEV_PUBLIC_URL (${PUBLIC_URL:-none}); scripts/dev-instance.sh restart console applies it"
     fi
     return 0
   fi
@@ -331,6 +350,10 @@ start_service() { # service: starts it unless it runs, and waits until it answer
   wait_ready "$s" "$pid" || return 1
   [ -z "$mark" ] || echo "$mark" > "$RUN/$s.joined"
   echo "dev-instance: $s is on $(address_of "$s")"
+  if [ "$s" = console ]; then
+    printf '%s\n' "$PUBLIC_URL" > "$RUN/console.public"
+    preview_line
+  fi
   if [ "$s" = gateway ]; then copy_token || return 1; fi
 }
 
