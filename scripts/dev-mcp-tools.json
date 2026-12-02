@@ -1,0 +1,3070 @@
+{
+  "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
+  "goldens": {
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "ac7793f3b326d64f4b348febce90badf2060dadf0ca148f9253447ed0db8e3de",
+    "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "e7e26ca147a28ca5ed2ebbba37e224df06f308ef5c1d6c237b4c379cdfdb3b84",
+    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "a183be9c8774639a20daa2c6144c7a226fb73169b6d4f51969223fd984301c78",
+    "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "6482e251fe6d749f49826417411c843d09287608bd58673e6790fc311d977625"
+  },
+  "tools": [
+    {
+      "route": "console",
+      "remote": "user_list",
+      "tool": {
+        "name": "user_list",
+        "description": "Lists the people who can sign in here: role, whether enabled, address and the ways each signs in [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "users": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "display_name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "credentials": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "method": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "created_at_utc": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "last_used_at_utc": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "method",
+                        "label",
+                        "created_at_utc",
+                        "last_used_at_utc"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "email_verified": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "required": [
+                  "id",
+                  "display_name",
+                  "email",
+                  "role",
+                  "enabled",
+                  "credentials"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "users"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "user_update",
+      "tool": {
+        "name": "user_update",
+        "description": "Changes a person's role, whether they may sign in, or their address [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The account's id, as user list gives it."
+            },
+            "role": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Admin or Viewer."
+            },
+            "enabled": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "default": null,
+              "description": "Whether the person may sign in; false also ends their sessions."
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The account's address, vouched for by the administrator: the key the person's other ways of signing in are matched on."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "display_name": {
+              "type": "string"
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "role": {
+              "type": "string"
+            },
+            "enabled": {
+              "type": "boolean"
+            },
+            "credentials": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "method": {
+                    "type": "string"
+                  },
+                  "label": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "created_at_utc": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "last_used_at_utc": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "id",
+                  "method",
+                  "label",
+                  "created_at_utc",
+                  "last_used_at_utc"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "email_verified": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [
+            "id",
+            "display_name",
+            "email",
+            "role",
+            "enabled",
+            "credentials"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "user_credential_remove",
+      "tool": {
+        "name": "user_credential_remove",
+        "description": "Removes one way a person signs in (never their last) [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The account's id."
+            },
+            "credential_id": {
+              "type": "string",
+              "description": "The credential's id, as user list gives it."
+            }
+          },
+          "required": [
+            "id",
+            "credential_id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "credential_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "credential_id"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "invite_create",
+      "tool": {
+        "name": "invite_create",
+        "description": "Makes an invitation link for a new person or for one who lost their way in; the link is shown once [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "role": {
+              "type": "string",
+              "description": "The role the person gets: Admin or Viewer."
+            },
+            "for_user_id": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "An existing account's id, to give that person another way in."
+            },
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A new person's address: required for a new person, not allowed with for_user_id."
+            }
+          },
+          "required": [
+            "role"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string"
+            },
+            "expires_at_utc": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "role": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "url",
+            "expires_at_utc",
+            "role"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "outward"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "invite_list",
+      "tool": {
+        "name": "invite_list",
+        "description": "Lists the invitations not yet used and not expired [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "invites": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "user_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "created_at_utc": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "expires_at_utc": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "id",
+                  "role",
+                  "user_id",
+                  "created_at_utc",
+                  "expires_at_utc"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "invites"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "approval_status",
+      "tool": {
+        "name": "approval_status",
+        "description": "Says where a step that waits for your approval stands: waiting, approved (and what it gave), denied or expired [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The request's id, as the tool that waits for the person gave it."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "tool": {
+              "type": "string"
+            },
+            "preview": {
+              "type": "string"
+            },
+            "ran": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "output": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "status",
+            "tool",
+            "preview",
+            "ran",
+            "output",
+            "error"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "semantic_model_list",
+      "tool": {
+        "name": "semantic_model_list_on_gateway",
+        "description": "Lists the semantic models you may query: those whose data sources your home groups reach, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "models": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "version": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "title",
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "models"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "semantic_model_describe",
+      "tool": {
+        "name": "semantic_model_describe_on_gateway",
+        "description": "Shows the measures and attributes of a semantic model, as you may see them, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string"
+            },
+            "measures": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "description": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "title",
+                  "description",
+                  "type"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "attributes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/properties/measures/items"
+              }
+            }
+          },
+          "required": [
+            "model",
+            "measures",
+            "attributes"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "semantic_model_query",
+      "tool": {
+        "name": "semantic_model_query_on_gateway",
+        "description": "Runs a read-only semantic query (measures, attributes, filters, limit) with your own access rules, on the development gateway [Target read-only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The semantic model's name."
+            },
+            "request": {
+              "type": "object",
+              "description": "The semantic request, e.g. {\"spec_version\":\"0.3\",\"kind\":\"query\",\"query\":{\"measures\":[\"orders.net_revenue\"],\"attributes\":[\"customers.region\"],\"limit\":20}}."
+            }
+          },
+          "required": [
+            "model",
+            "request"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "columns",
+            "rows"
+          ],
+          "properties": {
+            "status": {
+              "type": "string",
+              "description": "ok, explained or unsupported."
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Why the request was not run, when it was not."
+            },
+            "columns": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "type"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "binding": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "string",
+                    "number",
+                    "integer",
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "description": "The rows, each an array in the order of the columns."
+            },
+            "warnings": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "request_hash": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "remaining": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "What the engine left out, as JSON text, when it did not run every step."
+            }
+          }
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions",
+            "reads-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "view_list",
+      "tool": {
+        "name": "view_list_on_gateway",
+        "description": "Lists the dashboards and reports published to this group, with the version served, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "views": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "name",
+                  "version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "views"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "view_validate",
+      "tool": {
+        "name": "view_validate_on_gateway",
+        "description": "Checks a dashboard or report document you wrote, without saving it, against the semantic models you may read, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "document": {
+              "type": "object",
+              "description": "The document as JSON (dashboard/1 or report/1)."
+            },
+            "kind": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The kind you mean it to be, dashboard or report; leave out to accept either."
+            }
+          },
+          "required": [
+            "document"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "valid": {
+              "type": "boolean"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "valid",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "dashboard_draft",
+      "tool": {
+        "name": "dashboard_draft_on_gateway",
+        "description": "Saves a dashboard you wrote as a draft of your own (a dashboard/1 document as data); check it with view validate first, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The document's name: lower case letters, digits, '_' and '-'."
+            },
+            "document": {
+              "type": "object",
+              "description": "The document as JSON: widgets whose encodings name the fields of a model, and their layouts; no URLs, no code, no raw HTML, no sql."
+            }
+          },
+          "required": [
+            "name",
+            "document"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "valid": {
+              "type": "boolean"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "valid",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "report_draft",
+      "tool": {
+        "name": "report_draft_on_gateway",
+        "description": "Saves a report you wrote as a draft of your own (a report/1 document as data); check it with view validate first, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The document's name: lower case letters, digits, '_' and '-'."
+            },
+            "document": {
+              "type": "object",
+              "description": "The document as JSON: widgets whose encodings name the fields of a model, and their layouts; no URLs, no code, no raw HTML, no sql."
+            }
+          },
+          "required": [
+            "name",
+            "document"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "valid": {
+              "type": "boolean"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "valid",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "layout_add",
+      "tool": {
+        "name": "layout_add_on_gateway",
+        "description": "Adds a layout to a dashboard or report of yours (a print layout for a dashboard, a phone canvas for a report); it is never the default, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "description": "The document's kind: dashboard or report."
+            },
+            "name": {
+              "type": "string",
+              "description": "The document's name."
+            },
+            "layout": {
+              "type": "object",
+              "description": "The layout as JSON."
+            }
+          },
+          "required": [
+            "kind",
+            "name",
+            "layout"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "valid": {
+              "type": "boolean"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "valid",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "view_pin",
+      "tool": {
+        "name": "view_pin_on_gateway",
+        "description": "Pins one widget to a dashboard of yours, placed in the default layout below what is there, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "dashboard": {
+              "type": "string",
+              "description": "The dashboard's name."
+            },
+            "widget_id": {
+              "type": "string",
+              "description": "The id the widget gets."
+            },
+            "widget": {
+              "type": "object",
+              "description": "The widget as JSON, as a dashboard writes it."
+            }
+          },
+          "required": [
+            "dashboard",
+            "widget_id",
+            "widget"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "valid": {
+              "type": "boolean"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "valid",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "entity_model_list",
+      "tool": {
+        "name": "entity_model_list_on_gateway",
+        "description": "Lists the master data models published to this group, with their entities, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "models": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "version": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "entities": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "title",
+                  "version",
+                  "entities"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "models"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "entity_model_describe",
+      "tool": {
+        "name": "entity_model_describe_on_gateway",
+        "description": "Shows the entities of a published master data model (attributes, keys, rules), as your column rules leave them, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "entities"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "approval": {
+              "type": "string"
+            },
+            "instances": {
+              "type": "string"
+            },
+            "entities": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "key",
+                  "attributes"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "key": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "history": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "attributes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "name",
+                        "type"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "type": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "length": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "precision": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "scale": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "required": {
+                          "type": "boolean"
+                        },
+                        "unique": {
+                          "type": "boolean"
+                        },
+                        "default": {
+                          "type": [
+                            "string",
+                            "number",
+                            "integer",
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "pattern": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "min": {
+                          "type": [
+                            "string",
+                            "number",
+                            "integer",
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "max": {
+                          "type": [
+                            "string",
+                            "number",
+                            "integer",
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "allowed": {
+                          "type": [
+                            "array",
+                            "null"
+                          ],
+                          "items": {
+                            "type": [
+                              "string",
+                              "number",
+                              "integer",
+                              "boolean",
+                              "null"
+                            ]
+                          }
+                        },
+                        "references": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "model": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "entity": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "attribute": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          }
+                        },
+                        "access": {
+                          "type": "string",
+                          "description": "How the caller's column rules treat the attribute, when they do."
+                        }
+                      }
+                    }
+                  },
+                  "rules": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "type": "string"
+                        },
+                        "attribute": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "group_by": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "entity_row_list",
+      "tool": {
+        "name": "entity_row_list_on_gateway",
+        "description": "Reads a page of rows of an entity of a published master data model, through your row and column rules, on the development gateway [Target read-only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            },
+            "entity": {
+              "type": "string",
+              "description": "The entity's name."
+            },
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How many rows at most (100 when left out)."
+            }
+          },
+          "required": [
+            "model",
+            "entity"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "rows",
+            "limit",
+            "offset"
+          ],
+          "properties": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "values"
+                ],
+                "properties": {
+                  "values": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": [
+                        "string",
+                        "number",
+                        "integer",
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "description": "The row's attributes as the caller's column rules leave them."
+                  },
+                  "version": {
+                    "type": [
+                      "string",
+                      "number",
+                      "integer",
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "valid_from": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "valid_to": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            },
+            "limit": {
+              "type": "integer"
+            },
+            "offset": {
+              "type": "integer"
+            },
+            "total": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "How many rows the caller may read in all, for an entity with row rules."
+            }
+          }
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions",
+            "reads-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "entity_row_write",
+      "tool": {
+        "name": "entity_row_write_on_gateway",
+        "description": "Writes a batch of inserts, updates and deletes to a published master data model; the model's own approval still applies, on the development gateway [Target writes (data only)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            },
+            "changes": {
+              "type": "array",
+              "description": "The changes, as the store module's changes route takes them: {action: insert|update|delete, entity, key, values, expected_version, effective_from}."
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Why, in a sentence."
+            }
+          },
+          "required": [
+            "model",
+            "changes"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "applied": {
+              "type": "integer"
+            },
+            "change_request": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "state": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "applied",
+            "change_request",
+            "state"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-data",
+            "writes-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "project_list",
+      "tool": {
+        "name": "project_list_on_workspace",
+        "description": "Lists the projects this server hosts, with their kinds and how many drafts each has, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "projects": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "workspaces": {
+                    "type": "integer"
+                  },
+                  "created": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "title",
+                  "workspaces",
+                  "created"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "projects"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "project_create",
+      "tool": {
+        "name": "project_create_on_workspace",
+        "description": "Makes a new project of a kind: a git repository on this server with the kind's starter as its first commit, on the development workspace [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The new project's id: lower-case letters, digits and '-', starting with a letter."
+            },
+            "kind": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Its kind: app (the default), build, store, sync or integration."
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A title people read."
+            },
+            "template": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A template of that kind to start from; the kind's own starter when left out."
+            }
+          },
+          "required": [
+            "project"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "title": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "workspaces": {
+              "type": "integer"
+            },
+            "created": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "title",
+            "workspaces",
+            "created"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "workspace_list",
+      "tool": {
+        "name": "workspace_list_on_workspace",
+        "description": "Lists the drafts of a project that exist now, with their owners, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id, as project list gives it."
+            }
+          },
+          "required": [
+            "project"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "workspaces": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "owner": {
+                    "type": "string"
+                  },
+                  "mine": {
+                    "type": "boolean"
+                  },
+                  "branch": {
+                    "type": "string"
+                  },
+                  "base": {
+                    "type": "string"
+                  },
+                  "created": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "name",
+                  "owner",
+                  "mine",
+                  "branch",
+                  "base",
+                  "created"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "workspaces"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "workspace_create",
+      "tool": {
+        "name": "workspace_create_on_workspace",
+        "description": "Makes a draft of a project: the caller's own branch and folder, started from the project's current commit, on the development workspace [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "name": {
+              "type": "string",
+              "description": "The draft's name: lower-case letters, digits and '-'."
+            }
+          },
+          "required": [
+            "project",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "owner": {
+              "type": "string"
+            },
+            "mine": {
+              "type": "boolean"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "base": {
+              "type": "string"
+            },
+            "created": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "project",
+            "id",
+            "name",
+            "owner",
+            "mine",
+            "branch",
+            "base",
+            "created"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "workspace_abandon",
+      "tool": {
+        "name": "workspace_abandon_on_workspace",
+        "description": "Abandons the caller's own draft: its folder and branch go, with what was not merged, on the development workspace [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id, as workspace list gives it."
+            }
+          },
+          "required": [
+            "project",
+            "workspace"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "workspace": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "project",
+            "workspace"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "workspace_changes",
+      "tool": {
+        "name": "workspace_changes_on_workspace",
+        "description": "Lists the files a draft changed since it started, and whether some are not committed yet, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id, as workspace list gives it."
+            }
+          },
+          "required": [
+            "project",
+            "workspace"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "changes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path",
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "uncommitted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "changes",
+            "uncommitted"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "workspace_commit",
+      "tool": {
+        "name": "workspace_commit_on_workspace",
+        "description": "Commits every change of the caller's own draft, in their name, on the development workspace [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id."
+            },
+            "message": {
+              "type": "string",
+              "description": "The commit's message."
+            }
+          },
+          "required": [
+            "project",
+            "workspace",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "committed": {
+              "type": "boolean"
+            },
+            "sha": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "committed",
+            "sha"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "workspace_merge",
+      "tool": {
+        "name": "workspace_merge_on_workspace",
+        "description": "Merges a draft's commits into its project, in the caller's name, and ends the draft; a conflict changes nothing, on the development workspace [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id, as workspace list gives it."
+            }
+          },
+          "required": [
+            "project",
+            "workspace"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "sha": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "fast_forward": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "sha",
+            "fast_forward"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "workspace_check",
+      "tool": {
+        "name": "workspace_check_on_workspace",
+        "description": "Checks a draft with its kind's own validators: each finding with its file and line, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id, as workspace list gives it."
+            }
+          },
+          "required": [
+            "project",
+            "workspace"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean"
+            },
+            "diagnostics": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "severity": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "line": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "severity",
+                  "code",
+                  "message",
+                  "file",
+                  "line"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "ok",
+            "diagnostics"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "file_list",
+      "tool": {
+        "name": "file_list_on_workspace",
+        "description": "Lists the files of a draft with their sizes, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id, as workspace list gives it."
+            }
+          },
+          "required": [
+            "project",
+            "workspace"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "path",
+                  "size"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "truncated": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "files",
+            "truncated"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "file_read",
+      "tool": {
+        "name": "file_read_on_workspace",
+        "description": "Reads the text of one file of a draft, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id."
+            },
+            "path": {
+              "type": "string",
+              "description": "The file's path inside the draft, with '/' (models/orders.sql); never under .git."
+            }
+          },
+          "required": [
+            "project",
+            "workspace",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "content": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "content"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "file_write",
+      "tool": {
+        "name": "file_write_on_workspace",
+        "description": "Writes the whole text of one file of the caller's own draft, making it when it is new; a save is not history, the commit is, on the development workspace [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id."
+            },
+            "path": {
+              "type": "string",
+              "description": "The file's path inside the draft, with '/'; folders are made as needed."
+            },
+            "content": {
+              "type": "string",
+              "description": "The file's whole new text (at most 1 MiB)."
+            }
+          },
+          "required": [
+            "project",
+            "workspace",
+            "path",
+            "content"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "created": {
+              "type": "boolean"
+            },
+            "size": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "path",
+            "created",
+            "size"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "file_delete",
+      "tool": {
+        "name": "file_delete_on_workspace",
+        "description": "Deletes one file of the caller's own draft, on the development workspace [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id."
+            },
+            "path": {
+              "type": "string",
+              "description": "The file's path inside the draft, with '/' (models/orders.sql); never under .git."
+            }
+          },
+          "required": [
+            "project",
+            "workspace",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "build_start",
+      "tool": {
+        "name": "build_start_on_workspace",
+        "description": "Starts a build of a draft: the kind's check, then what the project publishes (an app, a package, models); it runs in the background, and build show tells how it ended, on the development workspace [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id, as workspace list gives it."
+            }
+          },
+          "required": [
+            "project",
+            "workspace"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "workspace": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "commit": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "message": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "requested": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "finished": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "diagnostics": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "severity": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "line": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "severity",
+                  "code",
+                  "message",
+                  "file",
+                  "line"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "project",
+            "workspace",
+            "id",
+            "status",
+            "commit",
+            "message",
+            "requested",
+            "finished",
+            "diagnostics"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "workspace",
+      "operation": "build_show",
+      "tool": {
+        "name": "build_show_on_workspace",
+        "description": "Shows a build of a draft: its status and, once it ended, what the kind's validators found, on the development workspace [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "The project's id."
+            },
+            "workspace": {
+              "type": "string",
+              "description": "The draft's id."
+            },
+            "build": {
+              "type": "string",
+              "description": "The build's id, as build start gives it."
+            }
+          },
+          "required": [
+            "project",
+            "workspace",
+            "build"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "project": {
+              "type": "string"
+            },
+            "workspace": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "commit": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "message": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "requested": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "finished": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "diagnostics": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "severity": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "line": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "severity",
+                  "code",
+                  "message",
+                  "file",
+                  "line"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "project",
+            "workspace",
+            "id",
+            "status",
+            "commit",
+            "message",
+            "requested",
+            "finished",
+            "diagnostics"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "gateway",
+      "remote": "list_semantic_models",
+      "tool": {
+        "name": "gateway_list_semantic_models",
+        "description": "Lists the semantic models you may query: those whose data sources your home groups reach.",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway",
+      "remote": "describe_semantic_model",
+      "tool": {
+        "name": "gateway_describe_semantic_model",
+        "description": "Shows the measures and attributes of a semantic model, as you may see them.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway",
+      "remote": "query_semantic",
+      "tool": {
+        "name": "gateway_query_semantic",
+        "description": "Runs a read-only semantic query (measures, attributes, filters, limit) with your own access rules.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The semantic model's name."
+            },
+            "request": {
+              "type": "object",
+              "description": "The semantic request, e.g. {\"spec_version\":\"0.3\",\"kind\":\"query\",\"query\":{\"measures\":[\"orders.net_revenue\"],\"attributes\":[\"customers.region\"],\"limit\":20}}."
+            }
+          },
+          "required": [
+            "model",
+            "request"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway",
+      "remote": "list_views",
+      "tool": {
+        "name": "gateway_list_views",
+        "description": "Lists the dashboards and reports published to this group, with the version served.",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway",
+      "remote": "list_entity_models",
+      "tool": {
+        "name": "gateway_list_entity_models",
+        "description": "Lists the master data models published to this group, with their entities.",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway",
+      "remote": "describe_entity_model",
+      "tool": {
+        "name": "gateway_describe_entity_model",
+        "description": "Shows the entities of a published master data model (attributes, keys, rules), as your column rules leave them.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway",
+      "remote": "read_entity_rows",
+      "tool": {
+        "name": "gateway_read_entity_rows",
+        "description": "Reads a page of rows of an entity of a published master data model, through your row and column rules.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            },
+            "entity": {
+              "type": "string",
+              "description": "The entity's name."
+            },
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How many rows at most (100 when left out)."
+            }
+          },
+          "required": [
+            "model",
+            "entity"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway",
+      "remote": "write_entity_changes",
+      "tool": {
+        "name": "gateway_write_entity_changes",
+        "description": "Writes a batch of inserts, updates and deletes to a published master data model; the model's own approval still applies. It does NOT run now: it asks a person, who sees it and answers; use approval_status with the id you get.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            },
+            "changes": {
+              "type": "array",
+              "description": "The changes, as the store module's changes route takes them: {action: insert|update|delete, entity, key, values, expected_version, effective_from}."
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Why, in a sentence."
+            }
+          },
+          "required": [
+            "model",
+            "changes"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway",
+      "remote": "views_validate",
+      "tool": {
+        "name": "gateway_views_validate",
+        "description": "Checks a dashboard or report document you wrote, without saving it, against the semantic models you may read.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "document": {
+              "type": "object",
+              "description": "The document as JSON (dashboard/1 or report/1)."
+            },
+            "kind": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The kind you mean it to be, dashboard or report; leave out to accept either."
+            }
+          },
+          "required": [
+            "document"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway",
+      "remote": "dashboard_draft",
+      "tool": {
+        "name": "gateway_dashboard_draft",
+        "description": "Saves a dashboard you wrote as a draft of your own (a dashboard/1 document as data); check it with view validate first. It does NOT run now: it asks a person, who sees it and answers; use approval_status with the id you get.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The document's name: lower case letters, digits, '_' and '-'."
+            },
+            "document": {
+              "type": "object",
+              "description": "The document as JSON: widgets whose encodings name the fields of a model, and their layouts; no URLs, no code, no raw HTML, no sql."
+            }
+          },
+          "required": [
+            "name",
+            "document"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway",
+      "remote": "report_draft",
+      "tool": {
+        "name": "gateway_report_draft",
+        "description": "Saves a report you wrote as a draft of your own (a report/1 document as data); check it with view validate first. It does NOT run now: it asks a person, who sees it and answers; use approval_status with the id you get.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The document's name: lower case letters, digits, '_' and '-'."
+            },
+            "document": {
+              "type": "object",
+              "description": "The document as JSON: widgets whose encodings name the fields of a model, and their layouts; no URLs, no code, no raw HTML, no sql."
+            }
+          },
+          "required": [
+            "name",
+            "document"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway",
+      "remote": "layout_add",
+      "tool": {
+        "name": "gateway_layout_add",
+        "description": "Adds a layout to a dashboard or report of yours (a print layout for a dashboard, a phone canvas for a report); it is never the default. It does NOT run now: it asks a person, who sees it and answers; use approval_status with the id you get.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "description": "The document's kind: dashboard or report."
+            },
+            "name": {
+              "type": "string",
+              "description": "The document's name."
+            },
+            "layout": {
+              "type": "object",
+              "description": "The layout as JSON."
+            }
+          },
+          "required": [
+            "kind",
+            "name",
+            "layout"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway",
+      "remote": "view_pin",
+      "tool": {
+        "name": "gateway_view_pin",
+        "description": "Pins one widget to a dashboard of yours, placed in the default layout below what is there. It does NOT run now: it asks a person, who sees it and answers; use approval_status with the id you get.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "dashboard": {
+              "type": "string",
+              "description": "The dashboard's name."
+            },
+            "widget_id": {
+              "type": "string",
+              "description": "The id the widget gets."
+            },
+            "widget": {
+              "type": "object",
+              "description": "The widget as JSON, as a dashboard writes it."
+            }
+          },
+          "required": [
+            "dashboard",
+            "widget_id",
+            "widget"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway",
+      "remote": "approval_status",
+      "tool": {
+        "name": "gateway_approval_status",
+        "description": "Where a request for a person's approval stands: waiting, approved (with what the run gave), denied or expired. Ask with the id you were given.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    }
+  ]
+}
