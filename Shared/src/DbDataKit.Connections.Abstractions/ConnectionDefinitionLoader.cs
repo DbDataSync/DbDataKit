@@ -299,7 +299,13 @@ public static class ConnectionDefinitionLoader
             if (d.ReportCatalog is not null && d.KindName != ConnectionKinds.ReportCatalog) Err("report_catalog", "`report_catalog` belongs to the kind `report-catalog`.", "Remove it, or say `kind: report-catalog`.");
             if (d.ObjectStore is not null && !ConnectionKinds.IsObjectStore(d.KindName)) Err("object_store", "`object_store` belongs to the kinds `s3` and `azure-blob`.", "Remove it, or say `kind: s3`.");
             string? endpoint = d.Endpoint ?? (d.ModelProvider is { Provider: var p } ? ModelProviderSpec.DefaultEndpoint(p) : null);
-            if (endpoint is null)
+            if (d.KindName == ConnectionKinds.ModelProvider && d.ModelProvider?.Provider == ModelProviderSpec.External)
+            {
+                // the model of an external connection runs in the outside agent, which the console never calls: the connection has no address
+                if (d.Endpoint is not null) Err("endpoint", "An external model connection has no `endpoint`: its model runs in the outside agent, which the console never calls.", "Remove `endpoint`.");
+                if (d.EndpointSecrets.Count > 0) Err("endpoint_secrets", "An external model connection has no `endpoint`, so there is nothing to bind.", "Remove `endpoint_secrets`.");
+            }
+            else if (endpoint is null)
             {
                 if (d.EndpointSecrets.Count > 0) Err("endpoint_secrets", "`endpoint_secrets` binds the placeholders of `endpoint`, and there is none.", "Write the address as a template: `endpoint: https://hooks.example.com/services/{token}`.");
                 Err("endpoint", d.KindName == ConnectionKinds.Http ? "A `http` connection needs an `endpoint`." : d.KindName == ConnectionKinds.ReportCatalog ? "A `report-catalog` connection needs an `endpoint`: the address of the report server's web portal (`https://reports.example.com/Reports`)." : ConnectionKinds.IsObjectStore(d.KindName) ? $"A `{d.KindName}` connection needs an `endpoint`: the address of the service (`https://s3.eu-west-1.amazonaws.com`, `https://account.blob.core.windows.net`)." : "A model provider of this kind has no default address: write `endpoint`.", "Write the address, such as `endpoint: https://api.example.com/v1`; a secret part of it is a `{placeholder}` bound in `endpoint_secrets`.");
@@ -565,6 +571,7 @@ public static class ConnectionDefinitionLoader
         {
             if (d.TestPath is not null) Err("test_path", "`test_path` belongs to the kind `http`; a model provider is tested per model.", "Remove it.");
             if (d.ModelProvider is not { } m) { Err("model_provider", "A `model-provider` connection needs a `model_provider` section: the provider, and the models it allows.", "Write `model_provider: { provider: anthropic, models: [ { id: ..., window: 200000 } ] }`."); return; }
+            if (m.Provider == ModelProviderSpec.External) { CheckExternal(m); return; }
             if (m.Provider == "openai-compatible" && m.Locality is null) Err("model_provider.locality", "`locality` is missing: say whether this server is `cloud` or `local`.", "The install policy treats a cloud provider differently (data rules, fallback).");
             if (m.Models.Count == 0) Err("model_provider.models", "`models` is a list of at least one model the provider allows.", "Write `models: [ { id: <the provider's model id>, window: 200000 } ]`.");
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -579,6 +586,16 @@ public static class ConnectionDefinitionLoader
             if (auth == "api_key" && m.AuthStyle == "none") Err("sign_in.method", "`auth_style: none` and an api key contradict each other.");
             if (auth == "none" && m.Provider is "anthropic" or "openai" or "foundry" && m.AuthStyle != "none")
                 Err("sign_in", $"A {m.Provider} provider needs `sign_in: {{ method: api_key, key_secret: ... }}`: the reference of the key (`secret:<name>` or `env:<NAME>`).", "Store the key with the console's secrets and write its reference; a key is never typed into the file.");
+        }
+
+        // an external model connection: a person registers an outside agent's MCP client through it, and it says only where that agent's model runs
+        void CheckExternal(ModelProviderSpec m)
+        {
+            if (m.Locality is null) Err("model_provider.locality", "`locality` is missing: say whether the model of the outside agents that connect through this connection runs in the cloud (`cloud`) or on your own machines (`local`).", "The agent data rules match an outside agent by its connection's locality (`model-location`).");
+            if (m.Models.Count > 0) Err("model_provider.models", "An external model connection lists no models: the outside agent picks its own.", "Remove `models`.");
+            if (m.Purpose != "chat") Err("model_provider.purpose", "An external model connection is for outside agents, not for embeddings.", "Remove `purpose`.");
+            if (m.AuthStyle is not null) Err("model_provider.auth_style", "An external model connection has no key, so no `auth_style`.", "Remove `auth_style`.");
+            if (d.SignIn is not null) Err("sign_in", "An external model connection has no `sign_in`: an outside agent signs in with a token of the MCP client a person registers through this connection.", "Remove `sign_in`.");
         }
     }
 

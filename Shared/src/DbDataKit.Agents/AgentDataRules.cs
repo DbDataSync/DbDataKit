@@ -6,8 +6,9 @@ using DbDataKit.Operations;
 namespace DbDataKit.Agents;
 
 /// <summary>
-/// Which agents' calls an agent data rule is about: the <c>match</c> of a rule in <c>data-rules:</c>. Each key that is set must fit the call; a key left out fits every call. <see cref="ModelLocation"/> names the locality of
-/// the model provider's connection (<c>cloud</c> or <c>local</c>), so a rule on <c>cloud</c> holds for a provider added after it was written. <see cref="Agent"/> names the kind of agent: <c>outside</c> (an agent
+/// Which agents' calls an agent data rule is about: the <c>match</c> of a rule in <c>data-rules:</c>. Each key that is set must fit the call; a key left out fits every call. <see cref="ModelProvider"/> names the agent's
+/// connection (the built-in agent's model provider, or the external model connection of an outside agent's MCP client) and <see cref="ModelLocation"/> that connection's locality (<c>cloud</c> or <c>local</c>), so a
+/// rule on <c>cloud</c> holds for a connection added after it was written. <see cref="Agent"/> names the kind of agent: <c>outside</c> (an agent
 /// through an MCP client) or <c>built-in</c> (the product's own agent on a model provider). Design: docs/agent-tools.md#agent-data-rules
 /// </summary>
 public sealed record AgentDataMatch(string? Channel = null, string? ModelProvider = null, string? ModelLocation = null, string? Agent = null)
@@ -117,8 +118,9 @@ public sealed record AgentDataRules(IReadOnlyList<AgentDataRule> Rules, string W
 /// <summary>
 /// The rule stage of the agent data rules (<see cref="IOperationRuleStage"/>). For an operation whose traits say it reads data, it answers with the strictest rule that applies to the call: refuse, then ask, then allow.
 /// A rule applies when every key of its match fits the call: <c>channel</c> the call's channel (a call that belongs to no channel fits no rule that names one), <c>agent</c> how the agent connects (<c>outside</c>
-/// through an MCP client, <c>built-in</c> on a model provider), <c>model-provider</c> and <c>model-location</c> the model provider the built-in agent runs on. Names compare without regard to case. A built-in
-/// agent's call that does not name its model provider fits every <c>model-provider</c>, and a provider whose locality is not known fits every <c>model-location</c>. The stage only narrows: the role check before it has already allowed the person.
+/// through an MCP client, <c>built-in</c> on a model provider), <c>model-provider</c> and <c>model-location</c> the agent's connection (<see cref="OperationCaller.ModelConnection"/>: the model provider the
+/// built-in agent runs on, or the external model connection an outside agent's MCP client was registered through). Names compare without regard to case. An agent's call that does not name its connection fits
+/// every <c>model-provider</c>, and a connection whose locality is not known fits every <c>model-location</c>. The stage only narrows: the role check before it has already allowed the person.
 /// Design: docs/agent-tools.md#agent-data-rules
 /// </summary>
 public sealed class AgentDataRuleStage : IOperationRuleStage
@@ -161,8 +163,11 @@ public sealed class AgentDataRuleStage : IOperationRuleStage
         ArgumentNullException.ThrowIfNull(set);
         if (match.Channel is not null && !Same(match.Channel, caller.Channel)) return false;
         var embedded = caller.Connection == OperationConnection.EmbeddedAgent;
-        if (match.ModelProvider is not null && !(embedded && (caller.Via is null || Same(match.ModelProvider, caller.Via)))) return false;
-        if (match.ModelLocation is not null && !(embedded && (caller.Via is null || !set.Locations.TryGetValue(caller.Via, out var location) || Same(match.ModelLocation, location)))) return false;
+        var agent = caller.IsAgent;
+        // the agent's connection: the model provider of the built-in agent, or the external connection an outside agent's MCP client was registered through
+        var connection = caller.ModelConnection;
+        if (match.ModelProvider is not null && !(agent && (connection is null || Same(match.ModelProvider, connection)))) return false;
+        if (match.ModelLocation is not null && !(agent && (connection is null || !set.Locations.TryGetValue(connection, out var location) || Same(match.ModelLocation, location)))) return false;
         if (match.Agent is not null && !(match.Agent == "outside" ? caller.Connection == OperationConnection.McpClient : embedded)) return false;
         return true;
     }
@@ -175,7 +180,7 @@ public sealed class AgentDataRuleStage : IOperationRuleStage
     private static string Words(AgentDataRule rule, OperationCaller caller, string where)
     {
         var m = rule.Match;
-        var subject = caller.Via is null && m.ModelProvider is not null
+        var subject = caller.ModelConnection is null && m.ModelProvider is not null
             ? "a model provider, which holds for an agent that does not name its model provider" + (m.Channel is null ? "" : $", in the channel '{m.Channel}'")
             : rule.Subject;
         var place = string.IsNullOrEmpty(where) ? "" : $", set in {where}";
