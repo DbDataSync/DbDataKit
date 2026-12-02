@@ -1,5 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using DbDataKit.Cli;
+using DbDataKit.Operations;
 using DbDataKit.Serving;
 using DbDataKit.Serving.Semantic;
 using DbDataKit.State;
@@ -161,65 +163,107 @@ public sealed class McpApprovals(StateDatabase state, Func<StoreCallers> callers
     };
 }
 
-/// <summary>The tools of the <c>mcp</c> module: what the group serves, read as the caller, and the writes that wait for a person.</summary>
+/// <summary>
+/// The tools of the <c>mcp</c> module: the Gateway's operations (<see cref="GatewayOperations"/>) under the module's own tool names, each run through the Gateway's <see cref="OperationPipeline"/> as the
+/// agent's call for the person the token names. A tool whose operation changes something waits in the module's own inbox (<see cref="McpApprovals"/>): before it is put to a person the pipeline checks the
+/// role and the input, and a draft is checked as it would be saved, so a request that could never run is refused at once; once a person approves it, the operation runs through the pipeline again.
+/// Design: docs/serving-layer.md#the-mcp-module
+/// </summary>
 public static class McpTools
 {
-    /// <summary>The tools over the group's serving services, semantic models, published views and entity models.</summary>
-    public static IReadOnlyList<McpTool> Create(IServingServices serving, SemanticModels semantic, GroupStoreApi store, Func<GatewayViewsPublishing?> views, Func<StoreCallers> callers, IOptionsMonitor<GatewayOptions> options, UserViewStore? userViews = null)
-    {
-        GatewayCaller CallerOf(McpCall call) =>
-            callers().UserOf(call.Caller.UserId) is { } user
-                ? new GatewayCaller(HomePrincipals.Create(callers(), user, "mcp", options.CurrentValue))
-                : throw new ServingDeniedException("Data is for the people and service accounts of the identity home.");
-        ServingContext ContextOf(McpCall call) => new(CallerOf(call));
-        // a model is the caller's when every data source it reads is one of the data sources their home groups reach (what a query would be refused for otherwise)
-        static bool MayRead(GatewayCaller caller, SemanticModel model) => model.Sources.Values.All(caller.Principal.CanUse);
-        void MustRead(McpCall call, string name)
-        {
-            if (semantic.Find(SemanticModels.SourcePrefix + name) is not { } model) throw new ServingNotFoundException($"There is no semantic model '{name}' on this server.");
-            if (!MayRead(CallerOf(call), model)) throw new ServingDeniedException($"Not authorized for the semantic model '{name}': its data sources are not ones your home groups reach.");
-        }
-        static JsonObject Schema(JsonObject properties, params string[] required) => new() { ["type"] = "object", ["properties"] = properties, ["required"] = new JsonArray([.. required.Select(r => (JsonNode)r)]) };
-        static JsonObject Text(string description) => new() { ["type"] = "string", ["description"] = description };
+    /// <summary>What the module's agents are told they run through, as the pipeline's caller names it: the module itself, since its tokens name no MCP client.</summary>
+    public const string Via = "mcp";
 
-        IReadOnlyList<McpTool> tools =
-        [
-            new("list_semantic_models", "The semantic models you may query: name, with what each offers through describe_semantic_model.", Schema([]), false, call =>
-            {
-                var caller = CallerOf(call);
-                return Task.FromResult<JsonNode>(SemanticRest.Models(semantic, semantic.All.Where(m => MayRead(caller, m)).Select(m => m.Name)));
-            }),
-            new("describe_semantic_model", "The measures and attributes of a semantic model, as you may see them.", Schema(new() { ["model"] = Text("The model's name.") }, "model"), false,
-                async call => { MustRead(call, Argument(call, "model")); return await SemanticRest.CatalogAsync(serving, ContextOf(call), Argument(call, "model"), call.CancellationToken); }),
-            new("query_semantic", "Runs a read-only semantic query (the semantic layer's JSON request: measures, attributes, filters, limit) with your own access rules.",
-                Schema(new() { ["model"] = Text("The model's name."), ["request"] = new JsonObject { ["type"] = "object", ["description"] = "The semantic request, e.g. {\"kind\":\"query\",\"measures\":[\"revenue\"],\"attributes\":[\"region\"],\"limit\":20}." } }, "model", "request"), false,
-                async call => { MustRead(call, Argument(call, "model")); return await SemanticRest.QueryAsync(serving, ContextOf(call), Argument(call, "model"), call.Arguments["request"]?.ToJsonString() ?? "{}", call.CancellationToken); }),
-            new("list_views", "The dashboards and reports published to this group: name and the served version.", Schema([]), false, call =>
-            {
-                var heads = views()?.List() ?? [];
-                return Task.FromResult<JsonNode>(new JsonObject { ["views"] = new JsonArray([.. heads.OrderBy(h => h.Name, StringComparer.Ordinal).Select(h => (JsonNode)new JsonObject { ["kind"] = h.Kind, ["name"] = h.Name, ["version"] = h.Active })]) });
-            }, Check: (caller, _) => caller.Holds(ServerRole.Viewer) ? null : "Listing views needs the viewer role on this server."),
-            new("list_entity_models", "The master data models published to this group, with their entities.", Schema([]), false, call => Task.FromResult(Body(store.List(call.Caller)))),
-            new("describe_entity_model", "The entities of a published master data model: attributes, keys, rules.", Schema(new() { ["model"] = Text("The model's name.") }, "model"), false, call => Task.FromResult(Body(store.Schema(call.Caller, Argument(call, "model"))))),
-            new("read_entity_rows", "A page of rows of an entity of a published model, now or as of a date.", Schema(new() { ["model"] = Text("The model's name."), ["entity"] = Text("The entity's name."), ["limit"] = new JsonObject { ["type"] = "integer" } }, "model", "entity"), false,
-                async call => Body(await store.RowsAsync(call.Caller, Argument(call, "model"), Argument(call, "entity"),
-                    call.Arguments["limit"] is { } limit ? new Dictionary<string, string> { ["limit"] = limit.ToString() } : new Dictionary<string, string>(), call.CancellationToken))),
-            new("write_entity_changes", "Changes master data: a batch of inserts, updates and deletes against a published model. It does NOT run now: it asks a person, who sees the batch and answers; use approval_status with the id you get.",
-                Schema(new() { ["model"] = Text("The model's name."), ["changes"] = new JsonObject { ["type"] = "array", ["description"] = "The changes, as DbDataStore's changes route takes them: {action: insert|update|delete, entity, key, values, expected_version, effective_from}." }, ["description"] = Text("Why, in a sentence.") }, "model", "changes"),
-                true, async call => Body(await store.ChangesAsync(call.Caller, Argument(call, "model"), System.Text.Encoding.UTF8.GetBytes(new JsonObject { ["changes"] = call.Arguments["changes"]?.DeepClone(), ["description"] = call.Arguments["description"]?.DeepClone() }.ToJsonString()), mayWrite: null, call.CancellationToken)),
-                Summary: arguments => $"Write {(arguments["changes"] as JsonArray)?.Count ?? 0} change(s) to the master data model '{arguments["model"]}'{(arguments["description"] is { } why ? ": " + why : "")}.",
-                Check: (caller, _) => caller.Holds(ServerRole.Author) || caller.Holds(ServerRole.Admin) ? null : "Writing master data needs the author role on this server."),
-        ];
-        // the tools that build dashboards and reports (plan 32 DBR20): one reads, the others are drafts that wait for a person
-        return userViews is null ? tools : [.. tools, .. McpViewTools.Create(
-            caller => callers().UserOf(caller.UserId) is { } user ? new GatewayCaller(HomePrincipals.Create(callers(), user, "mcp", options.CurrentValue)) : null, semantic, userViews)];
+    /// <summary>The module's tool names, the operation each one runs and, for a change, the sentence a person reads in the inbox.</summary>
+    private static readonly (string Tool, string Operation, Func<JsonObject, string>? Summary)[] Names =
+    [
+        ("list_semantic_models", "semantic-model list", null),
+        ("describe_semantic_model", "semantic-model describe", null),
+        ("query_semantic", "semantic-model query", null),
+        ("list_views", "view list", null),
+        ("list_entity_models", "entity-model list", null),
+        ("describe_entity_model", "entity-model describe", null),
+        ("read_entity_rows", "entity-row list", null),
+        ("write_entity_changes", "entity-row write",
+            arguments => $"Write {(arguments["changes"] as JsonArray)?.Count ?? 0} change(s) to the master data model '{arguments["model"]}'{(arguments["description"] is { } why ? ": " + why : "")}."),
+        ("views_validate", "view validate", null),
+        ("dashboard_draft", "dashboard draft", arguments => $"Save a dashboard '{arguments["name"]}' ('{arguments["document"]?["title"]}') as a draft of the one who asked."),
+        ("report_draft", "report draft", arguments => $"Save a report '{arguments["name"]}' ('{arguments["document"]?["title"]}') as a draft of the one who asked."),
+        ("layout_add", "layout add", arguments => $"Add the layout '{arguments["layout"]?["name"]}' to the {arguments["kind"]} '{arguments["name"]}'."),
+        ("view_pin", "view pin", arguments => $"Pin the widget '{arguments["widget_id"]}' to the dashboard '{arguments["dashboard"]}'."),
+    ];
+
+    /// <summary>The module's pipeline: no agent data rules yet, and every operation that changes something asks, so it waits in the module's inbox.</summary>
+    public static OperationPipeline Pipeline() => new(new OperationPipelineOptions { Prompting = (operation, _) => operation.Traits.Changes() ? Prompting.Ask : Prompting.DoNotAsk });
+
+    /// <summary>The module's caller of an operation: the person or service account the token signed in, with the roles the home gives them here, as an agent's call through the module.</summary>
+    public static OperationCaller CallerOf(StoreCaller caller)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        return new OperationCaller(caller.UserId, OperationEndpoints.RoleNames(caller.Roles), OperationConnection.McpClient, Via)
+        {
+            Groups = new HashSet<string>(caller.Groups ?? [], StringComparer.OrdinalIgnoreCase),
+        };
     }
 
-    private static string Argument(McpCall call, string name) =>
-        call.Arguments[name] is JsonValue value && value.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) ? text : throw new McpArgumentException($"The argument '{name}' is needed.");
+    /// <summary>The module's tools over the Gateway's operations.</summary>
+    public static IReadOnlyList<McpTool> Create(GatewayOperations operations, OperationPipeline pipeline)
+    {
+        ArgumentNullException.ThrowIfNull(operations);
+        ArgumentNullException.ThrowIfNull(pipeline);
+        var byName = operations.All.ToDictionary(o => o.Name, StringComparer.Ordinal);
+        return [.. Names.Select(n => Tool(n.Tool, byName[n.Operation], n.Summary, operations, pipeline))];
+    }
 
-    private static JsonNode Body(StoreAnswer answer) =>
-        answer.Status is >= 200 and < 300 ? answer.Body : throw new McpArgumentException(answer.Body is JsonObject o && o["error"] is { } e ? e.ToString() : $"The answer was {answer.Status}.");
+    private static McpTool Tool(string name, Operation operation, Func<JsonObject, string>? summary, GatewayOperations operations, OperationPipeline pipeline)
+    {
+        var effect = operation.Traits.Changes();
+        var description = effect
+            ? $"{operation.Summary}. It does NOT run now: it asks a person, who sees it and answers; use approval_status with the id you get."
+            : $"{operation.Summary}.";
+        return new McpTool(name, description, operation.InputSchema, effect,
+            async call =>
+            {
+                var result = await pipeline.InvokeAsync(operation, CallerOf(call.Caller), call.Arguments, Approved.Instance, null, call.CancellationToken).ConfigureAwait(false);
+                return result.Error is { } error ? throw new McpArgumentException(error.Message) : result.Output!;
+            },
+            Summary: summary,
+            Check: effect ? (caller, arguments) => Refusal(operation, operations, pipeline, caller, arguments) : null);
+    }
+
+    /// <summary>
+    /// Why a change could not run for this caller, or null: the pipeline checks the role and the input and stops where the person would be asked, and a draft is checked as it would be saved. The
+    /// pipeline is called without waiting: with no rule stage and no handler reached, every step it takes completes at once.
+    /// </summary>
+    private static string? Refusal(Operation operation, GatewayOperations operations, OperationPipeline pipeline, StoreCaller caller, JsonObject arguments)
+    {
+        var who = CallerOf(caller);
+        try
+        {
+            var result = pipeline.InvokeAsync(operation, who, arguments, new Probe(operation, operations, who)).GetAwaiter().GetResult();
+            return result.Error is { Kind: OperationErrorKinds.Pending } ? null
+                : result.Error?.Message ?? throw new InvalidOperationException($"'{operation.Name}' ran when it was only checked; an operation that changes something asks on the mcp module.");
+        }
+        catch (ProbeRefusal refusal) { return refusal.Message; }
+    }
+
+    /// <summary>Stands where the person would be asked, when the module checks a change before it puts it to a person: it asks nobody and stops the call there.</summary>
+    private sealed class Probe(Operation operation, GatewayOperations operations, OperationCaller caller) : IOperationApprovalQueue
+    {
+        public Task<string> QueueAsync(OperationApprovalPrompt prompt, CancellationToken cancellation) =>
+            operations.Precheck(operation, caller, prompt.Input) is { } refusal ? throw new ProbeRefusal(refusal) : Task.FromResult("checked");
+    }
+
+    /// <summary>A draft that would be refused when it is saved.</summary>
+    private sealed class ProbeRefusal(string message) : Exception(message);
+
+    /// <summary>A person's yes, given on the module's inbox before the step runs.</summary>
+    private sealed class Approved : IOperationApprover
+    {
+        public static readonly Approved Instance = new();
+
+        public Task<ApprovalDecision> AskAsync(OperationApprovalPrompt prompt, CancellationToken cancellation) => Task.FromResult(new ApprovalDecision(true));
+    }
 }
 
 /// <summary>A call whose arguments or whose rights do not allow it: the tool answers with the message and nothing ran.</summary>
@@ -321,12 +365,19 @@ public sealed class McpServices
     public McpServices(IOptionsMonitor<GatewayOptions> options, StateDatabase state, SecretsRuntime secrets, IServingServices serving, SemanticModels semantic, PublishedEntityModels models, GatewayViewsPublishing views, HomeCallers homeCallers, GatewayCache? servingCache = null)
     {
         StoreCallers Callers() => homeCallers.GetAsync().AsTask().GetAwaiter().GetResult();
-        var tools = McpTools.Create(serving, semantic, GatewayStoreModule.ApiOf(options, state, secrets, models, servingCache), () => views, Callers, options, new UserViewStore(state));
+        // the module's agents are the identity home's people and service accounts, as their tokens signed them in
+        Operations = new GatewayOperations(serving, semantic, GatewayStoreModule.ApiOf(options, state, secrets, models, servingCache), () => views, new UserViewStore(state), new GatewayOperationCallers(
+            caller => Callers().CallerFor(caller.Person),
+            caller => Callers().UserOf(caller.Person) is { } user ? new GatewayCaller(HomePrincipals.Create(Callers(), user, "mcp", options.CurrentValue)) : null));
+        var tools = McpTools.Create(Operations, McpTools.Pipeline());
         Approvals = new McpApprovals(state, Callers, tools.ToDictionary(t => t.Name, StringComparer.Ordinal), TimeSpan.FromMinutes(options.CurrentValue.Mcp.ApprovalMinutes));
         Server = new McpServer(tools, Approvals, typeof(McpServices).Assembly.GetName().Version?.ToString() ?? "0");
     }
 
     public McpApprovals Approvals { get; }
+
+    /// <summary>The Gateway's operations as the module's tools run them.</summary>
+    public GatewayOperations Operations { get; }
 
     public McpServer Server { get; }
 }
