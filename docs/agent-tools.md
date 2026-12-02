@@ -292,6 +292,12 @@ data or not, naming the file and its first error; nothing runs. A person's own c
 are decided by it as before. Example: an administrator saves the file by hand with a tab in it; Ana's agent's `user_list` through `claude-desktop`
 is refused with the sentence naming `agent-policy.yml` and the line of the tab, while Ana lists the people on the Users screen as usual.
 
+When the location of an agent's model provider cannot be read (its connection file does not read, or the install has no model provider of that
+name), the agent's call of an operation is refused, whatever the rules, naming the provider; nothing runs. A person's own calls are not affected.
+Example: the rule is `match: { model-location: cloud }`, `actions: { reads-data: refuse }`, and Ana's agent runs on `cloud-model`. An
+administrator saves `connections/cloud-model.yml` with an error while the conversation goes on; the agent's next call, `note search`, is refused
+with `the location of model provider 'cloud-model' can't be read`, and runs again once the file reads.
+
 Names are compared without regard to case: a rule on `prod` holds for a call in `PROD`. `prod` is a channel like any other: it has no rule
 unless the policy sets one.
 
