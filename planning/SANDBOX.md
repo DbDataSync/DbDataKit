@@ -746,6 +746,10 @@ What the early version leaves out, each to be worked out and split into tasks wh
 - **Finer control:** a sandbox host list (needed only if CLI-8 keeps running `dotnet` for a compiled integration, whose restore would reach only the
   package sources); per-table and per-schema database limits and row and time limits; OpenAPI's named operations and schema checks, generated HTTP
   responses, GraphQL, OData, gRPC and SOAP profiles.
+- **Saying what a request really does, whatever its verb.** An administrator can set rules on each HTTP connection, by verb and path, that say
+  whether a request reads or writes. Examples: `POST /search` reads, and `GET /orders/*/cancel` writes. The rules live with the connection, so a
+  developer's job needs no approval of its own. Read-only bindings, dry runs, the audit and the console all use the declared effect rather than the
+  verb, and the audit shows both.
 - **Bulk data in the connector runtime:** copies from one slot to another (rows, files, rows to a file and back) without entering the sandbox;
   runtime functions as approved, signed .NET assemblies (after PUBLISHING-3) and then WebAssembly modules.
 - **Sync's author code** in a replication's run: its C# scripts, YAML and compiled drivers and metadata scripts in a process sandbox, and whether its
@@ -894,12 +898,6 @@ folder (`DbDataBuild/src/DbDataBuild.Sql`, with its native library from `DbDataB
 facade to a shared library (for example `Shared/src/DbDataKit.Sql.Polyglot`, with Build keeping an adapter), implement the parser there, and
 ship the native library with the Runner, which needs the native cache in the Shared and Runner CI jobs and in the Runner's release; (b) keep the
 lexical check, since the connector's read-only recipe and the write gate stand behind it. Recommendation: (a), as the rest of SANDBOX-4.
-
-### SANDBOX-P23: what read-only means for an HTTP binding
-
-Default, awaiting the owner. Ana binds Ben's `supplier` slot to an `http` connection
-with `access: readonly`, or Ben opens it with the `read` login. Today the Runner then sends only `GET`, `HEAD` and `OPTIONS` and refuses any other
-method with `binding-read-only`. Options: (a) as built; (b) read-only has no meaning for HTTP, and every method is sent. Recommendation: (a).
 
 ### SANDBOX-P24: the "sandboxed job" of SANDBOX-4's test
 
