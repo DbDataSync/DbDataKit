@@ -8,7 +8,9 @@ bun.pin) or downloads them once with retries, and sets BUN_RELEASE_BASE for the 
   * a job has a step that needs Bun (runs fetch-bun.sh, or packages the Workspace with DbDataWorkspace/scripts/package.sh, whose package carries
     the pinned Bun) and no earlier step of the job uses the bun-cache action, and the job, the workflow or the step does not set BUN_RELEASE_BASE
     itself,
-  * a Dockerfile fetches Bun without taking it from the build context's .bun-archives (BUN_RELEASE_BASE), or
+  * a Dockerfile fetches Bun without taking it from the build context's .bun-archives (BUN_RELEASE_BASE),
+  * a Dockerfile builds the suite's .NET projects from the repository's sources (it copies `Shared`) without copying bun.pin to the context's
+    root: DbDataKit.Apps.Bundling embeds that file, so the build fails with CS1566 naming /src/bun.pin, or
   * the action is not as the rule needs it: bun-cache keys on the hash of the pin, runs fetch-bun.sh --archives, saves a miss and exports
     BUN_RELEASE_BASE.
 
@@ -28,6 +30,9 @@ VARIABLE = "BUN_RELEASE_BASE"
 # The Workspace's package carries the pinned Bun beside the program; its package script fetches it.
 WORKSPACE_PACKAGE = re.compile(r"DbDataWorkspace/scripts/package\.sh")
 # The same script called from the Workspace's folder (a step's, job's or workflow's working-directory).
+# A Dockerfile that copies the shared sources and runs dotnet builds projects that may embed the root bun.pin.
+DOTNET_FROM_SOURCES = re.compile(r"^COPY\s+Shared\b[\s\S]*\bdotnet\s+(?:publish|build)\b", re.M)
+PIN_COPIED = re.compile(r"^COPY\s[^\n]*\bbun\.pin\b", re.M)
 LOCAL_PACKAGE = re.compile(r"(?:^|[\s;&|(])(?:\./)?scripts/package\.sh")
 
 
@@ -74,6 +79,9 @@ def check(root):
         if FETCHING_COMMANDS.search(text) and (VARIABLE not in text or ".bun-archive" not in text):
             problems.append(f"{rel(root, path)}: fetches Bun without taking it from the build context's .bun-archives "
                             f"(COPY bun.pin .bun-archive[s] /bun-archives/ and {VARIABLE}=file:///bun-archives)")
+        if DOTNET_FROM_SOURCES.search(text) and not PIN_COPIED.search(text):
+            problems.append(f"{rel(root, path)}: builds .NET projects from the repository's sources without copying bun.pin "
+                            f"(DbDataKit.Apps.Bundling embeds it: add bun.pin to the COPY of Directory.Build.props)")
     workflows = os.path.join(root, ".github", "workflows")
     if not os.path.isdir(workflows):
         return problems

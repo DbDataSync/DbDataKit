@@ -86,6 +86,16 @@ class CheckBunCache(unittest.TestCase):
         good = "COPY bun.pin .bun-archive[s] /bun-archives/\nRUN BUN_RELEASE_BASE=file:///bun-archives scripts/fetch-bun.sh\n"
         self.assertEqual([], check.check(self.tree({"App/Dockerfile": good})))
 
+    def test_a_dockerfile_that_builds_dotnet_from_the_sources_must_copy_bun_pin(self):
+        build = "COPY Directory.Build.props Directory.Packages.props global.json ./\nCOPY Shared Shared\nRUN dotnet publish Gw/src/Gw.Server -o /app\n"
+        problems = check.check(self.tree({"Gw/Dockerfile": build}))
+        self.assertEqual(1, len(problems))
+        self.assertIn("Gw/Dockerfile: builds .NET projects from the repository's sources without copying bun.pin", problems[0])
+        fixed = build.replace("global.json ./", "global.json bun.pin ./")
+        self.assertEqual([], check.check(self.tree({"Gw/Dockerfile": fixed})))
+        published = "COPY --chown=1000:1000 publish/ /app/\n"   # a prebuilt program: nothing is compiled
+        self.assertEqual([], check.check(self.tree({"Gw/Dockerfile": published})))
+
     def test_the_action_must_keep_the_pin_hash_in_the_key(self):
         problems = check.check(self.tree({".github/actions/bun-cache/action.yml": CACHE_ACTION.replace("hashFiles('bun.pin')", "'x'")}))
         self.assertEqual(1, len(problems))
