@@ -882,6 +882,7 @@ it. A beta or a snapshot needs no tier 3 run.
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
+| Shared CI's job `DbDataKit (...)` passes in seconds on a push or in the promotion run, its steps Restore, Build and Test skipped, and on Windows fails at `Post Run actions/setup-dotnet` with `Cache folder path is retrieved for .NET CLI but doesn't exist on disk` | the steps ran only `if: steps.pick.outputs.count != '0'`; the step `pick` runs only on a pull request, so elsewhere its output is null, and GitHub compares null and `'0'` as the number 0, which makes them equal | test the input first: `if: ${{ !inputs.affected-only || steps.pick.outputs.count != '0' }}`. A step's output that may be missing is never compared with `'0'` or `''` alone |
 | a run is named after the workflow's path (`.github/workflows/x.yml`), fails at once and has no jobs; the API gives no reason | the file is not valid YAML, or not a valid workflow. A colon followed by a space inside a value that is not quoted is the usual cause: `run-name: ${{ ... 'Promotion: start' ... }}` | quote the value. To find the line before pushing, run `actionlint` (`pip install actionlint-py` in a virtual environment): it names the file, the line and the column |
 
 ### Telemetry tests (plan 22a GP28, GP29)

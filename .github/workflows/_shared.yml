@@ -151,14 +151,16 @@ jobs:
           docker version --format 'Docker engine {{.Server.Version}}, API {{.Server.APIVersion}}'
           echo "DBDATAKIT_TEST_REQUIRE_DOCKER=true" >> "$GITHUB_ENV"
 
+      # Without affected-only the pick step is skipped and its `count` is null, which GitHub compares equal to '0' (both become the number 0),
+      # so the steps below test affected-only first, or they would be skipped on every push.
       - name: Restore
-        if: ${{ steps.pick.outputs.count != '0' }}
+        if: ${{ !inputs.affected-only || steps.pick.outputs.count != '0' }}
         run: dotnet restore ${{ inputs.affected-only && 'affected.slnf' || 'DbDataKit.Shared.slnx' }}
       - name: Build
-        if: ${{ steps.pick.outputs.count != '0' }}
+        if: ${{ !inputs.affected-only || steps.pick.outputs.count != '0' }}
         run: dotnet build ${{ inputs.affected-only && 'affected.slnf' || 'DbDataKit.Shared.slnx' }} --no-restore -c Release
       - name: Test
-        if: ${{ steps.pick.outputs.count != '0' }}
+        if: ${{ !inputs.affected-only || steps.pick.outputs.count != '0' }}
         run: dotnet test --solution ${{ inputs.affected-only && 'affected.slnf' || 'DbDataKit.Shared.slnx' }} --no-build -c Release --retry-failed-tests 1 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
 
       - name: Stop the shared engines

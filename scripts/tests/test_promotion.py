@@ -202,6 +202,12 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('if [ "$GITHUB_REF" != "refs/heads/next" ] && [ "$TARGET" = "main" ]', text)
         self.assertNotIn("--force", text)
 
+    def test_the_shared_suite_builds_and_tests_when_it_is_not_narrowed_to_the_affected_projects(self):
+        text = workflow("_shared.yml")
+        for step in ("Restore", "Build", "Test"):
+            with self.subTest(step=step):
+                self.assertIn(f"      - name: {step}\n        if: ${{{{ !inputs.affected-only || steps.pick.outputs.count != '0' }}}}\n", text)
+
     def test_build_conformance_is_no_longer_scheduled(self):
         self.assertNotIn("schedule:", workflow("dbdatabuild-conformance-full.yml"))
         self.assertIn("schedule:", workflow("promotion.yml"))
