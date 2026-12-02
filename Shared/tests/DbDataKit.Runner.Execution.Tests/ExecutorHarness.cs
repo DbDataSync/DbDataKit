@@ -20,10 +20,11 @@ public sealed partial class ExecutorHarness : IDisposable
     {
         Database = _engines.Open(engine);
         DataDirectory = Directory.CreateTempSubdirectory("dbdatakit-exec-data-").FullName;
-        Host = RunnerProtocolHost.StartAsync().GetAwaiter().GetResult();
-        Redactor = new Redactor();
         var settings = new ExecutorSettings();
         configure?.Invoke(settings);
+        Host = RunnerProtocolHost.StartAsync(settings.Host).GetAwaiter().GetResult();
+        Redactor = new Redactor();
+        var slots = settings.Slots?.Invoke(Database, Redactor);
         Executor = new TaskExecutor(Database, Host, new TaskExecutorOptions
         {
             DataDirectory = DataDirectory,
@@ -34,7 +35,8 @@ public sealed partial class ExecutorHarness : IDisposable
             ScratchSampleInterval = settings.ScratchSampleInterval,
             Logger = settings.Logger,
             ExitWait = settings.ExitWait,
-            Slots = settings.Slots?.Invoke(Database, Redactor),
+            Slots = slots,
+            Connectors = slots is null ? null : settings.Connectors?.Invoke(slots),
         });
     }
 
@@ -54,6 +56,12 @@ public sealed partial class ExecutorHarness : IDisposable
         public Func<StateDatabase, IRedactor, ISlotResolver>? Slots { get; set; }
 
         public TimeSpan ExitWait { get; set; } = TimeSpan.FromSeconds(10);
+
+        /// <summary>Makes the connector runtime from the slot resolver; null: the runner hosts no connections.</summary>
+        public Func<ISlotResolver, IConnectorRuntime>? Connectors { get; set; }
+
+        /// <summary>The protocol host's options (a test adds an interceptor that records every message).</summary>
+        public RunnerProtocolHostOptions? Host { get; set; }
     }
 
     public StateDatabase Database { get; }

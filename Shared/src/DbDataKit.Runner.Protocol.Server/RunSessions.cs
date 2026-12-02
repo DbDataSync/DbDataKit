@@ -17,7 +17,8 @@ namespace DbDataKit.Runner.Protocol.Server;
 /// <param name="Lifetime">How long the token works if the run does not end first; null takes the host's default.</param>
 /// <param name="HostFinishesRun">True when the host that started the process finishes the run record itself, after the process has exited and the run's log is complete (the runner's executor does): the task's end message is then recorded but does not finish the run, so a run that is finished has all its lines. False for a host that has no one else to finish it.</param>
 /// <param name="Slots">Turns a slot of the run into the connection and login it is bound to (<c>ResolveConnection</c>); null: the runner has no connection bindings, and the call is refused.</param>
-public sealed record RunGrant(TaskStart Start, string Chain, RunnerEnvironment Environment, TimeSpan? Lifetime = null, ISlotResolver? Slots = null, bool HostFinishesRun = false);
+/// <param name="Connectors">The connector runtime that opens a slot as a hosted connection (<c>OpenConnection</c>) and carries out every call on it; null: the runner hosts no connections, and the call is refused.</param>
+public sealed record RunGrant(TaskStart Start, string Chain, RunnerEnvironment Environment, TimeSpan? Lifetime = null, ISlotResolver? Slots = null, bool HostFinishesRun = false, IConnectorRuntime? Connectors = null);
 
 /// <summary>One line of lineage a task reported.</summary>
 public sealed record LineageEntry(IReadOnlyList<string> Reads, IReadOnlyList<string> Writes);
@@ -89,6 +90,18 @@ internal sealed class RunSession
 
     public ProgressStore Progress { get; }
 
+    private HostedHandles? _hosted;
+
+    /// <summary>The run's hosted connections and data handles; null when the runner hosts no connections. They are closed when the run ends.</summary>
+    public HostedHandles? Hosted
+    {
+        get
+        {
+            if (Grant.Connectors is not { } runtime) return null;
+            lock (_gate) return _hosted ??= new HostedHandles(Grant.Start.RunId, runtime);
+        }
+    }
+
     public DateTimeOffset ExpiresAt { get; }
 
     public TimeProvider Time { get; }
@@ -127,6 +140,10 @@ internal sealed class RunSession
     {
         Ended = true;
         EndSignal.TrySetResult();
+        // the run's hosted connections close with it: a task that ended or died holds nothing open on the runner
+        HostedHandles? hosted;
+        lock (_gate) hosted = _hosted;
+        if (hosted is not null) _ = hosted.CloseAllAsync();
     }
 
     /// <summary>Records the start once and returns the same message for a repeated call: the progress is read once (DR5).</summary>
