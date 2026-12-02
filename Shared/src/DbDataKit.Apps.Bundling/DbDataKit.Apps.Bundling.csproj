@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="/" />
+    <!-- the Bun release every build checks its program against (BunPin.BuiltIn) -->
+    <EmbeddedResource Include="..\..\..\bun.pin" LogicalName="DbDataKit.Apps.Bundling.bun.pin" Link="bun.pin" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\DbDataKit.Sandbox\DbDataKit.Sandbox.csproj" />   <!-- a build from a package store runs Bun in a container of the sandbox launcher -->

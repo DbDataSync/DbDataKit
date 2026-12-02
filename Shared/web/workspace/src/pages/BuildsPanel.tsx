@@ -119,6 +119,9 @@ function BuildDetailView({ project, id, buildId, canWrite, kind }: { project: st
                 {result.bun.version ? `Bun ${result.bun.version}` : 'Bun of unknown version (not a program bun.pin records)'}, SHA-256 {result.bun.sha256}
               </div>
             )}
+            {result.bun?.allowed_by && (
+              <div className="empty" data-testid="wsp-build-bun-allowed">Not the pinned Bun: this program ran because its SHA-256 is allowed by {result.bun.allowed_by} in the server's settings.</div>
+            )}
             {result.sandbox === 'sandboxed' && <div className="hint" data-testid="wsp-build-sandboxed">The bundler ran in a container of the sandbox launcher, with no network and no file of the machine but the build's own.</div>}
             {result.sandbox === 'unsandboxed-allowed' && (
               <div className="empty" data-testid="wsp-build-unsandboxed">Unsandboxed (allowed): no sandbox launcher answered, and the server is set to build without one (sandbox.missing: allow).</div>

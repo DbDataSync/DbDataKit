@@ -207,12 +207,13 @@ public sealed partial class WorkspaceBuilds : IDisposable
             limit.CancelAfter(timeout + TimeSpan.FromSeconds(15));      // the bundler stops itself at the timeout; this is the cap on everything around it
             var started = DateTimeOffset.UtcNow;
             AppBuildOutcome outcome;
-            var bun = BunLocator.Locate(current.Bun);
+            // any Bun, wherever it was found, runs only when it is the pinned program or one whose SHA-256 the settings allow
+            var bun = current.FindBun();
             try
             {
                 outcome = await AppSourceBuilder.BuildAsync(
                     new AppBuildOptions(root, Path.Combine(folder, "app"), Timeout: timeout, Store: packages, Allowed: current.Allowed, Isolation: current.Isolation),
-                    _ => bun.Found ? new AppBundlerChoice(new BunAppBundler(bun.Path!) { Sandbox = Sandbox(current) }) : new AppBundlerChoice(null, bun.Problem), limit.Token);
+                    _ => bun.Usable ? new AppBundlerChoice(new BunAppBundler(bun.Location.Path!) { Sandbox = Sandbox(current) }) : new AppBundlerChoice(null, bun.Problem), limit.Token);
             }
             catch (OperationCanceledException)
             {
@@ -242,12 +243,13 @@ public sealed partial class WorkspaceBuilds : IDisposable
     /// <summary>This server's name in a refusal of a build that has no sandbox ("This Workspace has no container platform for its sandbox ...").</summary>
     public const string WorkspaceService = "Workspace";
 
-    private void Finish(WorkspaceBuildRow row, string folder, DateTimeOffset started, bool dirty, WorkspaceAppSettings current, AppBuildOutcome? outcome, string status, string message, BunLocation? bun = null)
+    private void Finish(WorkspaceBuildRow row, string folder, DateTimeOffset started, bool dirty, WorkspaceAppSettings current, AppBuildOutcome? outcome, string status, string message, BunCheck? bun = null)
     {
         var notes = outcome?.Notes.ToList() ?? [];
-        // which Bun the build used, so an administrator can tell it from the build's record: its version from bun.pin and its SHA-256
-        var identity = bun?.Path is { } bunPath && File.Exists(bunPath) ? BunLocator.Identify(bunPath) : null;
-        if (identity is not null) notes.Insert(0, identity.Describe(bun!.Source));
+        // which Bun the build used, so an administrator can tell it from the build's record: its version from bun.pin and its SHA-256, or
+        // the setting that allowed a program other than the pinned one; a refused program ran nothing, and the refusal is the build's message
+        var identity = bun is { Usable: true } ? bun.Identity : null;
+        if (identity is not null) notes.Insert(0, bun!.Describe());
         // what the bundler said when it failed (a file, a line, a reason), else the build's own errors (a manifest that is not valid)
         var diagnostics = new JsonArray();
         foreach (var line in outcome is null ? [] : outcome.Bundler.Count > 0 ? outcome.Bundler : outcome.Errors.ToList()) diagnostics.Add(Diagnostic(line));
@@ -270,7 +272,10 @@ public sealed partial class WorkspaceBuilds : IDisposable
             ["sandbox"] = sandboxed ? "sandboxed" : unsandboxed ? "unsandboxed-allowed" : null,
             ["bun"] = identity is null ? null : new JsonObject
             {
-                ["path"] = identity.Path, ["found_by"] = bun!.Source, ["version"] = identity.Version, ["sha256"] = identity.Sha256, ["pin"] = identity.Pin,
+                ["path"] = identity.Path, ["found_by"] = bun!.Location.Source, ["version"] = identity.Version, ["sha256"] = identity.Sha256, ["pin"] = identity.Pin,
+                ["pinned"] = bun.Pinned,
+                // set when the program is not the pinned Bun and ran because its SHA-256 is in this setting
+                ["allowed_by"] = bun.AllowedBySetting ? "apps.allowedBunSha256" : null,
             },
             ["isolation_setting"] = current.Isolation == NetworkIsolation.Required ? "required" : "auto",
             ["uncommitted_changes"] = dirty,

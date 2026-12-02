@@ -29,8 +29,11 @@ export interface BuildResult {
   isolated?: boolean; isolation_setting?: string; uncommitted_changes: boolean; commit: string | null; seconds: number
   /** How the bundler ran: in a container of the sandbox launcher, or without one because none answered and `sandbox.missing` is `allow`. */
   sandbox?: 'sandboxed' | 'unsandboxed-allowed' | null
-  /** The Bun the build used: where it was found, its SHA-256, and its version when bun.pin records that program. */
-  bun?: { path: string; found_by: string; version: string | null; sha256: string; pin: string | null } | null
+  /**
+   * The Bun the build used: where it was found, its SHA-256, and its version when bun.pin records that program. `pinned` is true for the pinned
+   * program; `allowed_by` names the setting that let another program run (`apps.allowedBunSha256`).
+   */
+  bun?: { path: string; found_by: string; version: string | null; sha256: string; pin: string | null; pinned?: boolean; allowed_by?: string | null } | null
   /** A kind that makes something to publish (plan 33): its name, and what it made (`package`, `tasks`, `files`; `models`, `data_sources`). */
   kind?: string; info?: Record<string, string>
 }
@@ -39,7 +42,7 @@ export interface BuildDetail { build: BuildSummary; result: BuildResult | null }
 export interface BuildReadiness {
   ready: boolean; problems: string[]
   package_store: { folder: string; packages: number; files: number; digest: string; library: string[] } | null
-  bun: { path: string; source: string } | null
+  bun: { path: string; source: string; sha256?: string | null; version?: string | null; pinned?: boolean; allowed_by_setting?: boolean } | null
   isolation: { setting: string; available: boolean }
   /** The server's sandbox for builds: `sandbox.missing`, the launcher's socket, and whether that socket is there. */
   sandbox?: { missing: string; socket: string; launcher: boolean } | null

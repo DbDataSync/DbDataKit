@@ -17,11 +17,12 @@ namespace DbDataKit.Authoring.Server;
 ///   buildMemoryMb: 1024                                      # the limits of a build in the sandbox launcher's container
 ///   buildCpus: 1
 ///   buildProcesses: 256
+///   allowedBunSha256: [3f2a...]                              # a Bun other than the pinned one that builds may run, by its SHA-256; none by default
 /// </code>
 /// </summary>
 public sealed record WorkspaceAppSettings(string? PackageStore = null, IReadOnlyList<string>? AllowedPackages = null, string? PackageStoreSha256 = null, NetworkIsolation Isolation = NetworkIsolation.Required, int BuildTimeoutSeconds = 300, string? Bun = null)
 {
-    public static readonly IReadOnlyList<string> Keys = ["packageStore", "allowedPackages", "packageStoreSha256", "isolation", "buildTimeoutSeconds", "bun", "buildMemoryMb", "buildCpus", "buildProcesses"];
+    public static readonly IReadOnlyList<string> Keys = ["packageStore", "allowedPackages", "packageStoreSha256", "isolation", "buildTimeoutSeconds", "bun", "buildMemoryMb", "buildCpus", "buildProcesses", "allowedBunSha256"];
 
     /// <summary>The memory limit of a build in the sandbox launcher's container, in megabytes, swap included (<c>apps.buildMemoryMb</c>).</summary>
     public int BuildMemoryMb { get; init; } = 1024;
@@ -33,6 +34,18 @@ public sealed record WorkspaceAppSettings(string? PackageStore = null, IReadOnly
     public int BuildProcesses { get; init; } = 256;
 
     public IReadOnlyList<string> Allowed => AllowedPackages ?? [];
+
+    /// <summary>
+    /// The SHA-256 of each Bun program other than the pinned one that a build may run (<c>apps.allowedBunSha256</c>); empty by default, so only the
+    /// pinned Bun runs. A build with an allowed program says so in its record.
+    /// </summary>
+    public IReadOnlyList<string> AllowedBunSha256 { get; init; } = [];
+
+    /// <summary>The folder whose <c>bun/</c> holds the Bun the release package carries: the program's own folder; tests name another.</summary>
+    public string? ProgramFolder { get; init; }
+
+    /// <summary>Finds the Bun a build runs and holds it against the pin and <see cref="AllowedBunSha256"/>.</summary>
+    public BunCheck FindBun() => BunLocator.Check(BunLocator.Locate(Bun, programFolder: ProgramFolder), AllowedBunSha256);
 
     /// <summary>The settings of <c>server.yaml</c> in <paramref name="directory"/>; the defaults when the file or the section is absent. A key that is not a setting, or a value that is not one, is refused naming the file and the line.</summary>
     public static WorkspaceAppSettings Load(string directory) => LoadFrom(Path.Combine(directory, "server.yaml"));
@@ -72,6 +85,14 @@ public sealed record WorkspaceAppSettings(string? PackageStore = null, IReadOnly
             return int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n >= min && n <= max
                 ? n : throw new InvalidOperationException($"{path}: apps.{key} is {what} from {min} to {max}, not '{value}'.");
         }
+        IReadOnlyList<string> allowedBun = section.GetEntry("allowedBunSha256") switch
+        {
+            null => [],
+            { Value: YamlScalar { Value.Length: 0 } } => [],
+            { Value: YamlSequence list } => list.Items.Select(i => i is YamlScalar { Value: var hash } && IsSha256(hash) ? hash.ToLowerInvariant()
+                : throw new InvalidOperationException($"{path}, line {i.Line}: apps.allowedBunSha256 lists the SHA-256 of each Bun program a build may run besides the pinned one: 64 hexadecimal characters, as `sha256sum <program>` prints them.")).ToList(),
+            var other => throw new InvalidOperationException($"{path}, line {other.Key.Line}: apps.allowedBunSha256 is a list of SHA-256 values, such as [{new string('0', 64)}]."),
+        };
         var cpus = 1.0;
         if (Scalar("buildCpus") is { } cpuText && (!double.TryParse(cpuText, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out cpus) || cpus is <= 0 or > 256))
             throw new InvalidOperationException($"{path}: apps.buildCpus is a number of CPUs above 0 and at most 256, such as 1 or 0.5, not '{cpuText}'.");
@@ -80,8 +101,11 @@ public sealed record WorkspaceAppSettings(string? PackageStore = null, IReadOnly
             BuildMemoryMb = Whole("buildMemoryMb", 1024, 16, 1048576, "a number of megabytes"),
             BuildCpus = cpus,
             BuildProcesses = Whole("buildProcesses", 256, 1, 65536, "a number of processes"),
+            AllowedBunSha256 = allowedBun,
         };
     }
+
+    private static bool IsSha256(string text) => text.Length == 64 && text.All(Uri.IsHexDigit);
 
     /// <summary>
     /// What a build needs and whether this machine has it, in words a person can act on: the store, Bun, and how isolated a build is. With the
@@ -104,16 +128,17 @@ public sealed record WorkspaceAppSettings(string? PackageStore = null, IReadOnly
                 catch (VendoredStoreException ex) { problems.Add(ex.Message); }
             }
         }
-        var bun = BunLocator.Locate(Bun);
-        if (!bun.Found) problems.Add(bun.Problem!);
+        var bun = FindBun();
+        if (!bun.Usable) problems.Add(bun.Problem!);
         // the launcher's socket is the first thing a build asks for; whether its container platform answers, only a build finds out
         var launcher = sandbox is not null && File.Exists(sandbox.Socket);
         if (sandbox is { Missing: SandboxMissing.Refuse } && !launcher)
             problems.Add(SandboxMissingSetting.RefusalMessage(WorkspaceBuilds.WorkspaceService, $"No sandbox launcher answers on {sandbox.Socket}: the socket is not there."));
         else if (!launcher && Isolation == NetworkIsolation.Required && !NetworkIsolator.IsAvailable)
             problems.Add($"Builds are set to run with no network (apps.isolation: required), and {NetworkIsolator.WhyNot}. Allow user namespaces, or set apps.isolation to auto in server.yaml to build anyway (the build then says it was not isolated).");
-        return new WorkspaceBuildReadiness(problems, store, bun.Found ? bun.Path : null, bun.Source, Isolation == NetworkIsolation.Required ? "required" : "auto", NetworkIsolator.IsAvailable)
+        return new WorkspaceBuildReadiness(problems, store, bun.Usable ? bun.Location.Path : null, bun.Location.Source, Isolation == NetworkIsolation.Required ? "required" : "auto", NetworkIsolator.IsAvailable)
         {
+            Bun = bun,
             Sandbox = sandbox is null ? null : new WorkspaceBuildSandbox(sandbox.Missing == SandboxMissing.Allow ? "allow" : "refuse", sandbox.Socket, launcher),
         };
     }
@@ -123,6 +148,9 @@ public sealed record WorkspaceAppSettings(string? PackageStore = null, IReadOnly
 public sealed record WorkspaceBuildReadiness(IReadOnlyList<string> Problems, VendoredPackageStore? Store, string? BunPath, string? BunSource, string Isolation, bool CanIsolate)
 {
     public bool Ready => Problems.Count == 0;
+
+    /// <summary>The Bun that was found and whether a build may run it (pinned, allowed by a setting, or refused).</summary>
+    public BunCheck? Bun { get; init; }
 
     /// <summary>The server's sandbox for builds; null when builds run without one.</summary>
     public WorkspaceBuildSandbox? Sandbox { get; init; }
