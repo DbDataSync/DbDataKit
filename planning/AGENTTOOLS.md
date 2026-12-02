@@ -95,26 +95,6 @@ keep that model from being a rework (R1 to R8).
 
 ## Proposed decisions
 
-### AGENTTOOLS-P30: where the tenant-only switch is written (default, awaiting the owner)
-
-**Context.** A tenant-only install keeps a slot's list of models from falling through to a cloud provider when its local model fails (the
-Agents page's "Tenant only" checkbox, `AgentPolicy.CloudFallback`). It was written `data-rules: cloud-providers: fallback: refuse`. The owner
-decided that `cloud-providers:` is refused, so the switch needed a new place, and it is not a data rule: it decides which model is called, not
-what an agent may do with data.
-
-**Scenario.** Ana runs an install that must never send a conversation to a cloud model. She ticks "Tenant only" and saves; later her local
-model is down, and the agent's slot lists a cloud model second.
-
-**Options.**
-
-1. A top-level key `fallback: { cloud: refuse }` (built as the default). The file reads `fallback:` / `  cloud: refuse`; the refusal of the old
-   form tells her to write exactly that. The mapping leaves room for a later `local:` or per-channel setting.
-2. A plain top-level key `cloud-fallback: refuse`. Shorter; one more top-level key for each later setting of the kind.
-3. An action of a data rule: `- { match: { model-location: cloud }, actions: { fallback: refuse } }`. One place for everything about cloud
-   providers, but an action that is not a trait of an operation, and the stage and the editor have to tell the two kinds apart.
-
-**Recommendation.** Option 1: it says what it does, keeps data rules to the traits of operations, and is built.
-
 ### AGENTTOOLS-P31: a model provider whose locality is not known (default, awaiting the owner)
 
 **Context.** `model-location` is matched against the locality of the call's model provider, read from the install's model-provider
