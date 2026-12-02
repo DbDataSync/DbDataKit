@@ -80,7 +80,7 @@ public sealed class RunnerControl
     /// <summary>The triggers of this runner's tasks (plan 28a R13): what a webhook arrival asks to queue, and what the status reports.</summary>
     public DbDataKit.Runner.Triggers.TriggerEngine Triggers => _scheduler.Triggers;
 
-    /// <summary>Queues a run of the task apart from its schedule (also when it is paused). With <paramref name="dryRun"/> it is a dry run: the job reads and nothing it keeps changes, the kit refuses writes and lists what it would have sent (plan 27a IX16), and the run does not start the tasks that follow it. Throws <see cref="UnknownTaskException"/> for a task this runner does not serve.</summary>
+    /// <summary>Queues a run of the task apart from its schedule (also when it is paused). With <paramref name="dryRun"/> it is a dry run, for a task that declares one (<see cref="PackageTask.SupportsDryRun"/>; any other throws <see cref="DryRunNotSupportedException"/> and nothing is queued): the job reads and nothing it keeps changes, the kit refuses writes and lists what it would have sent (plan 27a IX16), and the run does not start the tasks that follow it. Throws <see cref="UnknownTaskException"/> for a task this runner does not serve.</summary>
     public RunNowResult RunNow(TaskRef task, IReadOnlyDictionary<string, string>? inputs, RunnerActor actor, bool dryRun = false, string? onBehalfOf = null, ControlApprovalRecord? approval = null)
     {
         var requestedBy = RequestedBy(actor, onBehalfOf);
@@ -105,6 +105,9 @@ public sealed class RunnerControl
 
     /// <summary>Whether the task (of <paramref name="version"/>, or of the version the channel serves) is a DDL task (<see cref="PackageTask.IsDdl"/>); null when the runner has no such task or version.</summary>
     public Task<bool?> IsDdlAsync(TaskRef task, string? version = null, CancellationToken ct = default) => _scheduler.IsDdlAsync(task, version, ct);
+
+    /// <summary>Whether the task (of <paramref name="version"/>, or of the version the channel serves) declares a dry run (<see cref="PackageTask.SupportsDryRun"/>); null when the runner has no such task or version.</summary>
+    public Task<bool?> SupportsDryRunAsync(TaskRef task, string? version = null, CancellationToken ct = default) => _scheduler.SupportsDryRunAsync(task, version, ct);
 
     /// <summary>The longest name of a person a caller may start a run for.</summary>
     public const int MaxOnBehalfOf = 200;

@@ -102,7 +102,7 @@ The runner serves the channels `prod` and `dev` by default (`--channels`, or `DB
 | `PUT /api/v1/group/key` (body `{"key": "..."}`), `GET /api/v1/group/key` | the group's key, which the **console** makes and hands to each instance it joins (pairing a runner joins the instance paired with; the Servers page's **Join an instance to a runner group** joins another instance by its address and a pairing code made on it). The key is checked against the group's check value (the first key the group is given is its key; another is refused, 409) and kept in the instance's own encrypted store; the status says whether this instance holds it and whether the group has one, never the key (admin to give, viewer to read; audited as `runner.group.join`, never the key) |
 | `GET /api/v1/tasks/<package>/<channel>/<task>/steps/<name>/payloads/<id>` | the file a completed step of that name kept as its streamed result (the payload the step row owns; 404 when it is not a result of that task's step of that name, is not complete or the retention removed it; viewer; plan 28c E06e: Sync reads a verification result's parquet this way) |
 | `POST /api/v1/metadata/<channel>/<task>` with `{"package": ..., "slot": ..., "inputs": {...}, "on_behalf_of": ...}` | starts `discover` or `describe` of the built-in package `dbdatakit-metadata` for the person named: it reads the database the channel binds to the package's slot, with the connection's read login when it has one, and keeps the answer in the step named after the task, keyed by the run id (202 with the run id). A console's call for a person, with the operator role; 400 without `on_behalf_of`, 403 for a client that is not a console, 404 for a slot the package does not declare in the channel, 409 for one the channel does not bind; a refusal is audited as `runner.metadata.read` ([docs/authoring-metadata.md](../docs/authoring-metadata.md#the-built-in-package-dbdatakit-metadata)) |
-| `POST /api/v1/tasks/<package>/<channel>/<task>/run` with an optional `{"inputs": {"name": "value"}}` | queues a run now, apart from the schedule (202 and the run id; 409 when one is queued or running already, and for the built-in package `dbdatakit-metadata`, which the route above starts). A task that creates, alters or drops tables (capability `ddl`) is queued only when the call carries the console's signed approval in the header `X-DbDataKit-Control-Approval`; without it the answer is 403 and the refusal is audited (see below). A dry run needs no approval |
+| `POST /api/v1/tasks/<package>/<channel>/<task>/run` with an optional `{"inputs": {"name": "value"}}` | queues a run now, apart from the schedule (202 and the run id; 409 when one is queued or running already, and for the built-in package `dbdatakit-metadata`, which the route above starts). A task that creates, alters or drops tables (capability `ddl`) is queued only when the call carries the console's signed approval in the header `X-DbDataKit-Control-Approval`; without it the answer is 403 and the refusal is audited (see below). `{"dry_run": true}` asks for a dry run, which only a task that declares the capability `dry-run` takes; for any other task the answer is 400 naming it, the refusal is audited and nothing is queued ([Dry runs](#dry-runs)). A dry run of a `ddl` task that declares `dry-run` needs no approval |
 | `POST /api/v1/webhooks/<package>/<channel>/<source>` with the body as is | delivers a webhook to the tasks with a webhook trigger for the source: a client with the operator or publisher role (the serving layer's call), or a sender with no token and `X-Signature: sha256=<hmac of the body>` under the trigger's `secret`. 202 with the inbox items; 401 for a signature that does not hold (the body is kept, flagged, and no run takes it); 404 when no task listens. Audited without the body |
 | `POST /api/v1/tasks/<package>/<channel>/<task>/pause`, `.../resume` | stops the task from being queued on its schedule, and lets it be |
 | `HEAD`, `PUT /api/v1/artifacts/<sha256>` | is the file stored (publisher or viewer); upload it, streamed, refused when its hash is not the name or it is over the size cap (`DBDATAKIT_RUNNER_MAX_ARTIFACT_BYTES`, 512 MiB by default) |
@@ -117,9 +117,44 @@ The runner serves the channels `prod` and `dev` by default (`--channels`, or `DB
 
 **Dry run, sandbox run, and production's connection in another channel (plan 27a IX16, IX17).**
 
-* `tasks run <task> --dry-run` (or `{"dry_run": true}` on `POST .../run`) queues a **dry run**: the task reads what it reads, and nothing it keeps changes. The reserved input `dbdatakit.dry_run` carries the word to the task; the kit takes it out before the job's input is bound and gives the job `Run.DryRun`. The kit's parts behave: progress is not saved (`SaveProgressAsync` does nothing), the file ledger is not written, an inbox item is not taken, a refused record is listed instead of kept; `OutsideHttpOptions.DryRun` refuses a request that is not a read and lists it, and a `WriteGate` with `DryRun` runs no statement. What it would have done is in the run's log as "Dry run, would: ...", under a first line that says it is a dry run; the audit of `runner.task.run` says `dry_run`. A dry run does not start the tasks that follow it (`after` triggers set its end aside). **A job that writes through code of its own is not guarded**: the guarantee is for the kit's clients and landing helpers.
+* `tasks run <task> --dry-run` (or `{"dry_run": true}` on `POST .../run`) queues a **dry run** of a task that declares one ([Dry runs](#dry-runs)): the task reads what it reads, and nothing it keeps changes. The reserved input `dbdatakit.dry_run` carries the word to the task; the kit takes it out before the job's input is bound and gives the job `Run.DryRun`. The kit's parts behave: progress is not saved (`SaveProgressAsync` does nothing), the file ledger is not written, an inbox item is not taken, a refused record is listed instead of kept; `OutsideHttpOptions.DryRun` refuses a request that is not a read and lists it, and a `WriteGate` with `DryRun` runs no statement. What it would have done is in the run's log as "Dry run, would: ...", under a first line that says it is a dry run; the audit of `runner.task.run` says `dry_run`. A dry run does not start the tasks that follow it (`after` triggers set its end aside). **A job that writes through code of its own is not guarded**: the guarantee is for the kit's clients and landing helpers.
 * `package require-sandbox-run on` (`PUT settings/require_sandbox_run`, an administrator's, audited as `runner.setting.set`) makes `activate` and `switch` on `prod` refuse a version that has had no **sandbox run**: a run of that version that succeeded in a channel other than `prod`, where the slots are bound to that channel's own connections, and was not a dry run. It is read from the run history; nothing else is kept.
 * A task in a channel other than `prod` is refused the connection `prod` binds the same slot to (at the start of the run, so a hand-made binding is held to it too): the slot's connection would send or write on production's far side. A read-only connection is exempt. An administrator's recorded choice allows it (`package allow-production-binding <package> <slot> <channel> --confirm`: the posture setting `production_binding_on_non_production`, scope `bindings/runner/<package>/<slot>/<channel>`, who and when in the audit; `--revoke` takes it back). A slot with no binding in the channel is refused as before: nothing is inherited from `prod`.
+
+## Dry runs
+
+A task's manifest says whether its run honours a dry run, with the capability `dry-run`:
+
+```yaml
+tasks:
+  - name: preflight
+    capabilities: [dry-run]
+```
+
+The Runner queues a dry run only of a task that declares it. A task that does not would ignore the word `dbdatakit.dry_run` and run for real, writing what it writes. So the Runner refuses the dry run before anything is queued:
+
+- `dbdatarunner tasks run sample/dev/drain --dry-run` exits 1 with: ``sample/dev/drain does not declare a dry run (`capabilities: [dry-run]` in its package's manifest): it would run for real and write what it writes. It was not started; run it without the dry run, or run a task that has one.``
+- `POST /api/v1/tasks/sample/dev/drain/run` with `{"dry_run": true}` answers 400 with the same text.
+- The refusal is audited as `runner.task.run`, outcome refused.
+- A task the Runner does not have is answered as unknown (404 on the API), as without the dry run.
+
+A `ddl` task's approval follows the same rule. A dry run of a `ddl` task that declares `dry-run` needs no approval. A `ddl` task that does not declare it gets no dry run at all: a dry run would run its statements unapproved, so only the console's approved run starts it.
+
+These tasks of the built-in packages declare `dry-run`:
+
+| Package | Tasks | What their dry run does |
+| --- | --- | --- |
+| A Build project's refresh package | `tests`, `status`, `compare`, `check`, `preflight` | says what it would read and reads nothing |
+| A Build project's operations package | `apply_plan`, `ack`, `sample_data` | the command's own dry run: `--dry-run` for an apply, a seed without `--apply`, an acknowledgement refused with a log line |
+| A Sync replication set | `preflight` | says what it would read and reads nothing |
+
+These tasks do not declare it and are refused a dry run:
+
+- A Build refresh plan's task and `catch-up` load the target and copy the tracking tables.
+- A Sync drain loads the target and `provision` creates and alters tables.
+- A Store model's `deploy` and `contract` change tables. Their own inputs give a preview: `deploy` with `dry_run=true` (the default) and `contract` without `approve`.
+- The manifest the kit generates for a .NET integration does not declare it: the kit guards only the writes that go through its own parts.
+- An executable that does not speak the runner protocol never sees the word.
 
 ## What a package can be
 
@@ -259,7 +294,7 @@ The Runner starts such a task only on a request the console signed after a perso
 
 - **From the console.** The person reads the statements and approves them. The console sends `POST /api/runner-runs/<server>/<package>/<channel>/<task>` with `{"approved": true, "statements": "<the exact text>", "inputs": {...}}`. It signs an approval for that task, version and inputs with its own key (the one that signs its management tokens), and starts the run with the signature in the header `X-DbDataKit-Control-Approval`. The Runner checks the signature against the console it is paired with and queues the run. The approval is good for two minutes and for one run.
 - **From anywhere else.** The Runner's own screens show the task without a run button. `tasks run` on the command line, a relayed `POST .../run` and a paired server that signs nothing get a refusal (403 on the API), and the refusal is audited as `runner.task.run`.
-- **A dry run** writes nothing, so it needs no approval. `tasks run --dry-run` and `"dry_run": true` on the API read what the task would do.
+- **A dry run** of a task that also declares the capability `dry-run` writes nothing, so it needs no approval. `tasks run --dry-run` and `"dry_run": true` on the API read what the task would do. A `ddl` task without `dry-run` is refused a dry run ([Dry runs](#dry-runs)).
 
 The audit entry of an approved run names the person who approved (`approved_by`) and the SHA-256 of the statements they approved (`statements_sha256`), never the statements or the input values. An approval for other inputs, another task or another version, one signed by a key the Runner does not know, and one used before are refused.
 

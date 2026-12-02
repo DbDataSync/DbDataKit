@@ -63,6 +63,9 @@ public class ProjectPublishTests
         Assert.Equal([TaskTrigger.ByHand()], preflight.Triggers);
         Assert.Equal(catchUp.Connections, preflight.Connections);
         Assert.Equal(["preflight-findings"], preflight.StepList.Select(s => s.Name));
+        // a dry run is offered for the read-only tasks that honour it, never for a refresh plan or the catch-up, which would run for real
+        Assert.Equal(["tests", "status", "compare", "check", "preflight"], built.Manifest.Tasks.Where(t => t.SupportsDryRun).Select(t => t.Name));
+        Assert.Contains("capabilities: [dry-run]", built.ManifestText, StringComparison.Ordinal);
         Assert.Equal([("connections", string.Join(",", catchUp.Connections.Select(c => c.Name)))], preflight.Inputs.Select(i => (i.Name, i.Default!)));
         foreach (var view in built.Manifest.Tasks.Skip(3).Take(3))
         {
