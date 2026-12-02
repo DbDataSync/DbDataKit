@@ -326,3 +326,97 @@ public sealed class Charge : RunnerJob<ChargeInput, NoProgress, NoSlots>
         Console.WriteLine($"receipt {receipt}");
     }
 }
+
+/// <summary>The slots of <see cref="Hosted"/>: each typed as a connection API, so each opens as a hosted connection the runner serves.</summary>
+public sealed class HostedSlots : Slots
+{
+    public Slot<DbDataKit.Connections.Api.Files.IFilesConnection> Inbox { get; } = new("inbox", "sftp");
+
+    public Slot<DbDataKit.Connections.Api.Database.IDatabaseConnection> Warehouse { get; } = new("warehouse", "duckdb");
+
+    public Slot<DbDataKit.Connections.Api.Http.IHttpConnection> Supplier { get; } = new("supplier", "http");
+
+    /// <summary>Bound to an HTTP connection whose host is not on the runner's outbound list.</summary>
+    public Slot<DbDataKit.Connections.Api.Http.IHttpConnection> Elsewhere { get; } = new("elsewhere", "http");
+
+    /// <summary>Bound to a database whose secret connection string names another host than the one stored with it.</summary>
+    public Slot<DbDataKit.Connections.Api.Database.IDatabaseConnection> Moved { get; } = new("moved", "postgres");
+}
+
+public sealed record HostedInput(string? ReleaseFile = null);
+
+/// <summary>
+/// Reaches a file, a table and an API only through hosted connections, and tries what the runner refuses: a write on a read-only binding, an address outside the binding, a host off the outbound list and a connection whose secret
+/// goes elsewhere. Prints one line per outcome, then waits for the release file so the test can read its environment.
+/// </summary>
+[RunnerTask("hosted")]
+public sealed class Hosted : RunnerJob<HostedInput, NoProgress, HostedSlots>
+{
+    private static string Refusal(DbDataKit.Connections.Api.ConnectionApiException e) => $"{e.Failure.Kind} {e.Failure.Code}";
+
+    protected override async Task RunAsync(CancellationToken ct)
+    {
+        await using (var inbox = await Slots.Inbox.OpenAsync(ct))
+        {
+            var names = (await inbox.ListAsync("/", cancellationToken: ct)).Select(i => i.Name);
+            Console.WriteLine("files: " + string.Join(",", names));
+            await using (var file = await inbox.OpenReadAsync("orders.csv", ct))
+            using (var reader = new StreamReader(file))
+                Console.WriteLine("file line: " + await reader.ReadLineAsync(ct));
+            // handed on unread: the runner copies it, and its bytes never enter this process
+            await inbox.WriteAsync("archive/orders.csv", await inbox.OpenReadAsync("orders.csv", ct), ct);
+            Console.WriteLine("copied");
+        }
+
+        await using (var warehouse = await Slots.Warehouse.OpenAsync(ct))
+        {
+            await using var result = await warehouse.QueryAsync(new("select count(*) as n, sum(amount) as total from orders where amount > $min", new Dictionary<string, object?> { ["min"] = 0 }), cancellationToken: ct);
+            await foreach (var batch in result.ReadBatchesAsync(ct))
+                Console.WriteLine($"rows: n={((Apache.Arrow.Int64Array)batch.Column(0)).GetValue(0)}");
+            try
+            {
+                await warehouse.ExecuteAsync(new("delete from orders"), ct);
+                Console.WriteLine("statement ran");
+            }
+            catch (DbDataKit.Connections.Api.ConnectionApiException e) { Console.WriteLine("statement refused: " + Refusal(e)); }
+
+            try
+            {
+                await using var deleting = await warehouse.QueryAsync(new("delete from orders returning id"), cancellationToken: ct);
+                Console.WriteLine("query ran");
+            }
+            catch (DbDataKit.Connections.Api.ConnectionApiException e) { Console.WriteLine("query refused: " + Refusal(e)); }
+        }
+
+        await using (var supplier = await Slots.Supplier.OpenAsync(ct))
+        {
+            var response = await supplier.SendAsync(DbDataKit.Connections.Api.Http.HttpApiRequest.Get("orders", new KeyValuePair<string, string?>("page", "1")), ct);
+            Console.WriteLine($"api: {response.Status} {response.Text}");
+            try
+            {
+                await supplier.SendAsync(DbDataKit.Connections.Api.Http.HttpApiRequest.Get("https://other.example/orders"), ct);
+                Console.WriteLine("other address sent");
+            }
+            catch (DbDataKit.Connections.Api.ConnectionApiException e) { Console.WriteLine("other address refused: " + Refusal(e)); }
+        }
+
+        try
+        {
+            await using var elsewhere = await Slots.Elsewhere.OpenAsync(ct);
+            Console.WriteLine("elsewhere opened");
+        }
+        catch (DbDataKit.Connections.Api.ConnectionApiException e) { Console.WriteLine("elsewhere refused: " + Refusal(e)); }
+
+        try
+        {
+            await using var moved = await Slots.Moved.OpenAsync(ct);
+            Console.WriteLine("moved opened");
+        }
+        catch (DbDataKit.Connections.Api.ConnectionApiException e) { Console.WriteLine("moved refused: " + Refusal(e)); }
+
+        Console.WriteLine("ready");
+        if (Input.ReleaseFile is not { Length: > 0 } release) return;
+        var until = DateTime.UtcNow.AddMinutes(5);
+        while (!File.Exists(release) && DateTime.UtcNow < until) await Task.Delay(50, ct);
+    }
+}

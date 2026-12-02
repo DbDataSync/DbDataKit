@@ -89,6 +89,12 @@ public sealed record RunnerHostSettings(string Directory)
         return new SecretResolverChain(providers);
     }
 
+    /// <summary>
+    /// Makes the connector runtime that serves a slot as a hosted connection, from the connections, the secrets and the slot resolver the host uses; null: the runner hosts no connections (a task asks for its login with
+    /// <c>ResolveConnection</c>).
+    /// </summary>
+    public Func<IConnectionCatalog, ISecretResolver, DbDataKit.Runner.Protocol.Server.ISlotResolver, DbDataKit.Runner.Protocol.Server.IConnectorRuntime>? Connectors { get; init; }
+
     /// <summary>The runner's own encrypted store (what a product sends with <c>PUT /api/v1/secrets/{name}</c>), the last link of the default chain; null: the environment and the credentials directory only. Ignored when <see cref="Secrets"/> is set.</summary>
     public ISecretProvider? SecretStore { get; init; }
 

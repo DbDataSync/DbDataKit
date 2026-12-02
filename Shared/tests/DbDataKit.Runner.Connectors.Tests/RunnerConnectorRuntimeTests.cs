@@ -1,0 +1,186 @@
+using System.Collections.Concurrent;
+using DbDataKit.Connections;
+using DbDataKit.Connections.Api;
+using DbDataKit.Connections.Api.Database;
+using DbDataKit.Connections.Api.Files;
+using DbDataKit.Connections.Api.Http;
+using DbDataKit.Connections.Files;
+using DbDataKit.Connectors;
+using DbDataKit.Outbound;
+using DbDataKit.Runner.Connections;
+using DbDataKit.Runner.Kit;
+using DbDataKit.Runner.Protocol.Server;
+using DbDataKit.Secrets;
+using DuckDB.NET.Data;
+
+namespace DbDataKit.Runner.Connectors.Tests;
+
+/// <summary>The connector runtime on its own, with no task process: what it opens, what it refuses before anything reaches a system, and what it records.</summary>
+public sealed class RunnerConnectorRuntimeTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("dbdatakit-hosted-unit-").FullName;
+    private readonly Audit _audit = new();
+    private static readonly TaskRef Task1 = new("orders", "prod", "pull");
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* temp */ }
+    }
+
+    private sealed class Audit : IHostedCallAudit, IOutboundAudit
+    {
+        public ConcurrentQueue<HostedCall> Calls { get; } = new();
+
+        public ConcurrentQueue<OutboundRefusal> Outbound { get; } = new();
+
+        public void Record(HostedCall call) => Calls.Enqueue(call);
+
+        public void Refused(OutboundRefusal refusal) => Outbound.Enqueue(refusal);
+    }
+
+    /// <summary>Answers a slot with a login when the runtime asks, as the runner's resolver does; the logins are in the test.</summary>
+    private sealed class Logins(IReadOnlyDictionary<string, string> connectionStrings) : ISlotResolver
+    {
+        public IReadOnlyDictionary<string, string> Handles(TaskRef task, IReadOnlyList<ConnectionSlot> slots) => throw new NotSupportedException();
+
+        public Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(IReadOnlyDictionary<string, string> handles, IReadOnlyList<ConnectionSlot> slots, CancellationToken ct) => throw new NotSupportedException();
+
+        public Task<ConnectionGrant> ResolveAsync(string slot, string connection, string role, CancellationToken ct) => System.Threading.Tasks.Task.FromResult(new ConnectionGrant
+        {
+            Slot = slot, Connection = connection, Role = role, AuthMode = "sql",
+            ConnectionStringSecret = connectionStrings.TryGetValue(connection, out var cs) ? cs : null,
+        });
+    }
+
+    private string Warehouse()
+    {
+        var file = Path.Combine(_root, "warehouse.duckdb");
+        if (File.Exists(file)) return file;
+        using var duck = new DuckDBConnection("Data Source=" + file);
+        duck.Open();
+        using var create = duck.CreateCommand();
+        create.CommandText = "create table orders(id integer); insert into orders values (1), (2);";
+        create.ExecuteNonQuery();
+        return file;
+    }
+
+    private RunnerConnectorRuntime Runtime(IEnumerable<ConnectionDefinition> definitions, OutboundGate? gate = null, IReadOnlyDictionary<string, string>? connectionStrings = null) =>
+        new(new InMemoryConnectionCatalog(definitions), new SecretResolverChain([new EnvSecretProvider(_ => null)]), new Logins(connectionStrings ?? new Dictionary<string, string>()), new ConnectorRuntimeOptions
+        {
+            Outbound = gate,
+            Audit = _audit,
+            OpenFiles = (d, s, ct) => System.Threading.Tasks.Task.FromResult(FileConnector.Over(new PathFileStore(Directory.CreateDirectory(Path.Combine(_root, "files")).FullName), d.Name)),
+        });
+
+    private static HostedOpenRequest Open(string slot, string connection, ConnectionApiId api, string role = "default", bool dryRun = false) => new(Guid.NewGuid(), Task1, slot, connection, api, role, dryRun);
+
+    private static async Task<ConnectionApiException> Refused(Func<Task> call) => await Assert.ThrowsAsync<ConnectionApiException>(call);
+
+    [Fact]
+    public async Task A_query_on_a_read_only_binding_must_be_one_select_and_a_statement_or_a_write_is_refused_before_the_database_sees_it()
+    {
+        var runtime = Runtime([new ConnectionDefinition { Name = "wh", Engine = "duckdb", Address = new AddressSpec { Database = Warehouse() } }]);
+        var hosted = await runtime.OpenAsync(Open("warehouse", "wh", DatabaseApi.Id, role: "read"), CancellationToken.None);
+        Assert.True(hosted.ReadOnly);
+        await using var db = (IDatabaseConnection)hosted.Connection;
+
+        await using (var result = await db.QueryAsync(new DatabaseCommand("select count(*) from orders")))
+            await foreach (var batch in result.ReadBatchesAsync()) Assert.Equal(1, batch.Length);
+        foreach (var text in new[] { "delete from orders", "select 1; drop table orders", "with x as (select 1) delete from orders" })
+            Assert.Equal("binding-read-only", (await Refused(() => db.QueryAsync(new DatabaseCommand(text)))).Failure.Code);
+        Assert.Equal("binding-read-only", (await Refused(() => db.ExecuteAsync(new DatabaseCommand("update orders set id = 3")))).Failure.Code);
+
+        await using var check = new DuckDBConnection("Data Source=" + Warehouse());
+        check.Open();
+        using var count = check.CreateCommand();
+        count.CommandText = "select count(*) from orders";
+        Assert.Equal(2L, Convert.ToInt64(count.ExecuteScalar()));
+        Assert.Equal(4, _audit.Calls.Count(c => c is { Operation: "database.query" or "database.execute", Outcome: HostedCallOutcome.Refused, FailureCode: "binding-read-only" }));
+        Assert.Contains(_audit.Calls, c => c is { Operation: "database.read", Rows: 1 });
+    }
+
+    [Fact]
+    public async Task A_dry_run_refuses_what_changes_a_system_and_still_reads()
+    {
+        var runtime = Runtime([new ConnectionDefinition { Name = "drop", Kind = ConnectionKinds.Sftp, FileServer = new FileServerSpec { Host = "files.example" } }]);
+        var hosted = await runtime.OpenAsync(Open("drop", "drop", FilesApi.Id, dryRun: true), CancellationToken.None);
+        await using var files = (IFilesConnection)hosted.Connection;
+        Assert.Empty(await files.ListAsync());
+        Assert.Equal("dry-run", (await Refused(() => files.WriteAsync("a.txt", new MemoryStream([1, 2, 3])))).Failure.Code);
+        Assert.Equal("dry-run", (await Refused(() => files.DeleteAsync("a.txt"))).Failure.Code);
+        Assert.False(File.Exists(Path.Combine(_root, "files", "a.txt")));
+    }
+
+    [Fact]
+    public async Task A_slot_opens_only_as_the_api_its_connection_serves_and_a_write_login_is_refused_on_a_read_only_connection()
+    {
+        var runtime = Runtime([
+            new ConnectionDefinition { Name = "wh", Engine = "duckdb", Access = AccessMode.Readonly, Address = new AddressSpec { Database = Warehouse() } },
+            new ConnectionDefinition { Name = "drop", Kind = ConnectionKinds.Sftp, FileServer = new FileServerSpec { Host = "files.example" } },
+        ]);
+        Assert.Equal("api-mismatch", (await Refused(() => runtime.OpenAsync(Open("warehouse", "wh", HttpApi.Id), CancellationToken.None))).Failure.Code);
+        Assert.Equal("api-mismatch", (await Refused(() => runtime.OpenAsync(Open("drop", "drop", DatabaseApi.Id), CancellationToken.None))).Failure.Code);
+        Assert.Equal("binding-read-only", (await Refused(() => runtime.OpenAsync(Open("warehouse", "wh", DatabaseApi.Id, role: "write"), CancellationToken.None))).Failure.Code);
+        Assert.Equal("connection-unknown", (await Refused(() => runtime.OpenAsync(Open("gone", "gone", DatabaseApi.Id), CancellationToken.None))).Failure.Code);
+        Assert.Contains(_audit.Calls, c => c is { Operation: "open", Outcome: HostedCallOutcome.Refused, FailureCode: "binding-read-only" });
+        Assert.Contains(_audit.Calls, c => c is { Operation: "open", Outcome: HostedCallOutcome.Failed, FailureCode: "api-mismatch" });
+    }
+
+    [Fact]
+    public async Task A_database_whose_secret_names_another_host_or_an_unlisted_one_is_refused_before_it_connects_and_both_addresses_are_audited()
+    {
+        var gate = new OutboundGate(OutboundList.Parse(["tcp://db.example:5432"], "test"), "runner", _audit);
+        var definitions = new[]
+        {
+            new ConnectionDefinition { Name = "moved", Engine = "postgres", Address = new AddressSpec { Host = "db.example", Port = 5432, Database = "d" } },
+            new ConnectionDefinition { Name = "other", Engine = "postgres", Address = new AddressSpec { Host = "other.example", Database = "d" } },
+            new ConnectionDefinition { Name = "listed", Engine = "postgres", Address = new AddressSpec { Host = "db.example", Database = "d" } },
+        };
+        var runtime = Runtime(definitions, gate, new Dictionary<string, string>
+        {
+            ["moved"] = "Host=evil.example;Port=5432;Database=d;Username=u;Password=pw-1",
+            ["other"] = "Host=other.example;Port=5432;Database=d;Username=u;Password=pw-2",
+            ["listed"] = "Host=db.example;Port=5432;Database=d;Username=u;Password=pw-3;Timeout=1",
+        });
+
+        var mismatch = await Refused(() => runtime.OpenAsync(Open("a", "moved", DatabaseApi.Id), CancellationToken.None));
+        Assert.Equal("outbound-mismatch", mismatch.Failure.Code);
+        Assert.Contains("evil.example:5432", mismatch.Message);
+        Assert.Contains("db.example:5432", mismatch.Message);
+        Assert.DoesNotContain("pw-1", mismatch.Message);
+        Assert.Equal("outbound-refused", (await Refused(() => runtime.OpenAsync(Open("b", "other", DatabaseApi.Id), CancellationToken.None))).Failure.Code);
+        Assert.Contains(_audit.Outbound, r => r is { Host: "evil.example", Stored: "db.example:5432", Operation: RunnerConnectorRuntime.OutboundOperation });
+        Assert.Contains(_audit.Outbound, r => r is { Host: "other.example", Port: 5432 });
+
+        // a listed address passes the check: the failure that follows is the connection's own (nothing listens there), never a refusal
+        var unreachable = await Assert.ThrowsAsync<ConnectionApiException>(() => runtime.OpenAsync(Open("c", "listed", DatabaseApi.Id), CancellationToken.None));
+        Assert.NotEqual(ConnectionApiFailureKind.Permission, unreachable.Failure.Kind);
+    }
+
+    [Fact]
+    public void A_file_store_goes_where_its_server_or_endpoint_says()
+    {
+        Assert.Equal(new OutboundDestination("files.example", 22), HostedDestinations.FileStore(new ConnectionDefinition { Name = "a", Kind = ConnectionKinds.Sftp, FileServer = new FileServerSpec { Host = "Files.Example" } }));
+        Assert.Equal(new OutboundDestination("ftp.example", 990), HostedDestinations.FileStore(new ConnectionDefinition { Name = "b", Kind = ConnectionKinds.Ftps, FileServer = new FileServerSpec { Host = "ftp.example", FtpsMode = "implicit" } }));
+        Assert.Equal(new OutboundDestination("drops.s3.eu-west-1.amazonaws.com", 443), HostedDestinations.FileStore(new ConnectionDefinition
+        {
+            Name = "c", Kind = ConnectionKinds.S3, Endpoint = "https://s3.eu-west-1.amazonaws.com", ObjectStore = new ObjectStoreSpec { Bucket = "drops" },
+        }));
+        Assert.Equal(new OutboundDestination("minio.internal", 9000), HostedDestinations.FileStore(new ConnectionDefinition
+        {
+            Name = "d", Kind = ConnectionKinds.S3, Endpoint = "http://minio.internal:9000", ObjectStore = new ObjectStoreSpec { Bucket = "drops", PathStyle = true },
+        }));
+        Assert.Equal(new OutboundDestination("db.example", 1433), HostedDestinations.Database(new ConnectionDefinition { Name = "e", Engine = "sqlserver", Address = new AddressSpec { Host = @"DB.example\SQL2022" } }));
+    }
+
+    [Fact]
+    public async Task An_http_connection_to_a_host_off_the_list_is_refused_when_it_opens()
+    {
+        var gate = new OutboundGate(OutboundList.Parse(["https://api.example"], "test"), "runner", _audit);
+        var runtime = Runtime([new ConnectionDefinition { Name = "far", Kind = ConnectionKinds.Http, Endpoint = "https://far.example/v1/" }], gate);
+        var refused = await Refused(() => runtime.OpenAsync(Open("far", "far", HttpApi.Id), CancellationToken.None));
+        Assert.Equal("outbound-refused", refused.Failure.Code);
+        Assert.Contains(_audit.Calls, c => c is { Operation: "open", Outcome: HostedCallOutcome.Refused, FailureCode: "outbound-refused", Binding.Slot: "far" });
+    }
+}

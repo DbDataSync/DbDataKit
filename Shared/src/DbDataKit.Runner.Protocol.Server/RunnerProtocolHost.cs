@@ -27,6 +27,9 @@ public sealed class RunnerProtocolHostOptions
 
     /// <summary>The clock token expiry reads. Default: the system clock.</summary>
     public TimeProvider? Time { get; init; }
+
+    /// <summary>gRPC interceptors that run after the run-token check, each one instance for every call: a host that records what crosses the socket adds one. None by default.</summary>
+    public IReadOnlyList<Grpc.Core.Interceptors.Interceptor> Interceptors { get; init; } = [];
 }
 
 /// <summary>
@@ -91,9 +94,11 @@ public sealed class RunnerProtocolHost : IAsyncDisposable
         });
         builder.Services.AddSingleton(sessions);
         builder.Services.AddSingleton(answers);
+        foreach (var interceptor in options.Interceptors) builder.Services.AddSingleton(interceptor.GetType(), interceptor);
         builder.Services.AddGrpc(grpc =>
         {
             grpc.Interceptors.Add<RunTokenInterceptor>();
+            foreach (var interceptor in options.Interceptors) grpc.Interceptors.Add(interceptor.GetType());
             grpc.MaxReceiveMessageSize = 64 * 1024 * 1024;
             grpc.EnableDetailedErrors = false;
         });
