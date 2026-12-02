@@ -16,6 +16,7 @@ __pycache__/
 .bun-archives/
 .jdbc-jars/
 .apt-archives/
+.playwright-deps/
 
 # The development instance (scripts/dev-instance.sh): stamps, data folders and logs
 .dev/

@@ -1,0 +1,92 @@
+name: Install Playwright's Chromium and the packages it needs
+description: >
+  Asks the Playwright of a test folder which of Chromium's Ubuntu packages this runner lacks (npx playwright install-deps --dry-run chromium),
+  installs them through .github/actions/apt-cache, so an outage of Ubuntu's servers does not fail the browser stories, then downloads the browser
+  (npx playwright install chromium, without --with-deps: that would run apt-get against the mirror itself). Playwright's answer is kept in the
+  Actions cache for the runner image and the Playwright release, so a job asks only when one of them is new. The packages' folder is named after the
+  Playwright release, so a new release, whose package list may differ, starts a folder of its own. Needs the repository checked out and npm ci run
+  in the folder. docs/ci-lessons.md, "Package mirror outages".
+
+inputs:
+  name:
+    description: The job's name for its packages (kit-playwright, build-playwright); the Playwright release is added to it.
+    required: true
+  working-directory:
+    description: The test folder whose node_modules holds Playwright (after npm ci).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Find the Playwright release
+      id: version
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        NAME: ${{ inputs.name }}
+      run: |
+        set -euo pipefail
+        # the release of playwright-core, which holds the package list and the browser's build (read from its package.json: npx costs a second)
+        version="$(node -p "require('playwright-core/package.json').version" 2>/dev/null || true)"
+        if [ -z "$version" ]; then echo "::error::playwright-chromium: no Playwright in $PWD; run npm ci first"; exit 1; fi
+        echo "name=$NAME-$version" >> "$GITHUB_OUTPUT"
+        # what is missing depends on the runner image (ImageOS and ImageVersion are set on GitHub's runners) and on the Playwright release
+        echo "key=playwright-deps-$NAME-$version-${ImageOS:-$RUNNER_OS}-${ImageVersion:-unknown}-$RUNNER_ARCH" >> "$GITHUB_OUTPUT"
+    - name: Restore Playwright's answer for this runner image
+      id: restore
+      uses: actions/cache/restore@v4
+      with:
+        path: .playwright-deps/${{ inputs.name }}
+        key: ${{ steps.version.outputs.key }}
+    - name: Ask Playwright for the packages Chromium needs
+      if: ${{ steps.restore.outputs.cache-hit != 'true' }}
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        ANSWER: ${{ github.workspace }}/.playwright-deps/${{ inputs.name }}/packages
+      # The dry run simulates apt-get install of Playwright's list against this runner's package lists and prints what is missing, one name a line
+      # under "Missing system dependencies (N):" (exit code 1), or "All system dependencies are installed." (exit code 0). It downloads nothing.
+      run: |
+        set -uo pipefail
+        # exit code 1 is an answer (packages are missing), so the step's -e must not end it here
+        status=0
+        out="$(npx --no-install playwright install-deps --dry-run chromium 2>&1)" || status=$?
+        printf '%s\n' "$out"
+        if grep -q '^All system dependencies are installed\.' <<< "$out"; then
+          packages=""
+        elif grep -q '^Missing system dependencies' <<< "$out"; then
+          packages="$(printf '%s\n' "$out" | sed -n '/^Missing system dependencies/,$p' | sed -n 's/^  \([a-z0-9][a-z0-9+.:-]*\)$/\1/p' | tr '\n' ' ')"
+          packages="${packages% }"
+          if [ -z "$packages" ]; then echo "::error::playwright-chromium: Playwright said packages are missing but named none"; exit 1; fi
+        else
+          echo "::error::playwright-chromium: Playwright did not say which packages Chromium needs (exit code $status); its output is above"
+          exit 1
+        fi
+        mkdir -p "$(dirname "$ANSWER")"
+        printf '%s\n' "$packages" > "$ANSWER"
+    - name: Keep Playwright's answer
+      if: ${{ steps.restore.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@v4
+      with:
+        path: .playwright-deps/${{ inputs.name }}
+        key: ${{ steps.version.outputs.key }}
+    - name: Read Playwright's answer
+      id: deps
+      shell: bash
+      env:
+        ANSWER: ${{ github.workspace }}/.playwright-deps/${{ inputs.name }}/packages
+      run: |
+        set -euo pipefail
+        packages="$(cat "$ANSWER")"
+        echo "Packages Chromium needs on this runner: ${packages:-none}"
+        echo "packages=$packages" >> "$GITHUB_OUTPUT"
+    - name: Install the packages from the cache
+      if: ${{ steps.deps.outputs.packages != '' }}
+      uses: ./.github/actions/apt-cache
+      with:
+        name: ${{ steps.version.outputs.name }}
+        packages: ${{ steps.deps.outputs.packages }}
+    - name: Download the browser
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: npx --no-install playwright install chromium
