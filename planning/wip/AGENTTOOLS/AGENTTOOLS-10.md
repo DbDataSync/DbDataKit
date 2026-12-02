@@ -2,16 +2,14 @@
 
 ## Built so far
 
-- Nothing yet: the design is read (the module's tools, `GroupStoreApi`, the operations library, `MapServerOperations`, the Workspace's pattern).
+- `GatewayOperations`, the module's tools over them, `MapServerOperations` on the management API, the golden, the Gateway and console tests.
+- Docs: serving-layer.md ("The mcp module"), agent-tools.md ("The Gateway's tools"), the Operations README.
+- Planning: the row rewritten to what is left, proposals AGENTTOOLS-P46 to P51.
 
-## Plan
+## Left
 
-- `GatewayOperations` (DbDataGateway.Server/Serving): the module's tools as operations, noun first (`semantic-model list|describe|query`,
-  `view list|validate`, `entity-model list|describe`, `entity-row list|write`, `dashboard draft`, `report draft`, `layout add`, `view pin`).
-- The module keeps its protocol, approvals and tool names; each of its tools runs its operation through the Gateway's pipeline.
-- The management API maps the operations with `MapServerOperations`, recorded with `ServerOperationAudit`.
-- `GroupStoreApi` gets role-free paths for what the operations call; the routes keep their role checks.
+- The whole Gateway suite with the engines, the repository checks, then delete this file.
 
-## Open questions
+## Open questions and defaults
 
-## Defaults taken
+- Written as AGENTTOOLS-P46 to P51 in planning/AGENTTOOLS.md.
