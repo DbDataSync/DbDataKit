@@ -7,6 +7,7 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\DbDataKit.Runner.Connectors\DbDataKit.Runner.Connectors.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Sql.Polyglot\DbDataKit.Sql.Polyglot.csproj" />
   </ItemGroup>
   <Import Project="..\..\build\DuckDb.Native.targets" />
 </Project>

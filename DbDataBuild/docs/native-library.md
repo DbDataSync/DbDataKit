@@ -1,7 +1,8 @@
 # The native SQL library
 
 DbDataBuild parses and transpiles SQL with [polyglot-sql](https://github.com/tobilg/polyglot), a Rust library, through its C FFI build
-(`polyglot_sql_ffi`: `libpolyglot_sql_ffi.so` on Linux, `polyglot_sql_ffi.dll` on Windows), bound with P/Invoke in `DbDataBuild.Sql`. The
+(`polyglot_sql_ffi`: `libpolyglot_sql_ffi.so` on Linux, `polyglot_sql_ffi.dll` on Windows), bound with P/Invoke in the shared library
+`DbDataKit.Sql.Polyglot`, which the Runner also uses to check read-only statements; `DbDataBuild.Sql` is Build's facade over it. The
 binding uses twelve entry points (`polyglot_parse`, `_generate`, `_transpile_with_options`, `_validate_with_options`, `_analyze_query`, `_format`,
 `_output_columns`, `_dialect_list`, `_version` and the three `_free_*`); all are exported by the published Linux and Windows libraries.
 
@@ -36,7 +37,8 @@ conformance suites run against it before a release.
 ## Moving to a newer release
 
 1. In a polyglot checkout: `git rev-parse vX.Y.Z^{commit}`. Take the two archive hashes from the release's `checksums.sha256`.
-2. Edit `scripts/polyglot.pin` and `PolyglotNative.PinnedCommit` (a unit test ties them together).
+2. Edit `scripts/polyglot.pin` and `PolyglotNative.PinnedCommit` in `Shared/src/DbDataKit.Sql.Polyglot/PolyglotNative.cs` (a unit test ties them
+   together).
 3. `scripts/fetch-native.sh all`, then `scripts/gen-ast-types.sh <polyglot checkout at the commit>` (rewrites the pin line of
    `expression-types.txt` and adds any new node tags).
 4. Run the unit suite, regenerate goldens for anything the generator changed, and run the conformance suites.

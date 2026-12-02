@@ -97,6 +97,16 @@ jobs:
         shell: pwsh
         run: ./scripts/fetch-duckdb.ps1
 
+      # The polyglot-sql library (DbDataBuild/scripts/polyglot.pin): DbDataKit.Sql.Polyglot copies it beside the tests, and its tests and the connector
+      # runtime's read-only check fail rather than skip without it. Git Bash runs the script on Windows.
+      - uses: ./.github/actions/native-cache
+      - name: Fetch the pinned polyglot library
+        working-directory: DbDataBuild
+        shell: bash
+        run: |
+          scripts/fetch-native.sh
+          echo "DBDATAKIT_TEST_REQUIRE_POLYGLOT=true" >> "$GITHUB_ENV"
+
       # The app bundler's tests (AP01) build with the pinned Bun (bun.pin); Linux only, and they fail rather than skip without it.
       - name: Fetch the pinned Bun
         if: runner.os == 'Linux'
