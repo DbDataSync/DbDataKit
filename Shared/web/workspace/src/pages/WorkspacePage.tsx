@@ -26,6 +26,7 @@ import { SyncFileEditor, SyncSetOverview } from './SyncSetPanel'
 import { IntegrationManifestEditor, IntegrationOverview } from './IntegrationPanel'
 import { editorKindOf } from '../editors'
 import { TableFileFileEditor } from './TableFilePanel'
+import { SeedsPanel } from './SeedsPanel'
 import { useLiveCheck } from '../useLiveCheck'
 
 const when = (iso: string) => (iso ? new Date(iso).toLocaleString() : '')
@@ -204,7 +205,7 @@ function HistoryPanel({ project, id }: { project: string; id: string }) {
   )
 }
 
-const TABS = ['changes', 'history', 'builds', 'check', 'models', 'compile', 'views', 'catalog', 'scripts', 'provisioning', 'deploy', 'rows', 'sample', 'runs'] as const
+const TABS = ['changes', 'history', 'builds', 'check', 'models', 'compile', 'views', 'catalog', 'scripts', 'provisioning', 'deploy', 'rows', 'sample', 'seeds', 'runs'] as const
 type Tab = typeof TABS[number]
 const tabOf = (value: string | null): Tab => (TABS as readonly string[]).includes(value ?? '') ? value as Tab : 'changes'
 
@@ -302,6 +303,7 @@ function FilesArea({ project, id, kind, editable, canWrite, openFile, openTab, s
         {kind === 'store' && t('rows', 'Rows')}
         {kind === 'store' && t('deploy', 'Deploy')}
         {kind === 'store' && t('sample', 'Sample')}
+        {(kind === 'build' || kind === 'store') && t('seeds', 'Seeds')}
         {(kind === 'build' || kind === 'sync') && t('catalog', 'Catalog')}
         {(kind === 'build' || kind === 'sync') && t('runs', 'Runs')}
         {t('builds', 'Builds')}
@@ -325,6 +327,8 @@ function FilesArea({ project, id, kind, editable, canWrite, openFile, openTab, s
           ? <StoreRowsPanel paths={paths} canWrite />
         : tab === 'sample' && kind === 'store'
           ? <StoreSamplePanel project={project} id={id} />
+        : tab === 'seeds' && (kind === 'build' || kind === 'store')
+          ? <SeedsPanel project={project} id={id} kind={kind} canWrite={editable && canWrite} onOpen={openFile} />
         : tab === 'deploy' && kind === 'store'
           ? <StoreDeployPanel project={project} id={id} paths={paths} />
         : tab === 'catalog' && (kind === 'build' || kind === 'sync')

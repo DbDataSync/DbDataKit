@@ -102,6 +102,16 @@ export interface ProvisioningPlan { replication: string; cache_generated_at: str
 export interface EntitySample { table: string; file: string | null; count: number; columns: { name: string; type: string; nullable: boolean }[]; rows: (string | null)[][] }
 /** What a store project's Sample answered: every entity's rows, or why the run stopped (naming its file). */
 export interface StoreSampleResult { ok: boolean; error: string | null; seed: number; scale: number; entities: EntitySample[] }
+/** A column of a table a seed fills, as the model declares it (the type DuckDB runs the seed in). */
+export interface SeedColumn { name: string; type: string; nullable: boolean }
+/** A table of a draft's model a seed can fill: its columns and key, the connections a build project loads it on, and the file of its seed (null: none yet). */
+export interface SeedTableInfo { table: string; columns: SeedColumn[]; key: string[]; connections: string[]; seed: string | null }
+/** A table's delete guard: set by `seeds/delete-guards.yaml` or the default (at most half of the rows deleted by one load); `none` checks nothing. */
+export interface SeedGuard { set: boolean; mode: 'none' | 'ratio'; max_ratio: number | null }
+/** One seed as it ran: its table and file, its row count, its columns and key, where it is loaded, its guard and its first rows as text. */
+export interface SeedPreview { table: string; file: string; count: number; columns: SeedColumn[]; key: string[]; connections: string[]; guard: SeedGuard; rows: (string | null)[][] }
+/** What the Workspace answered of a draft's seeds: the tables a seed can fill, the seeds that ran, and what a deploy would refuse (each naming its file). */
+export interface SeedsResult { kind: string; ok: boolean; errors: string[]; warnings: string[]; tables: SeedTableInfo[]; seeds: SeedPreview[] }
 export interface SampleOptions { models?: string[]; rows?: number; seed?: number; limit?: number }
 
 const enc = encodeURIComponent
@@ -129,6 +139,8 @@ export const workspaceApi = {
   sample: (project: string, id: string, options: SampleOptions = {}) => request<SampleResult>(`${ws(project, id)}/sample`, json(options)),
   /** A store project's sample rows per entity (its `samples/` queries and table files, the generator for the rest), offline, the draft untouched: the same seed gives the same rows. */
   storeSample: (project: string, id: string, options: { seed?: number; scale?: number; limit?: number } = {}) => request<StoreSampleResult>(`${ws(project, id)}/store-sample`, json(options)),
+  /** A build or store draft's seeds run as a deploy would run them, offline: each seed's first `limit` rows, its guard, and what a deploy would refuse; the draft untouched and no target opened. */
+  seeds: (project: string, id: string, limit = 50) => request<SeedsResult>(`${ws(project, id)}/seeds`, json({ limit })),
   /** The scripts of a Sync draft with the slot each fills (`dbdatasync script list`, on a copy). */
   scripts: (project: string, id: string) => request<ToolAnswer<{ scripts: ScriptEntry[] }>>(`${ws(project, id)}/scripts`),
   /** The column lineage of a Build draft as `project show graph --columns` computes it, read only (plan 33 SC20h); with `column` (`model.column`) also what that column comes from and what is built from it. `data` is the tool's own document. */

@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { BuildSummary, StagedRun, StagedRunStarted } from '../api'
-import { ContractResult, DeployResult, StoreDeployPanel, allowancesOf, canApply, canContract, contractReportOf, deployReportOf, followBuild, modelsOf, packageOf, reportLine, storageConnectionOf, type ContractReport, type DeployReport } from './StoreDeployPanel'
+import { ContractResult, DeployResult, StoreDeployPanel, allowancesOf, canApply, seedLine, canContract, contractReportOf, deployReportOf, followBuild, modelsOf, packageOf, reportLine, storageConnectionOf, type ContractReport, type DeployReport } from './StoreDeployPanel'
 
 const report = (over: Partial<DeployReport> = {}): DeployReport =>
   ({ model: 'territories', schema: 'territories', engine: 'postgres', action: 'create', dryRun: true, applied: false, statements: ['create table territory', 'create table territory_history'], blocked: [], notes: [], ...over })
@@ -51,6 +51,26 @@ describe('deploying a Store model on a Runner (plan 33 SC24)', () => {
     expect(html).toContain('Blocked: drop column x')
     expect(html).toContain('a note')
     expect(html).toContain('href="/servers/runner-1/runs?run=11111111-2222-3333-4444-555555555555"')
+  })
+  it('allows a deploy whose tables are up to date when it would change the rows of a seed, and says so', () => {
+    const seeds = [{ table: 'territories.territory', file: 'seeds/territories/territory.yaml', rows: 3, inserted: 1, updated: 1, deleted: 1 }]
+    const upToDate = report({ action: 'none', statements: [], seeds })
+    expect(canApply(upToDate)).toBe(true)
+    expect(canApply(report({ action: 'none', statements: [], seeds: [{ ...seeds[0]!, inserted: 0, updated: 0, deleted: 0 }] }))).toBe(false)
+    expect(reportLine(upToDate)).toBe('The tables of territories in territories (postgres) are what the model says; a deploy would change the rows of its seeds.')
+    expect(seedLine(seeds[0]!, true)).toBe('territories.territory: 3 row(s) from seeds/territories/territory.yaml, would be 1 inserted, 1 updated, 1 deleted.')
+    expect(seedLine({ ...seeds[0]!, inserted: 0, updated: 0, deleted: 0 }, true)).toContain('already in the table')
+  })
+  it('draws what each seed would insert, update and delete', () => {
+    const seeds = [{ table: 'territories.territory', file: 'seeds/territories/territory.yaml', rows: 3, inserted: 2, updated: 0, deleted: 1 }]
+    const html = renderToStaticMarkup(<MemoryRouter><DeployResult result={{ deploy: 'd', started, run: run(report({ seeds })) }} /></MemoryRouter>)
+    expect(html).toContain('data-testid="wsp-deploy-seeds"')
+    expect(html).toMatch(/data-testid="wsp-deploy-seed" data-table="territories.territory" data-inserted="2" data-updated="0" data-deleted="1"/)
+  })
+  it('as the Seeds tab draws it, leaves out the contract step', () => {
+    const html = renderToStaticMarkup(<MemoryRouter><QueryClientProvider client={new QueryClient()}><StoreDeployPanel project="p" id="d" paths={['models/territories.yaml']} seedsOnly /></QueryClientProvider></MemoryRouter>)
+    expect(html).toContain('data-testid="wsp-deploy-dry"')
+    expect(html).not.toContain('data-testid="wsp-contract"')
   })
   it('says the failure of a run that failed', () => {
     const html = renderToStaticMarkup(<MemoryRouter><DeployResult result={{ deploy: 'd', started, run: run(null, { outcome: 'failed', failure: { kind: 'Permanent', message: 'The login was refused.' } }) }} /></MemoryRouter>)
