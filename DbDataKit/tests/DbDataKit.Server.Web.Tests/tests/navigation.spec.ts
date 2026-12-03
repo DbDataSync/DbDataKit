@@ -14,10 +14,10 @@ const groups: [string, [string, string, string][]][] = [
   ['Operate', [['Monitoring', 'rail-monitoring', '/monitoring'], ['Runs', 'rail-runs', '/runs'], ['Approvals', 'rail-approvals', '/approvals'], ['Delivery', 'rail-delivery', '/delivery'], ['Tracking', 'rail-tracking', '/tracking']]],
   ['Agents and knowledge', [['Agents', 'rail-agents', '/agents'], ['Knowledge', 'rail-knowledge', '/knowledge']]],
   ['Servers', [['All servers', 'rail-instances', '/instances'], ['Add a server', 'rail-add-server', '/add-server']]],
-  ['Settings', [['Connections', 'rail-connections-all', '/connections'], ['Bindings', 'rail-bindings', '/bindings'], ['Secrets', 'rail-secrets', '/secrets'], ['Users', 'rail-users', '/users'], ['Audit', 'rail-audit', '/audit'], ['Setup', 'rail-setup', '/setup']]],
+  ['Settings', [['Connections', 'rail-connections-all', '/connections'], ['Bindings', 'rail-bindings', '/bindings'], ['Secrets', 'rail-secrets', '/secrets'], ['Users', 'rail-users', '/users'], ['Audit', 'rail-audit', '/audit'], ['History', 'rail-config-history', '/config-history'], ['Setup', 'rail-setup', '/setup']]],
   ['', [['Docs', 'rail-docs', '/docs']]],
 ]
-const adminOnly = new Set(['rail-instances', 'rail-add-server', 'rail-secrets', 'rail-users', 'rail-audit', 'rail-setup'])
+const adminOnly = new Set(['rail-instances', 'rail-add-server', 'rail-secrets', 'rail-users', 'rail-audit', 'rail-config-history', 'rail-setup'])
 
 /**
  * What the navigation shows, read from the page: each group's heading and the names of its entries. The servers paired by the stories before this one

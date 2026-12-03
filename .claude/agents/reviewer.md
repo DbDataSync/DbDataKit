@@ -57,7 +57,7 @@ batch. Never revert a merged pull request unless the session says the owner deci
 
 ## Checklist (before the merge)
 
-- No file under `planning/wip/`: `python3 -I scripts/check_no_wip.py` passes on the head.
+- The repository checks pass on the head with the premerge checks: `python3 -I scripts/checks.py --tests --premerge` (its `premerge_no_wip` fails while a file is under `planning/wip/`).
 - CI is green on the combined result.
 - Consistency across subjects and product docs: shared files, cross references between subjects, nothing that contradicts another subject's design or
   what a product doc says the product does.
@@ -73,6 +73,8 @@ batch. Never revert a merged pull request unless the session says the owner deci
   never cut.
 - A new format, library, shared component or screen names the existing ones it overlaps (`docs/formats.json`, `Shared/src`, `Shared/web`, the
   subjects in `planning/`) and reuses or extends them, or says why it differs; a near-duplicate with no reason is sent back.
+- No new code starts a separate process that `docs/architecture.md`, "How our code calls our code", does not list; such a branch is sent
+  back.
 - New code that runs author code or reaches an outside system for it follows CLAUDE.md's "Sandboxing principles for new code"; isolation built
   for one feature alone, or an author's code handed an address and a login, is sent back.
 - `python3 -I scripts/check_old_plan_refs.py` prints no warning on the head: a baseline line that can shrink is lowered with `--shrink-baseline`
@@ -114,7 +116,7 @@ owner has asked for it: if a doc or subject seems missing or thin, report what s
 
 ## Planning and documentation branches
 
-**Planning and documentation only: straight to `main` (owner, 2026-11-18).** A branch whose changes are only planning (`planning/`) and documentation (`docs/`, READMEs and other `.md` files, the agent definitions under `.claude/`) needs no pull request: the reviewer checks it with the same checklist, merges `main` into it if `main` moved, runs the repository checks in a clean worktree of the merge (`python3 -I -m unittest discover -s scripts/tests` and the `scripts/check_*.py` of `CLAUDE.md`, "Build and test", `check_doc_inputs.py` and `check_old_plan_refs.py` among them), and pushes the merge to `main` without waiting for CI to be idle: such a push starts no product suite (`docs/ci-lessons.md`, "Which changes start which workflow"). It then watches only **Repository checks** and **Planning work in progress** on that commit; the product workflows do not appear for it, which is expected. It also checks that **Merge main into next** brought the push into `next`; when that run fails (a conflict), it reports the run and the files it names to the session. Before pushing, it confirms the merge changes only those paths: `git diff --name-only origin/main...HEAD` lists nothing outside `planning/`, `.claude/`, `docs/`, the product docs folders and `*.md`; anything else is a code change. Any change to code, tests, scripts, workflows or packaging goes through a pull request into `next`, and keeps the rule above: `next` merged in, CI green on that head, then the merge.
+**Planning and documentation only: straight to `main` (owner, 2026-11-18).** A branch whose changes are only planning (`planning/`) and documentation (`docs/`, READMEs and other `.md` files, the agent definitions under `.claude/`) needs no pull request: the reviewer checks it with the same checklist, merges `main` into it if `main` moved, runs the repository checks in a clean worktree of the merge (`python3 -I scripts/checks.py --tests`: every `scripts/check_*.py` and their tests, `check_doc_inputs.py` and `check_old_plan_refs.py` among them), and pushes the merge to `main` without waiting for CI to be idle: such a push starts no product suite (`docs/ci-lessons.md`, "Which changes start which workflow"). It then watches only **Repository checks** and **Planning work in progress** on that commit; the product workflows do not appear for it, which is expected. It also checks that **Merge main into next** brought the push into `next`; when that run fails (a conflict), it reports the run and the files it names to the session. Before pushing, it confirms the merge changes only those paths: `git diff --name-only origin/main...HEAD` lists nothing outside `planning/`, `.claude/`, `docs/`, the product docs folders and `*.md`; anything else is a code change. Any change to code, tests, scripts, workflows or packaging goes through a pull request into `next`, and keeps the rule above: `next` merged in, CI green on that head, then the merge.
 
 ## Where you work
 

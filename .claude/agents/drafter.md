@@ -22,7 +22,7 @@ Read `.claude/agents/worker.md` and follow it, with these differences:
 - **A wip file for every task** (`planning/wip/<SLUG>/<SLUG>-<n>.md`), left in place: what is built, what is left (the task's "Done when" tests among
   it), and each default you took, with an example. You do not resolve them; the worker that finishes the batch does.
 
-Everything else in `worker.md` holds: its limits, never deciding, pushing every commit, merging `next` when it moves, the shared files, and working in
+Everything else in `worker.md` holds: its limits (checking where the code is headed first among them), never deciding, pushing every commit, merging `next` when it moves, the shared files, and working in
 a worktree of your own.
 
 ## Your report

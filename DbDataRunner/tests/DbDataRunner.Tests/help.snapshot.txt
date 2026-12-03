@@ -86,8 +86,10 @@ dbdatarunner package: Packages in a runner: install into this runner's own state
 Verbs:
   package require-signatures [on|off] [--repo <server directory>]
       Show, or with on or off set, whether this runner refuses a version that is not signed (plan 30 section 6.2; the signature check itself is not built yet, so 'on' refuses every publish) [Target writes (data only)]
+  package require-trial-run [on|off] [--repo <server directory>]
+      Show, or with on or off set, whether a version reaches production only after a trial run: a run that succeeded in a channel other than prod, where its connections are bound to that channel's own (plan 27a IX16; a dry run does not count) [Target writes (data only)]
   package require-sandbox-run [on|off] [--repo <server directory>]
-      Show, or with on or off set, whether a version reaches production only after a sandbox run: a run that succeeded in a channel other than prod, where its connections are bound to that channel's own (plan 27a IX16; a dry run does not count) [Target writes (data only)]
+      The former name of require-trial-run: it does the same and warns, naming the new verb [Target writes (data only)]
   package allow-production-binding <package> <slot> <channel> [--confirm] [--revoke] [--note <text>] [--repo <server directory>]
       Choose, as an explicit and recorded act, that a channel other than prod uses the connection prod uses for a slot of the package (plan 27a IX17): what the task sends or writes there reaches production's far side. Without --confirm nothing changes; --revoke takes the choice back [Target writes (data only)]
   package install <manifest.yaml> <directory> [--channel <name>] [--repo <server directory>]

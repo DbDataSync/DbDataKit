@@ -92,13 +92,14 @@ public static class ConsoleHost
         // where the console's operations record a call an agent or a command made (a person's web call is the audit trail's)
         builder.Services.AddSingleton<DbDataKit.Operations.IOperationAudit, ConsoleOperationAudit>();
         // the console's one path for its operations: an agent's call meets the install policy's agent data rules and its prompting, read again on every call; registered before the sign-in's default
-        builder.Services.AddSingleton(sp => new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions
+        builder.Services.AddSingleton(sp => new DbDataKit.Operations.OperationPipelineOptions
         {
             Audit = sp.GetRequiredService<DbDataKit.Operations.IOperationAudit>(),
             Rules = [new DbDataKit.Agents.AgentDataRuleStage(() => DbDataKit.Agents.AgentDataRules.From(sp.GetRequiredService<ConsoleAgents>().ReadPolicy(), "agent-policy.yml",
                 sp.GetRequiredService<ConsoleModels>().ReadProviders().Where(p => p.Result.Ok).Select(p => p.Result.Definition!)))],
             Prompting = (operation, caller) => DbDataKit.Agents.OperationPrompting.From(sp.GetRequiredService<ConsoleAgents>().Policy(out _).Prompting)(operation, caller),
-        }));
+        });
+        builder.Services.AddSingleton(sp => new DbDataKit.Operations.OperationPipeline(sp.GetRequiredService<DbDataKit.Operations.OperationPipelineOptions>()));
         // the operations of the servers the console manages, offered on its MCP endpoint beside its own and relayed to each server as the person
         builder.Services.AddSingleton<ConsoleServerOperations>();
         builder.Services.AddSingleton<ConsoleMcp>();
@@ -140,8 +141,10 @@ public static class ConsoleHost
         // the model providers (connections of kind model-provider) and the slots of bindings.yml (plan 27a AG05, IX23): what an agent's slot is bound to; a test gives its own IAgentModels and ModelHttp
         builder.Services.TryAddSingleton<ModelHttp>();
         // the connections of outside systems (plan 27a IX01): connections/ in the console's directory
-        builder.Services.AddSingleton(sp => new ConsoleConnections(settings, sp.GetRequiredService<EncryptedFileSecretStore>()));
-        builder.Services.AddSingleton(sp => new ConsoleBindings(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<AuditLog>(), sp.GetRequiredService<StateDatabase>()));
+        builder.Services.AddSingleton<ServerAreaOperations>();
+        builder.Services.AddSingleton(sp => new ConsoleConfigRepository(settings.Directory, sp.GetService<ILogger<ConsoleConfigRepository>>()));
+        builder.Services.AddSingleton(sp => new ConsoleConnections(settings, sp.GetRequiredService<EncryptedFileSecretStore>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
+        builder.Services.AddSingleton(sp => new ConsoleBindings(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<AuditLog>(), sp.GetRequiredService<StateDatabase>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
         builder.Services.AddSingleton<ConsoleRunnerBindings>();
         builder.Services.AddSingleton<ConsoleCatalogRead>();   // the shape of a Workspace project's connection, read from a Runner channel as the signed-in person
         builder.Services.AddSingleton<ConsoleDevelopmentLogins>();   // a development login a Workspace screen sends, put on a Runner as the signed-in person; the Workspace server never receives it
@@ -154,13 +157,12 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleReleases>();   // plan 21 CH02: releases, one approval, run as the person who starts them
         builder.Services.AddSingleton<ConsoleModels>(sp => new ConsoleModels(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<ConsoleBindings>(), sp.GetRequiredService<ModelHttp>()));
         builder.Services.TryAddSingleton<IAgentModels>(sp => sp.GetRequiredService<ConsoleModels>());
-        builder.Services.TryAddSingleton<IAgentToolSource, ConsoleToolSource>();
+        // the console's agents call the operations its MCP endpoint offers, as their person; a test gives its own
+        builder.Services.TryAddSingleton<IAgentOperations, ConsoleAgentOperations>();
         builder.Services.AddSingleton<ConsoleKnowledge>();
         builder.Services.AddSingleton(sp => new ConsoleKnowledgeIndex(settings, sp.GetRequiredService<ConsoleKnowledge>(), sp.GetRequiredService<ConsoleModels>(), log: sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Server.KnowledgeIndex")));
         builder.Services.AddSingleton<ConsoleAgents>();
         builder.Services.AddSingleton<ConsoleEvaluation>();   // the evaluation sets of the agents (plan 27a AG23, AG24)
-        // an outside agent (`ui mcp --report-to`) signs in as the person with a token made on the Agents page, as Basic credentials, and reaches the outside endpoints only
-        builder.Services.AddSingleton<IPasswordCredentials>(sp => new AgentTokenCredentials(sp.GetRequiredService<ConsoleAgents>().Store, sp.GetRequiredService<IUserAccounts>(), sp.GetRequiredService<McpClientConnections>()));
         // an outside agent that connects through a registered MCP client signs in as the person who registered it, with the client's token as a bearer token
         // a client is registered through an external model connection; removing the connection removes its clients
         builder.Services.AddSingleton<McpClientConnections>();
@@ -200,6 +202,9 @@ public static class ConsoleHost
         configure?.Invoke(builder.Services);
 
         var app = builder.Build();
+        // the configuration repository is opened at the start, so a file changed or deleted on the machine while the console was stopped shows as uncommitted
+        if (!app.Services.GetRequiredService<ConsoleConfigRepository>().Available)
+            log("The console's directory could not be kept as a git repository; changes to its configuration files are saved but not committed. The log says why.");
         if (settings.Development)
         {
             DevelopmentAdministrator.Ensure(app.Services.GetRequiredService<IUserAccounts>());
@@ -251,11 +256,19 @@ public static class ConsoleHost
         // A session that came from the identity home asks the home again for the person's roles when the last answer is old (plan 13a U17); before authentication, so a session the home ended is refused on this very request.
         if (settings.Home is not null) app.UseFederationRefresh();
         app.UseAuthentication();
-        // a request signed in with an outside agent's token is not a person at a screen: it reaches the outside endpoints and the answer to who it is, nothing else
+        app.Use(async (context, next) =>
+        {
+            // the person a request acts for names the commits of the configuration files it changes
+            var user = context.User;
+            if (user.Identity?.IsAuthenticated == true)
+                ConsoleConfigRepository.Current = new ConfigActor(user.FindFirst(Auth.UserIdClaim)?.Value ?? user.Identity.Name ?? "unknown", user.Identity.Name ?? "unknown");
+            await next();
+        });
+        // a request signed in with a token rather than a session is not a person at a screen: it reaches the MCP endpoint and the answer to who it is, nothing else
         app.Use(async (context, next) =>
         {
             if ((context.User.HasClaim(PasswordCredentials.MethodClaim, PasswordCredentials.Method) || context.User.HasClaim(PasswordCredentials.MethodClaim, AgentClientClaims.Method))
-                && !AgentTokenCredentials.Allows(context.Request.Path))
+                && !McpClientCredentials.Allows(context.Request.Path))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 await context.Response.WriteAsJsonAsync(new { error = "A token made for an outside agent reaches only what an outside agent needs. Sign in to use the rest of the console." });

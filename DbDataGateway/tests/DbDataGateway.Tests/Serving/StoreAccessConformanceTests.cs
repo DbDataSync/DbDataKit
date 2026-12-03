@@ -72,4 +72,53 @@ public sealed class StoreAccessConformanceTests
         Assert.Equal("mask:hash", (string)masked["access"]!);
         Assert.Equal(["code", "region"], api.Schema(Who("dee"), "sales").Body["entities"]!.AsArray().Single()!["attributes"]!.AsArray().Select(a => (string)a!["name"]!).ToArray());
     }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task An_agent_reads_one_row_and_a_change_request_through_the_mcp_module_as_the_persons_row_and_column_rules_leave_them(string engine)
+    {
+        await using var rig = await ModuleAccessRig.StartAsync(engine, "off");
+        await rig.PublishEntitiesAsync("{ subject: east, dataset: territory, column: region, treatment: mask }", "{ subject: nullers, dataset: territory, column: region, treatment: hide }");
+        async Task<System.Text.Json.Nodes.JsonNode> Call(string person, string tool, System.Text.Json.Nodes.JsonObject arguments)
+        {
+            using var http = ModuleAccessRig.Trusting();
+            var call = new System.Text.Json.Nodes.JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/call", ["params"] = new System.Text.Json.Nodes.JsonObject { ["name"] = tool, ["arguments"] = arguments } };
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"https://127.0.0.1:{rig.McpPort}/mcp") { Content = new StringContent(call.ToJsonString(), System.Text.Encoding.UTF8, "application/json") };
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", rig.People[person].Token);
+            using var response = await http.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            return System.Text.Json.Nodes.JsonNode.Parse(await response.Content.ReadAsStringAsync())!["result"]!;
+        }
+        System.Text.Json.Nodes.JsonObject Row(string code) => new() { ["model"] = "sales", ["entity"] = "territory", ["key"] = new System.Text.Json.Nodes.JsonObject { ["code"] = code } };
+
+        // one row: Ada (east) reads E1 with its region masked and does not find W1, which her rules leave out; Cy (nullers) reads X1 without its region; Dee, whom no rule names, finds nothing
+        var e1 = await Call("ada", "entity_row_show", Row("E1"));
+        Assert.False((bool)e1["isError"]!, e1.ToJsonString());
+        Assert.Equal("********", (string)e1["structuredContent"]!["values"]!["region"]!);
+        var w1 = await Call("ada", "entity_row_show", Row("W1"));
+        Assert.True((bool)w1["isError"]!);
+        Assert.Contains("`territory` has no such row.", (string)w1["content"]![0]!["text"]!);
+        var x1 = await Call("cy", "entity_row_show", Row("X1"));
+        Assert.False((bool)x1["isError"]!, x1.ToJsonString());
+        Assert.False(x1["structuredContent"]!["values"]!.AsObject().ContainsKey("region"));
+        Assert.True((bool)(await Call("dee", "entity_row_show", Row("E1")))["isError"]!);
+
+        // a change request proposes three changes: an update of E1, an update of W1 and a new row Z1
+        var proposed = new GroupChangeRequests(rig.Get<DbDataKit.State.StateDatabase>()).Propose("sales", new StoreCaller("u-bea", "Bea", false, DbDataKit.Web.Trust.ServerRole.Author), "regions", new System.Text.Json.Nodes.JsonArray(
+            new System.Text.Json.Nodes.JsonObject { ["action"] = "update", ["entity"] = "territory", ["key"] = new System.Text.Json.Nodes.JsonObject { ["code"] = "E1" }, ["expected_version"] = 1, ["values"] = new System.Text.Json.Nodes.JsonObject { ["region"] = "Eastern" } },
+            new System.Text.Json.Nodes.JsonObject { ["action"] = "update", ["entity"] = "territory", ["key"] = new System.Text.Json.Nodes.JsonObject { ["code"] = "W1" }, ["expected_version"] = 1, ["values"] = new System.Text.Json.Nodes.JsonObject { ["region"] = "Western" } },
+            new System.Text.Json.Nodes.JsonObject { ["action"] = "insert", ["entity"] = "territory", ["values"] = new System.Text.Json.Nodes.JsonObject { ["code"] = "Z1", ["region"] = "East" } }));
+        System.Text.Json.Nodes.JsonObject Request() => new() { ["model"] = "sales", ["id"] = proposed.Id };
+
+        // Ada sees the change of E1, its region masked, and is told two are left out; Dee, who reads no row, sees none of them; no reader sees the new row, which has no row to read yet
+        var asAda = (await Call("ada", "change_request_show", Request()))["structuredContent"]!;
+        var change = Assert.Single(asAda["changes"]!.AsArray())!;
+        Assert.Equal(("E1", "********"), ((string)change["key"]!["code"]!, (string)change["values"]!["region"]!));
+        Assert.Equal(2, (int)asAda["withheld"]!);
+        var asDee = (await Call("dee", "change_request_show", Request()))["structuredContent"]!;
+        Assert.Empty(asDee["changes"]!.AsArray());
+        Assert.Equal(3, (int)asDee["withheld"]!);
+        var asBea = (await Call("bea", "change_request_show", Request()))["structuredContent"]!;
+        Assert.Equal([("E1", "Eastern"), ("W1", "Western")], asBea["changes"]!.AsArray().Select(c => ((string)c!["key"]!["code"]!, (string)c["values"]!["region"]!)));
+        Assert.Equal(1, (int)asBea["withheld"]!);
+    }
 }

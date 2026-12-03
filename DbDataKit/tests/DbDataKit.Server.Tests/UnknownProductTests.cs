@@ -10,7 +10,7 @@ public sealed class UnknownProductTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private static Announcement Announced(string product) => new(product, "abc-123", "old", 8470, null, "https://old.example:8470", "ABCDE-FGHIJ", DateTimeOffset.UtcNow.AddMinutes(5));

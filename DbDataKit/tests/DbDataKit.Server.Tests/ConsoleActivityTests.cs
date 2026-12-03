@@ -41,7 +41,7 @@ public sealed class ConsoleActivityTests : IAsyncLifetime
             drop.CommandText = $"DROP DATABASE IF EXISTS {database} WITH (FORCE)";
             drop.ExecuteNonQuery();
         }
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
         return ValueTask.CompletedTask;
     }
 

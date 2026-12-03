@@ -23,7 +23,7 @@ public sealed class ModuleAccessConformanceTests
 
     private static IReadOnlyList<IConformanceModule> Modules(ModuleAccessRig rig) =>
     [
-        new FlightModule(rig, sql: false), new FlightModule(rig, sql: true), new FeedsModule(rig, "request"), new FeedsModule(rig, "sql"), new FeedsModule(rig, "saved"), new AppsSemanticModule(rig), new McpSemanticModule(rig), new ViewsModule(rig), new SubscriptionModule(rig),
+        new FlightModule(rig, sql: false), new FlightModule(rig, sql: true), new FeedsModule(rig, "request"), new FeedsModule(rig, "sql"), new FeedsModule(rig, "saved"), new AppsSemanticModule(rig), new McpSemanticModule(rig), new McpMembersModule(rig), new ViewsModule(rig), new SubscriptionModule(rig),
     ];
 
     [Theory, MemberData(nameof(Setups))]
@@ -65,7 +65,38 @@ public sealed class ModuleAccessConformanceTests
         Assert.Contains("views (dashboard render)/members", report.Asked);
         Assert.Contains("views (subscription export)/by-customer", report.Asked);
         Assert.Contains("mcp (semantic_model_query)/total", report.Asked);
+        Assert.Contains("mcp (semantic_model_members)/members", report.Asked);
         Assert.Contains("apps host (semantic call)/by-customer", report.Asked);
+    }
+
+    [Theory, MemberData(nameof(Engines))]
+    public async Task The_mcp_modules_explain_plans_a_query_with_the_persons_rules_and_runs_nothing(string engine)
+    {
+        await using var rig = await ModuleAccessRig.StartAsync(engine);
+        async Task<System.Text.Json.Nodes.JsonNode> Explain(string person)
+        {
+            using var http = ModuleAccessRig.Trusting();
+            var query = System.Text.Json.Nodes.JsonNode.Parse(ModuleAccessRig.ByRegion.Json)!["query"]!.DeepClone();
+            var call = new System.Text.Json.Nodes.JsonObject
+            {
+                ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/call",
+                ["params"] = new System.Text.Json.Nodes.JsonObject { ["name"] = "semantic_model_explain", ["arguments"] = new System.Text.Json.Nodes.JsonObject { ["model"] = ModuleAccessRig.Model, ["query"] = query } },
+            };
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"https://127.0.0.1:{rig.McpPort}/mcp") { Content = new StringContent(call.ToJsonString(), System.Text.Encoding.UTF8, "application/json") };
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", rig.People[person].Token);
+            using var response = await http.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            return System.Text.Json.Nodes.JsonNode.Parse(await response.Content.ReadAsStringAsync())!["result"]!;
+        }
+
+        // Ada's plan is one row per scan (the source, its engine and the statement), and the statement reads the rules table her row rule names; Dee, whom no rule names, gets a plan too
+        var ada = await Explain("ada");
+        Assert.False((bool)ada["isError"]!, ada.ToJsonString());
+        var plan = ada["structuredContent"]!;
+        Assert.Equal(["source", "engine", "text"], plan["columns"]!.AsArray().Select(c => (string)c!["name"]!));
+        Assert.Contains("region_access", (string)plan["rows"]![0]![2]!);
+        var dee = await Explain("dee");
+        Assert.False((bool)dee["isError"]!, dee.ToJsonString());
     }
 
     [Theory, MemberData(nameof(Engines))]

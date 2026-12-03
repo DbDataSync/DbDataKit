@@ -14,7 +14,7 @@ public sealed class ConsoleSetupLinkTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private async Task<(int Exit, string Out, string Err, IDictionary<string, object?> Data)> Run(params string[] args)

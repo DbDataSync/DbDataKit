@@ -681,6 +681,8 @@ public sealed partial class RunnerScheduler
                     Slots = task.Connections,
                     Limits = task.Limits,
                     CancellationGrace = _options.CancellationGrace,
+                    Code = SuiteCode.Of(taskRef.Package, content.Manifest.Launch, runtime is not null, path => content.Files.Any(f => f.Path == path.Replace('\\', '/'))),
+                    Hosted = task.IsHosted,
                 };
 
                 TaskEnd end;
@@ -921,7 +923,7 @@ public sealed partial class RunnerScheduler
         var served = Find(task);
         // a dry run is a manual run whose inputs carry the reserved word; the task process takes it out again before the job's input is bound. Only a task that declares it honours the word, so any other is refused here,
         // whoever asked
-        // Design: docs/integrations.md#8-dry-run-and-sandbox-rules
+        // Design: docs/integrations.md#8-dry-run-and-trial-runs
         if (dryRun && SupportsDryRunAsync(task, served.Row.Version).GetAwaiter().GetResult() != true) throw new DryRunNotSupportedException(DryRunRefusal(task));
         if (dryRun) inputs = new Dictionary<string, string>(inputs ?? new Dictionary<string, string>(), StringComparer.Ordinal) { [RunnerProtocol.DryRunInput] = "true" };
         return TryEnqueue(served, WorkPayload.ManualTrigger, inputs, requestedBy);

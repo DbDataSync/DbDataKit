@@ -28,17 +28,7 @@ public static class Cli
         return await Router().RunAsync(args, context);
     }
 
-    /// <summary>What <c>ui mcp</c> never offers: secrets (they read standard input, which is the protocol's channel), queries (they return rows; an agent works without data) and adopting (a person's act).</summary>
-    internal static readonly string[] NotForAgents = ["secret", "query", "server pair", "server unpair", "export install", "identity", "apps", "access explain", "access coverage"];   // access explain and coverage: who may see what is not for an agent to enumerate; identity: client secrets and invitations establish trust, as pairing does
-
-    public static NounRouter Router(Func<string, string?>? environment = null)
-    {
-        NounRouter? router = null;
-        router = Build(() => router!, environment);
-        return router;
-    }
-
-    private static NounRouter Build(Func<NounRouter> self, Func<string, string?>? environment) => new(Program,
+    public static NounRouter Router(Func<string, string?>? environment = null) => new(Program,
     [
         ServerNoun.Create(RunServerAsync).With([.. PairingVerbs.Create(PairingFilesOf).Select(WarnWhenManagementIsOff)]),
         ServiceNoun(),
@@ -62,7 +52,6 @@ public static class Cli
         DbDataKit.Semantic.Cli.SemanticNoun.Create(GatewaySemanticSession.ConnectAsync, GatewaySemanticSession.Options, GatewaySemanticSession.Flags, GatewaySemanticSession.Usage),
         LineageCommand.Noun(),
         HealthNoun(),
-        UiNoun.Create(self, Program, GatewayHost.Version, NotForAgents),
     ], GatewayHost.Version, () => DbDataKit.State.SuiteEnvironment.OldNameProblem(environment));
 
     /// <summary>

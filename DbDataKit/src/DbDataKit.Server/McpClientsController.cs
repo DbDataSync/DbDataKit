@@ -111,16 +111,9 @@ public sealed class McpClientsController(ConsoleAgents agents, IUserAccounts use
         catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
     }
 
-    /// <summary>
-    /// The external model connection a registration names, when the person may use it; with none named, the only one there is. Null when there is none, the name is not one of them, or several exist and none is
-    /// named.
-    /// </summary>
-    private string? ConnectionFor(string? named)
-    {
-        var available = external.Available();
-        if (string.IsNullOrWhiteSpace(named)) return available.Count == 1 ? available[0].Name : null;
-        return available.FirstOrDefault(d => string.Equals(d.Name, named.Trim(), StringComparison.Ordinal))?.Name;
-    }
+    /// <summary>The external model connection a registration names, when the person may use it; null when none is named or the name is not one the person may use.</summary>
+    private string? ConnectionFor(string? named) =>
+        string.IsNullOrWhiteSpace(named) ? null : external.Available().FirstOrDefault(d => string.Equals(d.Name, named.Trim(), StringComparison.Ordinal))?.Name;
 
     /// <summary>Why a registration names no connection the person may use, naming those they may.</summary>
     private IActionResult ConnectionRefused(string? named)
@@ -130,7 +123,7 @@ public sealed class McpClientsController(ConsoleAgents agents, IUserAccounts use
         return BadRequest(new
         {
             error = string.IsNullOrWhiteSpace(named)
-                ? $"The client was not registered: name the external model connection it connects through ({string.Join(", ", available)})."
+                ? $"The client was not registered: 'connection' is required, the external model connection it connects through ({string.Join(", ", available)})."
                 : $"The client was not registered: there is no external model connection named '{named.Trim()}' for you to use. You may use {string.Join(", ", available)}.",
         });
     }

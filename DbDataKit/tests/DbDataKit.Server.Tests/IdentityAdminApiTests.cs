@@ -46,7 +46,7 @@ public sealed class IdentityAdminApiTests : IAsyncLifetime
         await app.StopAsync();
         await app.DisposeAsync();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        try { Directory.Delete(directory, true); } catch (IOException) { /* released later */ }
+        TestFolders.Delete(directory);
     }
 
     /// <param name="roles">What the caller holds; null sends no token at all.</param>

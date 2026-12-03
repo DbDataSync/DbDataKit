@@ -16,6 +16,12 @@ public sealed class TaskExecutorOptions
     /// </summary>
     public string? TaskHostPath { get; init; }
 
+    /// <summary>
+    /// How author code runs (<see cref="TaskRunRequest.Code"/>): in the sandbox, unsandboxed when an administrator allowed the version, or not at all. Null: every run runs in a process of its own, as a run of suite code
+    /// does, and no run is labelled; a Runner always sets it.
+    /// </summary>
+    public AuthorCodePolicy? AuthorCode { get; init; }
+
     /// <summary>The service name recorded on every run (<c>runs.run.service</c>), and the one <see cref="TaskExecutor.InterruptStaleRuns"/> works on. Default <c>runner</c>.</summary>
     public string Service { get; init; } = "runner";
 

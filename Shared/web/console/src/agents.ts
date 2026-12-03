@@ -41,7 +41,11 @@ export interface Approval { id: string; conversationId: string | null; person: s
 export interface ConversationView { conversation: Conversation; text: TurnText[]; turns: TurnRecord[]; audit: AuditRow[]; approvals: Approval[]; running: boolean }
 export interface UsageRow { key: string; personName?: string; turns: number; inputTokens: number; outputTokens: number; cost: number }
 export interface AgentToken { id: string; name: string; createdAt: string; expiresAt: string | null; revokedAt: string | null; lastUsedAt: string | null; active: boolean }
-export interface MadeToken { token: string; user: string; record: { id: string; name: string; createdAt: string; expiresAt: string | null } }
+export interface ClientRule { setting: string; match: string; channel: string | null; item: string; where: string }
+export interface ClientToken { id: string; createdAt: string; expiresAt: string | null; revokedAt: string | null; lastUsedAt: string | null; active: boolean }
+export interface McpClient { id: string; name: string; description: string | null; connection: string; owner: string; ownerName: string; createdAt: string; rules: ClientRule[]; tokens: ClientToken[] }
+export interface ExternalConnection { name: string; locality: string }
+export interface MadeToken { token: string; user: string; client?: string; record: { id: string; name: string; createdAt: string; expiresAt: string | null } }
 export interface ModelEntryView { id: string; window: number; maxOutput: number; priceInput: number | null; priceOutput: number | null }
 export interface ProviderView {
   name: string; file: string; yaml: string; kind: string | null; endpoint: string | null; cloud: boolean | null; purpose: string | null; keyReference: string | null
@@ -106,7 +110,12 @@ export const agentsApi = {
   editMemory: (id: string, text: string, work?: string) => request<{ message: string }>(`/api/agents/memories/${encodeURIComponent(id)}`, json('PUT', { text, work })),
   forgetMemory: (id: string, work?: string) => request<{ message: string }>(`/api/agents/memories/${encodeURIComponent(id)}${work ? `?work=${encodeURIComponent(work)}` : ''}`, json('DELETE')),
   tokens: () => request<AgentToken[]>('/api/agents/tokens'),
-  makeToken: (name: string, days?: number) => request<MadeToken>('/api/agents/tokens', json('POST', { name, days })),
+  makeToken: (name: string, connection: string, days?: number) => request<MadeToken>('/api/agents/tokens', json('POST', { name, connection, days })),
+  clients: (all: boolean) => request<McpClient[]>(`/api/agents/clients?all=${all}`),
+  clientConnections: () => request<ExternalConnection[]>('/api/agents/clients/connections'),
+  registerClient: (name: string, connection: string, description?: string) => request<McpClient>('/api/agents/clients', json('POST', { name, connection, description })),
+  removeClient: (id: string) => request<void>(`/api/agents/clients/${encodeURIComponent(id)}`, json('DELETE')),
+  issueClientToken: (id: string, days?: number) => request<MadeToken>(`/api/agents/clients/${encodeURIComponent(id)}/tokens`, json('POST', { days })),
   revokeToken: (id: string) => request<void>(`/api/agents/tokens/${encodeURIComponent(id)}`, json('DELETE')),
 }
 
@@ -156,12 +165,9 @@ export const statusWord = (status: string): string =>
 /** Cost as a short amount; nothing recorded is a dash, not 0. */
 export const cost = (value: number): string => (value === 0 ? '-' : value < 0.01 ? '<0.01' : value.toFixed(2))
 
-/** What a person puts in the outside agent's MCP configuration to have its session recorded here and its steps asked in the inbox (`ui mcp --report-to`). The secret is shown once, when it is made; until then the value is a placeholder. */
-export function connectCommand(product: string, consoleUrl: string, user: string, token: string | null): { command: string; environment: { name: string; value: string }[] } {
-  return {
-    command: `${product} ui mcp --ask --report-to ${consoleUrl.replace(/\/+$/, '')}`,
-    environment: [{ name: 'DBDATAKIT_CONSOLE_USER', value: user }, { name: 'DBDATAKIT_CONSOLE_TOKEN', value: token ?? '<the token, shown when it is made>' }],
-  }
+/** What a person puts in an outside agent's MCP configuration: the console's MCP endpoint and the token as a bearer token. The secret is shown once, when it is made; until then the value is a placeholder. */
+export function connectLines(consoleUrl: string, token: string | null): { endpoint: string; header: string } {
+  return { endpoint: `${consoleUrl.replace(/\/+$/, '')}/mcp`, header: `Authorization: Bearer ${token ?? '<the token, shown when it is made>'}` }
 }
 
 /** A token's state in a word: active, revoked or expired. */

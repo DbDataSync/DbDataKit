@@ -98,7 +98,7 @@ Operation:
 
 - `runs list`, `tasks list|run|pause|resume` [person, tests]: AGENTTOOLS-9, runs (the Runner's Runs and Tasks screens).
 - `label add|remove|list` [person]: AGENTTOOLS-9, Runner settings.
-- `package require-signatures|require-sandbox-run|allow-production-binding` [person, tests]: AGENTTOOLS-9, Runner settings.
+- `package require-signatures|require-trial-run|allow-production-binding` [person, tests]: AGENTTOOLS-9, Runner settings.
 - `package install` [the runtime scripts `publish-runtime.sh` of Build, Sync and Store, person, tests]: AGENTTOOLS-9, packages ("Publish a
   package from files" on the Packages screen).
 - `package build`, `package test` [Workspace, person, tests]: CLI-8 takes them out of the Workspace; for a person, the integration project's
@@ -126,14 +126,13 @@ Operation:
 - `apps instance-save|instance-list|instance-remove|nav-save|nav-list|nav-remove|list|rollback|remove|approve|approval-list|approval-revoke`
   (12) [person, tests]: AGENTTOOLS-9, apps.
 - `views publish|list` [person, tests]: AGENTTOOLS-9 (the console's dashboards page publishes today).
-- `semantic describe|query|explain|members` [person, tests]: the Gateway's operations `semantic-model describe|query` (its `mcp` module and the console's `/mcp`; `explain` and `members` with AGENTTOOLS-10) and the console's query screens (answer from the owner, 2026-11-29: "P3, yes, remove those verbs").
+- `semantic describe|query|explain|members` [person, tests]: the Gateway's operations `semantic-model describe|query|explain|members` (its `mcp` module and the console's `/mcp`) and the console's query screens (answer from the owner, 2026-11-29: "P3, yes, remove those verbs").
 - `lineage graph|impact|provenance` [person, tests]: AGENTTOOLS-9, with the console's lineage graph.
 
 Remove:
 
 - `query run` [person, `check_docs_commands.py`, tests]: removed; the tests and docs that use it call the shared Flight SQL client, and `health check`
   says whether the Gateway answers (answer from the owner, 2026-11-29: "P3, yes, remove those verbs").
-- `ui mcp` [person, tests]: AGENTTOOLS-13.
 
 ### dbdatastore: keep 0, operation 4, remove 3
 
@@ -165,7 +164,6 @@ Operation:
 
 Remove:
 
-- `ui mcp` [person, tests]: AGENTTOOLS-13.
 - `tool install|uninstall`, `version` [person, CI `dbdatasync-release.yml` runs `version`]: they go with the program.
 
 ### dbdatabuild: keep 0, operation 38, remove 10
@@ -195,7 +193,6 @@ Operation, a Runner task of the build package, started from the Workspace's Depl
 Remove:
 
 - `semantic describe|query|explain|members` [person, tests]: removed, the same client as the Gateway's `semantic` verbs (answer from the owner, 2026-11-29: "P3, yes, remove those verbs").
-- `ui mcp` [CI `dbdatabuild-ci.yml` (the web page in a browser), Build's MCP scripts, person, tests]: AGENTTOOLS-13.
 - `ui terminal`, `project agent-kit`, `help code|matrix|dialects` [person, tests]: removed once CLI-15 has made the references pages of Build's docs,
   so no reference is lost (answer from the owner, 2026-11-28: "Option 1 and 2 both have their merit. As long as we don't lose the references it's fine
   either way").
@@ -216,7 +213,7 @@ By how many verbs an area takes off the programs, and whether it lets a whole pr
 3. AGENTTOOLS-9, the Gateway: apps, views, access, lineage, and the deploys of apps and Store models: 24 verbs.
 4. AGENTTOOLS-7, the console: servers, users and the identity homes, releases, knowledge: 30 verbs.
 
-The Gateway's `semantic` verbs (4) go with AGENTTOOLS-10.
+The Gateway's `semantic` verbs (4) have their operations: `semantic-model describe|query|explain|members`.
 
 ## Tasks
 
@@ -243,7 +240,6 @@ The Gateway's `semantic` verbs (4) go with AGENTTOOLS-10.
 - AGENTTOOLS-7 to AGENTTOOLS-9: the operations, built area by area in the order "The commands" gives (its last part), for CLI-5.
 - AGENTTOOLS-7: the console's knowledge (`knowledge check`, `orphans`, `context`) and the identity home's administration are areas its row does
   not name yet.
-- AGENTTOOLS-13 removes `ui mcp` from every program; CLI does not repeat it.
 - INSTALLER-7: the admin commands on the local API; CLI keeps what it moves.
 - SAMPLEDATA: Build's seeds and generator move to `Shared/` there (the library `DbDataKit.SampleData`), which CLI-12 calls; the names of `project seed`
   and `connection seed` follow the owner's answer there.

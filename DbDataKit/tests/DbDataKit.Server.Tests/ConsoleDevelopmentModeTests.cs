@@ -19,8 +19,7 @@ public sealed class ConsoleDevelopmentModeTests : IDisposable
     public void Dispose()
     {
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        try { Directory.Delete(_directory, recursive: true); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* temp */ }
+        TestFolders.Delete(_directory);
     }
 
     private async Task<(WebApplication App, HttpClient Http)> StartAsync(bool development)

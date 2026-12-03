@@ -61,7 +61,7 @@ public sealed class ConsoleDeploymentLineageTests : IAsyncLifetime
         await app.StopAsync();
         await app.DisposeAsync();
         await runner.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private async Task<(HttpStatusCode Status, JsonNode Body)> Get(string path)

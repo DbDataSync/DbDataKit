@@ -3,6 +3,15 @@ using DbDataKit.Runner;
 using DbDataKit.Jobs;
 using DbDataKit.State;
 using DbDataKit.Tracking.Build;
+using DbDataBuild.Core;
+using DbDataBuild.Execution;
+using DbDataBuild.Models;
+using DbDataBuild.Sample;
+using DbDataBuild.Targets;
+using DbDataBuild.Targets.Ddl;
+using DbDataKit.Dialect;
+using DbDataKit.SampleData;
+using DbDataKit.Transfer;
 
 namespace DbDataBuild.Cli.Runner;
 
@@ -15,9 +24,12 @@ public sealed record AckInput(string Connection, string Kind, string Name, strin
 /// <summary>What the sample data task is started with: the connection, the variables the sample queries read and whether a sample table that exists is dropped and recreated.</summary>
 public sealed record SampleDataInput(string Connection, int Seed = 1, string Scale = "", bool Replace = false);
 
+/// <summary>What the seeds task is started with: the connection whose seed tables are made to hold the project's seeds.</summary>
+public sealed record SeedsInput(string Connection);
+
 /// <summary>
 /// The person-driven writes of Build as manual-only runner tasks (plan 28c E21, owner decision of 2026-11-12: no write login in a Build server, every person-driven write a manual runner task). What each task runs is the command
-/// of the same name through <see cref="CliApp"/> in the task process, so the statements, the gate, the tracking rows and the refusals are exactly what the command line gives; what is new is who the run is for (the person the
+/// of the same name through <see cref="CliApp"/> in the task process (the seed load, which has no command, calls <see cref="SeedLoad"/> instead), so the statements, the gate, the tracking rows and the refusals are exactly what the command line gives; what is new is who the run is for (the person the
 /// Build server signed in, <see cref="Actor.Variable"/> from the run's record) and where the login comes from (the runner's binding of the slot, never a server's store). Task names have no hyphen, which every refresh task's name has
 /// (`connection-plan`), so a plan can never be mistaken for one of these.
 /// </summary>
@@ -26,8 +38,9 @@ internal static class BuildOperations
     public const string ApplyPlan = "apply_plan";
     public const string Ack = "ack";
     public const string SampleData = "sample_data";
+    public const string Seeds = "seeds";
 
-    public static IReadOnlyList<string> All { get; } = [ApplyPlan, Ack, SampleData];
+    public static IReadOnlyList<string> All { get; } = [ApplyPlan, Ack, SampleData, Seeds];
 
     /// <summary>The package of a project's operations on a runner: its refresh package's name with `-ops` (the project folder's name, as `project publish --operations` names it when `--package` is not given).</summary>
     public static string PackageOf(string projectId) => Cap(RunnerProject.NameOf(projectId), 64 - 4) + "-ops";
@@ -67,6 +80,10 @@ internal static class BuildOperations
             new("scale", ProgressType.Text, Default: "", Description: "The variable `scale` the sample queries read (blank: the project's own)"),
             new("replace", ProgressType.Bool, Default: "false", Description: "Drop and recreate a sample table that exists"),
         ],
+        Seeds =>
+        [
+            new("connection", ProgressType.Text, Required: true, Description: "The connection whose seed tables are made to hold the project's seeds"),
+        ],
         _ => [],
     };
 
@@ -93,14 +110,16 @@ internal static class BuildOperations
                 if (Get("seed").Length > 0 && !int.TryParse(Get("seed"), out _)) return "`seed` is a whole number.";
                 if (Get("scale").Length > 0 && !int.TryParse(Get("scale"), out _)) return "`scale` is a whole number.";
                 return null;
+            case Seeds:
+                return null;
             default:
-                return $"`{task}` is not an operation (apply_plan, ack, sample_data).";
+                return $"`{task}` is not an operation (apply_plan, ack, sample_data, seeds).";
         }
     }
 
     private static IEnumerable<string> Split(string text, char separator) => text.Split(separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-    /// <summary>The command line of the task: `connection deploy --apply-plan`, `connection deploy --ack`, `connection sample-data`. A dry run is the command's own (`--dry-run`, and sample data without `--apply`).</summary>
+    /// <summary>The command line of the task: `connection deploy --apply-plan`, `connection deploy --ack`, `connection sample-data`. A dry run is the command's own (`--dry-run`, and sample data without `--apply`). The task `seeds` runs no command (<see cref="SeedsJob"/>).</summary>
     public static string[] Arguments(string task, IReadOnlyDictionary<string, string> inputs, string project, string? planFile, bool dryRun)
     {
         string Get(string name) => inputs.TryGetValue(name, out var v) ? v : "";
@@ -239,4 +258,79 @@ public sealed class AckJob : OperationJob<AckInput>
 public sealed class SampleDataJob : OperationJob<SampleDataInput>
 {
     internal override string Operation => BuildOperations.SampleData;
+}
+
+/// <summary>
+/// Makes the seed tables of a connection hold the project's seeds: the library call <see cref="SeedLoad"/> in the task process, on the project the package holds and the write login the runner's slot gives, with no command
+/// line in between. A dry run counts what the load would insert, update and delete and changes nothing.
+/// </summary>
+[RunnerTask(BuildOperations.Seeds)]
+public sealed class SeedsJob : RunnerJob<SeedsInput, NoProgress, NoSlots>
+{
+    protected override async Task RunAsync(CancellationToken ct)
+    {
+        var project = Environment.GetEnvironmentVariable(RefreshJob.PackageDirectoryVariable);
+        if (string.IsNullOrWhiteSpace(project) || !Directory.Exists(project))
+            throw new TaskFailureException(TaskFailureKind.Permanent, $"The package directory ({RefreshJob.PackageDirectoryVariable}) is not set or does not exist; the seeds are read from the project the package holds.");
+        var connection = Input.Connection;
+        if (BuildOperations.Refusal(BuildOperations.Seeds, InputBinder.ToStrings(Input)) is { } refusal) throw new TaskFailureException(TaskFailureKind.Permanent, $"{BuildOperations.Seeds}: {refusal}");
+
+        var scratch = Environment.GetEnvironmentVariable(DbDataKit.Runner.Protocol.RunnerProtocolNames.ScratchVariable);
+        string? Env(string name) =>
+            name == InitCommand.StatementLogVariable && !string.IsNullOrEmpty(scratch) ? Path.Combine(scratch, "statement-log") : Environment.GetEnvironmentVariable(name);
+
+        var diagnostics = new List<Diagnostic>();
+        var config = ProjectConfigLoader.LoadFromProject(project, diagnostics);
+        if (diagnostics.Any(d => d.Severity == Severity.Error))
+            throw new TaskFailureException(TaskFailureKind.Permanent, string.Join(Environment.NewLine, diagnostics.Where(d => d.Severity == Severity.Error).Select(DiagnosticFormatter.Format)));
+        if (!config.Connections.ContainsKey(connection))
+            throw new TaskFailureException(TaskFailureKind.Permanent, $"`{connection}` is not a connection of the project.");
+
+        IReadOnlyList<DeclaredModel> mapped;
+        SeedData? all;
+        try
+        {
+            var set = Seeds.Load(project);
+            foreach (var warning in set.Warnings) Console.Out.WriteLine($"warning: {warning}");
+            mapped = ProjectValidator.Validate(project).MappedModels;
+            all = SeedLoad.Run(set, mapped);
+        }
+        catch (SampleDataException ex) { throw new TaskFailureException(TaskFailureKind.Permanent, ex.Message, inner: ex); }
+        using var _ = all;
+        if (all is null) { Status($"The project has no seeds ({Seeds.Folder}/)."); return; }
+        using var here = SeedLoad.On(all, mapped, config.DefaultConnections, connection);
+        if (here.Tables.Count == 0) { Status($"No seed fills a table on `{connection}`."); return; }
+
+        var (write, missing) = LoginSettings.FromEnvironment(config, connection, Login.Write, Env);
+        if (write is null)
+        {
+            if (!Run.DryRun) throw new TaskFailureException(TaskFailureKind.Permanent, missing?.Found ?? $"The write login of `{connection}` is not set.");
+            // a dry run without the write login: the seeds ran and were checked; what they would change is counted on the target with the write login
+            foreach (var t in here.Tables) Run.WouldDo($"load {t.Rows} row(s) of {t.File} into {t.Name} on {connection}");
+            return;
+        }
+
+        Status($"{BuildOperations.Seeds} {connection}{(Run.DryRun ? " (dry run)" : "")}");
+        var runId = Guid.NewGuid();
+        SeedLoadResult result;
+        try
+        {
+            var dialect = DialectCatalog.For(new EngineId(write.Engine));
+            var ddl = TargetRegistry.Get(write.Engine).CreateDdl(config.ForConnection(connection));
+            using var log = new FileStatementLog(InitCommand.StatementLogPath(project, Env), Run.DryRun ? "seeds-dry-run" : "seeds", runId);
+            await using var gate = await MutationGate.OpenSharedAsync(write, dialect, BuildOperations.Seeds, StatementKind.Ddl | StatementKind.Data, log, runId, ct).ConfigureAwait(false);
+            result = await SeedLoad.LoadAsync(here, mapped, gate, dialect, ddl, Run.DryRun, new SeedLoadOptions(Guards: SeedGuards.Load(project)), ct).ConfigureAwait(false);
+        }
+        catch (SampleDataException ex) { throw new TaskFailureException(TaskFailureKind.Permanent, ex.Message, inner: ex); }
+        catch (DbDataKit.Transfer.GateRefusedException ex) { throw new TaskFailureException(TaskFailureKind.Permanent, ex.Message, inner: ex); }
+        catch (DdlUnsupportedException ex) { throw new TaskFailureException(TaskFailureKind.Permanent, DiagnosticFormatter.Format(ex.Diagnostic), inner: ex); }
+
+        foreach (var c in result.Changes)
+        {
+            var created = result.Created.Contains(c.Table, StringComparer.OrdinalIgnoreCase);
+            var line = $"{c.Table}: {c.Rows} row(s) from {c.File}, {c.Inserted} inserted, {c.Updated} updated, {c.Deleted} deleted{(created ? " (the table is created)" : "")}{(c.GuardRefuses ? $" (its delete guard refuses deleting {c.Deleted} of {c.TargetRows} row(s); a load needs this seed confirmed)" : "")}";
+            if (Run.DryRun) Run.WouldDo(line);
+            else Console.Out.WriteLine("seeds " + line);
+        }
+    }
 }

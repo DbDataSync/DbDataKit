@@ -27,7 +27,7 @@ public sealed class ConsoleOperationsHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await App.DisposeAsync();
-        try { Directory.Delete(_directory, true); } catch (IOException) { /* a file still held on Windows; the temp folder is cleaned later */ }
+        TestFolders.Delete(_directory);
     }
 }
 
@@ -54,6 +54,14 @@ public sealed class ConsoleOperationsTests
     {
         await using var host = new ConsoleOperationsHost();
         Assert.Empty(OperationSurface.Audit("dbdatakit", host.Operations));
+    }
+
+    [Fact]
+    public async Task The_join_tokens_that_keep_a_role_ceiling_are_marked_as_storing_roles_and_no_other_server_operation_is()
+    {
+        await using var host = new ConsoleOperationsHost();
+        var servers = host.Operations.Where(o => o.Noun is "server" or "join-token").ToList();
+        Assert.Equal(["join-token list", "join-token create"], OperationSurface.RoleStoring(servers));
     }
 
     [Fact]

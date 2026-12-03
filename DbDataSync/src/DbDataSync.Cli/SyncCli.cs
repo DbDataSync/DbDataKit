@@ -14,17 +14,7 @@ public static class SyncCli
     /// <summary>The commands that stay outside the router: flag-driven.</summary>
     public static readonly IReadOnlySet<string> Legacy = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "tool", "version" };
 
-    /// <summary>What <c>ui mcp</c> never offers: nothing that loads an installed library or opens a connection with a login, and nothing that is long-running or interactive (<see cref="McpOptions.Always"/>).</summary>
-    private static readonly string[] NotForAgents = ["library validate"];
-
-    public static NounRouter Router(string version = "0", Func<string, string?>? environment = null)
-    {
-        NounRouter? router = null;
-        router = Build(version, () => router!, environment);
-        return router;
-    }
-
-    private static NounRouter Build(string version, Func<NounRouter> self, Func<string, string?>? environment) => new(Program,
+    public static NounRouter Router(string version = "0", Func<string, string?>? environment = null) => new(Program,
     [
         new Noun("script", "The .csx scripts of the configuration",
         [
@@ -56,7 +46,6 @@ public static class SyncCli
                 a => PackageCommand.RunAsync(["publish", .. a])),
         ]),
         LineageCommand.Noun(),
-        UiNoun.Create(self, Program, version, NotForAgents),
     ], version, () => DbDataKit.State.SuiteEnvironment.OldNameProblem(environment));
 
     private static Verb Forward(string name, string summary, EffectClass effect, string usage, Func<string[], Task<int>> run) =>

@@ -101,7 +101,7 @@ public sealed class ConsoleConnectionsTests : IAsyncLifetime
         await app.StopAsync();
         await app.DisposeAsync();
         foreach (var s in new[] { source, gateway, runner }) await s.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private static string Version(string text) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text))).ToLowerInvariant();

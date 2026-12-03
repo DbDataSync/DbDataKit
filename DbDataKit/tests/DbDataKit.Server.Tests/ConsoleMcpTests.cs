@@ -47,8 +47,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
         http.Dispose();
         await app.StopAsync();
         await app.DisposeAsync();
-        try { Directory.Delete(directory, true); }
-        catch (IOException ex) { Console.Error.WriteLine($"The test folder {directory} was not removed: {ex.Message}"); }
+        TestFolders.Delete(directory);
     }
 
     private (UserRecord User, string Session) SignIn(string name, UserRole role)
@@ -188,6 +187,36 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_persons_list_of_the_servers_is_not_recorded_and_an_agents_same_call_is_and_an_agents_join_token_waits_for_the_person()
+    {
+        var (ana, session) = SignIn("Ana", UserRole.Admin);
+        var token = await TokenFor(session, "claude-desktop");
+        async Task<List<string>> Verbs() => [.. (await Send(HttpMethod.Get, "/api/audit?verb=", session)).Body!["entries"]!.AsArray().Select(e => (string)e!["verb"]!)];
+
+        // the screens' reads of definitions are a person's own: nothing is recorded
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/api/instances", session)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/api/join-tokens", session)).Status);
+        Assert.DoesNotContain("server.list", await Verbs());
+        Assert.DoesNotContain("join_token.list", await Verbs());
+
+        // the agent's same calls are recorded, each as Ana's through the client
+        var listed = await Call(token, "server_list");
+        Assert.False((bool?)listed["result"]!["isError"] ?? false, Text(listed));
+        await Call(token, "join_token_list");
+        var entries = (await Send(HttpMethod.Get, "/api/audit?verb=", session)).Body!["entries"]!.AsArray();
+        var list = Assert.Single(entries, e => (string)e!["verb"]! == "server.list")!;
+        Assert.Equal(ana.Id, (string)list["actor"]!);
+        Assert.Contains(entries, e => (string)e!["verb"]! == "join_token.list");
+
+        // a join token hands out the console's key: the agent's call waits in Ana's inbox and nothing is made until she answers
+        var asked = await Call(token, "join_token_create", new JsonObject { ["product"] = "runner" });
+        Assert.DoesNotContain("pair --host", asked.ToJsonString());
+        var waiting = Assert.Single((await Send(HttpMethod.Get, "/api/agents/approvals", session)).Body!.AsArray())!;
+        Assert.Equal("join_token_create", (string)waiting["tool"]!);
+        Assert.Empty(app.Services.GetRequiredService<ConsoleJoins>().Tokens.All());
+    }
+
+    [Fact]
     public async Task An_agent_has_its_persons_role_and_no_more()
     {
         var (_, session) = SignIn("Tess", UserRole.Viewer);
@@ -289,8 +318,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
         }
         finally
         {
-            try { Directory.Delete(other, true); }
-            catch (IOException ex) { Console.Error.WriteLine($"The test folder {other} was not removed: {ex.Message}"); }
+            TestFolders.Delete(other);
         }
     }
 

@@ -45,8 +45,7 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
         await app.StopAsync();
         await app.DisposeAsync();
         await server.DisposeAsync();
-        try { Directory.Delete(directory, true); }
-        catch (IOException ex) { Console.Error.WriteLine($"The test folder {directory} was not removed: {ex.Message}"); }
+        TestFolders.Delete(directory);
     }
 
     private (UserRecord User, string Session) SignIn(string name, UserRole role)
