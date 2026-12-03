@@ -44,6 +44,14 @@ echo "npm $* in $(basename "$PWD")" >> "$FAKE_LOG"
 [ -n "${FAKE_FAIL_NPM:-}" ] && exit 3
 mkdir -p console/dist && echo built > console/dist/index.html
 """
+# The development MCP forwarder's --console-token: records the call in a log of its own, and fails when FAKE_FAIL_MCP is set.
+FAKE_DEV_MCP = """import os, sys
+with open(os.environ["FAKE_LOG"] + ".mcp", "a") as log:
+    log.write(" ".join(sys.argv[1:]) + "\\n")
+if os.environ.get("FAKE_FAIL_MCP"):
+    print("dev-mcp: the console registered no MCP client", file=sys.stderr)
+    sys.exit(1)
+"""
 FAKE_DOTNET = """#!/usr/bin/env bash
 set -e
 project="$2"
@@ -76,6 +84,7 @@ class Checkout(unittest.TestCase):
         write(self.repo / "scripts" / "build-slot.sh", FAKE_SLOT, executable=True)
         write(self.repo / "scripts" / "web-install.sh", FAKE_WEB_INSTALL, executable=True)
         write(self.repo / "scripts" / "fetch-duckdb.sh", FAKE_FETCH_DUCKDB, executable=True)
+        write(self.repo / "scripts" / "dev-mcp.py", FAKE_DEV_MCP)
         write(bin_dir / "npm", FAKE_NPM, executable=True)
         write(bin_dir / "dotnet", self.FAKE_DOTNET, executable=True)
         write(self.repo / ".gitignore", "bin/\nobj/\nnode_modules/\ndist/\n.dev/\n.duckdb/\n")
@@ -386,6 +395,58 @@ class Lifecycle(Checkout):
         result, _ = self.run_script("restart", "gateway")
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual((self.repo / ".dev" / "gateway" / "development-token").read_text(), token.read_text())
+
+    def test_start_prints_the_console_port_for_the_preview(self):
+        result, ran = self.run_script("start")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("dev-instance: preview: port 7800 (the console, https://localhost:7800)\n", result.stdout)
+        run = next(line for line in ran if line.startswith("run dbdatakit "))
+        self.assertNotIn("--public-url", run, "unset, the public address is the address the console listens on")
+        self.run_script("stop", "console")
+        result, ran = self.run_script("start", "console")
+        self.assertIn("dev-instance: preview: port 7800", result.stdout, "each start of the console prints it")
+
+    def test_the_public_address_is_the_one_the_preview_opens_and_a_change_names_the_restart(self):
+        preview = "https://7800-preview.example"
+        result, ran = self.run_script("start", "console", env={**self.env, "DBDATAKIT_DEV_PUBLIC_URL": preview})
+        self.assertEqual(0, result.returncode, result.stderr)
+        run = next(line for line in ran if line.startswith("run dbdatakit "))
+        self.assertIn(f" --public-url {preview} ", run)
+        self.assertIn(f"dev-instance: preview: port 7800 (the console, https://localhost:7800; its public address is {preview})", result.stdout)
+
+        result, ran = self.run_script("start", "console", env={**self.env, "DBDATAKIT_DEV_PUBLIC_URL": preview})
+        self.assertEqual("", result.stdout + result.stderr, "the same address: nothing to do")
+        result, ran = self.run_script("start", "console")
+        self.assertIn("the console runs with another public address than DBDATAKIT_DEV_PUBLIC_URL (none); scripts/dev-instance.sh restart console applies it",
+                      result.stdout)
+        self.assertEqual([], [line for line in ran if line.startswith("run ")], "the running console is left as it is")
+        result, ran = self.run_script("restart", "console")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertNotIn("--public-url", next(line for line in ran if line.startswith("run dbdatakit ")))
+
+    def mcp_calls(self):
+        path = Path(str(self.log) + ".mcp")
+        calls = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+        path.unlink(missing_ok=True)
+        return calls
+
+    def test_each_start_with_the_console_running_makes_sure_of_the_forwarders_console_token(self):
+        result, _ = self.run_script("start")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(["--console-token"], self.mcp_calls())
+        result, _ = self.run_script("start")
+        self.assertEqual("", result.stdout + result.stderr, "with the token current it prints nothing")
+        self.assertEqual(["--console-token"], self.mcp_calls())
+        self.run_script("stop", "console")
+        self.run_script("start", "workspace")
+        self.assertEqual([], self.mcp_calls(), "no console runs: there is nothing to make the token with")
+
+    def test_a_token_that_cannot_be_made_is_said_and_the_instance_still_runs(self):
+        result, _ = self.run_script("start", env={**self.env, "FAKE_FAIL_MCP": "1"})
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("the development MCP forwarder has no token for the console:", result.stderr)
+        self.assertIn("dev-mcp: the console registered no MCP client", result.stderr)
+        self.assertEqual(4, len([p for p in self.pids().values() if self.alive(p)]))
 
     def test_stop_leaves_no_process_and_a_new_start_does_not_join_again(self):
         self.run_script("start")
