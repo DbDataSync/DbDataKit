@@ -50,6 +50,32 @@ offers the running instance's MCP endpoints to the session through a development
   there under the development administrator's id, the Workspace answered a call without a token and refused a bad one (401), and the Gateway's `/mcp`
   answered `tools/list` with `.dev/token`, without credentials, and 401 with a wrong token. The built web app holds the banner; no browser could be
   run in that container, so the banner was not seen on screen.
+- The preview: each time `scripts/dev-instance.sh start` starts the console it prints `dev-instance: preview: port 7800 (the console, https://localhost:7800)`, the port a session reports as
+  its preview. The console's public address (`--public-url`: the address passkeys and invitation and setup links are made from) is
+  `DBDATAKIT_DEV_PUBLIC_URL` when it is set, and the line then names it; unset, it is the address the console listens on. `start` with a console
+  that runs with another public address prints `scripts/dev-instance.sh restart console applies it` and leaves the console running (the value is
+  kept in `.dev/run/console.public`). Tests in `scripts/tests/test_dev_instance.py`. Checked in a cloud session (2026-12-02): a console run with
+  `--development --public-url https://7800-preview.example` answered `/api/auth/status` as the development administrator, said `people open it at
+  https://7800-preview.example/`, answered 200 to a request whose Host header was that name, and a headless Chromium (`$CHROME_BIN`, certificate
+  errors ignored) showed its home page with the "Development mode" banner; a plain http request to its https port got no answer.
+- The development MCP forwarder: `scripts/dev-mcp.py` (Python, standard library only), the stdio MCP server `dbdatakit-dev` of `.mcp.json`. It lists
+  the committed tools of `scripts/dev-mcp-tools.json` (48 today) from the session's start: the console's operations under their names (`user_list`,
+  `approval_status`), a managed server's operations as `<operation>_on_<service>` (`project_list_on_workspace`, `semantic_model_list_on_gateway`),
+  and the Gateway's `mcp` module's tools as `gateway_<tool>` (`gateway_list_semantic_models`). A call goes to the console's `/mcp` with
+  `.dev/console-token`, or to the Gateway's public listener's `/mcp` with `.dev/token`, at the address the service pinned under `.dev/` (a loopback
+  address only), over TLS that trusts only the console's certificate (`.dev/run/console.sha256`) and those the console pinned when the servers
+  joined (`.dev/server/instances.yaml`). The console names a server's tools after the server's name, which here is the machine's (the second server of
+  the same name by its id: `project_list_on_workspace_cb25...`), so the forwarder finds each service's server in `instances.yaml` by its port and calls
+  that name. With no instance a call answers "the development instance is not running; run `scripts/dev-instance.sh start`"; the forwarder never
+  starts it. `start` (each time the console runs, silent when nothing is to do) makes `.dev/console-token`: the external model connection
+  `development-agents` (`.dev/server/connections/development-agents.yml`), the development administrator's MCP client `development-session` through
+  it, and a token of that client (365 days), and writes the console certificate's SHA-256 with `openssl`. `python3 -I scripts/dev-mcp.py
+  --write-tools` makes the list from a running instance with the SHA-256 of the four goldens of MCP tools; `scripts/check_dev_mcp_tools.py` (in
+  Repository checks) fails when a golden changed since, or when a tool sent to the console names an operation missing from its service's golden.
+  Tests: `scripts/tests/test_dev_mcp.py`, `scripts/tests/test_dev_instance.py`. Checked in a cloud session (2026-12-02): from the running instance
+  the forwarder answered `user_list`, `project_list_on_workspace`, `view_list_on_gateway` and `gateway_list_views`, and `project_create_on_workspace`
+  waited in the console's inbox. The Runner did not start in a worktree under the session's scratchpad folder: its socket path
+  (`.dev/runner/run/runner.sock`) was 114 characters, over the limit of about 108; from `/home/user/DbDataKit` it is far shorter.
 - Each service has `server run` with `--repo` and `--listen` (the console, Workspace and Runner take a port of their block of 7800 to 7899, pinned as the `listen:`
   line of their settings file; the Gateway's listeners take free ports of 7820 to 7839 and pin them as `listen` settings).
 - Pairing today is by code, announcement or the bundle token, and by the command the console generates (`dbdatakit setup invite` prints the servers' `pair` command, which replaces the bundle; `docs/install.md`, "Pairing"); INSTALLER's design removes the first three. (The startup sequence, its failure file and the suite ports are built: `DbDataKit.Hosting.Startup`.)
@@ -64,22 +90,115 @@ offers the running instance's MCP endpoints to the session through a development
   It always exits 0, also when prepare fails or is missing. One background prepare runs at a time per checkout (`.dev/session-start.lock`): a second
   start while one runs leaves it and its log alone. The hook builds in every cloud session (the harness sets `CLAUDE_CODE_REMOTE=true` there), at start
   and at resume, not after `/clear` or a compaction. On a developer's machine it builds only when `DBDATAKIT_DEV_PREPARE_ON_START=1`;
-  `DBDATAKIT_DEV_PREPARE_ON_START=0` turns it off everywhere, for example in a cloud environment used only for planning. Its tests are
+  `DBDATAKIT_DEV_PREPARE_ON_START=0` turns it off everywhere, for example in a cloud environment used only for planning.
+  In a cloud session the hook also removes the IKVM packages from the NuGet cache (`${NUGET_PACKAGES:-~/.nuget/packages}/ikvm*`, the JDBC test
+  projects' runtime, about 4 GB, which no build in a session needs) and prints `The IKVM packages were removed from the NuGet cache (3.9 GB freed)`;
+  it renames them out of the cache at once and deletes them in the background, so the hook still returns at once. `DBDATAKIT_KEEP_IKVM=true` keeps
+  them, for a session that builds JDBC on purpose; `DBDATAKIT_DEV_PREPARE_ON_START` does not change it. Its tests are
   `scripts/tests/test_session_start.py`.
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CLOUDDEV-4 | The preview: `start` prints the console's address for the session to report as a preview port, and the console's public address is set to what the preview opens | none | S | by hand: the console's page in the preview of the Claude app, as the development administrator |
-| CLOUDDEV-5 | The development MCP forwarder: a Python script (standard library only) in `.mcp.json`, a stdio MCP server that forwards each request to the dev instance's MCP endpoints (the Gateway's `mcp`, the console's `/mcp`) with `.dev/token`, trusting only the instance's own certificates and no other address. It answers `initialize` and `tools/list` from a committed list of the instance's tools (generated from the products' goldens of MCP tools, kept current by a repository check), so the session sees the tools from the start; a call while no instance answers returns a tool error "the development instance is not running; run `scripts/dev-instance.sh start`"; it does not start the instance itself | none | M | a test in `scripts/tests` drives the forwarder over stdio: `tools/list` with no instance matches the committed list; a call with no instance returns the not-running error; against a fake endpoint a call is forwarded and answered; the check fails when a golden changes and the list does not |
-| CLOUDDEV-7 | Docs: `docs/cloud-dev.md` (the loop, the instance, the preview, the forwarder, what to do when a step fails) and a pointer from `CLAUDE.md` | CLOUDDEV-5 | S | `check_doc_inputs.py` passes |
-| CLOUDDEV-9 | **The session start removes IKVM packages:** `scripts/session-start.sh` deletes `~/.nuget/packages/ikvm*` when it finds them (the JDBC test project's runtime, about 4 GB, which no build in a session needs: builds leave JDBC out), and says how much it freed; `DBDATAKIT_KEEP_IKVM=true` keeps them for a session that builds JDBC on purpose | none | S | a test of the hook with a fake NuGet folder holding `ikvm` packages sees them deleted and the line printed, and with the variable set sees them kept |
+| CLOUDDEV-4 | The preview, checked by hand: what is left of the task is the check in the Claude app. `start` prints the console's port for the preview and `DBDATAKIT_DEV_PUBLIC_URL` sets the console's public address (What exists today); the check finds out what the preview opens (a plain http or an https connection to the port, and its address), and CLOUDDEV-P15 decides what changes if it is plain http | none | S | by hand: the console's page in the preview of the Claude app, as the development administrator, with the development mode banner |
+| CLOUDDEV-7 | The pointer from `CLAUDE.md` to `docs/cloud-dev.md`: what is left of the task, since `CLAUDE.md` changes only with the owner's approval (the page is written, and `Shared/src/DbDataKit.Web/README.md` links it) | none | S | `check_doc_inputs.py` passes |
 
 ## Needs from other subjects
 
-- The goldens of MCP tools that CLOUDDEV-5's tool list is generated from exist for the console, the Gateway, the Runner and the Workspace (each
-  product's command-surface test and its `mcp-tools.txt`); the Gateway's `mcp-tools.txt` lists the Gateway's operations after its commands, which the `mcp` module's tools run under the module's own names.
+None.
+
+## Proposed decisions
+
+### CLOUDDEV-P14: where the console's public address comes from in the development instance (default, awaiting the owner)
+
+A session starts the instance and reports port 7800 as its preview; the Claude app opens the console through its own address for that port (for example
+`https://7800-<session>.<preview host>`, not known to the script). An invitation link made on the Users page, and a passkey a developer registers, use the
+console's public address.
+
+- Option 1 (built as the default): the session sets `DBDATAKIT_DEV_PUBLIC_URL` to the address the preview opens before `start`; unset, the public
+  address is `https://localhost:7800`. `start` names a running console whose public address differs and the restart that applies it.
+- Option 2: the script finds the preview's address itself, from a variable the harness sets. No such variable was found in a cloud session
+  (2026-12-02), so this needs the harness to offer one.
+- Option 3: no public address in development mode: links stay `https://localhost:7800`, which nobody outside the container opens.
+
+Recommendation: option 1 until the harness names the preview's address; the by-hand check of CLOUDDEV-4 says whether it does.
+
+### CLOUDDEV-P15: if the preview reaches the port over plain http (question, awaiting the owner)
+
+The console listens only on https, with its own certificate. If the Claude app's preview connects to port 7800 over plain http, or refuses a certificate
+it does not trust, the pane shows an error: in a cloud session a plain http request to the console's port got no answer.
+
+- Option 1: in development mode only, the console also listens on a plain http loopback port (for example 7809) for the preview; `start` prints that
+  port. A change to the console's listeners, refused outside development mode like the flag itself.
+- Option 2: the script runs a small forwarder on a loopback http port that passes each request to the console's https port, trusting only the console's
+  certificate; the console is unchanged.
+- Option 3: nothing changes; a developer opens the console another way (a tunnel of their own).
+
+Recommendation: option 2 if the check shows plain http (no product change, development only); nothing if the preview opens https.
+
+### CLOUDDEV-P16: where the session start removes IKVM packages (default, awaiting the owner)
+
+A developer runs Claude Code on their own machine with `DBDATAKIT_DEV_PREPARE_ON_START=1`, and their NuGet cache holds the IKVM packages because they
+build the JDBC test projects there.
+
+- Option 1 (built as the default): the hook removes them only in a cloud session (`CLAUDE_CODE_REMOTE=true`), whatever `DBDATAKIT_DEV_PREPARE_ON_START`
+  says; on a developer's machine they stay. In a cloud environment used only for planning (`DBDATAKIT_DEV_PREPARE_ON_START=0`) they are still removed.
+- Option 2: wherever the hook builds (a cloud session, or a machine with `DBDATAKIT_DEV_PREPARE_ON_START=1`), so the developer above loses them at each
+  session start unless they also set `DBDATAKIT_KEEP_IKVM=true`.
+- Option 3: everywhere the hook runs, a developer's machine included.
+
+Recommendation: option 1: the 4 GB matter on the small disk of a cloud session, and a developer's own cache is theirs.
+
+### CLOUDDEV-P17: how the forwarder signs in to the console's MCP endpoint (default, awaiting the owner)
+
+The console's `/mcp` takes only a token of an MCP client (`ddka_...`); the Gateway's token in `.dev/token` gets 403 there, and so does a request
+without credentials in development mode. A session that calls `user_list` through the forwarder needs such a token.
+
+- Option 1 (built as the default): `start` writes the external model connection `development-agents` (locality `cloud`) into the console's folder,
+  registers the development administrator's client `development-session` through it with the development mode's sign-in, issues a token for 365
+  days to `.dev/console-token` (0600), and makes it again when the console refuses it. The agent data rules of an install see the client as an
+  outside agent through `development-agents`.
+- Option 2: the console in development mode takes a `/mcp` request without credentials as the development administrator through a built-in client:
+  no files written by the script, but a product change to the endpoint.
+- Option 3: the forwarder offers only the Gateway's `mcp` module, which takes `.dev/token`.
+
+Recommendation: option 1; it uses the console as an installed one is used and changes no product code.
+
+### CLOUDDEV-P18: what the forwarder's list of tools is made from (default, awaiting the owner)
+
+The goldens of MCP tools hold a name and traits per line, with no description or input schema, and the Gateway's `mcp` module names its tools
+differently from its operations, so a list a client can call cannot be made from the goldens alone. A developer adds an operation to the Workspace:
+its golden changes, and Repository checks fail until the list is made again.
+
+- Option 1 (built as the default): the list is made from a running instance (`python3 -I scripts/dev-mcp.py --write-tools`) and records the
+  goldens' SHA-256; `scripts/check_dev_mcp_tools.py` fails on a changed golden. The developer above starts the instance on their code (a build of
+  the four services) and commits the new list.
+- Option 2: the goldens carry each tool's description and input schema, so the list is generated from them without an instance; a change to the
+  four products' command-surface tests and their golden files.
+- Option 3: the forwarder answers `tools/list` from the running instance when it answers and from the committed list otherwise, and the check
+  compares only names; a stale list then shows only before the instance starts.
+
+Recommendation: option 1 now; option 3 if making the list again proves a burden on operation changes.
+
+### CLOUDDEV-P19: the forwarder's tool names (default, awaiting the owner)
+
+The console names a managed server's tools after the server, which in the development instance is the machine (`project_list_on_vm`, then the
+Workspace by its id because the Gateway took the name first). The Gateway's operations are reachable two ways: through the console
+(`view_list_on_gateway`, a change waiting in the console's inbox) and through the Gateway's own `mcp` module (`list_views`, a change waiting in the
+Gateway's inbox).
+
+- Option 1 (built as the default): stable names `<operation>_on_<service>` for the console's relay, mapped to the console's names at each call, and
+  the module's tools as `gateway_<tool>`; both ways are listed.
+- Option 2: the same names, without the module's tools: one way to the Gateway, one inbox.
+- Option 3: the console's own names as they are (the machine's name in them); the list then differs per machine and cannot be committed.
+
+A change through the module waits in the Gateway's inbox, which takes an approval only from another person than the requester, signed in through the
+Gateway's identity home (`McpApprovals.DecideAsync`, read in the code, not tried): in the development instance, where the development administrator is
+the only person, such a change can never be approved, while reads through the module work.
+
+Recommendation: option 1, since the module's reads are what an end user's agent sees and are worth trying in development; option 2 if listing tools
+whose changes cannot be approved confuses more than it helps.
 
 ## Shared areas touched
 
