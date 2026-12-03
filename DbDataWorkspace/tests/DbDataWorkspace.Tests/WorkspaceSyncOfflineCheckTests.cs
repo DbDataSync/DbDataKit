@@ -430,9 +430,7 @@ public sealed class WorkspaceSyncOfflineCheckTests
     [Fact]
     public async Task The_drafts_check_carries_the_offline_findings_and_a_missing_table_stops_it()
     {
-        var program = FakeSync.Create();
-        if (program is null) Assert.Skip("the stand-in dbdatasync is a shell script");
-        await using var server = await WorkspaceHarness.StartAsync(syncExecutable: program);
+        await using var server = await WorkspaceHarness.StartAsync();
         var made = await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", new JsonObject { ["id"] = "orders-set", ["kind"] = "sync", ["title"] = "Orders set" }.ToJsonString());
         Assert.Equal(HttpStatusCode.Created, made.Response.StatusCode);
         var id = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/orders-set/workspaces", """{"name":"draft"}""")).Body!["id"]!;

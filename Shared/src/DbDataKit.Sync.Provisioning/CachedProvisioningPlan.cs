@@ -69,7 +69,7 @@ public static class CachedProvisioningPlan
                 return new(mapping.Name, from, to, sourcePlan, Unknown(ProvisioningActions.CreateTargetTable, sourceNote ?? targetNote ?? "A driver of this mapping names no SQL dialect."), null);
             return new(mapping.Name, from, to, sourcePlan, TargetSide(task, mapping, target, sourceDialect, targetDialect, cache), null);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or ConfigValidationException or NotSupportedException or FileNotFoundException)
+        catch (Exception ex) when (ex is InvalidOperationException or ConfigValidationException or NotSupportedException or FileNotFoundException or ArgumentException)   // a planner refuses what it cannot write (a table with no column) with an ArgumentException
         {
             return new(mapping.Name, from, to, null, null, ex.Message);
         }
