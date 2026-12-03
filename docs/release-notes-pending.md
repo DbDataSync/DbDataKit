@@ -527,3 +527,7 @@ example the variable names of plan 33 SC31a).
 ## A server's record of an agent's call names its MCP client
 
 - **New: the Workspace's and the Gateway's audit entries of a call the console relays for an outside agent name the agent's MCP client.** The console sends the client's name with the call (the header `X-DbData-Mcp-Client`), and the server adds `MCP client '<name>'` to the details of its entry; the call is still recorded and decided as the person's own. A person's own call names no client. What to do: nothing; a report that reads the servers' audit can find an agent's calls by the client in `detail`.
+
+## The built-in agent stops while the agent policy does not read
+
+- **Breaking: while `agent-policy.yml` does not read, the console's built-in agent does not run.** A new chat and the next message of a chat in progress are refused (409) with `agent-policy.yml does not read, and no agent's call runs until it is fixed: <first error>`, and no model is called; an evaluation run records each of its cases as not run, with the same words. Before, the chat ran as if the install had no policy: its limits did not hold, and a tenant-only install could fall back to a cloud provider. A person's own work in the console is not affected. What to do: fix the file on the Agents page; the chat goes on with its next message once the file reads.

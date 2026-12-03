@@ -431,6 +431,13 @@ is refused with this sentence, while Ana lists the people on the Users screen as
 'user list' is refused for ana's agent: agent-policy.yml does not read, and no agent's call runs until it is fixed: agent-policy.yml:1:1: error DBD-101: While scanning a mapping, found invalid tab as indentation. (Correct the syntax at the reported position.). Nothing ran.
 ```
 
+The console's built-in agent stops too while the file does not read. A new chat and the next message of a chat in progress are refused with the
+same words, `agent-policy.yml does not read, and no agent's call runs until it is fixed:` and the first error, and no model is called, so a chat is
+never sent to a model under limits or a fall-back to a cloud provider that the file no longer says. A turn that was already running when the file
+changed finishes. An evaluation run started meanwhile calls no model either: each of its cases is recorded as not run, with those words. Example: Ana's chat with the built-in agent is open
+when the administrator saves the file with the tab; her next message is refused with the sentence, and once the file reads again she sends it
+and the chat goes on.
+
 If the console is started while the file has that tab, it stops at start with the file's full path in the console's folder, followed by
 `does not read, and the console does not start until it is fixed:` and the same error.
 
