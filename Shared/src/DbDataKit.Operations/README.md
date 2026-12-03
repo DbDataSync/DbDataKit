@@ -226,7 +226,9 @@ A server lists its operations to the console that manages it, and the console of
   `ServerOperationAudit` (`DbDataKit.Web`) writes the calls the server's pipeline records into its management audit, in the shape of the management
   API's other entries: the person and the console the token names, the operation as `file.write`, its target, its details, and `ok` or the refusal. When the
   console relays an outside agent's call, it sends the MCP client's name in the header `X-DbData-Mcp-Client` (`ServerOperations.ClientHeader`),
-  and the entry's details name it last (`path 'models/orders.sql'; MCP client 'claude-desktop'`); the pipeline still decides the call as the person's own. Two
+  and the entry's details name it last (`path 'models/orders.sql'; MCP client 'claude-desktop'`); the pipeline still decides the call as the person's own.
+  The name is escaped as a URI component and read for the record only: a blank name or one with a control character is recorded as
+  `MCP client '(unreadable)'`, and a longer name is cut at 100 characters, the longest a console registers. Two
   servers list operations: the Workspace (`WorkspaceOperations` in `DbDataKit.Authoring.Server`) and the Gateway (`GatewayOperations` in
   `DbDataGateway.Server`). The Gateway's `mcp` module offers the same operations to its own end users' agents, each under the operation's own tool name
   (`semantic_model_query` runs `semantic-model query`), through the Gateway's pipeline with its own approval inbox.
