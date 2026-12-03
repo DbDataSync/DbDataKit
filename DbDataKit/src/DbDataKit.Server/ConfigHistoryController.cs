@@ -1,0 +1,70 @@
+using DbDataKit.Config.Git;
+using DbDataKit.Web.Auth;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace DbDataKit.Server;
+
+public sealed record ConfigCommitBody(string? Note = null);
+
+/// <summary>
+/// The history of the console's configuration files (<see cref="ConsoleConfigRepository"/>): each commit with its author, what it changed, the files
+/// changed on the machine by hand, and undoing a commit. An administrator's, since the files are the install's configuration.
+/// Design: DbDataKit/README.md#configuration-history
+/// </summary>
+[ApiController]
+[Route("api/config")]
+[Authorize(Policies.Admin)]
+public sealed class ConfigHistoryController(ConsoleConfigRepository config) : ControllerBase
+{
+    private static readonly IActionResult NotKept = new ObjectResult(new { error = "The console's directory could not be kept as a git repository; the console's log says why." }) { StatusCode = StatusCodes.Status503ServiceUnavailable };
+
+    private ConfigActor Actor => ConsoleConfigRepository.Current ?? new ConfigActor(User.FindFirst(ConsoleHost.Auth.UserIdClaim)?.Value ?? "unknown", User.Identity?.Name ?? "unknown");
+
+    /// <summary>The commits, newest first; <paramref name="path"/> narrows them to one file or folder (<c>connections/crm.yml</c>).</summary>
+    [HttpGet("history")]
+    public IActionResult History([FromQuery] string? path = null, [FromQuery] int limit = 50)
+    {
+        if (!config.Available) return NotKept;
+        return Ok(config.History(path, Math.Clamp(limit, 1, 500)).Select(c => new { c.Sha, c.Message, author = c.AuthorName, authorId = AuthorId(c.AuthorEmail), at = c.WhenUtc }));
+    }
+
+    /// <summary>What one commit changed, file by file, with the text before and after.</summary>
+    [HttpGet("commits/{sha}")]
+    public IActionResult Commit(string sha)
+    {
+        if (!config.Available) return NotKept;
+        try { return Ok(config.Diff(sha)); }
+        catch (GitCommitNotFoundException ex) { return NotFound(new { error = $"There is no commit {ex.Sha} in the console's configuration." }); }
+    }
+
+    /// <summary>The files changed on the machine that no commit has taken.</summary>
+    [HttpGet("uncommitted")]
+    public IActionResult Uncommitted()
+    {
+        if (!config.Available) return NotKept;
+        return Ok(config.Uncommitted().Select(f => new { f.Path, kind = f.Kind.ToString().ToLowerInvariant() }));
+    }
+
+    /// <summary>Commits the changes made by hand in the administrator's name, with an optional note as the message.</summary>
+    [HttpPost("uncommitted/commit")]
+    public IActionResult CommitUncommitted([FromBody] ConfigCommitBody body)
+    {
+        if (!config.Available) return NotKept;
+        var sha = config.CommitUncommitted(Actor, body.Note);
+        return Ok(new { sha, committed = sha is not null });
+    }
+
+    /// <summary>Undoes one commit with a new commit in the administrator's name; refused, writing nothing, when a later commit changed the same lines.</summary>
+    [HttpPost("commits/{sha}/revert")]
+    public IActionResult Revert(string sha)
+    {
+        if (!config.Available) return NotKept;
+        if (config.Uncommitted().Count > 0) return Conflict(new { error = "Commit or undo the changes made on the machine first: undoing a commit would mix them in." });
+        try { return Ok(new { sha = config.Revert(sha, Actor) }); }
+        catch (GitCommitNotFoundException ex) { return NotFound(new { error = $"There is no commit {ex.Sha} in the console's configuration." }); }
+        catch (GitRevertConflictException ex) { return Conflict(new { error = ex.Message, paths = ex.Paths }); }
+    }
+
+    private static string AuthorId(string email) => email.EndsWith("@dbdatakit.console", StringComparison.Ordinal) ? email[..^"@dbdatakit.console".Length] : email;
+}

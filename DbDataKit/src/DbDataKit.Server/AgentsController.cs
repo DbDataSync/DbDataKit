@@ -37,7 +37,7 @@ public sealed record OutsideEventsBody(IReadOnlyList<OutsideEvent> Events);
 /// </summary>
 [ApiController]
 [Route("api/agents")]
-public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models, IUserAccounts users, ConsoleInstances instances, McpClientConnections external, IBuildRelay? relay = null) : ControllerBase
+public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models, IUserAccounts users, ConsoleInstances instances, McpClientConnections external, IBuildRelay? relay = null, ConsoleConfigRepository? config = null) : ControllerBase
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
@@ -88,7 +88,11 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     {
         if (!AgentDefinitionLoader.IsName(name)) return BadRequest(new { error = "An agent's name is lower case letters, digits and hyphens." });
         var (saved, detail) = agents.Save(name, body.Yaml);
-        if (saved) agents.Store.RecordAudit(null, null, "agent-saved", PersonId, name, "1", "console", null, null, "the definition was saved");
+        if (saved)
+        {
+            agents.Store.RecordAudit(null, null, "agent-saved", PersonId, name, "1", "console", null, null, "the definition was saved");
+            config?.Commit([Path.Combine(agents.AgentsFolder, name)], $"Save the agent '{name}'");
+        }
         return saved ? Ok(detail) : UnprocessableEntity(detail);
     }
 
@@ -115,6 +119,7 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     public IActionResult SavePolicy([FromBody] YamlBody body)
     {
         var (saved, diagnostics, changes, needsConfirmation) = agents.SavePolicy(body.Yaml, body.Confirmed, PersonName);
+        if (saved) config?.Commit([agents.PolicyFile], body.Confirmed ? "Change the install agent policy (a loosening, confirmed)" : "Change the install agent policy");
         if (needsConfirmation) return Conflict(new { error = "This change makes the install less strict. Confirm it to save it; who confirmed and what changed is recorded.", needsConfirmation = true, diagnostics, changes });
         return saved ? Ok(new { saved, diagnostics, changes }) : UnprocessableEntity(new { saved, diagnostics, changes });
     }
@@ -159,6 +164,7 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     public async Task<IActionResult> InstallBuildHelper([FromBody] InstallBuildHelperBody body, CancellationToken cancellation)
     {
         var (done, problem) = await agents.InstallBuildHelperAsync(new BuildTarget(body.Server, body.Project, null), PersonId, cancellation);
+        if (done) config?.Commit([Path.Combine(agents.AgentsFolder, BuildAgentTools.HelperName), agents.SkillsFolder], "Install the build helper agent");
         return done ? Ok(agents.Read(BuildAgentTools.HelperName)) : Conflict(new { error = problem });
     }
 
