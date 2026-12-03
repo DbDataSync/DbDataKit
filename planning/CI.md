@@ -46,7 +46,7 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
 
 **Tier 1: every pull request, always.** Fast checks that need no build of the products:
 
-- the repository checks (`scripts/check_*.py` and their tests) and the planning checks (`check_plans`, `check_no_wip`);
+- the repository checks (`scripts/check_*.py` and their tests) and the planning checks (`check_plans`, `premerge_no_wip`);
 - formatting and lint of what changed.
 
 These run in a few minutes. A pull request that changes only docs or planning runs this tier and nothing else.
@@ -363,6 +363,45 @@ Promotion run; now the table is at most a day old.
 
 **Recommendation.** 2: planning pushes to `main` are the most frequent change to what the page shows, and the two extra triggers cost about a
 minute of a small runner a day.
+
+### CI-P28: the shallow checkout of Repository checks keeps `--history-optional` through the runner (default, awaiting the owner)
+
+**Scenario.** Repository checks checks out one commit (`fetch-depth: 1`). `check_plans.py` cannot find a merged task in a history it does not have,
+so the job used to run it with `--history-optional`, which makes that a warning. The job now runs `python3 -I scripts/checks.py --tests`, which runs
+each check with no arguments.
+
+**Options.**
+1. (Built) `checks.py --history-optional` passes the flag to the checks that read the git history (`HISTORY_CHECKS`, today `check_plans` alone); a
+   test checks that each of them still accepts it. The job runs `checks.py --tests --history-optional`.
+2. Check out the whole history in that job (`fetch-depth: 0`) and run `checks.py --tests` with no flag: the job then fails on what a full clone fails
+   on, and the checkout takes longer.
+
+**Recommendation.** 1: the job keeps what it did before, and a person on a full clone runs the same command without the flag.
+
+### CI-P29: the job "No work in progress" runs only the premerge check (default, awaiting the owner)
+
+**Scenario.** **Pull request** and **Promotion** call Planning work in progress, whose job "No work in progress" ran `check_no_wip.py`. It now runs
+`python3 -I scripts/checks.py --premerge --only no_wip`. Repository checks runs `checks.py --tests` without `--premerge`, so a pull request runs each
+check once.
+
+**Options.**
+1. (Built) The wip job runs the premerge check alone, through the runner; a new `premerge_*.py` needs its own `--only` line there.
+2. The wip job runs `checks.py --premerge`: every check and every premerge check, so a new premerge check runs with no workflow change, and the
+   other checks run twice on each pull request (about 6 seconds).
+
+**Recommendation.** 1 while `premerge_no_wip` is the only premerge check; 2 once there is a second.
+
+### CI-P30: the runner shows a passing check's output only when it warns (default, awaiting the owner)
+
+**Scenario.** `check_old_plan_refs.py` passes and prints a warning when a baseline line can shrink, which the reviewer acts on. `checks.py` prints
+one line per check and hides a passing check's output.
+
+**Options.**
+1. (Built) The output of a check is shown under its line when it fails or when it holds the word "warn" in any case.
+2. Always show every check's output: the warnings stay, and the list of checks is lost among the lines.
+3. Never show a passing check's output: a warning is seen only by running the check alone.
+
+**Recommendation.** 1.
 
 ## Open designs
 
