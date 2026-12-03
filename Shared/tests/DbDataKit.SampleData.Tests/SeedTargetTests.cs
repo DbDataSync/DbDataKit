@@ -125,6 +125,32 @@ public sealed class SeedTargetTests
 
     [Theory]
     [MemberData(nameof(TargetDatabase.Engines), MemberType = typeof(TargetDatabase))]
+    public async Task With_a_version_column_an_inserted_row_starts_at_one_and_only_a_changed_row_s_version_goes_up(string engine)
+    {
+        await using var db = await TargetDatabase.OpenAsync(engine);
+        await db.ExecAsync("CREATE SCHEMA ref");
+        await db.ExecAsync("CREATE TABLE ref.country (code varchar(100) NOT NULL PRIMARY KEY, name varchar(100), population BIGINT, joined DATE, row_version BIGINT NOT NULL)");
+        await db.ExecAsync("CREATE TABLE ref.unit (code varchar(100) NOT NULL PRIMARY KEY, label varchar(100), row_version BIGINT NOT NULL)");
+        var options = new SeedLoadOptions("row_version");
+        async Task<IReadOnlyList<SeedChanges>> Load(TempProject p)
+        {
+            using var data = Seeds.Run(Seeds.Load(p.Root), Model);
+            await using var gate = db.Gate();
+            return await SeedTarget.ApplyAsync(gate, db.Dialect, data, options);
+        }
+
+        using var p = Project("US,United States,335,2000-01-01\nCA,Canada,38,2001-07-01\n");
+        await Load(p);
+        Assert.Equal(["CA|1", "US|1"], await db.RowsAsync("ref.country", "code, row_version"));
+
+        using var q = Project("US,United States,336,2000-01-01\nCA,Canada,38,2001-07-01\nMX,Mexico,128,2002-03-15\n");
+        Assert.Equal(["ref.country: 3 rows, +1 ~1 -0", "ref.unit: 2 rows, +0 ~0 -0"], (await Load(q)).Select(Count).Order());
+        Assert.Equal(["CA|1", "MX|1", "US|2"], await db.RowsAsync("ref.country", "code, row_version"));
+        Assert.Equal(["kg|1", "m|1"], await db.RowsAsync("ref.unit", "code, row_version"));
+    }
+
+    [Theory]
+    [MemberData(nameof(TargetDatabase.Engines), MemberType = typeof(TargetDatabase))]
     public async Task A_seed_whose_table_the_target_lacks_is_refused_and_nothing_changes(string engine)
     {
         await using var db = await TargetDatabase.OpenAsync(engine);

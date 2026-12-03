@@ -95,6 +95,20 @@ class CheckDuckDbCache(unittest.TestCase):
         self.assertEqual(1, len(self.problems(CHECKOUT + step, **files)))
         self.assertEqual([], self.problems(CHECKOUT + CACHE + step, **files))
 
+    def test_a_product_package_script_that_fetches_duckdb_needs_the_cache_from_its_working_directory(self):
+        package = "      - run: scripts/package.sh linux-x64 1.0 out\n"
+        header = "defaults:\n  run:\n    working-directory: App\n"
+        fetching = {"App/scripts/package.sh": "../scripts/fetch-duckdb.sh \"$RID\"\n"}
+        problems = self.problems(CHECKOUT + package, header, **fetching)
+        self.assertEqual(1, len(problems), problems)
+        self.assertIn("App/scripts/package.sh", problems[0])
+        self.assertEqual([], self.problems(CHECKOUT + CACHE + package, header, **fetching))
+        # a package script that does not fetch DuckDB needs no cache
+        self.assertEqual([], self.problems(CHECKOUT + package, header, **{"App/scripts/package.sh": "dotnet publish\n# fetch-duckdb is not run\n"}))
+        # the step's own working directory wins over the workflow's
+        other = "      - working-directory: Other\n        run: scripts/package.sh linux-x64 1.0 out\n"
+        self.assertEqual([], self.problems(CHECKOUT + other, header, **fetching))
+
     def test_a_dockerfile_that_downloads_duckdb_itself_fails(self):
         problems = check.check(tree({"App/Dockerfile": "RUN scripts/fetch-duckdb.sh\n"}))
         self.assertEqual(1, len(problems))
