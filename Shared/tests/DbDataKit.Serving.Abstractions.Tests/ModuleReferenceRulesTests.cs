@@ -21,6 +21,12 @@ public sealed class ModuleReferenceRulesTests : IDisposable
     /// </summary>
     private static readonly string[] Core = ["Serving.Abstractions", "Serving.Semantic", "Serving.Conformance"];
 
+    /// <summary>
+    /// The projects that serve no one and call a Gateway with its client: Build's commands ask the Gateway's lineage (<c>Serving.Notify</c>) before a deploy that would break what it serves. They open data sources of their own,
+    /// so no module may reference them (a module that did would fail <see cref="A_module_project_reaches_data_only_through_the_serving_core"/>).
+    /// </summary>
+    private static readonly string[] Clients = ["Build.Commands"];
+
     private readonly string _temp = Directory.CreateTempSubdirectory("module-rules-").FullName;
 
     public void Dispose() => Directory.Delete(_temp, recursive: true);
@@ -46,7 +52,7 @@ public sealed class ModuleReferenceRulesTests : IDisposable
     [Fact]
     public void Every_project_that_references_a_serving_library_is_a_checked_module_or_the_core()
     {
-        var known = Modules.Concat(Core).Select(n => "DbDataKit." + n).ToHashSet(StringComparer.Ordinal);
+        var known = Modules.Concat(Core).Concat(Clients).Select(n => "DbDataKit." + n).ToHashSet(StringComparer.Ordinal);
         var servingLibraries = new[] { "Serving.Abstractions", "Serving.Semantic", "Serving.FlightSql", "Serving.Notify" };
         var unclassified = new List<string>();
         foreach (var project in Directory.EnumerateFiles(SharedSource(), "*.csproj", SearchOption.AllDirectories))
@@ -57,7 +63,7 @@ public sealed class ModuleReferenceRulesTests : IDisposable
             if (servingLibraries.Any(l => text.Contains("DbDataKit." + l + ".csproj", StringComparison.Ordinal) || text.Contains("Include=\"" + l + "\"", StringComparison.Ordinal))) unclassified.Add(name);
         }
 
-        Assert.True(unclassified.Count == 0, $"{string.Join(", ", unclassified)} reference a serving library and are neither checked as a module nor named as the core; add each to Modules (it serves people) or Core in ModuleReferenceRulesTests.");
+        Assert.True(unclassified.Count == 0, $"{string.Join(", ", unclassified)} reference a serving library and are neither checked as a module nor named as the core or a client; add each to Modules (it serves people), Core or Clients (it calls a Gateway and serves no one) in ModuleReferenceRulesTests.");
     }
 
     [Fact]
