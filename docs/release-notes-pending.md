@@ -599,3 +599,10 @@ example the variable names of plan 33 SC31a).
 - **Changed: a seed load is refused when it would delete more than half of a table's rows.** The load names the seed's file, the table and the
   counts, and changes nothing; confirming that seed loads it. `seeds/delete-guards.yaml` sets a seed's guard (`ref.status: {mode: none}`, or
   `mode: ratio` with `maxRatio`). What to do: set `mode: none` for a seed that is meant to shrink its table freely.
+
+## The Workspace runs Sync's packaging in its own process
+
+- **Changed: the Workspace server checks and packages a sync project, lists its scripts and plans its provisioning with Sync's own code in its own
+  process, and no longer starts `dbdatasync`.** The script list and the provisioning plan read the draft in place, not a copy of it. The setting
+  `SyncExecutable` of the Workspace's settings is gone. What to do: nothing; a machine that has `dbdatasync` installed only for the Workspace no longer
+  needs it there.

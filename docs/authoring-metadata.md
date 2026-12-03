@@ -368,7 +368,7 @@ looks like a password, a connection string, an address with a login or a secret 
 and one of its schemas when the connection lists databases. A file of `catalog-cache/1` is refused naming the file: it is deleted and each connection
 refreshed, which writes it again as format 2. It is never converted, and a refresh of one connection is refused too while the file is format 1, so
 nothing is dropped silently: Ana opens a draft with a format-1 cache of `crm` and `dw` and presses Refresh on `crm`; the refresh says the file is
-format 1 and to delete it, and she deletes it and refreshes both. The draft's check, the Catalog tab, `provisioning plan --from-cache` and
+format 1 and to delete it, and she deletes it and refreshes both. The draft's check, the Catalog tab, a sync project's Provisioning tab and
 `import --from-cache` refuse it the same way.
 
 **Refresh on request, with the difference shown.** Nothing refreshes by itself. **Refresh** on a connection or on one table reads again in the channel the

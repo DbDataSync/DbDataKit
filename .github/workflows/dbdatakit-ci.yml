@@ -227,10 +227,6 @@ jobs:
         run: |
           scripts/fetch-native.sh
           dotnet build src/DbDataBuild.Cli -c Debug
-      # dbdatasync, which a Workspace server runs as a child process for a sync project (the Sync server itself was deleted, plan 33 SC23).
-      - name: Build dbdatasync
-        working-directory: DbDataSync
-        run: dotnet build src/DbDataSync.Cli -c Debug
       # A real Gateway, with its management listener on.
       - name: Build a Gateway
         working-directory: DbDataGateway
