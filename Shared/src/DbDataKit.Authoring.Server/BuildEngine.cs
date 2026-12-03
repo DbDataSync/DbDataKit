@@ -38,6 +38,42 @@ public interface IBuildEngine
 
     /// <summary>The compiled semantic models and the data sources they name, in <paramref name="folder"/> with its <c>gateway.json</c>.</summary>
     BuildAnswer ModelsForGateway(string root, string folder);
+    /// <summary>A new model <paramref name="name"/> (<c>schema.object</c>) of <paramref name="kind"/> (<c>view</c>, <c>full</c>, ...), its query and its definition, built on <paramref name="connections"/> (none: the project's default ones).</summary>
+    BuildAnswer CreateModel(string root, string name, string kind, IReadOnlyList<string> connections);
+
+    /// <summary>The definitions of the models (<paramref name="paths"/> under <c>models/</c>; none for every model) brought in line with their queries, reading no connection and asking nothing: an open question needs
+    /// <paramref name="answers"/> (an answers file) or <paramref name="acceptInferred"/>. With <paramref name="check"/> nothing is written and a difference is a finding.</summary>
+    BuildAnswer UpdateModels(string root, IReadOnlyList<string> paths, string? answers, bool acceptInferred, bool check);
+
+    /// <summary>What <see cref="UpdateModels"/> does, for the models <paramref name="selectors"/> select (names, patterns, <c>tag:</c>, ...; none for all), offline.</summary>
+    BuildAnswer UpdateProject(string root, IReadOnlyList<string> selectors, string? answers, bool acceptInferred, bool check);
+
+    /// <summary>The project's tests, of <paramref name="kind"/> (<c>metadata</c>, <c>model</c>, <c>semantic</c>; null for all) and with any of <paramref name="tags"/>.</summary>
+    BuildAnswer ListTests(string root, string? kind, IReadOnlyList<string> tags);
+
+    /// <summary>Runs the metadata and model tests offline (<paramref name="names"/>; none for all); a failing test is a finding with up to <paramref name="limit"/> violating rows, a warning one too with <paramref name="strict"/>.</summary>
+    BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int limit, bool strict);
+
+    /// <summary>How each model is loaded into each connection it is built on.</summary>
+    BuildAnswer ShowLoads(string root);
+
+    /// <summary>The semantic models (<paramref name="names"/>; none for every file in <c>semantic/</c>) as they compile.</summary>
+    BuildAnswer ShowSemantic(string root, IReadOnlyList<string> names);
+
+    /// <summary>The refresh plans, or the plan <paramref name="plan"/>; <paramref name="resolve"/> evaluates its <c>expression</c> resolvers now (one that reads a database is not run).</summary>
+    BuildAnswer ShowRefresh(string root, string? plan, string? connection, bool resolve);
+
+    /// <summary>The plan files of the project, or the steps of <paramref name="plan"/> (<c>plans/&lt;connection&gt;/&lt;id&gt;.plan.yml</c>).</summary>
+    BuildAnswer ShowPlan(string root, string? plan, string? connection);
+
+    /// <summary>A starting document <paramref name="name"/> in <c>dashboards/</c> (<paramref name="view"/> <c>dashboard</c>) or <c>reports/</c> (<c>report</c>).</summary>
+    BuildAnswer NewView(string view, string root, string name, string? title);
+
+    /// <summary>The documents of <c>dashboards/</c> or <c>reports/</c> (<paramref name="files"/>; none for all) checked against the project's catalog.</summary>
+    BuildAnswer ValidateViews(string view, string root, IReadOnlyList<string> files);
+
+    /// <summary>The project's sample queries run into a DuckDB file (<paramref name="file"/>, default <c>.dbdatabuild/sample-data.duckdb</c> under the root); no connection is opened.</summary>
+    BuildAnswer Seed(string root, int seed, int? scale, string? file);
 }
 
 /// <summary>Reading a <see cref="BuildAnswer"/>.</summary>

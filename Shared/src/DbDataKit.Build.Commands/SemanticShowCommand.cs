@@ -4,7 +4,7 @@ using DbDataBuild.Semantic;
 namespace DbDataBuild.Cli;
 
 /// <summary>
-/// `dbdatabuild project show semantic` (effect: offline only; plan 14 R1, plan 19 J08). The semantic models of the project (`semantic/`) as they compile: the connections they read, what every attribute and measure is
+/// `dbdatabuild project show semantic` (effect: offline only). The semantic models of the project (`semantic/`) as they compile: the connections they read, what every attribute and measure is
 /// bound to (connection, model, column), the generated physical layer (a table per model and connection, with the model's grain as its key), the relationships and the hierarchies. Nothing is connected to.
 /// </summary>
 internal static class SemanticShowCommand
@@ -17,7 +17,7 @@ internal static class SemanticShowCommand
         if (unknown != null)
         {
             error.WriteLine($"No semantic model `{unknown}`. {(ctx.Semantic.Models.Count == 0 ? $"The project has no files in {SemanticProject.Folder}/." : "Semantic models: " + string.Join(", ", ctx.Semantic.Models.Select(m => m.Name)) + ".")}");
-            return CliApp.ExitUsage;
+            return CommandExit.Usage;
         }
         var chosen = ctx.Semantic.Models.Where(m => names.Length == 0 || names.Contains(m.Name) || names.Contains(m.File)).ToList();
 
@@ -27,7 +27,7 @@ internal static class SemanticShowCommand
         if (broken.Count > 0)
         {
             output.WriteLine($"{broken.Count} semantic file(s) do not compile ({string.Join(", ", broken.Select(m => m.File))}): fix them (`{ProductInfo.Cli} project compile` shows the findings).");
-            return CliApp.ExitFindings;
+            return CommandExit.Findings;
         }
 
         var documents = chosen.Select(m => Document(ctx, m)).ToList();
@@ -35,7 +35,7 @@ internal static class SemanticShowCommand
         if (chosen.Count == 0)
         {
             output.WriteLine($"No semantic models: the project has no files in {SemanticProject.Folder}/.");
-            return CliApp.ExitOk;
+            return CommandExit.Ok;
         }
         foreach (var m in chosen)
         {
@@ -53,7 +53,7 @@ internal static class SemanticShowCommand
         }
         output.WriteLine();
         output.WriteLine($"{chosen.Count} semantic model(s), {chosen.Sum(m => m.Compilation!.Bindings.Count)} binding(s).");
-        return CliApp.ExitOk;
+        return CommandExit.Ok;
     }
 
     private static IEnumerable<(string Name, List<string> Levels)> Hierarchies(SemanticModelFile m) =>

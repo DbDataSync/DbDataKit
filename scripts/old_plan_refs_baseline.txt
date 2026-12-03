@@ -15,7 +15,7 @@
 .github/workflows/dbdatasync-benchmarks.yml: 1
 .github/workflows/dbdatasync-ci.yml: 2
 .github/workflows/dbdatasync-release.yml: 3
-.github/workflows/dbdataworkspace-ci.yml: 4
+.github/workflows/dbdataworkspace-ci.yml: 3
 .github/workflows/dbdataworkspace-release.yml: 1
 .github/workflows/dist-msi-ci.yml: 2
 .github/workflows/repo-checks.yml: 4
@@ -53,7 +53,6 @@ Shared/src/DbDataKit.Build.Commands/BuildTrackedConnections.cs: 4
 Shared/src/DbDataKit.Build.Commands/CheckCommand.cs: 2
 DbDataBuild/src/DbDataBuild.Cli/CliApp.cs: 5
 DbDataBuild/src/DbDataBuild.Cli/DbDataBuild.Cli.csproj: 13
-DbDataBuild/src/DbDataBuild.Cli/DefineCommand.cs: 1
 DbDataBuild/src/DbDataBuild.Cli/FileSchemas.cs: 2
 Shared/src/DbDataKit.Build.Commands/ImportCatalog.cs: 1
 Shared/src/DbDataKit.Build.Commands/ImportCommand.cs: 1
@@ -80,10 +79,7 @@ DbDataBuild/src/DbDataBuild.Cli/Runner/RunnerHost.cs: 2
 Shared/src/DbDataKit.Build.Commands/Runner/RunnerTrackingCopy.cs: 1
 DbDataBuild/src/DbDataBuild.Cli/Runner/ViewJobs.cs: 3
 Shared/src/DbDataKit.Build.Commands/SemanticCommand.cs: 2
-DbDataBuild/src/DbDataBuild.Cli/SemanticShowCommand.cs: 2
 Shared/src/DbDataKit.Build.Commands/TrackingJournals.cs: 2
-DbDataBuild/src/DbDataBuild.Cli/ViewNewCommand.cs: 1
-DbDataBuild/src/DbDataBuild.Cli/ViewValidateCommand.cs: 1
 DbDataBuild/src/DbDataBuild.Cli/Web/WebActions.cs: 1
 Shared/src/DbDataKit.Build.Core/Diagnostics.cs: 3
 Shared/src/DbDataKit.Build.Execution/AuditLogLoads.cs: 1

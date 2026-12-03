@@ -19,21 +19,21 @@ internal static partial class ModelCreateCommand
     public static int Run(CommandSpec spec, string root, string name, string kind, string[] connections, TextWriter output, TextWriter error)
     {
         output.WriteLine($"{ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}  |  connection: none");
-        if (!ModelName().IsMatch(name)) { error.WriteLine($"`{name}` is not a model name: it is schema_name.object_name, letters, digits and underscores (for example marts.fct_orders)."); return CliApp.ExitUsage; }
-        if (!Kinds.Contains(kind)) { error.WriteLine($"--kind is one of {string.Join(", ", Kinds)}. A copy, a native model and a mapped model are written by hand (`{ProductInfo.Cli} project import` writes the mapped ones)."); return CliApp.ExitUsage; }
+        if (!ModelName().IsMatch(name)) { error.WriteLine($"`{name}` is not a model name: it is schema_name.object_name, letters, digits and underscores (for example marts.fct_orders)."); return CommandExit.Usage; }
+        if (!Kinds.Contains(kind)) { error.WriteLine($"--kind is one of {string.Join(", ", Kinds)}. A copy, a native model and a mapped model are written by hand (`{ProductInfo.Cli} project import` writes the mapped ones)."); return CommandExit.Usage; }
 
         var diags = new List<Diagnostic>();
         var config = ProjectConfigLoader.LoadFromProject(root, diags);
         foreach (var d in diags.Where(d => d.Severity == Severity.Error)) error.Diag(d);
-        if (diags.Any(d => d.Severity == Severity.Error)) return CliApp.ExitFindings;
+        if (diags.Any(d => d.Severity == Severity.Error)) return CommandExit.Findings;
         var unknown = connections.FirstOrDefault(c => !config.Connections.ContainsKey(c));
-        if (unknown != null) { error.WriteLine($"Unknown connection `{unknown}`. One of: {string.Join(", ", config.Connections.Keys.Order(StringComparer.Ordinal))}."); return CliApp.ExitUsage; }
+        if (unknown != null) { error.WriteLine($"Unknown connection `{unknown}`. One of: {string.Join(", ", config.Connections.Keys.Order(StringComparer.Ordinal))}."); return CommandExit.Usage; }
 
         var (schema, obj) = (name[..name.IndexOf('.')], name[(name.IndexOf('.') + 1)..]);
         var stem = config.Layout == ModelLayout.Dotted ? $"{ProjectValidator.ModelsDir}/{name}" : $"{ProjectValidator.ModelsDir}/{schema}/{obj}";
         var (yml, sql) = ($"{stem}.yml", $"{stem}.sql");
         foreach (var file in new[] { yml, sql })
-            if (File.Exists(Path.Combine(root, file))) { error.WriteLine($"`{file}` already exists: `{name}` is a model of this project (or its file is in the way). Nothing was written."); return CliApp.ExitFindings; }
+            if (File.Exists(Path.Combine(root, file))) { error.WriteLine($"`{file}` already exists: `{name}` is a model of this project (or its file is in the way). Nothing was written."); return CommandExit.Findings; }
 
         var table = kind != ModelKinds.View;
         var timeRange = kind == ModelKinds.IncrementalByTimeRange;
@@ -68,6 +68,6 @@ internal static partial class ModelCreateCommand
         output.Payload("files", new[] { yml, sql });
         output.WriteLine($"Created {name} ({kind}). The query is a placeholder; replace it, then update the definition.");
         output.Next("project model update " + sql, "project compile");
-        return CliApp.ExitOk;
+        return CommandExit.Ok;
     }
 }

@@ -133,13 +133,13 @@ internal static class ConnectionCapture
         {
             foreach (var r in changed)
                 error.Diag(new Diagnostic(DiagnosticCatalog.ProjectUpdateDiffers, new(r.Row.File!, 0, 0), $"`{r.Row.File}` differs from the table on `{r.Connection}`: {string.Join("; ", r.Row.Changes.Select(c => c.Column == null ? c.Kind.ToString().ToLowerInvariant() : $"{c.Kind.ToString().ToLowerInvariant()} {c.Column} ({c.Detail})"))}."));
-            return (changed.Count == 0 ? CliApp.ExitOk : CliApp.ExitFindings, changed.Count, written);
+            return (changed.Count == 0 ? CommandExit.Ok : CommandExit.Findings, changed.Count, written);
         }
-        if (changed.Count == 0) { output.WriteLine(); output.WriteLine("Every mapped model in scope matches its table."); return (CliApp.ExitOk, 0, written); }
-        if (confirm != null && !confirm(changed.Count)) { output.WriteLine("Nothing was written."); return (CliApp.ExitFindings, changed.Count, written); }
+        if (changed.Count == 0) { output.WriteLine(); output.WriteLine("Every mapped model in scope matches its table."); return (CommandExit.Ok, 0, written); }
+        if (confirm != null && !confirm(changed.Count)) { output.WriteLine("Nothing was written."); return (CommandExit.Findings, changed.Count, written); }
         var (files, failed) = Write(root, o, output, error);
         output.WriteLine($"Wrote {files.Count} mapped model(s).");
-        return (failed ? CliApp.ExitFindings : CliApp.ExitOk, 0, files);
+        return (failed ? CommandExit.Findings : CommandExit.Ok, 0, files);
     }
 
     /// <summary>Writes the changed mapped models (each only if its file is as it was read). Returns the files written and whether one could not be.</summary>

@@ -25,30 +25,30 @@ internal static class ProjectUpdateCommand
     public static int Run(CommandSpec spec, string root, string[] selectors, bool offline, bool check, FileInfo? answers, bool acceptInferred, TextWriter output, TextWriter error, Func<string, string?> env,
         SessionOpener? open = null)
     {
-        if (check && (answers != null || acceptInferred)) { error.WriteLine("--check asks nothing and writes nothing, so it cannot be combined with --answers or --accept-inferred."); return CliApp.ExitUsage; }
+        if (check && (answers != null || acceptInferred)) { error.WriteLine("--check asks nothing and writes nothing, so it cannot be combined with --answers or --accept-inferred."); return CommandExit.Usage; }
         output.WriteLine($"{ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}{(offline ? "" : " + reads the connections")}  |  {(check ? "check: writes nothing" : "writes the project's files")}");
         var ctx = ProjectContext.Load(root);
         foreach (var d in ctx.Diagnostics.Where(d => d.Code is "DDB-457" or "DDB-459")) error.Diag(d);
         var selection = UpdateSelection.Resolve(ctx, selectors, error);
-        if (selection == null) return CliApp.ExitUsage;
+        if (selection == null) return CommandExit.Usage;
         output.Payload("mode", check ? "check" : "write");
         output.Payload("online", !offline);
 
-        var exit = CliApp.ExitOk;
+        var exit = CommandExit.Ok;
         var tally = new Tally();
         var written = new List<string>();
 
         // ---- the part that needs no connection: the definitions of the models, from their queries ----
         var offlineExit = RunDefinitions(spec, ctx, selection, answers, acceptInferred, check, output, error, written, tally);
-        if (offlineExit == CliApp.ExitUsage) return offlineExit;
-        if (offlineExit != CliApp.ExitOk) exit = CliApp.ExitFindings;
+        if (offlineExit == CommandExit.Usage) return offlineExit;
+        if (offlineExit != CommandExit.Ok) exit = CommandExit.Findings;
 
         // ---- the part that reads the connections ----
         if (offline) output.WriteLine("Offline: no connection was read, so no dialect was asked and no mapped model was compared with its table.");
         else
         {
             var dialectExit = DialectsAsync(spec, ctx, selection, check, output, error, env, open ?? TestOpener.Value ?? ReadSession.OpenAsync, written, tally).GetAwaiter().GetResult();
-            if (dialectExit != CliApp.ExitOk) exit = CliApp.ExitFindings;
+            if (dialectExit != CommandExit.Ok) exit = CommandExit.Findings;
             // the metadata of the mapped models and of the tables copies read: the same code `project model update` runs
             var outcome = ConnectionCapture.GatherAsync(ctx, selection, env, open ?? TestOpener.Value ?? ReadSession.OpenAsync).GetAwaiter().GetResult();
             output.Payload("connections", outcome.Connections.Select(c => new { connection = c.Connection, driver = c.Driver, status = c.Status, reason = c.Reason }).ToList());
@@ -57,7 +57,7 @@ internal static class ProjectUpdateCommand
             var (captureExit, captureDifferences, captureWritten) = ConnectionCapture.Finish(root, outcome, check, null, output, error);
             tally.Differences += captureDifferences;
             written.AddRange(captureWritten);
-            if (captureExit != CliApp.ExitOk && !check) exit = CliApp.ExitFindings;
+            if (captureExit != CommandExit.Ok && !check) exit = CommandExit.Findings;
         }
 
         output.Payload("differences", tally.Differences);
@@ -65,10 +65,10 @@ internal static class ProjectUpdateCommand
         if (check && tally.Differences > 0)
         {
             output.WriteLine($"{tally.Differences} difference(s): the project is not up to date with its connections. Run `{ProductInfo.Cli} {spec.Name}{(offline ? " --offline" : "")}` to bring it up to date.");
-            return CliApp.ExitFindings;
+            return CommandExit.Findings;
         }
-        if (check && exit == CliApp.ExitOk) output.WriteLine("Up to date: nothing would change.");
-        if (!check && written.Count > 0 && exit == CliApp.ExitOk) output.Next("project compile");
+        if (check && exit == CommandExit.Ok) output.WriteLine("Up to date: nothing would change.");
+        if (!check && written.Count > 0 && exit == CommandExit.Ok) output.Next("project compile");
         return exit;
     }
 
@@ -78,14 +78,14 @@ internal static class ProjectUpdateCommand
     {
         // the definitions that have a query: a copy and a mapped model have none to define from (their columns are the table's), and are the connections' part
         var paths = selection.Everything ? [] : ctx.Project.BuiltModels.Where(s => selection.Includes(s.Definition.Name) && !s.Definition.IsCopy && s.DefinitionFile.EndsWith(".yml", StringComparison.Ordinal)).Select(s => s.QueryFile).ToArray();
-        if (!selection.Everything && paths.Length == 0) return CliApp.ExitOk;
-        if (!Directory.Exists(Path.Combine(ctx.Root, ProjectValidator.ModelsDir))) return CliApp.ExitOk;      // a project with no models yet has no definitions to update
+        if (!selection.Everything && paths.Length == 0) return CommandExit.Ok;
+        if (!Directory.Exists(Path.Combine(ctx.Root, ProjectValidator.ModelsDir))) return CommandExit.Ok;      // a project with no models yet has no definitions to update
         var report = CommandReport.Create(true, spec.Name, TextWriter.Null, TextWriter.Null);
         var exit = DefineCommand.Run(spec, ctx.Root, paths, answers, write: !check, check, acceptInferred, report.Output, report.Error, TextReader.Null, interactive: false);
         foreach (var line in report.MessageLines.Skip(1)) if (!line.StartsWith("Config:", StringComparison.Ordinal)) output.WriteLine(line);
         foreach (var line in report.ErrorLines) error.WriteLine(line);
         foreach (var d in report.Diagnostics) error.Diag(d);
-        if (exit == CliApp.ExitUsage) return exit;
+        if (exit == CommandExit.Usage) return exit;
         var count = report.Data.TryGetValue("differences", out var diff) && diff is int n ? n : 0;
         tally.Differences += count;
         if (report.Data.TryGetValue("written", out var files) && files is IEnumerable<string> list) written.AddRange(list);
@@ -107,7 +107,7 @@ internal static class ProjectUpdateCommand
         var rows = new List<DialectRow>();
         var entries = config.Connections.Values.Where(c => c.DialectLock != null).ToDictionary(c => c.Name, c => c.DialectLock!, StringComparer.Ordinal);
         var kept = new Dictionary<string, DialectLockEntry>(entries, StringComparer.Ordinal);
-        var exit = CliApp.ExitOk;
+        var exit = CommandExit.Ok;
 
         foreach (var connection in config.Connections.Values.Where(c => c.DeclaredKind != null && inScope.Contains(c.Name)).OrderBy(c => c.Name, StringComparer.Ordinal))
         {
@@ -207,7 +207,7 @@ internal static class ProjectUpdateCommand
                 else
                 {
                     var problem = DefinitionFile.WriteIfUnchanged(path, ProductInfo.DialectLockFile, existing == null ? null : DefinitionFile.Hash(File.ReadAllBytes(path)), newText);
-                    if (problem != null) { error.Diag(problem); return CliApp.ExitFindings; }
+                    if (problem != null) { error.Diag(problem); return CommandExit.Findings; }
                 }
                 written.Add(ProductInfo.DialectLockFile);
                 output.WriteLine(newText == null ? $"Deleted {ProductInfo.DialectLockFile}." : $"Wrote {ProductInfo.DialectLockFile}. Commit it: compile and the plans read it, and a refresh fails the origin if the server stops agreeing with it.");

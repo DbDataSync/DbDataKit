@@ -43,6 +43,31 @@ public sealed class ScriptBuildEngine(string script) : IBuildEngine
     public BuildAnswer PackageForRunner(string root, string folder, string package) => Run(root, "project", "publish", "--to", "runner", "--out", folder, "--package", package, "--project", root);
     public BuildAnswer ModelsForGateway(string root, string folder) => Run(root, "project", "publish", "--to", "gateway", "--out", folder, "--project", root);
 
+    public BuildAnswer CreateModel(string root, string name, string kind, IReadOnlyList<string> connections) =>
+        Run(root, ["project", "model", "create", name, "--kind", kind, .. connections.SelectMany(c => new[] { "--connection", c }), "--project", root]);
+    public BuildAnswer UpdateModels(string root, IReadOnlyList<string> paths, string? answers, bool acceptInferred, bool check) =>
+        Run(root, ["project", "model", "update", .. paths, "--offline", check ? "--check" : "--write", .. Updating(answers, acceptInferred), "--project", root]);
+    public BuildAnswer UpdateProject(string root, IReadOnlyList<string> selectors, string? answers, bool acceptInferred, bool check) =>
+        Run(root, ["project", "update", .. selectors, "--offline", .. check ? new[] { "--check" } : [], .. Updating(answers, acceptInferred), "--project", root]);
+    public BuildAnswer ListTests(string root, string? kind, IReadOnlyList<string> tags) =>
+        Run(root, ["project", "tests", "list", .. Kind(kind), .. tags.SelectMany(t => new[] { "--tag", t }), "--project", root]);
+    public BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int limit, bool strict) =>
+        Run(root, ["project", "tests", "run", .. names, .. Kind(kind), .. tags.SelectMany(t => new[] { "--tag", t }), "--limit", $"{limit}", .. strict ? new[] { "--strict" } : [], "--project", root]);
+    public BuildAnswer ShowLoads(string root) => Run(root, "project", "show", "loads", "--project", root);
+    public BuildAnswer ShowSemantic(string root, IReadOnlyList<string> names) => Run(root, ["project", "show", "semantic", .. names, "--project", root]);
+    public BuildAnswer ShowRefresh(string root, string? plan, string? connection, bool resolve) =>
+        Run(root, ["project", "show", "refresh", .. plan is null ? Array.Empty<string>() : [plan], .. connection is null ? Array.Empty<string>() : ["--connection", connection], .. resolve ? new[] { "--resolve" } : [], "--project", root]);
+    public BuildAnswer ShowPlan(string root, string? plan, string? connection) =>
+        Run(root, ["project", "show", "plan", .. plan is null ? Array.Empty<string>() : [plan], .. connection is null ? Array.Empty<string>() : ["--connection", connection], "--project", root]);
+    public BuildAnswer NewView(string view, string root, string name, string? title) =>
+        Run(root, [view, "new", name, .. title is null ? Array.Empty<string>() : ["--title", title], "--project", root]);
+    public BuildAnswer ValidateViews(string view, string root, IReadOnlyList<string> files) => Run(root, [view, "validate", .. files, "--project", root]);
+    public BuildAnswer Seed(string root, int seed, int? scale, string? file) =>
+        Run(root, ["project", "sample-data", "--seed", $"{seed}", .. scale is null ? Array.Empty<string>() : ["--scale", $"{scale}"], .. file is null ? Array.Empty<string>() : ["--out", file], "--project", root]);
+
+    private static string[] Kind(string? kind) => kind is null ? [] : ["--kind", kind];
+    private static string[] Updating(string? answers, bool acceptInferred) => [.. answers is null ? Array.Empty<string>() : ["--answers", answers], .. acceptInferred ? new[] { "--accept-inferred" } : []];
+
     /// <summary>The engine for a harness: the stand-in at <paramref name="script"/>, or none (Build's own engine) when no script is given.</summary>
     public static IBuildEngine? Of(string? script) => script is null ? null : new ScriptBuildEngine(script);
 }

@@ -5,7 +5,7 @@ using DbDataKit.Views;
 namespace DbDataBuild.Cli;
 
 /// <summary>
-/// `dbdatabuild dashboard validate` and `report validate` (effect: offline only; plan 32 DBR21): the files of a project's <c>dashboards/</c> or <c>reports/</c> folder (or the files named) read by the views loader as that kind and
+/// `dbdatabuild dashboard validate` and `report validate` (effect: offline only): the files of a project's <c>dashboards/</c> or <c>reports/</c> folder (or the files named) read by the views loader as that kind and
 /// checked against the project's own semantic models, which stand in for the catalog a Gateway holds. The findings are the ones <c>project validate</c> and <c>project compile</c> report for these folders, with the file, line and
 /// column of the entry; a file of the other kind is refused saying so (a report read as a dashboard is <c>DBD-VIEW-001</c>). Nothing is connected to and nothing is written.
 /// </summary>
@@ -30,7 +30,7 @@ internal static class ViewValidateCommand
                 if (!File.Exists(full))
                 {
                     error.WriteLine($"No file `{given}` in the project. {(ProjectViews.Files(root).Any(f => f.Kind == kind) ? "The project's " + word + "s: " + string.Join(", ", ProjectViews.Files(root).Where(f => f.Kind == kind).Select(f => f.Path)) + "." : $"The project has no files in {ProjectViews.FolderOf(kind)}/.")}");
-                    return CliApp.ExitUsage;
+                    return CommandExit.Usage;
                 }
                 var relative = System.IO.Path.GetRelativePath(root, full).Replace('\\', '/');
                 chosen.Add((relative, System.IO.Path.GetFileNameWithoutExtension(full)));
@@ -64,8 +64,8 @@ internal static class ViewValidateCommand
         output.Payload("errors", errors);
         output.Payload("warnings", warnings);
         output.WriteLine();
-        if (chosen.Count == 0) { output.WriteLine($"No {word}s: the project has no files in {ProjectViews.FolderOf(kind)}/."); return CliApp.ExitOk; }
+        if (chosen.Count == 0) { output.WriteLine($"No {word}s: the project has no files in {ProjectViews.FolderOf(kind)}/."); return CommandExit.Ok; }
         output.WriteLine($"{chosen.Count} {word}(s) checked: {errors} error(s), {warnings} warning(s).");
-        return errors == 0 ? CliApp.ExitOk : CliApp.ExitFindings;
+        return errors == 0 ? CommandExit.Ok : CommandExit.Findings;
     }
 }

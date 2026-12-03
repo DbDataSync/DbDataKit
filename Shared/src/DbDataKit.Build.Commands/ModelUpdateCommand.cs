@@ -28,12 +28,12 @@ internal static class ModelUpdateCommand
         if (paths.Length > 0 && definitionPaths.Length == 0)
         {
             output.WriteLine($"{DbDataBuild.Core.ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}");
-            exit = CliApp.ExitOk;
+            exit = CommandExit.Ok;
         }
         else
         {
             exit = DefineCommand.Run(spec, root, definitionPaths, answers, write, check, acceptInferred, output, error, input, interactive);
-            if (exit == CliApp.ExitUsage) return exit;
+            if (exit == CommandExit.Usage) return exit;
         }
         output.Payload("online", online);
         if (!online)
@@ -55,7 +55,7 @@ internal static class ModelUpdateCommand
         };
         var (captureExit, _, files) = ConnectionCapture.Finish(root, outcome, check, confirm, output, error);
         output.PayloadAppend("written", files);
-        if (files.Count > 0 && exit == CliApp.ExitOk) output.Next("project compile");
-        return captureExit != CliApp.ExitOk ? CliApp.ExitFindings : exit;
+        if (files.Count > 0 && exit == CommandExit.Ok) output.Next("project compile");
+        return captureExit != CommandExit.Ok ? CommandExit.Findings : exit;
     }
 }

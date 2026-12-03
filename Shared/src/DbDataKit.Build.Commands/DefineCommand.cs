@@ -30,12 +30,12 @@ internal static class DefineCommand
         if (check && (write || answersFile != null || acceptInferred))
         {
             error.WriteLine("--check asks nothing and writes nothing, so it cannot be combined with --write, --answers or --accept-inferred.");
-            return CliApp.ExitUsage;
+            return CommandExit.Usage;
         }
         if (!check && !write && !interactive)
         {
             error.WriteLine("define asks questions, and needs a terminal for that. For non-interactive use give --answers <file> and --write (or --check in CI).");
-            return CliApp.ExitUsage;
+            return CommandExit.Usage;
         }
 
         // ---- load the project ----
@@ -51,12 +51,12 @@ internal static class DefineCommand
         // a copy has no query and no `columns` to write: its columns are its origin's (DESIGN.md 6.5.2), so it is left out like a mapped model
         foreach (var copy in project.BuiltModels.Where(s => s.Definition.IsCopy && s.DefinitionFile.EndsWith(".yml", StringComparison.Ordinal))) mapped.Add(copy.DefinitionFile[..^".yml".Length]);
         var selection = Select(projectRoot, paths, mapped, error, out var selectionProblem);
-        if (selectionProblem) return CliApp.ExitUsage;
+        if (selectionProblem) return CommandExit.Usage;
 
-        // ---- keys written in the queries (plan 25 K12): stored in the definitions first, so the project below knows them ----
+        // ---- keys written in the queries: stored in the definitions first, so the project below knows them ----
         var keyDifferences = new List<Diagnostic>();
         var keyEdits = KeyEdits(projectRoot, selection, keyDifferences, out var keyProblems);
-        if (keyProblems.Count > 0) { foreach (var d in keyProblems) error.Diag(d); return CliApp.ExitFindings; }
+        if (keyProblems.Count > 0) { foreach (var d in keyProblems) error.Diag(d); return CommandExit.Findings; }
         if (check) { foreach (var e in keyEdits) keyDifferences.Add(new Diagnostic(DiagnosticCatalog.DefinitionOutOfSync, new(e.File, 0, 0), $"`{e.File}` does not define the key(s) its query calls with `{KeyInference.FunctionName}`: {string.Join(", ", e.Names)}.")); }
         else if (keyEdits.Count > 0)
         {
@@ -65,11 +65,11 @@ internal static class DefineCommand
             {
                 output.WriteLine();
                 output.Write($"Write the keys to {keyEdits.Count} definition file(s)? [y/N] ");
-                if (input.ReadLine()?.Trim().ToLowerInvariant() is not ("y" or "yes")) { output.WriteLine("Nothing was written."); return CliApp.ExitFindings; }
+                if (input.ReadLine()?.Trim().ToLowerInvariant() is not ("y" or "yes")) { output.WriteLine("Nothing was written."); return CommandExit.Findings; }
             }
             foreach (var e in keyEdits)
             {
-                if (DefinitionFile.WriteIfUnchanged(Path.Combine(projectRoot, e.File), e.File, e.Hash, e.NewText) is { } problem) { error.Diag(problem); return CliApp.ExitFindings; }
+                if (DefinitionFile.WriteIfUnchanged(Path.Combine(projectRoot, e.File), e.File, e.Hash, e.NewText) is { } problem) { error.Diag(problem); return CommandExit.Findings; }
                 output.WriteLine($"wrote {e.File} (keys: {string.Join(", ", e.Names)})");
             }
             project = ProjectValidator.Validate(projectRoot, config);                                    // the keys are macros now
@@ -156,7 +156,7 @@ internal static class DefineCommand
             output.WriteLine(errors == 0
                 ? $"OK: {targets.Count} definition(s) in sync with their queries."
                 : $"FAILED: {errors} difference(s) between definitions and queries. Run `{Core.ProductInfo.Cli} project model update` to update them.");
-            return errors == 0 ? CliApp.ExitOk : CliApp.ExitFindings;
+            return errors == 0 ? CommandExit.Ok : CommandExit.Findings;
         }
 
         // ---- answers ----
@@ -168,7 +168,7 @@ internal static class DefineCommand
             if (answers == null)
             {
                 foreach (var d in answerDiags) error.Diag(d);
-                return CliApp.ExitFindings;
+                return CommandExit.Findings;
             }
         }
 
@@ -200,13 +200,13 @@ internal static class DefineCommand
             var attention = run.Outcomes.Count(o => !o.Done);
             output.WriteLine();
             output.WriteLine($"Nothing was written: {Math.Max(attention, 1)} model(s) need attention. Answer the questions above (interactively, or in the answers file) and run define again.");
-            return CliApp.ExitFindings;
+            return CommandExit.Findings;
         }
         if (changed.Count == 0)
         {
             output.WriteLine();
             output.WriteLine($"{run.Outcomes.Count} definition(s) checked; nothing to change.");
-            return CliApp.ExitOk;
+            return CommandExit.Ok;
         }
 
         // ---- confirm, then write ----
@@ -218,7 +218,7 @@ internal static class DefineCommand
             if (reply is not ("y" or "yes"))
             {
                 output.WriteLine("Nothing was written.");
-                return CliApp.ExitFindings;
+                return CommandExit.Findings;
             }
         }
 
@@ -239,7 +239,7 @@ internal static class DefineCommand
                 throw new InvalidOperationException($"`{file}` changed while define was running. define never writes query files, so something else touched it.");
 
         if (!failed && written.Count > 0) output.Next("project compile");
-        return failed ? CliApp.ExitFindings : CliApp.ExitOk;
+        return failed ? CommandExit.Findings : CommandExit.Ok;
     }
 
     private sealed record KeyEdit(string File, string OldText, string NewText, IReadOnlyList<string> Names, string Hash);

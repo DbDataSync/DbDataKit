@@ -6,7 +6,7 @@ using DbDataKit.Views;
 namespace DbDataBuild.Cli;
 
 /// <summary>
-/// `dbdatabuild dashboard new` and `report new` (effect: files of the repository only; plan 32 DBR21): a starting document in the project's <c>dashboards/</c> or <c>reports/</c> folder, the Views editor's "New" plus one text widget (the loader refuses a document with no widget or no tile: a dashboard
+/// `dbdatabuild dashboard new` and `report new` (effect: files of the repository only): a starting document in the project's <c>dashboards/</c> or <c>reports/</c> folder, the Views editor's "New" plus one text widget (the loader refuses a document with no widget or no tile: a dashboard
 /// with a <c>reflow</c> layout of twelve columns, a report with an A4 <c>flow</c> layout and one section), which the author replaces in the editor or in the file. The file is checked as `dashboard validate` would check it before the
 /// command says it is made; an existing file is never overwritten.
 /// </summary>
@@ -31,14 +31,14 @@ internal static partial class ViewNewCommand
         if (!NamePattern().IsMatch(name))
         {
             error.WriteLine($"`{name}` is not a name for a {word}: it starts with a letter and has letters, digits, dashes and underscores.");
-            return CliApp.ExitUsage;
+            return CommandExit.Usage;
         }
         var folder = ProjectViews.FolderOf(kind);
         var path = $"{folder}/{name}.yaml";
         if (ProjectViews.Find(root, kind, name) is { } existing)
         {
             error.WriteLine($"The project has the {word} `{name}` already ({existing.Path}); it is not overwritten.");
-            return CliApp.ExitUsage;
+            return CommandExit.Usage;
         }
         var other = ProjectViews.Files(root).FirstOrDefault(f => f.Kind != kind && string.Equals(f.Name, name, StringComparison.Ordinal));
         var text = Text(kind, string.IsNullOrWhiteSpace(title) ? name : title.Trim());
@@ -47,7 +47,7 @@ internal static partial class ViewNewCommand
         if (findings.Count > 0)
         {
             foreach (var d in findings) error.Diag(ProjectViews.Convert(d, path));
-            return CliApp.ExitFindings;
+            return CommandExit.Findings;
         }
         var full = System.IO.Path.Combine(root, folder, name + ".yaml");
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(full)!);
@@ -59,6 +59,6 @@ internal static partial class ViewNewCommand
         output.Payload("kind", word);
         output.WriteLine();
         output.WriteLine($"Add widgets in the Views editor, or in the file ({word}s are checked by `{ProductInfo.Cli} {word} validate`).");
-        return CliApp.ExitOk;
+        return CommandExit.Ok;
     }
 }

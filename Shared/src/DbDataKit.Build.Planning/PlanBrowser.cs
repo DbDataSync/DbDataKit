@@ -1,10 +1,9 @@
 using System.Text;
 using DbDataBuild.Core;
-using DbDataBuild.Planning;
 
-namespace DbDataBuild.Tui.Model;
+namespace DbDataBuild.Planning;
 
-/// <summary>A plan file as the TUI shows it: steps with risk, each step's full detail and script, the Markdown report, and what applying it needs to be allowed.</summary>
+/// <summary>A plan file as the terminal screens and `project show plan` show it: steps with risk, each step's full detail and script, the Markdown report, and what applying it needs to be allowed.</summary>
 public sealed class PlanBrowser
 {
     public required string Path { get; init; }

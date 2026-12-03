@@ -10,7 +10,7 @@ internal static class TestListCommand
     public static int Run(CommandSpec spec, string root, string? kind, string[] tags, TextWriter output, TextWriter error)
     {
         output.WriteLine($"{ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}  |  connection: none");
-        if (kind is not (null or "metadata" or "model" or "semantic")) { error.WriteLine("--kind is `metadata`, `model` or `semantic`."); return CliApp.ExitUsage; }
+        if (kind is not (null or "metadata" or "model" or "semantic")) { error.WriteLine("--kind is `metadata`, `model` or `semantic`."); return CommandExit.Usage; }
         bool Wanted(IReadOnlyList<string> t) => tags.Length == 0 || t.Any(x => tags.Contains(x, StringComparer.Ordinal));
 
         var rows = new List<(string Name, string Kind, string Severity, IReadOnlyList<string> Tags, string File, string? Model, int Cases, string? Description)>();
@@ -53,7 +53,7 @@ internal static class TestListCommand
         }
         if (rows.Any(r => r.Kind == "semantic")) output.WriteLine("The semantic checks read data: `connection check [connection]` runs them.");
         output.Next("project tests run" + (tags.Length > 0 ? " " + string.Join(" ", tags.Select(t => $"--tag {t}")) : ""));
-        return damaged > 0 ? CliApp.ExitFindings : CliApp.ExitOk;
+        return damaged > 0 ? CommandExit.Findings : CommandExit.Ok;
     }
 
     /// <summary>True when a model file of the project has a `foreign_keys:` list (a cheap look, so a project with none is not loaded whole to find out).</summary>

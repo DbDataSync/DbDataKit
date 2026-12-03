@@ -1,7 +1,6 @@
 using DbDataBuild.Core;
 using DbDataBuild.Models;
 using DbDataBuild.Planning;
-using DbDataBuild.Tui.Model;
 
 namespace DbDataBuild.Cli;
 
@@ -15,7 +14,7 @@ internal static class ReviewCommand
     public static int Run(CommandSpec spec, string projectRoot, string? planFile, string? target, TextWriter output, TextWriter error)
     {
         output.WriteLine($"{ProductInfo.Cli} {spec.Name}  |  effect: {spec.Effect.Describe()}  |  {spec.Marks}  |  connection: none");
-        if (target != null && CommandTargets.NamesOf(projectRoot) is var names && !names.Contains(target)) { error.WriteLine($"Unknown connection `{target}`. One of: {string.Join(", ", names)}."); return CliApp.ExitUsage; }
+        if (target != null && CommandTargets.NamesOf(projectRoot) is var names && !names.Contains(target)) { error.WriteLine($"Unknown connection `{target}`. One of: {string.Join(", ", names)}."); return CommandExit.Usage; }
         return planFile == null ? List(projectRoot, target, output) : Show(projectRoot, planFile, output, error);
     }
 
@@ -33,13 +32,13 @@ internal static class ReviewCommand
         }
         output.Payload("plans", rows);
         if (rows.Count == 0) output.WriteLine("No plans under plans/. `dbdatabuild connection deploy` writes one.");
-        return CliApp.ExitOk;
+        return CommandExit.Ok;
     }
 
     private static int Show(string projectRoot, string planFile, TextWriter output, TextWriter error)
     {
         var path = Path.GetFullPath(Path.Combine(projectRoot, planFile));
-        if (!path.EndsWith(".plan.yml", StringComparison.Ordinal) || !File.Exists(path)) { error.WriteLine($"`{planFile}` is not a plan file of this project (plans/<connection>/<id>.plan.yml)."); return CliApp.ExitUsage; }
+        if (!path.EndsWith(".plan.yml", StringComparison.Ordinal) || !File.Exists(path)) { error.WriteLine($"`{planFile}` is not a plan file of this project (plans/<connection>/<id>.plan.yml)."); return CommandExit.Usage; }
         var (browser, problems) = PlanBrowser.Load(path);
         if (browser == null)
         {
@@ -47,7 +46,7 @@ internal static class ReviewCommand
             output.Payload("path", Path.GetRelativePath(projectRoot, path).Replace('\\', '/'));
             output.Payload("intact", false);
             output.WriteLine("This plan does not parse or its hash does not match: it was edited or damaged, and applying it would be refused. Make a new plan.");
-            return CliApp.ExitFindings;
+            return CommandExit.Findings;
         }
         var plan = browser.Plan;
         output.Payload("path", Path.GetRelativePath(projectRoot, path).Replace('\\', '/'));
@@ -61,6 +60,6 @@ internal static class ReviewCommand
         foreach (var s in plan.Steps) output.WriteLine(browser.Row(s));
         if (browser.Risky + browser.Destructive > 0)
             output.WriteLine($"Applying needs {(browser.Risky > 0 ? "--allow-risky" : "")}{(browser.Risky > 0 && browser.Destructive > 0 ? " and " : "")}{(browser.Destructive > 0 ? "--allow-destructive for: " + string.Join(", ", browser.DestructiveObjects) : "")}. That is a person's decision.");
-        return CliApp.ExitOk;
+        return CommandExit.Ok;
     }
 }
