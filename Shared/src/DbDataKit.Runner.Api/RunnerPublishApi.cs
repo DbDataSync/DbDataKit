@@ -40,6 +40,9 @@ public static partial class RunnerPublishApi
         return Error(403, $"This needs the {decision.Needed.ToString().ToLowerInvariant()} role.");
     }
 
+    /// <summary>The caller as the shared API sees it, for the Runner's operations, which publish through the same API as the routes (<see cref="RunnerOperations"/>).</summary>
+    internal static DbDataKit.State.Api.DefinitionsCaller SharedCaller(RunnerCaller caller) => Shared(caller);
+
     /// <summary>The caller as the shared API sees it: a paired client's token carries its id, which the owner rules read; a person signed in to a console (no token) is an administrator or reads, and has no publisher role to use.</summary>
     private static DbDataKit.State.Api.DefinitionsCaller Shared(RunnerCaller caller) =>
         new(caller.Actor.Id, caller.Roles.HasFlag(ServerRole.Admin), caller.Token is not null && caller.Roles.HasFlag(ServerRole.Publisher), ServerRoles.Allows(caller.Roles, ServerRole.Viewer), caller.Token is { } token ? OwnerScope.Stamp(token) : null) { Context = caller };

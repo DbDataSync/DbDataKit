@@ -1,0 +1,443 @@
+using System.ComponentModel;
+using System.Text.Json.Nodes;
+using DbDataKit.Cli;
+using DbDataKit.Monitoring;
+using DbDataKit.Operations;
+using DbDataKit.Runner.Scheduler;
+using DbDataKit.State;
+using DbDataKit.State.Api;
+using DbDataKit.Web.Trust;
+
+namespace DbDataKit.Runner.Api;
+
+/// <summary>The input of an operation that takes nothing.</summary>
+public sealed record RunnerNoInput;
+
+/// <summary>The input of an operation on one package.</summary>
+public sealed record RunnerPackageInput([property: Description("The package's name, as package list gives it.")] string Package);
+
+/// <summary>What a channel serves of a package.</summary>
+/// <param name="Channel">The channel.</param>
+/// <param name="Active">The version it serves, if any.</param>
+/// <param name="Previous">The version it served before, which a rollback goes back to.</param>
+/// <param name="Staged">A version published to it and not served yet: every runner prepares it, and it is served once they are ready.</param>
+public sealed record RunnerPackageChannel(string Channel, int? Active, int? Previous, int? Staged);
+
+/// <summary>A package the Runner holds.</summary>
+/// <param name="Name">Its name.</param>
+/// <param name="LatestVersion">The highest version published.</param>
+/// <param name="Owner">The paired client that owns it, when a publishing client made it; null for one an administrator made.</param>
+/// <param name="Channels">What each channel serves of it.</param>
+/// <param name="WaitingVersions">The versions whose runs are refused until an administrator allows them to run outside the sandbox.</param>
+public sealed record RunnerPackageSummary(string Name, int LatestVersion, string? Owner, IReadOnlyList<RunnerPackageChannel> Channels, IReadOnlyList<int> WaitingVersions);
+
+/// <summary>The packages the Runner holds.</summary>
+public sealed record RunnerPackageList(IReadOnlyList<RunnerPackageSummary> Packages);
+
+/// <summary>One version of a package.</summary>
+/// <param name="Version">Its number.</param>
+/// <param name="PublishedBy">Who published it.</param>
+/// <param name="PublishedAt">When.</param>
+/// <param name="Note">The note given with it.</param>
+/// <param name="Files">How many files it has.</param>
+/// <param name="RunsAs">How its runs run: suite, sandboxed, unsandboxed, or waiting for an administrator to allow it.</param>
+public sealed record RunnerPackageVersion(int Version, string? PublishedBy, DateTimeOffset PublishedAt, string? Note, int Files, string? RunsAs);
+
+/// <summary>What a slot of a package is bound to in a channel.</summary>
+public sealed record RunnerPackageBinding(string Channel, string Slot, string BoundTo);
+
+/// <summary>A package with its versions, what each channel serves and its slots' bindings.</summary>
+public sealed record RunnerPackageDetail(string Name, string? Owner, int LatestVersion, IReadOnlyList<RunnerPackageVersion> Versions, IReadOnlyList<RunnerPackageChannel> Channels, IReadOnlyList<RunnerPackageBinding> Bindings);
+
+/// <summary>One file of a version to publish: its text in base64, or the hash and size of a file the Runner holds already.</summary>
+public sealed record RunnerPackageFile(
+    [property: Description("The file's path in the package, with '/' (bin/Load.dll).")] string Path,
+    [property: Description("The file's bytes in base64, for a file the Runner does not hold yet (at most 4 MiB in all in one call).")] string? ContentBase64 = null,
+    [property: Description("The SHA-256 of a file the Runner holds already, in hex; with size, in place of content_base64.")] string? Sha256 = null,
+    [property: Description("The size in bytes of the file named by sha256.")] long? Size = null,
+    [property: Description("Its media type, when it matters to the package.")] string? MediaType = null);
+
+/// <summary>The input of <c>package publish</c>.</summary>
+public sealed record RunnerPackagePublishInput(
+    [property: Description("The package's name: the name its manifest gives.")] string Package,
+    [property: Description("The channel it is published to (dev, prod or another the Runner serves).")] string Channel,
+    [property: Description("The package's manifest, the text of its package.yaml (package/1).")] string Manifest,
+    [property: Description("Every file of the version, the files the manifest launches among them.")] IReadOnlyList<RunnerPackageFile> Files,
+    [property: Description("serve to serve it at once, stage (the default) to have every runner prepare it first.")] string? Mode = null,
+    [property: Description("The latest version you read; the publish is refused when another was published since. Leave out for the first.")] int? ExpectedVersion = null,
+    [property: Description("A note kept with the version.")] string? Note = null,
+    [property: Description("Runtime packages this one needs, as name@range.")] IReadOnlyList<string>? DependsOn = null);
+
+/// <summary>A version published.</summary>
+/// <param name="Package">The package.</param>
+/// <param name="Channel">The channel it went to.</param>
+/// <param name="Version">Its number; the same as before when nothing changed.</param>
+/// <param name="Changed">Whether the files or the manifest differ from the latest version.</param>
+/// <param name="Mode">serve or stage, as the Runner took it.</param>
+/// <param name="Signature">Whether it is signed: unsigned or verified.</param>
+/// <param name="Uploaded">How many files of the call the Runner did not hold before.</param>
+public sealed record RunnerPackagePublished(string Package, string Channel, int Version, bool Changed, string Mode, string Signature, int Uploaded);
+
+/// <summary>A channel the Runner serves, with the packages it serves there.</summary>
+/// <param name="Channel">The channel.</param>
+/// <param name="Packages">Each package it serves, as name@version.</param>
+public sealed record RunnerChannelLine(string Channel, IReadOnlyList<string> Packages);
+
+/// <summary>The channels the Runner serves.</summary>
+public sealed record RunnerChannelList(IReadOnlyList<RunnerChannelLine> Channels);
+
+/// <summary>The input of <c>task list</c>.</summary>
+public sealed record RunnerTaskListInput(
+    [property: Description("Only the tasks of this package.")] string? Package = null,
+    [property: Description("Only the tasks of this channel.")] string? Channel = null);
+
+/// <summary>A task the Runner schedules.</summary>
+/// <param name="Package">Its package.</param>
+/// <param name="Channel">Its channel.</param>
+/// <param name="Task">Its name.</param>
+/// <param name="Version">The version of the package it runs.</param>
+/// <param name="NextDue">When its schedule runs it next.</param>
+/// <param name="Running">How many runs of it are running now.</param>
+/// <param name="Queued">How many wait.</param>
+/// <param name="Paused">Whether its schedule is paused.</param>
+/// <param name="LastRun">Its last run's id and outcome, as run show gives them.</param>
+/// <param name="LastOutcome">How its last run ended.</param>
+/// <param name="Problem">Why it cannot be scheduled, when it cannot.</param>
+/// <param name="Ddl">Whether it creates, alters or drops tables: such a task starts only from the console after a person approves its statements.</param>
+public sealed record RunnerTaskLine(string Package, string Channel, string Task, string Version, DateTimeOffset? NextDue, int Running, int Queued, bool Paused, string? LastRun, string? LastOutcome, string? Problem, bool Ddl);
+
+/// <summary>The tasks the Runner schedules.</summary>
+public sealed record RunnerTaskList(IReadOnlyList<RunnerTaskLine> Tasks);
+
+/// <summary>The input of an operation on one task.</summary>
+public sealed record RunnerTaskInput(
+    [property: Description("The task's package.")] string Package,
+    [property: Description("The channel it runs in.")] string Channel,
+    [property: Description("The task's name, as task list gives it.")] string Task);
+
+/// <summary>The input of <c>task run</c>.</summary>
+public sealed record RunnerTaskRunInput(
+    [property: Description("The task's package.")] string Package,
+    [property: Description("The channel it runs in.")] string Channel,
+    [property: Description("The task's name, as task list gives it.")] string Task,
+    [property: Description("The task's inputs by name, as text.")] IReadOnlyDictionary<string, string>? Inputs = null,
+    [property: Description("A dry run: the task reads and changes nothing it keeps. Only a task that declares one takes it.")] bool DryRun = false);
+
+/// <summary>A run queued.</summary>
+/// <param name="Task">The task, as package/channel/task.</param>
+/// <param name="Run">The run's id, which run show reads.</param>
+public sealed record RunnerTaskStarted(string Task, string Run);
+
+/// <summary>A task's schedule paused or let go again.</summary>
+public sealed record RunnerTaskPaused(string Task, bool Paused);
+
+/// <summary>The input of <c>run list</c>.</summary>
+public sealed record RunnerRunListInput(
+    [property: Description("Only the runs of this package.")] string? Package = null,
+    [property: Description("Only the runs in this channel.")] string? Channel = null,
+    [property: Description("Only the runs of this task; it needs the package and the channel.")] string? Task = null,
+    [property: Description("Only the runs that ended so: succeeded, failed, cancelled and the others the Runner records.")] string? Outcome = null,
+    [property: Description("How many, newest first: 1 to 500, 50 when left out.")] int? Limit = null);
+
+/// <summary>A run of a task.</summary>
+/// <param name="Id">Its id.</param>
+/// <param name="Package">Its package.</param>
+/// <param name="PackageVersion">The version that ran.</param>
+/// <param name="Channel">Its channel.</param>
+/// <param name="Task">Its task.</param>
+/// <param name="Outcome">running, succeeded, failed and the others the Runner records.</param>
+/// <param name="Started">When it started.</param>
+/// <param name="Finished">When it ended, once it has.</param>
+/// <param name="Failure">Why it failed, when it did.</param>
+/// <param name="Isolation">How it ran: suite, sandboxed or unsandboxed.</param>
+public sealed record RunnerRunLine(string Id, string? Package, string? PackageVersion, string? Channel, string Task, string Outcome, DateTimeOffset Started, DateTimeOffset? Finished, string? Failure, string? Isolation);
+
+/// <summary>The runs, newest first.</summary>
+public sealed record RunnerRunList(IReadOnlyList<RunnerRunLine> Runs);
+
+/// <summary>The input of <c>run show</c>.</summary>
+public sealed record RunnerRunShowInput(
+    [property: Description("The run's id.")] string Run,
+    [property: Description("The id of the last log line read; the lines after it are given.")] long? After = null);
+
+/// <summary>A line of a run's log.</summary>
+public sealed record RunnerRunLogLine(long Id, DateTimeOffset At, string Level, string Message);
+
+/// <summary>A run with its log, at most 200 lines after the one named.</summary>
+public sealed record RunnerRunShown(RunnerRunLine Run, IReadOnlyList<RunnerRunLogLine> Log);
+
+/// <summary>The input of <c>run cancel</c>.</summary>
+public sealed record RunnerRunInput([property: Description("The run's id.")] string Run);
+
+/// <summary>A run stopped: cancelled when it had not started, stopping when it runs.</summary>
+public sealed record RunnerRunCancelled(string Run, string? Task, string State);
+
+/// <summary>
+/// How the Runner's operations see the person who calls: the actor its audit and its runs name, and the caller its publishing API decides by. The host makes both from the management token of the
+/// call, as its routes do, so a call through an operation is recorded as the same call made on a route.
+/// </summary>
+public sealed record RunnerOperationCallers(Func<OperationCaller, RunnerActor> Actor, Func<OperationCaller, DefinitionsCaller> Publishing)
+{
+    /// <summary>The callers of a host whose management calls carry a token (<c>dbdatarunner</c>), read from the token of the call being run.</summary>
+    public static RunnerOperationCallers FromToken(Func<ValidatedToken?> token)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        RunnerCaller Of(OperationCaller caller) => token() is { } held ? RunnerCallers.FromToken(held) : throw new OperationFailedException($"The call of {caller.Person} carries no token of this Runner.");
+        return new(caller => Of(caller).Actor, caller => RunnerPublishApi.SharedCaller(Of(caller)));
+    }
+}
+
+/// <summary>
+/// The Runner's own operations: its packages (<c>package list|show|publish</c>), its channels (<c>channel list</c>), its tasks (<c>task list|run|pause|resume</c>) and its runs (<c>run
+/// list|show|cancel</c>), as a person does them on the Runner's screens and as an agent does them for them on the console's MCP endpoint. They call the same code as the management API's routes
+/// (<see cref="RunnerPublishing"/>, <see cref="RunnerControl"/>, the run store), so a call is audited and refused there as the route's is. The pipeline checks each operation's needs; nothing here
+/// compares a role: reading needs <c>viewer</c>, starting, pausing, resuming and cancelling need <c>operator</c>, and publishing needs <c>admin</c>.
+/// A task that creates, alters or drops tables is not started by <c>task run</c>: it starts only on the console's signed approval of its statements.
+/// Design: docs/agent-tools.md#the-runners-tools
+/// </summary>
+/// <param name="state">The Runner's state: the runs and their logs.</param>
+/// <param name="publishing">The publish service the routes use.</param>
+/// <param name="engine">The running engine: its control of the tasks and its channels.</param>
+/// <param name="callers">The person as the audit and the publishing API see them.</param>
+public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publishing, Func<RunnerHost> engine, RunnerOperationCallers callers)
+{
+    /// <summary>The most bytes of files a <c>package publish</c> carries in its input, decoded; a larger version is published from the Runner's Packages screen, which uploads file by file.</summary>
+    public const int MaxInlineBytes = 4 * 1024 * 1024;
+
+    public Operation<RunnerNoInput, RunnerPackageList> PackageList => new("package", "list", "Lists the packages this Runner holds, with the version each channel serves", EffectClass.OfflineOnly,
+        (_, _, _) => Task.FromResult(new RunnerPackageList([.. (publishing.List()["definitions"] as JsonArray ?? []).OfType<JsonObject>().Select(Summary)])))
+    {
+        Text = list => list.Packages.Count == 0 ? "This Runner holds no package." : string.Join('\n', list.Packages.Select(p => $"{p.Name}  {string.Join(", ", p.Channels.Where(c => c.Active is not null).Select(c => $"{c.Channel} v{c.Active}"))}")),
+    };
+
+    public Operation<RunnerPackageInput, RunnerPackageDetail> PackageShow => new("package", "show", "Shows a package: its versions, what each channel serves and how its slots are bound", EffectClass.OfflineOnly,
+        (_, input, _) => Task.FromResult(Detail(publishing.Describe(input.Package) ?? throw new OperationFailedException($"This Runner holds no package '{input.Package}'.") { Reason = OperationFailures.NotFound })))
+    {
+        TargetInput = ["package"],
+        Text = p => $"{p.Name}: version {p.LatestVersion}; {string.Join(", ", p.Channels.Select(c => $"{c.Channel} serves {(c.Active is { } a ? "v" + a : "nothing")}"))}",
+    };
+
+    public Operation<RunnerPackagePublishInput, RunnerPackagePublished> PackagePublish => new("package", "publish",
+        "Publishes a version of a package to a channel: its manifest and files, served at once or staged until every runner is ready", EffectClass.RepoFilesOnly,
+        async (caller, input, cancellation) =>
+        {
+            var shared = callers.Publishing(caller);
+            var artifacts = new JsonArray();
+            var uploaded = 0;
+            long inline = 0;
+            foreach (var file in input.Files)
+            {
+                if (file.ContentBase64 is { } content)
+                {
+                    byte[] bytes;
+                    try { bytes = Convert.FromBase64String(content); }
+                    catch (FormatException ex) { throw new OperationFailedException($"The content of {file.Path} is not base64.", ex); }
+                    inline += bytes.Length;
+                    if (inline > MaxInlineBytes)
+                        throw new OperationFailedException($"The files given with their content are more than {MaxInlineBytes / (1024 * 1024)} MiB; publish a larger version from the Runner's Packages screen, or name the files the Runner holds by sha256 and size.");
+                    var sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+                    if (!publishing.HasArtifact(sha))
+                    {
+                        using var stream = new MemoryStream(bytes, writable: false);
+                        var stored = await publishing.Api.StoreArtifactAsync(sha, stream, file.MediaType, shared, cancellation).ConfigureAwait(false);
+                        Answered(stored.Status, stored.Body);
+                        uploaded++;
+                    }
+                    artifacts.Add(new JsonObject { ["path"] = file.Path, ["sha256"] = sha, ["size"] = bytes.LongLength, ["media_type"] = file.MediaType });
+                }
+                else if (file is { Sha256: { } held, Size: { } size })
+                {
+                    if (!publishing.HasArtifact(held)) throw new OperationFailedException($"This Runner holds no file {held} (for {file.Path}); give its content_base64 instead.") { Reason = OperationFailures.NotFound };
+                    artifacts.Add(new JsonObject { ["path"] = file.Path, ["sha256"] = held.ToLowerInvariant(), ["size"] = size, ["media_type"] = file.MediaType });
+                }
+                else throw new OperationFailedException($"The file {file.Path} has neither content_base64 nor sha256 and size.");
+            }
+
+            var body = new JsonObject { ["manifest"] = input.Manifest, ["channel"] = input.Channel, ["artifacts"] = artifacts, ["note"] = input.Note };
+            if (input.Mode is { } mode) body["mode"] = mode;
+            if (input.ExpectedVersion is { } expected) body["expected_version"] = expected;
+            if (input.DependsOn is { Count: > 0 } depends) body["depends_on"] = new JsonArray([.. depends.Select(d => (JsonNode?)JsonValue.Create(d))]);
+            var answer = await publishing.Api.HandleAsync("PUT", $"definitions/{RunnerPublishing.Kind}/{Uri.EscapeDataString(input.Package)}", body.ToJsonString(), shared, cancellation).ConfigureAwait(false);
+            var published = Answered(answer.Status, answer.Body);
+            return new RunnerPackagePublished(input.Package, input.Channel, Number(published, "version") ?? 0, published["changed"] is JsonValue c && c.TryGetValue<bool>(out var changed) && changed,
+                Text(published, "mode") ?? "", Text(published, "signature") ?? "", uploaded);
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        TargetInput = ["package"],
+        ChannelInput = "channel",
+        Text = p => p.Changed ? $"Published {p.Package} version {p.Version} to {p.Channel} ({p.Mode})." : $"{p.Package} version {p.Version} in {p.Channel} is the same; nothing changed.",
+    };
+
+    public Operation<RunnerNoInput, RunnerChannelList> ChannelList => new("channel", "list", "Lists the channels this Runner serves, with the packages each serves and their versions", EffectClass.OfflineOnly,
+        (_, _, _) =>
+        {
+            var served = (publishing.List()["definitions"] as JsonArray ?? []).OfType<JsonObject>().Select(Summary).ToList();
+            return Task.FromResult(new RunnerChannelList([.. engine().Channels.Order(StringComparer.Ordinal).Select(channel => new RunnerChannelLine(channel,
+                [.. served.SelectMany(p => p.Channels.Where(c => c.Channel == channel && c.Active is not null).Select(c => $"{p.Name}@{c.Active}"))]))]));
+        })
+    {
+        Text = list => string.Join('\n', list.Channels.Select(c => $"{c.Channel}: {(c.Packages.Count == 0 ? "nothing" : string.Join(", ", c.Packages))}")),
+    };
+
+    public Operation<RunnerTaskListInput, RunnerTaskList> TaskList => new("task", "list", "Lists the tasks this Runner schedules: when each runs next, its last run, and whether it is paused", EffectClass.OfflineOnly,
+        (_, input, _) => Task.FromResult(new RunnerTaskList([.. Control().Status().Tasks
+            .Where(t => (input.Package is null || t.Task.Package == input.Package) && (input.Channel is null || t.Task.Channel == input.Channel))
+            .Select(t => new RunnerTaskLine(t.Task.Package, t.Task.Channel, t.Task.Task, t.Version, t.NextDue, t.Running, t.Queued, t.Paused, t.LastRun?.Id.ToString(),
+                t.LastRun?.Run.Outcome.ToString().ToLowerInvariant(), t.Problem, t.Ddl))])))
+    {
+        ChannelInput = "channel",
+        Text = list => list.Tasks.Count == 0 ? "No task is scheduled." : string.Join('\n', list.Tasks.Select(t => $"{t.Package}/{t.Channel}/{t.Task}{(t.Paused ? " (paused)" : "")}")),
+    };
+
+    public Operation<RunnerTaskRunInput, RunnerTaskStarted> TaskRun => new("task", "run", "Starts a run of a task now, apart from its schedule; run show tells how it went", EffectClass.TargetDataWrites,
+        async (caller, input, cancellation) =>
+        {
+            var task = TaskOf(input.Package, input.Channel, input.Task);
+            var control = Control();
+            var actor = callers.Actor(caller);
+            if (task.Package == MetadataPackage.Name)
+                throw new OperationFailedException($"The built-in package {MetadataPackage.Name} reads through another package's slot; the console starts it for the screen that asks.") { Reason = OperationFailures.Conflict };
+            if (await control.IsDdlAsync(task, null, cancellation).ConfigureAwait(false) == true
+                && !(input.DryRun && await control.SupportsDryRunAsync(task, null, cancellation).ConfigureAwait(false) == true))
+            {
+                control.Refused(RunnerControl.RunVerb, task, actor, "a DDL task starts only on the control service's signed request");
+                throw new OperationFailedException($"{task} creates, alters or drops tables, so it starts only from the console after a person approves its statements. It was not started.") { Reason = OperationFailures.Forbidden };
+            }
+            RunNowResult started;
+            try { started = control.RunNow(task, input.Inputs, actor, input.DryRun); }
+            catch (UnknownTaskException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.NotFound }; }
+            catch (DryRunNotSupportedException ex) { throw new OperationFailedException(ex.Message, ex); }
+            return started.Queued ? new RunnerTaskStarted(task.ToString(), started.RunId!.Value.ToString())
+                : throw new OperationFailedException($"{task} is queued or running already.") { Reason = OperationFailures.Conflict };
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Operator)],
+        TargetInput = ["package"],
+        ChannelInput = "channel",
+        Text = started => $"Queued run {started.Run} of {started.Task}.",
+    };
+
+    public Operation<RunnerTaskInput, RunnerTaskPaused> TaskPause => Pausing("pause", "Pauses a task's schedule: it is not started on its schedule until it is resumed", paused: true);
+
+    public Operation<RunnerTaskInput, RunnerTaskPaused> TaskResume => Pausing("resume", "Resumes a task's schedule after a pause", paused: false);
+
+    private Operation<RunnerTaskInput, RunnerTaskPaused> Pausing(string verb, string summary, bool paused) => new("task", verb, summary, EffectClass.TargetDataWrites,
+        (caller, input, _) =>
+        {
+            var task = TaskOf(input.Package, input.Channel, input.Task);
+            try
+            {
+                if (paused) Control().Pause(task, callers.Actor(caller));
+                else Control().Resume(task, callers.Actor(caller));
+            }
+            catch (UnknownTaskException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.NotFound }; }
+            return Task.FromResult(new RunnerTaskPaused(task.ToString(), paused));
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Operator)],
+        TargetInput = ["package"],
+        ChannelInput = "channel",
+        Text = done => done.Paused ? $"{done.Task} is paused." : $"{done.Task} runs on its schedule again.",
+    };
+
+    public Operation<RunnerRunListInput, RunnerRunList> RunList => new("run", "list", "Lists the runs of this Runner's tasks, newest first", EffectClass.OfflineOnly,
+        (_, input, _) =>
+        {
+            foreach (var (what, value) in new[] { ("package", input.Package), ("channel", input.Channel), ("task", input.Task) })
+                if (value is not null && !PackageManifestValidator.NameRule.IsMatch(value)) throw new OperationFailedException($"'{value}' is not a {what} name.");
+            if (input.Task is not null && (input.Package is null || input.Channel is null)) throw new OperationFailedException("A task filter needs the package and the channel.");
+            RunOutcome? outcome = null;
+            if (input.Outcome is { } text)
+                outcome = Enum.TryParse<RunOutcome>(text, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed) ? parsed
+                    : throw new OperationFailedException($"'{text}' is not an outcome ({string.Join(", ", Enum.GetNames<RunOutcome>().Select(n => n.ToLowerInvariant()))}).");
+            if (input.Limit is < 1 or > 500) throw new OperationFailedException("limit is a whole number from 1 to 500.");
+            var job = input.Task is null ? null : $"{input.Package}/{input.Channel}/{input.Task}";
+            var runs = new RunStore(state, RunnerNames.EngineService).Read(new RunQuery(RunnerNames.EngineService, job, outcome, Limit: input.Limit ?? 50, Package: input.Package, Channel: input.Channel));
+            return Task.FromResult(new RunnerRunList([.. runs.Select(Line)]));
+        })
+    {
+        ChannelInput = "channel",
+        Text = list => list.Runs.Count == 0 ? "No run." : string.Join('\n', list.Runs.Select(r => $"{r.Id}  {r.Package}/{r.Channel}/{r.Task}  {r.Outcome}")),
+    };
+
+    public Operation<RunnerRunShowInput, RunnerRunShown> RunShow => new("run", "show", "Shows one run and its log: how it ended, or the lines it has written so far", EffectClass.OfflineOnly,
+        (_, input, _) =>
+        {
+            var id = RunId(input.Run);
+            var runs = new RunStore(state, RunnerNames.EngineService);
+            if (runs.Get(id) is not { } run || run.Service != RunnerNames.EngineService) throw new OperationFailedException($"There is no run {id}.") { Reason = OperationFailures.NotFound };
+            return Task.FromResult(new RunnerRunShown(Line(run), [.. runs.Logs(id, input.After, 200).Select(l => new RunnerRunLogLine(l.Id, l.At, l.Level, l.Message))]));
+        })
+    {
+        TargetInput = ["run"],
+        Text = shown => $"Run {shown.Run.Id} of {shown.Run.Package}/{shown.Run.Channel}/{shown.Run.Task}: {shown.Run.Outcome}{(shown.Run.Failure is { } f ? ": " + f : ".")}",
+    };
+
+    public Operation<RunnerRunInput, RunnerRunCancelled> RunCancel => new("run", "cancel", "Stops a run: one not started is cancelled, one that runs is asked to stop; it is not retried", EffectClass.TargetDataWrites,
+        (caller, input, _) =>
+        {
+            var id = RunId(input.Run);
+            var (outcome, task) = Control().CancelRun(id, callers.Actor(caller));
+            return outcome switch
+            {
+                RunCancelOutcome.Unknown => throw new OperationFailedException($"There is no run {id} on the queue (it may have ended long ago, or a retry gave it a new id).") { Reason = OperationFailures.NotFound },
+                RunCancelOutcome.AlreadyEnded => throw new OperationFailedException($"The run {id} ended already.") { Reason = OperationFailures.Conflict },
+                _ => Task.FromResult(new RunnerRunCancelled(id.ToString(), task?.ToString(), outcome == RunCancelOutcome.Cancelled ? "cancelled" : "stopping")),
+            };
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Operator)],
+        TargetInput = ["run"],
+        Text = done => $"The run {done.Run} is {done.State}.",
+    };
+
+    /// <summary>Every operation of the Runner, in the order of its golden list.</summary>
+    public IReadOnlyList<Operation> All =>
+    [
+        PackageList, PackageShow, PackagePublish,
+        ChannelList,
+        TaskList, TaskRun, TaskPause, TaskResume,
+        RunList, RunShow, RunCancel,
+    ];
+
+    private RunnerControl Control() =>
+        engine().Control ?? throw new OperationFailedException("The runner is starting; try again in a moment.");
+
+    private static TaskRef TaskOf(string package, string channel, string task) =>
+        TaskRef.Problem(package, channel, task) is { } problem ? throw new OperationFailedException(problem) : new TaskRef(package, channel, task);
+
+    private static Guid RunId(string text) =>
+        Guid.TryParse(text, out var id) ? id : throw new OperationFailedException($"'{text}' is not a run id.") { Reason = OperationFailures.NotFound };
+
+    private static RunnerRunLine Line(StoredRun run) => new(run.Id.ToString(), run.Package, run.PackageVersion, run.Channel,
+        TaskRef.TryParse(run.Run.JobId, out var parsed) ? parsed.Task : run.Run.JobId, run.Run.Outcome.ToString().ToLowerInvariant(), run.Run.Started, run.Run.Finished,
+        run.Run.Failure?.Message, run.Isolation);
+
+    // the publishing API answers in the route's words; a refusal or a failure is the operation's, with the status the route gives
+    private static JsonObject Answered(int status, JsonNode? body)
+    {
+        if (status is >= 200 and < 300 && body is JsonObject json) return json;
+        throw new OperationFailedException(body is JsonObject o && o["error"] is { } e ? e.ToString() : $"The Runner answered {status}.")
+        {
+            Reason = status switch { 403 => OperationFailures.Forbidden, 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, _ => null },
+        };
+    }
+
+    private static RunnerPackageSummary Summary(JsonObject row) => new(Text(row, "name") ?? "", Number(row, "latest_version") ?? 0, Text(row, "owner"), Channels(row),
+        [.. (row["waiting_versions"] as JsonArray ?? []).OfType<JsonValue>().Select(v => v.GetValue<int>())]);
+
+    private static RunnerPackageDetail Detail(JsonObject described) => new(Text(described, "name") ?? "", Text(described, "owner"), Number(described, "latest_version") ?? 0,
+        [.. (described["versions"] as JsonArray ?? []).OfType<JsonObject>().Select(v => new RunnerPackageVersion(Number(v, "version") ?? 0, Text(v, "published_by"),
+            DateTimeOffset.TryParse(Text(v, "published_at"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : default,
+            Text(v, "note"), Number(v, "files") ?? 0, v["isolation"] is JsonObject isolation ? Text(isolation, "runs_as") : null))],
+        Channels(described),
+        [.. (described["bindings"] as JsonArray ?? []).OfType<JsonObject>().Select(b => new RunnerPackageBinding(Text(b, "channel") ?? "", Text(b, "slot") ?? "", Text(b, "bound_to") ?? ""))]);
+
+    private static IReadOnlyList<RunnerPackageChannel> Channels(JsonObject row) =>
+        [.. (row["channels"] as JsonArray ?? []).OfType<JsonObject>().Select(c => new RunnerPackageChannel(Text(c, "channel") ?? "", Number(c, "active"), Number(c, "previous"), Number(c, "staged")))];
+
+    private static string? Text(JsonObject node, string name) => node[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    private static int? Number(JsonObject node, string name) => node[name] is JsonValue value && value.TryGetValue<int>(out var number) ? number : null;
+}
