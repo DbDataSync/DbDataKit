@@ -95,6 +95,7 @@ public sealed class ConsoleConfigRepositoryTests : IDisposable
     public void A_folder_is_committed_with_every_file_in_it_and_a_path_never_kept_and_now_gone_commits_nothing()
     {
         var config = new ConsoleConfigRepository(directory);
+        Assert.True(config.Available);   // opened first, so the files below are new to it
         Write("agents/helper/agent.yml", "agent: 1\nname: helper\n");
         Write("agents/helper/instructions/role.md", "You help.\n");
 

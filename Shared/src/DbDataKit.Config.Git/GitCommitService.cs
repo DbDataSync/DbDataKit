@@ -69,7 +69,9 @@ public sealed class GitCommitService
     /// <summary>Raised after each commit that recorded something, outside the write lock: a <see cref="GitRemotePusher"/> hangs its <c>Notify</c> here (plan 22a GP19). A handler that throws never fails the commit.</summary>
     public event Action? Committed;
 
-    /// <summary>The new commit's sha, or null when there was nothing to record.</summary>
+    /// <summary>
+    /// Commits <paramref name="absoluteFilePaths"/>, each a file or a folder (every file under it), written or deleted. The new commit's sha, or null when there was nothing to record.
+    /// </summary>
     public string? CommitChanges(IReadOnlyCollection<string> absoluteFilePaths, string message, GitAuthor author)
     {
         var sha = CommitLocked(absoluteFilePaths, message, author);
