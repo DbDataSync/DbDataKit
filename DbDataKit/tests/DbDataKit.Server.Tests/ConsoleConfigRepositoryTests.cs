@@ -79,6 +79,28 @@ public sealed class ConsoleConfigRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void A_revert_writes_back_the_committed_bytes_whatever_the_machines_line_ending_setting()
+    {
+        var config = new ConsoleConfigRepository(directory);
+        Assert.True(config.Available);
+        // git for Windows sets core.autocrlf=true; the repository's own .gitattributes must win over it
+        using (var repository = new LibGit2Sharp.Repository(directory)) repository.Config.Set("core.autocrlf", true);
+        var lf = Write("connections/crm.yml", "connection: 2\nname: crm\nhost: a\n");
+        var crlf = Write("bindings.yml", "bindings: 1\r\nkeep: crlf\r\n");
+        config.Commit([lf, crlf], "Add the connection 'crm' and the bindings", new ConfigActor("u1", "Ana"));
+        File.WriteAllText(lf, "connection: 2\nname: crm\nhost: b\n");
+        File.WriteAllText(crlf, "bindings: 1\r\nkeep: changed\r\n");
+        var change = config.Commit([lf, crlf], "Change both", new ConfigActor("u1", "Ana"))!;
+
+        Assert.NotNull(config.Revert(change, new ConfigActor("u2", "Bob")));
+
+        Assert.Equal("connection: 2\nname: crm\nhost: a\n"u8.ToArray(), File.ReadAllBytes(lf));
+        Assert.Equal("bindings: 1\r\nkeep: crlf\r\n"u8.ToArray(), File.ReadAllBytes(crlf));
+        Assert.Equal(ConsoleConfigRepository.AttributesText(), File.ReadAllText(Path.Combine(directory, ".gitattributes")));
+        Assert.Empty(config.Uncommitted());
+    }
+
+    [Fact]
     public void Removing_a_file_is_a_commit_too()
     {
         var config = new ConsoleConfigRepository(directory);
