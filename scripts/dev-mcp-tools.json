@@ -1,9 +1,9 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "a7758b3220b83632b4782e9347ba70d08c137c218507ee672ec4e22221bf4fcd",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "02c13c7c5bcae78c56a762a058a7fbe3a9c296400f904f483e513b54ef051db7",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "e7e26ca147a28ca5ed2ebbba37e224df06f308ef5c1d6c237b4c379cdfdb3b84",
-    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "a183be9c8774639a20daa2c6144c7a226fb73169b6d4f51969223fd984301c78",
+    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "148d60820bc5067115b802faa39a5acca8e2742598e8798e9c2a984bc2a6d7da",
     "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "6482e251fe6d749f49826417411c843d09287608bd58673e6790fc311d977625"
   },
   "tools": [
