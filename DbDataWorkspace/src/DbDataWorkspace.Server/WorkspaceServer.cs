@@ -142,7 +142,7 @@ public static class WorkspaceServer
         app.MapCertificateStatus(() => certificate);   // days left and subject, for the console's Monitoring (UI10)
         var store = new WorkspaceStore(state);
         var workspaces = new DbDataKit.Authoring.Workspaces(settings.Directory, TimeProvider.System);
-        var kinds = StandardProjectKinds.Create(new BuildTool(settings.BuildExecutable), new SyncTool(settings.SyncExecutable, platform: settings.SyncPlatform),
+        var kinds = StandardProjectKinds.Create(settings.BuildEngine ?? new InProcessBuildEngine(), new SyncTool(settings.SyncExecutable, platform: settings.SyncPlatform),
             new RunnerTool(settings.RunnerExecutable, sources: settings.IntegrationSources, cache: settings.IntegrationCache ?? Path.Combine(settings.Directory, "integration-cache")), new DotnetTool(settings.DotnetExecutable));
         var builds = new WorkspaceBuilds(settings.Directory, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), log, kinds, sandbox);
         app.Lifetime.ApplicationStopping.Register(builds.Dispose);

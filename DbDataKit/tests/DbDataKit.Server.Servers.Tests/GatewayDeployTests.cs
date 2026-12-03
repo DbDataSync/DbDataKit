@@ -121,7 +121,7 @@ public sealed class GatewayDeployTests : IAsyncLifetime
         Directory.CreateDirectory(workspaceDirectory);
         workspace = WorkspaceServer.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0"))
         {
-            BuildExecutable = tool,
+            BuildEngine = new DbDataWorkspace.Tests.ScriptBuildEngine(tool),
             Apps = new WorkspaceAppSettings(store, null, null, NetworkIsolator.IsAvailable ? NetworkIsolation.Required : NetworkIsolation.IfAvailable, 180),
             // this test is about deploying, not sandboxing: no launcher answers on this socket and sandbox.missing is allow, so the app builds unsandboxed, as on a machine whose administrator allowed that
             Sandbox = new SandboxServiceSettings(SandboxMissing.Allow, Path.Combine(workspaceDirectory, "no-sandbox-launcher.sock"), Path.Combine(workspaceDirectory, "no-sandbox-launcher")),

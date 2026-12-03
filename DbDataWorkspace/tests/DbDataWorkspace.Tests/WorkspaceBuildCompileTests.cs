@@ -125,7 +125,7 @@ public sealed class WorkspaceBuildCompileTests
         Assert.Equal(HttpStatusCode.Conflict, refused.Response.StatusCode);
         Assert.Contains("nothing to compile", (string)refused.Body!["error"]!);
 
-        var tool = new BuildTool(Path.Combine(Path.GetTempPath(), "no-such-dbdatabuild"));
-        await Assert.ThrowsAsync<DbDataKit.Authoring.ProjectKindUnavailableException>(() => new BuildProjectKind(tool).CompileAsync(Path.GetTempPath(), CancellationToken.None));
+        // a host without Build's engine
+        await Assert.ThrowsAsync<DbDataKit.Authoring.ProjectKindUnavailableException>(() => new BuildProjectKind(null).CompileAsync(Path.GetTempPath(), CancellationToken.None));
     }
 }
