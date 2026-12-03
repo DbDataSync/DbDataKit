@@ -1,12 +1,12 @@
 using System.Text;
 using DbDataKit.Runner;
-using DbDataKit.Jobs;
 using DbDataKit.Scheduling;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Lineage;
 using DbDataKit.Sync.Core.Secrets;
 using DbDataKit.Sync.Core.Sql;
 using DbDataKit.Sync.Drivers.Abstractions;
+using DbDataKit.Sync.Packaging;
 using DbDataSync.Libraries;
 
 namespace DbDataSync.TaskRunner.Runner;
@@ -54,23 +54,23 @@ public static class ReplicationSetPackage
     /// <summary>Where in the package the definition is: the <c>repo_dir</c> input of the drain.</summary>
     public const string RepoDir = DefinitionFiles.RepoDir;
 
-    /// <summary>The name of the set's manual-only provisioning task (<see cref="ProvisionJob"/>, plan 28c E21); a replication may not take it.</summary>
+    /// <summary>The name of the set's manual-only provisioning task (the job <c>ProvisionJob</c>); a replication may not take it.</summary>
     public const string ProvisionTask = DbDataSync.State.RunnerTaskNames.Provision;
 
-    /// <summary>The name of the set's manual, read-only preflight (<see cref="SetPreflightJob"/>), which a control service runs before it serves a version in production; a replication may not take it.</summary>
+    /// <summary>The name of the set's manual, read-only preflight (the job <c>SetPreflightJob</c>), which a control service runs before it serves a version in production; a replication may not take it.</summary>
     public const string PreflightTask = Preflight.TaskName;
 
-    /// <summary>The names of the set's tasks a person waits for on a screen (<see cref="PreviewJob"/>, <see cref="TryStrategyJob"/>); a replication may not take them.</summary>
-    public static readonly IReadOnlyList<string> PreviewTaskNames = [PreviewTasks.Preview, PreviewTasks.TryStrategy];
+    /// <summary>The names of the set's tasks a person waits for on a screen (the jobs <c>PreviewJob</c> and <c>TryStrategyJob</c>); a replication may not take them.</summary>
+    public static readonly IReadOnlyList<string> PreviewTaskNames = ["preview", "try-strategy"];
 
-    /// <summary>The name of the set's manual task that tests a script against generated input (<see cref="ScriptTestJob"/>); it uses no connection, and a replication may not take it.</summary>
-    public const string ScriptTestTask = ScriptTestJob.TaskName;
-    /// <summary>The names of the set's tasks that read a connection's shape for a screen (<see cref="SetDiscoverJob"/>, <see cref="SetDescribeJob"/>); a replication may not take them.</summary>
-    public static readonly IReadOnlyList<string> CatalogTaskNames = [SetCatalogSteps.Discover, SetCatalogSteps.Describe];
+    /// <summary>The name of the set's manual task that tests a script against generated input (the job <c>ScriptTestJob</c>); it uses no connection, and a replication may not take it.</summary>
+    public const string ScriptTestTask = "script-test";
 
-    /// <summary>Where the configuration repository keeps the files a message names (the layout of <c>ConfigPaths</c>, which is internal to the core).</summary>
+    /// <summary>The names of the set's tasks that read a connection's shape for a screen (the jobs <c>SetDiscoverJob</c> and <c>SetDescribeJob</c>); a replication may not take them.</summary>
+    public static readonly IReadOnlyList<string> CatalogTaskNames = ["discover", "describe"];
+
     /// <summary>The .NET the package is built for: what this assembly targets (<c>net10.0</c> is "10.0"), not the runtime the Sync program happens to run on (it rolls forward to a newer major where one is installed).</summary>
-    private static string TargetDotnet()
+    public static string TargetDotnet()
     {
         var framework = typeof(ReplicationSetPackage).Assembly.GetCustomAttributes(typeof(System.Runtime.Versioning.TargetFrameworkAttribute), false)
             .OfType<System.Runtime.Versioning.TargetFrameworkAttribute>().FirstOrDefault()?.FrameworkName;
@@ -89,6 +89,7 @@ public static class ReplicationSetPackage
             .Order(StringComparer.Ordinal);
     }
 
+    /// <summary>Where the configuration repository keeps the files a message names (the layout of <c>ConfigPaths</c>, which is internal to the core).</summary>
     private static class Paths
     {
         public static string ReplicationsDir(string configRoot) => Path.Combine(configRoot, "replications");
@@ -129,7 +130,7 @@ public static class ReplicationSetPackage
         }
 
         var config = ConfigRepository.ReadOnly(configRoot, SecretStore.ForProviders());
-        var drain = ManifestGenerator.TaskOf(typeof(DrainJob));
+        var drain = ReplicationSetTemplates.Drain;
         var tasks = new List<PackageTask>();
         var published = new List<PublishedReplication>();
         var named = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -216,14 +217,9 @@ public static class ReplicationSetPackage
                 slots.Add(new ConnectionSlot(slot, DriverFailures.EngineFor(connection.DriverType).Value, SlotEnvironmentFormats.SyncSecret));
             }
 
-            // the drain, named for the replication: its inputs say which replication of the definition it drains and where the definition is in the package
-            var inputs = drain.Inputs.Select(i => i.Name switch
-            {
-                "replication" => i with { Default = task.Name },
-                "repo_dir" => i with { Default = RepoDir },
-                _ => i,
-            }).ToList();
-            tasks.Add(drain with { Name = taskName, Entry = new TaskEntry(), Schedule = schedule, Inputs = inputs, Connections = slots, Limits = drain.Limits with { Attempts = DrainAttempts, Backoff = DrainBackoff, MaxBackoff = DrainMaxBackoff } });   // no `concurrency`: it limits the runs of the whole package, which would serialize the replications of the set (and a continuous drain, which stays up, would starve the others); the queue already keeps one task from running twice
+            // the drain, named for the replication: its input says which replication of the definition it drains (the template has where the definition is in the package and the retries)
+            var inputs = drain.Inputs.Select(i => i.Name == "replication" ? i with { Default = task.Name } : i).ToList();
+            tasks.Add(drain with { Name = taskName, Schedule = schedule, Inputs = inputs, Connections = slots });   // no `concurrency`: it limits the runs of the whole package, which would serialize the replications of the set (and a continuous drain, which stays up, would starve the others); the queue already keeps one task from running twice
             published.Add(new PublishedReplication(task.Name, taskName, task.Scheduling.Mode.ToString(), task.Scheduling.CronExpression, task.Scheduling.FrequencySeconds, [.. slots.Select(s => s.Name)], mappings.Count, new Dictionary<string, string>(slotNames, StringComparer.Ordinal)));
         }
 
@@ -236,30 +232,12 @@ public static class ReplicationSetPackage
             problems.Add($"{Paths.ReplicationsDir(configRoot)}: the repository has no enabled replication to publish.");
         if (problems.Count > before) return null;
 
-        // the set's database setup (plan 28c E21): one manual-only task over every connection of the set, run by hand under the name of the person who asked, never on a schedule, never retried
+        // the set's own tasks, each started by hand: its database setup (run under the name of the person who asked, never retried), its preflight (read only, run by a control service on a version
+        // staged in production before it serves it), what a person waits for on a screen (rows, trials, a script's test, the shape of a connection), all over every connection of the set but the script's test, which uses none.
+        // Design: docs/authoring-metadata.md#a-sync-project
         var allSlots = tasks.SelectMany(t => t.Connections).GroupBy(s => s.Name, StringComparer.Ordinal).Select(g => g.First()).OrderBy(s => s.Name, StringComparer.Ordinal).ToList();
-        var provision = ManifestGenerator.TaskOf(typeof(ProvisionJob));
-        tasks.Add(provision with
-        {
-            Entry = new TaskEntry(), Schedule = new Schedule(), Triggers = [TaskTrigger.ByHand()], Connections = allSlots,
-            Inputs = [.. provision.Inputs.Select(i => i.Name == "repo_dir" ? i with { Default = RepoDir } : i)],
-            Limits = provision.Limits with { Attempts = 1 },
-        });
-
-        // the set's preflight (Design: docs/authoring-metadata.md#a-sync-project): read only, by hand, over the same connections, which a control service runs on a version staged in production before it serves it
-        tasks.Add(Preflight.Declare(allSlots, inputs: SetPreflightSteps.Inputs(RepoDir)));
-
-        // what a person waits for on a screen (Design: docs/authoring-metadata.md#rows-and-trials-are-answered-never-kept): read only, by hand, over the same connections, answered to the console and kept
-        // nowhere; two people may preview at once, and a failed one is asked again, never retried
-        tasks.Add(Screen(typeof(PreviewJob), allSlots, PreviewTasks.PreviewInputs(RepoDir)));
-        tasks.Add(Screen(typeof(TryStrategyJob), allSlots, PreviewTasks.TryStrategyInputs(RepoDir)));
-
-        // the test of a script of the version against generated input (Design: docs/authoring-metadata.md#a-scripts-test-runs-on-a-runner): by hand, answered and kept nowhere, as the two above, and over no connection
-        tasks.Add(Screen(typeof(ScriptTestJob), [], ScriptTestJob.Inputs(RepoDir)));
-        // the shape of a connection whose driver is Sync's own, for the same screens (Design: docs/authoring-metadata.md#a-sync-project): read only, by hand, over the same connections, answered in a step keyed by the run as the
-        // runner's built-in package answers
-        tasks.Add(Screen(typeof(SetDiscoverJob), allSlots, SetCatalogSteps.DiscoverInputs(RepoDir)));
-        tasks.Add(Screen(typeof(SetDescribeJob), allSlots, SetCatalogSteps.DescribeInputs(RepoDir)));
+        foreach (var own in ReplicationSetTemplates.SetTasks)
+            tasks.Add(own with { Connections = own.Name == ScriptTestTask ? [] : allSlots });
 
         var manifest = new PackageManifest(package, $"The Sync replication set {package}: {tasks.Count} replication(s)",
             new PackageLaunch(LaunchKind.Executable, Runtime: new RuntimeReference(RuntimeName, runtimeRange)),
@@ -280,17 +258,6 @@ public static class ReplicationSetPackage
         var lineage = DbDataKit.Lineage.PackageLineage.Write(SyncLineage.Design([.. replications.Where(r => r.Task.Enabled)], lineageConnections));
 
         return new BuiltReplicationSet(package, manifest, text, Files(repoRoot), published, lineage);
-    }
-
-    /// <summary>A task a person starts from a screen and waits for: by hand only, one attempt, five minutes at most, overlapping itself.</summary>
-    private static PackageTask Screen(Type job, IReadOnlyList<ConnectionSlot> slots, IReadOnlyList<TaskInput> inputs)
-    {
-        var declared = ManifestGenerator.TaskOf(job);
-        return declared with
-        {
-            Entry = new TaskEntry(), Schedule = new Schedule(), Triggers = [TaskTrigger.ByHand()], Connections = slots, Inputs = inputs, AllowOverlap = true,
-            Limits = declared.Limits with { Attempts = 1, Timeout = TimeSpan.FromMinutes(5) },
-        };
     }
 
     /// <summary>The schedule a replication has on the runner: a periodic one its cron expression (UTC, as the Sync scheduler reads it: its drain plans once, runs what is queued and ends), a continuous one its frequency as the schedule that starts the drain again when it has ended (a continuous drain stays up and plans between passes itself, with the planner of the API, until its idle timeout; plan 28c E11, E12). Who schedules the replication is its owner (`old`, `observe`, `runner`), which a publish does not change.</summary>
@@ -317,7 +284,7 @@ public static class ReplicationSetPackage
             try { driverTypes.Add(config.LoadConnection(name).DriverType); }
             catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or ConfigValidationException or FileNotFoundException) { /* the check names a connection it cannot read */ }
         }
-        await DriverLibrariesPart.BuildAsync(repoRoot, partDirectory, platform, DbDataSync.State.BuiltInDriverLibraries.CatalogManifestsFor(driverTypes), nugetSource, cancellationToken);
+        await DriverLibrariesPart.BuildAsync(repoRoot, partDirectory, platform, BuiltInDriverCatalog.ManifestsFor(driverTypes), nugetSource, cancellationToken);
         var files = built.Files.ToDictionary(f => f.Path, StringComparer.Ordinal);
         foreach (var path in Directory.EnumerateFiles(partDirectory, "*", SearchOption.AllDirectories))
             files[RepoDir + "/" + Path.GetRelativePath(partDirectory, path).Replace('\\', '/')] = new SetPackageFile(RepoDir + "/" + Path.GetRelativePath(partDirectory, path).Replace('\\', '/'), path);

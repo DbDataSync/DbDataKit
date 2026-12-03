@@ -182,6 +182,7 @@
     <Project Path="Shared/src/DbDataKit.Sync.Provisioning/DbDataKit.Sync.Provisioning.csproj" />
     <Project Path="Shared/src/DbDataKit.Sync.Drivers.Descriptor/DbDataKit.Sync.Drivers.Descriptor.csproj" />
     <Project Path="Shared/src/DbDataKit.Sync.Libraries/DbDataKit.Sync.Libraries.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sync.Packaging/DbDataKit.Sync.Packaging.csproj" />
   </Folder>
   <Folder Name="/Shared/tools/">
     <Project Path="Shared/tools/DbDataKit.Tools.XmlaForwarder/DbDataKit.Tools.XmlaForwarder.csproj" />

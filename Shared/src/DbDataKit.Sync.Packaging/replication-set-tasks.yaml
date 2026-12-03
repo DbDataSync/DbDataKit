@@ -1,0 +1,140 @@
+schema: package/1
+name: replication-set-tasks
+description: "The tasks of a Sync replication set as the engine's jobs declare them; a package fills in the replications and the connections."
+launch: { runtime: { name: dbdatasync-runtime, range: "*" } }
+built_against: { dotnet: "10.0", protocol: dbdatakit.runner.v1 }
+tasks:
+  - name: drain
+    inputs:
+      - { name: replication, required: true }
+      - { name: degree_of_parallelism, type: int, default: "4" }
+      - { name: repo_dir, default: "repo" }
+      - { name: run_all, type: bool, default: "false" }
+      - { name: requests, default: "" }
+    progress:
+      checkpoints:
+        - name: watermark
+          per: [watermark]
+          parts:
+            - { name: position, type: text }
+            - { name: position_time, type: time }
+            - { name: intent, type: text }
+            - { name: hold, type: text }
+            - { name: pending_position, type: text }
+            - { name: pending_position_time, type: time }
+            - { name: pending_batch, type: text }
+        - name: batch
+          per: [batch]
+          parts:
+            - { name: mapping, type: text }
+            - { name: source_key, type: text }
+            - { name: segments, type: int }
+            - { name: succeeded, type: int }
+            - { name: failed, type: int }
+            - { name: rows_read, type: int }
+            - { name: rows_written, type: int }
+            - { name: estimated_rows, type: int }
+            - { name: estimate_caveat, type: text }
+            - { name: created_at, type: time }
+        - name: reads
+          per: [reads]
+          parts:
+            - { name: total, type: int }
+            - { name: at_sweep, type: int }
+            - { name: passes, type: int }
+            - { name: passes_at_sweep, type: int }
+        - name: requests
+          per: [requests]
+          parts:
+            - { name: applied_at, type: time }
+    limits: { attempts: 3, backoff: 30s, max_backoff: 5m }
+    steps:
+      - { name: provisioned-columns, input: ProvisionedColumnsReport, result: ProvisionedColumnsReport }
+      - { name: change-checks, input: ChangeCheckBatch, result: ChangeCheckBatch }
+      - { name: pass-record, input: PassRecord, result: PassRecord }
+      - { name: verification-file, kind: stream, input: VerificationResultRecord }
+      - { name: verification-result, input: VerificationResultRecord, result: VerificationResultRecord }
+    units:
+      - { name: mapping, item: PlannedPass }
+    counters: [rows, rows_read]
+  - name: provision
+    triggers:
+      - manual: true
+    inputs:
+      - { name: replication, required: true }
+      - { name: mapping, default: "" }
+      - { name: action, default: "" }
+      - { name: steps, default: "" }
+      - { name: repo_dir, default: "repo" }
+    limits: { attempts: 1 }
+    steps:
+      - { name: provision-applied, input: ProvisionReport, result: ProvisionReport }
+      - { name: renames-applied, input: AppliedRenamesReport, result: AppliedRenamesReport }
+      - { name: provisioned-columns, input: ProvisionedColumnsReport, result: ProvisionedColumnsReport }
+  - name: preflight
+    triggers:
+      - manual: true
+    inputs:
+      - { name: replication, default: "", description: "The replication to check; empty checks every enabled replication of the set" }
+      - { name: repo_dir, default: "repo", description: "Where the definition is in the package" }
+    limits: { timeout: 30m, concurrency: 1, attempts: 1 }
+    steps:
+      - { name: preflight-findings }
+    capabilities: [dry-run]
+  - name: preview
+    allow_overlap: true
+    triggers:
+      - manual: true
+    inputs:
+      - { name: replication, default: "", description: "The replication of the mapping" }
+      - { name: mapping, default: "", description: "The mapping whose source is read" }
+      - { name: rows, default: "20", description: "How many rows to read, 1 to 100" }
+      - { name: repo_dir, default: "repo", description: "Where the definition is in the package" }
+      - { name: mapping_text, default: "", description: "The text of the mapping's file as the draft has it; empty reads the mapping of this version" }
+    limits: { timeout: 5m, attempts: 1 }
+  - name: try-strategy
+    allow_overlap: true
+    triggers:
+      - manual: true
+    inputs:
+      - { name: replication, default: "", description: "The replication of the mapping" }
+      - { name: mapping, default: "", description: "The mapping the strategy divides" }
+      - { name: strategy, default: "", description: "An unsaved strategy as JSON: name, kind, sql, scriptName, parameters" }
+      - { name: name, default: "", description: "A strategy the replication has, when no unsaved one is given" }
+      - { name: column, default: "", description: "The column of the source the strategy's bounds apply to" }
+      - { name: repo_dir, default: "repo", description: "Where the definition is in the package" }
+      - { name: mapping_text, default: "", description: "The text of the mapping's file as the draft has it; empty reads the mapping of this version" }
+    limits: { timeout: 5m, attempts: 1 }
+  - name: script-test
+    allow_overlap: true
+    triggers:
+      - manual: true
+    inputs:
+      - { name: name, default: "", description: "The script of config/scripts/ to test" }
+      - { name: rows, default: "5", description: "How many rows of sample input, 1 to 50" }
+      - { name: repo_dir, default: "repo", description: "Where the definition is in the package" }
+    limits: { timeout: 5m, attempts: 1 }
+  - name: discover
+    allow_overlap: true
+    triggers:
+      - manual: true
+    inputs:
+      - { name: connection, default: "", description: "The set's connection to read" }
+      - { name: schemas, default: "", description: "The schemas to read, as a JSON list; empty reads every schema" }
+      - { name: pattern, default: "", description: "A pattern over table names (SQL LIKE)" }
+      - { name: table, default: "", description: "One table of the one schema given" }
+      - { name: repo_dir, default: "repo", description: "Where the definition is in the package" }
+    limits: { timeout: 5m, attempts: 1 }
+    steps:
+      - { name: discover, kind: stream, input: String }
+  - name: describe
+    allow_overlap: true
+    triggers:
+      - manual: true
+    inputs:
+      - { name: connection, default: "", description: "The set's connection the query reads" }
+      - { name: sql, default: "", description: "The query whose columns are described; it is never run" }
+      - { name: repo_dir, default: "repo", description: "Where the definition is in the package" }
+    limits: { timeout: 5m, attempts: 1 }
+    steps:
+      - { name: describe, input: String, result: SetDescribeAnswer }
