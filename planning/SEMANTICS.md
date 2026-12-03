@@ -48,12 +48,11 @@ configurable by form, and Analysis Services sources are bounded and cancellable.
 ### SEMANTICS-P1: an ad hoc table's column types are the six descriptor types (default, awaiting the owner)
 
 **Scenario.** An agent registers `adhoc.prices` with `columns: [{name: price, type: "DECIMAL(10,2)"}]`. The registration is refused with
-`schema_invalid`: a column's type is `string`, `integer`, `number`, `boolean`, `date` or `datetime`, the types a descriptor field can have. A
-`number` is cast as DuckDB's `DOUBLE` (the table file's mapping) and handed on as a decimal, so `0.1` stays `0.1` but a value with more than about
-15 significant digits is rounded. **Options:** (a) as built, the six descriptor types only, which also keeps a type written by an API caller out of
-the SQL the loader runs; (b) also accept DuckDB's type names, as a sample table file does, mapping each to a descriptor type (`DECIMAL(10,2)` to
-`number`) and checking the text against a list of DuckDB types before it reaches SQL. **Recommendation:** (a), with (b) when an ad hoc table needs
-exact decimals.
+`schema_invalid`: a column's type is `string`, `integer`, `number`, `boolean`, `date` or `datetime`, the types a descriptor field can have. The
+engine checks each value against these six in its own code, with no database, and a `number` is a .NET decimal, so `0.1` stays `0.1` and up to 28
+significant digits are kept. **Options:** (a) as built, the six descriptor types only; (b) also accept DuckDB's type names, as a sample table file
+does, mapping each to a descriptor type (`DECIMAL(10,2)` to `number`), which needs a check of each such type's values in the engine's code (or a
+database to cast them in, which the semantic layer may not open in a serving module). **Recommendation:** (a).
 
 ### SEMANTICS-P2: the table document changes in place, recognised by its shape (default, awaiting the owner)
 
@@ -71,6 +70,18 @@ when the semantic spec's documents are stored (ad hoc registrations as a state m
 propose bindings comes in the registration's answer, for every ad hoc table, hand-written ones included. Each field starts as `x_kind: column`
 (combine.md said `attribute` before; the engine never set it for a hand-written table, and the extractor wrote `column`). **Options:** (a) as built;
 (b) the extractor also returns each table's descriptor beside the document, so the profile is there before registering. **Recommendation:** (a).
+
+### SEMANTICS-P4: the text each column type of an ad hoc table takes (default, awaiting the owner)
+
+**Scenario.** An agent registers `adhoc.readings` with a `datetime` column and the rows `["2025-07-01T10:30:00"]`, `["2025-07-02 08:00"]` and
+`["2025-07-03"]`; they come back as `2025-07-01 10:30:00`, `2025-07-02 08:00:00` and `2025-07-03 00:00:00`. A row with `"2025-07-01T10:30:00Z"` is
+refused: ``Row 3: `2025-07-01T10:30:00Z` is not a value of `at` (datetime).`` A `boolean` takes `true` or `false` (any case), so `"yes"` and `1`
+are refused; an `integer` takes a whole number with an optional sign, so `1.5` and `1e3` are refused; a `number` takes a decimal with an optional
+exponent; a `date` takes `yyyy-MM-dd` only. The engine checks these in its own code, so the semantic layer does not reach a library that opens a
+data source (the serving modules may reach data only through the serving core). DuckDB's casts, which checked them before, took more spellings
+of a boolean, such as `t` and `f`. **Options:** (a) as built; (b) also take DuckDB's other spellings (`t`, `f`, `1`, `0`, `yes`,
+`no`) and a time zone, converted to UTC; (c) a `datetime` with a time zone kept as written. **Recommendation:** (a), and (b) for the boolean
+spellings if an extraction meets them.
 
 ## Open designs
 
