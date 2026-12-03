@@ -193,8 +193,8 @@ Open questions:
 
 ### CI-P31: the bounds of the MSI install test's waits (default, awaiting the owner)
 
-**Context.** `dist/tests/msi-e2e.ps1` now bounds each wait: an msiexec call 300 s, a start of the service 120 s, and the workflow gives the step 15
-minutes in a job of 30. In passing runs an msiexec call takes under 20 s and the Gateway's start 19 to 29 s.
+**Context.** `dist/tests/msi-e2e.ps1` now bounds each wait: an msiexec call 300 s, a start of the service 120 s, and the workflow gives each phase's
+step 10 minutes in a job of 30. In passing runs an msiexec call takes under 20 s and the Gateway's start 17 to 29 s (with 1 s of CPU: it waits).
 
 **Scenario.** The upgrade of the Gateway hangs in the MSI's custom action that stops the service. After 300 s the step fails with `TIMED OUT:
 msiexec /i "...\v2.msi" has not ended after 300 s`, the `powershell.exe ... Stop-Service` process and the service's `STOP_PENDING` state, and the
@@ -202,8 +202,8 @@ logs are uploaded as `msi-logs-dbdatagateway`.
 
 **Options.**
 
-1. As built: 300 s, 120 s, 15 minutes: room for a slow runner, a hang still fails within 6 minutes of its start.
-2. Tighter: 120 s, 60 s, 10 minutes: a hang fails sooner, and a slow but working start of the Gateway (29 s seen) is closer to the bound.
+1. As built: 300 s, 120 s, 10 minutes: room for a slow runner, a hang still fails within 6 minutes of its start.
+2. Tighter: 120 s, 60 s, 5 minutes: a hang fails sooner, and a slow but working start of the Gateway (29 s seen) is closer to the bound.
 
 **Recommendation.** Option 1, until the logs of a failure show what is slow.
 
@@ -211,8 +211,8 @@ logs are uploaded as `msi-logs-dbdatagateway`.
 
 **Context.** The MSI that `dist/msi.py` builds stops the service before it replaces the files (custom action `StopService`, `Stop-Service -Force`)
 and starts it again after an upgrade (`StartService`, `Start-Service`). Both wait for as long as the service says it is stopping or starting, and
-msiexec waits for each with no limit. This is the likeliest place of the hang in the flake of `dist-msi / windows (dbdatagateway)` (the step upgrades
-over the running Gateway); the test now says where it hangs, but an administrator's upgrade would hang the same way.
+msiexec waits for each with no limit. The test now bounds its own msiexec calls, so a hang there fails the test with the custom action's command
+line; an administrator's upgrade has no such bound. (The hang the test met in run 47166625968 was another: the runner itself stopped answering.)
 
 **Scenario.** Ana upgrades DbDataGateway with `msiexec /i dbdatagateway-2026.12.msi /qn` while the service runs. The Gateway does not finish
 stopping. The install never ends, and nothing says why.
