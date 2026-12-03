@@ -109,20 +109,6 @@ None.
 
 ## Proposed decisions
 
-### CLOUDDEV-P14: where the console's public address comes from in the development instance (default, awaiting the owner)
-
-A session starts the instance and reports port 7800 as its preview; the Claude app opens the console through its own address for that port (for example
-`https://7800-<session>.<preview host>`, not known to the script). An invitation link made on the Users page, and a passkey a developer registers, use the
-console's public address.
-
-- Option 1 (built as the default): the session sets `DBDATAKIT_DEV_PUBLIC_URL` to the address the preview opens before `start`; unset, the public
-  address is `https://localhost:7800`. `start` names a running console whose public address differs and the restart that applies it.
-- Option 2: the script finds the preview's address itself, from a variable the harness sets. No such variable was found in a cloud session
-  (2026-12-02), so this needs the harness to offer one.
-- Option 3: no public address in development mode: links stay `https://localhost:7800`, which nobody outside the container opens.
-
-Recommendation: option 1 until the harness names the preview's address; the by-hand check of CLOUDDEV-4 says whether it does.
-
 ### CLOUDDEV-P15: if the preview reaches the port over plain http (question, awaiting the owner)
 
 The console listens only on https, with its own certificate. If the Claude app's preview connects to port 7800 over plain http, or refuses a certificate
@@ -135,50 +121,6 @@ it does not trust, the pane shows an error: in a cloud session a plain http requ
 - Option 3: nothing changes; a developer opens the console another way (a tunnel of their own).
 
 Recommendation: option 2 if the check shows plain http (no product change, development only); nothing if the preview opens https.
-
-### CLOUDDEV-P16: where the session start removes IKVM packages (default, awaiting the owner)
-
-A developer runs Claude Code on their own machine with `DBDATAKIT_DEV_PREPARE_ON_START=1`, and their NuGet cache holds the IKVM packages because they
-build the JDBC test projects there.
-
-- Option 1 (built as the default): the hook removes them only in a cloud session (`CLAUDE_CODE_REMOTE=true`), whatever `DBDATAKIT_DEV_PREPARE_ON_START`
-  says; on a developer's machine they stay. In a cloud environment used only for planning (`DBDATAKIT_DEV_PREPARE_ON_START=0`) they are still removed.
-- Option 2: wherever the hook builds (a cloud session, or a machine with `DBDATAKIT_DEV_PREPARE_ON_START=1`), so the developer above loses them at each
-  session start unless they also set `DBDATAKIT_KEEP_IKVM=true`.
-- Option 3: everywhere the hook runs, a developer's machine included.
-
-Recommendation: option 1: the 4 GB matter on the small disk of a cloud session, and a developer's own cache is theirs.
-
-### CLOUDDEV-P17: how the forwarder signs in to the console's MCP endpoint (default, awaiting the owner)
-
-The console's `/mcp` takes only a token of an MCP client (`ddka_...`); the Gateway's token in `.dev/token` gets 403 there, and so does a request
-without credentials in development mode. A session that calls `user_list` through the forwarder needs such a token.
-
-- Option 1 (built as the default): `start` writes the external model connection `development-agents` (locality `cloud`) into the console's folder,
-  registers the development administrator's client `development-session` through it with the development mode's sign-in, issues a token for 365
-  days to `.dev/console-token` (0600), and makes it again when the console refuses it. The agent data rules of an install see the client as an
-  outside agent through `development-agents`.
-- Option 2: the console in development mode takes a `/mcp` request without credentials as the development administrator through a built-in client:
-  no files written by the script, but a product change to the endpoint.
-- Option 3: the forwarder offers only the Gateway's `mcp` module, which takes `.dev/token`.
-
-Recommendation: option 1; it uses the console as an installed one is used and changes no product code.
-
-### CLOUDDEV-P18: what the forwarder's list of tools is made from (default, awaiting the owner)
-
-The goldens of MCP tools hold a name and traits per line, with no description or input schema, and the Gateway's `mcp` module names its tools
-differently from its operations, so a list a client can call cannot be made from the goldens alone. A developer adds an operation to the Workspace:
-its golden changes, and Repository checks fail until the list is made again.
-
-- Option 1 (built as the default): the list is made from a running instance (`python3 -I scripts/dev-mcp.py --write-tools`) and records the
-  goldens' SHA-256; `scripts/check_dev_mcp_tools.py` fails on a changed golden. The developer above starts the instance on their code (a build of
-  the four services) and commits the new list.
-- Option 2: the goldens carry each tool's description and input schema, so the list is generated from them without an instance; a change to the
-  four products' command-surface tests and their golden files.
-- Option 3: the forwarder answers `tools/list` from the running instance when it answers and from the committed list otherwise, and the check
-  compares only names; a stale list then shows only before the instance starts.
-
-Recommendation: option 1 now; option 3 if making the list again proves a burden on operation changes.
 
 ### CLOUDDEV-P19: the forwarder's tool names (default, awaiting the owner)
 
