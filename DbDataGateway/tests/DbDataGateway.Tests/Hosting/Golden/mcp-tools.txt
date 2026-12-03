@@ -39,6 +39,8 @@ health_check  reads-definitions
 semantic_model_list  reads-definitions
 semantic_model_describe  reads-definitions
 semantic_model_query  reads-definitions,reads-data
+semantic_model_explain  reads-definitions
+semantic_model_members  reads-definitions,reads-data
 view_list  reads-definitions
 view_validate  reads-definitions
 dashboard_draft  reads-definitions,writes-definitions
@@ -48,4 +50,12 @@ view_pin  reads-definitions,writes-definitions
 entity_model_list  reads-definitions
 entity_model_describe  reads-definitions
 entity_row_list  reads-definitions,reads-data
+entity_row_show  reads-definitions,reads-data
+entity_row_history  reads-definitions,reads-data
 entity_row_write  reads-data,writes-data
+entity_draft_list  reads-definitions
+entity_draft_show  reads-definitions,reads-data
+entity_draft_discard  reads-data,writes-data,deletes
+entity_draft_submit  reads-data,writes-data
+change_request_list  reads-definitions
+change_request_show  reads-definitions,reads-data

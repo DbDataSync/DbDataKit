@@ -120,9 +120,12 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
 
     /// <summary>One row by its key (<c>key.&lt;attribute&gt;</c>); <c>as_of</c> the version that held then; <c>history=true</c> every version.</summary>
     /// <param name="forWrite">The read is the first half of a write (an action that asks for the version it will change): the Store's own rules decide who may write (QR6), so the row rules of the caller do not apply to it.</param>
-    public async Task<StoreAnswer> RowAsync(StoreCaller caller, string name, string entity, IReadOnlyDictionary<string, string> query, CancellationToken cancellationToken, string? draft = null, bool forWrite = false)
+    public async Task<StoreAnswer> RowAsync(StoreCaller caller, string name, string entity, IReadOnlyDictionary<string, string> query, CancellationToken cancellationToken, string? draft = null, bool forWrite = false) =>
+        Needs(caller, ServerRole.Viewer) ?? await ReadRowAsync(caller, name, entity, query, cancellationToken, draft, forWrite);
+
+    /// <summary>One row, its history or the version that held at a time, as <see cref="RowAsync"/> gives it, for a caller whose role was already checked (an operation's pipeline did).</summary>
+    public async Task<StoreAnswer> ReadRowAsync(StoreCaller caller, string name, string entity, IReadOnlyDictionary<string, string> query, CancellationToken cancellationToken, string? draft = null, bool forWrite = false)
     {
-        if (Needs(caller, ServerRole.Viewer) is { } denied) return denied;
         var (served, missing) = Served(name, entity);
         if (missing is not null) return missing;
         if (RowRulesRefusal(served!, entity) is { } ruled) return ruled;
@@ -229,9 +232,12 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
     }
 
     /// <summary>The drafts the model has in this group: a viewer lists them.</summary>
-    public async Task<StoreAnswer> DraftsAsync(StoreCaller caller, string name, CancellationToken cancellationToken)
+    public async Task<StoreAnswer> DraftsAsync(StoreCaller caller, string name, CancellationToken cancellationToken) =>
+        Needs(caller, ServerRole.Viewer) ?? await ReadDraftsAsync(name, cancellationToken);
+
+    /// <summary>The model's drafts, as <see cref="DraftsAsync"/> lists them, for a caller whose role was already checked.</summary>
+    public async Task<StoreAnswer> ReadDraftsAsync(string name, CancellationToken cancellationToken)
     {
-        if (Needs(caller, ServerRole.Viewer) is { } denied) return denied;
         var (served, missing) = Served(name);
         if (missing is not null) return missing;
         return await WithWriter(served!, async writer =>
@@ -240,9 +246,12 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
     }
 
     /// <summary>One draft with each write and whether it still applies on top of the data.</summary>
-    public async Task<StoreAnswer> DraftAsync(StoreCaller caller, string name, string id, CancellationToken cancellationToken)
+    public async Task<StoreAnswer> DraftAsync(StoreCaller caller, string name, string id, CancellationToken cancellationToken) =>
+        Needs(caller, ServerRole.Viewer) ?? await ReadDraftAsync(name, id, cancellationToken);
+
+    /// <summary>One draft, as <see cref="DraftAsync"/> gives it, for a caller whose role was already checked.</summary>
+    public async Task<StoreAnswer> ReadDraftAsync(string name, string id, CancellationToken cancellationToken)
     {
-        if (Needs(caller, ServerRole.Viewer) is { } denied) return denied;
         var (served, missing) = Served(name);
         if (missing is not null) return missing;
         return await WithWriter(served!, async writer =>
@@ -253,9 +262,12 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
     }
 
     /// <summary>Removes a draft (an author): the data and the other drafts are not touched.</summary>
-    public async Task<StoreAnswer> DiscardDraftAsync(StoreCaller caller, string name, string id, CancellationToken cancellationToken)
+    public async Task<StoreAnswer> DiscardDraftAsync(StoreCaller caller, string name, string id, CancellationToken cancellationToken) =>
+        Needs(caller, ServerRole.Author) ?? await RemoveDraftAsync(name, id, cancellationToken);
+
+    /// <summary>Removes a draft, as <see cref="DiscardDraftAsync"/> does, for a caller whose role was already checked.</summary>
+    public async Task<StoreAnswer> RemoveDraftAsync(string name, string id, CancellationToken cancellationToken)
     {
-        if (Needs(caller, ServerRole.Author) is { } denied) return denied;
         var (served, missing) = Served(name);
         if (missing is not null) return missing;
         return await WithWriter(served!, async writer =>
@@ -269,9 +281,12 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
     /// Submits a draft as a change request (an author): every write of the draft is proposed as one request in the usual way (the rules run now, as at approval; the row ids the draft gave are kept) and the draft is removed.
     /// A draft the data moved away from is refused with the answer a direct write would get, and stays.
     /// </summary>
-    public async Task<StoreAnswer> SubmitDraftAsync(StoreCaller caller, string name, string id, byte[] body, CancellationToken cancellationToken)
+    public async Task<StoreAnswer> SubmitDraftAsync(StoreCaller caller, string name, string id, byte[] body, CancellationToken cancellationToken) =>
+        Needs(caller, ServerRole.Author) ?? await ProposeDraftAsync(caller, name, id, body, cancellationToken);
+
+    /// <summary>Submits a draft as a change request, as <see cref="SubmitDraftAsync"/> does, for a caller whose role was already checked.</summary>
+    public async Task<StoreAnswer> ProposeDraftAsync(StoreCaller caller, string name, string id, byte[] body, CancellationToken cancellationToken)
     {
-        if (Needs(caller, ServerRole.Author) is { } denied) return denied;
         var (served, missing) = Served(name);
         if (missing is not null) return missing;
         if (Parse(body) is not { Ok: true, Node: var node }) return StoreAnswer.Error(400, "The body is not JSON.");
@@ -306,21 +321,32 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
     public StoreAnswer Requests(StoreCaller caller, string name, string? state)
     {
         if (Needs(caller, ServerRole.Viewer) is { } denied) return denied;
-        if (state is { Length: > 0 } && state is not (GroupChangeRequest.Pending or GroupChangeRequest.Approved or GroupChangeRequest.Rejected)) return StoreAnswer.Error(400, "state is pending, approved or rejected.");
+        var answer = ListRequests(name, state);
+        if (answer.Status != 200 || answer.Body is not JsonObject body) return answer;
         // whether this caller may decide them, by the rule DecideAsync applies (a DbDataStore server's list says the same): what the console's Approvals page shows beside each row
         var (served, _) = Served(name);
         var needs = served is not null && ChangeApproval.AdministratorDecides(served.Model) ? ServerRole.Admin : ServerRole.Author;
+        body["can_decide"] = served is not null && !caller.IsAgent && Needs(caller, needs) is null;
+        return answer;
+    }
+
+    /// <summary>The model's change requests and who may decide them, as <see cref="Requests"/> lists them without saying whether the caller may: for a caller whose role was already checked.</summary>
+    public StoreAnswer ListRequests(string name, string? state)
+    {
+        if (state is { Length: > 0 } && state is not (GroupChangeRequest.Pending or GroupChangeRequest.Approved or GroupChangeRequest.Rejected)) return StoreAnswer.Error(400, "state is pending, approved or rejected.");
+        var (served, _) = Served(name);
         return StoreAnswer.Ok(new JsonObject
         {
             ["requests"] = new JsonArray([.. requests.List(name, state is { Length: > 0 } ? state : null).Select(r => (JsonNode)r.ToJson(withChanges: false))]),
-            ["can_decide"] = served is not null && !caller.IsAgent && Needs(caller, needs) is null,
-            ["decision_needs"] = needs == ServerRole.Admin ? "an administrator" : "an author or an administrator",
+            ["decision_needs"] = served is not null && ChangeApproval.AdministratorDecides(served.Model) ? "an administrator" : "an author or an administrator",
         });
     }
 
-    public StoreAnswer Request(StoreCaller caller, string name, string id)
+    public StoreAnswer Request(StoreCaller caller, string name, string id) => Needs(caller, ServerRole.Viewer) ?? ReadRequest(name, id);
+
+    /// <summary>One change request with its changes, for a caller whose role was already checked.</summary>
+    public StoreAnswer ReadRequest(string name, string id)
     {
-        if (Needs(caller, ServerRole.Viewer) is { } denied) return denied;
         return requests.Find(name, id) is { } request ? StoreAnswer.Ok(request.ToJson()) : StoreAnswer.Error(404, "There is no such change request.");
     }
 

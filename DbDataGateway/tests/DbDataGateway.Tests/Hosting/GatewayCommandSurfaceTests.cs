@@ -79,7 +79,8 @@ public sealed class GatewayCommandSurfaceTests
         Assert.Empty(OperationSurface.Audit(Product, Operations));
         Assert.Empty(OperationSurface.RoleStoring(Operations));
         // the agent data rules act on the operations that read data: the query and the rows do, the lists and descriptions do not
-        Assert.Equal(["semantic-model query", "entity-row list", "entity-row write"], Operations.Where(o => o.Traits.HasFlag(Traits.ReadsData)).Select(o => o.Name));
+        Assert.Equal(["semantic-model query", "semantic-model members", "entity-row list", "entity-row show", "entity-row history", "entity-row write", "entity-draft show", "entity-draft discard", "entity-draft submit", "change-request show"],
+            Operations.Where(o => o.Traits.HasFlag(Traits.ReadsData)).Select(o => o.Name));
         Assert.Equal(("viewer", "author", "viewer"), (Find("semantic-model query").Role, Find("entity-row write").Role, Find("dashboard draft").Role));
 
         static Operation Find(string name) => Operations.Single(o => o.Name == name);

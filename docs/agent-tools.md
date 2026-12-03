@@ -257,6 +257,8 @@ the agents of its end users ([serving-layer.md](serving-layer.md#the-mcp-module)
 | `semantic_model_list_on_edge_gateway` | lists the semantic models whose data sources your home groups reach | viewer |
 | `semantic_model_describe_on_edge_gateway` | gives the measures and attributes of a model, as you may see them | viewer |
 | `semantic_model_query_on_edge_gateway` | runs a semantic request with your own access rules; it reads data | viewer |
+| `semantic_model_explain_on_edge_gateway` | plans a query without running it, with your own access rules | viewer |
+| `semantic_model_members_on_edge_gateway` | lists the values of an attribute you may see; it reads data | viewer |
 | `view_list_on_edge_gateway` | lists the dashboards and reports published to the Gateway | viewer |
 | `view_validate_on_edge_gateway` | checks a dashboard or report document without saving it | viewer |
 | `dashboard_draft_on_edge_gateway`, `report_draft_on_edge_gateway` | saves a document as a draft of your own | viewer |
@@ -264,6 +266,10 @@ the agents of its end users ([serving-layer.md](serving-layer.md#the-mcp-module)
 | `entity_model_list_on_edge_gateway` | lists the master data models published to the Gateway | viewer |
 | `entity_model_describe_on_edge_gateway` | gives a model's entities, as your column rules leave them | viewer |
 | `entity_row_list_on_edge_gateway` | reads a page of rows through your row and column rules; it reads data | viewer |
+| `entity_row_show_on_edge_gateway`, `entity_row_history_on_edge_gateway` | reads one row by its key, now or at a time, or every version of it, through your row and column rules; it reads data | viewer |
+| `entity_draft_list_on_edge_gateway`, `entity_draft_show_on_edge_gateway` | lists a model's drafts, or shows one with its writes | viewer |
+| `entity_draft_discard_on_edge_gateway`, `entity_draft_submit_on_edge_gateway` | removes a draft, or submits it as a change request | author |
+| `change_request_list_on_edge_gateway`, `change_request_show_on_edge_gateway` | lists a model's change requests, or shows one with its changes | viewer |
 | `entity_row_write_on_edge_gateway` | writes a batch of changes to a master data model; the model's own approval still applies | author |
 
 The Gateway reads its data as you. Your semantic reads see the data sources, rows and columns your groups in the Gateway's identity home give you,
@@ -271,7 +277,8 @@ as on Flight SQL. When your console account is not a person of that identity hom
 `semantic_model_list_on_edge_gateway` answers an empty list. Your master data reads and writes use the roles you hold on the Gateway. Writing
 rows needs `author`, which an administrator of the Gateway holds too.
 
-The agent data rules apply to the tools that read data: `semantic_model_query`, `entity_row_list` and `entity_row_write`. Example: with the rule
+The agent data rules apply to the tools that read data: `semantic_model_query`, `semantic_model_members`, `entity_row_list`, `entity_row_show`,
+`entity_row_history`, `entity_row_write`, `entity_draft_show`, `entity_draft_discard`, `entity_draft_submit` and `change_request_show`. Example: with the rule
 `match: { model-provider: outside-agents }`, `actions: { reads-data: refuse }`, Ana's agent through a client registered on `outside-agents` is
 refused `semantic_model_query_on_edge_gateway` on the console, and the Gateway never sees the call. The same agent still lists the dashboards with
 `view_list_on_edge_gateway`.
