@@ -137,3 +137,53 @@ export function policyToYaml(form: PolicyForm): string {
   }
   return toYaml(root) + '\n'
 }
+
+/** The keys a rule's `match` may name, in the order the rules screen shows them. */
+export const RULE_MATCH_KEYS = ['channel', 'agent', 'model-provider', 'model-location'] as const
+export type RuleMatchKey = (typeof RULE_MATCH_KEYS)[number]
+
+/** A value of one key of a rule's `match`; empty when the rule does not name it. */
+export const ruleMatch = (item: unknown, key: RuleMatchKey): string => text(asDict(asDict(item)['match'])[key])
+
+/** What a rule does with a call that reads data (`actions.reads-data`); empty when it says nothing about it. */
+export const ruleReadsData = (item: unknown): DataRule | '' => text(asDict(asDict(item)['actions'])['reads-data']) as DataRule | ''
+
+/** The rule with one key of its `match` set, or removed when <code>value</code> is empty; the rule's other keys and actions are kept. */
+export function withRuleMatch(item: unknown, key: RuleMatchKey, value: string): Dict {
+  const rule = { ...asDict(item) }
+  const match = { ...asDict(rule['match']) }
+  if (value.trim() === '') delete match[key]
+  else match[key] = value.trim()
+  rule['match'] = match
+  return rule
+}
+
+/** The rule with `actions.reads-data` set; its other actions are kept. */
+export function withRuleReadsData(item: unknown, value: DataRule): Dict {
+  const rule = { ...asDict(item) }
+  rule['actions'] = { ...asDict(rule['actions']), 'reads-data': value }
+  return rule
+}
+
+/** A new rule for the screen: every agent in every channel may read data until a match and an action are chosen. */
+export const newRule = (): Dict => ({ match: {}, actions: { 'reads-data': 'refuse' } })
+
+/** Whether a rule is exactly the one an MCP client's screen sets: `match: { agent: outside, model-provider: <connection> }`. */
+export const isClientRule = (item: unknown, connection: string): boolean => {
+  const match = asDict(asDict(item)['match'])
+  return Object.keys(match).length === 2 && match['agent'] === 'outside' && match['model-provider'] === connection
+}
+
+/**
+ * The form with the rule for every outside agent through <code>connection</code> set to <code>setting</code>: the rule
+ * `match: { agent: outside, model-provider: <connection> }` is changed or added. A form whose `data-rules:` is not a list is returned unchanged.
+ */
+export function withClientRule(form: PolicyForm, connection: string, setting: DataRule): PolicyForm {
+  if (!Array.isArray(form.agentDataRules)) return form
+  const rules = [...form.agentDataRules]
+  const at = rules.findIndex((r) => isClientRule(r, connection))
+  const rule = withRuleReadsData(at >= 0 ? rules[at] : { match: { agent: 'outside', 'model-provider': connection } }, setting)
+  if (at >= 0) rules[at] = rule
+  else rules.push(rule)
+  return { ...form, agentDataRules: rules }
+}

@@ -278,16 +278,16 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     {
         try
         {
-            // a token of the person's client of that name, or of a new client registered through the external model connection named, or through the only one there is
+            // a token of the person's client of that name, or of a new client registered through the external model connection named
             string? connection = null;
             if (agents.Store.ClientNamed(PersonId, body.Name ?? "") is null)
             {
                 var available = external.Available();
                 if (available.Count == 0) return BadRequest(new { error = McpClientsController.NoConnection });
                 var named = body.Connection?.Trim();
-                connection = string.IsNullOrEmpty(named) ? (available.Count == 1 ? available[0].Name : null) : available.FirstOrDefault(c => c.Name == named)?.Name;
+                connection = string.IsNullOrEmpty(named) ? null : available.FirstOrDefault(c => c.Name == named)?.Name;
                 if (connection is null)
-                    return BadRequest(new { error = $"Name the external model connection the client '{body.Name?.Trim()}' connects through: you may use {string.Join(", ", available.Select(c => $"'{c.Name}'"))}." });
+                    return BadRequest(new { error = $"'connection' is required: name the external model connection the client '{body.Name?.Trim()}' connects through; you may use {string.Join(", ", available.Select(c => $"'{c.Name}'"))}." });
             }
             var (row, secret) = agents.Store.CreateToken(PersonId, body.Name ?? "", connection, body.Days is { } d ? TimeSpan.FromDays(d) : null);
             agents.Store.RecordAudit(null, null, "token-made", PersonId, "console", "1", "console", null, null, $"a token named '{row.Name}' was made for an outside agent");
