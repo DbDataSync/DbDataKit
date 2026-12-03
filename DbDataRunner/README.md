@@ -8,7 +8,7 @@ dbdatarunner server pair --max-role <roles> [--repo <server directory>]
 dbdatarunner pair --host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit setup invite): joins it at the next start; `--no-restart` leaves the installed service running
 dbdatarunner server clients | unpair <client> [--repo <server directory>]
 dbdatarunner package require-signatures [on|off] [--repo <server directory>]
-dbdatarunner package require-sandbox-run [on|off] [--repo <server directory>]
+dbdatarunner package require-trial-run [on|off] [--repo <server directory>]   # require-sandbox-run, the former name, still works and warns
 dbdatarunner package allow-production-binding <package> <slot> <channel> [--confirm] [--revoke] [--note <text>] [--repo <server directory>]
 dbdatarunner package install <manifest.yaml> <directory> [--channel dev] [--repo <server directory>]   # the development path, see below
 dbdatarunner package build <project directory> --out <directory> [--source <feed>]... [--cache <directory>] [--offline] [--locked] [--no-lock-write]   # an integration project into package.yaml and files/, csx without the SDK
@@ -111,14 +111,14 @@ The runner serves the channels `prod` and `dev` by default (`--channels`, or `DB
 | `PUT /api/v1/bindings/<channel>/integration/<name>` with `slots`, and `confirm`, `note` | binds the package's slots for a channel. A non-production channel bound to the connection production uses for the same slot is refused (409, `needsConfirmation`: scope, slot, channel, connection, effect) until `confirm` names each scope; the choice is recorded in the runner's own `posture_choice` (`production_binding_on_non_production`, scope `bindings/runner/<package>/<slot>/<channel>`) and taken back when the binding moves (plan 27a IX17) |
 | `GET /api/v1/connection-copies`, `PUT /api/v1/connection-copies/<name>` with `{"definition": "<connection yaml>"}`, `DELETE ...` | the connections the console hands this runner (plan 27a IX23, `docs/channel-bindings.md`): the definition with its secret **references**, never a value, kept in the runner's own `connection_copy` table with a version (the hash of the text, which the console compares with its own file), audited by name and version. The list says which package slots use each copy, whether a file of the runner's own `connections/` folder shadows it, and for **each reference whether it resolves on this runner** (administrator to put or delete, viewer to read). A slot bound to the name resolves from the copy (an `http` copy gives the sign-in method with the secrets resolved here) |
 | `GET /api/v1/definitions/integration[/<name>]` | the versions, what each channel serves (active, previous, staged), bindings, the connection `slots` each channel's served and staged manifests declare, what each instance reports, and the latest events (viewer) |
-| `GET /api/v1/settings`, `PUT /api/v1/settings/require_signatures`, `PUT /api/v1/settings/require_sandbox_run` | the publishing settings (the others are an administrator's) |
+| `GET /api/v1/settings`, `PUT /api/v1/settings/require_signatures`, `PUT /api/v1/settings/require_trial_run` | the publishing settings (the others are an administrator's) |
 
 `tasks run|pause|resume` do the same from the command line, on the same state, and are audited the same way; what `tasks run` queues, a running server starts within a few seconds.
 
-**Dry run, sandbox run, and production's connection in another channel (plan 27a IX16, IX17).**
+**Dry run, trial run, and production's connection in another channel (plan 27a IX16, IX17).**
 
 * `tasks run <task> --dry-run` (or `{"dry_run": true}` on `POST .../run`) queues a **dry run** of a task that declares one ([Dry runs](#dry-runs)): the task reads what it reads, and nothing it keeps changes. The reserved input `dbdatakit.dry_run` carries the word to the task; `DbDataKit.Jobs` takes it out before the job's input is bound and gives the job `Run.DryRun`. The `DbDataKit.Jobs` library's parts behave: progress is not saved (`SaveProgressAsync` does nothing), the file ledger is not written, an inbox item is not taken, a refused record is listed instead of kept; `OutsideHttpOptions.DryRun` refuses a request that is not a read and lists it, and a `WriteGate` with `DryRun` runs no statement. What it would have done is in the run's log as "Dry run, would: ...", under a first line that says it is a dry run; the audit of `runner.task.run` says `dry_run`. A dry run does not start the tasks that follow it (`after` triggers set its end aside). **A job that writes through code of its own is not guarded**: the guarantee is for the `DbDataKit.Jobs` library's clients and landing helpers.
-* `package require-sandbox-run on` (`PUT settings/require_sandbox_run`, an administrator's, audited as `runner.setting.set`) makes `activate` and `switch` on `prod` refuse a version that has had no **sandbox run**: a run of that version that succeeded in a channel other than `prod`, where the slots are bound to that channel's own connections, and was not a dry run. It is read from the run history; nothing else is kept.
+* `package require-trial-run on` (`PUT settings/require_trial_run`, an administrator's, audited as `runner.setting.set`) makes `activate` and `switch` on `prod` refuse a version that has had no **trial run**: a run of that version that succeeded in a channel other than `prod`, where the slots are bound to that channel's own connections, and was not a dry run. It is read from the run history; nothing else is kept.
 * A task in a channel other than `prod` is refused the connection `prod` binds the same slot to (at the start of the run, so a hand-made binding is held to it too): the slot's connection would send or write on production's far side. A read-only connection is exempt. An administrator's recorded choice allows it (`package allow-production-binding <package> <slot> <channel> --confirm`: the posture setting `production_binding_on_non_production`, scope `bindings/runner/<package>/<slot>/<channel>`, who and when in the audit; `--revoke` takes it back). A slot with no binding in the channel is refused as before: nothing is inherited from `prod`.
 
 ## Dry runs
@@ -226,6 +226,26 @@ connection and the reference.
 The suite gives simple options, guardrails and secure defaults, and **administrators decide**: it does not refuse a configuration because it could be a security concern, it makes the choice explicit, and every loosened default is a recorded choice (who, when, what changes). One kind of runner: any runner can run any task, and an administrator may label runners and route packages by label (`requires`). The environment is the administrator's: the runner reports what the machine can enforce and reach (`os`, `network`, `memory_limit`, `cpu_limit`) and enforces no network policy of its own. The defaults: every task in its own process, under the runner's low-privilege service account, with time and memory limits and packages only from published, hash-verified artifacts. A package that asks for more (run in process, longer limits, a more privileged account, a recompile on the instance) gets it only through a posture choice. A runner's own write logins are acceptable by design: Build's write login leaving Build is no concern, as DbDataStore's data write login already lives outside its server.
 
 An administrator reads and records the choices from the console's Packages screen (the **Security posture** card) or the API: `GET /api/v1/posture-choices` gives every default that can be loosened with what it is today and what loosening it changes, and the choices recorded so far (who, when, for which package or `*`); `PUT /api/v1/posture-choices` with `{"setting", "scope", "confirm": true, "note"}` records one (refused with the effect named when `confirm` is not set) and with `{"setting", "scope", "revoke": true}` takes it back. Both are audited (`runner.posture.choose`, `runner.posture.revoke`). The choice of a production connection in a non-production channel is made where the binding is made, not here.
+
+## Author code and the sandbox
+
+The Runner runs a task of author code in a container of the sandbox launcher when the task declares the capability `hosted-connections`
+([docs/integrations.md](../docs/integrations.md#how-a-package-runs), [docs/sandbox.md](../docs/sandbox.md)). The task host runs inside the
+container from the launcher's `shared/runner/taskhost/<hash>`, and the package from `shared/runner/packages/<hash>`; each is shared once under
+the hash of its files. The container reaches the Runner through the socket `runner.sock` in its run folder, which the Runner passes on to its
+own socket. The task is given the endpoint, its run token, its task name and its folders, and no login.
+
+Any other task of author code runs only when an administrator allowed its version: the posture setting `unsandboxed` with the scope
+`<package>@<version>` (`PUT /api/v1/posture-choices` with `{"setting": "unsandboxed", "scope": "supplier-orders@4", "confirm": true}`, or
+**Allow unsandboxed** on the package's Versions on the Packages screen). The API refuses a scope that is a whole package or `*`. A run of such a
+version, and a run without a sandbox at `sandbox.missing: allow`, is written to the audit as `runner.run.unsandboxed`.
+
+Each run records how it ran (`isolation` and `isolation_note` of `GET /api/v1/runs`): `suite`, `sandboxed` or `unsandboxed`. Each version in
+`GET /api/v1/definitions/integration/<name>` has `isolation.runs_as`: `suite`, `sandboxed`, `unsandboxed` (with `allowed_by` and `allowed_at`)
+or `waiting`, and the package list names the waiting versions (`waiting_versions`).
+
+The `sandbox:` section of `server.yaml` says where the launcher is and what happens when it does not answer ([docs/sandbox.md](../docs/sandbox.md#the-services-settings)).
+A Runner on Windows runs no task in the sandbox: it treats the sandbox as missing, and `sandbox.missing` decides.
 
 ## Where the Runner connects
 

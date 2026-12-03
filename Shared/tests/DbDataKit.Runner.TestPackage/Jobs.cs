@@ -420,3 +420,69 @@ public sealed class Hosted : RunnerJob<HostedInput, NoProgress, HostedSlots>
         while (!File.Exists(release) && DateTime.UtcNow < until) await Task.Delay(50, ct);
     }
 }
+
+/// <summary>The slots of <see cref="SandboxProbe"/>: a hosted files connection, and a slot of the older kind that asks the runner for its login.</summary>
+public sealed class SandboxProbeSlots : Slots
+{
+    public Slot<DbDataKit.Connections.Api.Files.IFilesConnection> Inbox { get; } = new("inbox", "sftp");
+
+    public Slot<object> Direct { get; } = new("direct", "postgres");
+}
+
+public sealed record SandboxProbeInput(string? HostFile = null, string? Address = null);
+
+/// <summary>
+/// A task written for hosted connections that tries what a sandbox keeps from it: it prints its account, the names of its variables, whether it can read a file of the host and connect to an address, then lists its hosted
+/// slot and asks the runner for the login of its other slot. One line per outcome.
+/// </summary>
+[RunnerTask("sandbox-probe"), HostedConnections]
+public sealed class SandboxProbe : RunnerJob<SandboxProbeInput, NoProgress, SandboxProbeSlots>
+{
+    protected override async Task RunAsync(CancellationToken ct)
+    {
+        var uid = File.Exists("/proc/self/status") ? File.ReadLines("/proc/self/status").FirstOrDefault(l => l.StartsWith("Uid:", StringComparison.Ordinal))?.Split('\t', StringSplitOptions.RemoveEmptyEntries)[1] : "?";
+        Console.WriteLine($"uid: {uid}");
+        Console.WriteLine("variables: " + string.Join(",", Environment.GetEnvironmentVariables().Keys.Cast<string>().Order(StringComparer.Ordinal)));
+        Console.WriteLine($"cwd: {Directory.GetCurrentDirectory()}");
+        if (Input.HostFile is { Length: > 0 } hostFile)
+        {
+            try
+            {
+                Console.WriteLine("host file: read " + File.ReadAllText(hostFile).Length + " characters");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Console.WriteLine("host file: " + e.GetType().Name);
+            }
+        }
+
+        foreach (var address in new[] { Input.Address, "1.1.1.1:80" }.OfType<string>())
+        {
+            var parts = address.Split(':');
+            using var client = new System.Net.Sockets.TcpClient();
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                await client.ConnectAsync(parts[0], int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), timeout.Token);
+                Console.WriteLine($"connect {address}: connected");
+            }
+            catch (Exception e) when (e is System.Net.Sockets.SocketException or OperationCanceledException)
+            {
+                Console.WriteLine($"connect {address}: failed {(e as System.Net.Sockets.SocketException)?.SocketErrorCode.ToString() ?? "timeout"}");
+            }
+        }
+
+        await using (var inbox = await Slots.Inbox.OpenAsync(ct))
+            Console.WriteLine("files: " + string.Join(",", (await inbox.ListAsync("/", cancellationToken: ct)).Select(i => i.Name)));
+
+        try
+        {
+            await Slots.Direct.OpenAsync(ct);
+            Console.WriteLine("direct: opened");
+        }
+        catch (Exception e) when (e is RunnerProtocolException or InvalidOperationException)
+        {
+            Console.WriteLine($"direct: refused ({e.GetType().Name}) {e.Message}");
+        }
+    }
+}

@@ -37,6 +37,7 @@ public sealed partial class ExecutorHarness : IDisposable
             ExitWait = settings.ExitWait,
             Slots = slots,
             Connectors = slots is null ? null : settings.Connectors?.Invoke(slots),
+            AuthorCode = settings.AuthorCode?.Invoke(Database),
         });
     }
 
@@ -59,6 +60,9 @@ public sealed partial class ExecutorHarness : IDisposable
 
         /// <summary>Makes the connector runtime from the slot resolver; null: the runner hosts no connections.</summary>
         public Func<ISlotResolver, IConnectorRuntime>? Connectors { get; set; }
+
+        /// <summary>Makes the policy author code runs under from the harness's state database; null: every run runs in a process of its own, as suite code does.</summary>
+        public Func<StateDatabase, AuthorCodePolicy>? AuthorCode { get; set; }
 
         /// <summary>The protocol host's options (a test adds an interceptor that records every message).</summary>
         public RunnerProtocolHostOptions? Host { get; set; }

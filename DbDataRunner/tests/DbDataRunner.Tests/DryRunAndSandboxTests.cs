@@ -8,7 +8,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataRunner.Tests;
 
 /// <summary>
-/// Plan 27a IX16 with a real server and real task processes: a dry run reaches the task as a dry run, keeps nothing of what the run keeps and says so in the log; a version is promoted to production only after a sandbox run when the administrator
+/// Plan 27a IX16 with a real server and real task processes: a dry run reaches the task as a dry run, keeps nothing of what the run keeps and says so in the log; a version is promoted to production only after a trial run when the administrator
 /// requires one, and a dry run is not one.
 /// </summary>
 public sealed class DryRunAndSandboxTests
@@ -78,20 +78,20 @@ public sealed class DryRunAndSandboxTests
     }
 
     [Fact]
-    public async Task A_version_reaches_production_only_after_a_sandbox_run_when_the_administrator_requires_one_and_a_dry_run_is_not_one()
+    public async Task A_version_reaches_production_only_after_a_trial_run_when_the_administrator_requires_one_and_a_dry_run_is_not_one()
     {
         await using var h = new RunnerHarness(StateEngineIds.Sqlite);
         var installed = h.Install(SamplePackage.Task("ok") with { Capabilities = [TaskCapabilities.DryRun] });
         await h.StartAsync();
-        Assert.False((bool)(await h.GetAsync("/api/v1/settings")).Body!["require_sandbox_run"]!);
+        Assert.False((bool)(await h.GetAsync("/api/v1/settings")).Body!["require_trial_run"]!);
 
         // not required: any version may be promoted (this is the default, and what the runner did before)
-        // required: refused naming the version, until a sandbox run succeeded
-        Assert.Equal(HttpStatusCode.OK, (await h.CallAsync(HttpMethod.Put, "/api/v1/settings/require_sandbox_run", ServerRole.Admin, new { value = true })).Status);
-        Assert.True((bool)(await h.GetAsync("/api/v1/settings")).Body!["require_sandbox_run"]!);
+        // required: refused naming the version, until a trial run succeeded
+        Assert.Equal(HttpStatusCode.OK, (await h.CallAsync(HttpMethod.Put, "/api/v1/settings/require_trial_run", ServerRole.Admin, new { value = true })).Status);
+        Assert.True((bool)(await h.GetAsync("/api/v1/settings")).Body!["require_trial_run"]!);
         var (refused, refusal) = await h.PostAsync("/api/v1/definitions/integration/sample/switch", ServerRole.Admin, new { channel = "prod", version = installed.Version });
         Assert.Equal(HttpStatusCode.Conflict, refused);
-        Assert.Contains("no sandbox run", Text(refusal, "error"));
+        Assert.Contains("no trial run", Text(refusal, "error"));
         Assert.Contains($"Version {installed.Version}", Text(refusal, "error"));
 
         // a dry run in dev does not count
@@ -104,7 +104,7 @@ public sealed class DryRunAndSandboxTests
         Assert.Equal(HttpStatusCode.OK, allowed);
 
         // the audit holds the setting and the refusals
-        Assert.Contains(h.Audit.Read(new AuditQuery(Verb: RunnerPublishing.SettingVerb, Limit: 20)), r => r.Entry.TargetId == "require_sandbox_run");
+        Assert.Contains(h.Audit.Read(new AuditQuery(Verb: RunnerPublishing.SettingVerb, Limit: 20)), r => r.Entry.TargetId == "require_trial_run");
         Assert.Equal(2, h.Audit.Read(new AuditQuery(Verb: RunnerPublishing.SwitchVerb, Limit: 20)).Count(r => r.Entry.Outcome == AuditEvent.Refused));
     }
 
@@ -113,6 +113,6 @@ public sealed class DryRunAndSandboxTests
     {
         await using var h = new RunnerHarness(StateEngineIds.Sqlite);
         await h.StartAsync();
-        Assert.Equal(HttpStatusCode.Forbidden, (await h.CallAsync(HttpMethod.Put, "/api/v1/settings/require_sandbox_run", ServerRole.Operator, new { value = true })).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.CallAsync(HttpMethod.Put, "/api/v1/settings/require_trial_run", ServerRole.Operator, new { value = true })).Status);
     }
 }
