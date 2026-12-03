@@ -142,8 +142,8 @@ public interface IOperationResultStage
 public sealed record OperationPipelineOptions
 {
     /// <summary>
-    /// When an agent's step is asked about, for this operation and caller (an install policy's minimums and an agent definition's settings are read here); null uses the traits table of the approval gates
-    /// (<see cref="McpGate.Default"/>). A rule that answers ask makes the step ask every time whatever this says.
+    /// When an agent's step is asked about, for this operation and caller (an install policy's minimums and an agent definition's settings are read here); null uses the traits table
+    /// (<see cref="TraitPrompting.Default"/>). A rule that answers ask makes the step ask every time whatever this says.
     /// </summary>
     public Func<Operation, OperationCaller, Prompting>? Prompting { get; init; }
 
@@ -170,7 +170,7 @@ public sealed class OperationPipeline
 {
     private readonly OperationPipelineOptions _options;
 
-    /// <param name="prompting">When an agent's step is asked about, by its traits; null uses the traits table of the approval gates (<see cref="McpGate.Default"/>).</param>
+    /// <param name="prompting">When an agent's step is asked about, by its traits; null uses the traits table (<see cref="TraitPrompting.Default"/>).</param>
     public OperationPipeline(Func<Traits, Prompting>? prompting = null)
         : this(new OperationPipelineOptions { Prompting = prompting is null ? null : (operation, _) => prompting(operation.Traits) })
     {
@@ -227,7 +227,7 @@ public sealed class OperationPipeline
             if (rule.Kind == OperationRules.Refuse)
                 return Refuse(call, OperationErrorKinds.Rule, $"'{operation.Name}' is refused for {caller.Person}'s agent by {rule.Rule}. Nothing ran.");
 
-            var setting = rule.Kind == OperationRules.Ask || operation.AsksEveryTime ? Prompting.Ask : (_options.Prompting ?? ((o, _) => McpGate.Default(o.Traits)))(operation, caller);
+            var setting = rule.Kind == OperationRules.Ask || operation.AsksEveryTime ? Prompting.Ask : (_options.Prompting ?? ((o, _) => TraitPrompting.Default(o.Traits)))(operation, caller);
             if (setting == Prompting.AskOnce && session?.WasApproved(operation.Name) == true)
                 call.Approval = OperationApprovals.Earlier;
             else if (setting is Prompting.Ask or Prompting.AskOnce)

@@ -41,15 +41,6 @@ public sealed class ConsoleModelsTests : IAsyncLifetime
         }
     }
 
-    private sealed class DemoTools : IAgentToolSource
-    {
-        public NounRouter Router() => new("demo",
-        [
-            new Noun("thing", "Things", [new Verb("show", "Show a thing", EffectClass.OfflineOnly, "<name>", async (a, c) => { c.Data["name"] = a.FirstOrDefault(); await c.Out.WriteLineAsync("a widget"); return 0; }, DataSchemas.Object([("name", DataSchemas.String)]))]),
-        ], "1");
-
-        public McpOptions Options { get; } = new(new HashSet<string>());
-    }
 
     private readonly string directory = Path.Combine(Path.GetTempPath(), "ddk-console-models-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly Answers answers = new();
@@ -67,7 +58,7 @@ public sealed class ConsoleModelsTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(agent, "instructions", "role.md"), "You help with things. Be brief.\n");
         app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services =>
         {
-            services.AddSingleton<IAgentToolSource, DemoTools>();
+            services.AddSingleton<IAgentOperations, DemoAgentOperations>();
             services.AddSingleton(new ModelHttp(answers));
         });
         await app.StartAsync();

@@ -11,7 +11,7 @@ using DbDataBuild.Tui.Model;
 namespace DbDataBuild.Cli.Web;
 
 /// <summary>
-/// `dbdatabuild ui web`: a second client of the JSON surface, for a person reading a project (docs/research/web-and-mcp-interface.md). One page, served from the executable, and two endpoints: run a
+/// Build's web page: a second client of the JSON surface, for a person reading a project (docs/research/web-and-mcp-interface.md). One page, served from the executable, and two endpoints: run a
 /// read-only command and get its document, and read a file of the project. It has no logic of its own and no way to a database; the commands it can run only read.
 /// It listens on the loopback address only, and a request needs the random token this process printed (in the address, then in a header), the right Host and, when the browser sends one, the right Origin:
 /// that is what keeps a web page on another site from calling it (DNS rebinding, cross-site requests). There is no CORS header.
@@ -77,7 +77,7 @@ internal sealed class WebServer : IDisposable
         Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(24)).ToLowerInvariant();
         portWasChosenHere = port == 0;
         Port = port != 0 ? port : FreePort();
-        page = PageHtml("http", Token, this.projectRoot);
+        page = PageHtml(Token, this.projectRoot);
         listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
     }
 
@@ -89,9 +89,9 @@ internal sealed class WebServer : IDisposable
         finally { probe.Stop(); }
     }
 
-    /// <summary>The page, for one of its two carriers: `http` (this server, with its token) or `mcp` (an MCP app: no token, the host is the transport).</summary>
-    internal static string PageHtml(string transport, string token, string projectRoot) =>
-        ReadPage().Replace("__TRANSPORT__", transport).Replace("__TOKEN__", token).Replace("__PROJECT__", WebUtility.HtmlEncode(Path.GetFileName(projectRoot.TrimEnd('/', '\\'))));
+    /// <summary>The page, with this server's token and the project's name filled in.</summary>
+    internal static string PageHtml(string token, string projectRoot) =>
+        ReadPage().Replace("__TOKEN__", token).Replace("__PROJECT__", WebUtility.HtmlEncode(Path.GetFileName(projectRoot.TrimEnd('/', '\\'))));
 
     private static string ReadPage()
     {

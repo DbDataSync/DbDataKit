@@ -26,20 +26,34 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
     /// <summary>Every paired server's operations, server by server in the order they were paired, each server's in the order it listed them.</summary>
     public async Task<IReadOnlyList<Operation>> AllAsync(CancellationToken cancellation)
     {
+        var listed = new List<(RegisteredInstance Instance, IReadOnlyList<JsonObject> Descriptions)>();
+        foreach (var instance in instances.Registry.All()) listed.Add((instance, await DescriptionsOfAsync(instance, cancellation)));
+        return Build(listed, log: true);
+    }
+
+    /// <summary>
+    /// The operations each paired server listed last, without asking any server: what an agent's definition is checked against and its screens describe. A server not asked yet in this process offers
+    /// nothing here.
+    /// </summary>
+    public IReadOnlyList<Operation> Known() =>
+        Build([.. instances.Registry.All().Select(i => (i, _listed.TryGetValue(i.InstanceId, out var known) ? known.Descriptions : (IReadOnlyList<JsonObject>)[]))], log: false);
+
+    private List<Operation> Build(IEnumerable<(RegisteredInstance Instance, IReadOnlyList<JsonObject> Descriptions)> listed, bool log)
+    {
         var all = new List<Operation>();
         var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var instance in instances.Registry.All())
+        foreach (var (instance, descriptions) in listed)
         {
             // two servers whose names read the same as words are told apart by their ids
             var server = RelayedOperation.ServerName(instance.Name);
             if (!names.Add(server)) names.Add(server = RelayedOperation.ServerName(instance.InstanceId));
             _instances[server] = instance.InstanceId;
-            foreach (var description in await DescriptionsOfAsync(instance, cancellation))
+            foreach (var description in descriptions)
             {
                 var instanceId = instance.InstanceId;
                 var (operation, problem) = RelayedOperation.From(description, server, (caller, input, ct) => SendAsync(instanceId, (string)description["noun"]!, (string)description["verb"]!, caller, input, ct));
-                if (operation is null) logger.LogWarning("The console does not offer an operation of {Server}: {Problem}", instance.Name, problem);
-                else if (all.Any(o => o.ToolName == operation.ToolName)) logger.LogWarning("{Server} lists '{Operation}' twice; the console offers the first", instance.Name, operation.Name);
+                if (operation is null) { if (log) logger.LogWarning("The console does not offer an operation of {Server}: {Problem}", instance.Name, problem); }
+                else if (all.Any(o => o.ToolName == operation.ToolName)) { if (log) logger.LogWarning("{Server} lists '{Operation}' twice; the console offers the first", instance.Name, operation.Name); }
                 else all.Add(operation);
             }
         }
@@ -88,7 +102,7 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
 
     /// <summary>
     /// Sends one call that the console's pipeline let through to the server, as the person the caller names, as that person is now, with the name of the MCP client an outside agent's call came
-    /// through. The server's refusal or failure comes back as a failure of the operation, in the server's words.
+    /// through, or the model provider of the built-in agent's. The server's refusal or failure comes back as a failure of the operation, in the server's words.
     /// </summary>
     private async Task<JsonObject> SendAsync(string instanceId, string noun, string verb, OperationCaller caller, JsonObject input, CancellationToken cancellation)
     {
@@ -96,9 +110,10 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
             throw new OperationFailedException($"The server that offered '{noun} {verb}' is no longer paired with this console. Nothing ran.") { Reason = OperationFailures.NotFound };
         if (users.Get(caller.Person) is not { Enabled: true } user)
             throw new OperationFailedException($"{caller.Person} cannot sign in to this console any more. Nothing ran.");
-        // an outside agent's call names its MCP client to the server, for its record only
+        // an outside agent's call names its MCP client to the server, and the built-in agent's the model provider that answered its turn, for the server's record only
         var client = caller.Connection == OperationConnection.McpClient ? caller.Via : null;
-        var (status, body) = await relay.CallOperationAsync(instance, user.Id, user.DisplayName, user.Role, noun, verb, input, cancellation, client);
+        var provider = caller.Connection == OperationConnection.EmbeddedAgent ? caller.Via : null;
+        var (status, body) = await relay.CallOperationAsync(instance, user.Id, user.DisplayName, user.Role, noun, verb, input, cancellation, client, provider);
         if (status == 200 && body is JsonObject output) return output;
         var error = body?["error"] is JsonValue value && value.TryGetValue<string>(out var text) ? text : $"{instance.Name} answered {status}.";
         throw new OperationFailedException(status == 502 ? error : $"{instance.Name}: {error}")

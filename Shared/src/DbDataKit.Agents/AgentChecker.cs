@@ -10,7 +10,7 @@ public sealed record AgentCatalog(IReadOnlyDictionary<string, Traits> Tools, IRe
 {
     /// <summary>A catalog of the tools a router offers (with <c>--allow-writes</c>: every command exists, the gate decides what runs), plus the skills and agents named.</summary>
     public static AgentCatalog Of(NounRouter router, IEnumerable<string>? skills = null, IEnumerable<string>? agents = null, Func<string, string, bool>? scopeNameExists = null) =>
-        new(McpServer.Offered(router, new McpOptions(new HashSet<string>(), AllowWrites: true)).ToDictionary(t => t.Name, t => t.Verb.EffectiveTraits, StringComparer.Ordinal),
+        new(OfferedCommands.Offered(router, new McpOptions(new HashSet<string>(), AllowWrites: true)).ToDictionary(t => t.Name, t => t.Verb.EffectiveTraits, StringComparer.Ordinal),
             new HashSet<string>(skills ?? [], StringComparer.Ordinal), new HashSet<string>(agents ?? [], StringComparer.Ordinal), scopeNameExists ?? ((_, _) => true));
 }
 

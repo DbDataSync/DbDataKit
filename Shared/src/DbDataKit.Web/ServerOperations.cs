@@ -38,12 +38,30 @@ public static class ServerOperations
     }
 
     /// <summary>
+    /// The header the console sends with a call it relays for its built-in agent: the model provider that answered the turn that asked for the call, escaped as <see cref="ClientHeader"/> is. As with
+    /// the client's name, the server adds it to the details of its record and reads it for nothing else.
+    /// </summary>
+    public const string ProviderHeader = "X-DbData-Model-Provider";
+
+    /// <summary>The value of <see cref="ProviderHeader"/> for a model provider's name.</summary>
+    public static string ProviderHeaderValue(string provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        return Uri.EscapeDataString(provider);
+    }
+
+    /// <summary>
     /// The MCP client a relayed call names (<see cref="ClientHeader"/>), or null when it names none or there is no request. A value that is blank once read, or holds a control character, is given as
     /// <c>(unreadable)</c>, so the record still says an agent's client was named; a name longer than <see cref="ClientNameLength"/> is cut there.
     /// </summary>
-    public static string? ClientOf(HttpContext? context)
+    public static string? ClientOf(HttpContext? context) => NameIn(context, ClientHeader);
+
+    /// <summary>The model provider a call relayed for the built-in agent names (<see cref="ProviderHeader"/>), read as <see cref="ClientOf"/> reads a client's name.</summary>
+    public static string? ProviderOf(HttpContext? context) => NameIn(context, ProviderHeader);
+
+    private static string? NameIn(HttpContext? context, string header)
     {
-        string? value = context?.Request.Headers[ClientHeader];
+        string? value = context?.Request.Headers[header];
         if (string.IsNullOrEmpty(value)) return null;
         var name = Uri.UnescapeDataString(value).Trim();
         if (name.Length == 0 || name.Any(char.IsControl)) return Unreadable;
@@ -54,6 +72,9 @@ public static class ServerOperations
 
     /// <summary>How a record's details name the MCP client: <c>MCP client 'claude-desktop'</c>.</summary>
     public static string ClientDetail(string client) => $"MCP client '{client}'";
+
+    /// <summary>How a record's details name the model provider of the built-in agent's call: <c>built-in agent on 'claude-prod'</c>.</summary>
+    public static string ProviderDetail(string provider) => $"built-in agent on '{provider}'";
 
     /// <summary>Maps the listing and one route per operation. The routes are under <see cref="ManagementAuthentication.ApiPrefix"/>, so the token check of the management API has run before them.</summary>
     /// <param name="endpoints">The server's routes.</param>
@@ -99,7 +120,8 @@ public static class ServerOperations
 /// <summary>
 /// A server's record of its operations' calls, in its management audit (<see cref="IAuditLog"/>), in the shape of the management API's other entries: the person and the console the token names, the
 /// operation as <c>project.create</c>, its target (the first object its needs name) and the rest of what it acted on, and how it ended (<c>ok</c>, or the kind of refusal and its sentence). A call the console relays for an agent arrives as the person's own, so it is
-/// recorded as theirs, and its details name the MCP client the console says it came through (<see cref="ServerOperations.ClientHeader"/>), after what it acted on; the console's audit names the agent and its client too.
+/// recorded as theirs, and its details name the MCP client the console says it came through (<see cref="ServerOperations.ClientHeader"/>), or, for the console's built-in agent, the model provider that
+/// answered its turn (<see cref="ServerOperations.ProviderHeader"/>), after what it acted on; the console's audit names the agent and its client or provider too.
 /// Design: docs/agent-tools.md#the-consoles-mcp-endpoint
 /// </summary>
 public sealed class ServerOperationAudit(IAuditLog audit, IHttpContextAccessor http) : IOperationAudit
@@ -115,7 +137,9 @@ public sealed class ServerOperationAudit(IAuditLog audit, IHttpContextAccessor h
 
     private string? Details(OperationAuditEntry entry)
     {
-        IReadOnlyList<string> details = ServerOperations.ClientOf(http.HttpContext) is { } client ? [.. entry.Details, ServerOperations.ClientDetail(client)] : entry.Details;
+        var details = new List<string>(entry.Details);
+        if (ServerOperations.ClientOf(http.HttpContext) is { } client) details.Add(ServerOperations.ClientDetail(client));
+        if (ServerOperations.ProviderOf(http.HttpContext) is { } provider) details.Add(ServerOperations.ProviderDetail(provider));
         return details.Count == 0 ? null : string.Join("; ", details);
     }
 }

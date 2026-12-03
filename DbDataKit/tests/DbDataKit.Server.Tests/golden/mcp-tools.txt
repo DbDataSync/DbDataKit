@@ -1,10 +1,3 @@
-bundle_show  reads-definitions
-knowledge_check  reads-definitions
-knowledge_orphans  reads-definitions
-knowledge_context  reads-definitions
-service_status  reads-definitions
-service_check  reads-definitions
-service_unit  reads-definitions
 user_list  reads-definitions
 user_update  reads-definitions,writes-definitions
 user_credential_remove  reads-definitions,writes-definitions,deletes

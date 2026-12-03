@@ -5,6 +5,9 @@ using DbDataKit.Cli;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Knowledge;
 using DbDataKit.Knowledge.Cli;
+using DbDataKit.Operations;
+using DbDataKit.Web.Auth;
+using Microsoft.Extensions.DependencyInjection;
 using AgentAnswerViews = DbDataKit.Views.AgentAnswerViews;
 using DbDataKit.State;
 using Microsoft.Extensions.AI;
@@ -25,25 +28,49 @@ public sealed class NoAgentModels : IAgentModels
     public BoundModel? For(string slot, string? channel) => null;
 }
 
-/// <summary>The commands the console's agents may use: a router and the rule for what it offers.</summary>
-public interface IAgentToolSource
+/// <summary>
+/// The operations the console's agents call as their person: the same the console's MCP endpoint offers (the console's own, then those of the servers it manages), run through the console's pipeline.
+/// Design: docs/agent-tools.md#the-console-hosts-back-end-agents-plan-27a-ag14-to-ag17-ag29-to-ag32
+/// </summary>
+public interface IAgentOperations
 {
-    NounRouter Router();
+    /// <summary>What an agent may call now: the console's operations and every paired server's (a server is asked for its list when the one kept is old).</summary>
+    Task<IReadOnlyList<Operation>> OfferedAsync(CancellationToken cancellation);
 
-    McpOptions Options { get; }
+    /// <summary>The same without asking any server: what a definition is checked against and its screens describe.</summary>
+    IReadOnlyList<Operation> Known();
+
+    /// <summary>The caller of one operation: on a server's operation, with the person's roles on that server and its projects.</summary>
+    OperationCaller CallerOn(Operation operation, OperationCaller caller);
+
+    /// <summary>The console's pipeline (its audit and agent data rules) with the prompting given: the install policy's and one agent definition's settings.</summary>
+    OperationPipeline Pipeline(Func<Operation, OperationCaller, Prompting> prompting);
 }
 
-/// <summary>
-/// The console's own commands that only read, run in this process. They hold the console's authority, not the person's, so writes are not offered, and what reaches outside (<c>health check</c> takes an address), holds trust (<c>identity</c>, <c>user</c>, <c>instance</c>, <c>server</c>,
-/// <c>secret</c>) or reaches state and runners is kept out.
-/// </summary>
-public sealed class ConsoleToolSource : IAgentToolSource
+/// <summary>The operations of a running console: those of <see cref="ConsoleMcp.OfferedAsync"/>, through the pipeline the console registers.</summary>
+public sealed class ConsoleAgentOperations(IServiceProvider services) : IAgentOperations
 {
-    private static readonly HashSet<string> NotForAgents = new(StringComparer.Ordinal) { "user", "identity", "instance", "server", "state", "runner", "secret", "health", "release" };
+    // resolved when asked: the MCP endpoint and the console's operations need the agents, which need these
+    public Task<IReadOnlyList<Operation>> OfferedAsync(CancellationToken cancellation) => services.GetRequiredService<ConsoleMcp>().OfferedAsync(cancellation);
 
-    public NounRouter Router() => ConsoleCli.Router();
+    public IReadOnlyList<Operation> Known() => [.. ConsoleOperations.All(services), .. services.GetRequiredService<ConsoleServerOperations>().Known()];
 
-    public McpOptions Options { get; } = new(NotForAgents, AllowWrites: false);
+    public OperationCaller CallerOn(Operation operation, OperationCaller caller) => services.GetRequiredService<ConsoleServerOperations>().CallerOn(operation, caller);
+
+    public OperationPipeline Pipeline(Func<Operation, OperationCaller, Prompting> prompting) =>
+        new(services.GetRequiredService<OperationPipelineOptions>() with { Prompting = prompting });
+}
+
+/// <summary>No operations: the console's command line, which reads the agents' files with no console running.</summary>
+public sealed class NoAgentOperations : IAgentOperations
+{
+    public Task<IReadOnlyList<Operation>> OfferedAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<Operation>>([]);
+
+    public IReadOnlyList<Operation> Known() => [];
+
+    public OperationCaller CallerOn(Operation operation, OperationCaller caller) => caller;
+
+    public OperationPipeline Pipeline(Func<Operation, OperationCaller, Prompting> prompting) => new(new OperationPipelineOptions { Prompting = prompting });
 }
 
 /// <summary>An agent as the list shows it.</summary>
@@ -58,15 +85,17 @@ public sealed record ConversationView(ConversationRow Conversation, IReadOnlyLis
 /// <summary>
 /// The agents of the console (plan 27a AG14's host, AG15, AG17, AG29): <c>DbDataKit.Agents</c> hosted for back-end agents. The definitions are files in the console's directory (<c>agents/&lt;name&gt;/agent.yml</c> and the instruction files beside it; the skills in
 /// <c>skills/&lt;name&gt;/SKILL.md</c>; the install policy in <c>agent-policy.yml</c>), read with the strict readers. A conversation runs <see cref="AgentSession"/> in the background and keeps its record in the <c>agents</c> module; a step that needs a person waits in the
-/// <see cref="ApprovalDesk"/> until that person answers. <b>The tools are the console's own commands that only read</b>, run in this process: they hold the console's authority, not the person's, so writes are not offered and only an administrator may talk to an agent, until the relay
-/// to a server as the person (and a workspace of the Workspace server) exists. The model comes from <see cref="IAgentModels"/>; with none bound a conversation refuses to start and says how to bind one.
+/// <see cref="ApprovalDesk"/> until that person answers. <b>The tools are operations, called as the person who talks to the agent</b> (<see cref="IAgentOperations"/>): the same the console's MCP endpoint offers, through the
+/// console's pipeline, so the person's roles, the agent data rules on the model provider that answered, the approvals of the install policy and the definition, and the audit hold for each call as for an outside
+/// agent's. Any signed-in person may talk to an agent; it reaches what they may. The model comes from <see cref="IAgentModels"/>; with none bound a conversation refuses to start and says how to bind one.
+/// Design: docs/agent-tools.md#the-console-hosts-back-end-agents-plan-27a-ag14-to-ag17-ag29-to-ag32
 /// </summary>
 public sealed class ConsoleAgents
 {
     private readonly string _directory;
     private readonly AgentStore _store;
     private readonly IAgentModels _models;
-    private readonly IAgentToolSource _toolSource;
+    private readonly IAgentOperations _operations;
     private readonly ApprovalDesk _desk;
     private readonly ConcurrentDictionary<string, Live> _live = new(StringComparer.Ordinal);
     private readonly TimeProvider _time;
@@ -77,7 +106,7 @@ public sealed class ConsoleAgents
 
     private sealed class Live(AgentSession session, string agent) { public AgentSession Session { get; } = session; public string Agent { get; } = agent; public Task? Running { get; set; } public CancellationTokenSource? Cancel { get; set; } }
 
-    public ConsoleAgents(ConsoleSettings settings, StateDatabase database, IAgentModels models, IAgentToolSource toolSource, ConsoleKnowledge knowledge, TimeProvider? time = null, IBuildRelay? relay = null, IUserAccounts? users = null)
+    public ConsoleAgents(ConsoleSettings settings, StateDatabase database, IAgentModels models, IAgentOperations operations, ConsoleKnowledge knowledge, TimeProvider? time = null, IBuildRelay? relay = null, IUserAccounts? users = null)
     {
         _relay = relay;
         _users = users;
@@ -85,7 +114,7 @@ public sealed class ConsoleAgents
         _store = new AgentStore(database);
         Evaluations = new EvaluationStore(database);
         _models = models;
-        _toolSource = toolSource;
+        _operations = operations;
         Knowledge = knowledge;
         _time = time ?? TimeProvider.System;
         _desk = new ApprovalDesk(new StateApprovalLedger(_store), time: _time);
@@ -166,8 +195,11 @@ public sealed class ConsoleAgents
 
     private AgentCatalog Catalog()
     {
-        var catalog = AgentCatalog.Of(_toolSource.Router(), Skills().Select(s => s.Skill.Name), Directory.Exists(AgentsFolder) ? Directory.EnumerateDirectories(AgentsFolder).Select(Path.GetFileName)!.Select(n => n!) : []);
-        var tools = new Dictionary<string, Traits>(catalog.Tools, StringComparer.Ordinal);
+        var catalog = new AgentCatalog(new Dictionary<string, Traits>(StringComparer.Ordinal), new HashSet<string>(Skills().Select(s => s.Skill.Name), StringComparer.Ordinal),
+            new HashSet<string>(Directory.Exists(AgentsFolder) ? Directory.EnumerateDirectories(AgentsFolder).Select(Path.GetFileName)!.Select(n => n!) : [], StringComparer.Ordinal), (_, _) => true);
+        // the operations an agent calls as its person, as the console knows them now (a server's, as it listed them last)
+        var tools = new Dictionary<string, Traits>(StringComparer.Ordinal);
+        foreach (var operation in _operations.Known()) tools.TryAdd(operation.ToolName, operation.Traits);
         foreach (var command in BuildSurface().Where(c => c.OfferedToAgents)) tools.TryAdd(command.Tool, command.Traits);   // Build's commands, as the last Build server asked said them
         return catalog with { Tools = tools };
     }
@@ -242,11 +274,13 @@ public sealed class ConsoleAgents
         return skills;
     }
 
+    /// <summary>The names of the tools an agent's definition may name and a conversation calls now: the operations the console's MCP endpoint offers, in its order.</summary>
+    public async Task<IReadOnlyList<string>> OfferedToolsAsync(CancellationToken cancellation) => [.. (await _operations.OfferedAsync(cancellation)).Select(o => o.ToolName)];
+
     public IReadOnlyList<AgentTool> ToolsFor(AgentDefinition definition)
     {
-        var offered = CommandTools.From(_toolSource.Router(), _toolSource.Options);
         var wanted = definition.Tools.Select(t => t.ToolName).ToHashSet(StringComparer.Ordinal);
-        var consoleTools = offered.Where(t => wanted.Contains(t.Name)).ToList();
+        var consoleTools = OperationTools.Described(_operations.Known().Where(o => wanted.Contains(o.ToolName))).ToList();
         // Build's tools are described from what a Build server said (they run only in a conversation, as the person)
         consoleTools.AddRange(BuildAgentTools.Described(BuildSurface()).Where(t => wanted.Contains(t.Name) && consoleTools.All(c => c.Name != t.Name)));
         return consoleTools;
@@ -405,16 +439,31 @@ public sealed class ConsoleAgents
         var model = _models.For(definition.ModelSlot, null);
         if (model is null) return (null, $"No model is bound to the slot '{definition.ModelSlot}'. Model providers are connections bound to a slot per channel; until that exists in this install, no conversation can start.");
 
+        // the operations the console's MCP endpoint offers, of which the agent is given those its definition names
+        var operations = await _operations.OfferedAsync(cancellation);
+
         var version = KnowledgeItemLoader.HashOf(detail.Yaml)[..12];
         var id = $"c-{Guid.NewGuid():N}"[..14];
         _store.Start(id, agentName, version, person, personName, "console", null, null, title);
         var context = new AgentRunContext(person, agentName, version, id);
         var policy = Policy(out _);
         var wanted = definition.Tools.Select(t => t.ToolName).ToHashSet(StringComparer.Ordinal);
-        var consoleOffered = CommandTools.From(_toolSource.Router(), _toolSource.Options).Where(t => wanted.Contains(t.Name)).ToList();
-        var buildWanted = wanted.Where(w => consoleOffered.All(c => c.Name != w)).ToHashSet(StringComparer.Ordinal);
+        var named = operations.Where(o => wanted.Contains(o.ToolName)).ToList();
+        var buildWanted = wanted.Where(w => named.All(o => o.ToolName != w)).ToHashSet(StringComparer.Ordinal);
         if (buildWanted.Count > 0 && build is null) return (null, $"The agent '{agentName}' works on a Build project: say which server, project and workspace.");
-        var tools = consoleOffered;
+        // each call runs as the person as they are then (one who is not a user here, such as an evaluation's run, or who can no longer sign in, holds no role, so every operation is refused), through the model provider that answered the turn that asked for it, with the definition's prompting beside the install policy's
+        AgentSession? running = null;
+        var agentSettings = definition.Tools.Where(t => t.Prompting is not null).ToDictionary(t => t.ToolName, t => t.Prompting!.Value, StringComparer.Ordinal);
+        var pipeline = _operations.Pipeline((operation, caller) => OperationPrompting.From(Policy(out _).Prompting, agentSettings)(operation, caller));
+        OperationCaller CallerFor(Operation operation)
+        {
+            var provider = ProviderOf(running?.AnsweredBy ?? model.Model);
+            var caller = _users?.Get(person) is { Enabled: true } user
+                ? OperationActions.CallerOf(user.Id, user.Role, OperationConnection.EmbeddedAgent)
+                : new OperationCaller(person, new HashSet<string>(StringComparer.OrdinalIgnoreCase), OperationConnection.EmbeddedAgent);
+            return _operations.CallerOn(operation, caller with { Via = provider });
+        }
+        var tools = OperationTools.From(named, pipeline, CallerFor, OperationTools.Approver(_desk.ApproverFor(id), context, new StateConversationLog(_store, person, agentName, version, "console")), new OperationSession()).ToList();
         if (build is not null && _relay is not null) tools.AddRange(BuildAgentTools.Tools(_relay, build, live, buildWanted, () => PersonNow(person)));
         var skills = new SkillCatalog(Skills().Where(s => definition.Skills.Contains(s.Skill.Name, StringComparer.Ordinal)).Select(s => s.Skill));
         var log = new StateConversationLog(_store, person, agentName, version, "console");
@@ -437,7 +486,7 @@ public sealed class ConsoleAgents
         var tracker = new InPlayTracker(ScopesInPlay(definition));
         var instructions = Instructions(agentName, definition);
         var sources = Knowledge.Sources();
-        var session = new AgentSession(context, definition, model.Client, tools, new AgentSessionOptions
+        var session = running = new AgentSession(context, definition, model.Client, tools, new AgentSessionOptions
         {
             Policy = policy,
             Log = log,
@@ -452,6 +501,9 @@ public sealed class ConsoleAgents
         _live[id] = new Live(session, agentName);
         return (_store.Find(id), null);
     }
+
+    /// <summary>The model provider of a bound model's name (<c>claude-prod/claude-sonnet</c> is <c>claude-prod</c>): the connection the agent data rules match the built-in agent's calls through.</summary>
+    private static string ProviderOf(string model) => model.IndexOf('/', StringComparison.Ordinal) is var slash and > 0 ? model[..slash] : model;
 
     /// <summary>A subagent as the runtime runs it: its definition, version, the model its slot is bound to, its instructions, and the tools it names that the calling agent can call. Null when it does not exist, is not a back-end agent or has no model bound.</summary>
     private SubagentSetup? SubagentSetupFor(string name, IReadOnlyList<AgentTool> parentTools)
@@ -499,17 +551,7 @@ public sealed class ConsoleAgents
     /// <summary>Waits for a conversation's current run (tests).</summary>
     public Task WhenIdle(string conversationId) => _live.TryGetValue(conversationId, out var l) && l.Running is { } r ? r : Task.CompletedTask;
 
-    // ---- outside agents (plan 27a AG29): the console's half of `ui mcp --ask` ----
-
-    /// <summary>An outside agent's step that its client cannot ask the person about: it waits in the inbox. Returns the id the agent polls.</summary>
-    public Guid AskForOutside(string person, string agent, string agentVersion, string tool, string preview, string? arguments, string traits)
-    {
-        var id = _store.RequestApproval(null, person, agent, agentVersion, "mcp", tool, preview, arguments, traits);
-        _store.RecordAudit(null, null, AgentEventKinds.Asked, person, agent, agentVersion, "mcp", tool, arguments, preview);
-        return id;
-    }
-
-    /// <summary>The person's answer to a step; false when it does not count. Answers a waiting run of a console conversation, or the record of an outside agent's step.</summary>
+    /// <summary>The person's answer to a step; false when it does not count. Answers a waiting run of a console conversation, or the record of a step an MCP client's call waits on.</summary>
     public bool Answer(Guid id, bool approved, string by, string? note, bool anyPerson)
     {
         if (_desk.Answer(id, approved, by, note, anyPerson)) return true;

@@ -31,26 +31,17 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
     {
         public ScriptedChatClient? Client { get; set; }
 
-        public BoundModel? For(string slot, string? channel) => Client is { } c ? new BoundModel(c, "scripted", new ModelPrice(1m, 2m), 10_000) : null;
+        public BoundModel? For(string slot, string? channel) => Client is { } c ? new BoundModel(c, "local/scripted", new ModelPrice(1m, 2m), 10_000) : null;
     }
 
-    private sealed class DemoTools : IAgentToolSource
-    {
-        public NounRouter Router() => new("demo",
-        [
-            new Noun("thing", "Things",
-            [
-                new Verb("show", "Show a thing", EffectClass.OfflineOnly, "<name>", async (a, c) => { c.Data["name"] = a.FirstOrDefault(); await c.Out.WriteLineAsync("a widget"); return 0; }, DataSchemas.Object([("name", DataSchemas.String)])),
-            ]),
-        ], "1");
-
-        public McpOptions Options { get; } = new(new HashSet<string>());
-    }
 
     public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(Path.Combine(directory, "connections"));
         File.WriteAllText(Path.Combine(directory, "connections", "outside-agents.yml"), McpClientsTests.OutsideAgents);   // what an outside agent's client is registered through
+        Directory.CreateDirectory(Path.Combine(directory, "connections"));
+        // the model provider the scripted model stands for: the agent data rules read its location for each call of an operation
+        File.WriteAllText(Path.Combine(directory, "connections", "local.yml"), "schema: connection/2\nkind: model-provider\nname: local\nmodel_provider:\n  provider: ollama\n  models:\n    - { id: scripted, window: 10000 }\n");
         var agent = Path.Combine(directory, "agents", "helper");
         Directory.CreateDirectory(Path.Combine(agent, "instructions"));
         File.WriteAllText(Path.Combine(agent, "agent.yml"), "agent: 1\nname: helper\ntitle: Helper\naudience: back-end\nmodel: { slot: default }\ninstructions: [instructions/role.md]\nskills: [demo-skill]\ntools:\n  - command: thing show\n    prompting: ask\n");
@@ -61,7 +52,7 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
         app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services =>
         {
             services.AddSingleton<IAgentModels>(models);
-            services.AddSingleton<IAgentToolSource, DemoTools>();
+            services.AddSingleton<IAgentOperations, DemoAgentOperations>();
         });
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
@@ -300,16 +291,61 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_viewer_cannot_start_a_conversation_and_a_message_to_someone_elses_is_refused()
+    public async Task A_message_to_someone_elses_conversation_is_refused()
     {
         models.Client = new ScriptedChatClient(ScriptStep.Say("hi"));
-        Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Post, "/api/agents/conversations", viewer, new StartConversationBody("helper"))).Status);
         var (_, conversation) = await Call(HttpMethod.Post, "/api/agents/conversations", admin, new StartConversationBody("helper"));
 
         var (status, body) = await Call(HttpMethod.Post, $"/api/agents/conversations/{(string)conversation!["id"]!}/messages", other, new SendMessageBody("hello"));
 
         Assert.Equal(HttpStatusCode.Conflict, status);
         Assert.Contains("no such conversation of yours", (string)body!["error"]!);
+    }
+
+    // ---- the agent on operations, as the person ----
+
+    [Fact]
+    public async Task The_chat_offers_the_tools_the_consoles_mcp_endpoint_offers_the_same_person()
+    {
+        var (_, made) = await Call(HttpMethod.Post, "/api/agents/clients", admin, new McpClientBody("claude-desktop", Connection: "outside-agents"));
+        var (_, issued) = await Call(HttpMethod.Post, $"/api/agents/clients/{(string)made!["id"]!}/tokens", admin, new McpClientTokenBody());
+        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = JsonContent.Create(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/list" }) };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", (string)issued!["token"]!);
+        var listed = JsonNode.Parse(await (await http.SendAsync(request)).Content.ReadAsStringAsync())!["result"]!["tools"]!.AsArray().Select(t => (string)t!["name"]!).ToList();
+
+        var chat = await app.Services.GetRequiredService<ConsoleAgents>().OfferedToolsAsync(CancellationToken.None);
+
+        Assert.Contains("user_update", listed);
+        Assert.Equal(listed, chat.Where(t => t != "thing_show"));   // the test's own tool aside, the same tools in the same order
+    }
+
+    [Fact]
+    public async Task A_viewers_agent_cannot_change_anything_and_is_told_the_role_it_needs()
+    {
+        var folder = Path.Combine(directory, "agents", "people");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "agent.yml"), "agent: 1\nname: people\naudience: back-end\nmodel: { slot: default }\ntools:\n  - command: user update\n  - command: invite create\n");
+        var accounts = app.Services.GetRequiredService<IUserAccounts>();
+        var olga = accounts.CreateUser("Pat", null, UserRole.Admin);
+        var script = new ScriptedChatClient(
+            ScriptStep.Call("user_update", new { id = olga.Id, role = "Viewer" }),
+            ScriptStep.Call("invite_create", new { email = "eve@example.com", role = "Admin" }),
+            ScriptStep.Say("I could not."));
+        models.Client = script;
+        var (started, conversation) = await Call(HttpMethod.Post, "/api/agents/conversations", viewer, new StartConversationBody("people"));
+        Assert.Equal(HttpStatusCode.OK, started);
+        var id = (string)conversation!["id"]!;
+
+        await Call(HttpMethod.Post, $"/api/agents/conversations/{id}/messages", viewer, new SendMessageBody("make Olga a viewer and invite Eve"));
+        await app.Services.GetRequiredService<ConsoleAgents>().WhenIdle(id);
+
+        Assert.Equal(UserRole.Admin, accounts.Get(olga.Id)!.Role);                     // nothing changed
+        Assert.Empty((await Get("/api/agents/approvals", viewer)).Body!.AsArray());      // and the viewer was never asked
+        var (_, view) = await Get($"/api/agents/conversations/{id}", viewer);
+        Assert.Equal(["tool-failed", "tool-failed"], view!["audit"]!.AsArray().Where(a => ((string)a!["kind"]!).StartsWith("tool-", StringComparison.Ordinal)).Select(a => (string)a!["kind"]!));
+        var told = string.Join("\n", script.Requests[^1].SelectMany(m => m.Contents).OfType<FunctionResultContent>().Select(c => c.Result?.ToString()));
+        Assert.Contains("'user update' needs the role 'admin'", told);   // the model is told why, in the sentence every adapter gives
+        Assert.Contains("'invite create' needs the role 'admin'", told);
     }
 
     [Fact]
@@ -319,83 +355,22 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, (await Get("/api/knowledge/overview", null)).Status);
     }
 
-    // ---- AG29: an outside agent's approvals and the record ----
+    // ---- an agent's token: a bearer token of an MCP client, never a password ----
 
     [Fact]
-    public async Task An_outside_agents_step_waits_in_the_inbox_and_the_answer_is_the_persons_own_and_ends_in_the_record()
-    {
-        var (_, asked) = await Call(HttpMethod.Post, "/api/agents/outside/ask", admin, new OutsideAskBody("claude-code", "2.1", "build_model_add", "command model add orders  [writes-definitions]", "{\"args\":[\"orders\"]}", "writes-definitions"));
-        var id = (string)asked!["id"]!;
-        Assert.Equal("pending", (string)(await Get($"/api/agents/outside/ask/{id}", admin)).Body!["status"]!);
-        Assert.Equal(HttpStatusCode.NotFound, (await Get($"/api/agents/outside/ask/{id}", other)).Status);
-
-        var (_, inbox) = await Get("/api/agents/approvals", admin);
-        Assert.Equal("mcp", (string)inbox![0]!["origin"]!);
-        Assert.Equal(HttpStatusCode.Conflict, (await Call(HttpMethod.Post, $"/api/agents/approvals/{id}", other, new AnswerBody(true))).Status);
-        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Post, $"/api/agents/approvals/{id}", admin, new AnswerBody(true))).Status);
-        await Call(HttpMethod.Post, "/api/agents/outside/events", admin, new OutsideEventsBody([new("tool-called", "claude-code", "2.1", "build_model_add", "{}", null), new("policy-loosened", "claude-code", "2.1", null, null, "spoof")]));
-
-        Assert.Equal("approved", (string)(await Get($"/api/agents/outside/ask/{id}", admin)).Body!["status"]!);
-        var (_, audit) = await Get("/api/agents/audit?origin=mcp", admin);
-        var kinds = audit!.AsArray().Select(a => (string)a!["kind"]!).Order().ToList();
-        Assert.Equal(["approval-approved", "approval-asked", "tool-called"], kinds);   // the spoofed kind was not written
-        Assert.All(audit.AsArray(), a => Assert.Equal(("Ada", "claude-code"), ((string)a!["personName"]!, (string)a["agent"]!)));
-        Assert.Empty((await Get("/api/agents/audit?origin=mcp&person=Ada", viewer)).Body!.AsArray());   // a viewer's query is about themselves, whoever they name
-    }
-
-    [Fact]
-    public async Task An_outside_server_with_report_to_signs_in_with_a_token_and_its_step_is_answered_in_the_inbox_and_recorded()
+    public async Task An_agents_token_is_no_password_and_the_console_takes_no_outside_agents_record()
     {
         var accounts = app.Services.GetRequiredService<IUserAccounts>();
         var person = accounts.CreateUser("Tess", null, UserRole.Viewer);
         var session = app.Services.GetRequiredService<ISessionStore>().Create(person.Id).Id;
-        var (_, made) = await Call(HttpMethod.Post, "/api/agents/tokens", session, new TokenBody("ui mcp", Connection: "outside-agents"));
+        var (_, made) = await Call(HttpMethod.Post, "/api/agents/tokens", session, new TokenBody("claude-desktop", Connection: "outside-agents"));
         var token = (string)made!["token"]!;
-        Assert.Equal(person.Id, (string)made["user"]!);
-        Assert.StartsWith("ddka_", token);
-        Assert.DoesNotContain(token, (await Get("/api/agents/tokens", session)).Body!.ToJsonString());   // never listed again
-        var log = new StringWriter();
-        var reporter = ConsoleReporter.Create(new Uri(app.Urls.First()), person.Id, token, log, new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true }, TimeSpan.FromMilliseconds(20));
-        var ran = new List<string>();
-        var router = new NounRouter("demo",
-        [
-            new Noun("workspace", "A workspace", [new Verb("edit", "edit", EffectClass.RepoFilesOnly, "<a>", (a, c) => { ran.Add(string.Join(' ', a)); return Task.FromResult(0); }, DataSchemas.None)]),
-        ], "1");
-        var gate = new McpGate(person.Id, null, reporter, null, reporter.AskInboxAsync);
-        var server = new McpServer(router, new McpOptions(new HashSet<string>(), Gate: gate), "demo", "1");
-        string Msg(string json) => json;
-        var input = string.Join('\n',
-            Msg("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","clientInfo":{"name":"outside-agent","version":"1.2"},"capabilities":{}}}"""),
-            Msg("""{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"workspace_edit","arguments":{"args":["draft"]}}}"""));
-        var output = new StringWriter();
-        var serving = server.ServeAsync(new StringReader(input), output);
 
-        // the step waits in the person's inbox; only the person answers it
-        JsonNode? waiting = null;
-        for (var i = 0; i < 100 && (waiting = (await Get("/api/agents/approvals", session)).Body)?.AsArray().Count is null or 0; i++) await Task.Delay(50);
-        Assert.Equal("mcp", (string)waiting![0]!["origin"]!);
-        Assert.Equal("outside-agent", (string)waiting[0]!["agent"]!);
-        Assert.Empty(ran);
-        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Post, $"/api/agents/approvals/{(string)waiting[0]!["id"]!}", session, new AnswerBody(true))).Status);
-        await serving.WaitAsync(TimeSpan.FromSeconds(20));
+        var request = new HttpRequestMessage(HttpMethod.Get, "/api/agents/whoami");
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{person.Id}:{token}")));
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.SendAsync(request)).StatusCode);
 
-        Assert.Equal(["draft"], ran);
-        var (_, audit) = await Get("/api/agents/audit?origin=mcp", session);
-        Assert.Equal(["approval-approved", "approval-asked", "tool-called"], audit!.AsArray().Select(a => (string)a!["kind"]!).Order().ToList());
-        Assert.Empty(log.ToString());
-
-        // the token is no way into the rest of the console, another person's name does not go with it, and revoking it ends the way in
-        async Task<HttpStatusCode> With(string user, string path)
-        {
-            var request = new HttpRequestMessage(HttpMethod.Get, path);
-            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Basic", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{user}:{token}")));
-            return (await http.SendAsync(request)).StatusCode;
-        }
-        Assert.Equal(HttpStatusCode.Forbidden, await With(person.Id, "/api/agents/definitions"));
-        Assert.Equal(HttpStatusCode.Unauthorized, await With(other, "/api/agents/outside/ask/" + Guid.NewGuid()));
-        Assert.Equal(HttpStatusCode.NotFound, await With(person.Id, "/api/agents/outside/ask/" + Guid.NewGuid()));
-        Assert.Equal(HttpStatusCode.NoContent, (await Call(HttpMethod.Delete, $"/api/agents/tokens/{(string)made["record"]!["id"]!}", session)).Status);
-        Assert.Equal(HttpStatusCode.Unauthorized, await With(person.Id, "/api/agents/outside/ask/" + Guid.NewGuid()));
+        Assert.Equal(HttpStatusCode.NotFound, (await Call(HttpMethod.Post, "/api/agents/outside/events", session, new { events = Array.Empty<object>() })).Status);
     }
 
     // ---- knowledge: KN36, KN37, KN38, KN28 ----

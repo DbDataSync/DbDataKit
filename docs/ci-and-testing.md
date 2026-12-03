@@ -27,7 +27,7 @@ Branching and releases are in [releases.md](releases.md).
   when they all pass (`ci-lessons.md`, "The promotion run"). `dbdatabuild-conformance-full.yml` is also called by `dbdatabuild-release.yml`,
   which `suite-release.yml` calls.
 - **Playwright:** the console's suite (`DbDataKit.Server.Web.Tests`, 12 specs, which also walks Build and Proxy through the console) and Sync's
-  (`DbDataSync.Web.Tests`, 24 specs). Build's own suite (`DbDataBuild.Web.Tests`, 4 specs) reaches its page through `dbdatabuild ui mcp`. Specs run one at a time in the order of their file names.
+  (`DbDataSync.Web.Tests`, 24 specs). Build's own suite (`DbDataBuild.Web.Tests`, 4 specs) is not run in CI: no command starts Build's page. Specs run one at a time in the order of their file names.
 - **ODBC:** installed by steps in the workflows (`unixodbc`, `msodbcsql18`); `scripts/install-odbc.sh` does the same on a Debian or Ubuntu machine (a cloud session) and the workflows could call it.
 - **`--minimum-expected-tests`:** set in the Proxy, Console, Runner and Store jobs only.
 - **`docs/ci-lessons.md`:** the problems already found, how to recognise them, and the "before you push" list.
