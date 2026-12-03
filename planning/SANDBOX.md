@@ -808,6 +808,11 @@ Worked out with the owner on 2026-12-03; not split into tasks yet.
   first grants: `secrets` (the version may be bound to a generic connection, or later to a key or certificate it holds itself) and
   `unsandboxed` (the version may run in a process of its own). Later grants may follow, such as `any-host`. "Trusted" is the short word for a
   version with at least one grant. Today's allowance of an unsandboxed version becomes the `unsandboxed` grant.
+- **A package says which grants it needs.** Each task declares the grants it asks for in its manifest (for example
+  `grants: [secrets]`, or a capability label while `package/1` is frozen, as `hosted-connections` is). An administrator can allow only grants a
+  version asks for; the Packages screen shows a waiting version with the grants it asks for, and a version that asks for none needs no
+  allowance. A run that needs a grant its version was not allowed is refused before it starts, naming the grant and the screen. A new version
+  that asks for the same grants as the one before still waits for its own allowance; whether an allowance can carry over is still open.
 - **A trusted version can still run sandboxed.** A version with the `secrets` grant runs in the sandbox and receives the generic connection's
   values inside its container; it does not have to leave the sandbox to get a signing key or an API key for a third-party library.
 - **The generic connection** (`kind: generic` in `connection/2`, name to be decided): free `properties`, any of them a `secret:<name>`
