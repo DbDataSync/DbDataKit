@@ -167,9 +167,8 @@ The stories are `sync-designer.spec.ts` in `DbDataKit/tests/DbDataKit.Server.Web
   says so.
 - SANDBOX (SANDBOX-6): a script's Test runs on a Runner today (the set's task `script-test`, staged through the console); SANDBOX moves it into the
   Workspace's sandbox.
-- CLI (needs review): if it is accepted, CLI-3 moves Sync's engine of check and package from `dbdatasync` into `Shared/src`; Sync's
-  configuration model, slot list, driver registry and column reader are there already (`Shared/src/DbDataKit.Sync.*`), and CLI-3 builds on
-  those projects. CLI-6 removes the program `dbdatasync`, which changes what the driver-loading adapter `DriverDescriptorReader` (in `DbDataSync.Drivers.Descriptor`) is part of, and
+- CLI: Sync's check and package are in `Shared/src` (`DbDataKit.Sync.Packaging`, beside Sync's configuration model, slot list, driver registry
+  and column reader in `Shared/src/DbDataKit.Sync.*`), and the Workspace calls them in process. CLI-6 removes the program `dbdatasync`, which changes what the driver-loading adapter `DriverDescriptorReader` (in `DbDataSync.Drivers.Descriptor`) is part of, and
   CLI-4 changes the form of the runtime package that holds the set's `preflight`, `discover` and `describe` (`SetPreflightJob` and `SetCatalogJobs.cs` in `DbDataSync.TaskRunner`).
 - AUTHORING-17, after the slice: `facts` (`docs/authoring-metadata.md`). **Set up for development** is built: it stores the login, copies the draft's
   connection to the Runner and binds the slot (`docs/authoring-metadata.md`, "Before anything is published: Set up for development"). The Designer

@@ -6,6 +6,7 @@
          instead of a direct Microsoft.Data.SqlClient/Npgsql PackageReference — see those two classes'
          own doc comments. -->
     <ProjectReference Include="..\DbDataSync.Libraries\DbDataSync.Libraries.csproj" />
+    <DbDataKitReference Include="Sync.Packaging" />   <!-- RunnerTaskNames and the catalog library of each built-in driver -->
   </ItemGroup>
 
   <ItemGroup>

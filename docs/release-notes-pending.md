@@ -547,6 +547,11 @@ example the variable names of plan 33 SC31a).
 - **New: an agent manages the console's servers through `/mcp`.** The tools `server_list`, `server_pending_list`, `server_confirm`, `server_reject`, `server_pair`, `server_link`, `server_join`, `server_forget`, `join_token_list`, `join_token_create` and `join_token_cancel` run as the person, need `admin` on the console, and a change asks the person first. The Servers screens call the same operations.
 - **Changed: the audit entry of pairing, confirming, rejecting or forgetting a server is written by its operation.** The verbs stay `server.pair`, `server.confirm`, `server.reject` and `server.forget`; the entry of `server.pair` names the address given as its target, and the entry of `server.forget` no longer carries the server's name in its details. `server.link` and `server.join` are recorded too. A join token made or cancelled on the Add a server screen is one entry, `join_token.create` (the product as its target) or `join_token.cancel` (the token's id), in place of `server.invite` and `server.invite.cancel`; cancelling a token that no longer waits is an entry too. A token made with `setup invite` is still `server.invite`. What to do: read the target of `server.pair` as an address in a report that read it as an id, and look for `join_token.*` in a report that read the screen's `server.invite` entries.
 
+## A Runner's work and a Gateway's data sources through the console's `/mcp`
+
+- **New: an agent publishes packages to a Runner, runs its tasks and reads its runs through the console's `/mcp`.** The tools are the Runner's operations, named after the Runner as it was paired: `package_list`, `package_show`, `package_publish`, `channel_list`, `task_list`, `task_run`, `task_pause`, `task_resume`, `run_list`, `run_show` and `run_cancel`, each with `_on_<runner>` after it (`docs/agent-tools.md`, "The Runner's tools"). Each runs as you with your role on the Runner: reading needs `viewer`, starting, pausing and cancelling need `operator`, and publishing needs `admin`. A change waits in your inbox on the console. `package_publish` takes files of up to 4 MiB in all with their content, and larger files by their SHA-256 once they are uploaded. `task_run` refuses a task that changes table structure. The Runner serves the operations at `GET /api/v1/operations` and `POST /api/v1/operations/<noun>/<verb>` and records each call in its `management-audit.log` as yours. What to do: nothing.
+- **New: an administrator's agent lists, reads, writes and removes a Gateway's data sources through the console's `/mcp`.** The tools are `data_source_list`, `data_source_show`, `data_source_write` and `data_source_remove`, with `_on_<gateway>` after them, and each needs `admin` on the Gateway. They run the code of the Data sources screen, so a file that would make the configuration invalid is refused with its reasons, and a change is committed in your name. The Gateway's `mcp` module does not offer them. What to do: nothing.
+
 ## The console's configuration is kept in git
 
 - **New: the console's directory is a git repository of its configuration files.** Each change of a connection, the install agent policy, the bindings or an agent's definition is a commit naming who made it; `GET /api/config/history`, `GET /api/config/uncommitted` and `POST /api/config/commits/<sha>/revert` show and undo them, and the screen History under Settings does the same. The console's own removal of a connection whose file was deleted on the machine is a commit by `the console`. What to do: nothing; a console directory that is inside another git repository keeps its own repository.
@@ -608,3 +613,21 @@ example the variable names of plan 33 SC31a).
   the engine has a time limit, 120 seconds unless `build_time_limit_seconds` in `server.yaml` sets another (5 to 3600); a call that runs longer is
   answered "Build took too long" with exit code 124, and the draft does not change. What to do: nothing; a machine that has `dbdatabuild` installed
   only for the Workspace no longer needs it there.
+
+## The Workspace runs Sync's packaging in its own process
+
+- **Changed: the Workspace server checks and packages a sync project, lists its scripts and plans its provisioning with Sync's own code in its own
+  process, and no longer starts `dbdatasync`.** The script list and the provisioning plan read the draft in place, not a copy of it. The setting
+  `SyncExecutable` of the Workspace's settings is gone. What to do: nothing; a machine that has `dbdatasync` installed only for the Workspace no longer
+  needs it there.
+
+## A sync draft's libraries and drivers on the Libraries tab
+
+- **New: the Libraries tab of a sync project** lists, installs and removes the draft's libraries and drivers, and validates a library against one of
+  the draft's connections. Any author of the project installs into any draft of it, and the files are written into the draft at once. The Workspace
+  server's routes are `sync/libraries`, `sync/drivers` and `sync/lineage` of a draft, and the console relays them.
+- **New: a library's validation runs on a Runner**, as the replication set's manual task `library-validate`, with the run login the channel binds.
+  It creates a scratch table, writes three rows through the connection's driver and drops the table. What to do: a run login that validates needs the
+  right to create and drop a table in `dbo` (SQL Server) or `public` (PostgreSQL).
+- **Changed: `dbdatasync driver install` refuses a driver id that is already installed before it installs the driver's library.** It used to install
+  the library and then refuse. What to do: nothing.

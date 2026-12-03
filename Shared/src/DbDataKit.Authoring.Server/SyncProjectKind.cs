@@ -2,26 +2,30 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using DbDataKit.Authoring;
+using DbDataKit.Sync.Packaging;
+using DbDataSync.TaskRunner.Runner;
 
 namespace DbDataKit.Authoring.Server;
 
-/// <summary>The program of the Sync product the Workspace runs as a child process (<see cref="ChildProgram"/>): <c>dbdatasync</c>. Its commands take their folder as <c>--repo</c> and name their JSON form <c>--json</c>, so no argument follows them.</summary>
-public sealed class SyncTool(string? executable = null, TimeSpan? timeout = null, string? platform = null) : ChildProgram("dbdatasync", executable, timeout, Missing, [])
+/// <summary>How this server makes a Sync project's package: the platform of the runners that take it and the range of Sync runtimes it accepts.</summary>
+/// <param name="Platform">The runtime identifier the runners that take the package run on (<c>linux-x64</c> or <c>win-x64</c>), which decides the driver libraries restored into it; null: the platform of the machine this server runs on.</param>
+/// <param name="RuntimeRange">The versions of <c>dbdatasync-runtime</c> the package accepts (<c>2026.12.x</c>); null: the release line of this server's own version.</param>
+/// <param name="NuGetSource">The feed the set's libraries are restored from; null: nuget.org.</param>
+public sealed record SyncPackageSettings(string? Platform = null, string? RuntimeRange = null, string? NuGetSource = null)
 {
-    /// <summary>The runtime identifier the runners that take the package run on (<c>linux-x64</c> or <c>win-x64</c>), which decides the driver libraries the verb restores into it (<c>--platform</c>); null: the verb's own, the platform of the machine this server runs on.</summary>
-    public string? Platform { get; } = string.IsNullOrWhiteSpace(platform) ? null : platform.Trim();
-
-    public const string Missing = "This server cannot work on a Sync project: the program dbdatasync is not beside it or on its PATH. Install Sync (the suite package has it) and restart the Workspace server.";
+    /// <summary>The platform a package is made for: <see cref="Platform"/>, or this machine's.</summary>
+    public string PlatformOrDefault => string.IsNullOrWhiteSpace(Platform) ? (OperatingSystem.IsWindows() ? "win-x64" : "linux-x64") : Platform.Trim();
 }
 
 /// <summary>
 /// The <c>sync</c> kind (plan 33 SC22a): a Sync replication set authored as files in a git workspace, in the layout Sync's own repository keeps (<c>config/replications/&lt;name&gt;/task.yaml</c>, <c>table-mappings/</c>, <c>config/connections/</c>, the
-/// <c>config/scripts/</c> and <c>libraries/</c> a replication uses), so a Sync repository on this machine is hosted in place with <c>project add</c>. The Workspace does not reference Sync (a product is not a shared library). A draft is checked in two steps:
-/// first by this class, which refuses what must never reach git (a password in a connection file, anything under <c>secrets/</c>) whatever the program says, then by <c>dbdatasync package publish --to runner --check --json</c>, which reads every file with the
-/// strict readers the engine itself uses, offline and writing nothing, and refuses what would fail at the first run (a bad schedule, a mapping with no column cache). After the program, the mappings are read against the draft's catalog cache in process (<see cref="SyncOfflineCheck"/>): a table or column the cache does not hold is an error, a type or key that does not agree a warning. The program runs with a cleared environment in the draft's folder, a time limit and no
-/// secret store of a Sync server in reach. The same program writes the package (<see cref="ProduceAsync"/>, SC22b).
+/// <c>config/scripts/</c> and <c>libraries/</c> a replication uses), so a Sync repository on this machine is hosted in place with <c>project add</c>. A draft is checked in this process, in three steps:
+/// first what must never reach git (a password in a connection file, anything under <c>secrets/</c>), then the package the draft would make (<see cref="ReplicationSetPackage.Build"/>, Sync's own packaging, which reads every file with the
+/// strict readers the engine uses, compiles and runs nothing and refuses what would fail at the first run: a bad schedule, a mapping with no column cache), then the mappings against the draft's catalog cache (<see cref="SyncOfflineCheck"/>):
+/// a table or column the cache does not hold is an error, a type or key that does not agree a warning. Nothing reads a secret: a connection file names its secret, and no secret store is opened. The same packaging writes the package
+/// (<see cref="ProduceAsync"/>), with the libraries of the set restored for the runners' platform.
 /// </summary>
-public sealed partial class SyncProjectKind(SyncTool tool) : IProjectKind
+public sealed partial class SyncProjectKind(SyncPackageSettings? settings = null) : IProjectKind
 {
     public string Name => "sync";
     public string Title => "Sync replication set";
@@ -114,10 +118,12 @@ public sealed partial class SyncProjectKind(SyncTool tool) : IProjectKind
         return found;
     }
 
+    private readonly SyncPackageSettings settings = settings ?? new SyncPackageSettings();
+
     [GeneratedRegex(@"^(?<file>.+?\.(?:ya?ml|csx|sql|json|lock))(?::(?<line>\d+))?(?::\d+)?:\s*(?<message>.*)$", RegexOptions.NonBacktracking)]
     private static partial Regex Located();
 
-    /// <summary>The words a program printed on its error output as findings: <c>/abs/config/replications/x/task.yaml: message</c> becomes the file relative to the draft and the message; a line that names no file is a finding without one.</summary>
+    /// <summary>The problems Sync's packaging found as findings: <c>/abs/config/replications/x/task.yaml: message</c> becomes the file relative to the draft and the message; a line that names no file is a finding without one.</summary>
     internal static List<ProjectDiagnostic> FindingsOf(string root, string error, string code)
     {
         var found = new List<ProjectDiagnostic>();
@@ -138,40 +144,62 @@ public sealed partial class SyncProjectKind(SyncTool tool) : IProjectKind
         return found;
     }
 
-    public async Task<IReadOnlyList<ProjectDiagnostic>> CheckAsync(string root, CancellationToken cancellationToken)
+    /// <summary>The runtime range a package accepts: the settings', or the release line of this library's version (the suite's release, which the Sync runtime of the same release has).</summary>
+    private string RuntimeRange() => settings.RuntimeRange ?? ReplicationSetPackage.RuntimeRange(
+        (typeof(ReplicationSetPackage).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "0").Split('+')[0]);
+
+    /// <summary>The package the draft makes, or null with the problems as findings; what cannot be read at all is a finding too, with the reader's words.</summary>
+    private static BuiltReplicationSet? Build(string root, string package, string runtimeRange, List<ProjectDiagnostic> found)
+    {
+        var problems = new List<string>();
+        BuiltReplicationSet? built;
+        try { built = ReplicationSetPackage.Build(root, package, runtimeRange, problems); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or FormatException or YamlDotNet.Core.YamlException)
+        {
+            found.Add(new("error", "DBD-WS-SYNC-FAILED", $"The draft could not be read as a Sync replication set: {ex.Message}"));
+            return null;
+        }
+        if (built is null)
+        {
+            var said = FindingsOf(root, string.Join("\n", problems), "DBD-WS-SYNC");
+            found.AddRange(said.Count > 0 ? said : [new("error", "DBD-WS-SYNC-FAILED", "Sync's packaging refused the draft and said nothing more.")]);
+        }
+        return built;
+    }
+
+    public Task<IReadOnlyList<ProjectDiagnostic>> CheckAsync(string root, CancellationToken cancellationToken)
     {
         var found = SecretFindings(root);
-        if (tool.Find() is null) { found.Add(new("error", "DBD-WS-SYNC-MISSING", SyncTool.Missing)); return found; }
-        (int Exit, string Output, string Error) result;
-        try { result = await tool.RunAsync(["package", "publish", "--to", "runner", "--check", "--json", "--repo", root], root, cancellationToken); }
-        catch (ProjectKindUnavailableException ex) { found.Add(new("error", "DBD-WS-SYNC-MISSING", ex.Message)); return found; }
-        if (result.Exit == 0)
-        {
-            try { using var document = JsonDocument.Parse(result.Output); }
-            catch (JsonException) { found.Add(new("error", "DBD-WS-SYNC-FAILED", $"dbdatasync did not answer with a document (exit code {result.Exit}): {result.Error.Trim()}")); }
-            found.AddRange(SyncOfflineCheck.Check(root));
-            return found;
-        }
-        var said = FindingsOf(root, result.Error, "DBD-WS-SYNC");
-        found.AddRange(said.Count > 0 ? said : [new("error", "DBD-WS-SYNC-FAILED", $"dbdatasync stopped with exit code {result.Exit}: {result.Error.Trim()}")]);
+        Build(root, ReplicationSetPackage.NameOf(Path.GetFileName(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))), RuntimeRange(), found);
         found.AddRange(SyncOfflineCheck.Check(root));
-        return found;
+        return Task.FromResult<IReadOnlyList<ProjectDiagnostic>>(found);
     }
 
     public async Task<ProjectArtifact> ProduceAsync(string root, string projectId, string outputFolder, CancellationToken cancellationToken)
     {
         var package = PackageArtifacts.NameOf(projectId);
-        (int Exit, string Output, string Error) result;
-        List<string> arguments = ["package", "publish", "--to", "runner", "--out", outputFolder, "--json", "--package", package];
-        if (tool.Platform is { } platform) arguments.AddRange(["--platform", platform]);
-        arguments.AddRange(["--repo", root]);
-        try { result = await tool.RunAsync(arguments, root, cancellationToken); }
-        catch (ProjectKindUnavailableException ex) { return new(false, ex.Message, [new("error", "DBD-WS-SYNC-MISSING", ex.Message)]); }
-        if (result.Exit != 0)
+        var found = new List<ProjectDiagnostic>();
+        var built = Build(root, package, RuntimeRange(), found);
+        if (built is null) return new(false, found.FirstOrDefault()?.Message ?? "The draft does not make a package.", found);
+
+        var part = Directory.CreateTempSubdirectory("ddw-sync-part-").FullName;
+        try
         {
-            var said = FindingsOf(root, result.Error, "DBD-WS-SYNC");
-            return new(false, said.FirstOrDefault()?.Message ?? $"dbdatasync stopped with exit code {result.Exit}.", said.Count > 0 ? said : [new("error", "DBD-WS-SYNC-FAILED", $"dbdatasync stopped with exit code {result.Exit}: {result.Error.Trim()}")]);
+            try { built = await ReplicationSetPackage.AddLibrariesAsync(built, root, Path.Combine(part, "part"), settings.PlatformOrDefault, settings.NuGetSource, cancellationToken); }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+            {
+                return new(false, ex.Message, [new("error", "DBD-WS-SYNC-LIBRARIES", ex.Message)]);
+            }
+            ReplicationSetPackage.Write(built, Path.GetFullPath(outputFolder));
         }
-        return PackageArtifacts.FromOutput(package, outputFolder, result.Output, "replications");
+        finally
+        {
+            try { Directory.Delete(part, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* a temporary folder; the package is written */ }
+        }
+
+        var tasks = built.Replications.Select(r => r.Task).Distinct(StringComparer.Ordinal).ToList();
+        var info = new Dictionary<string, string> { ["package"] = package, ["tasks"] = string.Join(", ", tasks), ["files"] = built.Files.Count.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+        return new(true, $"The package {package}: {tasks.Count} task(s), {built.Files.Count} file(s).", [], info);
     }
 }

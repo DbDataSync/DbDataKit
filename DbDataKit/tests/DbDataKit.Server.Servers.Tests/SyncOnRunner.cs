@@ -279,12 +279,8 @@ internal sealed class SyncOnRunner : IAsyncDisposable
         Step("replication set published");
     }
 
-    /// <summary>A runtime version in the line of dbdatasync as built (<c>2026.11.0</c> for a build numbered <c>2026.11.23.1232-alpha.17</c>), so a set a Workspace server builds with dbdatasync's own range (<c>2026.11.x</c>) runs on it.</summary>
-    private static string RuntimeVersion()
-    {
-        var parts = (System.Diagnostics.FileVersionInfo.GetVersionInfo(Programs.Sync).ProductVersion ?? "").Split('-', '+')[0].Split('.');
-        return parts.Length >= 2 && parts.Take(2).All(p => p.Length > 0 && p.All(char.IsAsciiDigit)) ? $"{parts[0]}.{parts[1]}.0" : "1.0.0";
-    }
+    /// <summary>A runtime version in the release line a Workspace server's Sync packaging accepts; the sets the command line publishes here accept any runtime (<c>--runtime-range *</c>).</summary>
+    private static string RuntimeVersion() => Programs.SyncRuntimeVersion;
 
     private string RuntimeManifest() =>
         "schema: package/1\nname: " + RuntimePackage + "\ndescription: \"The dbdatasync engine for the test\"\nruntime: true\nversion: \"" + RuntimeVersion() + "\"\nplatform: " + (OperatingSystem.IsWindows() ? "win-x64" : "linux-x64") + "\n" +

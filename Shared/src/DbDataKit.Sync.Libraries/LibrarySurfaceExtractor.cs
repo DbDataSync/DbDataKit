@@ -48,7 +48,7 @@ public sealed record UsedMember(string DeclaringTypeFullName, UsedMemberKind Kin
 /// Phase 109j: walks a driver's own already-built DLL's metadata (a <c>MemberRef</c>/<c>TypeRef</c>
 /// table read via Mono.Cecil — no execution, no JIT, nothing loaded into this process's real
 /// <see cref="System.Runtime.Loader.AssemblyLoadContext"/>) and lists every member/type it references
-/// into one specific target assembly (its <see cref="Drivers.Abstractions.IDriver.RequiredLibraryId"/>
+/// into one specific target assembly (its <c>IDriver.RequiredLibraryId</c>
 /// library, e.g. <c>Microsoft.Data.SqlClient</c>).
 /// <para>
 /// <c>ModuleDefinition.GetMemberReferences()</c>/<c>GetTypeReferences()</c> return every entry in the

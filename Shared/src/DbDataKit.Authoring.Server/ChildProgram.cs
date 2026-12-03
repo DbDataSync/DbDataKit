@@ -5,7 +5,7 @@ using DbDataKit.Authoring;
 namespace DbDataKit.Authoring.Server;
 
 /// <summary>
-/// How the Workspace reaches a product's own program (plan 33 SC20c, SC22a): <c>dbdatabuild</c> for a Build project, <c>dbdatasync</c> for a Sync one. The Workspace does not reference a product's assemblies (a product is not a shared library): it runs the program as a child process, offline, in the draft's folder and
+/// How the Workspace reaches a product's own program (plan 33 SC20c): <c>dbdatabuild</c> for a Build project. The Workspace does not reference a product's assemblies (a product is not a shared library): it runs the program as a child process, offline, in the draft's folder and
 /// with a cleared environment (a draft is content a person wrote; the host's variables, secrets among them, are not for it), and reads what the command prints. The program is found at <paramref name="executable"/> when given,
 /// else <paramref name="programName"/> (<c>.exe</c> on Windows) in the host's own folder or on <c>PATH</c>. <paramref name="extraArguments"/> go after every command's own.
 /// </summary>

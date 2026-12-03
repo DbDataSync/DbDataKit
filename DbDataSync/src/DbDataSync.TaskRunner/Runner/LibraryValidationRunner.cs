@@ -5,11 +5,9 @@ using DbDataKit.Sync.Core.Sql;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Drivers.Generic;
 
-namespace DbDataSync.Cli;
+namespace DbDataSync.TaskRunner.Runner;
 
-/// <summary>The result of a phase 109j deep validation run — what <c>LibraryCommand.ValidateAsync</c>
-/// reports to the operator (or, spawned from the API, what the parent process reads back from this
-/// child's exit code and stdout).</summary>
+/// <summary>The result of a deep validation run: what <c>library validate</c> prints and what the set's task <c>library-validate</c> answers.</summary>
 public sealed record LibraryValidationResult(bool Succeeded, string? Error, string? StagingProviderKind, string? WriterKind, long RowsWritten)
 {
     public static LibraryValidationResult Ok(string stagingProviderKind, string writerKind, long rowsWritten) =>
@@ -19,7 +17,7 @@ public sealed record LibraryValidationResult(bool Succeeded, string? Error, stri
 }
 
 /// <summary>
-/// Phase 109j item 4: the deep, connection-scoped compatibility check. Drives <paramref name="driver"/>'s
+/// The deep, connection-scoped compatibility check of an installed library. Drives <paramref name="driver"/>'s
 /// own *native* (first-registered — see <see cref="IDriver.StagingProviders"/>/<see cref="IDriver.Writers"/>'s
 /// own ordering, e.g. <c>MsSqlStagingTableProvider</c>/<c>MsSqlMergeWriter</c> ahead of the portable
 /// generic fallbacks) staging provider and writer against a real scratch table it creates and drops on
@@ -28,8 +26,7 @@ public sealed record LibraryValidationResult(bool Succeeded, string? Error, stri
 /// library version is actually installed, not merely constructed.
 /// <para>
 /// **Deliberately reuses the driver's own real <see cref="IStagingProvider"/>/<see cref="IChangeWriter"/>
-/// rather than a new per-driver probe interface** — the phase doc's own explicit reversal of an earlier
-/// draft. Whatever a real pass would do is exactly what this does, so there is nothing here that could
+/// rather than a new per-driver probe interface**. Whatever a real pass would do is exactly what this does, so there is nothing here that could
 /// drift from what the driver actually exercises in production.
 /// </para>
 /// </summary>
@@ -51,20 +48,35 @@ public static class LibraryValidationRunner
 
     private static readonly string[] SyntheticNames = ["phase-109j-alpha", "phase-109j-beta", "phase-109j-gamma"];
 
+    /// <summary>
+    /// Why <paramref name="libraryId"/> cannot be validated against <paramref name="connection"/>, or null when it can: the connection's driver (<paramref name="driver"/>, null when no built-in driver has its type) must be
+    /// a built-in one, require that library and have a staging provider and a writer to drive.
+    /// </summary>
+    public static string? Refusal(IDriver? driver, ConnectionConfig connection, string libraryId)
+    {
+        if (driver?.RequiredLibraryId is null)
+            return $"Connection '{connection.Name}' uses driver '{connection.DriverType}', which has no compiled staging/writer pipeline to validate (only built-in drivers do).";
+        if (!string.Equals(driver.RequiredLibraryId, libraryId, StringComparison.OrdinalIgnoreCase))
+            return $"Connection '{connection.Name}' uses driver '{connection.DriverType}', which requires library '{driver.RequiredLibraryId}' — not '{libraryId}'.";
+        if (driver.StagingProviders.Count == 0 || driver.Writers.Count == 0)
+            return $"The '{connection.DriverType}' driver has no staging provider/writer registered — there is nothing to stage or write end to end for this engine.";
+        return null;
+    }
+
     public static async Task<LibraryValidationResult> RunAsync(
         IDriver driver, ConnectionConfig connection, SecretStore secretStore, CancellationToken cancellationToken)
     {
         DbConnection dbConnection;
         try
         {
-            // the check creates and drops tables of its own: the run login writes (plan 28c, E20)
+            // the check creates and drops tables of its own: the run login writes
             connection = connection.ForRole(DbDataKit.Sync.Core.Config.CredentialRole.Run);
             var credential = connection.AuthMode == AuthMode.SqlAuth
                 ? secretStore.Resolve(connection.CredentialSecretRef!)
                 : null;
 
             // Constructing the connection (not just opening it) is where a genuinely broken installed
-            // library surfaces, per this whole phase's own reasoning: the CLR's per-method JIT touches
+            // library surfaces: the CLR's per-method JIT touches
             // the library assembly the moment CreateConnection's own field initializers/constructor
             // calls run, which can throw FileNotFoundException/FileLoadException/BadImageFormatException
             // /TypeLoadException — exactly the class of failure this deep check exists to surface as a
@@ -105,7 +117,7 @@ public static class LibraryValidationRunner
             var tableName = $"{TablePrefix}{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}_{Guid.NewGuid():N}";
             var target = new TableRef { ConnectionName = connection.Name, Database = database, Schema = schema, Table = tableName };
 
-            // Open question 3 (phase doc): decided yes — a best-effort sweep of any stale scratch table
+            // A best-effort sweep of any stale scratch table
             // left by a previous crashed run (not a caught exception, which always reaches this
             // method's own `finally` below) before creating a new one. Failure to sweep is not fatal to
             // this run; it just means one more identifiable, safe-to-drop-by-hand orphan sits until the
@@ -156,7 +168,7 @@ public static class LibraryValidationRunner
                 or FileLoadException or BadImageFormatException or TypeLoadException or MissingMethodException)
             {
                 // MissingMethodException/MissingFieldException-shaped failures here are the exact
-                // scenario this whole phase exists to surface — a member the static IL-surface check
+                // scenario this check exists to surface — a member the static IL-surface check
                 // either doesn't know to look for (a property/method signature quirk it wasn't precise
                 // enough to catch) or one the installed library changed since that check last ran.
                 // Reported as a real, specific failure naming the two Kinds involved, not a generic crash.
@@ -165,7 +177,7 @@ public static class LibraryValidationRunner
             }
             finally
             {
-                // Deterministic teardown even on failure — the phase doc's own explicit requirement.
+                // Deterministic teardown even on failure.
                 // Both steps are best-effort: a table this run never got as far as creating, or a
                 // staging location the provider itself already dropped, must not turn cleanup into a
                 // second failure that hides the real one above.
@@ -287,7 +299,7 @@ public static class LibraryValidationRunner
             _ => ("INTEGER", "VARCHAR(200)", "TIMESTAMP"),
         };
 
-    /// <summary>The scratch schema, per the phase doc: an int key, a string, a timestamp. Column type
+    /// <summary>The scratch schema: an int key, a string, a timestamp. Column type
     /// spelling is per-engine (MsSql vs. ANSI-ish), the same three logical columns either way. Every
     /// identifier is quoted through the driver's own <see cref="SqlDialect.QuoteIdentifier"/> — see
     /// <see cref="QuoteTable"/>'s own doc comment for why an unquoted name is a real bug on Postgres.
@@ -362,10 +374,9 @@ public static class LibraryValidationRunner
     /// **The timestamp's <see cref="DateTimeKind"/> is not incidental.** The scratch column is
     /// <c>TIMESTAMP</c> — without a time zone — on every engine but SQL Server, and Npgsql refuses to
     /// write a <c>Kind=Utc</c> DateTime into one, because doing so would silently drop the fact that it
-    /// was UTC. <c>DateTime.UtcNow</c> was what this used until phase 38, and it worked only because
-    /// Postgres's first-registered staging provider was then the generic batched-INSERT one, where the
-    /// *server* coerces a parameter. Phase 38 made binary COPY the native path, which coerces nothing,
-    /// and this became a real failure — in the harness, not in the driver. Unspecified is the faithful
+    /// was UTC. <c>DateTime.UtcNow</c> worked only while Postgres's first-registered staging provider was
+    /// the generic batched-INSERT one, where the *server* coerces a parameter; binary COPY, the native
+    /// path, coerces nothing. Unspecified is the faithful
     /// value for a column with no zone, and SQL Server's DATETIME2 is indifferent to it either way.
     /// </summary>
     private static List<ChangeRow> BuildSyntheticRows()
