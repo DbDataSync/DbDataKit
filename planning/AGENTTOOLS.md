@@ -467,7 +467,9 @@ way an agent that cannot open a browser gets in; personal access tokens may late
 **Screens.** Administrators build and publish connections on admin screens (with AGENTTOOLS-11's screens of the rules and clients); what an end user
 sees of an agent is a component an app renders (its assistant panel), not a screen of its own.
 
-**Open questions.** The format of a connection (an extension of today's external model connection, or a new kind).
+**The connection's format** is today's external model connection's (`connections/<name>.yml`, `provider: external`), extended with the keys a
+connection needs (who may use it, the sign-in length, what it offers, the `ask_<agent>` instructions), or wrapping it if extending does not fit; the
+same format serves the console and the Gateway. It stays one format with optional keys, not a second kind.
 
 ### Matching calls that belong to no channel
 
