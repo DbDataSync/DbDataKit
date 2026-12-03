@@ -30,7 +30,7 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
         await app.StopAsync();
         await app.DisposeAsync();
         await server.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private (string Session, string UserId) Session(UserRole role, string name)

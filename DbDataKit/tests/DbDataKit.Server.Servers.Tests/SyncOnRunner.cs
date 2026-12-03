@@ -571,7 +571,7 @@ internal sealed class SyncOnRunner : IAsyncDisposable
             if (!OperatingSystem.IsWindows() && Directory.Exists(Root))
                 foreach (var directory in Directory.EnumerateDirectories(Root, "*", SearchOption.AllDirectories))
                     File.SetUnixFileMode(directory, (UnixFileMode)0b111_111_101);
-            Directory.Delete(Root, true);
+            TestFolders.Delete(Root);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }

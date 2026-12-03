@@ -273,7 +273,7 @@ public sealed class GroupJoinByTokenTests
             foreach (var process in started) await process.DisposeAsync();
             await dropGateways();
             await dropRunners();
-            try { Directory.Delete(root, recursive: true); } catch (IOException) { }
+            TestFolders.Delete(root);
         }
     }
 }

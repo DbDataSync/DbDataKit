@@ -44,7 +44,7 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         await app.StopAsync();
         await app.DisposeAsync();
         await server.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     /// <summary>The calls of a Workspace server, each recording that it was reached, with the server's own role rules; and the calls a console must not reach.</summary>

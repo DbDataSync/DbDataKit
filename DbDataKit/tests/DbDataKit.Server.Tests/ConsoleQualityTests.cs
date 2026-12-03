@@ -45,7 +45,7 @@ public sealed class ConsoleQualityTests : IAsyncLifetime
         await app.DisposeAsync();
         await gateway.DisposeAsync();
         await runner.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private Task<(HttpStatusCode Status, JsonNode? Body)> Get(string path, bool signedIn = true) => Send(HttpMethod.Get, path, signedIn ? UserRole.Viewer : null);

@@ -9,7 +9,7 @@ public sealed class ConsoleStateEngineTests : IDisposable
 {
     private readonly string directory = Directory.CreateTempSubdirectory("ddk-console-state").FullName;
 
-    public void Dispose() => Directory.Delete(directory, recursive: true);
+    public void Dispose() => TestFolders.Delete(directory);
 
     [Fact]
     public void A_state_database_from_before_the_modules_is_refused_naming_the_file_and_is_left_as_it_was()

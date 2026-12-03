@@ -40,8 +40,7 @@ public sealed class McpClientsTests : IAsyncLifetime
         http.Dispose();
         await app.StopAsync();
         await app.DisposeAsync();
-        try { Directory.Delete(directory, true); }
-        catch (IOException ex) { Console.Error.WriteLine($"The test folder {directory} was not removed: {ex.Message}"); }
+        TestFolders.Delete(directory);
     }
 
     private (string Id, string Session) SignIn(string name, UserRole role)

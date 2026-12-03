@@ -75,7 +75,7 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
         http.Dispose();
         await app.StopAsync();
         await app.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private string SignIn(string name, UserRole role) =>

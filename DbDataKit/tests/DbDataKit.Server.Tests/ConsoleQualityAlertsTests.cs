@@ -11,7 +11,7 @@ public sealed class ConsoleQualityAlertsTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private (ConsoleQualityAlertSettings? Alerts, string? Problem) Load(string yaml)

@@ -47,8 +47,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
         http.Dispose();
         await app.StopAsync();
         await app.DisposeAsync();
-        try { Directory.Delete(directory, true); }
-        catch (IOException ex) { Console.Error.WriteLine($"The test folder {directory} was not removed: {ex.Message}"); }
+        TestFolders.Delete(directory);
     }
 
     private (UserRecord User, string Session) SignIn(string name, UserRole role)
@@ -319,8 +318,7 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
         }
         finally
         {
-            try { Directory.Delete(other, true); }
-            catch (IOException ex) { Console.Error.WriteLine($"The test folder {other} was not removed: {ex.Message}"); }
+            TestFolders.Delete(other);
         }
     }
 

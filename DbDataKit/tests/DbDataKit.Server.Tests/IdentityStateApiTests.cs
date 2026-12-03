@@ -39,7 +39,7 @@ public sealed class IdentityStateApiTests : IAsyncLifetime
         await app.StopAsync();
         await app.DisposeAsync();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        try { Directory.Delete(directory, true); } catch (IOException) { /* released later */ }
+        TestFolders.Delete(directory);
     }
 
     private string Token(ServerRole roles) => console.Issuer().Issue(new ConsoleTokenRequest(instanceId, "grace", "Grace Hopper", ServerRoles.Close(roles)));

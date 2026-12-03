@@ -35,7 +35,7 @@ public sealed class ConsoleTrustTests : IAsyncLifetime
     {
         await app.StopAsync();
         await app.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        TestFolders.Delete(directory);
     }
 
     private T Get<T>() where T : notnull => app.Services.GetRequiredService<T>();

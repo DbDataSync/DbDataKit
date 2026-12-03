@@ -22,7 +22,7 @@ public sealed class ConsoleHousekeepingTests : IDisposable
     public void Dispose()
     {
         foreach (var database in _databases) database.Dispose();
-        foreach (var directory in _directories) try { Directory.Delete(directory, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        foreach (var directory in _directories) TestFolders.Delete(directory);
     }
 
     [Theory]
