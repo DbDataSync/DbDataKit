@@ -115,7 +115,7 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
 | AGENTTOOLS-21 | Clients registered before connections are left alone: the `agents` state module's migration that added `connection_name` no longer deletes `mcp_client` rows and their tokens (the two `DELETE` lines go, changed in place before the first release); a client with no connection is refused like an unknown token (401, the same sentence), and no code looks for such clients or removes them (the removal at a call whose connection file was deleted by hand does not apply to a client that names none) | none | S | a state test: a client row with no connection and its token survive the migrations, and its call is answered 401 as an unknown token; no code path deletes it |
 | AGENTTOOLS-22 | The built-in agent stops while `agent-policy.yml` does not read: a new chat and the next turn of a chat in progress are refused with the sentence an agent's operation gets (`agent-policy.yml does not read, and no agent's call runs until it is fixed: ...`), and no model is called; people's own work in the console is not affected | none | S | `ConsoleAgentsTests`: with a policy file that does not read, a chat is refused naming the file, no provider is called, and a person's own console call runs; after the file is fixed the chat runs |
-| AGENTTOOLS-23 | The console's configuration files are kept in git: the console's directory (connections, `agent-policy.yml`, `bindings.yml`, agent definitions and the other configuration it keeps as files, never `state.db`, the certificate or secrets) is a git repository, and every change the console makes to them, by a screen, an API call or on its own (such as removing a deleted connection's clients), is a commit naming who or what made it, so nothing is lost silently and an administrator can see and undo it; a change made by hand on the machine is shown as uncommitted until it is committed or reverted. Other services' configuration files follow later | none | M | a test changes a connection through the API and through the automatic removal, and each is a commit with its author; a hand edit shows as uncommitted; reverting a commit restores the file |
+| AGENTTOOLS-23 | The other services' configuration files kept in git as the console's are (the console's are built: `DbDataKit/README.md`, "Configuration history"): which services' files, and on which screen their history is, are still to be planned | none | M | a test on each service changes a file through its API and sees a commit with its author; a hand edit shows as uncommitted; reverting a commit restores the file |
 
 ## Needs from other subjects
 
@@ -298,6 +298,80 @@ time whatever the policy says. Pairing hands the console's signing key to anothe
 
 **Recommendation.** Option 1: forgetting a server ends its screens and calls through the console for everyone, which is the kind of change a
 person should see each time.
+
+### AGENTTOOLS-P77: what the console commits when it acts on a connection file deleted by hand (default, awaiting the owner)
+
+**Context.** An MCP client is a row of the console's state, not a file. When a connection's file is deleted on the machine, the console removes
+the clients registered through it at the next call of one of them. The file's deletion is a change made by hand, which waits as uncommitted.
+
+**Scenario.** An operator deletes `connections/outside-agents.yml` on the machine. The next call of Ana's client `claude-desktop`, which was
+registered through it, is refused, and the client is removed.
+
+**Options.**
+
+1. As built (the default): the console commits the deletion in its own name, "Remove the connection 'outside-agents': its file was deleted on
+   the machine, and its MCP clients with it", so the history shows when and why the clients went.
+2. The console commits nothing; the deletion stays uncommitted until an administrator commits it, and the history does not say when the
+   clients were removed (the agents' record does).
+
+**Recommendation.** Option 1: the task asks that a change the console makes on its own be a commit, and the removal follows from the deletion.
+
+### AGENTTOOLS-P78: the address a configuration commit names its author by (default, awaiting the owner)
+
+**Context.** A git commit has an author's name and address. The console's people have an id and a display name; some have no email address.
+
+**Scenario.** Two people named Ana Silva change connections. A git client shows the console's history.
+
+**Options.**
+
+1. As built (the default): the name is the display name and the address `<person id>@dbdatakit.console`, so two people of one name are told
+   apart and the history screen shows the name; the console's own commits are `the console <console@dbdatakit.console>`.
+2. The person's email address when they have one, the id form otherwise.
+
+**Recommendation.** Option 1: the id never changes, and an email address in the repository would be copied wherever the repository goes.
+
+### AGENTTOOLS-P79: which files of the console's directory are kept in git (default, awaiting the owner)
+
+**Context.** The console's directory holds its configuration files, its state, its certificate, its secret store and the knowledge projects
+(`knowledge/`, `install-knowledge/`), which may be git repositories of their own.
+
+**Scenario.** An administrator looks for a change to the install's knowledge in the configuration history.
+
+**Options.**
+
+1. As built (the default): the repository keeps `connections/`, `agents/`, `skills/`, `agent-policy.yml` and `bindings.yml`; the console's
+   `.gitignore` leaves everything else out, the knowledge projects included. Their history is their own.
+2. The knowledge projects are kept too, as files of this repository; one that is a repository of its own would then have to stop being one.
+
+**Recommendation.** Option 1.
+
+### AGENTTOOLS-P80: undoing a commit while files changed on the machine wait (default, awaiting the owner)
+
+**Context.** Undoing a commit makes a new commit that reverts it and writes the files back. Files changed by hand are not yet in any commit.
+
+**Scenario.** Ana edited `bindings.yml` on the machine. On the History screen, Bo asks to undo yesterday's change to `connections/crm.yml`.
+
+**Options.**
+
+1. As built (the default): the undo is refused, "Commit or undo the changes made on the machine first", and the button is greyed with that
+   reason, until someone commits or reverts the hand edit.
+2. The undo goes ahead when the hand edits touch other files than the commit, and is refused only when they touch the same files.
+
+**Recommendation.** Option 2: Bo's undo has nothing to do with Ana's file, and the refusal stays for the case where both touch one file.
+
+### AGENTTOOLS-P81: where the configuration history screen is (default, awaiting the owner)
+
+**Context.** The history lists the commits of the console's configuration, opens one, undoes one and commits the files changed by hand.
+
+**Scenario.** Ana wants to see who changed the connection `crm` last week.
+
+**Options.**
+
+1. As built (the default): a page **History** under Settings, beside Audit (`/config-history`), for administrators; a path narrows it to one
+   file.
+2. As option 1, and each editor (Connections, Bindings, the agent policy) also shows its file's own history with a link to the page.
+
+**Recommendation.** Option 2, the per-file history added when each editor is next changed.
 
 ## The first version of permissions
 
