@@ -14,8 +14,8 @@ namespace DbDataKit.Server.Servers.Tests;
 /// <summary>
 /// An outside agent authors on a Workspace server through the console's MCP endpoint, as the person who connected it: the Workspace's own operations are tools named after it
 /// (<c>file_write_on_workspace</c>), each change waits in the person's inbox on the console and runs on the Workspace as the person once they approve it, a read runs at once, and a denied step
-/// changes nothing. A Build, a Sync and a Store project are each made, drafted, written, committed, checked and built this way (the stand-in <c>dbdatabuild</c> and <c>dbdatasync</c> of the
-/// Workspace's tests play the programs; a Store model is checked in process).
+/// changes nothing. A Build, a Sync and a Store project are each made, drafted, written, committed, checked and built this way (the stand-in <c>dbdatabuild</c> of the
+/// Workspace's tests plays the program; a Sync project and a Store model are checked in process).
 /// </summary>
 public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
 {
@@ -29,10 +29,10 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        if (OperatingSystem.IsWindows()) Assert.Skip("the stand-in dbdatabuild and dbdatasync are shell scripts");
+        if (OperatingSystem.IsWindows()) Assert.Skip("the stand-in dbdatabuild is a shell script");
         var workspaceDirectory = Path.Combine(root, "workspace");
         Directory.CreateDirectory(workspaceDirectory);
-        workspace = WorkspaceServer.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0")) { BuildExecutable = FakeBuild.Create(), SyncExecutable = FakeSync.Create() },
+        workspace = WorkspaceServer.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0")) { BuildExecutable = FakeBuild.Create() },
             WorkspaceServer.Certificate(workspaceDirectory), _ => { });
         await workspace.StartAsync();
 

@@ -6,5 +6,6 @@ namespace DbDataKit.Authoring.Server;
 /// <summary>The kinds this build of the Workspace engine knows (plan 33 SC20): each row adds its kind here and its name to <see cref="WorkspaceModule.ProjectKinds"/>; a test keeps the two lists equal.</summary>
 public static class StandardProjectKinds
 {
-    public static ProjectKinds Create(BuildTool? build = null, SyncPackageSettings? sync = null, RunnerTool? runner = null, DotnetTool? dotnet = null) => new([new AppProjectKind(), new BuildProjectKind(build ?? new BuildTool()), new StoreProjectKind(), new SyncProjectKind(sync), new IntegrationProjectKind(runner ?? new RunnerTool(), dotnet ?? new DotnetTool())]);
+    /// <summary>The kinds; <paramref name="syncKind"/> stands in for the Sync kind (a test of what the console does with a package), else it is <see cref="SyncProjectKind"/> made with <paramref name="sync"/>.</summary>
+    public static ProjectKinds Create(BuildTool? build = null, SyncPackageSettings? sync = null, RunnerTool? runner = null, DotnetTool? dotnet = null, IProjectKind? syncKind = null) => new([new AppProjectKind(), new BuildProjectKind(build ?? new BuildTool()), new StoreProjectKind(), syncKind ?? new SyncProjectKind(sync), new IntegrationProjectKind(runner ?? new RunnerTool(), dotnet ?? new DotnetTool())]);
 }

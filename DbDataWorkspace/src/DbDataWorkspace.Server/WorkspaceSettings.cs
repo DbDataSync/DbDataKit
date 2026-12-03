@@ -36,6 +36,9 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
     /// <summary>The program that checks a Build project (<c>dbdatabuild</c>), when something other than "beside the server or on PATH" says (tests); null: found the usual way.</summary>
     public string? BuildExecutable { get; init; }
 
+    /// <summary>The kind that checks and packages a Sync project, when something other than Sync's own packaging in this process says (tests of what the console does with a package); null: <see cref="DbDataKit.Authoring.Server.SyncProjectKind"/>.</summary>
+    public DbDataKit.Authoring.IProjectKind? SyncKind { get; init; }
+
     /// <summary>The platform the runners run on (<c>linux-x64</c> or <c>win-x64</c>) when it is not the one of this machine: a Sync project's package is made with the driver libraries restored for it; null: the machine's own.</summary>
     public string? SyncPlatform { get; init; }
 

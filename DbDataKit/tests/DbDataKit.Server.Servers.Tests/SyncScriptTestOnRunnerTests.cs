@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
@@ -11,9 +10,9 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server.Servers.Tests;
 
 /// <summary>
-/// <b>Test</b> of a Sync draft's script, with every piece the program it is (Design: docs/authoring-metadata.md#a-scripts-test-runs-on-a-runner): a Workspace server in this process builds the draft with the real
-/// <c>dbdatasync</c>, the console stages the build in <c>dev</c> of a real runner, and the set's task <c>script-test</c> is started through the console as the person; its answer is the cases of the script against
-/// generated input. No database is needed: the task opens no connection. The Workspace server starts no script test: its <c>dbdatasync</c> is a wrapper that writes down every command it is asked for.
+/// <b>Test</b> of a Sync draft's script, with every piece the program it is (Design: docs/authoring-metadata.md#a-scripts-test-runs-on-a-runner): a Workspace server in this process builds the draft with Sync's
+/// own packaging, the console stages the build in <c>dev</c> of a real runner, and the set's task <c>script-test</c> is started through the console as the person; its answer is the cases of the script against
+/// generated input. No database is needed: the task opens no connection. The Workspace server runs no script.
 /// </summary>
 public sealed class SyncScriptTestOnRunnerTests : IAsyncLifetime
 {
@@ -30,11 +29,8 @@ public sealed class SyncScriptTestOnRunnerTests : IAsyncLifetime
     private string workspaceId = null!;
     private RealProcess runner = null!;
 
-    private string Commands => Path.Combine(root, "dbdatasync-commands.txt");
-
     public async ValueTask InitializeAsync()
     {
-        if (OperatingSystem.IsWindows()) Assert.Skip("the dbdatasync the Workspace server runs is a shell script here");
         var runnerDll = Programs.Runner;
         var runnerDirectory = Path.Combine(root, "runner");
         Directory.CreateDirectory(runnerDirectory);
@@ -68,13 +64,10 @@ public sealed class SyncScriptTestOnRunnerTests : IAsyncLifetime
         var trusted = await console.Services.GetRequiredService<ConsoleTrust>().EnsureAsync(instances.Registry.Find(runnerId)!);
         Assert.True(trusted.Done, trusted.Problem);
 
-        // the Workspace server, whose dbdatasync writes down each command before it runs the real one
+        // the Workspace server, which builds the draft with Sync's own packaging in its process
         var directory = Path.Combine(root, "workspace");
         Directory.CreateDirectory(directory);
-        var tool = Path.Combine(root, "dbdatasync");
-        File.WriteAllText(tool, $"#!/bin/bash\necho \"$@\" >> \"{Commands}\"\nexec dotnet \"{Programs.Sync}\" \"$@\"\n", new UTF8Encoding(false));
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        workspace = WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")) { SyncExecutable = tool }, WorkspaceServer.Certificate(directory), _ => { });
+        workspace = WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")), WorkspaceServer.Certificate(directory), _ => { });
         await workspace.StartAsync();
         var pairing = WorkspaceState.Pairing(directory).Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Author | ServerRole.Approver));
         workspaceId = (await instances.PairAsync(new Uri(workspace.Urls.First()), pairing.Code, "Workspace", default)).InstanceId;
@@ -174,9 +167,7 @@ public sealed class SyncScriptTestOnRunnerTests : IAsyncLifetime
         Assert.False((bool)broken["ok"]!);
         Assert.Contains("did not compile", (string)broken["message"]!);
 
-        // the Workspace server built the draft and ran no script; the route that did answers where a script is tested now
-        Assert.Contains(File.ReadAllLines(Commands), c => c.StartsWith("package publish", StringComparison.Ordinal));
-        Assert.DoesNotContain(File.ReadAllLines(Commands), c => c.StartsWith("script test", StringComparison.Ordinal));
+        // the route that tested a script on the Workspace server answers where a script is tested now
         var old = await Workspace(HttpMethod.Post, $"/projects/{project}/workspaces/{draft}/script-test", new JsonObject { ["name"] = "upper-name" });
         Assert.Equal(HttpStatusCode.Gone, old.Status);
         Assert.Contains("on a Runner", (string)old.Body!["error"]!);

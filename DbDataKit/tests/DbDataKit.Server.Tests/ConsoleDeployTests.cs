@@ -13,7 +13,7 @@ namespace DbDataKit.Server.Tests;
 
 /// <summary>
 /// The control service deploys a build (Design: docs/publishing.md#deploying-a-build-from-the-control-service): a real Workspace server and a runner, each in this process and each paired with the console only, never with each other. The
-/// Workspace builds a Sync, a Build and a Store project (the Sync and Build programs are stand-ins, a shell script that writes the package the way the real ones do; the Store kind builds in process); the console reads the build from the
+/// Workspace builds a Sync, a Build and a Store project (the Build program is a stand-in, a shell script that writes the package the way the real one does, and the Sync kind a stand-in in this process, <see cref="StandInSyncKind"/>; the Store kind builds in process); the console reads the build from the
 /// Workspace as the signed-in person, deploys it to the runner as that person, signed with the console's publisher key over the build record, and keeps the deploy record. The runner records the person, the signature and the build record.
 /// </summary>
 public sealed class ConsoleDeployTests : IAsyncLifetime
@@ -31,7 +31,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     private string? tools;
 
     /// <summary>
-    /// The stand-in of <c>dbdatasync</c> and <c>dbdatabuild</c> for the verbs the Workspace runs to check and package a project: a draft with a file named <c>broken</c> is refused in the program's way (the file, on the error output, exit
+    /// The stand-in of <c>dbdatabuild</c> for the verbs the Workspace runs to check and package a project: a draft with a file named <c>broken</c> is refused in the program's way (the file, on the error output, exit
     /// 1); otherwise the package is a <c>package/1</c> manifest whose manual tasks <c>load</c>, <c>provision</c> and <c>preview</c> read the connection slot <c>source</c>, with the project's files under <c>files/</c>. A draft with a file named
 /// <c>preflight</c> also has the manual task <c>preflight</c>.
     /// </summary>
@@ -58,7 +58,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         {
             tools = Path.Combine(directory, "tools");
             Directory.CreateDirectory(tools);
-            foreach (var name in new[] { "dbdatasync", "dbdatabuild" })
+            foreach (var name in new[] { "dbdatabuild" })
             {
                 File.WriteAllText(Path.Combine(tools, name), Tool.ReplaceLineEndings("\n") + "\n", new UTF8Encoding(false));
                 File.SetUnixFileMode(Path.Combine(tools, name), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
@@ -70,7 +70,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         Directory.CreateDirectory(workspaceDirectory);
         workspace = WorkspaceServer.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0"))
         {
-            SyncExecutable = tools is null ? null : Path.Combine(tools, "dbdatasync"),
+            SyncKind = new StandInSyncKind(),
             BuildExecutable = tools is null ? null : Path.Combine(tools, "dbdatabuild"),
         }, WorkspaceServer.Certificate(workspaceDirectory), _ => { });
         await workspace.StartAsync();
@@ -170,7 +170,6 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     [Fact]
     public async Task A_sync_projects_build_is_staged_on_the_runner_by_the_console_as_the_person_signed_over_its_build_record_and_the_deploy_is_recorded()
     {
-        if (tools is null) Assert.Skip("the stand-in dbdatasync is a shell script");
         var (draft, build) = await BuildAsync("orders", "sync");
 
         var deployed = await DeployAsync("orders", draft, build, new JsonObject { ["channel"] = "dev", ["bind"] = new JsonObject { ["source"] = "erp" } });
@@ -229,7 +228,6 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     [Fact]
     public async Task A_preview_of_a_build_that_is_not_an_app_is_refused_before_anything_is_sent_and_recorded()
     {
-        if (tools is null) Assert.Skip("the stand-in dbdatasync is a shell script");
         var (draft, build) = await BuildAsync("orders", "sync");
 
         var refused = await DeployAsync("orders", draft, build, new JsonObject { ["channel"] = "dev", ["previewInstance"] = "orders" });
@@ -243,7 +241,6 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     [Fact]
     public async Task A_failed_build_and_a_package_the_runner_cannot_take_are_refused_with_the_same_words_as_before_and_recorded()
     {
-        if (tools is null) Assert.Skip("the stand-in dbdatasync is a shell script");
         var (failedDraft, failed) = await BuildAsync("broken", "sync", new Dictionary<string, string> { ["broken"] = "on purpose" }, succeeds: false);
         var refused = await DeployAsync("broken", failedDraft, failed, new JsonObject { ["channel"] = "dev" });
         Assert.Equal(HttpStatusCode.Conflict, refused.Status);
@@ -268,7 +265,6 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     [Fact]
     public async Task A_viewer_of_the_project_who_publishes_and_operates_on_the_runner_deploys_a_build_and_runs_its_task_from_the_runs_tab()
     {
-        if (tools is null) Assert.Skip("the stand-in dbdatasync is a shell script");
         var (draft, build) = await BuildAsync("orders", "sync");
         // Ben reads the project orders and nothing else of the Workspace server; on the runner he publishes and operates, and administers nothing
         var ben = SignedInThroughHome("ben", "Ben", new() { [$"server:{workspaceId}/orders"] = ["viewer"], [$"server:{runnerId}"] = ["publisher", "operator"] });
@@ -303,7 +299,6 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     [Fact]
     public async Task A_person_who_may_not_read_the_project_is_refused_by_the_workspace_server_whatever_they_hold_on_the_runner()
     {
-        if (tools is null) Assert.Skip("the stand-in dbdatasync is a shell script");
         var (draft, build) = await BuildAsync("orders", "sync");
         var deploy = (string)(await DeployAsync("orders", draft, build, new JsonObject { ["channel"] = "dev", ["serve"] = true, ["bind"] = new JsonObject { ["source"] = "erp" } })).Body!["deploy"]!["id"]!;
         // Pat reads another project of the Workspace server, and administers the runner
@@ -336,7 +331,6 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     [Fact]
     public async Task A_draft_with_no_build_tests_its_connection_in_a_channel_that_binds_the_slot_and_a_channel_that_does_not_says_so()
     {
-        if (tools is null) Assert.Skip("the stand-in dbdatasync is a shell script");
         Assert.Equal(HttpStatusCode.Created, (await Workspace(HttpMethod.Post, "/projects", new JsonObject { ["id"] = "orders", ["kind"] = "sync" })).Status);
         Assert.Equal(HttpStatusCode.Created, (await Workspace(HttpMethod.Post, "/projects/orders/workspaces", new JsonObject { ["name"] = "draft" })).Status);
         // an administrator bound the slot in dev to a connection the runner has; the runner holds no version of the package anywhere
@@ -427,7 +421,6 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     [Fact]
     public async Task A_sync_build_the_console_deployed_runs_its_provision_and_its_replication_through_the_console_and_the_workspace_server_is_never_asked()
     {
-        if (tools is null) Assert.Skip("the stand-in dbdatasync is a shell script");
         var (draft, build) = await BuildAsync("orders", "sync");
         var staged = await DeployAsync("orders", draft, build, new JsonObject { ["channel"] = "dev", ["bind"] = new JsonObject { ["source"] = "erp" } });
         Assert.True(staged.Status == HttpStatusCode.OK, staged.Body?.ToJsonString());
@@ -480,7 +473,6 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     public async Task A_preview_started_through_the_console_answers_its_rows_in_the_call_once_and_nothing_of_them_is_kept()
     {
         // the Designer's Preview rows (Design: docs/authoring-metadata.md#rows-and-trials-are-answered-never-kept): the console starts the task for the person, waits for its answer and passes it on
-        if (tools is null) Assert.Skip("the stand-in dbdatasync is a shell script");
         var (draft, build) = await BuildAsync("orders", "sync");
         var staged = await DeployAsync("orders", draft, build, new JsonObject { ["channel"] = "dev", ["bind"] = new JsonObject { ["source"] = "erp" } });
         Assert.True(staged.Status == HttpStatusCode.OK, staged.Body?.ToJsonString());
@@ -595,7 +587,6 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     [Fact]
     public async Task A_package_with_no_preflight_is_served_in_prod_as_before_and_the_deploy_says_nothing_was_checked()
     {
-        if (tools is null) Assert.Skip("the stand-in dbdatasync is a shell script");
         var (draft, build) = await BuildAsync("orders", "sync");
         var served = await DeployAsync("orders", draft, build, new JsonObject { ["channel"] = "prod", ["serve"] = true, ["bind"] = new JsonObject { ["source"] = "erp" } });
         Assert.True(served.Status == HttpStatusCode.OK, served.Body?.ToJsonString());
@@ -609,7 +600,6 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     [Fact]
     public async Task A_build_is_staged_in_prod_as_Build_and_stage_asks_like_in_any_channel_and_nothing_is_served_or_checked()
     {
-        if (tools is null) Assert.Skip("the stand-in dbdatasync is a shell script");
         var (draft, build) = await BuildAsync("orders", "sync");
 
         // Build and stage sends the channel and no serve, in prod as anywhere: the version is staged for a read of the set's own tasks, and stays unserved
@@ -626,7 +616,6 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
     [Fact]
     public async Task A_run_is_refused_in_words_for_a_deploy_that_put_nothing_on_a_runner_and_by_the_runner_for_a_person_who_may_not_operate_there()
     {
-        if (tools is null) Assert.Skip("the stand-in dbdatasync is a shell script");
         var (draft, build) = await BuildAsync("orders", "sync");
         var refused = await DeployAsync("orders", draft, build);   // no channel: refused, and kept
         Assert.Equal(HttpStatusCode.BadRequest, refused.Status);
