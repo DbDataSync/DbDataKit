@@ -7,7 +7,7 @@ namespace DbDataKit.Jobs;
 /// <summary>
 /// Generates a package manifest from the job classes of an assembly (plan 28b decision K8): for a .NET job the C# types are the source of truth, and the manifest's task entry is made from them at publish. The
 /// schedule, triggers, limits, labels and capabilities are not in the types: they are the publisher's, and a manifest this makes has none (<see cref="PackageTask"/> defaults), to be filled in by whoever
-/// publishes. The staging check compares the manifest with what the assembly declares either way.
+/// publishes. The one capability the types say is <c>hosted-connections</c>, from <see cref="HostedConnectionsAttribute"/>. The staging check compares the manifest with what the assembly declares either way.
 /// </summary>
 public static class ManifestGenerator
 {
@@ -44,7 +44,7 @@ public static class ManifestGenerator
             ProgressLayout.For(instance.ProgressType).ToDeclaration(),
             TaskLimits.None,
             [],
-            [],
+            job.GetCustomAttribute<HostedConnectionsAttribute>(inherit: false) is null ? [] : [TaskCapabilities.HostedConnections],
             false,
             steps.Count == 0 ? null : [.. steps.Select(s => new TaskStep(s.Name, s.IsStream ? StepKind.Stream : StepKind.Value, Friendly(s.InputType), s.IsStream ? null : Friendly(s.ResultType)))],
             units.Count == 0 ? null : [.. units.Select(u => new TaskUnit(u.Name, Friendly(u.ItemType)))],

@@ -25,10 +25,11 @@ An **integration** is ordinary code that moves data between the suite and a syst
 | Change detection with no change feed (a row-hash snapshot kept as a checkpoint, compared with the next run) | **built** (IX13; `DbDataKit.Jobs.Changes`) |
 | Refused-record listing and replay (the `DbDataKit.Jobs` library's surface over the dead letters; the runner's API and screens are plan 28a R25) | **built** in `DbDataKit.Jobs` (IX14; `RefusedRecords`) |
 | Outbound patterns: a table, view, query or DbDataStore entity sent to an API or a file, resumable, nothing sent when nothing changed, with idempotency keys | **built** (IX22; `DbDataKit.Jobs.Outbound`; no semantic-query source yet) |
-| Hosted connections: a slot typed as a connection API (`IFilesConnection`, `IDatabaseConnection`, `IHttpConnection`) opens as a handle the Runner serves, so the task never holds the login; every call is checked against the binding and the outbound list, traced and audited (section 5) | **built** (`DbDataKit.Runner.Connectors`); the task still runs in an ordinary process, and the sandbox that runs it with no network is planned |
+| Hosted connections: a slot typed as a connection API (`IFilesConnection`, `IDatabaseConnection`, `IHttpConnection`) opens as a handle the Runner serves, so the task never holds the login; every call is checked against the binding and the outbound list, traced and audited (section 5) | **built** (`DbDataKit.Runner.Connectors`) |
+| A task written for hosted connections runs in the sandbox launcher's container on the Runner, with no network, no login and only its own folders; any other version of author code runs only when an administrator allows it, labelled Unsandboxed (allowed) and audited ("How a package runs") | **built** on Linux; a Runner on Windows treats the sandbox as missing (`sandbox.missing`) |
 | Lineage nodes for outside systems | **not built** (IX12) |
 | Recorded HTTP responses and a fake file share for tests | **built** (IX15; `RecordedHttp` and `FakeFileShare` in `DbDataKit.Jobs.Testing`; the recording format `http-recording/1` is in `docs/formats.json`) |
-| Dry run (`--dry-run`, `DbDataKit.Jobs` refuses writes) and the sandbox run before promotion | **built** (IX16; section 8) |
+| Dry run (`--dry-run`, `DbDataKit.Jobs` refuses writes) and the trial run before promotion | **built** (IX16; section 8) |
 | Outbound steps in a non-production channel use the channel's connection or are refused | **built** for the runner (IX17; section 8); the console's delivery channels are held to it when set on the Bindings page, not yet when a file is edited by hand |
 | OAuth 2 authorization code (consent once on the console, the refresh token a secret, refresh, revoke, an unhealthy connection when the provider revoked the grant) | **built** (IX03; `OAuthAuthorizationCode`, the Authorize and Disconnect buttons of the Connections screen) |
 | The serving layer's end of webhooks (IX18: the runner's end refuses replays, built; the Gateway's public endpoint is not), the DbDataStore change trigger (IX19: the engine's half is built, a Store feed client is not) | **partly built** |
@@ -181,12 +182,12 @@ It validates the manifest, stages the version, and when every instance is ready 
 
 **Compiled .NET projects still need the SDK**, and say so. The Workspace's kind reports `DBD-WS-INTEGRATION-SDK` (the words of `DotnetSdk.Missing`) from the check and the build on a server with no SDK, instead of a failing build program; so does `package build` on the command line. A compiled project is the choice for native libraries, analyzers, a project file an IDE opens, and code that wants the full MSBuild.
 
-## 8. Dry run and sandbox rules
+## 8. Dry run and trial runs
 
 **Built** (IX16, IX17; the runner's side is in [`DbDataRunner/README.md`](../DbDataRunner/README.md)):
 
 - A **dry run** (`tasks run <task> --dry-run`) is queued only for a task whose manifest declares the capability `dry-run` (`capabilities: [dry-run]`); the Runner refuses it for any other task, naming the task, because that task would run for real. The manifest `DbDataKit.Jobs` generates for an integration does not declare it. A dry run runs the task so that it reads the outside system and `DbDataKit.Jobs` refuses writes. The job sees `Run.DryRun`; progress is not saved, the file ledger and the inbox are not changed, `OutsideHttpOptions.DryRun` refuses a request that is not a read, a `WriteGate` with `DryRun` runs no statement, and the run's log lists what it would have done (`Dry run, would: ...`). A job tells its own clients: `new OutsideHttp(client, new OutsideHttpOptions { DryRun = Run.DryRun, OnWouldSend = Run.WouldDo })`, and calls `Run.WouldDo(...)` where it skips a write of its own. **A job that writes through its own HTTP client or code bypasses the `DbDataKit.Jobs` library's guard: the guarantee holds for the `DbDataKit.Jobs` library's clients and landing helpers only.** A dry run starts no task that follows it. Test a job's dry run with `new RunSimulator<Job>(dryRun: true)`.
-- A **sandbox run** is a run that succeeded in a channel other than `prod`, where the slots are bound to that channel's own (sandbox) connections. An administrator may require one before a version is promoted (`package require-sandbox-run on`): `activate` and `switch` on `prod` then refuse a version that has had none (a dry run does not count).
+- A **trial run** is a run that succeeded in a channel other than `prod`, where the slots are bound to that channel's own connections. An administrator may require one before a version is promoted (`package require-trial-run on`, or `PUT /api/v1/settings/require_trial_run`): `activate` and `switch` on `prod` then refuse a version that has had none (a dry run does not count). The former verb `package require-sandbox-run` still works and prints a warning naming `require-trial-run`.
 - In a **non-production channel** a task is refused the connection `prod` binds the same slot to when its run starts, unless an administrator recorded the choice (`package allow-production-binding`); a slot with no binding in the channel is refused naming the slot. The manifest does not say which slots send, so every slot whose connection is not read-only is held to the rule.
 
 ## 9. Templates
@@ -268,11 +269,61 @@ succeeds is only in the trace and the log ([DbDataRunner/README.md](../DbDataRun
 A run holds at most 16 connections and 64 open files or query results at once. One more is refused in the task with the code `handle-limit`,
 naming the limit. The same section of `server.yaml` changes both numbers (`max_connections`, `max_data_handles`).
 
-Slots typed `ConnectionGrant`, `OutsideHttp` or `object` work as before: the task asks for the login with `ResolveConnection` and opens the
-connection in its own process.
+In a task that runs Unsandboxed (allowed), slots typed `ConnectionGrant`, `OutsideHttp` or `object` work as before: the task asks for the login
+with `ResolveConnection` and opens the connection in its own process. A task written for hosted connections cannot open such a slot, because the
+Runner refuses `ResolveConnection` for it ("How a package runs").
 
 - Sign in to the API: the runner hands the task its copy of the `http` connection's definition and the secrets resolved on the runner (`ConnectionGrant.HttpDefinition`, `HttpSecrets`), and `OutsideHttp.Open(grant, run)` signs in as it says (API key, basic, OAuth 2 client credentials or authorization code, client certificate); the template uses it. A rotated OAuth refresh token is not written back from a task.
 - Reach a share other than a folder the Runner's machine can read: SFTP, FTPS, SMB and object storage (IX04 to IX06) implement the template's three-call `IShare`.
+
+### How a package runs
+
+The Runner labels every run of a package on the run's page, and every version on the Packages screen:
+
+- **Provided by the suite:** code the suite ships runs in a process of its own with its own connections. This covers a package run by a runtime
+  package (a Sync replication set, a Build project, a data model), the built-in package `dbdatakit-metadata`, and an executable whose command is a
+  program of the suite on the Runner, such as `dbdatakit`.
+- **Sandboxed:** a task of author code that declares the capability `hosted-connections` runs in a container of the sandbox launcher
+  ([sandbox.md](sandbox.md)). The container has no network, sees only its run folder and the package read only, and runs as the sandbox account.
+  The task reaches its slots only as hosted connections. The Runner gives it no login: `ResolveConnection` is refused, and no slot's login is put
+  in its environment.
+- **Unsandboxed (allowed):** a version of author code that an administrator allowed runs in a process of its own, as tasks ran before the sandbox.
+  It opens its own connections with the bound logins in its process. The label says who allowed it and when, and each run is written to the audit
+  as `runner.run.unsandboxed`.
+
+A task says it is written for hosted connections in its manifest:
+
+```yaml
+tasks:
+  - name: pull-orders
+    entry: { type: Orders.PullOrders }
+    capabilities: [hosted-connections]
+```
+
+A .NET job marks its class with `[HostedConnections]`, and the manifest `DbDataKit.Jobs` generates gives the task the capability. In a csx
+project the author writes it in `package.yaml`.
+
+A task of author code that does not declare it runs only when an administrator allows its version. Each version is allowed on its own, so a new
+version, and every version published before a Runner was upgraded to this rule, is refused until an administrator allows it. Example: Ben's
+`supplier-orders` version 4 opens its own SFTP connection. Its runs fail with "Version 4 of 'supplier-orders' is not written for hosted connections
+(its task 'pull' does not declare the capability `hosted-connections`), and no administrator has allowed it to run unsandboxed. An administrator
+allows this version on the Runner's Packages screen ...". The Packages screen lists version 4 as waiting. Ana opens the package, reads what the
+allowance changes and presses **Allow unsandboxed** for version 4. The Runner records the choice with her name and the time, writes
+`runner.posture.choose` to the audit, and runs version 4 from then on, labelled "Unsandboxed (allowed), allowed by ana on 2026-12-03". The same
+choice through the API is `PUT /api/v1/posture-choices` with `{"setting": "unsandboxed", "scope": "supplier-orders@4", "confirm": true}`; the
+scope is always one version.
+
+When the sandbox launcher or its container platform does not answer, the setting `sandbox.missing` in the `sandbox:` section of the Runner's
+`server.yaml` decides what a task written for hosted connections does ([sandbox.md](sandbox.md#when-no-sandbox-answers)):
+
+- `refuse`, or no line: the run fails with "This Runner has no container platform for its sandbox (neither Docker nor Podman answers). To run
+  author code without a sandbox, set `sandbox.missing: allow`."
+- `allow`: the task runs in a process of its own, labelled Unsandboxed (allowed) with the reason, and the run is written to the audit. It still
+  reaches its slots only through hosted connections.
+
+A sandboxed task runs with the limits of its manifest. A limit over the launcher's ceiling (`limits:` in the launcher's settings file) is lowered
+to the ceiling, and the run's log says so. With the launcher's defaults, a task runs at most 600 seconds: an administrator who runs longer tasks
+raises `limits.timeout_seconds` in `/etc/dbdatakit-sandbox/sandbox.yaml`.
 
 ## 10. Where this differs from the designs
 
