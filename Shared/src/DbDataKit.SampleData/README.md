@@ -130,6 +130,10 @@ are loaded. A seed owns its whole table: after a load, the table holds exactly t
   transaction, so a load that fails changes nothing. No delete guard runs: a seed that has lost most of its rows deletes them from the table,
   so a seed emptied by mistake empties its table. `PlanAsync`'s counts are how a deploy shows that before it loads.
 
+Both take `SeedLoadOptions` for a target whose tables keep a version column beside the model's columns: with `VersionColumn` set, an inserted row
+gets 1 in that column and an updated row its version plus one, and an unchanged row keeps its version. A seed that supplies that column itself is
+refused, naming its file.
+
 Both run every statement through the caller's `WriteGate` from `DbDataKit.Transfer`, on DuckDB, SQL Server or PostgreSQL. For example, a target
 whose `ref.country` holds `US`, `CA` and `XX`, loaded from a seed with `US` (a new population), `CA` (unchanged) and `MX`:
 

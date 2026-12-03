@@ -16,6 +16,11 @@ A Store model's tables deployed as a manual Runner task (plan 33 SC24, the Store
   runtime's (`dbdatastore --runner` sets `RemoteRunOptions.SlotFactory` to `StoreGrantConnections.SlotFactory`, with the SQL Server and
   PostgreSQL providers), so this library references no database driver and the Workspace, which builds the packages, reaches no data source.
 
+- A model's package also carries the model's seeds, `seeds/<model>/` of the project with `seeds/macros.sql` and `seeds/files/`, under
+  `files/seeds/` (`ModelSeeds.FilesOf`). When it does, `deploy` loads them after it creates or expands the tables, through the loader the
+  runtime sets (`ModelSeeds.Loader`), and the report's `seeds` says what each seed inserted, updated and deleted (or would, on a dry run).
+  This library runs no seed query: `dbdatastore` sets the loader, which runs them in DuckDB with `DbDataKit.SampleData`.
+
 `dbdatastore --runner` is the runtime's entry: it runs the task the runner names (`DBDATAKIT_TASK_NAME`).
 
 The Workspace makes these packages from a `store` project's build (`runner/<model>/` of the artifact) and stages one on a Runner from the
