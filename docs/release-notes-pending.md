@@ -607,3 +607,12 @@ example the variable names of plan 33 SC31a).
   the engine has a time limit, 120 seconds unless `build_time_limit_seconds` in `server.yaml` sets another (5 to 3600); a call that runs longer is
   answered "Build took too long" with exit code 124, and the draft does not change. What to do: nothing; a machine that has `dbdatabuild` installed
   only for the Workspace no longer needs it there.
+
+## A Seeds tab for build and store projects
+
+- **New: the Seeds tab of a build or store draft.** It lists each seed with its table, its row count, its key, its delete guard and its first rows
+  in the grid, run in the Workspace server as a deploy runs them; a seed a deploy would refuse shows its message. **Add seed** writes a new seed for
+  a table of the model that has none and opens it in Files. The Workspace's management API has the call `POST .../{id}/seeds` (viewer), and the
+  console relays it. What to do: nothing.
+- **New: a store model's dry run shows its seeds.** The Deploy tab and the Seeds tab list, after **Dry run**, the rows each seed would insert,
+  update and delete in the channel, and **Deploy** is offered when only a seed would change rows. What to do: nothing.
