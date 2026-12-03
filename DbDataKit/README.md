@@ -125,6 +125,23 @@ to anyone who is not an administrator unless an endpoint says otherwise. The web
 
 For the people signed in to the console: `GET /api/v1/state` (a viewer: the engine, the connection with secrets masked, each module's version in the registry against this binary, the migrations pending, where each setting came from) and `GET`/`POST /api/v1/state/maintenance` (an administrator puts the console into maintenance with `{"enabled": true, "reason": "..."}`: everything but the sign-in, the web app's files, the health endpoints and an administrator's own requests answers 503 with `Retry-After` and the reason, and `idle` says when what was in flight has finished). Every change and every refusal is in the audit as `state.maintenance`. Nothing is persisted: a restart leaves maintenance, which a move of the state needs anyway (`dbdatakit state move`). The same endpoints are on a paired server's management API; the shared component is `DbDataKit.State.Api`.
 
+## Configuration history
+
+The console keeps its configuration files in git: its directory is a git repository, and each change the console makes to those files is a
+commit naming who made it. The files kept are the connections (`connections/`), the install agent policy (`agent-policy.yml`), the bindings
+(`bindings.yml`) and the agents' definitions and skills (`agents/`, `skills/`). The console writes a `.gitignore` that lets in only these, so the
+state database, the certificate, the secret store and the knowledge projects never enter the repository.
+
+- A change made on a screen or through the API is committed in the name of the signed-in person: Ana saves the connection `crm` and the
+  history shows `Change the connection 'crm'` by Ana. A change the console makes on its own is committed by `the console`.
+- A file changed on the machine by hand is uncommitted until an administrator commits it (`POST /api/config/uncommitted/commit`, in their name)
+  or undoes it. `GET /api/config/uncommitted` lists such files.
+- `GET /api/config/history` lists the commits, newest first (`?path=connections/crm.yml` narrows them to one file);
+  `GET /api/config/commits/<sha>` shows what one changed.
+- `POST /api/config/commits/<sha>/revert` undoes a commit with a new commit in the administrator's name and writes the files back. It is refused
+  while files are uncommitted, and when a later commit changed the same lines, naming the files; nothing is written then.
+- A commit that fails is written to the console's log and does not undo the change: the file on disk is the configuration.
+
 ## The audit trail
 
 `ConsoleAuditTrail` (one middleware, after authentication) records into the install's `audit` module, service `dbdatakit`, what the console itself does: a sign-in with a passkey or Windows (`signin.*`), an invitation made and the person who redeemed it (`invite.*`), a person's roles or ways of signing in changed (`user.*`), a server paired, confirmed, rejected, linked or removed (`server.*`), any other change made through the console's API (`console.write`: state connections, upgrades, maintenance of the runner), and every write a signed-in person relays to a server (`relay.write`: who, which server, the method, the path, the status). An entry names the person by id (the Audit page shows the name the account has now), the server by id and by the name it had, and the outcome: `ok`, `refused` (401 or 403) or `failed`. Never a body, a query string, a value or a code. Not recorded: reads, a POST that only checks or previews (`check`, `diagnostics`, `validate`, `preview`, `sample`, `dry-run`, `test`, `query`, `search`, `lint`, `explain` as the last segment), the first halves of the sign-in ceremonies, a sign-in through the identity home (the home keeps its own), the state's maintenance (the state endpoints write `state.maintenance` themselves), a route that calls one of the console's operations (the operation records the call, below), and what is done by command on the machine (`user invite`: the person is seen when they redeem). A call nobody was signed in for that the policy closed is not recorded either.

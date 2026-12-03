@@ -307,7 +307,7 @@ public sealed class GitCommitService
         using var repo = new Repository(_repositoryRoot);
         var status = repo.RetrieveStatus(new StatusOptions { IncludeUntracked = true, RecurseUntrackedDirs = true });
         return [.. status.Where(e => e.State != FileStatus.Ignored && e.State != FileStatus.Unaltered)
-            .Select(e => new UncommittedFile(e.FilePath.Replace('\', '/'), e.State.HasFlag(FileStatus.NewInWorkdir) || e.State.HasFlag(FileStatus.NewInIndex) ? ConfigChangeKind.Added
+            .Select(e => new UncommittedFile(e.FilePath.Replace('\\', '/'), e.State.HasFlag(FileStatus.NewInWorkdir) || e.State.HasFlag(FileStatus.NewInIndex) ? ConfigChangeKind.Added
                 : e.State.HasFlag(FileStatus.DeletedFromWorkdir) || e.State.HasFlag(FileStatus.DeletedFromIndex) ? ConfigChangeKind.Deleted : ConfigChangeKind.Modified))
             .OrderBy(f => f.Path, StringComparer.Ordinal)];
     }
@@ -405,12 +405,6 @@ public sealed class GitCommitNotFoundException(string sha)
     public string Sha { get; } = sha;
 }
 
-/// <summary>One commit of the history of a path.</summary>
-/// <param name="Sha">The commit's id.</param>
-/// <param name="Message">Its message.</param>
-/// <param name="AuthorName">Who it is attributed to.</param>
-/// <param name="AuthorEmail">Their address (a console name for a change made through a console).</param>
-/// <param name="WhenUtc">When it was made.</param>
 /// <summary>A file changed on disk that no commit has taken.</summary>
 public sealed record UncommittedFile(string Path, ConfigChangeKind Kind);
 
@@ -423,6 +417,12 @@ public sealed class GitRevertConflictException(string sha, IReadOnlyList<string>
     public IReadOnlyList<string> Paths { get; } = paths;
 }
 
+/// <summary>One commit of the history of a path.</summary>
+/// <param name="Sha">The commit's id.</param>
+/// <param name="Message">Its message.</param>
+/// <param name="AuthorName">Who it is attributed to.</param>
+/// <param name="AuthorEmail">Their address (a console name for a change made through a console).</param>
+/// <param name="WhenUtc">When it was made.</param>
 public sealed record CommitInfo(string Sha, string Message, string AuthorName, string AuthorEmail, DateTimeOffset WhenUtc);
 
 /// <summary>What changed, and both sides of each changed file — what a diff editor renders from.</summary>

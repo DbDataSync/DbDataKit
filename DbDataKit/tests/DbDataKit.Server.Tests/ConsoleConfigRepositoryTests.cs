@@ -1,0 +1,93 @@
+using DbDataKit.Config.Git;
+
+namespace DbDataKit.Server.Tests;
+
+/// <summary>The console's configuration files kept in git: each change a commit naming its author, a hand edit shown as uncommitted, a commit undone.</summary>
+public sealed class ConsoleConfigRepositoryTests : IDisposable
+{
+    private readonly string directory = Path.Combine(Path.GetTempPath(), "ddk-console-config-git-" + Guid.NewGuid().ToString("N")[..8]);
+
+    public void Dispose()
+    {
+        if (!Directory.Exists(directory)) return;
+        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);   // git's objects are read-only
+        Directory.Delete(directory, recursive: true);
+    }
+
+    private string Write(string relative, string text)
+    {
+        var path = Path.Combine(directory, relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
+        return path;
+    }
+
+    [Fact]
+    public void A_change_is_a_commit_with_its_author_and_the_state_and_secrets_never_enter_it()
+    {
+        Write("state.db", "not configuration");
+        Write("secrets.json", "a secret");
+        var config = new ConsoleConfigRepository(directory);
+        Assert.True(config.Available);
+
+        var file = Write("connections/crm.yml", "connection: 2\nname: crm\n");
+        var sha = config.Commit([file], "Add the connection 'crm'", new ConfigActor("u1", "Ana"));
+
+        Assert.NotNull(sha);
+        var last = config.History().First();
+        Assert.Equal(("Add the connection 'crm'", "Ana"), (last.Message, last.AuthorName));
+        Assert.DoesNotContain(config.Uncommitted(), f => f.Path is "state.db" or "secrets.json");
+        Assert.Empty(config.Uncommitted());
+    }
+
+    [Fact]
+    public void A_change_made_with_no_request_is_the_consoles_own()
+    {
+        var config = new ConsoleConfigRepository(directory);
+        var file = Write("agent-policy.yml", "agent-policy: 1\n");
+        config.Commit([file], "Change the install agent policy");
+        Assert.Equal("the console", config.History().First().AuthorName);
+    }
+
+    [Fact]
+    public void A_hand_edit_shows_as_uncommitted_until_an_administrator_commits_it()
+    {
+        var config = new ConsoleConfigRepository(directory);
+        var file = Write("bindings.yml", "bindings: 1\n");
+        config.Commit([file], "Change the bindings", new ConfigActor("u1", "Ana"));
+
+        File.WriteAllText(file, "bindings: 1\n# by hand\n");
+
+        var changed = Assert.Single(config.Uncommitted());
+        Assert.Equal(("bindings.yml", ConfigChangeKind.Modified), (changed.Path, changed.Kind));
+        Assert.NotNull(config.CommitUncommitted(new ConfigActor("u2", "Bob"), null));
+        Assert.Empty(config.Uncommitted());
+        Assert.Equal("Bob", config.History().First().AuthorName);
+    }
+
+    [Fact]
+    public void Reverting_a_commit_restores_the_file()
+    {
+        var config = new ConsoleConfigRepository(directory);
+        var file = Write("connections/crm.yml", "connection: 2\nname: crm\nhost: a\n");
+        config.Commit([file], "Add the connection 'crm'", new ConfigActor("u1", "Ana"));
+        File.WriteAllText(file, "connection: 2\nname: crm\nhost: b\n");
+        var change = config.Commit([file], "Change the connection 'crm'", new ConfigActor("u1", "Ana"))!;
+
+        Assert.NotNull(config.Revert(change, new ConfigActor("u2", "Bob")));
+
+        Assert.Equal("connection: 2\nname: crm\nhost: a\n", File.ReadAllText(file));
+        Assert.Equal("Bob", config.History().First().AuthorName);
+    }
+
+    [Fact]
+    public void Removing_a_file_is_a_commit_too()
+    {
+        var config = new ConsoleConfigRepository(directory);
+        var file = Write("connections/crm.yml", "connection: 2\nname: crm\n");
+        config.Commit([file], "Add the connection 'crm'", new ConfigActor("u1", "Ana"));
+        File.Delete(file);
+        Assert.NotNull(config.Commit([file], "Remove the connection 'crm'", new ConfigActor("u1", "Ana")));
+        Assert.Empty(config.Uncommitted());
+    }
+}
