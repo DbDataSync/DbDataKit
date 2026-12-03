@@ -123,7 +123,7 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-9 | The Runner's and the Gateway's own operations (`DbDataKit.Operations`, used by their screens and command lines), offered on the console's `/mcp` by mapping them with `MapServerOperations`: packages, channels, runs; data sources, apps, semantic models. No server action is written again as a console operation; each server checks the person's roles | none | L | an MCP test through the console's `/mcp` publishes a package to `dev` and runs it, and adds a data source, each as the person, each change waiting in the console's inbox; the Runner's and the Gateway's `golden/mcp-tools.txt` list their operations |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-23 | The other services' configuration files kept in git as the console's are (the console's are built: `DbDataKit/README.md`, "Configuration history"): which services' files, and on which screen their history is, are still to be planned | none | M | a test on each service changes a file through its API and sees a commit with its author; a hand edit shows as uncommitted; reverting a commit restores the file |
 | AGENTTOOLS-23 | The other services' configuration files kept in git as the console's are (the console's are built: `DbDataKit/README.md`, "Configuration history"): which services' files, and on which screen their history is, are still to be planned | none | M | a test on each service changes a file through its API and sees a commit with its author; a hand edit shows as uncommitted; reverting a commit restores the file |
-| AGENTTOOLS-24 | One place to make an MCP client's token: the token form "Connect an outside agent" on the Approvals tab of the console's Agents page is removed, and the tab **MCP clients** (`docs/agent-tools.md`) is where a person registers a client, issues and revokes its tokens and removes it; the docs' paragraph on that form goes with it | none | S | the console's browser stories make every token on the MCP clients tab, and none finds the old form; in CI |
+| AGENTTOOLS-24 | One place to make an MCP client's token: the token form "Connect an outside agent" on the Approvals tab of the console's Agents page is removed, and the tab **MCP clients** (`docs/agent-tools.md`) is where a person registers a client, issues and revokes its tokens and removes it, and shows the two lines a client is configured with (the console's endpoint `https://<console>/mcp` and `Authorization: Bearer <token>`), as the old form does; the docs' paragraph on that form goes with it | none | S | the console's browser stories make every token on the MCP clients tab, and none finds the old form; in CI |
 | AGENTTOOLS-25 | A refused call's audit entry names its target: the pipeline reads the input the operation names as its target before it decides, and keeps only that value, so an entry's target is always that input whether the call ran, failed or was refused. Example: Vic, a viewer, presses Forget on `runner-1`, and the entry `server.forget`, refused, names `runner-1` | none | S | a pipeline test: a call refused for a missing role records the target input and nothing else of the input; the users', servers' and identity home's refusal tests name their targets; in CI |
 | AGENTTOOLS-26 | A failure reason for "another server failed": `OperationFailures.Upstream`, answered 502 on the web and recorded as `failed`, used by every operation that calls another server (`server link`, `server join` and the others). Example: Ana links `runner-1` with `gateway-1` while `gateway-1` is stopped, and the console answers 502 with "runner-1 could not pair with gateway-1: no answer" | none | S | a web endpoint test answers 502 for `Upstream`; the console's tests of `server link` and `server join` with a server that does not answer get 502 and a `failed` entry; in CI |
 | AGENTTOOLS-27 | `project list` on the Workspace lets in a person with a role on the server or in any project, and a result stage of the pipeline (R6) drops the projects the caller may not view, so the screen and an agent's `project_list_on_workspace` list the same projects. Example: Cy holds no role on the Workspace and is an author in `sales`; both list `sales` | none | M | an operation test and a console relay test: Cy's call lists `sales` only, a caller with no role anywhere is refused; in CI |
@@ -432,22 +432,6 @@ identity home sent as Basic credentials is held to the same two paths.
 2. Keep a Basic sign-in for MCP clients that cannot send a bearer header.
 
 **Recommendation.** Option 1: the MCP clients we know of send a bearer header.
-
-### AGENTTOOLS-P100: "Connect an outside agent" stays on the Agents page beside the MCP clients tab (default, awaiting the owner)
-
-**Context.** The Agents page's "Connect an outside agent" used to show a `ui mcp --report-to` command. It now shows the console's endpoint
-`https://<console>/mcp` and the line `Authorization: Bearer <token>` for a token of the person's MCP client of that name. The MCP clients tab
-also registers clients and issues tokens.
-
-**Scenario.** Tess makes a token named `claude-desktop` under "Connect an outside agent", copies the two lines into Claude Desktop's
-configuration, and her agent's calls appear in the record.
-
-**Options.**
-
-1. As built (the default): both stay.
-2. "Connect an outside agent" is removed and the MCP clients tab is the one place to make a token, with the same two lines shown.
-
-**Recommendation.** Option 2, as a small task of its own: two places to make the same token confuse people.
 
 ### AGENTTOOLS-P101: a token made before MCP clients existed signs in nowhere (default, awaiting the owner)
 
