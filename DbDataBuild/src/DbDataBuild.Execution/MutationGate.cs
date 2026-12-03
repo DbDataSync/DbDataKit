@@ -205,6 +205,16 @@ public sealed class MutationGate : IAsyncDisposable
         return new MutationGate(new WriteGate(new SharedExecutor(new AdoWriteExecutor(await write.OpenAsync(ct), write.Engine == "postgres")), Options(command, permitted, log, runId, dryRun: false)), command, permitted);
     }
 
+    /// <summary>
+    /// The write login opened for a shared library that writes through the shared gate with statements of its own (the seed loader of a deploy): the same checks, permissions and full-value log as this tool's gate, on the
+    /// shared executor, which binds the statements' portable parameters and runs their transaction. The returned gate is the only handle on the connection.
+    /// </summary>
+    public static async Task<WriteGate> OpenSharedAsync(LoginSettings write, DbDataKit.Dialect.ISqlDialect dialect, string command, StatementKind permitted, IStatementLog log, Guid runId, CancellationToken ct = default)
+    {
+        if (write.Login != Login.Write) throw new ArgumentException("The mutation gate needs the write login.", nameof(write));
+        return new WriteGate(new DbDataKit.Transfer.AdoWriteExecutor(await write.OpenAsync(ct), dialect), Options(command, permitted, log, runId, dryRun: false));
+    }
+
     /// <summary>A gate that runs every check and writes every log entry but never touches a database.</summary>
     public static MutationGate DryRunGate(string command, StatementKind permitted, IStatementLog log, Guid runId) =>
         new(new WriteGate(null, Options(command, permitted, log, runId, dryRun: true)), command, permitted);

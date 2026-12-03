@@ -13,7 +13,8 @@ public sealed record ModelDeployInput(bool DryRun = true, string Schema = "", st
 /// What a deploy found and did: <see cref="Action"/> is <c>create</c> (the schema had nothing of the model), <c>expand</c> (tables or columns were missing) or <c>none</c> (up to date); <see cref="Statements"/> are the descriptions of what ran
 /// (or would run, on a dry run); <see cref="Blocked"/> are the changes a deploy does not make (a planned contract step of its own), <see cref="Notes"/> what was noticed. A run output the model's screen reads.
 /// </summary>
-public sealed record ModelDeployReport(string Model, string Schema, string Engine, string Action, bool DryRun, bool Applied, List<string> Statements, List<string> Blocked, List<string> Notes);
+/// <see cref="Seeds"/> is what loading the model's seeds changed (or would change), one entry per seed; empty when the package has none.
+public sealed record ModelDeployReport(string Model, string Schema, string Engine, string Action, bool DryRun, bool Applied, List<string> Statements, List<string> Blocked, List<string> Notes, List<ModelSeedChange>? Seeds = null);
 
 /// <summary>The one connection a deploy uses: the model's storage, bound on the Runner (its write login).</summary>
 public sealed class ModelDeploySlots : Slots
@@ -51,6 +52,9 @@ public sealed class ModelDeployJob : RunnerJob<ModelDeployInput, NoProgress, Mod
         return load.Model ?? throw new TaskFailureException(TaskFailureKind.Permanent, $"The model in the package does not read: {string.Join(" ", load.Diagnostics.Select(d => d.ToString()))}");
     }
 
+    private static string PackageRoot() => Environment.GetEnvironmentVariable(RunnerProtocolNames.PackageDirectoryVariable)
+        ?? throw new InvalidOperationException($"{RunnerProtocolNames.PackageDirectoryVariable} is not set: the runner tells a task where its package's view is.");
+
     protected override async Task RunAsync(CancellationToken ct)
     {
         var model = await ReadModelAsync(Input.ModelFile, ct).ConfigureAwait(false);
@@ -80,6 +84,14 @@ public sealed class ModelDeployJob : RunnerJob<ModelDeployInput, NoProgress, Mod
                 await ModelStorage.ApplyExpandAsync(connection, plan, ct).ConfigureAwait(false);
                 report = report with { Applied = true };
             }
+        }
+
+        // the seeds load after the tables are there, in a transaction of their own; a deploy that is blocked loads none
+        if (report.Blocked.Count == 0 && ModelSeeds.Has(PackageRoot(), model.Name))
+        {
+            var loader = ModelSeeds.Loader ?? throw new TaskFailureException(TaskFailureKind.Permanent, $"The package carries seeds of {model.Name}, and this runtime does not load seeds.");
+            // a dry run of a model whose storage is not there yet has no table to count against: the loader counts each seed row as an insert
+            report = report with { Seeds = [.. await loader.LoadAsync(model, schema, engine, PackageRoot(), connection, Input.DryRun, ct).ConfigureAwait(false)] };
         }
 
         Status(Input.DryRun

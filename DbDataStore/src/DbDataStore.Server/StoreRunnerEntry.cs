@@ -36,6 +36,8 @@ public static class StoreRunnerEntry
             e.Cancel = true;
             cts.Cancel();
         };
+        // the deploy task loads the seeds a model's package carries with this runtime's loader, which runs them in DuckDB
+        ModelSeeds.Loader = new StoreSeeds();
         var options = new RemoteRunOptions { Client = "DbDataStore", SlotFactory = StoreGrantConnections.SlotFactory };
         var result = task switch
         {

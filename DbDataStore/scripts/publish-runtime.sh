@@ -12,8 +12,12 @@ VERSION="${VERSION:-$(dotnet msbuild src/DbDataStore.Server -getProperty:Version
 MANIFEST="$(scripts/runtime-manifest.sh "$RID" "$VERSION")"
 rm -rf "$OUT"
 mkdir -p "$OUT/files/bin"
+# The DuckDB engine of the pin (duckdb.pin at the repository root): a model's seeds run in DuckDB, so the runtime carries the engine.
+../scripts/fetch-duckdb.sh "$RID"
 dotnet publish src/DbDataStore.Server -c Release -r "$RID" --no-self-contained \
   -p:Version="${VERSION%%[-+]*}" -p:DebugType=none -p:DebugSymbols=false -o "$OUT/files/bin"
+case "$RID" in win-*) ENGINE=duckdb.dll ;; *) ENGINE=libduckdb.so ;; esac
+[ -f "$OUT/files/bin/$ENGINE" ] || { echo "$ENGINE is not in the published folder: the DuckDB engine would be missing from the runtime" >&2; exit 1; }
 printf '%s\n' "$MANIFEST" > "$OUT/package.yaml"
 ../DbDataBuild/scripts/runtime-sizes.sh "$OUT/files" 400 | tee "$OUT/sizes.txt"
 echo "The runtime package is in $OUT: package.yaml and files/."
