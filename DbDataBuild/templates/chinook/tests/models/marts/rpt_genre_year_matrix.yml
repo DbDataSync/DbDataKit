@@ -4,9 +4,13 @@ cases:
   - name: a column per year, NULL for a year with no revenue
     given:
       marts.agg_genre_revenue:
-        - {year: 2021, genre_name: Rock, revenue: 10.00, units: 10, share_of_year: 1.0, revenue_rank: 1, revenue_to_date: 10.00}
-        - {year: 2022, genre_name: Rock, revenue: 15.50, units: 15, share_of_year: 0.5, revenue_rank: 1, revenue_to_date: 25.50}
-        - {year: 2022, genre_name: Jazz, revenue: 15.50, units: 15, share_of_year: 0.5, revenue_rank: 2, revenue_to_date: 15.50}
+        columns: [year, genre_name, revenue, units, share_of_year, revenue_rank, revenue_to_date]
+        rows:
+          - [2021, Rock, 10.00, 10, 1.0, 1, 10.00]
+          - [2022, Rock, 15.50, 15, 0.5, 1, 25.50]
+          - [2022, Jazz, 15.50, 15, 0.5, 2, 15.50]
     expect:
-      - {genre_name: Rock, revenue_2021: 10.00, revenue_2022: 15.50, revenue_2023: null, revenue_2024: null}
-      - {genre_name: Jazz, revenue_2021: null, revenue_2022: 15.50, revenue_2023: null, revenue_2024: null}
+      columns: [genre_name, revenue_2021, revenue_2022, revenue_2023, revenue_2024]
+      rows:
+        - [Rock, 10.00, 15.50, null, null]
+        - [Jazz, null, 15.50, null, null]

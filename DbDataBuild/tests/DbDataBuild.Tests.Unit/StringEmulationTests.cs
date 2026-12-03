@@ -34,12 +34,12 @@ public class StringEmulationTests
         Write(dir, "models/marts/joined.sql", "SELECT count(*) AS n FROM src.codes a JOIN src.codes b ON a.code = b.code\n");
         Write(dir, "models/marts/filtered.yml", "name: marts.filtered\nkind: full\n" + cols);
         Write(dir, "models/marts/filtered.sql", "SELECT count(*) AS n FROM src.codes WHERE code = 'a' AND code IN ('a', 'q')\n");
-        const string given = "    given:\n      src.codes:\n        - {id: 1, code: \"a\"}\n        - {id: 2, code: \"A\"}\n        - {id: 3, code: \"a \"}\n";
-        Write(dir, "tests/models/marts/groups.yml", $"model: marts.groups\ncases:\n  - name: groups\n{given}    expect: [{{n: {groups}}}]\n");
-        Write(dir, "tests/models/marts/joined.yml", $"model: marts.joined\ncases:\n  - name: joined\n{given}    expect: [{{n: {joined}}}]\n");
+        const string given = "    given:\n      src.codes:\n        columns: [id, code]\n        rows:\n          - [1, \"a\"]\n          - [2, \"A\"]\n          - [3, \"a \"]\n";
+        Write(dir, "tests/models/marts/groups.yml", $"model: marts.groups\ncases:\n  - name: groups\n{given}    expect: {{columns: [n], rows: [[{groups}]]}}\n");
+        Write(dir, "tests/models/marts/joined.yml", $"model: marts.joined\ncases:\n  - name: joined\n{given}    expect: {{columns: [n], rows: [[{joined}]]}}\n");
         // how many rows are `a`, written as the filter: the case and the space decide
         var filtered = (@case == "insensitive" ? 2 : 1) + (trailing == "ignored" ? 1 : 0);
-        Write(dir, "tests/models/marts/filtered.yml", $"model: marts.filtered\ncases:\n  - name: filtered\n{given}    expect: [{{n: {filtered}}}]\n");
+        Write(dir, "tests/models/marts/filtered.yml", $"model: marts.filtered\ncases:\n  - name: filtered\n{given}    expect: {{columns: [n], rows: [[{filtered}]]}}\n");
         return dir;
     }
 

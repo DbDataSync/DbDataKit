@@ -84,6 +84,10 @@ file for a table the project does not declare fails as a query for one does.
 `SampleDataException`. `TableRows.InsertFixed` and `TableRows.TopUp` load a parsed file into a DuckDB table of its shape, for code that keeps rows
 in the same format elsewhere.
 
+Build's model tests write each `given` table and `expect` as the same block inside the test file: `columns` and `rows`, with no `hints`
+(`DbDataBuild/DESIGN.md`, 9.8). Build turns each block into a `TableFile` and loads it with `TableRows.InsertFixed`, so its values follow the rules
+above and a value that does not cast names its block and line.
+
 ## Data files
 
 A query can read a data file of any format DuckDB reads (CSV, JSON, Parquet and the rest) kept under `samples/files/`, by a path relative to the

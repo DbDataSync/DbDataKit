@@ -1087,7 +1087,7 @@ SELECT model, column_name FROM metadata_columns WHERE model_kind NOT IN ('mapped
 
 **Gating (version 1 as built).** `tests: { gate: { tags: [critical] } }` in `dbdatabuild.yml` names the groups: `plan`, `check` and `run` run the tests with those tags (offline, in DuckDB, after the project validates and before the target is read) and a test that fails or cannot run refuses the plan ("Nothing was planned: a test tagged critical ...", exit 1, the failing tests printed); a pass is printed ("Test gate (tags critical): 3 test(s): 3 passed"). Tests with other tags only advise, as before; `apply` does not run tests (it runs a plan that was gated when it was made). **Not built, still designed for:** a severity floor in the gate, recording the gate's result in the plan file and in the plan hash (today it is in the command's output only), and gating `apply`.
 
-**Model tests** (`tests/models/<name>.yml`, as built). A file tests one model: `<name>` is the path under `tests/models/` with `/` as `.` and is the model's name unless `model:` says otherwise. Settings (`description`, `severity`, `tags`) are `#` comments at the top of the file, as `--` comments are in a rule; the owner expects most model YAML settings to be allowed that way in a future version. A case has a `name`, `given` rows per table the query reads, and `expect` and/or `assert`:
+**Model tests** (`tests/models/<name>.yml`, as built, format 2). A file tests one model: `<name>` is the path under `tests/models/` with `/` as `.` and is the model's name unless `model:` says otherwise. Settings (`description`, `severity`, `tags`) are `#` comments at the top of the file, as `--` comments are in a rule; the owner expects most model YAML settings to be allowed that way in a future version. A case has a `name`, `given` rows per table the query reads, and `expect` and/or `assert`. Each `given` table and `expect` is a table block, the block of the table file (`Shared/src/DbDataKit.SampleData/README.md`, "Table files"): `columns` names the columns once and each row of `rows` is a list of values in that order; `expect` may add `ordered: true`:
 
 ```yaml
 # tags: critical
@@ -1095,17 +1095,26 @@ cases:
   - name: keeps null amounts
     given:
       staging.orders:                      # a mapped model, or another model: its declared columns
-        - {order_id: 1, amount: 10.00}
-        - {order_id: 2, amount: null}
-    expect:                                # a list of rows, or {rows: [...], ordered: true}
-      - {order_id: 1, amount: 10.00}
-      - {order_id: 2, amount: null}
+        columns: [order_id, amount]
+        rows:
+          - [1, 10.00]
+          - [2, null]
+    expect:                                # add `ordered: true` when the order matters
+      columns: [order_id, amount]
+      rows:
+        - [1, 10.00]
+        - [2, null]
   - name: amounts are never negative
-    given: {staging.orders: [{order_id: 1, amount: 5}]}
+    given:
+      staging.orders: {columns: [order_id, amount], rows: [[1, 5]]}
     assert: SELECT * FROM result WHERE amount < 0     # violations, like a rule
+  - name: no orders, no rows
+    expect: {columns: [order_id], rows: []}
 ```
 
-All scalars are read as strings and cast by DuckDB to the declared type of their column (`10` is `10.00` for a `DECIMAL(14, 2)`); a plain `null`, `~` or empty value is NULL and the *quoted* text `"null"` is the string (the YAML reader records whether a scalar was quoted for exactly this). A column left out of a row is NULL; a `given` row that leaves out a NOT NULL column, names a column the table does not declare, or a `given` table the query does not read, is an error (DDB-602), as is a value that does not cast. A table the query reads that is not given is empty. The tool creates the tables in an in-memory DuckDB from the declared columns of the models the query reads, fills them with the `given` rows, runs the model's query **as written** into a table named `result`, casts it to the declared output columns and types, and compares with `expect` using `EXCEPT ALL` both ways: duplicates count and order does not matter unless `ordered: true`. A difference is a failure (DDB-601) whose rows carry `_diff` (`missing`: expected and not returned; `unexpected`: returned and not expected), or for `ordered`, the positions that differ. `assert` is a single SELECT (DDB-603 otherwise) over `result`, one violation per row. Each case is one entry of `data.tests[]` (`<name>::<case>`, kind `model`, with `model` and `case`); severity and tags are the file's. The test's DuckDB has external access and extension loading off: a query that reads a file (`read_csv('/etc/passwd')`) or an address (`read_parquet('https://...')`), turns external access back on or loads an extension is an error with DuckDB's refusal (`Permission Error: Cannot access file ...`).
+All scalars are read as strings and cast by DuckDB to the declared type of their column (`10` is `10.00` for a `DECIMAL(14, 2)`); a plain `null`, `~` or empty value is NULL and the *quoted* text `"null"` is the string (the YAML reader records whether a scalar was quoted for exactly this). A row gives a value for every column of `columns` (`null` where it has none); a column left out of `columns` is NULL in every row. A block's rows load with the table file's rules (`TableRows.InsertFixed`), with no key, so a case may give the same key twice. These are errors (DDB-602), each naming the block and, where there is one, the line: a `given` table the query does not read, a column the table does not declare (in `expect`, one the model does not declare), a `given` block whose `columns` leave out a NOT NULL column or whose row has NULL in one, and a value that does not cast (`` `given` of staging.orders, line 12: `one` is not a value of `order_id` (BIGINT).``). A table the query reads that is not given is empty. The tool creates the tables in an in-memory DuckDB from the declared columns of the models the query reads, fills them with the `given` rows, runs the model's query **as written** into a table named `result`, casts it to the declared output columns and types, and compares with `expect` using `EXCEPT ALL` both ways: duplicates count and order does not matter unless `ordered: true`. A difference is a failure (DDB-601) whose rows carry `_diff` (`missing`: expected and not returned; `unexpected`: returned and not expected), or for `ordered`, the positions that differ. `assert` is a single SELECT (DDB-603 otherwise) over `result`, one violation per row. Each case is one entry of `data.tests[]` (`<name>::<case>`, kind `model`, with `model` and `case`); severity and tags are the file's. The test's DuckDB has external access and extension loading off: a query that reads a file (`read_csv('/etc/passwd')`) or an address (`read_parquet('https://...')`), turns external access back on or loads an extension is an error with DuckDB's refusal (`Permission Error: Cannot access file ...`).
+
+**Format 1 is refused.** The first format wrote each row as a mapping of column to value (`- {order_id: 1, amount: 10.00}`, and `expect: {rows: [...], ordered: true}`). The file has no version key: the reader recognises format 1 by its rows, and reports the file once as DDB-106, naming it, with the rewrite (`{order_id: 1, amount: 10.00}` becomes the row `[1, 10.00]` under `columns: [order_id, amount]`). The file is then a damaged test (an error entry of `data.tests[]`), and the others still run. The format is registered as `build-model-test` in `docs/formats.json`; `schemas/model-test.schema.json` describes format 2.
 
 These tests check a model's **logic in DuckDB**: the lowering to each engine is tested against real engines, and running a case on a target would be a separate opt-in effect class. Not covered yet: floating-point tolerance, parameterized loads and the multi-run behaviour of incremental kinds, nested types (arrays, structs) as values.
 

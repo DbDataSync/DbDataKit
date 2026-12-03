@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "model-test.schema.json",
   "title": "DbDataBuild model test file",
-  "description": "A model test file (tests/models/<name>.yml): cases of given rows and what the model's query must return for them, run in an in-memory DuckDB. The file's name is the test and, unless `model` says otherwise, the model it tests. Severity, tags and description are `#` comments at the top of the file, not keys. Values are read as text and cast by DuckDB to the column's declared type; a plain null or empty value is NULL. This schema is for editors; `dbdatabuild project validate` applies the same rules plus the semantic ones (the tables and columns given exist).",
+  "description": "A model test file (tests/models/<name>.yml), format 2: cases of given rows and what the model's query must return for them, run in an in-memory DuckDB. The file's name is the test and, unless `model` says otherwise, the model it tests. Severity, tags and description are `#` comments at the top of the file, not keys. Each given table and `expect` is a table block: `columns` named once and each row a list of values in that order. Values are read as text and cast by DuckDB to the column's declared type; a plain null, ~ or empty value is NULL. A file of format 1 (rows as mappings of column to value) is refused. This schema is for editors; `dbdatabuild project tests run` applies the same rules plus the semantic ones (the tables and columns given exist).",
   "type": "object",
   "additionalProperties": false,
   "required": ["cases"],
@@ -20,24 +20,20 @@
         "properties": {
           "name": { "description": "Unique within the file.", "type": "string", "minLength": 1 },
           "given": {
-            "description": "Rows for each table the model's query reads, by table name. A column left out of a row is NULL; a table not given is empty.",
+            "description": "Rows for each table the model's query reads, by table name, each a table block. A column left out of `columns` is NULL; a table not given is empty.",
             "type": "object",
-            "additionalProperties": { "$ref": "#/$defs/rows" }
+            "additionalProperties": { "$ref": "#/$defs/block" }
           },
           "expect": {
-            "description": "The rows the query must return, as a list, or as a mapping with `rows` and `ordered: true` when the order matters. Duplicates count.",
-            "oneOf": [
-              { "$ref": "#/$defs/rows" },
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["rows"],
-                "properties": {
-                  "rows": { "$ref": "#/$defs/rows" },
-                  "ordered": { "description": "The rows must come back in this order.", "type": ["boolean", "string"], "enum": [true, false, "true", "false"] }
-                }
-              }
-            ]
+            "description": "The rows the query must return, as a table block, with `ordered: true` when the order matters. Duplicates count.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["columns", "rows"],
+            "properties": {
+              "columns": { "$ref": "#/$defs/columns" },
+              "rows": { "$ref": "#/$defs/rows" },
+              "ordered": { "description": "The rows must come back in this order.", "type": ["boolean", "string"], "enum": [true, false, "true", "false"] }
+            }
           },
           "assert": { "description": "A single SELECT over the table `result` that returns the violating rows; no rows means the case passes.", "type": "string", "minLength": 1 }
         }
@@ -45,12 +41,29 @@
     }
   },
   "$defs": {
+    "block": {
+      "description": "A table block: `columns` named once and each row a list of values in that order.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["columns", "rows"],
+      "properties": {
+        "columns": { "$ref": "#/$defs/columns" },
+        "rows": { "$ref": "#/$defs/rows" }
+      }
+    },
+    "columns": {
+      "description": "The names of the columns the rows give, in their order; each once.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
     "rows": {
+      "description": "The rows, each a list of values in the order of `columns`; `[]` for no rows.",
       "type": "array",
       "items": {
-        "description": "One row: column name to value.",
-        "type": "object",
-        "additionalProperties": { "type": ["string", "number", "boolean", "null"] }
+        "description": "One row: a value for every column, `null` where it has none.",
+        "type": "array",
+        "items": { "type": ["string", "number", "boolean", "null"] }
       }
     }
   }

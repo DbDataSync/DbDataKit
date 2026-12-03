@@ -127,13 +127,19 @@ cases:
   - name: keeps null amounts
     given:
       staging.orders:                 # each table the query reads (mapped models and other models); unlisted tables are empty
-        - {order_id: 1, amount: 10.00}
-        - {order_id: 2, amount: null}   # a plain null is NULL; "null" in quotes is text; a column left out is NULL
-    expect:                           # rows the query must return (cast to the declared types); {rows: [...], ordered: true} to check order
-      - {order_id: 1, amount: 10.00}
-      - {order_id: 2, amount: null}
+        columns: [order_id, amount]   # the columns once; a column left out is NULL
+        rows:
+          - [1, 10.00]
+          - [2, null]                 # a plain null is NULL; "null" in quotes is text
+    expect:                           # rows the query must return (cast to the declared types); add `ordered: true` to check order
+      columns: [order_id, amount]
+      rows:
+        - [1, 10.00]
+        - [2, null]
     assert: SELECT * FROM result WHERE amount < 0    # optional: violations over the table `result`
 ```
+
+Each `given` table and `expect` is a table block: `columns` once, then each row a list of values in that order (`{columns: [order_id], rows: []}` for no rows). A file whose rows are mappings (`- {order_id: 1}`) is the old format and is refused; rewrite it as a block.
 
 `project tests run --kind model` runs them in DuckDB (the query as written, no target). A failure shows `_diff` rows (`missing` or `unexpected`). Write the expected rows from what the model *should* do, not by copying its output: a test copied from the output cannot fail.
 

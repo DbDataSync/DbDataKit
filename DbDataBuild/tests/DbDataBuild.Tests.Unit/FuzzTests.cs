@@ -172,7 +172,7 @@ public class FuzzTests
         ("native", "models/staging/ext.native.sql", "SELECT 1 AS n, 'x' AS s\n"),
         ("native_yaml", "models/staging/ext.yml", "name: staging.ext\nkind: {native: {access: select}}\nreads: [staging.events]\ntrack_definition: [dbo.fn_x, public.f(date)]\nparameters:\n  p: {type: NAME, value: events}\ncolumns:\n  - {name: n, type: INTEGER}\n  - {name: s, type: VARCHAR}\n"),
         ("metadata_test", "tests/metadata/rule.sql", "-- tags: naming\n-- severity: warn\nSELECT name FROM metadata_models WHERE name LIKE 'x%'\n"),
-        ("model_test", "tests/models/marts/fct_events.yml", "tests:\n  - name: one row\n    given:\n      staging.events:\n        - {event_id: 1, event_ts: '2024-01-01 00:00:00', seq: 1}\n    expect:\n      - {event_id: 1}\n"),
+        ("model_test", "tests/models/marts/fct_events.yml", "cases:\n  - name: one row\n    given:\n      staging.events:\n        columns: [event_id, event_ts, seq]\n        rows:\n          - [1, '2024-01-01 00:00:00', 1]\n    expect:\n      columns: [event_id]\n      rows:\n        - [1]\n      ordered: true\n"),
         ("head", "models/marts/head.sql", "CREATE TABLE marts.head WITH (kind = full_replace, unique_key = (event_id), time_column = event_ts, lookback = 3) AS\nSELECT event_id FROM staging.events\n"),
     ];
 
