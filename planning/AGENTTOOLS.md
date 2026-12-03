@@ -49,8 +49,9 @@ keep that model from being a rework (R1 to R8).
   them after its own. `AgentAdministersIdentityHomeTests`: an agent makes a group through `/mcp`, waiting in the inbox. The `identity` verbs of
   planning/CLI.md are still commands on the home's state (CLI-5).
 - **The command surface** (`Shared/src/DbDataKit.Cli`): a `Noun`/`Verb` per command with a spec, a JSON Schema for its output, an effect class and
-  traits. `ui mcp` (stdio) is generated from it, and so are an agent's tools made of commands (`CommandTools.From`, which the console's
-  built-in agent no longer uses). These are command-line verbs, run in process.
+  traits. An agent's tools made of commands (`CommandTools.From`, which the console's built-in agent no longer uses) are generated from it
+  (`OfferedCommands`). These are command-line verbs, run in process. No program has `ui mcp`: it is an unknown command, and no code starts a
+  stdio MCP server.
 - **Web controllers do not use the command surface.** They call host services (`KnowledgeController` → `ConsoleKnowledge`, `BacklogController` →
   `ConsoleBacklog`), which some verbs also call; an operation's input schema, permission check and approval rule are written separately for the API and for
   the command.
@@ -84,11 +85,10 @@ keep that model from being a rework (R1 to R8).
   module) through an **external model connection** (a `model-provider` connection with `provider: external` and its `locality`, read by
   `ModelProviderConnection` and listed on the Models tab; `McpClientConnections` in the console: every signed-in person may use every one, and
   removing one removes its clients and their tokens) and issues each a token; the token, as a bearer token, signs in as that person through that client (`IAgentClientCredentials`,
-  `AgentClientClaims` in `DbDataKit.Web`) and reaches only `/mcp`, `/api/agents/whoami` and `/api/agents/outside/` (`docs/agent-tools.md`, "MCP clients").
+  `AgentClientClaims` in `DbDataKit.Web`) and reaches only `/mcp` and `/api/agents/whoami` (`docs/agent-tools.md`, "MCP clients").
   `AgentClientClaims.Caller` makes such a principal's operation caller an agent's call through the client, with the client's connection as
   `OperationCaller.ModelConnection`. The Agents page's outside-agent token is
-  a token of the person's client of that name; its Basic sign-in (`AgentTokenCredentials`) is what a local `ui mcp --report-to` uses to record what
-  it asked and ran.
+  a token of the person's client of that name, sent as a bearer token.
 - **The Gateway's operations** (`GatewayOperations` in `DbDataGateway.Server`, `docs/agent-tools.md`, "The Gateway's tools"): `semantic-model
   list|describe|query|explain|members`, `view list|validate`, `dashboard draft`, `report draft`, `layout add`, `view pin`, `entity-model
   list|describe`, `entity-row list|show|history|write`, `entity-draft list|show|discard|submit`, `change-request list|show`, over the serving services and the group's store as the person (`GroupStoreApi`'s role-free paths; its routes keep their own role
@@ -104,7 +104,7 @@ keep that model from being a rework (R1 to R8).
 - **Model providers** (`DbDataKit.Agents.Providers`, connection kind `model-provider`, `models/_slots.yml`); the agent loop, approvals by traits
   (`PromptingResolver`: the strictest of three layers), limits, context.
 - **Data rules for agents** (`docs/agent-tools.md`, "Agent data rules"): the trait `reads-data`; `McpOptions.RefuseData` (drops every command
-  that reads data from `ui mcp`); the install policy's `data-rules:`, a list of rules, each a `match` (`channel`, `agent: outside|built-in`,
+  that reads data from an agent's command tools); the install policy's `data-rules:`, a list of rules, each a `match` (`channel`, `agent: outside|built-in`,
   `model-provider`, `model-location`) and `actions` (`reads-data: allow|ask|refuse`), enforced for operations by `AgentDataRuleStage`, every
   applying rule read and the strictest winning; the earlier mapping form and the key `mcp-client` are refused naming the file; the Agents page writes
   its cloud setting as `match: { model-location: cloud }` and tenant only as `fallback: { cloud: refuse }`. `model-provider` and `model-location`
@@ -112,8 +112,7 @@ keep that model from being a rework (R1 to R8).
   of an outside agent's MCP client. The console does not start while `agent-policy.yml` has an error; while the file does not read, the stage
   refuses every agent's call naming the file and its first error, and it refuses an agent's call whose connection's location cannot be read,
   naming the connection. The pipeline refuses an agent's call that names no model provider or MCP client (`Via`), as the kind `caller`. No
-  masking or sample data for agents. The
-  console's agent and `ui mcp` call commands, which do not read the rules.
+  masking or sample data for agents.
 
 ## Tasks
 
@@ -122,7 +121,6 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-7 | Console operations, area by area (one task branch each; the console's own users and invitations, the identity home's administration and the console's servers with their join tokens are built: "What exists today"): connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input properties that identify what it acts on (its target, for example a note's id), and its audit entry records the first one the call gives, as the management API does; nothing else of the input is recorded; when an area calls operations, the console's audit trail stops recording its routes (`DbDataKit/README.md`, "The audit trail") | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; in each area, a test sees a person's click on its screen recorded as one entry written by the operation and none by the trail, and a person's `reads-definitions` call not recorded while an agent's same call is; an operation that stores roles passes `OperationSurface.Audit` with the mark and is listed by `OperationSurface.RoleStoring` |
 | AGENTTOOLS-8 | The rest of the Workspace's operations (the project's life from a draft to a build is built: "What exists today"): publishing a build of a project of every kind through the console's `/mcp` (the console's deploy, `POST /api/deploys`, becomes an operation of the delivery area of AGENTTOOLS-7, since the Workspace never calls a Runner or a Gateway; no Workspace action is written again as a console operation); preview (an app's built page, a Build draft's compile, lowered text, lineage and sample, a Sync draft's scripts, provisioning plan and Designer questions) and the other calls of the Workspace's screens as operations; the rest of the Workspace's screens calling the operations as they are built, with no role check of their own (the project list, a draft's changes, merge, history, move and push, builds, and the Build and Sync previews; "The first version of permissions"), the console's relay then forwarding each unchecked; the command line's `project create`, `project list` and `workspace list` calling them (planning/CLI.md: they become the operations' verbs, run on the server's directory as the machine's operator holding `admin`, so `project create <id>` becomes `project create --project <id>`, named in the release notes); the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay, its tools the Workspace's operations on one draft; the relay to the deleted Build server goes) | AGENTTOOLS-7 | L | `AgentAuthorsOnWorkspaceTests` also publishes the build of a build, a sync and a store project through `/mcp` as the person, the deploy waiting in the console's inbox; the Workspace's screens' tests pass unchanged on the operations; `WorkspaceServerTests` pass with the command line on the operations; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
 | AGENTTOOLS-9 | The Runner's and the Gateway's own operations (`DbDataKit.Operations`, used by their screens and command lines), offered on the console's `/mcp` by mapping them with `MapServerOperations`: packages, channels, runs; data sources, apps, semantic models. No server action is written again as a console operation; each server checks the person's roles | none | L | an MCP test through the console's `/mcp` publishes a package to `dev` and runs it, and adds a data source, each as the person, each change waiting in the console's inbox; the Runner's and the Gateway's `golden/mcp-tools.txt` list their operations |
-| AGENTTOOLS-13 | Remove `ui mcp` from every product (Build's own MCP server included) once the console's and the Gateway's MCP endpoints serve operations; with it `--ask`, `--report-to` and the console's `/api/agents/outside/` and the adapter of AGENTTOOLS-4 for the old token. `ui mcp` is simply removed: it is an unknown command, as any other, with no message naming a replacement, and its removal is noted in `docs/release-notes-pending.md` when it lands; voids `docs/agent-tools.md` ("Model Context Protocol: `ui mcp`", "Recording and asking in the console"), `DbDataBuild/docs/agents.md` (its MCP server), `McpServerTests`, `McpApprovalTests`, `McpReportTests` and Build's `McpServerTests`, each updated or deleted in the same pull request | none | M | `ui mcp` in each product is refused as an unknown command, as any other, and no test looks for a sentence naming a replacement; `docs/release-notes-pending.md` notes the removal; no code path starts a stdio MCP server; the goldens are of operations |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-23 | The other services' configuration files kept in git as the console's are (the console's are built: `DbDataKit/README.md`, "Configuration history"): which services' files, and on which screen their history is, are still to be planned | none | M | a test on each service changes a file through its API and sees a commit with its author; a hand edit shows as uncommitted; reverting a commit restores the file |
 | AGENTTOOLS-23 | The other services' configuration files kept in git as the console's are (the console's are built: `DbDataKit/README.md`, "Configuration history"): which services' files, and on which screen their history is, are still to be planned | none | M | a test on each service changes a file through its API and sees a commit with its author; a hand edit shows as uncommitted; reverting a commit restores the file |
 
@@ -990,3 +988,125 @@ Ana as a home person and gives her no rows, whatever the rules say.
    `AgentReadsOnGatewayTests` through the rules.
 
 **Recommendation.** Option 2 as its own task, after the owner settles the open design; option 1 meanwhile.
+
+### AGENTTOOLS-P96: how Build's web page is opened now that `ui mcp` is gone (awaiting the owner)
+
+**Context.** Build's web page (`DbDataBuild/src/DbDataBuild.Cli/Web/`) was opened only through `ui mcp`: its `show` tool returned a one-time link,
+and a host with MCP Apps embedded it. With `ui mcp` removed, no command starts the page. The owner's answer was to keep the page if it does
+something the other screens do not. Compared with the Workspace's build screens, the Runner's screens and the console, only the page:
+
+- makes a deploy plan against a connection and asks the person each of the plan's questions, with options and the tool's proposal, writing the
+  answers to `.dbdatabuild/web-answers.yml` (the Runner's `apply_plan` applies a plan with allowances, but no screen answers plan questions);
+- shows the support matrix (the constructs per target and the rewrites);
+- compares two tables of a target with values shown only when the person ticks "Show values" (the Runner's `compare` task covers part of it);
+- runs the project's tests and shows the violating rows (the Workspace does this only through a Runner task, in part).
+
+So the page stays, unchanged except that its MCP carrier (the `mcp` transport in `index.html`, `PageHtml`'s transport argument) is gone. Its server
+is tested in process by `WebServerTests`, `WebActionsTests`, `OneTimeLinkTests` and `WebApplyConformanceTests`. Its Playwright suite
+(`DbDataBuild/tests/DbDataBuild.Web.Tests`) cannot start it, so the job `playwright` is removed from `dbdatabuild-ci.yml` (a default); the suite's
+files stay as they were. `docs/architecture.md` also plans to remove `dbdatabuild` itself, which would take the page with it.
+
+**Scenario.** Ana has a build project and a connection to a test database. She wants to make a deploy plan and answer its two questions about a
+renamed column in a browser. Today nothing opens the page; she runs `dbdatabuild connection deploy` on a terminal and answers in `ui terminal`.
+
+**Options.**
+
+1. Leave the page with no way to open it until the Workspace's build project covers the four things above; then delete the page, its Playwright
+   suite and `ToolSurface`.
+2. A command of Build's own, `dbdatabuild ui web --project . [--allow-apply]`, prints a one-time link on the terminal (the server and the link
+   exist; only the command is missing). The Playwright fixture starts that command and the job comes back.
+3. The four things become tasks of the Workspace's build project (a plan's questions answered on its plan screen, the support matrix, a table
+   diff, tests with violating rows), and the page is deleted when they land.
+
+**Recommendation.** Option 3, with option 1 until then: `dbdatabuild` is planned to go, so a new command for it would be removed again.
+
+### AGENTTOOLS-P97: the Runner's golden lists commands until it has operations (default, awaiting the owner)
+
+**Context.** The goldens `mcp-tools.txt` of the Gateway and the Workspace now list operations only. The Runner has no operations yet
+(AGENTTOOLS-9), so its golden still lists its command verbs.
+
+**Scenario.** A developer adds a verb `runs prune` to the Runner: a line is added to its golden. Adding `views prune` to the Gateway adds none.
+
+**Options.**
+
+1. As built (the default): the Runner's golden lists commands until AGENTTOOLS-9 gives it operations, then lists only those.
+2. The Runner's golden is emptied now, so no golden lists commands.
+
+**Recommendation.** Option 1: the golden keeps catching a change to what an agent on the Runner is offered.
+
+### AGENTTOOLS-P98: `OfferedCommands` and `McpOptions` stay (default, awaiting the owner)
+
+**Context.** With the stdio server gone, the rule of which commands an agent is offered still serves `CommandTools.From` (tests),
+`AgentCatalog.Of` (agent packages) and `CommandSurface.Golden`. It stays in `Shared/src/DbDataKit.Cli/OfferedCommands.cs`, and `McpOptions` keeps
+its name, without `Gate`.
+
+**Scenario.** An agent package's command tools still leave out `server run` and every changing verb unless writes are allowed, as before.
+
+**Options.**
+
+1. As built (the default).
+2. Rename `McpOptions` to `AgentToolOptions` now, since no MCP server reads it.
+3. Remove the command tools entirely once every agent works through operations, with the rule.
+
+**Recommendation.** Option 1 now, option 3 when AGENTTOOLS-7 to AGENTTOOLS-9 have made operations of the last commands an agent uses.
+
+### AGENTTOOLS-P99: a token signs in only as a bearer token on `/mcp` and `/api/agents/whoami` (default, awaiting the owner)
+
+**Context.** The Basic sign-in of the old outside-agent token was there for `ui mcp --report-to`. It is removed with the outside routes. A token
+of an MCP client signs in only as `Authorization: Bearer <token>`, and only on `/mcp` and `/api/agents/whoami`. A personal access token of the
+identity home sent as Basic credentials is held to the same two paths.
+
+**Scenario.** `curl -u ana:<token> https://console.example.com/api/agents/whoami` with an agent's token gets 401; the same call with
+`-H "Authorization: Bearer <token>"` answers who Ana's client is.
+
+**Options.**
+
+1. As built (the default).
+2. Keep a Basic sign-in for MCP clients that cannot send a bearer header.
+
+**Recommendation.** Option 1: the MCP clients we know of send a bearer header.
+
+### AGENTTOOLS-P100: "Connect an outside agent" stays on the Agents page beside the MCP clients tab (default, awaiting the owner)
+
+**Context.** The Agents page's "Connect an outside agent" used to show a `ui mcp --report-to` command. It now shows the console's endpoint
+`https://<console>/mcp` and the line `Authorization: Bearer <token>` for a token of the person's MCP client of that name. The MCP clients tab
+also registers clients and issues tokens.
+
+**Scenario.** Tess makes a token named `claude-desktop` under "Connect an outside agent", copies the two lines into Claude Desktop's
+configuration, and her agent's calls appear in the record.
+
+**Options.**
+
+1. As built (the default): both stay.
+2. "Connect an outside agent" is removed and the MCP clients tab is the one place to make a token, with the same two lines shown.
+
+**Recommendation.** Option 2, as a small task of its own: two places to make the same token confuse people.
+
+### AGENTTOOLS-P101: a token made before MCP clients existed signs in nowhere (default, awaiting the owner)
+
+**Context.** A token made before MCP clients existed has no client and no connection. It was kept only for the Basic sign-in of `ui mcp
+--report-to`, which is gone.
+
+**Scenario.** Bob's old token gets 401 at `/api/agents/whoami`. He makes a new token for an MCP client on the Agents page and uses that.
+
+**Options.**
+
+1. As built (the default): the old token signs in nowhere; the release note says to make a new one.
+2. The console deletes such tokens at start and records that it did.
+
+**Recommendation.** Option 1, with option 2 if the old rows are found to confuse the MCP clients tab.
+
+### AGENTTOOLS-P102: Build's agent kit loses its MCP section (default, awaiting the owner)
+
+**Context.** `dbdatabuild project agent-kit --mcp` wrote `ui mcp` into a project's `.mcp.json`, and the skill had a section "If the dbdatabuild
+tools are available". Both are removed rather than pointed at the console's endpoint.
+
+**Scenario.** `dbdatabuild project agent-kit --write --mcp` is refused as an unknown option; `--write` installs the skill without the MCP
+section. An author who wants their agent on the console's endpoint follows `docs/agent-tools.md`.
+
+**Options.**
+
+1. As built (the default).
+2. `--mcp` writes the console's endpoint (`https://<console>/mcp`, a bearer token from an environment variable) into `.mcp.json`.
+
+**Recommendation.** Option 1: `dbdatabuild` is planned to go, and the console's Agents page already shows the lines to copy.

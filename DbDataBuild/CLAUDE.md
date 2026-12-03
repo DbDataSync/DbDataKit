@@ -14,7 +14,6 @@ dotnet test tests/DbDataBuild.Tests.Conformance   # real engines, about 6 minute
 ../testenv/testenv.sh down
 UPDATE_GOLDEN=1 dotnet test tests/DbDataBuild.Tests.Unit   # rewrites golden files; review the diff
 scripts/publish.sh linux-x64                   # one self-contained executable (win-x64 too: scripts/fetch-native.sh win-x64 first)
-node scripts/mcp-app-host.mjs <project>       # a stand-in MCP Apps host: opens the app in a browser (node and a browser needed; --allow-apply, --inspectable)
 scripts/test-windows-wine.sh                  # the unit tests with Windows semantics under Wine (TEST_PROJECT=DbDataBuild.Tests.Conformance for the engines; PostgreSQL cannot log in under Wine)
 ```
 
