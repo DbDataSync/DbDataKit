@@ -2,7 +2,9 @@ using DbDataKit.Sync.Core.Secrets;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Config.Git;
 using DbDataKit.Sync.Drivers.Abstractions;
+using DbDataKit.Sync.Libraries;
 using DbDataSync.Libraries;
+using DbDataSync.TaskRunner.Runner;
 
 namespace DbDataSync.Cli;
 
@@ -71,16 +73,7 @@ public static class LibraryCommand
 
         var version = CliOptions.Read(args, "--version");
         var source = CliOptions.Read(args, "--source");
-
         var catalogEntry = packageIds.Count == 1 ? KnownLibraries.TryGetById(packageIds[0]) : null;
-        // A library's id is always its real NuGet package id — a catalog id like "mysql-connector" is
-        // shorthand for typing the package id, never a name the install itself gets keyed under (see
-        // architecture/planning/todo/follow-up-library-install-paths-disagree-on-the-resulting-library-id.md).
-        // --as still overrides explicitly, same as it always has.
-        var id = CliOptions.Read(args, "--as") ?? catalogEntry?.PackageId ?? packageIds[0];
-        // Null is fine here — LibraryInstaller.InstallAsync tries phase 122's reflection-assist against
-        // the restored closure before it requires --factory-type explicitly.
-        var factoryType = CliOptions.Read(args, "--factory-type") ?? catalogEntry?.FactoryType ?? KnownLibraries.TryGet(packageIds[0]);
 
         if (version is null && packageIds.Count == 1)
         {
@@ -99,7 +92,7 @@ public static class LibraryCommand
 
         try
         {
-            var result = await LibraryInstaller.InstallOrDeferAsync(repoRoot, id, packages, factoryType, nugetSource: source);
+            var result = await RepositoryLibraries.InstallAsync(repoRoot, packageIds, version, CliOptions.Read(args, "--as"), CliOptions.Read(args, "--factory-type"), source);
             var manifest = result.Manifest;
             var packageList = string.Join(", ", packages.Select(p => $"{p.Id} {p.Version}"));
             switch (result.Outcome)
@@ -116,7 +109,7 @@ public static class LibraryCommand
             PrintCompatibilityWarnings(repoRoot, manifest.Id);
             return 0;
         }
-        catch (InvalidOperationException ex)
+        catch (RepositoryRequestException ex)
         {
             Console.Error.WriteLine(ex.Message);
             return 1;
@@ -194,28 +187,9 @@ public static class LibraryCommand
         }
 
         var driver = BuiltInDrivers.All.FirstOrDefault(d => d.DriverType == connection.DriverType);
-        if (driver is null)
+        if (LibraryValidationRunner.Refusal(driver, connection, libraryId) is { } refusal)
         {
-            Console.Error.WriteLine(
-                $"Connection '{connectionName}' uses driver '{connection.DriverType}', which has no " +
-                "compiled staging/writer pipeline to validate (only built-in drivers do).");
-            return 1;
-        }
-
-        if (!string.Equals(driver.RequiredLibraryId, libraryId, StringComparison.OrdinalIgnoreCase))
-        {
-            Console.Error.WriteLine(
-                $"Connection '{connectionName}' uses driver '{connection.DriverType}', which requires " +
-                $"library '{driver.RequiredLibraryId ?? "(none)"}' — not '{libraryId}'.");
-            return 1;
-        }
-
-        if (driver.StagingProviders.Count == 0 || driver.Writers.Count == 0)
-        {
-            Console.Error.WriteLine(
-                $"The '{connection.DriverType}' driver has no staging provider/writer registered — " +
-                "there is nothing to stage or write end to end for this engine. " +
-                "(Its static IL-surface compatibility check still runs from `library install`/`sync`/`config check`.)");
+            Console.Error.WriteLine(refusal);
             return 1;
         }
 
@@ -226,7 +200,7 @@ public static class LibraryCommand
         // `new LibraryRegistry(repoRoot).LoadAll()` for the identical reason).
         new LibraryRegistry(repoRoot).LoadAll();
 
-        var result = await LibraryValidationRunner.RunAsync(driver, connection, secretStore, CancellationToken.None);
+        var result = await LibraryValidationRunner.RunAsync(driver!, connection, secretStore, CancellationToken.None);
         if (!result.Succeeded)
         {
             Console.Error.WriteLine($"Validation failed: {result.Error}");
@@ -282,14 +256,12 @@ public static class LibraryCommand
             return 1;
         }
 
-        var libraryDir = LibraryPaths.LibraryDir(repoRoot, args[0]);
-        if (!Directory.Exists(libraryDir))
+        try { RepositoryLibraries.Uninstall(repoRoot, args[0]); }
+        catch (RepositoryRequestException ex)
         {
-            Console.Error.WriteLine($"Library '{args[0]}' is not installed.");
+            Console.Error.WriteLine(ex.Message);
             return 1;
         }
-
-        Directory.Delete(libraryDir, recursive: true);
         Console.WriteLine($"Uninstalled library '{args[0]}'.");
         return 0;
     }

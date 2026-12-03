@@ -22,6 +22,7 @@ import { StoreDeployPanel } from './StoreDeployPanel'
 import { StoreRowsPanel } from './StoreRowsPanel'
 import { StoreSamplePanel } from './StoreSamplePanel'
 import { SyncScriptsPanel } from './SyncScriptsPanel'
+import { SyncLibrariesPanel } from './SyncLibrariesPanel'
 import { SyncFileEditor, SyncSetOverview } from './SyncSetPanel'
 import { IntegrationManifestEditor, IntegrationOverview } from './IntegrationPanel'
 import { editorKindOf } from '../editors'
@@ -204,7 +205,7 @@ function HistoryPanel({ project, id }: { project: string; id: string }) {
   )
 }
 
-const TABS = ['changes', 'history', 'builds', 'check', 'models', 'compile', 'views', 'catalog', 'scripts', 'provisioning', 'deploy', 'rows', 'sample', 'runs'] as const
+const TABS = ['changes', 'history', 'builds', 'check', 'models', 'compile', 'views', 'catalog', 'scripts', 'libraries', 'provisioning', 'deploy', 'rows', 'sample', 'runs'] as const
 type Tab = typeof TABS[number]
 const tabOf = (value: string | null): Tab => (TABS as readonly string[]).includes(value ?? '') ? value as Tab : 'changes'
 
@@ -298,6 +299,7 @@ function FilesArea({ project, id, kind, editable, canWrite, openFile, openTab, s
         {kind === 'build' && t('compile', 'Compile')}
         {kind === 'build' && t('views', 'Views')}
         {kind === 'sync' && t('scripts', 'Scripts')}
+        {kind === 'sync' && t('libraries', 'Libraries')}
         {kind === 'sync' && t('provisioning', 'Provisioning')}
         {kind === 'store' && t('rows', 'Rows')}
         {kind === 'store' && t('deploy', 'Deploy')}
@@ -317,6 +319,8 @@ function FilesArea({ project, id, kind, editable, canWrite, openFile, openTab, s
           ? <BuildViewsPanel project={project} id={id} paths={paths} canWrite={editable && canWrite} />
         : tab === 'scripts' && kind === 'sync'
           ? <SyncScriptsPanel project={project} id={id} paths={paths} canWrite={editable && canWrite} busy={make.isPending} onOpen={openFile} onCreate={(made) => make.mutate(made)} />
+        : tab === 'libraries' && kind === 'sync'
+          ? <SyncLibrariesPanel project={project} id={id} paths={paths} canWrite={canWrite} />
         : tab === 'provisioning' && kind === 'sync'
           ? <SyncProvisioningPanel project={project} id={id} paths={paths} />
         : tab === 'runs' && (kind === 'build' || kind === 'sync')

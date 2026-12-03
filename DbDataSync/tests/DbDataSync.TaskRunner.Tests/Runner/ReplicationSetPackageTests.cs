@@ -91,8 +91,8 @@ public sealed class ReplicationSetPackageTests : IDisposable
         var built = Build(out var problems);
 
         Assert.Empty(problems);
-        Assert.Equal(["customers", "events", "orders", ReplicationSetPackage.ProvisionTask, ReplicationSetPackage.PreflightTask, PreviewTasks.Preview, PreviewTasks.TryStrategy, ReplicationSetPackage.ScriptTestTask, SetCatalogSteps.Discover, SetCatalogSteps.Describe], built.Manifest.Tasks.Select(t => t.Name));
-        var drains = built.Manifest.Tasks.Where(t => t.Name is not (ReplicationSetPackage.ProvisionTask or ReplicationSetPackage.PreflightTask or PreviewTasks.Preview or PreviewTasks.TryStrategy or SetCatalogSteps.Discover or SetCatalogSteps.Describe or ReplicationSetPackage.ScriptTestTask)).ToList();
+        Assert.Equal(["customers", "events", "orders", ReplicationSetPackage.ProvisionTask, ReplicationSetPackage.PreflightTask, PreviewTasks.Preview, PreviewTasks.TryStrategy, ReplicationSetPackage.ScriptTestTask, SetCatalogSteps.Discover, SetCatalogSteps.Describe, ReplicationSetPackage.LibraryValidateTask], built.Manifest.Tasks.Select(t => t.Name));
+        var drains = built.Manifest.Tasks.Where(t => t.Name is not (ReplicationSetPackage.ProvisionTask or ReplicationSetPackage.PreflightTask or PreviewTasks.Preview or PreviewTasks.TryStrategy or SetCatalogSteps.Discover or SetCatalogSteps.Describe or ReplicationSetPackage.ScriptTestTask or ReplicationSetPackage.LibraryValidateTask)).ToList();
         var orders = built.Manifest.Tasks.Single(t => t.Name == "orders");
         Assert.Equal("*/15 * * * *", orders.Schedule.Cron);
         Assert.Equal(TimeSpan.FromSeconds(30), built.Manifest.Tasks.Single(t => t.Name == "events").Schedule.Every);
@@ -159,6 +159,13 @@ public sealed class ReplicationSetPackageTests : IDisposable
 
         Assert.Equal(["connection", "schemas", "pattern", "table", "repo_dir"], built.Manifest.Tasks.Single(t => t.Name == SetCatalogSteps.Discover).Inputs.Select(i => i.Name));
         Assert.Equal(["connection", "sql", "repo_dir"], built.Manifest.Tasks.Single(t => t.Name == SetCatalogSteps.Describe).Inputs.Select(i => i.Name));
+
+        // the validation of a library against a connection: by hand, one attempt, overlapping itself, recording no step, over the same connections as the reads (the run login of the slot it is given)
+        var validate = built.Manifest.Tasks.Single(t => t.Name == ReplicationSetPackage.LibraryValidateTask);
+        Assert.Equal((1, true), (validate.Limits.Attempts, validate.AllowOverlap));
+        Assert.Equal(provision.Connections.Select(c => c.Name), validate.Connections.Select(c => c.Name));
+        Assert.Empty(validate.StepList);
+        Assert.Equal(["library", "connection", "repo_dir"], validate.Inputs.Select(i => i.Name));
         Assert.Equal(["replication", "mapping", "rows", "repo_dir", "mapping_text"], built.Manifest.Tasks.Single(t => t.Name == PreviewTasks.Preview).Inputs.Select(i => i.Name));
         Assert.Equal(["replication", "mapping", "strategy", "name", "column", "repo_dir", "mapping_text"], built.Manifest.Tasks.Single(t => t.Name == PreviewTasks.TryStrategy).Inputs.Select(i => i.Name));
 

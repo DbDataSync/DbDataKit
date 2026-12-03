@@ -460,6 +460,64 @@ public static class WorkspaceManagement
                 return SyncDesigner.BulkCreateAnswerAsync(root, Text(body, "replication"), tables, context.RequestAborted);
             }));
 
+        // a Sync draft's libraries, drivers and lineage, done in this process by Sync's own code (ISyncRepositoryTools): installing restores packages into the
+        // draft and loads none; checking a library against a real connection is the set's task library-validate on a Runner, never this server's
+        IResult? SyncRepositoryOf(string project, string id, HttpContext context, ServerRole needed, out ISyncRepositoryTools tools, out string root)
+        {
+            (tools, root) = (null!, null!);
+            if (SyncToolsOf(project, id, context, needed, out var draftTools, out root) is { } refused) return refused;
+            if (draftTools is not ISyncRepositoryTools found) return Results.Json(new { error = "This project's kind has no Sync libraries or drivers." }, statusCode: StatusCodes.Status409Conflict);
+            tools = found;
+            return null;
+        }
+
+        async Task<IResult> SyncRepositoryAsync(string project, string id, HttpContext context, ServerRole needed, string? audit, Func<ISyncRepositoryTools, string, JsonObject, Task<DraftToolResult>> run)
+        {
+            if (SyncRepositoryOf(project, id, context, needed, out var tools, out var root) is { } refused) return refused;
+            var body = HttpMethods.IsGet(context.Request.Method) ? new JsonObject() : await Body(context) ?? new JsonObject();
+            DraftToolResult result;
+            try { result = await run(tools, root, body); }
+            catch (SyncDesignerRefusal ex) { return Results.Json(new { error = ex.Message }, statusCode: ex.Status); }
+            catch (Exception ex) when (ex is InvalidOperationException or FormatException) { return Results.Json(new { error = "A value of the body is not of the right type: " + ex.Message }, statusCode: StatusCodes.Status400BadRequest); }
+            if (audit is not null) Audit(context.ManagementToken(), audit, $"{project}/{id}", result.Ok ? "ok" : "refused: " + string.Join(" ", result.Diagnostics.Select(d => d.Message)));
+            return Results.Json(ToolJson(result));
+        }
+
+        static string Required(JsonObject body, string key) => Text(body, key) is { Length: > 0 } value ? value : throw new SyncDesignerRefusal($"The body needs \"{key}\".", 400);
+
+        app.MapGet("/api/v1/projects/{project}/workspaces/{id}/sync/libraries", (string project, string id, HttpContext context) =>
+            SyncRepositoryAsync(project, id, context, ServerRole.Viewer, null, (tools, root, _) => tools.LibrariesAsync(root, context.RequestAborted)));
+
+        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/sync/libraries/install", (string project, string id, HttpContext context) =>
+            SyncRepositoryAsync(project, id, context, ServerRole.Author, "sync.library.install", (tools, root, body) =>
+            {
+                var packages = (body["packages"] as JsonArray ?? throw new SyncDesignerRefusal("\"packages\" is a list of package ids (or one catalog id).", 400))
+                    .Select(p => p?.GetValue<string>() is { Length: > 0 } package ? package : throw new SyncDesignerRefusal("\"packages\" is a list of package ids (or one catalog id).", 400)).ToList();
+                return tools.InstallLibraryAsync(root, new SyncLibraryInstall(packages, Required(body, "version"), Text(body, "id"), Text(body, "factory_type")), context.RequestAborted);
+            }));
+
+        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/sync/libraries/sync", (string project, string id, HttpContext context) =>
+            SyncRepositoryAsync(project, id, context, ServerRole.Author, "sync.library.sync", (tools, root, body) => tools.SyncLibrariesAsync(root, Text(body, "id"), context.RequestAborted)));
+
+        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/sync/libraries/uninstall", (string project, string id, HttpContext context) =>
+            SyncRepositoryAsync(project, id, context, ServerRole.Author, "sync.library.uninstall", (tools, root, body) => tools.UninstallLibraryAsync(root, Required(body, "id"), context.RequestAborted)));
+
+        app.MapGet("/api/v1/projects/{project}/workspaces/{id}/sync/drivers", (string project, string id, HttpContext context) =>
+            SyncRepositoryAsync(project, id, context, ServerRole.Viewer, null, (tools, root, _) => tools.DriversAsync(root, context.RequestAborted)));
+
+        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/sync/drivers/install", (string project, string id, HttpContext context) =>
+            SyncRepositoryAsync(project, id, context, ServerRole.Author, "sync.driver.install", (tools, root, body) =>
+                tools.InstallDriverAsync(root, new SyncDriverInstall(Required(body, "id"), Required(body, "version"), Text(body, "library"), Text(body, "template"), Text(body, "display_name"),
+                    Text(body, "factory_type"), Text(body, "package"), Text(body, "driver_type")), context.RequestAborted)));
+
+        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/sync/drivers/uninstall", (string project, string id, HttpContext context) =>
+            SyncRepositoryAsync(project, id, context, ServerRole.Author, "sync.driver.uninstall", (tools, root, body) => tools.UninstallDriverAsync(root, Required(body, "id"), context.RequestAborted)));
+
+        // graph, impact or provenance of the draft's replications, as `dbdatasync lineage` answers them, offline and read only
+        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/sync/lineage", (string project, string id, HttpContext context) =>
+            SyncRepositoryAsync(project, id, context, ServerRole.Viewer, null, (tools, root, body) =>
+                tools.LineageAsync(root, new SyncLineageQuestion(Required(body, "verb"), Text(body, "node"), Text(body, "kind"), body["depth"]?.GetValue<int>()), context.RequestAborted)));
+
         app.MapPost("/api/v1/projects/{project}/workspaces/{id}/builds", (string project, string id, HttpContext context) =>
         {
             if (InProject(project, context, ServerRole.Author, out var hosted) is { } refused) return refused;

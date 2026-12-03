@@ -28,9 +28,6 @@ public static class ScriptCommand
 
     private static string Nullable(string schema) => $$"""{ "anyOf": [{{schema}}, { "type": "null" }] }""";
 
-    /// <summary>One script of <c>config/scripts/</c>: its name, the slot it fills (or the reason its manifest cannot be read, in which case the kind is empty) and its language.</summary>
-    public sealed record ScriptEntry(string Name, string Kind, string Language, string? Error);
-
     /// <summary>One case of a test, as the editor's test shows it: what went in, what came out, and why when that is not obvious.</summary>
     public sealed record TestCase(string Input, string? Output, string? Note);
 
@@ -78,24 +75,8 @@ public static class ScriptCommand
         return 1;
     }
 
-    /// <summary>The scripts and the slot each fills; a manifest the strict reader refuses is listed with its reason, not left out.</summary>
-    public static IReadOnlyList<ScriptEntry> List(ConfigRepository repository)
-    {
-        var entries = new List<ScriptEntry>();
-        foreach (var name in repository.ListScripts())
-        {
-            try
-            {
-                var manifest = repository.LoadScriptManifest(name);
-                entries.Add(new(name, manifest.Kind, manifest.Language.ToString(), null));
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                entries.Add(new(name, "", "", ex.Message));
-            }
-        }
-        return entries;
-    }
+    /// <summary>The scripts and the slot each fills (<see cref="ScriptList"/>).</summary>
+    public static IReadOnlyList<ScriptEntry> List(ConfigRepository repository) => ScriptList.Of(repository);
 
     /// <summary>Compiles the script and runs it against generated sample input (<see cref="ScriptSampleTest"/>). Never opens a connection.</summary>
     public static async Task<TestOutcome> TestAsync(ConfigRepository repository, string name, int rows)
