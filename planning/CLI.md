@@ -233,7 +233,7 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 | CLI-10 | DbDataBuild calls the engine in `Shared/src/DbDataKit.Build.*` directly, and what forwards to it is deleted: `CliApp`'s exit constants that forward to `CommandExit`, and `CliApp`'s compile that calls `CompileCommand` | none | S | Build's tests pass with the forwarding gone, in CI |
 | CLI-12 | Build: `project model update` and `project update` from the catalog cache in the Workspace, the way `project import --from-cache` reads it: the mapped models are compared with the tables the cache describes, and no connection is opened. The Workspace calls both offline only today (`ProjectCommands.UpdateModels` and `UpdateProject`, through `IBuildEngine`); the other offline project verbs are called in process already, and AGENTTOOLS-8 offers them as operations | none | S | a Workspace test runs `project update` on a draft with a catalog cache and finds a mapped model that differs from its cached table, with no `dbdatabuild` on the machine and no connection opened |
 | CLI-13 | Build: a Runner task for each connection verb that has none: `connection inspect`, `monitor`, `check` and `key-map show` as view tasks of the build package (beside `status` and `compare`); `connection init` (with `--upgrade`), `connection publish` and `key-map repair` as tasks of the operations package (beside `apply_plan`, `ack` and `seed`), each started by a person and recorded under their name | none | M | Build's conformance tests run each task on a Runner in the `dev` channel and the run's result holds what the verb prints; the verbs' own tests pass unchanged |
-| CLI-15 | Build's reference pages are served and linked: the pages exist (`DbDataBuild/docs/reference/` `diagnostics.md`, `matrix.md` and `dialects.md`, generated from the catalogs by `ReferencePages` and kept current by `ReferencePagesTests`), but nothing serves Build's docs to a browser (CLI-P20). Once they are served, the Workspace's check panels (`CheckPanel.tsx`, `StructuredPanel.tsx` and the Build panels' `findingLine`) turn each `DDB-` code into a link to its section of `diagnostics.md` | none | S | a browser story opens a diagnostic's link from a build project and lands on its section, in CI |
+| CLI-15 | Build's reference pages are served and linked: the pages exist (`DbDataBuild/docs/reference/` `diagnostics.md`, `matrix.md` and `dialects.md`, generated from the catalogs by `ReferencePages` and kept current by `ReferencePagesTests`), and Build's docs are served to a browser the way every other module's are: they are registered in the console's docs bundle under the id `build` (`Shared/web/console/build/moduleDocs.mjs` takes more than one docs folder per package, or Build gets a package of its own; `DbDataBuild/docs` gets an `order.txt`; the bundle takes subfolders; Build's pictures follow the bundle's rules), so a diagnostic's page is `/docs/build/reference/diagnostics#ddb-104`. Then the Workspace's check panels (`CheckPanel.tsx`, `StructuredPanel.tsx` and the Build panels' `findingLine`) turn each `DDB-` code into a link to its section of `diagnostics.md` | none | S | a browser story opens a diagnostic's link from a build project and lands on its section, in CI |
 | CLI-16 | Remove the adapter of CLI-3 (Sync's libraries and a replication set's packaging moved to `Shared/src/DbDataKit.Sync.*`) and the adapter of CLI-14 (Sync's library and driver installs moved to the same libraries): the empty project `DbDataSync.Libraries`, which only passes on its reference to the shared library, is deleted; the types moved with their old namespaces take the namespace of their library (`DbDataSync.Libraries` becomes `DbDataKit.Sync.Libraries`; `ReplicationSetPackage`, its records and `RunnerTaskNames` become `DbDataKit.Sync.Packaging`; `CompiledDriverManifest` becomes `DbDataKit.Sync.Drivers.Descriptor`); `BuiltInDriverLibraries.CatalogManifestsFor`, `ProvisioningCommand.Plan` and `ScriptCommand.List`, which only call the shared code, are deleted; the libraries' tests move to `Shared/tests` | none | S | Sync's and the Workspace's tests pass with `DbDataSync.Libraries` gone and no type of `Shared/src/DbDataKit.Sync.*` in a `DbDataSync.*` namespace, in CI |
 
 ## Needs from other subjects
@@ -429,23 +429,6 @@ they run it with `UPDATE_GOLDEN=1` and commit the page.
 2. One page per code, so a reader finds a code by its file name.
 
 **Recommendation.** Option 1.
-
-### CLI-P20: where Build's docs are served (awaiting the owner)
-
-**Context.** No subject owns the console's docs bundle. The console bundles one docs folder per web package (`Shared/web/console/build/moduleDocs.mjs`);
-the Workspace's package registers Sync's docs, and none registers Build's. The bundle takes only the top-level `*.md` pages of a folder, in the
-order of its `order.txt`.
-
-**Scenario.** Ana's check of a build project shows DDB-104 on `models/marts/orders.sql`. She clicks the code and expects the page that explains it.
-
-**Options.**
-
-1. Register Build's docs in the console's bundle under the id `build`, so the link is `/docs/build/reference/diagnostics#ddb-104`. This needs
-   `moduleDocs.mjs` to take more than one docs folder per package (or a package of Build's own), an `order.txt` in `DbDataBuild/docs`, subfolders,
-   and Build's pictures to follow the bundle's rules.
-2. Bundle only `DbDataBuild/docs/reference/` under the id `build`, as three top-level pages, and leave the rest of Build's docs unserved.
-
-**Recommendation.** Option 1, as part of CLI-15, so Build's docs are served like every other module's.
 
 ### CLI-P21: how the Workspace knows the tasks a replication set declares (default, awaiting the owner)
 
