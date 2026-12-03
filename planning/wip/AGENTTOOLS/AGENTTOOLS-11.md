@@ -2,7 +2,7 @@
 
 Branch: `backup/draft-console` (one branch for AGENTTOOLS-11, -23 and -7 servers, on the owner's word).
 
-## Built (compiled only, no suite run)
+## Built (compiled; `McpClientsTests` run and passing, 8 tests; the web code type-checks with `tsc -b`, no vitest or Playwright run)
 
 - `POST /api/agents/clients` and `POST /api/agents/tokens` (a new client) require `connection`; the rule that used an install's only external
   model connection when none was named is gone from both controllers. The refusal names the field (`'connection' is required`) and the choices.
@@ -19,7 +19,7 @@ Branch: `backup/draft-console` (one branch for AGENTTOOLS-11, -23 and -7 servers
 - Docs written (agent-tools.md, ui-editors.md rows, release notes) but not checked with the product-docs list in full.
 
 - Playwright story (register a client, set its rule to refuse, see the refusal in its record; registration with no connection refused).
-- Run `McpClientsTests`, `ConsoleAgentsTests`, the console's vitest.
+- Run `ConsoleAgentsTests` and the console's vitest; no test of the new `policyForm.ts` helpers yet.
 
 ## Defaults taken
 

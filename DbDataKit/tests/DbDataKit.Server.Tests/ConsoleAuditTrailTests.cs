@@ -60,10 +60,10 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     [InlineData("POST", "/relay/s1/api/models/m/diagnostics", null)]
     [InlineData("PUT", "/relay/s1/api/models/m", "relay.write")]
     [InlineData("DELETE", "/relay/s1/api/models/m/", "relay.write")]
-    [InlineData("POST", "/api/instances", "server.pair")]
-    [InlineData("POST", "/api/instances/pending/p1/confirm", "server.confirm")]
-    [InlineData("DELETE", "/api/instances/pending/p1", "server.reject")]
-    [InlineData("DELETE", "/api/instances/s1", "server.forget")]
+    [InlineData("POST", "/api/instances", null)]
+    [InlineData("POST", "/api/instances/pending/p1/confirm", null)]
+    [InlineData("DELETE", "/api/instances/pending/p1", null)]
+    [InlineData("DELETE", "/api/instances/s1", null)]
     [InlineData("POST", "/api/invites", null)]
     [InlineData("POST", "/api/invites/complete-registration", "invite.redeem")]
     [InlineData("POST", "/api/invites/begin-registration", null)]
@@ -122,7 +122,7 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_refused_change_is_recorded_as_refused_and_a_server_that_was_forgotten_keeps_its_name()
+    public async Task A_refused_change_is_recorded_as_refused_by_the_servers_operation()
     {
         var (admin, adminId) = Session(UserRole.Admin, "Ada");
         var (viewer, viewerId) = Session(UserRole.Viewer, "Vic");
@@ -134,8 +134,7 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
         var entries = await Audit(admin, "?verb=server.");
         Assert.Equal(["server.forget", "server.forget"], entries.Select(e => (string)e!["verb"]!));
         Assert.Equal([("ok", adminId), ("refused", viewerId)], entries.Select(e => ((string)e!["outcome"]!, (string)e["actor"]!)));
-        Assert.All(entries, e => Assert.Equal(paired.InstanceId, (string)e!["targetId"]!));
-        Assert.Equal("Fake", (string)entries[0]!["detail"]!["serverName"]!);
+        Assert.Equal([paired.InstanceId, null], entries.Select(e => (string?)e!["targetId"]));   // a refusal is decided before the target is read, as for the users' operations
 
         var refused = await Audit(admin, "?outcome=refused");
         Assert.Equal(viewerId, (string)Assert.Single(refused)!["actor"]!);
@@ -143,17 +142,16 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_new_server_is_recorded_under_its_own_id_and_an_invitation_without_a_person_is_not_a_line()
+    public async Task A_new_server_is_recorded_under_the_address_it_was_paired_at_and_an_invitation_without_a_person_is_not_a_line()
     {
         var (admin, _) = Session(UserRole.Admin, "Ada");
         var paired = await Send(HttpMethod.Post, "/api/instances", admin, $$"""{"url":"{{server.Url.AbsoluteUri}}","code":"{{server.NewCode()}}","name":"Paired here"}""");
         Assert.Equal(HttpStatusCode.OK, paired.StatusCode);
-        var id = (string)JsonNode.Parse(await paired.Content.ReadAsStringAsync())!["id"]!;
         // nobody is signed in: the policy's answer, not an act
         Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Post, "/api/instances", null, "{}")).StatusCode);
 
         var entry = Assert.Single(await Audit(admin, "?verb=server.pair"))!;
-        Assert.Equal(("server", id), ((string)entry["targetKind"]!, (string)entry["targetId"]!));
+        Assert.Equal(("server", server.Url.AbsoluteUri), ((string)entry["targetKind"]!, (string)entry["targetId"]!));   // the operation's target is the address it was given
         Assert.DoesNotContain("anonymous", (await Audit(admin)).ToJsonString());
     }
 

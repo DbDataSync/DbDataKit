@@ -86,7 +86,7 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
         async (_, input, ct) =>
         {
             if (!Uri.TryCreate(input.Url?.Trim(), UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps)
-                throw new OperationInputException("The address is an https address, such as https://runner.example:7840.");
+                throw new OperationFailedException("The address is an https address, such as https://runner.example:7840.");
             return await PairedAsync(() => instances.PairAsync(url, input.Code ?? "", input.Name, ct), ct);
         })
     { Needs = Admin, TargetInput = ["url"], AsksEveryTime = true, Traits = GivesSecret };
@@ -135,10 +135,10 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
     {
         if (instances.Registry.Find(input.From ?? "") is not { } publisher || instances.Registry.Find(input.To ?? "") is not { } target)
             throw NotFound("Both servers must be registered here.");
-        if (publisher.InstanceId == target.InstanceId) throw new OperationInputException("A server cannot be paired with itself.");
+        if (publisher.InstanceId == target.InstanceId) throw new OperationFailedException("A server cannot be paired with itself.");
         var (from, to) = (await instances.StatusAsync(publisher, ct), await instances.StatusAsync(target, ct));
         if (from.Product is null || !LinkRoutes.TryGetValue(from.Product, out var route) || to.Product != ServerProducts.Gateway)
-            throw new OperationInputException($"Linking pairs a runner with a gateway; {publisher.Name} is {from.Product ?? "not reachable"} and {target.Name} is {to.Product ?? "not reachable"}.");
+            throw new OperationFailedException($"Linking pairs a runner with a gateway; {publisher.Name} is {from.Product ?? "not reachable"} and {target.Name} is {to.Product ?? "not reachable"}.");
 
         var name = string.IsNullOrWhiteSpace(input.Name) ? Slug(target.Name) : input.Name.Trim();
         var (codeStatus, code) = await relay.CallAsync(target, HttpMethod.Post, PairingCodeIssuer.Path, new { name = $"{publisher.Name} ({LinkLabels[from.Product]})", minutes = 5 }, ct);
@@ -155,10 +155,10 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
     {
         if (instances.Registry.Find(input.Id) is not { } group) throw NotFound("No such server is registered.");
         if (!ConsoleGroupKeys.TakesKey((await instances.StatusAsync(group, ct)).Product))
-            throw new OperationInputException($"{group.Name} is not a server whose group takes its key from the console (a runner).");
+            throw new OperationFailedException($"{group.Name} is not a server whose group takes its key from the console (a runner).");
         Uri? url = null;
         if (!string.IsNullOrWhiteSpace(input.Url) && !Uri.TryCreate(input.Url.Trim(), UriKind.Absolute, out url))
-            throw new OperationInputException("The address is an https address, such as https://runner-2.example:7840.");
+            throw new OperationFailedException("The address is an https address, such as https://runner-2.example:7840.");
         var join = await services.GetRequiredService<ConsoleGroupKeys>().JoinAsync(group, url, input.Code, ct);
         return join.Ok ? new ServerJoined(group.Name, join.Instance, join.Already) : throw new OperationFailedException(join.Error ?? "The instance could not join the group.");
     }
@@ -166,18 +166,18 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
     private JoinTokenMade MakeToken(OperationCaller caller, JoinTokenCreateInput input)
     {
         var product = (input.Product ?? "").Trim().ToLowerInvariant();
-        if (!ConsoleJoins.Products.ContainsKey(product)) throw new OperationInputException("Choose the server that joins: a Gateway, a Runner or a Workspace.");
+        if (!ConsoleJoins.Products.ContainsKey(product)) throw new OperationFailedException("Choose the server that joins: a Gateway, a Runner or a Workspace.");
         var ceiling = ServerRole.Admin;
         if (input.Roles is { Count: > 0 } roles && (!ServerRoles.TryParse(roles, out ceiling) || ceiling == ServerRole.None))
-            throw new OperationInputException($"'{string.Join(',', roles)}' is not a role ceiling: choose from viewer, operator, author, approver, admin and publisher.");
+            throw new OperationFailedException($"'{string.Join(',', roles)}' is not a role ceiling: choose from viewer, operator, author, approver, admin and publisher.");
         if (input.Minutes is { } minutes && (minutes < 1 || minutes > JoinTokens.MaxLifetime.TotalMinutes))
-            throw new OperationInputException($"A token works from 1 to {JoinTokens.MaxLifetime.TotalMinutes:0} minutes.");
+            throw new OperationFailedException($"A token works from 1 to {JoinTokens.MaxLifetime.TotalMinutes:0} minutes.");
         var scope = new JoinScope(product, ceiling, string.IsNullOrWhiteSpace(input.Group) ? null : input.Group.Trim());
-        if (scope.Problem() is { } problem) throw new OperationInputException($"The join token cannot be made: {problem}.");
+        if (scope.Problem() is { } problem) throw new OperationFailedException($"The join token cannot be made: {problem}.");
 
         var given = string.IsNullOrWhiteSpace(input.Url) ? settings.Public.GetLeftPart(UriPartial.Authority) : input.Url.Trim().TrimEnd('/');
         if (!Uri.TryCreate(given, UriKind.Absolute, out var address) || address.Scheme != Uri.UriSchemeHttps || address.AbsolutePath != "/" || address.Query.Length > 0)
-            throw new OperationInputException($"The console's address '{given}' cannot be used: it is https://, a host and a port, such as https://console.example.com:7800.");
+            throw new OperationFailedException($"The console's address '{given}' cannot be used: it is https://, a host and a port, such as https://console.example.com:7800.");
         address = ServerJoin.AddressFor(address);
 
         var (minted, command) = joins.Invite(scope, address, caller.Person, users.Get(caller.Person)?.DisplayName, input.Minutes is { } m ? TimeSpan.FromMinutes(m) : null);

@@ -2,7 +2,7 @@
 
 Branch: `backup/draft-console`.
 
-## Built (compiled only, no test run)
+## Built (compiled; `ConsoleConfigRepositoryTests` run and passing, 5 tests; nothing else run)
 
 - `Shared/src/DbDataKit.Config.Git/GitCommitService.cs`: added `GetUncommitted`, `CommitAll`, `Revert` (with `GitRevertConflictException`) and
   the record `UncommittedFile`.
@@ -13,7 +13,7 @@ Branch: `backup/draft-console`.
   build helper install). `ConsoleAgents.cs` is not touched (another worker's file); its own writes outside these routes are not committed.
 - `ConfigHistoryController` (`/api/config/history`, `commits/{sha}`, `uncommitted`, `uncommitted/commit`, `commits/{sha}/revert`), admin only.
 - `DbDataKit/README.md`, "Configuration history".
-- Test written, not run: `ConsoleConfigRepositoryTests` (author, console's own change, hand edit uncommitted, revert, removal).
+- Test: `ConsoleConfigRepositoryTests` (author, console's own change, hand edit uncommitted, revert, removal).
 
 ## Left
 
