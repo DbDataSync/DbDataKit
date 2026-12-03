@@ -469,24 +469,6 @@ registered through it, is refused, and the client is removed.
 
 **Recommendation.** Option 2, the per-file history added when each editor is next changed.
 
-### AGENTTOOLS-P82: how the console's repository treats line endings (default, awaiting the owner)
-
-**Context.** Git on Windows is usually set to `core.autocrlf=true`: it stores files with `\n` and writes them out with `\r\n`. The console's
-configuration files are written by the console with `\n`, and an administrator may edit one by hand with either.
-
-**Scenario.** Ana changes the connection `crm` on a console running on Windows, then undoes the change on the History screen. The console writes
-`connections/crm.yml` back from the repository.
-
-**Options.**
-
-1. As built (the default): the console writes a `.gitattributes` with `* -text` beside its `.gitignore`, so git keeps every file byte for byte and
-   ignores the machine's line-ending settings. The undone file has `\n` again, exactly as it was committed, and a file edited by hand with `\r\n`
-   keeps those.
-2. The repository follows the machine's git settings, and whatever reads the files (the console, its tests) treats `\r\n` and `\n` alike. The undone
-   file comes back with `\r\n` on Windows; the history's before and after views would show line-ending changes as changes unless they are hidden.
-
-**Recommendation.** Option 1: the files are the configuration, and an undo that changes bytes nobody changed would show up as a change of its own.
-
 ## The first version of permissions
 
 Every check of who may run an operation follows this, for a person's click, a command and an agent's call alike; a question it answers is not a
