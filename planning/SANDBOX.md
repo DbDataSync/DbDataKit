@@ -799,6 +799,31 @@ What the early version leaves out, each to be worked out and split into tasks wh
 - **App code on the Gateway:** the child processes APPHOSTING-7 starts for app code run in a process sandbox, as author code.
 - **The designs already open below:** one SQL dialect everywhere, a shared data shape.
 
+### Trust grants and the generic connection
+
+Worked out with the owner on 2026-12-03; not split into tasks yet.
+
+- **Isolation and trust are separate.** Isolation is where a run runs (sandboxed or not). Trust is what an administrator allowed a package version
+  to receive or do, as named **grants** per version, each allowed on its own, labelled on the version's row and in the run, and audited. The
+  first grants: `secrets` (the version may be bound to a generic connection, or later to a key or certificate it holds itself) and
+  `unsandboxed` (the version may run in a process of its own). Later grants may follow, such as `any-host`. "Trusted" is the short word for a
+  version with at least one grant. Today's allowance of an unsandboxed version becomes the `unsandboxed` grant.
+- **A trusted version can still run sandboxed.** A version with the `secrets` grant runs in the sandbox and receives the generic connection's
+  values inside its container; it does not have to leave the sandbox to get a signing key or an API key for a third-party library.
+- **The generic connection** (`kind: generic` in `connection/2`, name to be decided): free `properties`, any of them a `secret:<name>`
+  reference, for a task that connects with a third-party library and no connection API. It also has standard endpoint properties, `endpoint:
+  { type, host, port, uri }`, which the task uses to configure its library, so changing them in the console moves the job like any other
+  connection. The Runner checks the host and port against the outbound list before it hands the connection over, and the audit records the
+  intended destination with each handout (run, slot, property names, never values), so it can be matched with network and security logs.
+- **Where it goes:** only to a version with the `secrets` grant; the console labels the connection "Gives secrets to the task" and warns when
+  it is saved and bound; a Runner setting decides whether generic connections may be used at all.
+- **Overlaps to reuse:** the `secret:<name>` references and secret slots of `connection/2` (`ConnectionSecretSlots`), the posture choices that
+  hold the unsandboxed allowance today, the trusted versions of ACTIONS and PUBLISHING-3 and the trusted added connectors of this subject, which
+  should share one meaning of "trusted".
+- **Still open:** the kind's name; whether a signing key or certificate also gets a hosted operation (sign, decrypt, attach) for versions with
+  no `secrets` grant; how the grants are versioned and shown on the Packages screen; and which subject owns the grants if ACTIONS and PUBLISHING
+  use them too.
+
 ### Shared ground with PLUGINS, PUBLISHING and the Runner
 
 PLUGINS plans an SDK of contract packages, a plugin manifest and loading plugins at run time. Four parts of this subject meet it.
