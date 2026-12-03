@@ -371,7 +371,7 @@ public static class RunnerCli
                 case "run":
                     var dry = parsed.Has("dry-run");
                     // only a task that declares a dry run gets one; any other would ignore the word and run for real
-                    // Design: docs/integrations.md#8-dry-run-and-sandbox-rules
+                    // Design: docs/integrations.md#8-dry-run-and-trial-runs
                     var dryDeclared = await control.SupportsDryRunAsync(task);
                     if (dry && dryDeclared == false)
                     {
@@ -426,9 +426,12 @@ public static class RunnerCli
         new Verb("require-signatures", "Show, or with on or off set, whether this runner refuses a version that is not signed (plan 30 section 6.2; the signature check itself is not built yet, so 'on' refuses every publish)", EffectClass.TargetDataWrites,
             $"[on|off] {Where}", (args, context) => PackageRequireSignaturesAsync(args, context, environment),
             DataSchemas.Object([("require_signatures", DataSchemas.Boolean)], "require_signatures")),
-        new Verb("require-sandbox-run", "Show, or with on or off set, whether a version reaches production only after a sandbox run: a run that succeeded in a channel other than prod, where its connections are bound to that channel's own (plan 27a IX16; a dry run does not count)", EffectClass.TargetDataWrites,
-            $"[on|off] {Where}", (args, context) => PackageRequireSandboxRunAsync(args, context, environment),
-            DataSchemas.Object([("require_sandbox_run", DataSchemas.Boolean)], "require_sandbox_run")),
+        new Verb("require-trial-run", "Show, or with on or off set, whether a version reaches production only after a trial run: a run that succeeded in a channel other than prod, where its connections are bound to that channel's own (plan 27a IX16; a dry run does not count)", EffectClass.TargetDataWrites,
+            $"[on|off] {Where}", (args, context) => PackageRequireTrialRunAsync(args, context, environment, "require-trial-run"),
+            DataSchemas.Object([("require_trial_run", DataSchemas.Boolean)], "require_trial_run")),
+        new Verb(FormerRequireTrialRun, "The former name of require-trial-run: it does the same and warns, naming the new verb", EffectClass.TargetDataWrites,
+            $"[on|off] {Where}", (args, context) => PackageRequireTrialRunAsync(args, context, environment, FormerRequireTrialRun),
+            DataSchemas.Object([("require_trial_run", DataSchemas.Boolean)], "require_trial_run")),
         new Verb("allow-production-binding", "Choose, as an explicit and recorded act, that a channel other than prod uses the connection prod uses for a slot of the package (plan 27a IX17): what the task sends or writes there reaches production's far side. Without --confirm nothing changes; --revoke takes the choice back", EffectClass.TargetDataWrites,
             $"<package> <slot> <channel> [--confirm] [--revoke] [--note <text>] {Where}", (args, context) => PackageAllowProductionBindingAsync(args, context, environment),
             DataSchemas.Object([("package", DataSchemas.String), ("slot", DataSchemas.String), ("channel", DataSchemas.String), ("allowed", DataSchemas.Boolean)], "package", "slot", "channel", "allowed")),
@@ -516,19 +519,24 @@ public static class RunnerCli
         return CliExit.Ok;
     }
 
-    private static async Task<int> PackageRequireSandboxRunAsync(string[] args, CliContext context, Func<string, string?>? environment)
+    /// <summary>The verb's name before a run in another channel was called a trial run; it still works and warns.</summary>
+    private const string FormerRequireTrialRun = "require-sandbox-run";
+
+    private static async Task<int> PackageRequireTrialRunAsync(string[] args, CliContext context, Func<string, string?>? environment, string verb)
     {
+        if (verb == FormerRequireTrialRun)
+            await context.Error.WriteLineAsync($"Warning: 'package {FormerRequireTrialRun}' is now 'package require-trial-run'; the old name still works for now and will be removed.");
         var parsed = CliArgs.Parse(args, new HashSet<string>(), new HashSet<string> { "repo" });
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 1 || (parsed.Words.Count == 1 && parsed.Words[0] is not ("on" or "off")))
         {
-            await context.Error.WriteLineAsync($"Usage: package require-sandbox-run [on|off] {Where}");
+            await context.Error.WriteLineAsync($"Usage: package require-trial-run [on|off] {Where}");
             return CliExit.Usage;
         }
 
         var publishing = new RunnerPublishing(OpenState(parsed, environment));
-        if (parsed.Words.Count == 1) publishing.SetRequireSandboxRun(parsed.Words[0] == "on", RunnerActor.Local());
-        await context.Out.WriteLineAsync($"A sandbox run is {(publishing.RequireSandboxRun ? "required: a version is promoted to prod only after a run of it succeeded in another channel" : "not required: a version may be promoted to prod without one")}.");
-        context.Data["require_sandbox_run"] = publishing.RequireSandboxRun;
+        if (parsed.Words.Count == 1) publishing.SetRequireTrialRun(parsed.Words[0] == "on", RunnerActor.Local());
+        await context.Out.WriteLineAsync($"A trial run is {(publishing.RequireTrialRun ? "required: a version is promoted to prod only after a run of it succeeded in another channel" : "not required: a version may be promoted to prod without one")}.");
+        context.Data["require_trial_run"] = publishing.RequireTrialRun;
         return CliExit.Ok;
     }
 

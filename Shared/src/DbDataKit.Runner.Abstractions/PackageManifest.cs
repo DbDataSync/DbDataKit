@@ -181,6 +181,9 @@ public sealed record PackageTask(
     /// <summary>Whether the task creates, alters or drops tables (it declares the capability <see cref="TaskCapabilities.Ddl"/>): a runner starts it only on a request the control service signed after a person approved the statements.</summary>
     public bool IsDdl => Capabilities.Contains(TaskCapabilities.Ddl, StringComparer.Ordinal);
 
+    /// <summary>Whether the task is written for hosted connections (it declares the capability <see cref="TaskCapabilities.HostedConnections"/>): a Runner runs it in the sandbox.</summary>
+    public bool IsHosted => Capabilities.Contains(TaskCapabilities.HostedConnections, StringComparer.Ordinal);
+
     /// <summary>Whether the task's run honours a dry run (it declares the capability <see cref="TaskCapabilities.DryRun"/>): a runner refuses a dry run of any other task, which would run for real.</summary>
     public bool SupportsDryRun => Capabilities.Contains(TaskCapabilities.DryRun, StringComparer.Ordinal);
 
@@ -205,6 +208,12 @@ public static class TaskCapabilities
     /// </summary>
     public const string DryRun = "dry-run";
 
+    /// <summary>
+    /// The task is written for hosted connections: it reaches outside systems only through its slots typed as connection APIs, which the Runner opens and serves. A Runner runs such a task of author code in a container of the
+    /// sandbox launcher, with no network, no login and only its own folders; a task of author code that does not declare it runs only when an administrator allowed its version.
+    /// Design: docs/integrations.md#how-a-package-runs
+    /// </summary>
+    public const string HostedConnections = "hosted-connections";
 }
 
 /// <summary>A package manifest, <c>package/1</c>: what the package is, how it starts, what it was built against and the tasks it holds.</summary>

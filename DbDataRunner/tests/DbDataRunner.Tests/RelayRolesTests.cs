@@ -37,14 +37,14 @@ public sealed class RelayRolesTests
         { "GET", "/api/v1/tasks/orders/dev/load/checkpoints", ServerRole.Operator }, { "GET", "/api/v1/tasks/orders/dev/load/checkpoints/watermark/history", ServerRole.Operator }, { "POST", "/api/v1/tasks/orders/dev/load/checkpoints/watermark/rewind", ServerRole.Operator },
         { "GET", "/api/v1/tracking", ServerRole.Viewer }, { "POST", "/api/v1/tracking/divergences/1/resolve", ServerRole.Admin },
         { "GET", "/api/v1/quality", ServerRole.Viewer }, { "GET", "/api/v1/quality/history", ServerRole.Viewer }, { "POST", "/api/v1/quality/release", ServerRole.Admin }, { "POST", "/api/v1/quality/run", ServerRole.Operator },
-        { "PUT", "/api/v1/settings/require_signatures", ServerRole.Admin }, { "PUT", "/api/v1/settings/require_sandbox_run", ServerRole.Admin }, { "PUT", $"/api/v1/instances/{Instance}/labels", ServerRole.Admin },
+        { "PUT", "/api/v1/settings/require_signatures", ServerRole.Admin }, { "PUT", "/api/v1/settings/require_trial_run", ServerRole.Admin }, { "PUT", $"/api/v1/instances/{Instance}/labels", ServerRole.Admin },
     };
 
     private static object? BodyOf(string method, string path) => method switch
     {
         "PUT" when path.EndsWith("/definitions/integration/orders", StringComparison.Ordinal) => FakePackage.Make("orders", "1", SamplePackage.Task("load")).Body("dev", "stage"),
         "PUT" when path.Contains("/bindings/", StringComparison.Ordinal) => new { slots = new { source = "erp" } },
-        "PUT" when path.EndsWith("/require_signatures", StringComparison.Ordinal) || path.EndsWith("/require_sandbox_run", StringComparison.Ordinal) => new { value = false },
+        "PUT" when path.EndsWith("/require_signatures", StringComparison.Ordinal) || path.EndsWith("/require_trial_run", StringComparison.Ordinal) => new { value = false },
         "PUT" when path.EndsWith("/labels", StringComparison.Ordinal) => new { labels = new[] { "gpu" } },
         "PUT" when path.EndsWith("/owner", StringComparison.Ordinal) => new { owner = "runner", reason = "relay roles test" },
         "POST" => new { channel = "dev" },

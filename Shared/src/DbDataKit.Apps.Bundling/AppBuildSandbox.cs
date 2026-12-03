@@ -47,24 +47,6 @@ public sealed record AppBuildSandbox(SandboxClient Launcher, SandboxMissing Miss
         });
     }
 
-    /// <summary>
-    /// Shares <paramref name="fill"/>'s files under <paramref name="path"/> once: a path that is shared already is used as it is, since a shared
-    /// folder never changes. Two builds that share the same path at once both end with it shared.
-    /// </summary>
-    internal async Task<string> ShareOnceAsync(string path, Action<string> fill, CancellationToken cancel)
-    {
-        var shared = Path.Combine(Launcher.Root, "shared", path);
-        if (Directory.Exists(shared)) return shared;
-        await using var share = await Launcher.CreateShareAsync(path, cancel);
-        fill(share.Folder);
-        try
-        {
-            await share.SealAsync(cancel);
-        }
-        catch (SandboxRefusedException) when (Directory.Exists(shared))
-        {
-            // another build shared the same path between the check above and this seal; the folder holds the same files
-        }
-        return shared;
-    }
+    /// <summary>Shares <paramref name="fill"/>'s files under <paramref name="path"/> once (<see cref="SandboxClient.ShareOnceAsync"/>).</summary>
+    internal Task<string> ShareOnceAsync(string path, Action<string> fill, CancellationToken cancel) => Launcher.ShareOnceAsync(path, fill, cancel);
 }

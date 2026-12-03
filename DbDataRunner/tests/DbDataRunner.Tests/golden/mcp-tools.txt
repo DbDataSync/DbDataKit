@@ -22,6 +22,7 @@ gateway_add  reads-definitions,writes-definitions
 gateway_list  reads-definitions
 gateway_remove  reads-definitions,writes-definitions
 package_require_signatures  reads-data,writes-data
+package_require_trial_run  reads-data,writes-data
 package_require_sandbox_run  reads-data,writes-data
 package_allow_production_binding  reads-data,writes-data
 package_install  reads-data,writes-data

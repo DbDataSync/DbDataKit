@@ -21,7 +21,7 @@ namespace DbDataKit.Runner.Api;
 /// <b>Who.</b> A publisher (the role Publisher of a paired server client, with the owner rules of <see cref="OwnerScope"/>) uploads, publishes, stages and binds packages it created; it cannot change one another client or an administrator
 /// made. A viewer reads. An administrator does everything and activates, switches, rolls back and retires. A refused call is audited (<see cref="RunnerPublishing.AuditRefused"/>) and answers 403.
 /// </summary>
-public static class RunnerPublishApi
+public static partial class RunnerPublishApi
 {
     private const int MaxJsonBytes = 4 * 1024 * 1024;
 
@@ -133,14 +133,14 @@ public static class RunnerPublishApi
         app.MapPut($"{root}/trust/{Integration}/keys", Handler(context => Forward(publishing, context, callerOf(context), "PUT", $"trust/{Integration}/keys")));
         app.MapPost($"{root}/trust/{Integration}/{{keyId}}/revoke", (string keyId, HttpContext context) => Forward(publishing, context, callerOf(context), "POST", $"trust/{Integration}/{Esc(keyId)}/revoke", hasBody: false));
 
-        app.MapPut($"{root}/settings/require_sandbox_run", async (HttpContext context) =>
+        app.MapPut($"{root}/settings/require_trial_run", async (HttpContext context) =>
         {
-            if (Deny(callerOf(context), ServerRole.Admin, publishing, RunnerPublishing.SettingVerb, "setting", RunnerPublishing.RequireSandboxRunSetting) is { } denied) return denied;
+            if (Deny(callerOf(context), ServerRole.Admin, publishing, RunnerPublishing.SettingVerb, "setting", RunnerPublishing.RequireTrialRunSetting) is { } denied) return denied;
             var body = await ReadBodyAsync(context);
             if (body.Error is { } bad) return bad;
             if (body.Json!["value"] is not JsonValue v || !v.TryGetValue<bool>(out var value)) return Error(400, "The body is {\"value\": true} or {\"value\": false}.");
-            publishing.SetRequireSandboxRun(value, callerOf(context).Actor);
-            return Results.Json(new JsonObject { [RunnerPublishing.RequireSandboxRunSetting] = value });
+            publishing.SetRequireTrialRun(value, callerOf(context).Actor);
+            return Results.Json(new JsonObject { [RunnerPublishing.RequireTrialRunSetting] = value });
         });
 
         // the posture (plan 28a R19): a default loosened on purpose is a recorded choice with the effect shown. PUT {"setting", "scope" (a package or "*"), "confirm": true, "note"} chooses; {"setting", "scope", "revoke": true} takes it back. Administrator, audited by the guard (runner.posture.choose / .revoke).
@@ -152,7 +152,15 @@ public static class RunnerPublishApi
             if (body.Error is { } bad) return bad;
             if (Text(body.Json!, "setting") is not { } settingName || PostureSetting.Find(settingName) is not { } setting)
                 return Error(400, $"setting is one of: {string.Join(", ", PostureSetting.All.Select(x => x.Name))}.");
-            if (Text(body.Json!, "scope") is not { } scope || (scope != RunnerModule.AllPackages && !PackageManifestValidator.NameRule.IsMatch(scope)))
+            var scope = Text(body.Json!, "scope");
+            if (setting == PostureSetting.Unsandboxed)
+            {
+                // one version at a time: a new version of the package starts refused until an administrator allows it too
+                var at = scope?.LastIndexOf('@') ?? -1;
+                if (scope is null || at <= 0 || !PackageManifestValidator.NameRule.IsMatch(scope[..at]) || !VersionText().IsMatch(scope[(at + 1)..]))
+                    return Error(400, $"The scope of '{setting.Name}' is one version of one package, written <package>@<version> (supplier-orders@4); a package as a whole or '{RunnerModule.AllPackages}' cannot be allowed.");
+            }
+            else if (scope is null || (scope != RunnerModule.AllPackages && !PackageManifestValidator.NameRule.IsMatch(scope)))
                 return Error(400, $"scope is a package name or '{RunnerModule.AllPackages}' for every package.");
             if (setting == PostureSetting.ProductionBindingOnNonProduction)
                 return Error(400, $"'{setting.Name}' is confirmed where the binding is made (a bind that shares a production connection names it), not here.");
@@ -218,8 +226,12 @@ public static class RunnerPublishApi
 
         app.MapGet($"{root}/settings", (HttpContext context) =>
             Deny(caller(context), ServerRole.Viewer) is { } denied ? denied
-                : Results.Json(new JsonObject { [RunnerPublishing.RequireSignaturesSetting] = publishing.RequireSignatures, [RunnerPublishing.RequireSandboxRunSetting] = publishing.RequireSandboxRun, ["max_artifact_bytes"] = publishing.MaxArtifactBytes }));
+                : Results.Json(new JsonObject { [RunnerPublishing.RequireSignaturesSetting] = publishing.RequireSignatures, [RunnerPublishing.RequireTrialRunSetting] = publishing.RequireTrialRun, ["max_artifact_bytes"] = publishing.MaxArtifactBytes }));
     }
+
+    /// <summary>A version as the scope of an allowance writes it: the version a run records (<c>4</c>, <c>2.3.0</c>).</summary>
+    [System.Text.RegularExpressions.GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$")]
+    private static partial System.Text.RegularExpressions.Regex VersionText();
 
     // ---- bodies
 
