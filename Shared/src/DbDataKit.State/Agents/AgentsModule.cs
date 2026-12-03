@@ -219,9 +219,7 @@ public static class AgentsModule
         """,
         """
         -- An MCP client is registered through an external model connection: connection_name is that connection's name, which the agent data rules match the client's calls by, and removing the connection removes
-        -- its clients. A client registered before clients had a connection is removed here with its tokens (a clean break before the first release): its owner registers it again through a connection.
-        DELETE FROM {table:agent_token} WHERE client IS NOT NULL;
-        DELETE FROM {table:mcp_client};
+        -- its clients.
         ALTER TABLE {table:mcp_client} {{addcolumn}} connection_name {{key}} NULL;
         CREATE INDEX {index:mcp_client_by_connection} ON {table:mcp_client}(connection_name);
         """,

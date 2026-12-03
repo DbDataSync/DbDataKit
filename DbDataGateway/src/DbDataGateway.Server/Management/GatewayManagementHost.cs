@@ -222,13 +222,15 @@ public static class GatewayManagementHost
         var cacheApi = new GatewayCacheManagement(servingCache, () => management.BuildLineage(), instanceId, audit, app.Services.GetService<DbDataGateway.Server.State.ServingCacheEpochStore>(), access: app.Services.GetRequiredService<Serving.GatewayAccess>());
         servingCache.Resolve = cacheApi.Resolve;
         var serverSettings = new GatewayServerSettings(configDirectory, management, provider.ReloadNow, audit, git);
+        // the identity home this gateway serves: its screens' calls and the console's agents run its operations
+        var identityAdmin = options.Identity.Enabled
+            ? new DbDataKit.Identity.IdentityAdminApi(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), GatewayIdentityModule.PublicUrlOf(options).AbsoluteUri, new DbDataKit.Identity.AccessTokenPolicy(options.Identity.AccessTokenMaxDays))
+            : null;
         management = new GatewayManagement(configuration, configDirectory, instanceId, GatewayHost.Version, dataSources, identities, activity, certificate, git,
             new GatewaySecrets(app.Services.GetRequiredService<GroupSecretStore>() is { Enabled: true } group ? group : SecretsRuntime.OpenStore(options), audit, references: dataSources.References), files.Codes(),
             semanticModels,
             pairedClients: clients.All,
-            identityAdmin: options.Identity.Enabled
-                ? new DbDataKit.Identity.IdentityAdminApi(app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), GatewayIdentityModule.PublicUrlOf(options).AbsoluteUri, new DbDataKit.Identity.AccessTokenPolicy(options.Identity.AccessTokenMaxDays))
-                : null,
+            identityAdmin: identityAdmin,
             stateApi: stateApi,
             views: new GatewayViewsManagement(app.Services.GetRequiredService<Serving.GatewayViewsPublishing>(), GatewayModules.Has(options, GatewayModules.Views) ? app.Services.GetRequiredService<Serving.GatewayViews>() : null, audit),
             userQueries: new GatewayUserQueries(app.Services.GetRequiredService<DbDataGateway.Server.State.SavedQueryStore>(), app.Services.GetRequiredService<DbDataKit.Serving.Semantic.SemanticModels>(),
@@ -320,10 +322,10 @@ public static class GatewayManagementHost
                 var result = await GatewayMcpManagement.HandleAsync(app.Services.GetRequiredService<Serving.McpServices>().Approvals, context.ManagementToken(), context.Request.Method, context.Request.Path.Value! + context.Request.QueryString, body, context.RequestAborted);
                 return Results.Json(result.Body, statusCode: result.Status);
             });
-        // the Gateway's own operations, which the console offers to agents on its MCP endpoint: run here as the person the console's token names, with their roles on this server, and recorded in
-        // the audit; the mcp module offers the same operations to the Gateway's end users' agents
+        // the Gateway's own operations, and those of the identity home it serves, which the console offers to agents on its MCP endpoint: run here as the person the console's token names, with their
+        // roles on this server, and recorded in the audit; the mcp module offers the Gateway's own operations to the Gateway's end users' agents
         var http = app.Services.GetRequiredService<IHttpContextAccessor>();
-        app.MapServerOperations(new DbDataKit.Operations.OperationCatalog(GatewayMcpManagement.Operations(app.Services, () => http.HttpContext?.ManagementTokenOrNull()).All),
+        app.MapServerOperations(new DbDataKit.Operations.OperationCatalog([.. GatewayMcpManagement.Operations(app.Services, () => http.HttpContext?.ManagementTokenOrNull()).All, .. identityAdmin?.Operations.All ?? []]),
             new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) }));
         app.MapMethods($"{GatewayManagement.Prefix}/{{**rest}}", ["GET", "POST", "PUT", "DELETE"], async (HttpContext context) =>
         {

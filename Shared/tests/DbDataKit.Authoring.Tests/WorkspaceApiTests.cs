@@ -2,8 +2,11 @@ using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.Authoring;
+using DbDataKit.Authoring.Server;
 using DbDataKit.Config.Git;
+using DbDataKit.Operations;
 using DbDataKit.Outbound;
+using DbDataKit.State;
 using DbDataKit.Web.Trust;
 using LibGit2Sharp;
 using Microsoft.AspNetCore.Builder;
@@ -13,28 +16,38 @@ using Microsoft.Extensions.Logging;
 namespace DbDataKit.Authoring.Tests;
 
 /// <summary>
-/// The workspace calls on a project kind that is not Build's (plan 22a, GP30): a fake app project, served by a bare host that knows only its project folder. The tests are the ones Build's server tests run (plan 13, W02, W08, W09:
-/// made, listed and abandoned by the owner, a draft that never moves the checkout, changes, commit, merge by an approver, a conflict, a push to a remote), so one behaviour serves every kind.
+/// The workspace calls of a server, the same for every kind of project, on an app project a bare host serves from its folder: the calls the server's operations answer (<see cref="WorkspaceScreenRoutes"/>:
+/// a draft made, listed and abandoned by its owner, its files and its commit, each refused by the operation's needs) and the ones <see cref="WorkspaceApi"/> answers beside them (changes, history, a
+/// file's earlier texts, a move, a merge by an approver, a conflict, a push to a remote).
 /// </summary>
 public sealed partial class WorkspaceApiTests : IAsyncLifetime
 {
     private const string InstanceId = "app-server-1";
     private readonly string root = Directory.CreateTempSubdirectory("authoring-").FullName;
     private readonly ConsoleSigningKey key = ConsoleSigningKey.Generate();
-    private readonly Dictionary<string, AuthoringProject> served = [];
+    private readonly Dictionary<string, string> remotes = [];
     private readonly List<string> ending = [];
     private readonly List<WorkspaceChange> changes = [];
     private readonly RecordingAudit outboundAudit = new();
+    private WorkspaceStore store = null!;
     private WebApplication app = null!;
     private HttpClient http = null!;
     private string app1 = null!;
 
     private string ServerDir => Path.Combine(root, "server");
 
-    private sealed class FakeApps(Dictionary<string, AuthoringProject> served) : IAuthoringProjects
+    /// <summary>The server's projects, each with the git remote a test gave it: a project of the Workspace's own folder has none.</summary>
+    private sealed class WithRemotes(WorkspaceProjects hosted, Dictionary<string, string> remotes) : IAuthoringProjects
     {
-        public AuthoringProject? Find(string id) => served.GetValueOrDefault(id);
+        public AuthoringProject? Find(string id) => hosted.Find(id) is { } project ? project with { RemoteUrl = remotes.GetValueOrDefault(id) } : null;
         public GitCredential? CredentialFor(AuthoringProject project) => null;
+    }
+
+    /// <summary>Hosts the folder as an app project, following <paramref name="remote"/> when one is given.</summary>
+    private void Serve(string id, string folder, string? remote = null)
+    {
+        store.AddProject(id, "app", null, folder, "ada");
+        if (remote is not null) remotes[id] = remote;
     }
 
     private sealed class RecordingAudit : IOutboundAudit
@@ -67,7 +80,8 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
     {
         Directory.CreateDirectory(ServerDir);
         app1 = MakeAppProject(Path.Combine(root, "orders-app"));
-        served["orders"] = new AuthoringProject("orders", app1, null);
+        store = new WorkspaceStore(StateDatabase.OpenModules(Path.Combine(ServerDir, "state.db"), [WorkspaceModule.Module]));
+        Serve("orders", app1);
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -75,7 +89,11 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         var clients = new PairedClientsFile(Path.Combine(ServerDir, "server.yaml"));
         clients.Upsert(new PairedClient("console-1", "Console", key.PublicKey, ServerRoles.Close(ServerRole.Approver | ServerRole.Author)));
         app.UseManagementAuthentication(new ConsoleTokenValidator(InstanceId, clients, new MemoryReplayCache()));
-        WorkspaceApi.Map(app, new FakeApps(served), new Workspaces(ServerDir, TimeProvider.System), new WorkspaceApiOptions("dbdataworkspace.local", ending.Add, changes.Add,
+        var workspaces = new Workspaces(ServerDir, TimeProvider.System);
+        var projects = new WorkspaceProjects(ServerDir, store);
+        // the routes mapped here start no build
+        WorkspaceScreenRoutes.Map(app, new WorkspaceOperations(store, projects, workspaces, builds: null!, changed: changes.Add, ending: ending.Add), new OperationPipeline());
+        WorkspaceApi.Map(app, new WithRemotes(projects, remotes), workspaces, new WorkspaceApiOptions("dbdataworkspace.local", ending.Add, changes.Add,
             new OutboundGate(OutboundList.Parse(["https://git.example.com"], "server.yaml"), "workspace", outboundAudit)));
         await app.StartAsync();
         http = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
@@ -136,10 +154,15 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
     [Fact]
     public async Task A_name_that_is_not_valid_or_is_taken_is_refused_and_so_is_a_viewer()
     {
-        Assert.Equal(HttpStatusCode.BadRequest, (await AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"Has Spaces"}""")).StatusCode);
+        // a name the operation refuses is a failure it does not classify (422), with its sentence; a body without one does not fit the input (400)
+        var invalid = await AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"Has Spaces"}""");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid.StatusCode);
+        Assert.Contains("is not a workspace name", (string)(await Json(invalid))["error"]!);
         Assert.Equal(HttpStatusCode.BadRequest, (await AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", "{}")).StatusCode);
         Assert.Equal(HttpStatusCode.Created, (await AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"draft"}""")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"draft"}""")).StatusCode);
+        var taken = await AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"draft"}""");
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, taken.StatusCode);
+        Assert.Contains("already have a workspace called 'draft'", (string)(await Json(taken))["error"]!);
         Assert.Equal(HttpStatusCode.Forbidden, (await Send("vic", ServerRole.Viewer, HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"mine"}""")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send("vic", ServerRole.Viewer, HttpMethod.Get, "/api/v1/projects/orders/workspaces")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await AsAda(HttpMethod.Get, "/api/v1/projects/nope/workspaces")).StatusCode);
@@ -177,7 +200,7 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         var plain = Path.Combine(root, "plain");
         Directory.CreateDirectory(plain);
         File.WriteAllText(Path.Combine(plain, "app.yaml"), "schemaVersion: 1\n");
-        served["plain"] = new AuthoringProject("plain", plain, null);
+        Serve("plain", plain);
 
         var refused = await AsAda(HttpMethod.Post, "/api/v1/projects/plain/workspaces", """{"name":"draft"}""");
 
@@ -284,7 +307,7 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         Repository.Clone(app1, bare, new CloneOptions { IsBare = true });
         var far = Path.Combine(root, "far-app");
         Repository.Clone(bare, far);
-        served["far"] = new AuthoringProject("far", far, bare);
+        Serve("far", far, bare);
         var id = await Draft("draft", "far");
         File.AppendAllText(Path.Combine(FolderOf(id, "far"), "views", "orders.yaml"), "title: Pushed\n");
         await AsAda(HttpMethod.Post, $"/api/v1/projects/far/workspaces/{id}/commit", """{"message":"Push me"}""");
@@ -302,7 +325,7 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
         var far = Path.Combine(root, "runner-app");
         Repository.Clone(app1, far);
         using (var repo = new Repository(far)) repo.Network.Remotes.Update("origin", r => r.Url = "https://runner.internal:7840/packages/orders.git");
-        served["far"] = new AuthoringProject("far", far, "https://runner.internal:7840/packages/orders.git");
+        Serve("far", far, "https://runner.internal:7840/packages/orders.git");
         var id = await Draft("draft", "far");
         File.AppendAllText(Path.Combine(FolderOf(id, "far"), "views", "orders.yaml"), "title: Pushed\n");
         await AsAda(HttpMethod.Post, $"/api/v1/projects/far/workspaces/{id}/commit", """{"message":"Push me"}""");
@@ -327,7 +350,7 @@ public sealed partial class WorkspaceApiTests : IAsyncLifetime
     [Fact]
     public async Task A_token_scoped_to_another_project_is_refused()
     {
-        served["other"] = new AuthoringProject("other", MakeAppProject(Path.Combine(root, "other-app")), null);
+        Serve("other", MakeAppProject(Path.Combine(root, "other-app")));
         var id = await Draft();
         Assert.Equal(HttpStatusCode.OK, (await AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{id}/history")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await AsAda(HttpMethod.Get, $"/api/v1/projects/other/workspaces/{id}/history")).StatusCode);   // a workspace belongs to its project

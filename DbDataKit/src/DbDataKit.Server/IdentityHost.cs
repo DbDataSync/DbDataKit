@@ -5,6 +5,7 @@ using DbDataKit.Hosting;
 using DbDataKit.Hosting.Certificates;
 using DbDataKit.Identity;
 using DbDataKit.Monitoring;
+using DbDataKit.Operations;
 using DbDataKit.State;
 using DbDataKit.State.Api;
 using DbDataKit.State.Engines;
@@ -131,7 +132,8 @@ public static class IdentityHost
 
     /// <summary>
     /// The home, and the management API a console administers it through (plan 13a U21): pairing, key rotation, the version header and the token check that every server has, with the identity home's admin API
-    /// (<see cref="IdentityAdminApi"/>) under <c>/api/v1/identity/</c>. It serves no web app of its own: its people, groups, roles, clients and tokens are administered from a paired console's screens, or at the command line.
+    /// (<see cref="IdentityAdminApi"/>) under <c>/api/v1/identity/</c>, and the home's operations (<see cref="IdentityOperations"/>) at <c>/api/v1/operations</c> for the console's agents. It serves no web app of its own:
+    /// its people, groups, roles, clients and tokens are administered from a paired console's screens, by an agent through the console, or at the command line.
     /// </summary>
     public static WebApplication Build(IdentityHostSettings settings, X509Certificate2 certificate, Action<string> log, Action<IServiceCollection>? configure = null)
     {
@@ -156,6 +158,7 @@ public static class IdentityHost
         builder.Services.AddDataProtection().SetApplicationName(IdentityHostSecrets.ApplicationName).PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(settings.Directory, "dataprotection")));
         builder.Services.AddSingleton(_ => IdentityHostState.Open(settings.Directory, settings.State));
         builder.Services.AddSingleton(SessionSettingsFile.Load(serverYaml));   // the session: section of server.yaml (plan 13a U22)
+        builder.Services.AddHttpContextAccessor();   // the audit of the operations reads the token of the call it records
         builder.AddIdentityHome(new IdentityHomeOptions(settings.Public, settings.Directory,
             sp => sp.GetRequiredService<StateDatabase>(),
             sp => new DataProtectionSigningKeyProtector(sp.GetRequiredService<IDataProtectionProvider>().CreateProtector(IdentityHostSecrets.SigningKeyPurpose)),
@@ -181,19 +184,22 @@ public static class IdentityHost
         // the home's session policy is for people at the home, so they are marked anonymous as the admin API below is
         var maintenance = new MaintenanceGate();
         app.UseMaintenance(maintenance, context => context.ManagementTokenOrNull() is { } token && ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed);
-        app.MapState(StateApi(settings, instanceId, maintenance)).AllowAnonymous();
+        var audit = new FileAuditLog(Path.Combine(settings.Directory, "management-audit.log"));
+        app.MapState(StateApi(settings, instanceId, maintenance, audit)).AllowAnonymous();
 
+        // the home's administration is its operations: the screens' calls below and the console's agents (through its relay) run them as the person the token names, and the audit records each
         var admin = new IdentityAdminApi(app.Services.GetRequiredService<StateDatabase>(), settings.Public.AbsoluteUri);
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Audit = new ServerOperationAudit(audit, app.Services.GetRequiredService<IHttpContextAccessor>()) });
+        app.MapServerOperations(new OperationCatalog(admin.Operations.All), pipeline).AllowAnonymous();
         app.MapMethods(IdentityAdminApi.Prefix + "/{**rest}", ["GET", "POST", "DELETE"], async (HttpContext context, string? rest) =>
         {
-            var token = context.ManagementToken();
             System.Text.Json.Nodes.JsonNode? body = null;
             if (context.Request.ContentLength is > 0 || context.Request.Headers.TransferEncoding.Count > 0)
             {
                 try { body = await System.Text.Json.Nodes.JsonNode.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted); }
                 catch (System.Text.Json.JsonException) { return Results.Json(new { error = "The body is not JSON." }, statusCode: StatusCodes.Status400BadRequest); }
             }
-            var result = admin.Handle(context.Request.Method, (rest ?? "") + context.Request.QueryString, body, ManagementAuthorization.Authorize(token, ServerRole.Admin).Allowed, token.SubjectId);
+            var result = await admin.HandleAsync(context.Request.Method, (rest ?? "") + context.Request.QueryString, body, ServerOperations.CallerOf(context), pipeline, context.RequestAborted);
             return result.Status == StatusCodes.Status204NoContent ? Results.NoContent() : Results.Json(result.Body, statusCode: result.Status);
         }).AllowAnonymous();   // the token check above is this API's authentication; the home's session policy is for people at the home
 
@@ -203,8 +209,8 @@ public static class IdentityHost
         return app;
     }
 
-    /// <summary>The state endpoints over the home's state: the settings it was started with, the audit in a file beside <c>server.yaml</c> (the home's state has no audit module).</summary>
-    private static StateManagement StateApi(IdentityHostSettings settings, string instanceId, IMaintenanceGate gate) => new(new StateManagementOptions(
+    /// <summary>The state endpoints over the home's state: the settings it was started with, the audit in a file beside <c>server.yaml</c> (the home's state has no audit module), which the home's operations write too.</summary>
+    private static StateManagement StateApi(IdentityHostSettings settings, string instanceId, IMaintenanceGate gate, IAuditLog audit) => new(new StateManagementOptions(
         IdentityHostSettings.Product, "dbdatakit identity", "the identity home",
         () =>
         {
@@ -212,7 +218,7 @@ public static class IdentityHost
             return new DbDataKit.State.Cli.StateTarget(settings.State ?? resolved.Settings, Path.Combine(settings.Directory, "state.db"), () => IdentityHostState.Secrets(settings.Directory),
                 IdentityHostSettings.SettingsFileIn(settings.Directory), settings.StateSources ?? resolved.Sources);
         },
-        DbDataKit.Identity.IdentityHomeState.Modules, StateScope.Install, gate, new FileAuditLog(Path.Combine(settings.Directory, "management-audit.log")), instanceId, ConsoleHost.Version, Move: true, SecretSamples: IdentityHostSecrets.Samples(settings.Directory)));
+        DbDataKit.Identity.IdentityHomeState.Modules, StateScope.Install, gate, audit, instanceId, ConsoleHost.Version, Move: true, SecretSamples: IdentityHostSecrets.Samples(settings.Directory)));
 
     /// <summary>Where the management calls a paired console makes live: the token check covers this prefix only.</summary>
     public const string ManagementPrefix = "/api/v1/";

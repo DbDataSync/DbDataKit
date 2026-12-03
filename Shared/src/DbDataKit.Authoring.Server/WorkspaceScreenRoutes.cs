@@ -17,7 +17,7 @@ namespace DbDataKit.Authoring.Server;
 /// </summary>
 public static class WorkspaceScreenRoutes
 {
-    /// <summary>Maps the routes. The host tells <see cref="WorkspaceApi"/> to leave them out (<see cref="WorkspaceApiOptions.HostRunsOperations"/>).</summary>
+    /// <summary>Maps the routes; <see cref="WorkspaceApi"/> maps the other calls of a draft beside them.</summary>
     /// <param name="app">The server's routes.</param>
     /// <param name="operations">The Workspace's operations: the same ones the console offers to agents.</param>
     /// <param name="pipeline">The server's pipeline, with its audit.</param>
