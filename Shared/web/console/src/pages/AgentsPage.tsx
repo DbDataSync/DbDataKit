@@ -129,17 +129,16 @@ function ChatTab() {
       <div className="card" style={{ minWidth: 260, flex: '0 1 300px' }}>
         <div className="card-body">
           <strong>Conversations</strong>
-          {isAdmin ? (
-            <div style={{ margin: '8px 0' }}>
-              <select value={agent} onChange={(e) => setAgent(e.target.value)} data-testid="chat-agent-select" aria-label="Agent">
-                <option value="">Choose an agent…</option>
-                {agents.data?.map((a) => <option key={a.name} value={a.name}>{a.title ?? a.name}{a.modelBound ? '' : ' (no model bound)'}</option>)}
-              </select>{' '}
-              <button type="button" className="btn btn-sm btn-primary" disabled={!agent || start.isPending} onClick={() => start.mutate()} data-testid="chat-start">Start</button>
-              <BuildTargetPicker {...where} withWorkspace onChange={setWhere} />
-              <div className="hint" data-testid="chat-target-line">Works on: {targetLine(buildTarget(where.server, where.project, where.workspace))}</div>
-            </div>
-          ) : <div className="hint">Only an administrator talks to an agent here: its tools hold the console's own authority.</div>}
+          {/* anyone signed in talks to an agent: its tools reach only what that person may do */}
+          <div style={{ margin: '8px 0' }}>
+            <select value={agent} onChange={(e) => setAgent(e.target.value)} data-testid="chat-agent-select" aria-label="Agent">
+              <option value="">Choose an agent…</option>
+              {agents.data?.map((a) => <option key={a.name} value={a.name}>{a.title ?? a.name}{a.modelBound ? '' : ' (no model bound)'}</option>)}
+            </select>{' '}
+            <button type="button" className="btn btn-sm btn-primary" disabled={!agent || start.isPending} onClick={() => start.mutate()} data-testid="chat-start">Start</button>
+            {isAdmin && <BuildTargetPicker {...where} withWorkspace onChange={setWhere} />}
+            {isAdmin && <div className="hint" data-testid="chat-target-line">Works on: {targetLine(buildTarget(where.server, where.project, where.workspace))}</div>}
+          </div>
           <ErrorBanner error={start.error ?? agents.error} />
           {list.data?.length === 0 && <div className="hint" data-testid="chat-none">No conversation yet.</div>}
           {list.data?.map((c) => (
@@ -169,12 +168,10 @@ function ChatTab() {
               </div>
               {waiting && <ApprovalPrompt approval={waiting} busy={answer.isPending} onAnswer={(approve) => answer.mutate({ id: waiting.id, approve })} />}
               <ErrorBanner error={answer.error ?? send.error} />
-              {isAdmin && (
-                <form onSubmit={(e) => { e.preventDefault(); if (message.trim() && !data.running) send.mutate() }} data-testid="chat-form">
-                  <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={3} style={{ width: '100%' }} placeholder="Ask the agent…" data-testid="chat-input" aria-label="Message" />
-                  <button type="submit" className="btn btn-sm btn-primary" disabled={!message.trim() || data.running || send.isPending} data-testid="chat-send">Send</button>
-                </form>
-              )}
+              <form onSubmit={(e) => { e.preventDefault(); if (message.trim() && !data.running) send.mutate() }} data-testid="chat-form">
+                <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={3} style={{ width: '100%' }} placeholder="Ask the agent…" data-testid="chat-input" aria-label="Message" />
+                <button type="submit" className="btn btn-sm btn-primary" disabled={!message.trim() || data.running || send.isPending} data-testid="chat-send">Send</button>
+              </form>
               <details style={{ marginTop: 12 }} data-testid="chat-usage">
                 <summary>What it used</summary>
                 <table className="table">
