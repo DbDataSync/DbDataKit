@@ -4,22 +4,24 @@ name: Status page
 # tasks opened and closed per day and of the backlog since the first commit of planning/ (scripts/status_page.py; docs/ci-lessons.md, "The status
 # page"). It counts on `next`, which holds all planning (main's planning reaches it by "Merge main into next").
 #
-# It runs every three hours, after each Promotion run, and by hand. A small job: Python with the standard library, no build, no engine.
-# The branch `status` is written by this file alone, and this file writes nothing else (scripts/check_branches.py). Each run adds one commit on top
-# of the branch, never forced, so the page's history is kept.
+# It runs on every push to next, once a day when nothing moves, and by hand. A push runs the copy of this file on next; the schedule and the
+# dispatch from the Actions page use the copy on main, the default branch. Every run counts on next, whichever copy started it. A push made with a
+# workflow's own token starts no workflow, so the pushes of Merge main into next and of the promotion run start no run of this file.
+# A small job: Python with the standard library, no build, no engine. The branch `status` is written by this file alone, and this file writes
+# nothing else (scripts/check_branches.py). Each run adds one commit on top of the branch, never forced, so the page's history is kept.
 
 on:
+  push:
+    branches: [next]
   schedule:
-    - cron: '23 */3 * * *'
-  workflow_run:
-    workflows: [Promotion]
-    types: [completed]
+    - cron: '23 11 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# One run at a time, and never cancelled: each run adds its commit on top of the one before.
+# One run at a time, and never cancelled: each run adds its commit on top of the one before. While one runs, GitHub keeps only the newest run that
+# waits, so a burst of pushes costs two runs, and the second counts on what the last push left.
 concurrency:
   group: status-page
   cancel-in-progress: false
@@ -60,14 +62,23 @@ jobs:
           GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
           GIT_COMMITTER_NAME: github-actions[bot]
           GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        # The concurrency group keeps runs of this file apart; a push to status from anywhere else between the fetch and the push is met by
+        # fetching again and putting the page on top of what it found, three times at most.
         run: |
           blob=$(git hash-object -w "$RUNNER_TEMP/STATUS.md")
           tree=$(printf '100644 blob %s\tSTATUS.md\n' "$blob" | git mktree)
-          parent=()
-          if git ls-remote --exit-code --heads origin status > /dev/null; then
-            git fetch --quiet origin '+refs/heads/status:refs/remotes/origin/status'
-            parent=(-p "$(git rev-parse refs/remotes/origin/status)")
-          fi
-          commit=$(git commit-tree "$tree" "${parent[@]}" -m "Status of $COUNT_ON at $(git rev-parse --short HEAD)")
-          git push origin "$commit:refs/heads/status"
-          echo "::notice::STATUS.md of $COUNT_ON at $(git rev-parse --short HEAD) is on the branch status ($commit)."
+          for attempt in 1 2 3; do
+            parent=()
+            if git ls-remote --exit-code --heads origin status > /dev/null; then
+              git fetch --quiet origin '+refs/heads/status:refs/remotes/origin/status'
+              parent=(-p "$(git rev-parse refs/remotes/origin/status)")
+            fi
+            commit=$(git commit-tree "$tree" "${parent[@]}" -m "Status of $COUNT_ON at $(git rev-parse --short HEAD)")
+            if git push origin "$commit:refs/heads/status"; then
+              echo "::notice::STATUS.md of $COUNT_ON at $(git rev-parse --short HEAD) is on the branch status ($commit)."
+              exit 0
+            fi
+            echo "::warning::The push to status was refused (attempt $attempt of 3); fetching status again."
+          done
+          echo "::error::The push to status was refused three times; the page of this run is not on the branch."
+          exit 1

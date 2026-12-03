@@ -108,7 +108,7 @@ How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the se
 - Open work is a **subject** in `planning/` (`planning/README.md` is the only index; the owner sets its order, status and assignment). A worker builds one
   subject's tasks on `backup/<slug>-<n>` (`backup/installer-3`), edits only its subject file and the code and docs its tasks need, starts each commit
   message with the task id (`INSTALLER-3: ...`), merges `main` into its branch when `main` moves, and reports defaults and questions without deciding them.
-  The reviewer combines ready task branches into `work/<slug>` and merges its pull request (title starting with the slug) into `next`, one at a time.
+  The reviewer combines every ready task branch, across subjects, into one batch branch `work/batch-<n>` and merges its pull request (title listing the slugs) into `next`, one batch at a time. A drafting worker (`.claude/agents/drafter.md`) is started only when the owner asks for one.
   Planning changes outside a subject's tasks go on `planning/<topic>`.
 - **Nothing stays only on one machine:** every commit is pushed to its branch as soon as it is made; a commit for `main` that must wait is first pushed to a
   `backup/<topic>` branch; a report names the branch and commit where the work is pushed. A harness that starts on another branch name switches to the standard one before
@@ -153,16 +153,17 @@ How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the se
 - Branches: pushing a work-in-progress branch is fine; leaving it behind is not. The workflow `delete-merged-branch.yml` deletes a pull request's branch
   when it merges; a branch that was pushed and then abandoned, or whose work moved into another branch, is deleted by whoever abandoned it, in the same
   session. Sessions cannot delete remote branches themselves: the list `scripts/branches-to-delete.txt` and the workflow `delete-listed-branches.yml`
-  (see `docs/branch-cleanup.md`) do it. Bring a branch up to date by merging `main` into it rather than copying it to a new name. `backup/*` branches (`scripts/backup_branches.py`, `docs/agent-workflow.md`) are the exception: pending work is pushed there as a backup and they are deleted automatically as soon as `main` contains them, or when the `work/<slug>` pull request that names their task merges.
+  (see `docs/branch-cleanup.md`) do it. Bring a branch up to date by merging `main` into it rather than copying it to a new name. `backup/*` branches (`scripts/backup_branches.py`, `docs/agent-workflow.md`) are the exception: pending work is pushed there as a backup and they are deleted automatically as soon as `main` contains them, or when the batch pull request that names their task merges.
 
 **Branches.** Every agent and session uses these names and nothing else:
 
 | Branch | Purpose | Who writes it |
 | --- | --- | --- |
 | `main` | What has passed the full run, and all planning and docs | planning and docs: sessions, straight away; code: only the promotion run |
-| `next` | Code that passed its pull request's tests, waiting for the daily full run; a task's own planning edits travel with it | the reviewer, by merging `work/<slug>` pull requests |
-| `work/<slug>` | One subject's ready task branches, combined for one pull request into `next` | the reviewer |
+| `next` | Code that passed its pull request's tests, waiting for the daily full run; a task's own planning edits travel with it | the reviewer, by merging batch pull requests |
+| `work/batch-<n>` | The ready task branches of one or more subjects, combined for one pull request into `next` | the reviewer |
 | `backup/<slug>-<n>` | One task's work in progress, including its `planning/wip/` file, which never leaves this branch | its worker |
+| `backup/draft-<area>` | A drafting worker's batch of tasks, finished on the same branch | its drafting worker, then the worker that finishes it |
 | `planning/<topic>` | A planning change waiting for the owner's word | a session |
 | `backup/<topic>` | A planning or docs commit for `main` waiting for CI to go idle or for a review | a session or the reviewer |
 | `status` | The status page | CI only |

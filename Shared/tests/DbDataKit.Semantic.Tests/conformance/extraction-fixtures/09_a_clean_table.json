@@ -75,31 +75,28 @@
     "tables": [
       {
         "name": "adhoc.orders",
-        "descriptor": {
-          "x_row_count": 3
-        },
         "rows": [
-          {
-            "order_id": 1,
-            "customer": "Ann",
-            "shipped": "2026-07-01",
-            "paid": true,
-            "amount": 1200.5
-          },
-          {
-            "order_id": 2,
-            "customer": "Bo",
-            "shipped": "2026-08-15",
-            "paid": false,
-            "amount": -80
-          },
-          {
-            "order_id": 3,
-            "customer": "Cy",
-            "shipped": null,
-            "paid": null,
-            "amount": 300
-          }
+          [
+            1,
+            "Ann",
+            "2026-07-01",
+            true,
+            1200.5
+          ],
+          [
+            2,
+            "Bo",
+            "2026-08-15",
+            false,
+            -80
+          ],
+          [
+            3,
+            "Cy",
+            null,
+            null,
+            300
+          ]
         ]
       }
     ]

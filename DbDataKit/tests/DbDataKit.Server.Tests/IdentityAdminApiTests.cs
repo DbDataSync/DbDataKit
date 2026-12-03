@@ -159,6 +159,72 @@ public sealed class IdentityAdminApiTests : IAsyncLifetime
         Assert.Empty(new AccessTokens(state, new IdentityUserStore(state)).ServiceAccounts());
     }
 
+    private IReadOnlyList<JsonNode> AuditEntries()
+    {
+        var file = Path.Combine(directory, "management-audit.log");
+        return File.Exists(file) ? [.. File.ReadAllLines(file).Where(l => l.Length > 0).Select(l => JsonNode.Parse(l)!)] : [];
+    }
+
+    [Fact]
+    public async Task A_change_on_the_screens_is_one_entry_written_by_its_operation_a_refusal_is_recorded_and_a_read_is_not()
+    {
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Post, "groups", new { name = "Auditors" })).Status);
+        await List("groups", "groups");
+        await List("assignments", "assignments");
+        var refused = await Call(HttpMethod.Post, "groups", new { name = "Others" }, ServerRole.Viewer | ServerRole.Operator);
+        Assert.Equal(HttpStatusCode.Forbidden, refused.Status);
+        Assert.StartsWith("'group create' needs the role 'admin', and grace holds ", (string)refused.Body!["error"]!);
+
+        // the operation writes the home's audit: the click as one entry with the group's name as its target, the refusal as another, the reads not at all
+        var entries = AuditEntries();
+        Assert.Equal(2, entries.Count);
+        Assert.All(entries, e => Assert.Equal(("group.create", "grace"), ((string)e["command"]!, (string)e["userId"]!)));
+        Assert.Equal(("Auditors", "ok"), ((string?)entries[0]["target"], (string)entries[0]["outcome"]!));
+        Assert.StartsWith("role: 'group create' needs the role 'admin'", (string)entries[1]["outcome"]!);
+    }
+
+    [Fact]
+    public async Task The_home_lists_its_operations_for_the_console_and_runs_one_as_the_person_the_token_names()
+    {
+        using var listing = new HttpRequestMessage(HttpMethod.Get, ServerOperations.Route);
+        listing.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, Token(ServerRole.Viewer));
+        using var listed = await http.SendAsync(listing);
+        Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
+        var operations = JsonNode.Parse(await listed.Content.ReadAsStringAsync())!["operations"]!.AsArray();
+        Assert.Equal(new DbDataKit.Identity.IdentityOperations(null!, "https://identity.example.invalid/").All.Select(o => o.Name), operations.Select(o => $"{(string)o!["noun"]!} {(string)o["verb"]!}"));
+
+        using var run = new HttpRequestMessage(HttpMethod.Post, ServerOperations.RouteOf("group", "create")) { Content = JsonContent.Create(new { name = "Approvers" }) };
+        run.Headers.TryAddWithoutValidation(ManagementAuthentication.TokenHeader, Token(ServerRole.Admin));
+        using var ran = await http.SendAsync(run);
+        Assert.Equal(HttpStatusCode.OK, ran.StatusCode);
+        Assert.Contains(new HomeDirectory(IdentityHostState.Open(directory)).Groups(), g => g.Name == "Approvers");
+        Assert.Contains(AuditEntries(), e => (string)e["command"]! == "group.create" && (string?)e["target"] == "Approvers");
+    }
+
+    /// <summary>An audit held in memory.</summary>
+    private sealed class Recorded : DbDataKit.Operations.IOperationAudit
+    {
+        public List<DbDataKit.Operations.OperationAuditEntry> Entries { get; } = [];
+        public void Record(DbDataKit.Operations.OperationAuditEntry entry) => Entries.Add(entry);
+    }
+
+    [Fact]
+    public async Task A_persons_read_of_the_home_is_not_recorded_and_an_agents_same_read_is()
+    {
+        var audit = new Recorded();
+        var pipeline = new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = audit });
+        var operations = new IdentityOperations(IdentityHostState.Open(directory), "https://identity.example.invalid/");
+        var roles = DbDataKit.Web.Trust.OperationEndpoints.RoleNames(ServerRole.Admin);
+
+        var person = await pipeline.InvokeAsync(operations.GroupList, new DbDataKit.Operations.OperationCaller("grace", roles, DbDataKit.Operations.OperationConnection.Web), null);
+        Assert.Null(person.Error);
+        Assert.Empty(audit.Entries);
+
+        var agent = await pipeline.InvokeAsync(operations.GroupList, new DbDataKit.Operations.OperationCaller("grace", roles, DbDataKit.Operations.OperationConnection.McpClient, "claude-desktop"), null);
+        Assert.Null(agent.Error);
+        Assert.Equal("group list", Assert.Single(audit.Entries).Operation);
+    }
+
     [Fact]
     public async Task The_home_serves_no_web_app_of_its_own_and_the_old_web_root_flag_is_refused_with_a_message()
     {

@@ -39,6 +39,15 @@ keep that model from being a rework (R1 to R8).
   into the install's audit with the target's value only, a person's click included; the console's audit trail leaves those routes out. `invite
   create` carries the trait `outward` and `user update` asks every time, so an agent's change to people waits for the person each time. The console's MCP endpoint offers them to an outside agent (below); the
   embedded agent does not call them yet (AGENTTOOLS-6).
+- **The identity home's operations** (`IdentityOperations` in `DbDataKit.Identity`, `docs/agent-tools.md`, "The identity home's tools"): `person
+  list|invite|disable|enable`, `group list|create|remove|member-add|member-remove`, `role-assignment list|set|remove`, `app-client
+  list|register|remove`, `group-mapping list|set|remove`, `attribute-mapping list|add|remove`, `access-token list|revoke`, `service-account
+  list|create|remove|token-create`, each needing `admin`; `role-assignment set`, `group-mapping set` and their lists are marked as storing roles. The
+  admin API's routes (`IdentityAdminApi`, the Identity home screen's calls) run them through the host's pipeline and check no role. `dbdatakit identity
+  run` and a Gateway with `identity` on map them with `MapServerOperations` and record each change and refusal (`management-audit.log`, the Gateway's
+  state audit in place of its own record of identity changes), so the console offers them as `<operation>_on_<home>`; the console's golden lists
+  them after its own. `AgentAdministersIdentityHomeTests`: an agent makes a group through `/mcp`, waiting in the inbox. The `identity` verbs of
+  planning/CLI.md are still commands on the home's state (CLI-5).
 - **The command surface** (`Shared/src/DbDataKit.Cli`): a `Noun`/`Verb` per command with a spec, a JSON Schema for its output, an effect class and
   traits. `ui mcp` (stdio) and the embedded agent's tools (`CommandTools.From`) are generated from it. These are command-line verbs, run in process.
 - **Web controllers do not use the command surface.** They call host services (`KnowledgeController` → `ConsoleKnowledge`, `BacklogController` →
@@ -107,15 +116,13 @@ keep that model from being a rework (R1 to R8).
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | AGENTTOOLS-6 | The console's embedded agent on operations as the person, replacing the console-authority tools (no console-authority kind is kept; existing agent definitions keep working with the person's reach); the same tools as the console's MCP endpoint | none | M | `ConsoleAgentsTests`: the chat offers the same tools as the MCP endpoint for the same person; a viewer's agent cannot change anything; the console's `golden/mcp-tools.txt` lists the writes its agent can now reach |
-| AGENTTOOLS-7 | Console operations, area by area (one task branch each; the console's own users and invitations are built, with the mark of an operation that stores roles, ordered target inputs, an agent's change to people asking every time, and their routes recorded by the operations instead of the console's audit trail): the identity home's administration through the relay (people, groups, role assignments, clients, group and attribute mappings, tokens, service accounts: `IdentityAdminApi`, called by the console's `IdentityHost` and the Gateway's management; the `identity` verbs of planning/CLI.md; `identity assign`, `identity map-group` marked as storing roles), servers (with the join tokens, whose role ceiling is stored with the same mark), connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input properties that identify what it acts on (its target, for example a note's id), and its audit entry records the first one the call gives, as the management API does; nothing else of the input is recorded; when an area calls operations, the console's audit trail stops recording its routes (`DbDataKit/README.md`, "The audit trail") | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; in each area, a test sees a person's click on its screen recorded as one entry written by the operation and none by the trail, and a person's `reads-definitions` call not recorded while an agent's same call is; an operation that stores roles passes `OperationSurface.Audit` with the mark and is listed by `OperationSurface.RoleStoring` |
+| AGENTTOOLS-7 | Console operations, area by area (one task branch each; the console's own users and invitations and the identity home's administration are built: "What exists today"): servers (with the join tokens, whose role ceiling is stored, so their operations are marked as storing roles), connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input properties that identify what it acts on (its target, for example a note's id), and its audit entry records the first one the call gives, as the management API does; nothing else of the input is recorded; when an area calls operations, the console's audit trail stops recording its routes (`DbDataKit/README.md`, "The audit trail") | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; in each area, a test sees a person's click on its screen recorded as one entry written by the operation and none by the trail, and a person's `reads-definitions` call not recorded while an agent's same call is; an operation that stores roles passes `OperationSurface.Audit` with the mark and is listed by `OperationSurface.RoleStoring` |
 | AGENTTOOLS-8 | The rest of the Workspace's operations (the project's life from a draft to a build is built: "What exists today"): publishing a build of a project of every kind through the console's `/mcp` (the console's deploy, `POST /api/deploys`, becomes an operation of the delivery area of AGENTTOOLS-7, since the Workspace never calls a Runner or a Gateway; no Workspace action is written again as a console operation); preview (an app's built page, a Build draft's compile, lowered text, lineage and sample, a Sync draft's scripts, provisioning plan and Designer questions) and the other calls of the Workspace's screens as operations; the rest of the Workspace's screens calling the operations as they are built, with no role check of their own (the project list, a draft's changes, merge, history, move and push, builds, and the Build and Sync previews; "The first version of permissions"), the console's relay then forwarding each unchecked; the command line's `project create`, `project list` and `workspace list` calling them (planning/CLI.md: they become the operations' verbs, run on the server's directory as the machine's operator holding `admin`, so `project create <id>` becomes `project create --project <id>`, named in the release notes); the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay, its tools the Workspace's operations on one draft; the relay to the deleted Build server goes) | AGENTTOOLS-7 | L | `AgentAuthorsOnWorkspaceTests` also publishes the build of a build, a sync and a store project through `/mcp` as the person, the deploy waiting in the console's inbox; the Workspace's screens' tests pass unchanged on the operations; `WorkspaceServerTests` pass with the command line on the operations; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
 | AGENTTOOLS-9 | The Runner's and the Gateway's own operations (`DbDataKit.Operations`, used by their screens and command lines), offered on the console's `/mcp` by mapping them with `MapServerOperations`: packages, channels, runs; data sources, apps, semantic models. No server action is written again as a console operation; each server checks the person's roles | none | L | an MCP test through the console's `/mcp` publishes a package to `dev` and runs it, and adds a data source, each as the person, each change waiting in the console's inbox; the Runner's and the Gateway's `golden/mcp-tools.txt` list their operations |
 | AGENTTOOLS-10 | The rest of the calls an end user's app makes on the Gateway, as the Gateway's operations offered as tools by its `mcp` module and the console (the module's tools are built as operations: "What exists today"): one row of an entity, its history and an as-of read, a model's drafts and change requests (the store module's routes, `GroupAppData`), and the semantic `explain` and `members` requests (`GroupAppSemantic`) | none | M | each is a line of the Gateway's `mcp-tools.txt`; `AgentReadsOnGatewayTests` reads one row and a change request through the console's `/mcp` as the person, through their row and column rules |
 | AGENTTOOLS-11 | Screens: the agent data rule of a channel, a model provider and an MCP client; MCP client registration and tokens over `/api/agents/clients` (`docs/ui-editors.md` rows); the page asks for the external model connection a client is registered through, and from then on `POST /api/agents/clients` requires `connection`: the rule that uses an install's only connection when none is named is removed, with no fallback left | none | M | Playwright: register a client, set its rule to refuse, see the refusal in its record; a registration that names no connection is refused naming the field, with one connection or several |
 | AGENTTOOLS-13 | Remove `ui mcp` from every product (Build's own MCP server included) once the console's and the Gateway's MCP endpoints serve operations; with it `--ask`, `--report-to` and the console's `/api/agents/outside/` and the adapter of AGENTTOOLS-4 for the old token. `ui mcp` is simply removed: it is an unknown command, as any other, with no message naming a replacement, and its removal is noted in `docs/release-notes-pending.md` when it lands; voids `docs/agent-tools.md` ("Model Context Protocol: `ui mcp`", "Recording and asking in the console"), `DbDataBuild/docs/agents.md` (its MCP server), `McpServerTests`, `McpApprovalTests`, `McpReportTests` and Build's `McpServerTests`, each updated or deleted in the same pull request | none | M | `ui mcp` in each product is refused as an unknown command, as any other, and no test looks for a sentence naming a replacement; `docs/release-notes-pending.md` notes the removal; no code path starts a stdio MCP server; the goldens are of operations |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
-| AGENTTOOLS-21 | Clients registered before connections are left alone: the `agents` state module's migration that added `connection_name` no longer deletes `mcp_client` rows and their tokens (the two `DELETE` lines go, changed in place before the first release); a client with no connection is refused like an unknown token (401, the same sentence), and no code looks for such clients or removes them (the removal at a call whose connection file was deleted by hand does not apply to a client that names none) | none | S | a state test: a client row with no connection and its token survive the migrations, and its call is answered 401 as an unknown token; no code path deletes it |
-| AGENTTOOLS-22 | The built-in agent stops while `agent-policy.yml` does not read: a new chat and the next turn of a chat in progress are refused with the sentence an agent's operation gets (`agent-policy.yml does not read, and no agent's call runs until it is fixed: ...`), and no model is called; people's own work in the console is not affected | none | S | `ConsoleAgentsTests`: with a policy file that does not read, a chat is refused naming the file, no provider is called, and a person's own console call runs; after the file is fixed the chat runs |
 | AGENTTOOLS-23 | The console's configuration files are kept in git: the console's directory (connections, `agent-policy.yml`, `bindings.yml`, agent definitions and the other configuration it keeps as files, never `state.db`, the certificate or secrets) is a git repository, and every change the console makes to them, by a screen, an API call or on its own (such as removing a deleted connection's clients), is a commit naming who or what made it, so nothing is lost silently and an administrator can see and undo it; a change made by hand on the machine is shown as uncommitted until it is committed or reverted. Other services' configuration files follow later | none | M | a test changes a connection through the API and through the automatic removal, and each is a commit with its author; a hand edit shows as uncommitted; reverting a commit restores the file |
 
 ## Needs from other subjects
@@ -196,6 +203,95 @@ console sends no client's name: the call goes through a model provider, not an M
 2. The console sends the model provider too, and the details say `built-in agent on 'claude-prod'`.
 
 **Recommendation.** Option 2 when AGENTTOOLS-6 lands, so an auditor of the server sees every agent's call the same way.
+
+### AGENTTOOLS-P59: the names of the identity home's operations and what each records as its target (default, awaiting the owner)
+
+**Context.** The identity home's administration is a set of operations, offered on the console's `/mcp` as `<noun>_<verb>_on_<home>`. planning/CLI.md
+names the commands they replace `identity user-list`, `identity assign`, `identity map-group`, `identity client-list`, `identity token-create` and so
+on. An operation's noun is the thing it acts on, and its audit entry records the first input it names as its target.
+
+**Scenario.** Ana's agent gives the group `Analysts` the role `author` on the Workspace, then adds Bo to it.
+
+**Options.**
+
+1. As built (the default): the nouns are the things, `person`, `group`, `role-assignment`, `app-client`, `group-mapping`, `attribute-mapping`,
+   `access-token`, `service-account`; giving roles again replaces them, so the verb is `set` (`role_assignment_set_on_identity_home`,
+   `group_mapping_set_on_identity_home`), and a service account's token is `service-account token-create`. The targets: the person or the group
+   given roles (`role-assignment set`), the external group (`group-mapping set`), the attribute (`attribute-mapping add`), the group then the person
+   (`group member-add`), a name for what is made, an id for what is removed. Ana's two calls are recorded with the targets `<Analysts' id>` and
+   `<Analysts' id>`; Bo's id is not in the entry.
+2. The command line's words: `identity user-list`, `identity assign`, as one noun `identity` with verbs. Shorter to map from the commands; the tools
+   read `identity_assign_on_identity_home`, and every operation has the same noun.
+3. As option 1, with the person as the target of `group member-add` and `member-remove`, so an auditor finds Bo's entries by his id.
+
+**Recommendation.** Option 1, or option 3 if an auditor looks for a person's entries more often than a group's.
+
+### AGENTTOOLS-P60: how the identity home's admin API answers a failure and a field it does not take (default, awaiting the owner)
+
+**Context.** The admin API's routes (`/api/v1/identity/...`, the Identity home screen's calls) now run the operations. The operations' own endpoint
+answers a failure without a reason with 422, and refuses an input property the schema does not list. Before, the admin API answered every failure
+with 400 and ignored a body's other fields.
+
+**Scenario.** The screen sends `POST attribute-mappings` with the attribute `Not A Name` and, from an older form, a field `note`.
+
+**Options.**
+
+1. As built (the default): the route keeps the admin API's answers. The bad name answers 400 with the home's sentence; `note` is left out of the
+   call; `POST /api/v1/operations/attribute-mapping/add` with the same body answers 400 for `note` and 422 for the name.
+2. The route answers as the operations' endpoint does: 422 for the name and 400 naming `note`. The screens and their tests change to read 422.
+
+**Recommendation.** Option 1 while the screens read 400; option 2 when the screens call the operations' endpoint directly.
+
+### AGENTTOOLS-P61: which of an agent's changes to the identity home ask every time (default, awaiting the owner)
+
+**Context.** An agent's change to people asks the person every time (`user update` on the console). For the identity home, the operations that ask
+every time had to be chosen; the others ask as their traits say, which on `/mcp` is also every time, since the endpoint keeps no session, but once
+per conversation for the built-in agent (AGENTTOOLS-6).
+
+**Scenario.** In one conversation with the built-in agent, Ana asks for three groups to be made, then for Bo to be added to each.
+
+**Options.**
+
+1. As built (the default): asking every time are `person disable` and `enable`, `group member-add` and `member-remove`, `role-assignment set`,
+   `group-mapping set`, `attribute-mapping add` and `service-account create`; the removals ask every time through `deletes`, and `person invite`,
+   `app-client register` and `service-account token-create` through `outward`. `group create` asks once: Ana approves the first group and the other
+   two are made; she approves each of the three additions of Bo.
+2. Every change of the identity home asks every time, `group create` included: Ana approves six steps.
+
+**Recommendation.** Option 1: making an empty group gives nobody anything; putting a person in it does.
+
+### AGENTTOOLS-P62: an operation that stores roles may turn them into names and back (default, awaiting the owner)
+
+**Context.** The audit of operations reports a handler that calls `ServerRoles` as checking a role itself. An operation marked as storing roles
+keeps them as names (`"operator,author"`) and reads them back: `role-assignment set` parses the roles it is given, and `role-assignment list` shows
+them as names, through `ServerRoles.TryParse` and `ServerRoles.Names`.
+
+**Scenario.** A later change makes `role-assignment set` refuse to give `admin` unless the caller holds it, with `ServerRoles.Allows`.
+
+**Options.**
+
+1. As built (the default): for a marked operation alone the audit allows `ServerRoles.Names` and `ServerRoles.TryParse`, and still reports every
+   other call of `ServerRoles` (`Allows`, `Close`, `Lower`), `ManagementAuthorization`, `IsInRole` and a read of `OperationCaller.Roles`. The later
+   change fails the audit: `its handler checks a role itself (calls ServerRoles.Allows)`.
+2. The conversions move out of `ServerRoles` into a type of their own that the audit does not read; the mark then only allows the type `ServerRole`.
+
+**Recommendation.** Option 1: the audit names the two calls it allows, and the type keeps one place for roles.
+
+### AGENTTOOLS-P63: where the identity home's operations are listed in a golden file (default, awaiting the owner)
+
+**Context.** Each program's golden file lists the tools it offers to agents. The identity home's operations live in `DbDataKit.Identity` and run on
+`dbdatakit identity run` and on a Gateway with `identity` on.
+
+**Scenario.** A change adds `group rename` to the home's operations.
+
+**Options.**
+
+1. As built (the default): the console's golden (`DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt`, the `dbdatakit` program's)
+   lists them after the console's own, and the review of `group rename` shows it there. The Gateway's golden lists the Gateway's own operations only,
+   though a Gateway with `identity` on also offers the home's.
+2. The Gateway's golden lists them too, after its own, so its file says everything a Gateway may offer.
+
+**Recommendation.** Option 1: one implementation has one line in one file.
 
 ## The first version of permissions
 
@@ -488,3 +584,28 @@ the person's yes to the first would cover the other two.
 
 `Shared/src/DbDataKit.Operations` (the operation, built), `Shared/src/DbDataKit.Agents` (data rules, MCP clients), `Shared/src/DbDataKit.Web` (the web adapter), the
 console's controllers, the Gateway's `mcp` module, `docs/formats.json` (the data rules' format), `docs/ui-editors.md`, the goldens of MCP tools.
+
+### AGENTTOOLS-P70: a console whose state already ran the migration that removed the old clients (default, awaiting the owner)
+
+**Context.** The `agents` module's sixth migration (it adds `connection_name` to `mcp_client`) was changed in place so that it no longer deletes
+the clients registered before and their tokens. The state framework keeps a checksum of the migrations a database applied and refuses to start
+when they differ: "The first 6 migrations of the module 'agents' are not the ones the state database ... applied: a migration that shipped was
+edited." The earlier text of the migration is on `main` and `next`, in no release. A release's database (agents at version 5 or lower) upgrades
+with the new text and is not affected.
+
+**Scenario.** Bob runs a console built from `main` last week; its state has `agents` at version 6. He installs a build with this change. The
+console stops at start with the message above, and the Agents page never opens.
+
+**Options.**
+
+1. As built (the default): nothing more. Only a database made by a build from `main` or `next` since the sixth migration landed is refused; its
+   owner makes a new state database, or deletes the `agents` tables and the module's row in the state registry, and the console makes them again.
+   The release notes say nothing, since no release had the earlier text.
+2. Keep the sixth migration as it was shipped and append a seventh that does nothing for clients; the deletes stay in the sixth, so a
+   database from a release still loses its old clients on upgrade. This goes against the owner's answer to P38.
+3. A way in the state framework to accept a changed migration before the first release (a registry entry rewritten by a command, such as
+   `state accept-checksum agents`), usable for every module. More code, for development databases only.
+
+**Recommendation.** Option 1: the refusal names the module and the cause, no release is affected, and the owner's answer to P38 holds for every
+release's database.
+

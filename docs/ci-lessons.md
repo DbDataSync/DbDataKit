@@ -637,7 +637,8 @@ what their pull request ran, and every leg then runs only in the promotion run:
 
 A push starts the product workflows as before: a push that changes **only** planning, documentation or Markdown starts no
 product suite. The list is `PRODUCT_IGNORE` in `scripts/ci_paths.py`, written as the `paths-ignore` of the `push` trigger of every product CI
-(`scripts/tests/test_ci_paths.py` keeps the workflows and the list equal):
+(`scripts/tests/test_ci_paths.py` keeps the workflows and the list equal). Every push to `next` also starts **Status page**, whatever it changed: a
+run of about 15 seconds with no build ("The status page"). The table:
 
 | Changed path in a push | Product CIs (Build incl. its conformance groups, Gateway, Kit, Runner, Store, Sync, Workspace) | Shared CI, Distribution files | Repository checks | Planning work in progress |
 | --- | --- | --- | --- | --- |
@@ -660,6 +661,7 @@ green run rather than run the tests again. `scripts/check_docs_commands.py` keep
 | --- | --- | --- |
 | a pull request shows **Pull request** with only `What the change affects`, `checks`, `wip` and `Pull request passed`; every suite is skipped | the change is planning, documentation, Markdown or a repository script, so tier 2 has nothing to run; this is the rule, not a fault | nothing to do |
 | a suite you expected is skipped on a pull request, or runs without its engines or its Windows leg | `scripts/affected.py` found no path from the changed files to that suite: a project reads a file without naming it in its `.csproj`, or a test scans another product's sources | run `python3 -I scripts/affected.py --base origin/next` and read the suite's `why`. Name the file in the `.csproj`, or add the test to `READS` in the script, with a test in `scripts/tests/test_affected.py`. To run everything on the pull request now, add the label `ci:full` and push again (a label alone does not start a run, and a re-run reads the labels the first run saw) |
+| `ModuleReferenceRulesTests.A_module_project_reaches_data_only_through_the_serving_core` (`DbDataKit.Serving.Abstractions.Tests`) fails on `next` for the modules Views, Views.Hosting and Authoring.Server, naming a chain such as `DbDataKit.Semantic -> DbDataKit.SampleData -> DbDataKit.Connections.DuckDb`, after its pull request was green | the test reads the `.csproj` files of the serving modules and of every library they reference, but its project references none of them, so `scripts/affected.py` does not select it when a library a module reaches gains a reference (a project reference added to `DbDataKit.Semantic` reached a library that opens a data source) | before you push a change to the references of a library a serving module reaches (`DbDataKit.Semantic`, `DbDataKit.Views` and the libraries they reference), build `Shared/tests/DbDataKit.Serving.Abstractions.Tests` and run `bin/Debug/net10.0/DbDataKit.Serving.Abstractions.Tests --filter-class DbDataKit.Serving.Tests.ModuleReferenceRulesTests`. A serving module reaches data only through the serving core: when such a library needs part of one that opens a data source, move that part into a library of its own without the reference (the table file's reader went to `DbDataKit.SampleData.Format`) |
 | a test fails on `next` (Windows, or an engine suite) after its pull request was green | the pull request ran that suite without the leg, because the change only referenced the failing code or was not Windows-specific; the push to `next` runs every leg | fix it like any other failure; if the change should have run the leg, add its project to `WINDOWS` in the script, or label such pull requests `ci:full` |
 | a pull request fails at `What the change affects` | the script failed (a `.csproj` or `package.json` it cannot read); the suites are skipped and `checks` runs as on a push | read the error; `Pull request passed` stays red until the script runs |
 | a push to `main` shows only **Repository checks** and **Planning work in progress** (and Backup branch cleanup); no product CI run exists for the commit | the change is planning, documentation or Markdown only, so the product CIs were not started; this is the filter, not a fault | nothing to do. To tell a skipped workflow from one that is missing: `gh api "repos/<owner>/<repo>/actions/runs?head_sha=<sha>" --jq '.workflow_runs[].name'` lists what started; run `python3 -I -c "import sys; sys.path.insert(0, 'scripts'); import ci_paths; print([f for f in sys.argv[1:] if not ci_paths.matches(ci_paths.PRODUCT_IGNORE, f)])" $(git diff --name-only <base>...<sha>)`: an empty list means every product CI was skipped by design; a path listed there means the product CIs should have started, so look for a YAML error in the workflow (the Actions tab shows a failed run with no jobs) or a run still queued |
@@ -864,7 +866,7 @@ What runs where:
 - A pull request into `next`: the workflow **Pull request**, which runs Repository checks, Planning work in progress (it fails while a file
   exists under `planning/wip/`) and the suites the change affects ("Which changes start which workflow"). A pull request into `main` runs the
   same, without Planning work in progress.
-- A push to `next` (a pull request merged into it): the same workflows as a push to `main`.
+- A push to `next` (a pull request merged into it): the same workflows as a push to `main`, and **Status page** ("The status page").
 - A push to `main`: those workflows, and **Merge main into next** (`.github/workflows/merge-main-into-next.yml`). It merges `main` into `next`, or
   fast-forwards `next` when `next` has nothing of its own, and pushes without forcing. A conflict fails the run: its summary names the files, and
   `next` stays where it was.
@@ -952,11 +954,26 @@ it. A beta or a snapshot needs no tier 3 run.
 ### The status page
 
 `STATUS.md` on the branch `status` shows where every plan and subject stands and how the backlog moves. GitHub draws it, charts included. Open it
-at `https://github.com/DbDataSync/DbDataKit/blob/status/STATUS.md`. It is rewritten every three hours.
+at `https://github.com/DbDataSync/DbDataKit/blob/status/STATUS.md`. It is rewritten each time `next` moves, and once a day.
 
-The workflow **Status page** (`.github/workflows/status.yml`) writes it every three hours (at 23 minutes past), after each Promotion run, and when
-started by hand (`gh workflow run status.yml`). It checks out `next` with its history, runs `scripts/status_page.py` (Python, standard library
-only; no build and no engine) and adds one commit with the new `STATUS.md` on top of `status`. The run takes about 15 seconds. The checkout
+The workflow **Status page** (`.github/workflows/status.yml`) writes it at these times:
+
+- **A push to `next`** (a pull request merged into it, or a push by a person or a session). The run uses the copy of `status.yml` on `next`, so a
+  change to the workflow takes effect on `next` as soon as it merges there.
+- **Once a day at 11:23 UTC**, so the page shows the task branches and the retried tests even on a day when `next` does not move. GitHub runs a
+  schedule only from the copy of the file on `main`, the default branch, so a change to the schedule takes effect when the promotion run brings it
+  to `main`. GitHub may drop a scheduled run ("Workflow files").
+- **By hand:** `gh workflow run status.yml` runs the copy on `main`; `gh workflow run status.yml --ref next` runs the copy on `next`.
+
+A push to `main` starts no run. The page counts on `next`, and `main` takes nothing that `next` lacks for long: the promotion run moves `main` to a
+commit of `next`, and a planning push to `main` reaches `next` through **Merge main into next**. Those two workflows push with their own token, and a
+push made with a workflow's token starts no workflow, so their pushes start no run of the page either. A planning push to `main` therefore shows on
+the page at the next push to `next` or the next daily run.
+
+Each run checks out `next` with its history, runs `scripts/status_page.py` (Python, standard library
+only; no build and no engine) and adds one commit with the new `STATUS.md` on top of `status`. The run takes about 15 seconds. Runs never
+overlap: the concurrency group `status-page` lets one run at a time and cancels none. While one runs, GitHub keeps only the newest waiting run, so
+five pull requests merged in a minute cost two runs, and the second counts on the last of them. The checkout
 leaves out the contents of old files (`--filter=blob:none`, which `sparse-checkout` turns on), and the script fetches the old subject files the
 trend reads in one request.
 
@@ -990,7 +1007,7 @@ python3 -I scripts/status_page.py --no-retried > /tmp/STATUS.md
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
-| **Status page** fails at `Commit the page to the branch status` with `rejected` or `non-fast-forward` | `status` moved between the fetch and the push. The run's concurrency group lets one run at a time, so this happens only when someone pushed to `status` by hand | rerun it. Never push to `status` yourself: the next run builds on what it finds |
+| **Status page** fails at `Commit the page to the branch status` with `The push to status was refused three times` | `status` moved between the fetch and the push three times in a row. The run's concurrency group lets one run at a time, and after a refused push the step fetches `status` again and puts the page on top of it, so this happens only when something else keeps pushing to `status` | find what pushes to `status` and stop it, then rerun. Never push to `status` yourself: the next run builds on what it finds |
 | the page says `The retry reports could not be read: ...` | the artifacts API failed or the run lacked `actions: read` | the next run tries again; the Promotion run's summary has the same table |
 | the trend shows a day where many tasks were both opened and closed | a subject was split, merged or renumbered that day: its rows left under the old ids and came back under new ones | expected; the open-tasks line shows the net change |
 
@@ -998,6 +1015,7 @@ python3 -I scripts/status_page.py --no-retried > /tmp/STATUS.md
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
+| a workflow with a `schedule:` does not run at its times, and its runs list shows no run of the event `schedule` | GitHub starts scheduled runs on a best-effort basis and drops some or all of them; its documentation says a run may be delayed or dropped when Actions is busy, mostly at the start of each hour. Seen here: **Status page** (on `main` since 2026-12-02 07:27 UTC, every three hours at 23 minutes past) had no scheduled run by 2026-12-03, and the hourly **Backup branch cleanup** ran on its schedule only two to four times a day from 2026-11-21 and not at all after 2026-12-02 04:23 UTC; no workflow of the repository had a scheduled run after that time. The list: `gh api "repos/DbDataSync/DbDataKit/actions/runs?event=schedule&per_page=20"` | do not let a schedule be the only way a workflow runs. Start it on the event that changes what it reads (a push to `next` for **Status page**) and keep the schedule for the times nothing moves; start a missed run by hand (`gh workflow run <file>`). A schedule runs only from the copy of the file on `main`, so check that the file is there before looking for another cause |
 | Shared CI's job `DbDataKit (...)` passes in seconds on a push or in the promotion run, its steps Restore, Build and Test skipped, and on Windows fails at `Post Run actions/setup-dotnet` with `Cache folder path is retrieved for .NET CLI but doesn't exist on disk` | the steps ran only `if: steps.pick.outputs.count != '0'`; the step `pick` runs only on a pull request, so elsewhere its output is null, and GitHub compares null and `'0'` as the number 0, which makes them equal | test the input first: `if: ${{ !inputs.affected-only || steps.pick.outputs.count != '0' }}`. A step's output that may be missing is never compared with `'0'` or `''` alone |
 | a run is named after the workflow's path (`.github/workflows/x.yml`), fails at once and has no jobs; the API gives no reason | the file is not valid YAML, or not a valid workflow. A colon followed by a space inside a value that is not quoted is the usual cause: `run-name: ${{ ... 'Promotion: start' ... }}` | quote the value. To find the line before pushing, run `actionlint` (`pip install actionlint-py` in a virtual environment): it names the file, the line and the column |
 

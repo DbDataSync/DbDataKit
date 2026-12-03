@@ -424,39 +424,20 @@ public sealed class Extractor
     private static JsonObject TableDocument(JsonObject spec, JsonObject ts, List<string> fieldOrder, Dictionary<string, string> types,
         List<Dictionary<string, JsonNode?>> rows, ExtractionContext context)
     {
-        var fields = new JsonArray();
-        foreach (var name in fieldOrder)
-        {
-            var values = rows.Select(r => r[name]).ToList();
-            var present = values.Where(v => v is not null).ToList();
-            fields.Add(new JsonObject
-            {
-                ["name"] = name, ["type"] = types.GetValueOrDefault(name, "string"), ["x_kind"] = "column",
-                ["x_profile"] = new JsonObject
-                {
-                    ["nulls"] = values.Count - present.Count,
-                    ["distinct"] = present.Select(v => v!.ToJsonString()).Distinct().Count(),
-                    ["samples"] = new JsonArray(present.Select(v => v!.ToJsonString()).Distinct().Take(5).Select(v => (JsonNode)JsonNode.Parse(v)!).ToArray()),
-                },
-            });
-        }
+        // the table block: the typed columns once, then each row as a list in that order; registering it profiles each column
+        var columns = new JsonArray(fieldOrder.Select(name => (JsonNode)new JsonObject { ["name"] = name, ["type"] = types.GetValueOrDefault(name, "string") }).ToArray());
         var provenance = new JsonObject
         {
             ["spec"] = "extraction", ["spec_version"] = "0.3", ["mode"] = "engine", ["extraction_spec"] = spec["id"]!.GetValue<string>(),
         };
         if (context.FileName is not null) provenance["file"] = context.FileName;
         if (context.FileVersion is not null) provenance["file_version"] = context.FileVersion;
-        var name_ = ts["name"]!.GetValue<string>();
         return new JsonObject
         {
-            ["spec_version"] = "0.3", ["kind"] = "table", ["name"] = "adhoc." + name_,
-            ["descriptor"] = new JsonObject
-            {
-                ["descriptor_version"] = "1.0", ["name"] = name_,
-                ["schema"] = new JsonObject { ["fields"] = fields },
-                ["x_row_count"] = rows.Count, ["x_provenance"] = provenance,
-            },
-            ["rows"] = new JsonArray(rows.Select(r => (JsonNode)new JsonObject(r.Select(p => KeyValuePair.Create(p.Key, p.Value?.DeepClone())))).ToArray()),
+            ["spec_version"] = "0.3", ["kind"] = "table", ["name"] = "adhoc." + ts["name"]!.GetValue<string>(),
+            ["columns"] = columns,
+            ["rows"] = new JsonArray(rows.Select(r => (JsonNode)new JsonArray(fieldOrder.Select(f => r.GetValueOrDefault(f)?.DeepClone()).ToArray())).ToArray()),
+            ["provenance"] = provenance,
         };
     }
 }

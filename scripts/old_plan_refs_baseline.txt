@@ -1204,7 +1204,6 @@ Shared/src/DbDataKit.Identity/Directory.cs: 4
 Shared/src/DbDataKit.Identity/ExternalSignIns.cs: 2
 Shared/src/DbDataKit.Identity/FederatedUsers.cs: 5
 Shared/src/DbDataKit.Identity/HomeTokens.cs: 1
-Shared/src/DbDataKit.Identity/IdentityAdminApi.cs: 4
 Shared/src/DbDataKit.Identity/IdentityHome.cs: 6
 Shared/src/DbDataKit.Identity/IdentityHomePages.cs: 1
 Shared/src/DbDataKit.Identity/IdentityVerbs.cs: 4
