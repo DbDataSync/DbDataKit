@@ -479,8 +479,8 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
 }
 
 /**
- * A store draft's sample rows per entity, in the shape `dbdatastore project sample` answers through the Workspace (`ok`, `seed`, `scale`, `entities`; the real
- * command is `StoreSampleCommandTests`, the route `WorkspaceStoreSampleTests`): each entity of `models/*.yaml` is `model.entity`, its rows come from
+ * A store draft's sample rows per entity, in the shape the Workspace server's `store-sample` route answers (`ok`, `seed`, `scale`, `entities`; the real
+ * runs are `ModelSamplesTests`, the route `WorkspaceStoreSampleTests`): each entity of `models/*.yaml` is `model.entity`, its rows come from
  * `samples/<model>/<entity>.yaml` when the draft has it, and are made from the seed otherwise, so the same seed gives the same rows.
  */
 function storeSample(files: Map<string, string>, seed: number, scale: number, limit: number) {

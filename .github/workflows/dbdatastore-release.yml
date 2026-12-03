@@ -190,7 +190,6 @@ jobs:
           mkdir "$RUNNER_TEMP/zip-smoke"
           unzip -q "artifacts/release/dbdatastore-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
           "$RUNNER_TEMP/zip-smoke/dbdatastore" help | grep -q 'dbdatastore'
-          test -f "$RUNNER_TEMP/zip-smoke/libduckdb.so"
 
       - uses: actions/upload-artifact@v7
         with:

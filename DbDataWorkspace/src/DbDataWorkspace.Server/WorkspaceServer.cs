@@ -143,7 +143,7 @@ public static class WorkspaceServer
         var store = new WorkspaceStore(state);
         var workspaces = new DbDataKit.Authoring.Workspaces(settings.Directory, TimeProvider.System);
         var kinds = StandardProjectKinds.Create(new BuildTool(settings.BuildExecutable), new SyncTool(settings.SyncExecutable, platform: settings.SyncPlatform),
-            new RunnerTool(settings.RunnerExecutable, sources: settings.IntegrationSources, cache: settings.IntegrationCache ?? Path.Combine(settings.Directory, "integration-cache")), new DotnetTool(settings.DotnetExecutable), new StoreTool(settings.StoreExecutable));
+            new RunnerTool(settings.RunnerExecutable, sources: settings.IntegrationSources, cache: settings.IntegrationCache ?? Path.Combine(settings.Directory, "integration-cache")), new DotnetTool(settings.DotnetExecutable));
         var builds = new WorkspaceBuilds(settings.Directory, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), log, kinds, sandbox);
         app.Lifetime.ApplicationStopping.Register(builds.Dispose);
         var projects = new WorkspaceProjects(settings.Directory, store, kinds);
@@ -152,7 +152,7 @@ public static class WorkspaceServer
         var http = app.Services.GetRequiredService<IHttpContextAccessor>();
         var operations = new WorkspaceOperations(store, projects, workspaces, builds, caller => http.HttpContext?.ManagementTokenOrNull()?.SubjectName ?? caller.Person, WorkspaceManagement.Recorder(store, log));
         var pipeline = new OperationPipeline(new OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) });
-        WorkspaceManagement.Map(app, instanceId, WorkspaceSettings.Product, Version, store, projects, audit, log, workspaces, builds, operations, pipeline, outbound);
+        WorkspaceManagement.Map(app, instanceId, WorkspaceSettings.Product, Version, store, projects, audit, log, workspaces, builds, operations, pipeline, outbound, WorkspaceStoreSamples.Runner);
         app.MapServerOperations(new OperationCatalog(operations.All), pipeline);
         return app;
     }

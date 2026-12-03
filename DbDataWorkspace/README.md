@@ -164,9 +164,8 @@ The **Sample** tab of a store draft shows sample rows for each entity of its mod
 **Scale** and clicks **Sample**. Each entity shows its table, how many rows it has, where they came from and its first 50 rows in the grid. The
 same seed shows the same rows, so a change to a sample file can be compared run to run. Nothing in the draft changes.
 
-The server runs `dbdatastore project sample` on a copy of the draft, in a child process with a cleared environment and a time limit, so the
-Workspace server needs `dbdatastore` beside it or on its `PATH`. Without it, Sample answers with what to install. A sample file that does not load
-stops the run, and the tab shows the program's message with the file and line.
+The Workspace server makes the rows in its own process, in an in-memory DuckDB that reads only the draft's `models/` and `samples/` and loads no
+extension. A sample file that does not load stops the run, and the tab shows the message with the file and line.
 
 Example: the model `mdm` has the entities `territory` and `customer`, and the draft has `samples/mdm/territory.yaml` with two rows. Ana opens
 **Sample**, sets the scale to 20 and clicks **Sample**. `mdm.territory` shows its two rows "from samples/mdm/territory.yaml", and `mdm.customer`

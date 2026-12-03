@@ -68,6 +68,7 @@ jobs:
         with:
           product: DbDataStore
           global-json: DbDataStore/global.json
+          duckdb: 'false'
       - run: dotnet build DbDataStore.slnf -c Release
       - run: dotnet test --project tests/DbDataStore.Tests -c Release --no-build --minimum-expected-tests 5 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"

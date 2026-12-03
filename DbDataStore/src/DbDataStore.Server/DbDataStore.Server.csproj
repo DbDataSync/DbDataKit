@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>dbdatastore</AssemblyName>
-    <Description>DbDataStore: the runtime of a Store model's package on a Runner (deploy and contract of the model's tables) and a command line on a folder of models (and the sample rows of a store project).</Description>
+    <Description>DbDataStore: the runtime of a Store model's package on a Runner (deploy and contract of the model's tables) and a command line on a folder of models.</Description>
   </PropertyGroup>
   <ItemGroup>
     <DbDataKitReference Include="Cli" />   <!-- the command line on a folder of models (the shared router) -->
@@ -17,7 +17,5 @@
     <DbDataKitReference Include="State.Engines" />   <!-- SuiteEnvironment: the suite's folder variables -->
     <DbDataKitReference Include="Secrets.Windows" />   <!-- the folder's key store protected with DPAPI on Windows -->
     <DbDataKitReference Include="Web" />   <!-- pairing with a Gateway as a publishing client -->
-    <DbDataKitReference Include="SampleData" />   <!-- project sample: a store project's sample rows per entity, run in DuckDB -->
   </ItemGroup>
-  <Import Project="$(DbDataKitRoot)build/DuckDb.Native.targets" />   <!-- the DuckDB engine project sample runs in, shipped beside the program -->
 </Project>

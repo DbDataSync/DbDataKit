@@ -38,21 +38,6 @@ public static class ModelSamples
         return shapes;
     }
 
-    /// <summary>The files of <c>models/</c> that do not load as a model, each with its first error: their entities have no sample rows.</summary>
-    public static IReadOnlyList<string> UnloadedModels(string root)
-    {
-        var folder = Path.Combine(root, ModelsFolder);
-        if (!Directory.Exists(folder)) return [];
-        var problems = new List<string>();
-        foreach (var file in Directory.EnumerateFiles(folder, "*.*", SearchOption.TopDirectoryOnly).Where(f => f.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".yml", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal))
-        {
-            var relative = ModelsFolder + "/" + Path.GetFileName(file);
-            var loaded = DataModelLoader.Load(File.ReadAllText(file, Encoding.UTF8), relative);
-            if (loaded.Model is null) problems.Add(loaded.Diagnostics.FirstOrDefault(d => d.Severity == DbDataKit.Config.Yaml.ConfigSeverity.Error) is { } error ? $"{relative} does not load as a model ({error.Message}); its entities have no sample rows." : $"{relative} does not load as a model; its entities have no sample rows.");
-        }
-        return problems;
-    }
-
     /// <summary>A model's entities as table shapes: <c>model.entity</c>, each attribute in DuckDB's type, NOT NULL for a required or key attribute.</summary>
     public static IReadOnlyList<TableShape> Shapes(DataModel.DataModel model) =>
         model.Entities.Select(e => new TableShape(model.Name + "." + e.Name,

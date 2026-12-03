@@ -14,6 +14,12 @@ using Microsoft.AspNetCore.Routing;
 namespace DbDataKit.Authoring.Server;
 
 /// <summary>
+/// Makes the sample rows of a store draft per entity, in the host's process: <c>{ok, error, seed, scale, entities}</c>, each entity with its table, the file that made its rows (null: the
+/// generator), its columns, its row count and its first rows as text. The host gives it to <see cref="WorkspaceManagement.Map"/>; this library does not run DuckDB, because serving modules reference it.
+/// </summary>
+public delegate JsonObject StoreSampleRunner(string root, int seed, int scale, int limit);
+
+/// <summary>
 /// The management API of the Workspace server (plan 22a GP31). Every call needs a token a paired console issued, and the role the call says:
 /// <list type="bullet">
 /// <item><c>GET /api/v1/info</c>: who the server is (any role).</item>
@@ -93,7 +99,7 @@ public static class WorkspaceManagement
     /// <paramref name="pipeline"/>, the server's pipeline.
     /// </summary>
     public static void Map(IEndpointRouteBuilder app, string instanceId, string product, string version, WorkspaceStore store, WorkspaceProjects projects, IAuditLog audit, Action<string> log, Workspaces workspaces, WorkspaceBuilds builds,
-        WorkspaceOperations operations, DbDataKit.Operations.OperationPipeline pipeline, DbDataKit.Outbound.OutboundGate? outbound = null)
+        WorkspaceOperations operations, DbDataKit.Operations.OperationPipeline pipeline, DbDataKit.Outbound.OutboundGate? outbound = null, StoreSampleRunner? storeSample = null)
     {
         app.MapGet("/api/v1/info", () => Results.Json(new JsonObject
         {
@@ -321,31 +327,21 @@ public static class WorkspaceManagement
             catch (ProjectKindUnavailableException ex) { return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status409Conflict); }
         });
 
-        // a store project's sample rows per entity: its samples/ queries and table files, the generator for the rest, run by dbdatastore on a copy of the draft (StoreProjectKind.SampleAsync), the draft untouched
+        // a store project's sample rows per entity: its samples/ queries and table files, the generator for the rest, run in process by the host's StoreSampleRunner (DuckDB runs in the host, never in this library), the draft untouched
         app.MapPost("/api/v1/projects/{project}/workspaces/{id}/store-sample", async (string project, string id, HttpContext context) =>
         {
             if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
             if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
-            if (projects.Kinds.Find(store.FindProject(hosted.Id)!.Kind) is not StoreProjectKind kind) return Results.Json(new { error = "Sample rows per entity are for a store project." }, statusCode: StatusCodes.Status409Conflict);
+            if (store.FindProject(hosted.Id)!.Kind != "store") return Results.Json(new { error = "Sample rows per entity are for a store project." }, statusCode: StatusCodes.Status409Conflict);
+            if (storeSample is null) return Results.Json(new { error = "This server does not make the sample rows of a store project." }, statusCode: StatusCodes.Status409Conflict);
             var body = await Body(context);
             const string Shape = "The body is a JSON object with optional \"seed\" (default 1), \"scale\" (1 to 10000, default 100) and \"limit\" (1 to 500, default 50).";
             int seed, scale, limit;
             try { (seed, scale, limit) = (body?["seed"]?.GetValue<int>() ?? 1, body?["scale"]?.GetValue<int>() ?? 100, body?["limit"]?.GetValue<int>() ?? 50); }
             catch (Exception ex) when (ex is InvalidOperationException or FormatException) { return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest); }
             if (scale is < 1 or > 10000 || limit is < 1 or > 500) return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest);
-            try
-            {
-                var result = await kind.SampleAsync(workspaces.RootOf(workspace), seed, scale, limit, context.RequestAborted);
-                return Results.Json(new JsonObject
-                {
-                    ["ok"] = result.Ok,
-                    ["error"] = result.Ok ? null : string.Join("\n", result.Diagnostics.Select(d => d.Message)),
-                    ["seed"] = seed,
-                    ["scale"] = scale,
-                    ["entities"] = result.Ok ? result.Data?["entities"]?.DeepClone() ?? new JsonArray() : new JsonArray(),
-                });
-            }
-            catch (ProjectKindUnavailableException ex) { return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status409Conflict); }
+            var root = workspaces.RootOf(workspace);
+            return Results.Json(await Task.Run(() => storeSample(root, seed, scale, limit), context.RequestAborted));
         });
 
         app.MapPost("/api/v1/projects/{project}/workspaces/{id}/sample", async (string project, string id, HttpContext context) =>

@@ -21,11 +21,7 @@ dbdatastore gateway add <name> --url <https address> --code <code> [--repo <fold
 dbdatastore gateway list | remove <name> [--repo <folder>]
 dbdatastore model publish <model> [--proxy <name>] [--dry-run] [--repo <folder>]              # its tables, then every group it is published to
 dbdatastore model unpublish <model> --proxy <name> [--repo <folder>]
-dbdatastore project sample [--project <folder>] [--seed <n>] [--scale <n>] [--limit <n>]       # a store project's sample rows per entity, written nowhere
 ```
-
-`project sample` reads a store project's folder (`models/` and `samples/`), not `--repo`. `Shared/src/DbDataKit.SampleData/README.md`, "Store
-models", says how each entity's rows are made.
 
 ## What it is for
 

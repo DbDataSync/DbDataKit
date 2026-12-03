@@ -21,9 +21,8 @@ sync definition. The same sample data stands in for real data where an agent or 
   two refusals (a sample query or table file for a table that is no mapped model; a type with no generator, with the way out `--data`).
 - **Build's model tests** run in DuckDB on given rows.
 - **Store models** (`Shared/src/DbDataKit.SampleData/README.md`, "Store models"): each entity of a store project is the table
-  `<model>.<entity>`, filled from `samples/<model>/<entity>.sql` or `.yaml` or by the generator. `dbdatastore project sample` runs them on a
-  folder, and the Workspace's Sample tab of a store project runs that command on a copy of the draft (`DbDataWorkspace/README.md`, "A store
-  project's sample rows").
+  `<model>.<entity>`, filled from `samples/<model>/<entity>.sql` or `.yaml` or by the generator (`ModelSamples`). The Workspace's Sample
+  tab of a store project runs them in the Workspace server's own process (`DbDataWorkspace/README.md`, "A store project's sample rows").
 - Nothing for sync definitions or agents.
 - **Table files and data files** (`Shared/src/DbDataKit.SampleData/README.md`, "Table files" and "Data files"): a table's rows in
   `<folder>/<schema>/<table>.yaml` (`columns`, `rows`, `hints`; the format `table-file` in `docs/formats.json`), typed by the model or by typed
@@ -111,7 +110,7 @@ its own.
 
 ### SAMPLEDATA-P12: the Sample tab's defaults (default, awaiting the owner)
 
-**Context.** The Sample tab and `dbdatastore project sample` take a seed, a scale and how many rows to show.
+**Context.** The Sample tab takes a seed, a scale and how many rows to show.
 
 **Scenario.** Ana opens the Sample tab and clicks **Sample** without changing anything.
 
@@ -135,23 +134,6 @@ its own.
 2. A **Sample** button in the model editor that shows the rows of that model's entities only.
 
 **Recommendation.** Option 1, with option 2 added when the store project has a model form of its own.
-
-### SAMPLEDATA-P14: the Workspace runs `dbdatastore` for a store draft's samples (default, awaiting the owner)
-
-**Context.** The sample run needs DuckDB. The library that serves the Workspace's routes (`DbDataKit.Authoring.Server`) is also hosted by the
-console and may not reach a data source by itself, so DuckDB cannot run in it.
-
-**Scenario.** An administrator installs the console without the Store program, and Ana clicks **Sample** on a store draft.
-
-**Options.**
-
-1. As built (the default): the Workspace runs `dbdatastore project sample` on a copy of the draft as a child program, as it runs `dbdatabuild`
-   and `dbdatasync`. `dbdatastore` ships the DuckDB engine beside it. Without the program, Sample answers "the program dbdatastore is not beside
-   it or on its PATH. Install Store (the suite package has it)".
-2. A library outside the serving modules runs the sample in the host's process, through an interface the host fills; the console and the
-   Workspace server then ship the DuckDB engine themselves.
-
-**Recommendation.** Option 1: one way to run a product's tools from the Workspace, and a command line that does the same on a folder.
 
 ### SAMPLEDATA-P15: a sync replication's sample source tables are typed by the catalog cache (default, awaiting the owner)
 

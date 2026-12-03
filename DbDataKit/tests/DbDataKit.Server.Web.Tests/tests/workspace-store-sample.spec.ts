@@ -4,7 +4,7 @@ import { SERVER, mockWorkspace } from './workspace-fake'
 
 // The Sample tab of a store project: a two-entity model, one entity with a table file and one without, sampled with a seed; the same seed shows the same rows,
 // another seed other generated rows. The Workspace server is faked in the page (`workspace-fake.ts`, which answers `store-sample` in the shape
-// `dbdatastore project sample` gives through the Workspace); the real command is `StoreSampleCommandTests`, the real route `WorkspaceStoreSampleTests`.
+// the Workspace server's route gives); the real runs are `ModelSamplesTests`, the real route `WorkspaceStoreSampleTests`.
 // It signs in a new administrator, so its name sorts after `first-run` and `identity-home`.
 test.setTimeout(120_000)
 

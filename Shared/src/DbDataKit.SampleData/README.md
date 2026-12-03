@@ -1,8 +1,8 @@
 # DbDataKit.SampleData
 
 Sample data for the tables of a project: rows that look like the real ones and keep the table's columns, types and key, made the same way for every
-kind of project. Build uses it for its sources (`dbdatabuild project sample-data`, `project sample`, `connection sample-data`), and Store for the
-entities of a store project (`dbdatastore project sample`, Store models, below). It also loads a project's seeds, the real rows of reference tables,
+kind of project. Build uses it for its sources (`dbdatabuild project sample-data`, `project sample`, `connection sample-data`), and the Workspace for the
+entities of a store project (Store models, below). It also loads a project's seeds, the real rows of reference tables,
 into a target (Seeds, below).
 
 ## Sample queries
@@ -105,16 +105,13 @@ generator fills an entity that has neither, `scale` rows of it.
 
 - `ModelSamples.Run(root, seed, scale, limit)` runs a folder's samples in an in-memory DuckDB under the settings above and returns each entity's
   table, the file that made its rows (none when the generator did), its columns, its row count and its first `limit` rows, ordered by the key and
-  then every column. A file that does not load stops the run with its `SampleDataException`, which names the file.
-- `ModelSamples.UnloadedModels(root)` names each file of `models/` that does not load as a model. Its entities get no rows.
+  then every column. A file that does not load stops the run with its `SampleDataException`, which names the file. A file of `models/` that
+  does not load as a model adds no entities.
 
-`dbdatastore project sample` runs it on a folder and prints each entity, or the same as one JSON document with `--format json`. It reads the
-current folder, or the one `--project` names; `--seed` (1 by default), `--scale` (1 to 10,000, 100 by default) and `--limit` (1 to 500, 50 by
-default) set the run. It writes nothing. The Workspace's Sample tab runs this command on a copy of the draft, so the Workspace server needs
-`dbdatastore` beside it or on its `PATH`.
+The Workspace's Sample tab calls `ModelSamples.Run` in the Workspace server's own process, on the draft as it is, and writes nothing. For a
+project with the model `mdm` and the file `samples/mdm/territory.yaml`, seed 7 and scale 20 give:
 
 ```
-$ dbdatastore project sample --seed 7 --scale 20
 mdm.territory: 2 rows, from samples/mdm/territory.yaml
 mdm.customer: 20 rows, generated from its attributes
 ```
