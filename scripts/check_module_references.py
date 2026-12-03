@@ -10,7 +10,8 @@ on the project files and sources alone, so a pull request that adds such a refer
 The lists are read from the C# files, so the two checks cannot disagree:
   * the forbidden projects, the projects a module may not reference itself and the forbidden types from POLICY
     (`DefaultForbiddenProjects`, `DefaultForbiddenDirectProjects`, `DefaultForbiddenTokens`), and
-  * the modules, the core and the serving libraries from TESTS (`Modules`, `Core`, `servingLibraries`).
+  * the modules, the core, the clients (projects that call a Gateway and serve no one) and the serving libraries from TESTS (`Modules`, `Core`,
+    `Clients`, `servingLibraries`).
 A list that is not found there fails the check, naming the file: rename it here too.
 
 For each module project it fails when
@@ -18,7 +19,8 @@ For each module project it fails when
     Shared/src/DbDataKit.X/DbDataKit.X.csproj, as the products' Directory.Build.targets map it), with the shortest chain of references,
   * it references a project of `DefaultForbiddenDirectProjects` itself (the registry that finds the providers), or
   * a source file under its folder (not bin or obj) uses a forbidden type as a word outside comments and string literals;
-and it fails when a module project is missing, or when a project under Shared/src references a serving library and is neither a module nor the core.
+and it fails when a module project is missing, or when a project under Shared/src references a serving library and is neither a module, the core
+nor a client.
 The message of a reference is the C# rule's: `<module>: project: references <lib> (<chain>), which opens a data source; read through IServingQueries
 or IServingEntities instead`.
 Run from anywhere: python3 -I scripts/check_module_references.py [root]
@@ -46,12 +48,13 @@ class ListNotFound(Exception):
 
 
 class Policy:
-    def __init__(self, forbidden, forbidden_direct, tokens, modules=(), core=(), serving_libraries=()):
+    def __init__(self, forbidden, forbidden_direct, tokens, modules=(), core=(), serving_libraries=(), clients=()):
         self.forbidden = set(forbidden)
         self.forbidden_direct = set(forbidden_direct)
         self.tokens = list(tokens)
         self.modules = list(modules)
         self.core = list(core)
+        self.clients = list(clients)
         self.serving_libraries = list(serving_libraries)
 
 
@@ -85,8 +88,9 @@ def load_policy(root):
     tests = _read(root, TESTS)
     modules = _strings(tests, TESTS, r"\bModules\s*=\s*\[(.*?)\]\s*;", "Modules")
     core = _strings(tests, TESTS, r"\bCore\s*=\s*\[(.*?)\]\s*;", "Core")
+    clients = _strings(tests, TESTS, r"\bClients\s*=\s*\[(.*?)\]\s*;", "Clients")
     serving = _strings(tests, TESTS, r"\bservingLibraries\s*=\s*new\s*\[\]\s*\{(.*?)\}\s*;", "servingLibraries")
-    return Policy(forbidden, direct, tokens, modules, core, serving)
+    return Policy(forbidden, direct, tokens, modules, core, serving, clients)
 
 
 def _name(path):
@@ -166,8 +170,8 @@ def project_path(shared_source, module):
 
 
 def unclassified(shared_source, policy):
-    """The projects under the shared sources that reference a serving library and are neither a checked module nor the core."""
-    known = {"DbDataKit." + n for n in policy.modules + policy.core}
+    """The projects under the shared sources that reference a serving library and are neither a checked module, the core nor a client."""
+    known = {"DbDataKit." + n for n in policy.modules + policy.core + policy.clients}
     found = []
     for dirpath, dirnames, filenames in os.walk(shared_source):
         dirnames[:] = sorted(d for d in dirnames if d not in ("bin", "obj", "tests", "node_modules"))
@@ -197,8 +201,8 @@ def check(root):
         problems.extend(check_project(shared_source, path, policy))
     others = unclassified(shared_source, policy)
     if others:
-        problems.append(f"{', '.join(others)} reference a serving library and are neither checked as a module nor named as the core; "
-                        f"add each to Modules (it serves people) or Core in {TESTS}")
+        problems.append(f"{', '.join(others)} reference a serving library and are neither checked as a module nor named as the core or a client; "
+                        f"add each to Modules (it serves people), Core or Clients (it calls a Gateway and serves no one) in {TESTS}")
     return problems
 
 
