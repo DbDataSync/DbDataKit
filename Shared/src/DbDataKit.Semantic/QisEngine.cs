@@ -876,6 +876,10 @@ public sealed partial class QisEngine(Catalog cat, ISourceExecutor executor, Val
         foreach (var setup in saved["setup"]?.AsArray() ?? [])
         {
             var registered = Run(setup!.DeepClone().AsObject());
+            // a record kept from before the table block names its file, so the person knows which record to register again
+            if (registered.Errors?.Any(e => e.Code == "table_old_shape") == true)
+                return Result.Failed(registered.EngineLevel, registered.RequestHash,
+                    registered.Errors.Select(e => e.Code == "table_old_shape" ? e with { Message = $"{runFile}: {e.Message}" } : e).ToList());
             if (registered.Status != "complete") return registered;
         }
         var clock = Today;
