@@ -797,7 +797,7 @@ The warning is information, not a block: the operator decides what is a continui
 
 **A published consumer reads a column the plan drops or retypes** (error)
 
-The lineage graph of every serving group this server is paired with is asked before a column goes (plan 21, CH06): the message names each consumer and the channel it is published in. A consumer the graph does not know is not found; the guard is only as complete as the lineage the servers emit. The apply runs from a Build server (DBDATAKIT_BUILD_SERVER_DIRECTORY names its directory, as for the state); a run with no such directory has no pairings and asks nothing.
+The lineage graph of every serving group this server is paired with is asked before a column goes: the message names each consumer and the channel it is published in. A consumer the graph does not know is not found; the guard is only as complete as the lineage the servers emit. The apply runs from a Build server (DBDATAKIT_BUILD_SERVER_DIRECTORY names its directory, as for the state); a run with no such directory has no pairings and asks nothing.
 
 - Supported: A plan whose drops and retypes touch no column that a published dashboard, report, app or semantic model reads, in any channel the paired Gateways serve.
 - Fix: Publish the consumers without the column first, then apply (expand, then contract); or allow the loss by name and channel with `--allow-consumer <name>@<channel>` (recorded in the apply's audit). A paired Gateway that cannot be asked is allowed with `--allow-consumer gateway:<name>`. Nothing was executed.

@@ -38,6 +38,7 @@ Test runs:
   Nothing of this was started. It needs `npm install` and a browser, which this drafting pass did not run, for lack of disk.
 - `help code`, `help matrix` and `help dialects` still print their own text; the pages do not replace them. Their removal is CLI-6's.
 - The page text was written with the `product-docs` skill; it has not been reviewed by the owner.
+- The explanation of the contract guard's diagnostic in `DiagnosticCatalog` named a plan ("plan 21, CH06"), which the generated page would have published; the reference was removed from the catalog text.
 
 ## Defaults taken (each awaiting the owner)
 

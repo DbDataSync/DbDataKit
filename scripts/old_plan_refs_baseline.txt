@@ -81,7 +81,7 @@ DbDataBuild/src/DbDataBuild.Cli/Runner/ViewJobs.cs: 3
 Shared/src/DbDataKit.Build.Commands/SemanticCommand.cs: 2
 Shared/src/DbDataKit.Build.Commands/TrackingJournals.cs: 2
 DbDataBuild/src/DbDataBuild.Cli/Web/WebActions.cs: 1
-Shared/src/DbDataKit.Build.Core/Diagnostics.cs: 3
+Shared/src/DbDataKit.Build.Core/Diagnostics.cs: 2
 Shared/src/DbDataKit.Build.Execution/AuditLogLoads.cs: 1
 Shared/src/DbDataKit.Build.Execution/BuildTrackingCopier.cs: 1
 Shared/src/DbDataKit.Build.Execution/BuildTrackingIdentity.cs: 2
