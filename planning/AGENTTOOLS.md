@@ -107,7 +107,7 @@ keep that model from being a rework (R1 to R8).
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | AGENTTOOLS-6 | The console's embedded agent on operations as the person, replacing the console-authority tools (no console-authority kind is kept; existing agent definitions keep working with the person's reach); the same tools as the console's MCP endpoint | none | M | `ConsoleAgentsTests`: the chat offers the same tools as the MCP endpoint for the same person; a viewer's agent cannot change anything; the console's `golden/mcp-tools.txt` lists the writes its agent can now reach |
-| AGENTTOOLS-7 | Console operations, area by area (one task branch each; the console's own users and invitations are built, with the mark of an operation that stores roles, ordered target inputs, an agent's change to people asking every time, and their routes recorded by the operations instead of the console's audit trail): the identity home's administration through the relay (people, groups, role assignments, clients, group and attribute mappings, tokens, service accounts: `IdentityAdminApi`, called by the console's `IdentityHost` and the Gateway's management; the `identity` verbs of planning/CLI.md; `identity assign`, `identity map-group` marked as storing roles), servers (with the join tokens, whose role ceiling is stored with the same mark), connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input properties that identify what it acts on (its target, for example a note's id), and its audit entry records the first one the call gives, as the management API does; nothing else of the input is recorded; when an area calls operations, the console's audit trail stops recording its routes (`DbDataKit/README.md`, "The audit trail") | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; in each area, a test sees a person's click on its screen recorded as one entry written by the operation and none by the trail, and a person's `reads-definitions` call not recorded while an agent's same call is; an operation that stores roles passes `OperationSurface.Audit` with the mark and is listed by `OperationSurface.RoleStoring` |
+| AGENTTOOLS-7 | Console operations, area by area (one task branch each; the console's own users and invitations, and the console's servers with their join tokens, are built, with the mark of an operation that stores roles, ordered target inputs, an agent's change to people or to the servers asking every time, and their routes recorded by the operations instead of the console's audit trail): the identity home's administration through the relay (people, groups, role assignments, clients, group and attribute mappings, tokens, service accounts: `IdentityAdminApi`, called by the console's `IdentityHost` and the Gateway's management; the `identity` verbs of planning/CLI.md; `identity assign`, `identity map-group` marked as storing roles), connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input properties that identify what it acts on (its target, for example a note's id), and its audit entry records the first one the call gives, as the management API does; nothing else of the input is recorded; when an area calls operations, the console's audit trail stops recording its routes (`DbDataKit/README.md`, "The audit trail") | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; in each area, a test sees a person's click on its screen recorded as one entry written by the operation and none by the trail, and a person's `reads-definitions` call not recorded while an agent's same call is; an operation that stores roles passes `OperationSurface.Audit` with the mark and is listed by `OperationSurface.RoleStoring` |
 | AGENTTOOLS-8 | The rest of the Workspace's operations (the project's life from a draft to a build is built: "What exists today"): publishing a build of a project of every kind through the console's `/mcp` (the console's deploy, `POST /api/deploys`, becomes an operation of the delivery area of AGENTTOOLS-7, since the Workspace never calls a Runner or a Gateway; no Workspace action is written again as a console operation); preview (an app's built page, a Build draft's compile, lowered text, lineage and sample, a Sync draft's scripts, provisioning plan and Designer questions) and the other calls of the Workspace's screens as operations; the rest of the Workspace's screens calling the operations as they are built, with no role check of their own (the project list, a draft's changes, merge, history, move and push, builds, and the Build and Sync previews; "The first version of permissions"), the console's relay then forwarding each unchecked; the command line's `project create`, `project list` and `workspace list` calling them (planning/CLI.md: they become the operations' verbs, run on the server's directory as the machine's operator holding `admin`, so `project create <id>` becomes `project create --project <id>`, named in the release notes); the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay, its tools the Workspace's operations on one draft; the relay to the deleted Build server goes) | AGENTTOOLS-7 | L | `AgentAuthorsOnWorkspaceTests` also publishes the build of a build, a sync and a store project through `/mcp` as the person, the deploy waiting in the console's inbox; the Workspace's screens' tests pass unchanged on the operations; `WorkspaceServerTests` pass with the command line on the operations; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
 | AGENTTOOLS-9 | The Runner's and the Gateway's own operations (`DbDataKit.Operations`, used by their screens and command lines), offered on the console's `/mcp` by mapping them with `MapServerOperations`: packages, channels, runs; data sources, apps, semantic models. No server action is written again as a console operation; each server checks the person's roles | none | L | an MCP test through the console's `/mcp` publishes a package to `dev` and runs it, and adds a data source, each as the person, each change waiting in the console's inbox; the Runner's and the Gateway's `golden/mcp-tools.txt` list their operations |
 | AGENTTOOLS-10 | The rest of the calls an end user's app makes on the Gateway, as the Gateway's operations offered as tools by its `mcp` module and the console (the module's tools are built as operations: "What exists today"): one row of an entity, its history and an as-of read, a model's drafts and change requests (the store module's routes, `GroupAppData`), and the semantic `explain` and `members` requests (`GroupAppSemantic`) | none | M | each is a line of the Gateway's `mcp-tools.txt`; `AgentReadsOnGatewayTests` reads one row and a change request through the console's `/mcp` as the person, through their row and column rules |
@@ -231,6 +231,73 @@ change that made rules match the connection.
 
 **Recommendation.** Option 3: one place to register a client and make its token, on the page where the outside agents' approvals and record
 already are.
+
+### AGENTTOOLS-P73: what the servers' operations record as their target (default, awaiting the owner)
+
+**Context.** An operation's audit entry records the value of the first input that names its target, and nothing else of the input. Two
+operations of the servers area are given no id: `server pair` gets an address and a pairing code, and `join-token create` gets a product, a
+role ceiling and a group. The id (the server's, the token's) exists only once the call has run.
+
+**Scenario.** Ana pairs `https://runner.example:7840` on the Servers screen; the Runner's id is `runner-1`. She then makes a join token for a
+Gateway on the Add a server screen; its id is `jt-0f3a9c...`.
+
+**Options.**
+
+1. As built (the default): the target is the input. The audit holds `server.pair` with `https://runner.example:7840` and `join_token.create`
+   with `gateway`. A report that follows one server reads its pairing by address and its later entries by id.
+2. The target is taken from the result when the call ran: `runner-1` and `jt-0f3a9c...`; a call that failed or was refused keeps the input's
+   value. The pipeline then reads the output for the audit, which it does for no other operation.
+
+**Recommendation.** Option 2 for these two: the id is what every later entry about the same server or token names.
+
+### AGENTTOOLS-P74: whether a refused call's audit entry names its target (default, awaiting the owner)
+
+**Context.** The decision point refuses a call that lacks a role before the input is read. The users' operations record such a refusal with
+no target, and the servers' do the same.
+
+**Scenario.** Vic, a viewer, presses Forget on the server `runner-1`. The audit holds `server.forget`, refused, by Vic.
+
+**Options.**
+
+1. As built (the default): the entry has no target. The auditor sees that Vic tried to forget a server, not which one.
+2. The pipeline reads the target input for the record before it decides, and the entry names `runner-1`. A refused call's input is then read
+   by code that runs before the decision, and only the one value named as the target is kept.
+
+**Recommendation.** Option 2: an auditor asks which server Vic tried to forget, and the value is the one the entry would record anyway.
+
+### AGENTTOOLS-P75: how a server's failure is answered when the console relays `server link` or `server join` (default, awaiting the owner)
+
+**Context.** Linking a Runner with a Gateway and joining an instance to a group are calls the console makes to the servers. Before they were
+operations, a server's refusal or a server that did not answer was answered 502. An operation's failure has a reason (not found, conflict,
+forbidden) and no status of its own, so it is answered 400.
+
+**Scenario.** Ana links `runner-1` with `gateway-1` while `gateway-1` is stopped. The screen shows "runner-1 could not pair with gateway-1:
+no answer".
+
+**Options.**
+
+1. As built (the default): 400 with that sentence, as any other failure of an operation.
+2. A failure reason for "another server failed" (`OperationFailures.Upstream`), answered 502 on the web and recorded as `failed`, for every
+   operation that calls another server.
+
+**Recommendation.** Option 2: a script that retries on 502 keeps working, and an agent reads the same sentence either way.
+
+### AGENTTOOLS-P76: which of an agent's server operations ask every time, and which count as deletes (default, awaiting the owner)
+
+**Context.** An agent's change asks its person according to the operation's traits and the policy's minimums; an operation can also ask every
+time whatever the policy says. Pairing hands the console's signing key to another machine.
+
+**Scenario.** Ana's agent, through her client, calls `server_forget` on `runner-1`, then `join_token_create` for a Runner.
+
+**Options.**
+
+1. As built (the default): `server confirm`, `server pair`, `server join`, `server forget` and `join-token create` ask every time, whatever
+   the policy; `server forget` and `server reject` count as deletes (the trait `deletes`), and `join-token cancel` as a delete too; `server
+   link` asks as the policy says for a change.
+2. As option 1, with `server forget` asking as the policy says for a delete instead of every time.
+
+**Recommendation.** Option 1: forgetting a server ends its screens and calls through the console for everyone, which is the kind of change a
+person should see each time.
 
 ## The first version of permissions
 
