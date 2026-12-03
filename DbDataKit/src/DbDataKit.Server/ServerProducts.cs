@@ -177,6 +177,10 @@ public static class ServerProducts
         ("GET", "api/v1/state/maintenance", ServerRole.Viewer),     // 29b C05: maintenance mode and whether it is idle
         ("POST", "api/v1/state/maintenance", ServerRole.Admin),     // 29b C05: put it into maintenance or out of it; audited by the server
         ("GET", "api/v1/state/move", ServerRole.Viewer),            // 29b C06: the progress of a move of its state
+        // the outbound list of its group, on the Workspaces page: read it (viewer), check what a list would cut off and save it (administrator); the server checks the same roles
+        ("GET", "api/v1/outbound", ServerRole.Viewer),
+        ("POST", "api/v1/outbound/check", ServerRole.Admin),
+        ("PUT", "api/v1/outbound", ServerRole.Admin),
         ("POST", "api/v1/projects", ServerRole.Admin),
         ("GET", "api/v1/projects/{p}/workspaces", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces", ServerRole.Author),
@@ -202,6 +206,7 @@ public static class ServerProducts
         ("POST", "api/v1/projects/{p}/workspaces/{id}/compile", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/lowered", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/sample", ServerRole.Viewer),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/store-sample", ServerRole.Viewer),   // a store draft's sample rows per entity (the Sample tab), made on a copy, read only
         ("POST", "api/v1/projects/{p}/workspaces/{id}/import-preview", ServerRole.Viewer),   // plan 33 SC20k: the mapped models the catalog cache would make, on a copy
         ("POST", "api/v1/projects/{p}/workspaces/{id}/lineage", ServerRole.Viewer),   // plan 33 SC20h: the column lineage of a Build draft, read only
         // plan 33 SC22k: a Sync draft's scripts (read); the route that tested one answers that a script is tested on a Runner (the set's task script-test, through the console's deploy)
