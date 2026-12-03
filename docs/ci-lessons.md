@@ -901,13 +901,17 @@ What tier 3 runs: Repository checks, Planning work in progress, Shared CI (with 
 CI of every product (Build, Gateway, the console, Runner, Store, Sync, Workspace) with its engines, Windows legs, web tests and browser stories,
 Build's slow engines and its full conformance run (`dbdatabuild-conformance-full.yml`, which has no schedule of its own), Distribution files,
 Distribution MSI and the Sandbox wslc check. Each is its own workflow, called with no selection, so it runs what a push runs when everything
-changed.
+changed. Tier 3 leaves out the jobs that run only by hand or on their own files: Shared CI's Analysis Services job, Sync's staging benchmarks and
+the release workflows' packaging. A change to the DAX emitter that does not touch the files that start the Analysis Services job is therefore never
+tested against a real Analysis Services by tier 3; start that job by hand when it matters.
 
 When it runs:
 
 - **Twice a day** (03:41 and 15:41 UTC). The schedule runs on `main`, whose head is not the commit to test, so the scheduled run only starts
   a run on `next`. It starts nothing when `next` is the same commit as `main`, or when the head of `next` already has a green or running
-  Promotion run.
+  Promotion run. A red head is tested again by the next schedule, which gives a flaky failure a second chance: a run red at 15:41 because a
+  Windows test failed twice runs again at 03:41 on the same commit. GitHub has started none of this repository's schedules since 2026-12-02
+  ("Workflow files"); until it does again, a Claude scheduled task starts the run at these times with the same check.
 - **By hand**, on any branch:
 
   ```
@@ -1023,7 +1027,7 @@ python3 -I scripts/status_page.py --no-retried > /tmp/STATUS.md
 | a workflow with a `schedule:` does not run at its times, and its runs list shows no run of the event `schedule` | GitHub starts scheduled runs on a best-effort basis and drops some or all of them; its documentation says a run may be delayed or dropped when Actions is busy, mostly at the start of each hour. Seen here: **Status page** (on `main` since 2026-12-02 07:27 UTC, every three hours at 23 minutes past) had no scheduled run by 2026-12-03, and the hourly **Backup branch cleanup** ran on its schedule only two to four times a day from 2026-11-21 and not at all after 2026-12-02 04:23 UTC; no workflow of the repository had a scheduled run after that time. The list: `gh api "repos/DbDataSync/DbDataKit/actions/runs?event=schedule&per_page=20"` | do not let a schedule be the only way a workflow runs. Start it on the event that changes what it reads (a push to `next` for **Status page**) and keep the schedule for the times nothing moves; start a missed run by hand (`gh workflow run <file>`). A schedule runs only from the copy of the file on `main`, so check that the file is there before looking for another cause |
 | Shared CI's job `DbDataKit (...)` passes in seconds on a push or in the promotion run, its steps Restore, Build and Test skipped, and on Windows fails at `Post Run actions/setup-dotnet` with `Cache folder path is retrieved for .NET CLI but doesn't exist on disk` | the steps ran only `if: steps.pick.outputs.count != '0'`; the step `pick` runs only on a pull request, so elsewhere its output is null, and GitHub compares null and `'0'` as the number 0, which makes them equal | test the input first: `if: ${{ !inputs.affected-only || steps.pick.outputs.count != '0' }}`. A step's output that may be missing is never compared with `'0'` or `''` alone |
 | a run is named after the workflow's path (`.github/workflows/x.yml`), fails at once and has no jobs; the API gives no reason | the file is not valid YAML, or not a valid workflow. A colon followed by a space inside a value that is not quoted is the usual cause: `run-name: ${{ ... 'Promotion: start' ... }}` | quote the value. To find the line before pushing, run `actionlint` (`pip install actionlint-py` in a virtual environment): it names the file, the line and the column |
-| a new `scripts/check_*.py` passes on your machine and never runs in CI, or a check fails in Repository checks and its step does not say which | the job listed its checks one step each, so a new check needed its own line in the workflow | Repository checks runs `python3 -I scripts/checks.py --tests --history-optional`, which finds every `scripts/check_*.py` in the folder and prints each with PASS or FAIL, its time and, under a failure, its output; a check that must pass only before a merge into `next` or `main` is a `scripts/premerge_*.py`, which `checks.py --premerge` adds (the job "No work in progress" runs `checks.py --premerge --only no_wip`) |
+| a new `scripts/check_*.py` passes on your machine and never runs in CI, or a check fails in Repository checks and its step does not say which | the job listed its checks one step each, so a new check needed its own line in the workflow | Repository checks runs `python3 -I scripts/checks.py --tests --history-optional`, which finds every `scripts/check_*.py` in the folder and prints each with PASS or FAIL, its time and, under a failure or an output that holds the word "warn" (in any case), its output; a check that must pass only before a merge into `next` or `main` is a `scripts/premerge_*.py`, which `checks.py --premerge` adds (the job "No work in progress" runs `checks.py --premerge --only no_wip`) |
 
 ### Telemetry tests (plan 22a GP28, GP29)
 

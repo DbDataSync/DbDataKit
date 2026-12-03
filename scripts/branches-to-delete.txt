@@ -238,3 +238,5 @@ backup/ci-16-status-scratch
 backup/ci-16-status-target
 # --- group 35: the scratch branch of CI-23's test runs (2026-12-02): backup/ci-23-try holds a workflow with a push trigger for that branch that times Playwright's --with-deps install against .github/actions/playwright-chromium, commits that are never merged
 backup/ci-23-try
+# --- group 36: the owner's answers of 2026-12-03 (2026-12-03): backup/owner-answers held only the list planning/wip/ANSWERS/2026-12-03.md, never merged; the answers are recorded on work/answers-2026-12-03
+backup/owner-answers

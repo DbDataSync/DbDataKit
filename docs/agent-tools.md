@@ -233,7 +233,8 @@ another machine.
 | `server_forget` | forget a server: its screens and its calls through the console end |
 | `join_token_list`, `join_token_create`, `join_token_cancel` | the join tokens that wait, make one with the command that spends it, cancel one |
 
-An agent's `server_confirm`, `server_pair`, `server_join`, `server_forget` and `join_token_create` ask you every time. `join_token_create` keeps a
+An agent's `server_confirm`, `server_pair`, `server_join`, `server_forget` and `join_token_create` ask you every time. `server_forget`,
+`server_reject` and `join_token_cancel` count as deletes (the trait `deletes`), and `server_link` asks as the policy says for a change. `join_token_create` keeps a
 role ceiling, the most the console may do on the server that joins, so it is marked as storing roles. The install's audit has one entry for each
 call, written by the operation, with the server's id, the address given to `server_pair` or the token's product as its target.
 
@@ -345,7 +346,8 @@ call are refused with the same sentence:
 
 An agent's change to who may sign in and what they may do waits for you every time, as `user_update` does on the console: inviting, disabling or
 enabling a person, a group's members, a role assignment, a group mapping, an attribute mapping and a service account each ask on their own. A
-removal asks every time through its trait `deletes`. An invitation, a client's secret and a service account's token leave in the agent's answer,
+removal asks every time through its trait `deletes`. Making a group (`group_create_on_identity_home`) asks as the policy says for a change, which on
+`/mcp` is every time and in a conversation with the built-in agent once: an empty group gives nobody anything, putting a person in it does. An invitation, a client's secret and a service account's token leave in the agent's answer,
 so they carry the trait `outward` and ask every time too. Example: Ana asks her agent to give the group `Analysts` the role `author` on the
 Workspace. The agent calls `group_list_on_identity_home` to find the group's id, which runs at once, then `role_assignment_set_on_identity_home`,
 which waits in Ana's inbox until she approves it.

@@ -154,7 +154,8 @@ are loaded. A seed owns its whole table: after a load, the table holds exactly t
   transaction, so a load that fails changes nothing. `PlanAsync`'s counts are how a deploy shows that before it loads.
 - Each seed has a delete guard, so a seed emptied by mistake does not empty its table. Every load checks it, a call without `SeedLoadOptions`
   included. By default one load may delete at most half of a table's rows; a seed that would delete more is refused with a `SeedDeleteGuardException` naming its file, its table and the counts, before anything
-  changes. `SeedLoadOptions.Confirmed` names the seeds a person confirmed, which load past their guard. `PlanAsync` with options marks such a
+  changes. A table that holds no rows passes any guard, as Sync's and Transfer's guards do, so the first load into a new channel needs no
+  confirmation. `SeedLoadOptions.Confirmed` names the seeds a person confirmed, which load past their guard. `PlanAsync` with options marks such a
   seed (`GuardRefuses`), so a deploy can ask for the confirmation first. A project sets a seed's guard in `seeds/delete-guards.yaml`, in the shape
   of Sync's reconcile guard (`SeedGuards.Load`):
 
