@@ -123,7 +123,6 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-11 | Screens: the agent data rule of a channel, a model provider and an MCP client; MCP client registration and tokens over `/api/agents/clients` (`docs/ui-editors.md` rows); the page asks for the external model connection a client is registered through, and from then on `POST /api/agents/clients` requires `connection`: the rule that uses an install's only connection when none is named is removed, with no fallback left | none | M | Playwright: register a client, set its rule to refuse, see the refusal in its record; a registration that names no connection is refused naming the field, with one connection or several |
 | AGENTTOOLS-13 | Remove `ui mcp` from every product (Build's own MCP server included) once the console's and the Gateway's MCP endpoints serve operations; with it `--ask`, `--report-to` and the console's `/api/agents/outside/` and the adapter of AGENTTOOLS-4 for the old token. `ui mcp` is simply removed: it is an unknown command, as any other, with no message naming a replacement, and its removal is noted in `docs/release-notes-pending.md` when it lands; voids `docs/agent-tools.md` ("Model Context Protocol: `ui mcp`", "Recording and asking in the console"), `DbDataBuild/docs/agents.md` (its MCP server), `McpServerTests`, `McpApprovalTests`, `McpReportTests` and Build's `McpServerTests`, each updated or deleted in the same pull request | none | M | `ui mcp` in each product is refused as an unknown command, as any other, and no test looks for a sentence naming a replacement; `docs/release-notes-pending.md` notes the removal; no code path starts a stdio MCP server; the goldens are of operations |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
-| AGENTTOOLS-21 | Clients registered before connections are left alone: the `agents` state module's migration that added `connection_name` no longer deletes `mcp_client` rows and their tokens (the two `DELETE` lines go, changed in place before the first release); a client with no connection is refused like an unknown token (401, the same sentence), and no code looks for such clients or removes them (the removal at a call whose connection file was deleted by hand does not apply to a client that names none) | none | S | a state test: a client row with no connection and its token survive the migrations, and its call is answered 401 as an unknown token; no code path deletes it |
 | AGENTTOOLS-22 | The built-in agent stops while `agent-policy.yml` does not read: a new chat and the next turn of a chat in progress are refused with the sentence an agent's operation gets (`agent-policy.yml does not read, and no agent's call runs until it is fixed: ...`), and no model is called; people's own work in the console is not affected | none | S | `ConsoleAgentsTests`: with a policy file that does not read, a chat is refused naming the file, no provider is called, and a person's own console call runs; after the file is fixed the chat runs |
 | AGENTTOOLS-23 | The console's configuration files are kept in git: the console's directory (connections, `agent-policy.yml`, `bindings.yml`, agent definitions and the other configuration it keeps as files, never `state.db`, the certificate or secrets) is a git repository, and every change the console makes to them, by a screen, an API call or on its own (such as removing a deleted connection's clients), is a commit naming who or what made it, so nothing is lost silently and an administrator can see and undo it; a change made by hand on the machine is shown as uncommitted until it is committed or reverted. Other services' configuration files follow later | none | M | a test changes a connection through the API and through the automatic removal, and each is a commit with its author; a hand edit shows as uncommitted; reverting a commit restores the file |
 
@@ -586,3 +585,28 @@ the person's yes to the first would cover the other two.
 
 `Shared/src/DbDataKit.Operations` (the operation, built), `Shared/src/DbDataKit.Agents` (data rules, MCP clients), `Shared/src/DbDataKit.Web` (the web adapter), the
 console's controllers, the Gateway's `mcp` module, `docs/formats.json` (the data rules' format), `docs/ui-editors.md`, the goldens of MCP tools.
+
+### AGENTTOOLS-P70: a console whose state already ran the migration that removed the old clients (default, awaiting the owner)
+
+**Context.** The `agents` module's sixth migration (it adds `connection_name` to `mcp_client`) was changed in place so that it no longer deletes
+the clients registered before and their tokens. The state framework keeps a checksum of the migrations a database applied and refuses to start
+when they differ: "The first 6 migrations of the module 'agents' are not the ones the state database ... applied: a migration that shipped was
+edited." The earlier text of the migration is on `main` and `next`, in no release. A release's database (agents at version 5 or lower) upgrades
+with the new text and is not affected.
+
+**Scenario.** Bob runs a console built from `main` last week; its state has `agents` at version 6. He installs a build with this change. The
+console stops at start with the message above, and the Agents page never opens.
+
+**Options.**
+
+1. As built (the default): nothing more. Only a database made by a build from `main` or `next` since the sixth migration landed is refused; its
+   owner makes a new state database, or deletes the `agents` tables and the module's row in the state registry, and the console makes them again.
+   The release notes say nothing, since no release had the earlier text.
+2. Keep the sixth migration as it was shipped and append a seventh that does nothing for clients; the deletes stay in the sixth, so a
+   database from a release still loses its old clients on upgrade. This goes against the owner's answer to P38.
+3. A way in the state framework to accept a changed migration before the first release (a registry entry rewritten by a command, such as
+   `state accept-checksum agents`), usable for every module. More code, for development databases only.
+
+**Recommendation.** Option 1: the refusal names the module and the cause, no release is affected, and the owner's answer to P38 holds for every
+release's database.
+

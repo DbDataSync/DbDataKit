@@ -153,6 +153,11 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
   (`/api/agents/outside/`) while they exist, and is refused at `/mcp` and as a bearer token. Nothing converts it: make a new token. Example: Bob's
   token from before still lets his `ui mcp --report-to` post to the inbox, but `GET /api/agents/whoami` with it as a bearer token gets 401; a new
   token works both ways.
+- A client registered before clients had an external model connection names no connection. It stays listed, with no connection, and its
+  tokens stay as they were, but every call with one of them is refused as an unknown token's is: the same 401 with the same message, at `/mcp`,
+  `/api/agents/whoami` and the outside endpoints. Nothing removes such a client; its owner removes it and registers it again through a
+  connection. Example: Bob registered `cursor` before connections existed; after the upgrade Cursor's calls get 401, `cursor` is still in Bob's
+  list with no connection, and Bob removes it, registers `cursor` through `outside-agents` and gives Cursor the new token.
 - A request signed in with a client's token reaches the console's MCP endpoint (`/mcp`), `/api/agents/whoami` and the outside endpoints, and gets
   403 anywhere else. An agent therefore cannot register a client or issue itself a token; the person does that with their own sign-in.
   An agent reaches an area of the console once that area's calls are operations, through `/mcp`, so every call an agent makes meets the agent
