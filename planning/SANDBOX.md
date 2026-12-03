@@ -996,13 +996,6 @@ licence file (from the pinned release's tag, hash-checked like the archive) to `
 (c) drop Bun from the package and go back to an install-time download. Recommendation: (a), after a check of what the LGPL asks of
 a redistributed program that links it.
 
-### SANDBOX-P51: the old word in the index of subjects
-
-Default, awaiting the owner. `planning/README.md` describes INTEGRATIONS by the old word for the job library (line 44, "features: the ...,
-its sources and targets, triggers and screens"); a worker does not edit the index, so the line is in `scripts/kit_name_baseline.txt` and `check_kit_name.py`
-passes over it. Options: (a) a session changes it to "`DbDataKit.Jobs`, its sources and targets, triggers and screens" and deletes the baseline
-line (the check then fails until the line goes, as the baseline only shrinks); (b) leave it. Recommendation: (a).
-
 ### SANDBOX-P52: the other things called kit
 
 Default, awaiting the owner. Only the job library was renamed. These still say kit, with another meaning: Build's agent kit

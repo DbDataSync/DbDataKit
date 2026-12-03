@@ -1,3 +1,2 @@
 # Occurrences of `Runner.Kit` or "the kit" that scripts/check_kit_name.py tolerates (printed as warnings), one `path: count` per line.
 # The list only shrinks: a count that no longer matches the file fails the check, so lower it or delete the line.
-planning/README.md: 1
