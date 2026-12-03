@@ -5,8 +5,36 @@ using DbDataKit.Transfer;
 
 namespace DbDataKit.SampleData;
 
-/// <summary>What loading a seed does, or would do, to its table in the target: the seed's rows and how many target rows are inserted, updated and deleted.</summary>
-public sealed record SeedChanges(string Table, string File, long Rows, long Inserted, long Updated, long Deleted);
+/// <summary>
+/// What loading a seed does, or would do, to its table in the target: the seed's rows and how many target rows are inserted, updated and deleted.
+/// <paramref name="TargetRows"/> is how many rows the table held before the load; <paramref name="GuardRefuses"/> says the seed's delete guard refuses
+/// the deletes and the load waits for a confirmation of this seed.
+/// </summary>
+public sealed record SeedChanges(string Table, string File, long Rows, long Inserted, long Updated, long Deleted, long TargetRows = 0, bool GuardRefuses = false);
+
+/// <summary>
+/// How a load treats deletes: the delete guard of each seed by its table (<c>schema.table</c>; a seed with none gets the default, at most half of its
+/// table's rows), and the seeds a person confirmed, whose guard is not checked on this load.
+/// </summary>
+public sealed record SeedLoadOptions(IReadOnlyDictionary<string, DeleteGuard>? Guards = null, IReadOnlySet<string>? Confirmed = null)
+{
+    public static readonly SeedLoadOptions Default = new();
+
+    /// <summary>The guard of a seed's table: its own, or the default ratio guard (0.5).</summary>
+    public DeleteGuard GuardOf(string table) =>
+        Guards is not null && Guards.FirstOrDefault(g => string.Equals(g.Key, table, StringComparison.OrdinalIgnoreCase)) is { Value: { } found } ? found : new DeleteGuard();
+
+    public bool IsConfirmed(string table) => Confirmed is not null && Confirmed.Any(c => string.Equals(c, table, StringComparison.OrdinalIgnoreCase));
+}
+
+/// <summary>A seed load that would delete more of a table's rows than the seed's delete guard allows; nothing was changed. Counts only, never values.</summary>
+public sealed class SeedDeleteGuardException(string table, string file, long targetRows, long deleted, double maxRatio)
+    : SampleDataException($"{file}: loading `{table}` would delete {deleted} of its {targetRows} row(s), more than its delete guard allows ({maxRatio:P0}). Nothing was changed. Confirm this seed to load it anyway, or set its guard in {SeedGuards.File}.")
+{
+    public string Table { get; } = table;
+    public long TargetRows { get; } = targetRows;
+    public long Deleted { get; } = deleted;
+}
 
 /// <summary>
 /// Makes the tables of a target hold exactly the rows of their seeds, matched by the key of each table's model: a row whose key the table does not
@@ -16,8 +44,8 @@ public sealed record SeedChanges(string Table, string File, long Rows, long Inse
 /// </summary>
 /// <remarks>
 /// Built from the shared transfer pieces: each seed's rows go into a temporary staging table (<see cref="GenericStagingProvider"/>, batched
-/// INSERTs), the strategy <c>key_reconcile_delete</c> deletes the keys the seed no longer has (with no delete guard: a seed may shrink its table to
-/// any size, even to no rows), and the staged update and insert of <see cref="ScopedStatements"/> write the rest, each engine's own UPDATE form
+/// INSERTs), the strategy <c>key_reconcile_delete</c> deletes the keys the seed no longer has (the seed's delete guard, <see cref="SeedLoadOptions"/>,
+/// is checked from the staged counts before any delete), and the staged update and insert of <see cref="ScopedStatements"/> write the rest, each engine's own UPDATE form
 /// included. Before them, the staged rows that the table already holds unchanged are marked, so the update touches only changed rows and the
 /// counts say what changed. The target tables exist already: the deploy that loads the seeds creates the model's tables first.
 /// </remarks>
@@ -28,22 +56,35 @@ public static class SeedTarget
     private const string Unchanged = "same";
     private const string Staged = "load";
 
-    /// <summary>The changes <see cref="ApplyAsync"/> would make, counted without changing the target: the seeds are staged in a transaction that is rolled back.</summary>
+    /// <summary>The changes <c>ApplyAsync</c> would make, counted without changing the target: the seeds are staged in a transaction that is rolled back.</summary>
     public static Task<IReadOnlyList<SeedChanges>> PlanAsync(WriteGate gate, ISqlDialect dialect, SeedData seeds, CancellationToken ct = default) =>
-        RunAsync(gate, dialect, seeds, apply: false, ct);
+        RunAsync(gate, dialect, seeds, SeedLoadOptions.Default, apply: false, ct);
+
+    /// <summary>The changes a load would make, with each seed's delete guard checked: <see cref="SeedChanges.GuardRefuses"/> marks a seed that needs a confirmation.</summary>
+    public static Task<IReadOnlyList<SeedChanges>> PlanAsync(WriteGate gate, ISqlDialect dialect, SeedData seeds, SeedLoadOptions options, CancellationToken ct = default) =>
+        RunAsync(gate, dialect, seeds, options, apply: false, ct);
 
     /// <summary>Makes each seed's table in the target match the seed, in one transaction, and returns what changed per table.</summary>
     public static Task<IReadOnlyList<SeedChanges>> ApplyAsync(WriteGate gate, ISqlDialect dialect, SeedData seeds, CancellationToken ct = default) =>
-        RunAsync(gate, dialect, seeds, apply: true, ct);
+        RunAsync(gate, dialect, seeds, SeedLoadOptions.Default, apply: true, ct);
+
+    /// <summary>
+    /// Loads the seeds with their delete guards: a seed that would delete more of its table than its guard allows, and that <paramref name="options"/>
+    /// does not confirm, stops the load with a <see cref="SeedDeleteGuardException"/> before anything is deleted, and nothing changes.
+    /// </summary>
+    public static Task<IReadOnlyList<SeedChanges>> ApplyAsync(WriteGate gate, ISqlDialect dialect, SeedData seeds, SeedLoadOptions options, CancellationToken ct = default) =>
+        RunAsync(gate, dialect, seeds, options, apply: true, ct);
 
     private sealed record StagedSeed(SeedTable Seed, TableName Target, TransferSchema Schema, StagingTable Stage, ScopedApplySpec Spec)
     {
         public long Inserted { get; set; }
         public long Updated { get; set; }
         public long Deleted { get; set; }
+        public long TargetRows { get; set; }
+        public bool GuardRefuses { get; set; }
     }
 
-    private static async Task<IReadOnlyList<SeedChanges>> RunAsync(WriteGate gate, ISqlDialect d, SeedData seeds, bool apply, CancellationToken ct)
+    private static async Task<IReadOnlyList<SeedChanges>> RunAsync(WriteGate gate, ISqlDialect d, SeedData seeds, SeedLoadOptions options, bool apply, CancellationToken ct)
     {
         var staging = new GenericStagingProvider(gate, d, new StagingPolicy { Prefix = "seed_", RunScoped = true, Lifecycle = StagingLifecycle.DropAlways });
         var schemas = seeds.Tables.Select(t => (Seed: t, Schema: SchemaOf(t))).ToList();
@@ -54,6 +95,13 @@ public static class SeedTarget
             var staged = new List<StagedSeed>();
             foreach (var (seed, schema) in schemas)
                 staged.Add(await Step(seed, () => StageAsync(gate, d, staging, seeds, seed, schema, ct)));
+            foreach (var s in staged)
+            {
+                var guard = options.GuardOf(s.Seed.Name);
+                s.GuardRefuses = !options.IsConfirmed(s.Seed.Name) && !guard.Allows(s.TargetRows, s.Deleted);
+            }
+            if (apply && staged.FirstOrDefault(s => s.GuardRefuses) is { } refused)
+                throw new SeedDeleteGuardException(refused.Seed.Name, refused.Seed.File, refused.TargetRows, refused.Deleted, options.GuardOf(refused.Seed.Name).MaxRatio);
             if (apply)
             {
                 // deletes first, the tables read last first; then updates and inserts in the order the seeds ran
@@ -69,7 +117,7 @@ public static class SeedTarget
             if (apply) await gate.CommitAsync("seeds", ct);
             else await gate.RollbackAsync("seeds", ct);
             open = false;
-            return staged.Select(s => new SeedChanges(s.Seed.Name, s.Seed.File, s.Seed.Rows, s.Inserted, s.Updated, s.Deleted)).ToList();
+            return staged.Select(s => new SeedChanges(s.Seed.Name, s.Seed.File, s.Seed.Rows, s.Inserted, s.Updated, s.Deleted, s.TargetRows, s.GuardRefuses)).ToList();
         }
         catch
         {
@@ -139,6 +187,7 @@ public static class SeedTarget
         s.Inserted = await CountAsync(gate, s, "inserts", $"SELECT COUNT(*) FROM {stg} src WHERE NOT EXISTS (SELECT 1 FROM {tgt} tgt WHERE {match})", ct);
         s.Updated = await CountAsync(gate, s, "updates", $"SELECT COUNT(*) FROM {stg} src WHERE src.{d.Quote(MarkerColumn)} <> '{Unchanged}' AND EXISTS (SELECT 1 FROM {tgt} tgt WHERE {match})", ct);
         s.Deleted = await CountAsync(gate, s, "deletes", $"SELECT COUNT(*) FROM {tgt} tgt WHERE NOT EXISTS (SELECT 1 FROM {stg} src WHERE {match})", ct);
+        s.TargetRows = await CountAsync(gate, s, "rows", $"SELECT COUNT(*) FROM {tgt} tgt", ct);
         return s;
     }
 
@@ -207,7 +256,7 @@ public static class SeedTarget
         return Convert.ToInt64(await gate.ScalarAsync(statement, ct) ?? 0L, CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Deletes the target rows whose key the seed does not have: the strategy <c>key_reconcile_delete</c> with no delete guard, inside the load's transaction.</summary>
+    /// <summary>Deletes the target rows whose key the seed does not have: the strategy <c>key_reconcile_delete</c>, inside the load's transaction. The seed's own guard was checked before any delete, so the strategy's is off.</summary>
     private static async Task<long> DeleteAsync(WriteGate gate, ISqlDialect d, StagedSeed s, CancellationToken ct)
     {
         var request = new ApplyRequest(s.Target, s.Stage.Name, s.Schema, Options: new ApplyOptions { Guard = DeleteGuard.None });

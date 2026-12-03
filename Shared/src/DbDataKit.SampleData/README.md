@@ -121,8 +121,17 @@ are loaded. A seed owns its whole table: after a load, the table holds exactly t
 - `SeedTarget.PlanAsync(gate, dialect, data)` counts, per table, the rows a load would insert, update and delete, and leaves the target as it was.
 - `SeedTarget.ApplyAsync(gate, dialect, data)` makes each table match its seed by key. A row whose key the table lacks is inserted. A row whose key
   the table holds with other values is updated. A row of the table whose key the seed does not have is deleted. All tables change in one
-  transaction, so a load that fails changes nothing. No delete guard runs: a seed that has lost most of its rows deletes them from the table,
-  so a seed emptied by mistake empties its table. `PlanAsync`'s counts are how a deploy shows that before it loads.
+  transaction, so a load that fails changes nothing. `PlanAsync`'s counts are how a deploy shows that before it loads.
+- Each seed has a delete guard, so a seed emptied by mistake does not empty its table. By default one load may delete at most half of a table's
+  rows; a seed that would delete more is refused with a `SeedDeleteGuardException` naming its file, its table and the counts, before anything
+  changes. `SeedLoadOptions.Confirmed` names the seeds a person confirmed, which load past their guard. `PlanAsync` with options marks such a
+  seed (`GuardRefuses`), so a deploy can ask for the confirmation first. A project sets a seed's guard in `seeds/delete-guards.yaml`, in the shape
+  of Sync's reconcile guard (`SeedGuards.Load`):
+
+  ```yaml
+  ref.country: {mode: ratio, maxRatio: 0.2}   # at most a fifth of its rows
+  ref.status: {mode: none}                    # no check
+  ```
 
 Both run every statement through the caller's `WriteGate` from `DbDataKit.Transfer`, on DuckDB, SQL Server or PostgreSQL. For example, a target
 whose `ref.country` holds `US`, `CA` and `XX`, loaded from a seed with `US` (a new population), `CA` (unchanged) and `MX`:
