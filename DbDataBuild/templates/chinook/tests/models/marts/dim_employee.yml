@@ -4,10 +4,14 @@ cases:
   - name: every employee gets a level and the path of names above them
     given:
       staging.employees:
-        - {employee_id: 1, full_name: Ada Boss, title: General Manager, reports_to: null, hire_date: 2002-01-01, city: Calgary, country: Canada, email: a@x}
-        - {employee_id: 2, full_name: Ben Lead, title: Manager, reports_to: 1, hire_date: 2003-01-01, city: Calgary, country: Canada, email: b@x}
-        - {employee_id: 3, full_name: Cy Agent, title: Agent, reports_to: 2, hire_date: 2004-01-01, city: Calgary, country: Canada, email: c@x}
+        columns: [employee_id, full_name, title, reports_to, hire_date, city, country, email]
+        rows:
+          - [1, Ada Boss, General Manager, null, 2002-01-01, Calgary, Canada, a@x]
+          - [2, Ben Lead, Manager, 1, 2003-01-01, Calgary, Canada, b@x]
+          - [3, Cy Agent, Agent, 2, 2004-01-01, Calgary, Canada, c@x]
     expect:
-      - {employee_id: 1, full_name: Ada Boss, title: General Manager, reports_to: null, level: 1, path: Ada Boss}
-      - {employee_id: 2, full_name: Ben Lead, title: Manager, reports_to: 1, level: 2, path: "Ada Boss > Ben Lead"}
-      - {employee_id: 3, full_name: Cy Agent, title: Agent, reports_to: 2, level: 3, path: "Ada Boss > Ben Lead > Cy Agent"}
+      columns: [employee_id, full_name, title, reports_to, level, path]
+      rows:
+        - [1, Ada Boss, General Manager, null, 1, Ada Boss]
+        - [2, Ben Lead, Manager, 1, 2, "Ada Boss > Ben Lead"]
+        - [3, Cy Agent, Agent, 2, 3, "Ada Boss > Ben Lead > Cy Agent"]

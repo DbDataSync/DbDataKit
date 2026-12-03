@@ -4,13 +4,17 @@ cases:
   - name: five lines, the median is the middle one, the 90th percentile lies between the top two, the 25th percentile is a value in the data
     given:
       marts.fct_sales_lines:
-        - {sales_order_id: 1, sales_order_detail_id: 1, date_key: 20240101, customer_id: 1, sales_person_id: null, territory_id: 1, product_id: 1, special_offer_id: 1, order_qty: 1, currency_code: USD, rate_to_usd: 1.0, gross_usd: 10.0, discount_usd: 0.0, revenue_usd: 10.0, cost_usd: 5.0, margin_usd: 5.0}
-        - {sales_order_id: 2, sales_order_detail_id: 2, date_key: 20240101, customer_id: 1, sales_person_id: null, territory_id: 1, product_id: 1, special_offer_id: 1, order_qty: 1, currency_code: USD, rate_to_usd: 1.0, gross_usd: 20.0, discount_usd: 0.0, revenue_usd: 20.0, cost_usd: 5.0, margin_usd: 15.0}
-        - {sales_order_id: 3, sales_order_detail_id: 3, date_key: 20240101, customer_id: 1, sales_person_id: null, territory_id: 1, product_id: 1, special_offer_id: 1, order_qty: 1, currency_code: USD, rate_to_usd: 1.0, gross_usd: 30.0, discount_usd: 0.0, revenue_usd: 30.0, cost_usd: 5.0, margin_usd: 25.0}
-        - {sales_order_id: 4, sales_order_detail_id: 4, date_key: 20240101, customer_id: 1, sales_person_id: null, territory_id: 1, product_id: 1, special_offer_id: 1, order_qty: 1, currency_code: USD, rate_to_usd: 1.0, gross_usd: 40.0, discount_usd: 0.0, revenue_usd: 40.0, cost_usd: 5.0, margin_usd: 35.0}
-        - {sales_order_id: 5, sales_order_detail_id: 5, date_key: 20240101, customer_id: 1, sales_person_id: null, territory_id: 1, product_id: 1, special_offer_id: 1, order_qty: 1, currency_code: USD, rate_to_usd: 1.0, gross_usd: 100.0, discount_usd: 0.0, revenue_usd: 100.0, cost_usd: 5.0, margin_usd: 95.0}
-        - {sales_order_id: 6, sales_order_detail_id: 6, date_key: 20240101, customer_id: 1, sales_person_id: null, territory_id: 1, product_id: 2, special_offer_id: 1, order_qty: 1, currency_code: USD, rate_to_usd: 1.0, gross_usd: 7.0, discount_usd: 0.0, revenue_usd: 7.0, cost_usd: 5.0, margin_usd: 2.0}
-        - {sales_order_id: 7, sales_order_detail_id: 7, date_key: 20240101, customer_id: 1, sales_person_id: null, territory_id: 1, product_id: 2, special_offer_id: 1, order_qty: 1, currency_code: USD, rate_to_usd: 1.0, gross_usd: 9.0, discount_usd: 0.0, revenue_usd: 9.0, cost_usd: 5.0, margin_usd: 4.0}
+        columns: [sales_order_id, sales_order_detail_id, date_key, customer_id, sales_person_id, territory_id, product_id, special_offer_id, order_qty, currency_code, rate_to_usd, gross_usd, discount_usd, revenue_usd, cost_usd, margin_usd]
+        rows:
+          - [1, 1, 20240101, 1, null, 1, 1, 1, 1, USD, 1.0, 10.0, 0.0, 10.0, 5.0, 5.0]
+          - [2, 2, 20240101, 1, null, 1, 1, 1, 1, USD, 1.0, 20.0, 0.0, 20.0, 5.0, 15.0]
+          - [3, 3, 20240101, 1, null, 1, 1, 1, 1, USD, 1.0, 30.0, 0.0, 30.0, 5.0, 25.0]
+          - [4, 4, 20240101, 1, null, 1, 1, 1, 1, USD, 1.0, 40.0, 0.0, 40.0, 5.0, 35.0]
+          - [5, 5, 20240101, 1, null, 1, 1, 1, 1, USD, 1.0, 100.0, 0.0, 100.0, 5.0, 95.0]
+          - [6, 6, 20240101, 1, null, 1, 2, 1, 1, USD, 1.0, 7.0, 0.0, 7.0, 5.0, 2.0]
+          - [7, 7, 20240101, 1, null, 1, 2, 1, 1, USD, 1.0, 9.0, 0.0, 9.0, 5.0, 4.0]
     expect:
-      - {product_id: 1, lines: 5, median_revenue: 30.0000, p90_revenue: 76.0000, p25_revenue: 20.0000, min_revenue: 10.0000, max_revenue: 100.0000}
-      - {product_id: 2, lines: 2, median_revenue: 8.0000, p90_revenue: 8.8000, p25_revenue: 7.0000, min_revenue: 7.0000, max_revenue: 9.0000}
+      columns: [product_id, lines, median_revenue, p90_revenue, p25_revenue, min_revenue, max_revenue]
+      rows:
+        - [1, 5, 30.0000, 76.0000, 20.0000, 10.0000, 100.0000]
+        - [2, 2, 8.0000, 8.8000, 7.0000, 7.0000, 9.0000]

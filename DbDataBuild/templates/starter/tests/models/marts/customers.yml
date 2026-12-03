@@ -4,11 +4,17 @@ cases:
   - name: a customer with orders and a customer without
     given:
       staging.customers:
-        - {customer_id: 1, first_name: Ava, last_name: Adams, email: a@example.com}
-        - {customer_id: 2, first_name: Ben, last_name: Baker, email: b@example.com}
+        columns: [customer_id, first_name, last_name, email]
+        rows:
+          - [1, Ava, Adams, a@example.com]
+          - [2, Ben, Baker, b@example.com]
       marts.orders:
-        - {order_id: 10, customer_id: 1, order_date: 2024-03-01, status: completed, status_group: fulfilled, credit_card_amount: 10.00, bank_transfer_amount: 0, coupon_amount: 0, gift_card_amount: 0, amount: 10.00}
-        - {order_id: 11, customer_id: 1, order_date: 2024-05-09, status: shipped, status_group: fulfilled, credit_card_amount: 0, bank_transfer_amount: 5.25, coupon_amount: 0, gift_card_amount: 0, amount: 5.25}
+        columns: [order_id, customer_id, order_date, status, status_group, credit_card_amount, bank_transfer_amount, coupon_amount, gift_card_amount, amount]
+        rows:
+          - [10, 1, 2024-03-01, completed, fulfilled, 10.00, 0, 0, 0, 10.00]
+          - [11, 1, 2024-05-09, shipped, fulfilled, 0, 5.25, 0, 0, 5.25]
     expect:
-      - {customer_id: 1, first_name: Ava, last_name: Adams, number_of_orders: 2, first_order_date: 2024-03-01, most_recent_order_date: 2024-05-09, lifetime_value: 15.25}
-      - {customer_id: 2, first_name: Ben, last_name: Baker, number_of_orders: 0, first_order_date: null, most_recent_order_date: null, lifetime_value: 0}
+      columns: [customer_id, first_name, last_name, number_of_orders, first_order_date, most_recent_order_date, lifetime_value]
+      rows:
+        - [1, Ava, Adams, 2, 2024-03-01, 2024-05-09, 15.25]
+        - [2, Ben, Baker, 0, null, null, 0]

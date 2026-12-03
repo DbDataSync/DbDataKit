@@ -4,12 +4,16 @@ cases:
   - name: cohort by first purchase month, months since first, distinct customers
     given:
       staging.invoices:
-        - {invoice_id: 1, customer_id: 1, invoiced_at: "2023-01-10 10:00:00", invoice_date: 2023-01-10, billing_city: A, billing_country: B, total: 1.00}
-        - {invoice_id: 2, customer_id: 1, invoiced_at: "2023-01-20 10:00:00", invoice_date: 2023-01-20, billing_city: A, billing_country: B, total: 1.00}
-        - {invoice_id: 3, customer_id: 1, invoiced_at: "2023-03-05 10:00:00", invoice_date: 2023-03-05, billing_city: A, billing_country: B, total: 1.00}
-        - {invoice_id: 4, customer_id: 2, invoiced_at: "2023-01-15 10:00:00", invoice_date: 2023-01-15, billing_city: A, billing_country: B, total: 1.00}
-        - {invoice_id: 5, customer_id: 3, invoiced_at: "2023-03-01 10:00:00", invoice_date: 2023-03-01, billing_city: A, billing_country: B, total: 1.00}
+        columns: [invoice_id, customer_id, invoiced_at, invoice_date, billing_city, billing_country, total]
+        rows:
+          - [1, 1, "2023-01-10 10:00:00", 2023-01-10, A, B, 1.00]
+          - [2, 1, "2023-01-20 10:00:00", 2023-01-20, A, B, 1.00]
+          - [3, 1, "2023-03-05 10:00:00", 2023-03-05, A, B, 1.00]
+          - [4, 2, "2023-01-15 10:00:00", 2023-01-15, A, B, 1.00]
+          - [5, 3, "2023-03-01 10:00:00", 2023-03-01, A, B, 1.00]
     expect:
-      - {cohort: 202301, months_since_first: 0, active_customers: 2}
-      - {cohort: 202301, months_since_first: 2, active_customers: 1}
-      - {cohort: 202303, months_since_first: 0, active_customers: 1}
+      columns: [cohort, months_since_first, active_customers]
+      rows:
+        - [202301, 0, 2]
+        - [202301, 2, 1]
+        - [202303, 0, 1]

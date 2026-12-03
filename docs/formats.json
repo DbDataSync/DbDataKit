@@ -82,6 +82,16 @@
       "files": [ { "path": "DbDataBuild/schemas/model.schema.json", "sha256": null } ]
     },
     {
+      "id": "build-model-test",
+      "title": "Build model test file (tests/models/<name>.yml: cases of given rows and the rows the model's query must return)",
+      "current": 2,
+      "previous": 1,
+      "status": "open",
+      "note": "format 2 writes each `given` table and `expect` as the table block of the table file (`columns` once, each row a list in that order, `ordered: true` in `expect`); format 1 wrote each row as a mapping of column to value. A clean break: no version key in the file, and a file of format 1 is refused by its shape, naming the file (DDB-106). DbDataBuild/DESIGN.md 9.8",
+      "version_source": { "file": "DbDataBuild/src/DbDataBuild.Models/ModelTestFile.cs", "pattern": "public const int Version = (\\d+);" },
+      "files": [ { "path": "DbDataBuild/schemas/model-test.schema.json", "sha256": null } ]
+    },
+    {
       "id": "sync-task-config",
       "title": "Sync replication file (task.yaml, schemaVersion)",
       "current": 2,
