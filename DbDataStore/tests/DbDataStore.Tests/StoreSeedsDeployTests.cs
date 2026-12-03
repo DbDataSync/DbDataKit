@@ -64,7 +64,7 @@ public sealed class StoreSeedsDeployTests : IDisposable
         File.WriteAllText(Path.Combine(folder, "status.yaml"), "columns: [code, label]\nrows:\n" + rows);
     }
 
-    private static async Task<SimulatedAttempt> DeployAsync(string engine, string connectionString, string package, string schema, bool dryRun)
+    private static async Task<SimulatedAttempt> DeployAsync(string engine, string connectionString, string package, string schema, bool dryRun, bool succeeds = true)
     {
         var grant = new ConnectionGrant { Slot = ModelDeploySlots.StorageSlot, Connection = "mdm", Engine = engine };
         SlotOpener slots = (_, _, _) => Task.FromResult<object>(new StorageGrant(grant, async (_, ct) =>
@@ -79,7 +79,7 @@ public sealed class StoreSeedsDeployTests : IDisposable
         {
             using var simulator = new RunSimulator<ModelDeployJob>(new ModelDeployInput(DryRun: dryRun, Schema: schema), slots, package: ModelDeployPackage.NameOf("ref"), channel: "dev");
             var attempt = await simulator.RunAsync();
-            Assert.True(attempt.Outcome == RunOutcome.Succeeded, attempt.Result?.End.Failure?.Message ?? attempt.Outcome.ToString());
+            if (succeeds) Assert.True(attempt.Outcome == RunOutcome.Succeeded, attempt.Result?.End.Failure?.Message ?? attempt.Outcome.ToString());
             return attempt;
         }
         finally { Environment.SetEnvironmentVariable(RunnerProtocolNames.PackageDirectoryVariable, before); }
@@ -139,6 +139,21 @@ public sealed class StoreSeedsDeployTests : IDisposable
             // the same version again changes nothing, and no version moves
             await DeployAsync(engine, connection, v2, schema, dryRun: false);
             Assert.Equal(["done|Finished|2", "new|New|1", "open|Open|1"], await RowsAsync(engine, connection, schema));
+
+            // version 3 empties the seed: the default delete guard refuses it, naming the file, and nothing changes
+            File.WriteAllText(Path.Combine(_root, "project", "seeds", "ref", "status.yaml"), "columns: [code, label]\nrows: []\n");
+            var v3 = Publish("3");
+            var refused = await DeployAsync(engine, connection, v3, schema, dryRun: false, succeeds: false);
+            Assert.Equal(RunOutcome.Failed, refused.Outcome);
+            Assert.Contains("seeds/ref/status.yaml", refused.Result!.End.Failure!.Message);
+            Assert.Equal(["done|Finished|2", "new|New|1", "open|Open|1"], await RowsAsync(engine, connection, schema));
+
+            // version 4 sets the seed's guard to none in seeds/delete-guards.yaml: the package carries it, and the table is emptied (its name follows the deploy's schema)
+            File.WriteAllText(Path.Combine(_root, "project", "seeds", "delete-guards.yaml"), "ref.status: {mode: none}\n");
+            var v4 = Publish("4");
+            Assert.True(File.Exists(Path.Combine(v4, "seeds", "delete-guards.yaml")));
+            await DeployAsync(engine, connection, v4, schema, dryRun: false);
+            Assert.Empty(await RowsAsync(engine, connection, schema));
         }
         finally
         {
