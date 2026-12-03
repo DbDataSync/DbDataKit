@@ -29,7 +29,7 @@ Branch: `backup/draft-console` (one branch for AGENTTOOLS-11, -23 and -7 servers
 - The row's tests for this area: a person's click on the servers screen recorded as one entry by the operation and none by the trail (the forget
   test shows it in part), a `reads-definitions` call not recorded for a person and recorded for an agent; `OperationSurface.RoleStoring` lists
   `join-token list` and `join-token create`.
-- `scripts/dev-mcp-tools.json` (the development forwarder's list) is not regenerated.
+- `scripts/dev-mcp-tools.json` (the development forwarder's list) is not regenerated: `scripts/check_dev_mcp_tools.py` and two tests of `scripts/tests/test_dev_mcp.py` fail until it is made again from a running development instance (`scripts/dev-instance.sh start`, then `python3 -I scripts/dev-mcp.py --write-tools`). The other 621 repository tests pass.
 - Docs written in this pass: `docs/agent-tools.md`, "The console's servers", and release notes; `DbDataKit/README.md`, "The audit trail", not yet.
 - `ConsoleJoins` still writes `server.invite` and `server.invite.cancel` beside the operation's entry: two entries for one click.
 
