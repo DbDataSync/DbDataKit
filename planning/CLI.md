@@ -211,7 +211,7 @@ Remove:
 
 By how many verbs an area takes off the programs, and whether it lets a whole program go:
 
-1. AGENTTOOLS-8, the Workspace's build, sync, store and app projects: 50 verbs, and with CLI-3, -12 and -14 it lets `dbdatabuild`,
+1. AGENTTOOLS-8, the Workspace's build, sync, store and app projects: 50 verbs, and with CLI-12 it lets `dbdatabuild`,
    `dbdatasync` and `dbdatastore` go (CLI-6).
 2. AGENTTOOLS-9, the Runner: runs and tasks, packages, settings, lineage: 18 verbs, and 15 more start a Runner task through it (Build's 12
    connection verbs, Sync's `script test` and `library validate`, the Store's `storage create`).
@@ -335,7 +335,7 @@ engine builds `new BuildProjectKind(null)` and reads `BuildProjectKind.Missing`;
    program for Build.
 3. Delete the stand-in tests and keep only the real-engine ones.
 
-**Recommendation.** Option 2, as a task of its own once CLI-3 and CLI-8 leave `ChildProgram` with no product caller.
+**Recommendation.** Option 2, as a task of its own once CLI-8 leaves `ChildProgram` with no product caller.
 
 ### CLI-P12: model update and project update ask no question in the Workspace (default, awaiting the owner)
 
