@@ -16,7 +16,8 @@ public sealed record ConfigActor(string Id, string Name)
 /// The console's directory kept as a git repository: its configuration files (connections, the install agent policy, the bindings, the agents'
 /// definitions and skills) are committed at each change the console makes, naming who made it, so an administrator can see every change and undo
 /// one. The file <c>.gitignore</c> the console writes lets in only those files: the state database, the certificate, the secret store and the
-/// knowledge projects (git repositories of their own) never enter it. A file changed on the machine by hand stays uncommitted until an administrator
+/// knowledge projects (git repositories of their own) never enter it. Its <c>.gitattributes</c> marks every file as not text, so git stores and writes
+/// back each file byte for byte, whatever the machine's git settings (no line endings changed on Windows). A file changed on the machine by hand stays uncommitted until an administrator
 /// commits it or reverts it from the screen. A commit that fails is logged and never fails the change it records: the file on disk is the configuration.
 /// Design: DbDataKit/README.md#configuration-history
 /// </summary>
@@ -51,8 +52,15 @@ public sealed class ConsoleConfigRepository
 
     /// <summary>The text of the <c>.gitignore</c> the console keeps: everything out, then each kept path in.</summary>
     public static string IgnoreText() =>
-        "# Written by the console: only its configuration files are kept in git; the state, the certificate and the secrets never are.\n/*\n!/.gitignore\n"
+        "# Written by the console: only its configuration files are kept in git; the state, the certificate and the secrets never are.\n/*\n!/.gitignore\n!/.gitattributes\n"
         + string.Concat(Kept.Select(k => $"!/{k}\n"));
+
+    /// <summary>
+    /// The text of the <c>.gitattributes</c> the console keeps: no file is text to git, so a commit stores the bytes on disk and a revert writes the same
+    /// bytes back, whatever <c>core.autocrlf</c> the machine sets.
+    /// </summary>
+    public static string AttributesText() =>
+        "# Written by the console: every file is kept and written back byte for byte, with no line endings changed.\n* -text\n";
 
     private GitCommitService? Open()
     {
@@ -61,9 +69,13 @@ public sealed class ConsoleConfigRepository
             System.IO.Directory.CreateDirectory(Directory);
             var ignore = Path.Combine(Directory, ".gitignore");
             var created = !GitCommitService.IsRepositoryAt(Directory);
-            if (!File.Exists(ignore) || File.ReadAllText(ignore) != IgnoreText()) File.WriteAllText(ignore, IgnoreText());
+            var attributes = Path.Combine(Directory, ".gitattributes");
+            var rules = new List<string>();
+            if (!File.Exists(ignore) || File.ReadAllText(ignore) != IgnoreText()) { File.WriteAllText(ignore, IgnoreText()); rules.Add(ignore); }
+            if (!File.Exists(attributes) || File.ReadAllText(attributes) != AttributesText()) { File.WriteAllText(attributes, AttributesText()); rules.Add(attributes); }
             var service = new GitCommitService(Directory);
             if (created) service.CommitAll("The console's configuration as it was when it was first kept in git", ConfigActor.Console.Author);
+            else if (rules.Count > 0) service.CommitChanges(rules, "Update the rules of what the console keeps in git and how", ConfigActor.Console.Author);
             return service;
         }
         catch (Exception ex)
