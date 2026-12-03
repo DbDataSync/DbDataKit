@@ -165,12 +165,9 @@ export const statusWord = (status: string): string =>
 /** Cost as a short amount; nothing recorded is a dash, not 0. */
 export const cost = (value: number): string => (value === 0 ? '-' : value < 0.01 ? '<0.01' : value.toFixed(2))
 
-/** What a person puts in the outside agent's MCP configuration to have its session recorded here and its steps asked in the inbox (`ui mcp --report-to`). The secret is shown once, when it is made; until then the value is a placeholder. */
-export function connectCommand(product: string, consoleUrl: string, user: string, token: string | null): { command: string; environment: { name: string; value: string }[] } {
-  return {
-    command: `${product} ui mcp --ask --report-to ${consoleUrl.replace(/\/+$/, '')}`,
-    environment: [{ name: 'DBDATAKIT_CONSOLE_USER', value: user }, { name: 'DBDATAKIT_CONSOLE_TOKEN', value: token ?? '<the token, shown when it is made>' }],
-  }
+/** What a person puts in an outside agent's MCP configuration: the console's MCP endpoint and the token as a bearer token. The secret is shown once, when it is made; until then the value is a placeholder. */
+export function connectLines(consoleUrl: string, token: string | null): { endpoint: string; header: string } {
+  return { endpoint: `${consoleUrl.replace(/\/+$/, '')}/mcp`, header: `Authorization: Bearer ${token ?? '<the token, shown when it is made>'}` }
 }
 
 /** A token's state in a word: active, revoked or expired. */

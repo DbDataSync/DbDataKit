@@ -157,24 +157,14 @@ public static class CliApp
                     var kitDir = new Option<string?>("--dir") { Description = "Where to install the agent kit, relative to the project (default: .claude/skills/dbdatabuild)" };
                     var kitWrite = new Option<bool>("--write") { Description = "Install the files (default: list them and write nothing)" };
                     var kitCheck = new Option<bool>("--check") { Description = "CI: fail if the installed agent kit differs from this version's; writes nothing" };
-                    var kitMcp = new Option<bool>("--mcp") { Description = "Also add the dbdatabuild MCP server to the project's .mcp.json (Claude Code starts it: `dbdatabuild ui mcp --project .`, read-only; other servers in the file are kept). With --write it writes the file, with --check it checks it, otherwise it only says what it would do." };
-                    cmd.Options.Add(kitProject); cmd.Options.Add(kitDir); cmd.Options.Add(kitWrite); cmd.Options.Add(kitCheck); cmd.Options.Add(kitMcp);
-                    cmd.SetAction(pr => Reported(pr, spec, (o, e) => AgentKitCommand.Run(spec, pr.GetValue(kitProject)!.FullName, pr.GetValue(kitDir), pr.GetValue(kitWrite), pr.GetValue(kitCheck), pr.GetValue(kitMcp), o, e)));
+                    cmd.Options.Add(kitProject); cmd.Options.Add(kitDir); cmd.Options.Add(kitWrite); cmd.Options.Add(kitCheck);
+                    cmd.SetAction(pr => Reported(pr, spec, (o, e) => AgentKitCommand.Run(spec, pr.GetValue(kitProject)!.FullName, pr.GetValue(kitDir), pr.GetValue(kitWrite), pr.GetValue(kitCheck), o, e)));
                     break;
                 case "ui terminal":
                     var tuiProject = new Option<DirectoryInfo>("--project") { Description = "Project root", DefaultValueFactory = _ => new DirectoryInfo(".") };
                     var tuiTarget = ConnectionArgument("Connection to work on", spec.Name);
                     cmd.Arguments.Add(tuiTarget); cmd.Options.Add(tuiProject);
                     cmd.SetAction(pr => Reported(pr, spec, (o, e) => TuiCommand.Run(spec, pr.GetValue(tuiProject)!.FullName, pr.GetValue(tuiTarget), o.IsJson(), o, e, environment ?? Environment.GetEnvironmentVariable)));
-                    break;
-                case "ui mcp":
-                    var mcpProject = new Option<DirectoryInfo>("--project") { Description = "Project root the tools work on", DefaultValueFactory = _ => new DirectoryInfo(".") };
-                    var mcpWrites = new Option<bool>("--allow-writes") { Description = "Also offer the commands that change a target or its tracking tables (apply, run, sample-data, init, ack, publish-metadata). Off by default: a person runs those." };
-                    var mcpApply = new Option<bool>("--allow-apply") { Description = "Let an MCP app (a page the host shows the person) apply plans: the person confirms in the app by typing the plan's target; the tools it calls are hidden from the model. Needs the write login in this environment. Independent of --allow-writes, which offers the commands to the model (each run then needs the person's approval)." };
-                    var mcpNoShow = new Option<bool>("--no-show") { Description = "Do not offer the `show` tool (the link to the page in a browser, or the app screen). The other tools, and the app for the tools that carry it, are unchanged." };
-                    cmd.Options.Add(mcpProject); cmd.Options.Add(mcpWrites); cmd.Options.Add(mcpApply); cmd.Options.Add(mcpNoShow);
-                    var mcpReport = new Option<string?>("--report-to") { Description = "Record this session in a console (its address, https://...) as the person whose personal access token is in DBDATAKIT_CONSOLE_USER and DBDATAKIT_CONSOLE_TOKEN: what was asked, answered and run shows on the console's Agents page, and a host that cannot ask the person asks in the console's inbox." };
-                    cmd.SetAction(pr => Reported(pr, spec, (o, e) => Mcp.McpCommand.Run(Path.GetFullPath(pr.GetValue(mcpProject)!.FullName), pr.GetValue(mcpWrites), pr.GetValue(mcpApply), pr.GetValue(mcpNoShow), o.IsJson(), input, o, e, environment ?? Environment.GetEnvironmentVariable, pr.GetValue(mcpReport))));
                     break;
                 case "project sample":
                     var sampleModels = new Argument<string[]>("models") { Description = "Model names (marts.fct_orders), model files, or directories (default: every model)", Arity = ArgumentArity.ZeroOrMore };

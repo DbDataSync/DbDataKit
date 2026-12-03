@@ -4,8 +4,8 @@ using DbDataBuild.Tui.Model;
 namespace DbDataBuild.Cli.Mcp;
 
 /// <summary>
-/// The commands a client may run, as tools: which are offered, which options are withheld, how a call's inputs become a command line, and the JSON Schema of each. Shared by the MCP server and the web
-/// interface so that both refuse the same things (a path outside the project, an option that shows values, a project other than the one served).
+/// The commands a client of the web page may run, as tools: which are offered, which options are withheld, how a call's inputs become a command line, and the JSON Schema of each. It refuses a path
+/// outside the project, an option that shows values unless a person asked for it, and a project other than the one served.
 /// </summary>
 internal sealed class ToolSurface
 {

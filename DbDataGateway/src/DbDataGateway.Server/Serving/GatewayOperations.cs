@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using DbDataKit.Cli;
 using DbDataKit.Operations;
 using DbDataKit.Serving;
+using DbDataKit.Store;
 using DbDataKit.Serving.Semantic;
 using DbDataKit.Views;
 
@@ -61,6 +62,52 @@ public sealed record EntityChangesInput(
 /// <param name="ChangeRequest">The change request's id, when the batch waits for the model's approver.</param>
 /// <param name="State">The change request's state, when there is one.</param>
 public sealed record EntityRowsWritten(int Applied, string? ChangeRequest, string? State);
+
+/// <summary>The input of <c>entity-row show</c>.</summary>
+public sealed record EntityRowInput(
+    [property: Description("The model's name.")] string Model,
+    [property: Description("The entity's name.")] string Entity,
+    [property: Description("The row's key: each attribute of the entity's key and its value, e.g. {\"customer_id\": 42}.")] JsonObject Key,
+    [property: Description("A time (ISO 8601, e.g. 2026-06-30T00:00:00Z): the version of the row that held then; leave out for the row as it is now.")] string? AsOf = null);
+
+/// <summary>The input of <c>entity-row history</c>.</summary>
+public sealed record EntityRowHistoryInput(
+    [property: Description("The model's name.")] string Model,
+    [property: Description("The entity's name.")] string Entity,
+    [property: Description("The row's key: each attribute of the entity's key and its value, e.g. {\"customer_id\": 42}.")] JsonObject Key);
+
+/// <summary>The input of an operation on one draft of a model.</summary>
+public sealed record EntityDraftInput(
+    [property: Description("The model's name.")] string Model,
+    [property: Description("The draft's id, as entity-draft list gives it.")] string Draft);
+
+/// <summary>The input of <c>entity-draft submit</c>.</summary>
+public sealed record EntityDraftSubmitInput(
+    [property: Description("The model's name.")] string Model,
+    [property: Description("The draft's id, as entity-draft list gives it.")] string Draft,
+    [property: Description("Why, in a sentence; the change request carries it.")] string? Description = null);
+
+/// <summary>The input of <c>change-request list</c>.</summary>
+public sealed record ChangeRequestListInput(
+    [property: Description("The model's name.")] string Model,
+    [property: Description("pending, approved or rejected; leave out for every state.")] string? State = null);
+
+/// <summary>The input of <c>change-request show</c>.</summary>
+public sealed record ChangeRequestInput(
+    [property: Description("The model's name.")] string Model,
+    [property: Description("The change request's id, as change-request list gives it.")] string Id);
+
+/// <summary>The input of <c>semantic-model explain</c>.</summary>
+public sealed record SemanticExplainInput(
+    [property: Description("The semantic model's name.")] string Model,
+    [property: Description("The query to plan without running it, as a semantic query's \"query\" part, e.g. {\"measures\":[\"orders.net_revenue\"],\"attributes\":[\"customers.region\"],\"limit\":20}.")] JsonObject Query);
+
+/// <summary>The input of <c>semantic-model members</c>.</summary>
+public sealed record SemanticMembersInput(
+    [property: Description("The semantic model's name.")] string Model,
+    [property: Description("The attribute whose values are listed, e.g. customers.region.")] string Attribute,
+    [property: Description("Only the values that contain these letters.")] string? Search = null,
+    [property: Description("How many values at most (100 when left out).")] int? Limit = null);
 
 /// <summary>The input of <c>view validate</c>.</summary>
 public sealed record ViewValidateInput(
@@ -131,6 +178,53 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
           "total":{"type":["integer","null"],"description":"How many rows the caller may read in all, for an entity with row rules."}}}
         """;
 
+    private const string RowProperties = """
+        "values":{"type":"object","additionalProperties":{"type":["string","number","integer","boolean","null"]},"description":"The row's attributes as the caller's column rules leave them."},
+        "version":{"type":["string","number","integer","boolean","null"]},"valid_from":{"type":["string","null"]},"valid_to":{"type":["string","null"]}
+        """;
+
+    private const string RowSchema = """{"type":"object","additionalProperties":false,"required":["values"],"properties":{""" + RowProperties + "}}";
+
+    private const string HistorySchema = """{"type":"object","additionalProperties":false,"required":["versions"],"properties":{"versions":{"type":"array","description":"Every version of the row, oldest first.","items":{"type":"object","additionalProperties":false,"required":["values"],"properties":{""" + RowProperties + "}}}}}";
+
+    private const string ChangeSchema = """
+        {"type":"object","additionalProperties":false,"required":["action","entity"],"properties":{
+          "action":{"type":"string","description":"insert, update or delete."},"entity":{"type":"string"},
+          "key":{"type":"object","additionalProperties":{"type":["string","number","integer","boolean","null"]}},
+          "expected_version":{"type":["string","number","integer","boolean","null"]},
+          "values":{"type":"object","additionalProperties":{"type":["string","number","integer","boolean","null"]}},
+          "effective_from":{"type":["string","null"]}}}
+        """;
+
+    private const string DraftsSchema = """
+        {"type":"object","additionalProperties":false,"required":["drafts"],"properties":{"drafts":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","writes"],"properties":{
+          "id":{"type":"string"},"writes":{"type":"integer"},"first_at":{"type":["string","null"]},"last_at":{"type":["string","null"]}}}}}}
+        """;
+
+    private const string DraftSchema = """
+        {"type":"object","additionalProperties":false,"required":["id","writes"],"properties":{"id":{"type":"string"},"writes":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["seq","changes"],"properties":{
+          "seq":{"type":["integer","number"]},"at":{"type":["string","null"]},"actor":{"type":["string","null"]},"actor_name":{"type":["string","null"]},"applies":{"type":"boolean"},"problem":{"type":["string","null"]},
+          "changes":{"type":"array","items":
+        """ + ChangeSchema + "}," + Withheld + "}}}}}";
+
+    private const string RequestProperties = """
+        "id":{"type":"string"},"model":{"type":"string"},"instance":{"type":["string","null"]},"state":{"type":"string","description":"pending, approved or rejected."},
+        "proposed_by":{"type":["string","null"]},"proposed_by_name":{"type":["string","null"]},"by_agent":{"type":"boolean"},"proposed_at":{"type":["string","null"]},"description":{"type":["string","null"]},
+        "change_count":{"type":"integer"},"decided_by":{"type":["string","null"]},"decided_at":{"type":["string","null"]},"note":{"type":["string","null"]}
+        """;
+
+    private const string RequestsSchema =
+        """{"type":"object","additionalProperties":false,"required":["requests"],"properties":{"requests":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","state"],"properties":{"""
+        + RequestProperties
+        + """}}},"decision_needs":{"type":"string","description":"Who may approve or reject them: an administrator, or an author or an administrator. An agent never may."}}}""";
+
+    private const string RequestSchema = """{"type":"object","additionalProperties":false,"required":["id","state"],"properties":{""" + RequestProperties + ""","changes":{"type":"array","items":""" + ChangeSchema + "}," + Withheld + "}}";
+
+    /// <summary>The version of the semantic request a call is sent as: the one the requests in the inputs' examples state.</summary>
+    private const string SemanticSpecVersion = "0.3";
+
+    private const string Withheld = "\"withheld\":{\"type\":\"integer\",\"description\":\"How many changes your row rules leave out: a change of a row you cannot read, or an insert into an entity with row rules.\"}";
+
     private const string ModelSchema = """
         {"type":"object","additionalProperties":false,"required":["name","entities"],"properties":{
           "name":{"type":"string"},"title":{"type":["string","null"]},"approval":{"type":"string"},"instances":{"type":"string"},
@@ -172,10 +266,7 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
         EffectClass.TargetReadOnly, async (caller, input, cancellation) =>
         {
             var reader = MustRead(caller, input.Model);
-            var answer = await Serve(() => SemanticRest.QueryAsync(serving, new ServingContext(reader), input.Model, input.Request.ToJsonString(), cancellation)).ConfigureAwait(false);
-            // what the engine left out is a document of its own; the output keeps it as text, so the output's schema stays closed
-            if (answer["remaining"] is { } remaining) answer["remaining"] = remaining.ToJsonString();
-            return answer;
+            return Remaining(await Serve(() => SemanticRest.QueryAsync(serving, new ServingContext(reader), input.Model, input.Request.ToJsonString(), cancellation)).ConfigureAwait(false));
         })
     {
         Needs = [Need.OnServer(OperationRoles.Viewer)],
@@ -231,6 +322,111 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
         Text = done => done.ChangeRequest is { } id ? $"The batch waits for the model's approver as the change request {id}." : $"Wrote {done.Applied} change(s).",
     };
 
+    public Operation<EntityRowInput, JsonObject> EntityRowShow => new("entity-row", "show", "Reads one row of an entity by its key, as it is now or as it was at a time, through your row and column rules",
+        EffectClass.TargetReadOnly, async (caller, input, cancellation) =>
+        {
+            var query = KeyQuery(input.Key);
+            if (input.AsOf is { Length: > 0 } asOf) query["as_of"] = asOf;
+            return Body(await store.ReadRowAsync(StoreOf(caller), input.Model, input.Entity, query, cancellation).ConfigureAwait(false));
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Viewer)],
+        TargetInput = ["model"],
+        DataSchema = RowSchema,
+    };
+
+    public Operation<EntityRowHistoryInput, JsonObject> EntityRowHistory => new("entity-row", "history", "Reads every version of one row of an entity, oldest first, through your row and column rules",
+        EffectClass.TargetReadOnly, async (caller, input, cancellation) =>
+        {
+            var query = KeyQuery(input.Key);
+            query["history"] = "true";
+            return Body(await store.ReadRowAsync(StoreOf(caller), input.Model, input.Entity, query, cancellation).ConfigureAwait(false));
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Viewer)],
+        TargetInput = ["model"],
+        DataSchema = HistorySchema,
+    };
+
+    public Operation<GatewayModelInput, JsonObject> EntityDraftListing => new("entity-draft", "list", "Lists the drafts of a master data model in this group: writes kept apart from the data until they are submitted",
+        EffectClass.OfflineOnly, async (_, input, cancellation) => Body(await store.ReadDraftsAsync(input.Model, cancellation).ConfigureAwait(false)))
+    {
+        TargetInput = ["model"],
+        DataSchema = DraftsSchema,
+    };
+
+    public Operation<EntityDraftInput, JsonObject> EntityDraftShow => new("entity-draft", "show", "Shows one draft of a master data model: each write with its changes through your row and column rules, and whether it still applies on top of the data",
+        EffectClass.TargetReadOnly, async (caller, input, cancellation) => Body(await store.ReadDraftAsync(StoreOf(caller), input.Model, input.Draft, cancellation).ConfigureAwait(false)))
+    {
+        Needs = [Need.OnServer(OperationRoles.Viewer)],
+        TargetInput = ["model", "draft"],
+        DataSchema = DraftSchema,
+    };
+
+    public Operation<EntityDraftInput, JsonObject> EntityDraftDiscard => new("entity-draft", "discard", "Removes a draft of a master data model; the data and the other drafts are not touched",
+        EffectClass.TargetDataWrites, async (_, input, cancellation) => Body(await store.RemoveDraftAsync(input.Model, input.Draft, cancellation).ConfigureAwait(false)))
+    {
+        // removing a draft is an author's, as on the store module's route
+        Needs = [Need.OnServer(OperationRoles.Author)],
+        Traits = TraitTable.For(EffectClass.TargetDataWrites) | Traits.Deletes,
+        TargetInput = ["model", "draft"],
+        DataSchema = """{"type":"object","additionalProperties":false,"required":["discarded"],"properties":{"discarded":{"type":"integer","description":"How many writes the draft held."}}}""",
+    };
+
+    public Operation<EntityDraftSubmitInput, JsonObject> EntityDraftSubmit => new("entity-draft", "submit", "Submits a draft of a master data model as one change request for the model's approver; the draft is removed",
+        EffectClass.TargetDataWrites, async (caller, input, cancellation) =>
+        {
+            var body = JsonSerializer.SerializeToUtf8Bytes(new JsonObject { ["description"] = input.Description });
+            return Body(await store.ProposeDraftAsync(StoreOf(caller), input.Model, input.Draft, body, cancellation).ConfigureAwait(false));
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Author)],
+        TargetInput = ["model", "draft"],
+        DataSchema = """{"type":"object","additionalProperties":false,"required":["id","state"],"properties":{""" + RequestProperties + "}}",
+    };
+
+    public Operation<ChangeRequestListInput, JsonObject> ChangeRequestListing => new("change-request", "list", "Lists the change requests of a master data model, and who may decide them",
+        EffectClass.OfflineOnly, (_, input, _) => Task.FromResult(Body(store.ListRequests(input.Model, input.State))))
+    {
+        TargetInput = ["model"],
+        DataSchema = RequestsSchema,
+    };
+
+    public Operation<ChangeRequestInput, JsonObject> ChangeRequestShow => new("change-request", "show", "Shows one change request of a master data model with the changes it proposes, through your row and column rules",
+        EffectClass.TargetReadOnly, async (caller, input, cancellation) => Body(await store.ReadRequestAsync(StoreOf(caller), input.Model, input.Id, cancellation).ConfigureAwait(false)))
+    {
+        Needs = [Need.OnServer(OperationRoles.Viewer)],
+        TargetInput = ["model", "id"],
+        DataSchema = RequestSchema,
+    };
+
+    public Operation<SemanticExplainInput, JsonObject> SemanticModelExplain => new("semantic-model", "explain", "Plans a semantic query without running it, with your own access rules: the scans it would make and why",
+        EffectClass.OfflineOnly, async (caller, input, cancellation) =>
+        {
+            var reader = MustRead(caller, input.Model);
+            var request = new JsonObject { ["spec_version"] = SemanticSpecVersion, ["kind"] = "explain", ["query"] = input.Query.DeepClone() };
+            return Remaining(await Serve(() => SemanticRest.RunAsync(serving, new ServingContext(reader), input.Model, request.ToJsonString(), SemanticRest.MaxRows, cancellation)).ConfigureAwait(false));
+        })
+    {
+        TargetInput = ["model"],
+        DataSchema = QuerySchema,
+    };
+
+    public Operation<SemanticMembersInput, JsonObject> SemanticModelMembers => new("semantic-model", "members", "Lists the values of an attribute of a semantic model that you may see, to choose a filter's or a parameter's value from",
+        EffectClass.TargetReadOnly, async (caller, input, cancellation) =>
+        {
+            var reader = MustRead(caller, input.Model);
+            var limit = Math.Clamp(input.Limit ?? 100, 1, SemanticRest.MaxRows);
+            var request = new JsonObject { ["spec_version"] = SemanticSpecVersion, ["kind"] = "members", ["attribute"] = input.Attribute, ["limit"] = limit };
+            if (input.Search is { Length: > 0 } search) request["search"] = search;
+            return Remaining(await Serve(() => SemanticRest.RunAsync(serving, new ServingContext(reader), input.Model, request.ToJsonString(), limit, cancellation)).ConfigureAwait(false));
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Viewer)],
+        TargetInput = ["model"],
+        DataSchema = QuerySchema,
+    };
+
     public Operation<ViewValidateInput, ViewChecked> ViewValidate => new("view", "validate", "Checks a dashboard or report document you wrote, without saving it, against the semantic models you may read",
         EffectClass.OfflineOnly, (caller, input, _) => Task.FromResult(Checked(DraftsOf(caller).Validate(input.Kind, input.Document))));
 
@@ -256,9 +452,11 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
     /// <summary>Every operation of the Gateway, in the order of its golden list.</summary>
     public IReadOnlyList<Operation> All =>
     [
-        SemanticModelListing, SemanticModelDescribe, SemanticModelQuery,
+        SemanticModelListing, SemanticModelDescribe, SemanticModelQuery, SemanticModelExplain, SemanticModelMembers,
         ViewListing, ViewValidate, DashboardDraft, ReportDraft, LayoutAdd, ViewPin,
-        EntityModelListing, EntityModelDescribe, EntityRowListing, EntityRowWrite,
+        EntityModelListing, EntityModelDescribe, EntityRowListing, EntityRowShow, EntityRowHistory, EntityRowWrite,
+        EntityDraftListing, EntityDraftShow, EntityDraftDiscard, EntityDraftSubmit,
+        ChangeRequestListing, ChangeRequestShow,
     ];
 
     /// <summary>
@@ -320,6 +518,20 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
             .ToDictionary(m => m.Name, m => new ModelCatalog(m.Name, m.Version ?? 0, m.Catalog).Binding, StringComparer.Ordinal);
         var name = reader.Name ?? caller.Person;
         return new UserViewDraftService(userViews, reader.Id, name, $"{name} (agent)", new DraftOptions(AllowSql: false, Catalogs: catalogs));
+    }
+
+    /// <summary>What the engine left out is a document of its own; the output keeps it as text, so the output's schema stays closed.</summary>
+    private static JsonObject Remaining(JsonObject answer)
+    {
+        if (answer["remaining"] is { } remaining) answer["remaining"] = remaining.ToJsonString();
+        return answer;
+    }
+
+    /// <summary>A row's key as the store's query takes it: <c>key.&lt;attribute&gt;</c> and the value as text.</summary>
+    private static Dictionary<string, string> KeyQuery(JsonObject key)
+    {
+        if (key.Count == 0) throw new OperationFailedException("The key is needed: each attribute of the entity's key and its value.");
+        return key.ToDictionary(p => "key." + p.Key, p => p.Value is JsonValue value && value.TryGetValue<string>(out var text) ? text : p.Value?.ToJsonString() ?? "", StringComparer.Ordinal);
     }
 
     private static ViewChecked Checked(DraftResult result) => result.Ok ? new ViewChecked(true, result.Message) : throw new OperationFailedException(result.Message);

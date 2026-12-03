@@ -61,7 +61,6 @@ dbdatabuild connection refresh                     # the routine loads (usually 
 dbdatabuild connection monitor                     # what was applied and loaded, and what needs attention
 dbdatabuild connection compare marts.fct_orders --against-schema dev   # compare two tables of one connection (counts only; --show-values to see rows)
 dbdatabuild ui terminal                            # the same, interactively
-dbdatabuild ui mcp                                 # the commands as tools for an AI agent (Claude Desktop, VS Code); also an MCP app
 ```
 
 `dbdatabuild --help` lists the commands by what they work on (`project`: files, never a database; `connection`: a database) and each command says what it reads and writes (`docs/concepts.md`). `dbdatabuild help code DDB-nnn` explains any diagnostic. `dbdatabuild project agent-kit --write` installs a skill and the JSON Schemas for AI coding agents (`docs/agents.md`).
@@ -104,7 +103,7 @@ The real-engine suite uses throwaway SQL Server and PostgreSQL containers (`test
 - `docs/keys.md`: surrogate keys: the 64-bit hash, `keys:` in a model, the generated function, history keys, the unknown member.
 - `docs/semantic-models.md`: semantic models in a project: the `semantic/` files, the generated physical layer, the checks, publishing to a Gateway.
 - `docs/agents.md`: working with AI agents.
-- `docs/interfaces.md`: the terminal, web page, MCP server and MCP app; connecting a host.
+- `docs/interfaces.md`: the terminal and the console.
 - `docs/progress/`: the owner's review summary (`REVIEW.md`) and what is unfinished (`OPEN-ITEMS.md`).
 - `docs/research/duckdb-plan-lowering/`: how queries are lowered, with the prototype code.
 - `CLAUDE.md`: for anyone (human or agent) changing the code.

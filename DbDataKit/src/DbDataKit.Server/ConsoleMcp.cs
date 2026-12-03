@@ -42,7 +42,7 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
     /// <summary>The origin of the steps the endpoint puts in the inbox: the one of every outside agent's step, so the inbox shows them as an outside agent's.</summary>
     public const string Origin = "mcp";
 
-    /// <summary>The version the endpoint's steps carry in the inbox; it tells them from a step a <c>ui mcp</c> server asked about, which that server runs itself.</summary>
+    /// <summary>The version the endpoint's steps carry in the inbox; the endpoint answers only the steps that carry it.</summary>
     public const string RequestVersion = "mcp/1";
 
     /// <summary>How long what an approved step gave is held for the agent when it does not read it.</summary>

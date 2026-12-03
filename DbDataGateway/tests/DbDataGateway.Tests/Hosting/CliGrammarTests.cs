@@ -16,6 +16,17 @@ public sealed class CliGrammarTests
     }
 
     [Fact]
+    public async Task Ui_mcp_is_an_unknown_command_as_any_other()
+    {
+        var removed = await Run("ui", "mcp");
+        var invented = await Run("nonsense", "mcp");
+
+        Assert.Equal(invented.Exit, removed.Exit);
+        Assert.NotEqual(0, removed.Exit);
+        Assert.Equal(invented.Error.Replace("nonsense", "ui"), removed.Error);
+    }
+
+    [Fact]
     public async Task The_help_lists_the_nouns()
     {
         var result = await Run("help");
@@ -41,7 +52,6 @@ public sealed class CliGrammarTests
               semantic  A served semantic model: what it offers, a query on it, what a query would run, the values of an attribute
               lineage   What feeds what: the lineage graph, the impact of a change, the provenance of a result
               health    Is a running gateway answering
-              ui        The local interfaces
 
             Run 'dbdatagateway <noun> help' for the verbs of one.
             Add --format json to any command for a JSON document instead of text.
@@ -146,19 +156,6 @@ public sealed class CliGrammarTests
     // ---- the JSON form (plan 13, C05) ----
 
     private static string SchemaPath() => Path.Combine(Support.WorkerBuild.RepositoryRoot(), "schemas", "output.schema.json");
-
-    private static string McpToolsPath() => Path.Combine(Support.WorkerBuild.RepositoryRoot(), "schemas", "mcp-tools.json");
-
-    [Fact]
-    public async Task The_checked_in_mcp_tool_list_is_current()
-    {
-        var server = new DbDataKit.Cli.McpServer(Cli.Router(), new DbDataKit.Cli.McpOptions(new HashSet<string>(["secret", "query", "server pair", "server unpair", "identity", "apps", "access explain", "access coverage"])), Cli.Program, "0");
-        var reply = (await server.HandleAsync(System.Text.Json.Nodes.JsonNode.Parse("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""")!)).Single();
-        string actual = reply["result"]!.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).Replace("\r\n", "\n") + "\n";
-        if (Environment.GetEnvironmentVariable("UPDATE_GOLDEN") == "1") File.WriteAllText(McpToolsPath(), actual);
-
-        Assert.Equal(File.ReadAllText(McpToolsPath()).Replace("\r\n", "\n"), actual);
-    }
 
     [Fact]
     public void The_checked_in_output_schema_is_current()

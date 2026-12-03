@@ -95,7 +95,7 @@ public sealed class McpClientsTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Get, "/api/agents/definitions", bearer: token)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Get, "/api/agents/clients", bearer: token)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", body: new McpClientTokenBody(), bearer: token)).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await Call(HttpMethod.Get, "/api/agents/outside/ask/" + Guid.NewGuid(), bearer: token)).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Get, "/api/agents/audit", bearer: token)).Status);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Call(HttpMethod.Get, "/api/agents/whoami", bearer: token + "x")).Status);
 
         // revoking the token ends its calls

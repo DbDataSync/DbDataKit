@@ -99,7 +99,7 @@ public static class SemanticRest
             foreach (var item in listed) warnings.Add(item is JsonValue v && v.TryGetValue<string>(out var text) ? text : item?.ToJsonString());
 
         // an explain or a members request has no engine status of a result: its rows are the answer
-        if (status is not (null or "complete" or "explained"))
+        if (status is not (null or "complete" or "explained" or "members" or "described"))
         {
             var remaining = Meta("remaining");
             var reason = status == "partial"

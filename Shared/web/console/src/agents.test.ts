@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTarget, targetLine, connectCommand, providerTemplate, cost, eventWord, percent, promptingMeaning, promptingName, sessions, statusWord, tokenState, waitingOn, type AgentToken, type Approval, type AuditRow } from './agents'
+import { buildTarget, targetLine, connectLines, providerTemplate, cost, eventWord, percent, promptingMeaning, promptingName, sessions, statusWord, tokenState, waitingOn, type AgentToken, type Approval, type AuditRow } from './agents'
 import { againstLimit } from './agents'
 import { emptyPolicy, isClientRule, policyFromYaml, policyToYaml, ruleMatch, ruleReadsData, settingMeaning, withClientRule, withRuleMatch, withRuleReadsData } from './policyForm'
 import { contextLine, isPolicyItem, parseInPlay, policyItemId, policyItemText, workActions, workWord, type WorkItem } from './knowledge'
@@ -28,12 +28,11 @@ describe('model providers and slots', () => {
 })
 
 describe('connecting an outside agent', () => {
-  it('writes the command and the environment, with a placeholder until the token is made', () => {
-    const before = connectCommand('dbdatakit', 'https://console.example/', 'u1', null)
-    expect(before.command).toBe('dbdatakit ui mcp --ask --report-to https://console.example')
-    expect(before.environment.map((e) => e.name)).toEqual(['DBDATAKIT_CONSOLE_USER', 'DBDATAKIT_CONSOLE_TOKEN'])
-    expect(before.environment[1].value).toContain('shown when it is made')
-    expect(connectCommand('dbdatakit', 'https://c', 'u1', 'ddka_x_y').environment[1].value).toBe('ddka_x_y')
+  it('writes the endpoint and the bearer header, with a placeholder until the token is made', () => {
+    const before = connectLines('https://console.example/', null)
+    expect(before.endpoint).toBe('https://console.example/mcp')
+    expect(before.header).toContain('shown when it is made')
+    expect(connectLines('https://c', 'ddka_x_y').header).toBe('Authorization: Bearer ddka_x_y')
   })
   it('names a token active, revoked or expired', () => {
     const token = (over: Partial<AgentToken>): AgentToken => ({ id: 't', name: 'n', createdAt: '2026-11-01T00:00:00Z', expiresAt: null, revokedAt: null, lastUsedAt: null, active: true, ...over })

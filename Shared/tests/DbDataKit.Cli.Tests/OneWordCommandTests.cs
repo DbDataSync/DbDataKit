@@ -38,6 +38,6 @@ public sealed class OneWordCommandTests
         Assert.Contains("\"command\": \"pair\"", (await Run(router, "pair", "--host", "x", "--format", "json")).Out);
         Assert.Contains(router.Specs(), s => s.Name == "pair");
         Assert.Contains("\"const\": \"pair\"", router.OutputSchema());
-        Assert.DoesNotContain(McpServer.Offered(router, new McpOptions(new HashSet<string>(), AllowWrites: true)), t => t.Noun.Name == "pair");
+        Assert.DoesNotContain(OfferedCommands.Offered(router, new McpOptions(new HashSet<string>(), AllowWrites: true)), t => t.Noun.Name == "pair");
     }
 }

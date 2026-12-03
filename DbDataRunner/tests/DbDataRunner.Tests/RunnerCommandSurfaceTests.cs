@@ -6,8 +6,8 @@ namespace DbDataRunner.Tests;
 
 /// <summary>
 /// Every verb of <c>dbdatarunner</c> has a summary, a usage, a schema and a trait, and what its commands would offer to an agent is a file, <c>golden/mcp-tools.txt</c>, that changes only when a verb does.
-/// The Runner serves no MCP of its own: the file lists every command the rule of <c>ui mcp --ask</c> (<see cref="McpServer.Offered"/>) offers with no command of the Runner's kept out, the verbs that
-/// change something included, each with its traits, so a new verb, or a verb whose traits change, is a line in the review of the change. <c>DBDATAKIT_UPDATE_GOLDEN=true</c> writes the file again.
+/// The file lists every command <see cref="OfferedCommands.Offered"/> gives with writes allowed and no command of the Runner's kept out, each with its traits, so a new verb, or a verb whose traits change,
+/// is a line in the review of the change. <c>DBDATAKIT_UPDATE_GOLDEN=true</c> writes the file again.
 /// </summary>
 public sealed class RunnerCommandSurfaceTests
 {

@@ -111,7 +111,7 @@ public class BuildSemanticNounTests : IDisposable
     public void An_agent_is_offered_the_verbs_without_a_way_to_send_the_token_to_an_address_of_its_choosing()
     {
         var catalog = DbDataBuild.Cli.TuiCommand.CliHost.Catalog();
-        var agent = new DbDataBuild.Cli.Mcp.ToolSurface(root, catalog.Where(c => c.Name is not ("ui terminal" or "ui mcp")));
+        var agent = new DbDataBuild.Cli.Mcp.ToolSurface(root, catalog.Where(c => c.Name is not "ui terminal"));
         Assert.All(new[] { "semantic_describe", "semantic_query", "semantic_explain", "semantic_members" }, name => Assert.Contains(name, agent.Tools.Keys));
         var properties = agent.Describe(agent.Tools["semantic_query"])["inputSchema"]!["properties"]!.AsObject().Select(p => p.Key).ToList();
         Assert.Contains("gateway", properties);
