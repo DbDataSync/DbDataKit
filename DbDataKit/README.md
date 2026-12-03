@@ -133,14 +133,23 @@ commit naming who made it. The files kept are the connections (`connections/`), 
 state database, the certificate, the secret store and the knowledge projects never enter the repository.
 
 - A change made on a screen or through the API is committed in the name of the signed-in person: Ana saves the connection `crm` and the
-  history shows `Change the connection 'crm'` by Ana. A change the console makes on its own is committed by `the console`.
+  history shows `Change the connection 'crm'` by Ana. An agent's change is committed in the name of its person.
+- A change the console makes on its own is committed by `the console`. For example, an operator deletes `connections/outside-agents.yml` on the
+  machine; at the next call of an MCP client registered through it, the console removes the client and commits the deletion as
+  `Remove the connection 'outside-agents': its file was deleted on the machine, and its MCP clients with it`.
 - A file changed on the machine by hand is uncommitted until an administrator commits it (`POST /api/config/uncommitted/commit`, in their name)
-  or undoes it. `GET /api/config/uncommitted` lists such files.
+  or undoes it. `GET /api/config/uncommitted` lists such files. The console opens the repository when it starts, so a file changed while it was
+  stopped is listed too.
 - `GET /api/config/history` lists the commits, newest first (`?path=connections/crm.yml` narrows them to one file);
   `GET /api/config/commits/<sha>` shows what one changed.
 - `POST /api/config/commits/<sha>/revert` undoes a commit with a new commit in the administrator's name and writes the files back. It is refused
   while files are uncommitted, and when a later commit changed the same lines, naming the files; nothing is written then.
 - A commit that fails is written to the console's log and does not undo the change: the file on disk is the configuration.
+
+The screen is **History** under Settings (`/config-history`, administrators). It lists the commits newest first, with who made each; a path
+narrows the list to one file or folder. Opening a commit shows each file before and after, and **Undo this change** reverts it. Files changed on
+the machine are listed at the top with **Commit these changes** and a note for the commit's message; until they are committed, nothing can be
+undone.
 
 ## The audit trail
 

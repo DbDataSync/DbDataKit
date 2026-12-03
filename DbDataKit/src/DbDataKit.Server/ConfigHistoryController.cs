@@ -34,7 +34,12 @@ public sealed class ConfigHistoryController(ConsoleConfigRepository config) : Co
     public IActionResult Commit(string sha)
     {
         if (!config.Available) return NotKept;
-        try { return Ok(config.Diff(sha)); }
+        try
+        {
+            return config.Diff(sha) is { } diff
+                ? Ok(new { diff.Sha, diff.Message, changes = diff.Changes.Select(c => new { c.Path, kind = c.Kind.ToString().ToLowerInvariant(), c.Before, c.After }), diff.Truncated })
+                : NotKept;
+        }
         catch (GitCommitNotFoundException ex) { return NotFound(new { error = $"There is no commit {ex.Sha} in the console's configuration." }); }
     }
 

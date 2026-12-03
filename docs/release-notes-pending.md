@@ -540,7 +540,7 @@ example the variable names of plan 33 SC31a).
 
 ## The console's configuration is kept in git
 
-- **New: the console's directory is a git repository of its configuration files.** Each change of a connection, the install agent policy, the bindings or an agent's definition is a commit naming who made it; `GET /api/config/history`, `GET /api/config/uncommitted` and `POST /api/config/commits/<sha>/revert` show and undo them. What to do: nothing; a console directory that is inside another git repository keeps its own repository.
+- **New: the console's directory is a git repository of its configuration files.** Each change of a connection, the install agent policy, the bindings or an agent's definition is a commit naming who made it; `GET /api/config/history`, `GET /api/config/uncommitted` and `POST /api/config/commits/<sha>/revert` show and undo them, and the screen History under Settings does the same. The console's own removal of a connection whose file was deleted on the machine is a commit by `the console`. What to do: nothing; a console directory that is inside another git repository keeps its own repository.
 
 ## A semantic ad hoc table writes its rows as a table block
 

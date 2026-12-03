@@ -90,4 +90,19 @@ public sealed class ConsoleConfigRepositoryTests : IDisposable
         Assert.NotNull(config.Commit([file], "Remove the connection 'crm'", new ConfigActor("u1", "Ana")));
         Assert.Empty(config.Uncommitted());
     }
+
+    [Fact]
+    public void A_folder_is_committed_with_every_file_in_it_and_a_path_never_kept_and_now_gone_commits_nothing()
+    {
+        var config = new ConsoleConfigRepository(directory);
+        Write("agents/helper/agent.yml", "agent: 1\nname: helper\n");
+        Write("agents/helper/instructions/role.md", "You help.\n");
+
+        var sha = config.Commit([Path.Combine(directory, "agents", "helper"), Path.Combine(directory, "skills")], "Install the build helper agent", new ConfigActor("u1", "Ana"));
+
+        Assert.NotNull(sha);
+        Assert.Empty(config.Uncommitted());
+        Assert.Equal(["agents/helper/agent.yml", "agents/helper/instructions/role.md"], config.Diff(sha!)!.Changes.Select(f => f.Path).Order(StringComparer.Ordinal));
+        Assert.Null(config.Commit([Path.Combine(directory, "connections", "never.yml")], "Remove the connection 'never'"));
+    }
 }

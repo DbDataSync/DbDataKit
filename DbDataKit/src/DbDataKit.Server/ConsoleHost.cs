@@ -202,6 +202,9 @@ public static class ConsoleHost
         configure?.Invoke(builder.Services);
 
         var app = builder.Build();
+        // the configuration repository is opened at the start, so a file changed or deleted on the machine while the console was stopped shows as uncommitted
+        if (!app.Services.GetRequiredService<ConsoleConfigRepository>().Available)
+            log("The console's directory could not be kept as a git repository; changes to its configuration files are saved but not committed. The log says why.");
         if (settings.Development)
         {
             DevelopmentAdministrator.Ensure(app.Services.GetRequiredService<IUserAccounts>());
