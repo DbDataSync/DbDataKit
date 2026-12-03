@@ -81,7 +81,7 @@ As the tasks land, the section gets shorter and the description of what is built
 ## Planned architecture changes
 
 - We are removing the old command-line tools. When that is done, the suite's programs only run and configure the four services.
-- `ui mcp` is being removed from every program. Agents will connect to the MCP endpoints of the console and the Gateway.
+- The Workspace service will run with an outbound allow-list of package sources and git remotes only.
 ```
 
 ## The review date
