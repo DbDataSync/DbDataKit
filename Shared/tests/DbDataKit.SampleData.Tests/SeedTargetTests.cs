@@ -70,6 +70,42 @@ public sealed class SeedTargetTests
 
     [Theory]
     [MemberData(nameof(TargetDatabase.Engines), MemberType = typeof(TargetDatabase))]
+    public async Task A_trailing_space_gained_or_lost_is_an_update_and_an_unchanged_seed_is_none(string engine)
+    {
+        await using var db = await TargetDatabase.OpenAsync(engine);
+        await db.CreateTablesAsync();
+        using var p = Project("US,United States,335,2000-01-01\nCA,Canada,38,2001-07-01\n");
+        await Apply(db, p);
+
+        // SQL Server's = ignores trailing spaces; the load counts them as PostgreSQL and DuckDB do
+        using var spaced = Project("US,United States,335,2000-01-01\nCA,\"Canada \",38,2001-07-01\n");
+        Assert.Equal(["ref.country: 2 rows, +0 ~1 -0", "ref.unit: 2 rows, +0 ~0 -0"], (await Apply(db, spaced)).Select(Count).Order());
+        Assert.Equal(["CA|Canada |38|2001-07-01", "US|United States|335|2000-01-01"], await db.RowsAsync("ref.country", CountryColumns));
+        Assert.Equal(["ref.country: 2 rows, +0 ~0 -0", "ref.unit: 2 rows, +0 ~0 -0"], (await Apply(db, spaced)).Select(Count).Order());
+
+        Assert.Equal(["ref.country: 2 rows, +0 ~1 -0", "ref.unit: 2 rows, +0 ~0 -0"], (await Apply(db, p)).Select(Count).Order());
+        Assert.Equal(["CA|Canada|38|2001-07-01", "US|United States|335|2000-01-01"], await db.RowsAsync("ref.country", CountryColumns));
+    }
+
+    [Theory]
+    [MemberData(nameof(TargetDatabase.Engines), MemberType = typeof(TargetDatabase))]
+    public async Task A_target_with_varchar_text_on_sql_server_counts_an_unchanged_seed_as_none(string engine)
+    {
+        await using var db = await TargetDatabase.OpenAsync(engine);
+        // varchar on every engine: on SQL Server the staged text is nvarchar, whose bytes are twice as many
+        await db.ExecAsync("CREATE SCHEMA ref");
+        await db.ExecAsync("CREATE TABLE ref.country (code varchar(100) NOT NULL PRIMARY KEY, name varchar(100), population BIGINT, joined DATE)");
+        await db.ExecAsync("CREATE TABLE ref.unit (code varchar(100) NOT NULL PRIMARY KEY, label varchar(100))");
+        using var p = Project("US,United States,335,2000-01-01\nCA,Canada,38,2001-07-01\n");
+        Assert.Equal(["ref.country: 2 rows, +2 ~0 -0", "ref.unit: 2 rows, +2 ~0 -0"], (await Apply(db, p)).Select(Count).Order());
+        Assert.Equal(["ref.country: 2 rows, +0 ~0 -0", "ref.unit: 2 rows, +0 ~0 -0"], (await Apply(db, p)).Select(Count).Order());
+
+        using var spaced = Project("US,United States,335,2000-01-01\nCA,\"Canada \",38,2001-07-01\n");
+        Assert.Equal(["ref.country: 2 rows, +0 ~1 -0", "ref.unit: 2 rows, +0 ~0 -0"], (await Apply(db, spaced)).Select(Count).Order());
+    }
+
+    [Theory]
+    [MemberData(nameof(TargetDatabase.Engines), MemberType = typeof(TargetDatabase))]
     public async Task A_seed_whose_table_the_target_lacks_is_refused_and_nothing_changes(string engine)
     {
         await using var db = await TargetDatabase.OpenAsync(engine);

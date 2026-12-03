@@ -168,16 +168,29 @@ public static class SeedTarget
 
     /// <summary>
     /// Marks each staged row whose key the target holds with the same values in every column. Values are compared as the engine compares them,
-    /// except that text on SQL Server is compared by its binary collation, so a change of case or accent is a change there too.
+    /// except that text on SQL Server is compared by its binary collation and by its length in bytes, so a change of case or accent and a
+    /// trailing space gained or lost are changes there too, as they are on PostgreSQL: SQL Server's <c>=</c> ignores trailing spaces under
+    /// every collation. The length is taken of the text as <c>nvarchar</c>, so a <c>varchar</c> target and the staged <c>nvarchar</c> agree;
+    /// Fabric has no <c>nvarchar</c> and both sides are its UTF-8 <c>varchar</c>.
     /// </summary>
     private static SqlStatement MarkUnchanged(ISqlDialect d, StagedSeed s)
     {
         var stg = d.QuoteQualified(s.Stage.Name.Parts);
         var tgt = d.QuoteQualified(s.Target.Parts);
         var tsql = d.Id == EngineId.SqlServer || d.Id == EngineId.Fabric;
-        string Value(string alias, TransferColumn c) =>
-            $"{alias}.{d.Quote(c.Name)}" + (tsql && c.Type.Kind == CanonicalKind.String ? " COLLATE Latin1_General_100_BIN2" : "");
-        var same = $"EXISTS (SELECT {string.Join(", ", s.Schema.Columns.Select(c => Value("tgt", c)))} INTERSECT SELECT {string.Join(", ", s.Schema.Columns.Select(c => Value("src", c)))})";
+        IEnumerable<string> Values(string alias, TransferColumn c)
+        {
+            var column = $"{alias}.{d.Quote(c.Name)}";
+            if (!tsql || c.Type.Kind != CanonicalKind.String)
+            {
+                yield return column;
+                yield break;
+            }
+            yield return column + " COLLATE Latin1_General_100_BIN2";
+            yield return d.Id == EngineId.Fabric ? $"DATALENGTH({column})" : $"DATALENGTH(CAST({column} AS NVARCHAR(MAX)))";
+        }
+        string Select(string alias) => string.Join(", ", s.Schema.Columns.SelectMany(c => Values(alias, c)));
+        var same = $"EXISTS (SELECT {Select("tgt")} INTERSECT SELECT {Select("src")})";
         var where = $"WHERE EXISTS (SELECT 1 FROM {tgt} tgt WHERE {KeyMatch(d, s, "tgt", "src")} AND {same})";
         var set = $"{d.Quote(MarkerColumn)} = '{Unchanged}'";
         var text = tsql ? $"UPDATE src SET {set} FROM {stg} src {where}" : $"UPDATE {stg} AS src SET {set} {where}";
