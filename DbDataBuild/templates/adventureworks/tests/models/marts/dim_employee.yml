@@ -4,15 +4,25 @@ cases:
   - name: an employee who moved department and had a raise
     given:
       staging.employees:
-        - {employee_id: 1, login_id: 'adventure-works\alex1', user_name: alex1, job_title: Buyer, birth_date: 1980-02-03, marital_status: single, gender: female, hire_date: 2015-06-30, is_salaried: true, vacation_hours: 10, sick_leave_hours: 5, is_current: true}
+        columns: [employee_id, login_id, user_name, job_title, birth_date, marital_status, gender, hire_date, is_salaried, vacation_hours, sick_leave_hours, is_current]
+        rows:
+          - [1, 'adventure-works\alex1', alex1, Buyer, 1980-02-03, single, female, 2015-06-30, true, 10, 5, true]
       staging.department_history:
-        - {employee_id: 1, department_id: 5, start_date: 2015-06-30, end_date: 2019-12-31}
-        - {employee_id: 1, department_id: 6, start_date: 2020-01-01, end_date: null}
+        columns: [employee_id, department_id, start_date, end_date]
+        rows:
+          - [1, 5, 2015-06-30, 2019-12-31]
+          - [1, 6, 2020-01-01, null]
       staging.departments:
-        - {department_id: 5, department_name: Purchasing, department_group: Inventory Management}
-        - {department_id: 6, department_name: Finance, department_group: Executive General and Administration}
+        columns: [department_id, department_name, department_group]
+        rows:
+          - [5, Purchasing, Inventory Management]
+          - [6, Finance, Executive General and Administration]
       staging.pay_history:
-        - {employee_id: 1, rate_change_date: 2015-06-30, rate: 20.0000, pay_frequency: 1}
-        - {employee_id: 1, rate_change_date: 2018-01-01, rate: 25.0000, pay_frequency: 2}
+        columns: [employee_id, rate_change_date, rate, pay_frequency]
+        rows:
+          - [1, 2015-06-30, 20.0000, 1]
+          - [1, 2018-01-01, 25.0000, 2]
     expect:
-      - {employee_id: 1, user_name: alex1, job_title: Buyer, marital_status: single, gender: female, hire_date: 2015-06-30, tenure_years: 10, is_salaried: true, department_name: Finance, department_group: Executive General and Administration, current_pay_rate: 25.0000, pay_frequency: biweekly}
+      columns: [employee_id, user_name, job_title, marital_status, gender, hire_date, tenure_years, is_salaried, department_name, department_group, current_pay_rate, pay_frequency]
+      rows:
+        - [1, alex1, Buyer, single, female, 2015-06-30, 10, true, Finance, Executive General and Administration, 25.0000, biweekly]

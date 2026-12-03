@@ -4,11 +4,17 @@ cases:
   - name: the shops of a region add up to the budget, and shops without floor area get nothing
     given:
       staging.budgets:
-        - {budget_month: 202403, region: Europe, category_code: TOYS, budget_amount: 100.00}
+        columns: [budget_month, region, category_code, budget_amount]
+        rows:
+          - [202403, Europe, TOYS, 100.00]
       marts.dim_store:
-        - {store_id: 1, store_name: A, country_code: DE, region: Europe, channel_code: STOR, channel_group: retail, floor_area_m2: 1000, size_band: small, opened_date: 2020-01-01}
-        - {store_id: 2, store_name: B, country_code: FR, region: Europe, channel_code: STOR, channel_group: retail, floor_area_m2: 2000, size_band: medium, opened_date: 2020-01-01}
-        - {store_id: 3, store_name: C, country_code: FR, region: Europe, channel_code: WEB, channel_group: online, floor_area_m2: null, size_band: none, opened_date: 2020-01-01}
+        columns: [store_id, store_name, country_code, region, channel_code, channel_group, floor_area_m2, size_band, opened_date]
+        rows:
+          - [1, A, DE, Europe, STOR, retail, 1000, small, 2020-01-01]
+          - [2, B, FR, Europe, STOR, retail, 2000, medium, 2020-01-01]
+          - [3, C, FR, Europe, WEB, online, null, none, 2020-01-01]
     expect:
-      - {budget_month: 202403, region: Europe, category_code: TOYS, store_id: 1, allocated_budget: 33.33}
-      - {budget_month: 202403, region: Europe, category_code: TOYS, store_id: 2, allocated_budget: 66.67}
+      columns: [budget_month, region, category_code, store_id, allocated_budget]
+      rows:
+        - [202403, Europe, TOYS, 1, 33.33]
+        - [202403, Europe, TOYS, 2, 66.67]

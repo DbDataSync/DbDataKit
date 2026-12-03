@@ -1,6 +1,7 @@
 using System.Globalization;
 using DbDataBuild.Models;
 using DbDataBuild.Targets.DuckDb;
+using DbDataKit.SampleData;
 using DuckDB.NET.Data;
 
 namespace DbDataBuild.Sample;
@@ -25,18 +26,39 @@ public static class ModelTestRunner
     {
         CaseResult Error(string message, int line = 0) => new(CaseOutcome.Error, message, line > 0 ? line : test.Line, [], [], 0);
 
-        // the case's input is checked before anything runs
-        foreach (var g in test.Given)
+        // the case's input is checked before anything runs: each block names only columns its table declares, and a given block names every NOT NULL column
+        var given = new List<(UpstreamTable Table, TableShape Shape, TableFile Rows)>();
+        try
         {
-            var table = upstream.FirstOrDefault(u => string.Equals(u.Name, g.Table, StringComparison.OrdinalIgnoreCase));
-            if (table == null)
-                return Error($"`given` has `{g.Table}`, which the query of {modelName} does not read (it reads: {(upstream.Count == 0 ? "no tables" : string.Join(", ", upstream.Select(u => u.Name)))}).", g.Line);
-            foreach (var row in g.Rows)
-                if (Check(table.Columns, row, $"`given` row of `{g.Table}`", requireNotNull: true) is { } problem) return Error(problem, row.Line);
+            foreach (var g in test.Given)
+            {
+                var table = upstream.FirstOrDefault(u => string.Equals(u.Name, g.Table, StringComparison.OrdinalIgnoreCase));
+                if (table == null)
+                    return Error($"`given` has `{g.Table}`, which the query of {modelName} does not read (it reads: {(upstream.Count == 0 ? "no tables" : string.Join(", ", upstream.Select(u => u.Name)))}).", g.Line);
+                var rows = Block($"`given` of {table.Name}", g.Rows);
+                given.Add((table, rows.Shape(table.Name, ShapeOf(table.Name, table.Columns, keepNotNull: true)), rows));
+            }
         }
+        catch (SampleDataException ex)
+        {
+            // the case's input is wrong: the message names the block and the line, and the case is reported as an error
+            return Error(ex.Message, test.Line);
+        }
+        TableFile? expected = null;
+        TableShape? expectedShape = null;
         if (test.Expect != null)
-            foreach (var row in test.Expect)
-                if (Check(declared, row, $"`expect` row of {modelName}", requireNotNull: false) is { } problem) return Error(problem, row.Line);
+        {
+            try
+            {
+                expected = Block("`expect`", test.Expect);
+                expectedShape = expected.Shape(modelName, ShapeOf(modelName, declared, keepNotNull: false)) with { Name = "__expected" };
+            }
+            catch (SampleDataException ex)
+            {
+                // as above: an `expect` column the model does not declare
+                return Error(ex.Message, test.Line);
+            }
+        }
         if (upstream.Any(u => string.Equals(u.Name, "result", StringComparison.OrdinalIgnoreCase) || string.Equals(u.Name, "main.result", StringComparison.OrdinalIgnoreCase)))
             return Error("a table named `result` is read by the query; `result` is the name of what the query returns in a test.");
 
@@ -52,8 +74,7 @@ public static class ModelTestRunner
                 var (schema, table) = Split(u.Name);
                 Exec(db, $"CREATE SCHEMA IF NOT EXISTS {Q(schema)}");
                 Exec(db, $"CREATE TABLE {Q(schema)}.{Q(table)} ({string.Join(", ", u.Columns.Select(c => $"{Q(c.Name)} {c.Type.Trim()}{(c.Nullable ? "" : " NOT NULL")}"))})");
-                if (test.Given.FirstOrDefault(g => string.Equals(g.Table, u.Name, StringComparison.OrdinalIgnoreCase)) is { } given)
-                    Insert(db, $"{Q(schema)}.{Q(table)}", u.Columns, given.Rows);
+                foreach (var (_, shape, rows) in given.Where(x => x.Table == u)) TableRows.InsertFixed(db, shape, rows);
             }
 
             foreach (var statement in macros?.Macros ?? []) Exec(db, statement);
@@ -76,7 +97,7 @@ public static class ModelTestRunner
                 // what the query returned, as the declared columns and types, against what the case expects
                 Exec(db, $"CREATE TABLE __actual AS SELECT {string.Join(", ", declared.Select(c => $"CAST({Q(c.Name)} AS {c.Type.Trim()}) AS {Q(c.Name)}"))} FROM result");
                 Exec(db, $"CREATE TABLE __expected ({string.Join(", ", declared.Select(c => $"{Q(c.Name)} {c.Type.Trim()}"))})");
-                Insert(db, "__expected", declared, test.Expect);
+                TableRows.InsertFixed(db, expectedShape!, expected!);
                 var diff = DuckSelect.Run(db,
                     $"SELECT 'missing' AS _diff, * FROM (SELECT * FROM __expected EXCEPT ALL SELECT * FROM __actual) UNION ALL SELECT 'unexpected', * FROM (SELECT * FROM __actual EXCEPT ALL SELECT * FROM __expected)", keep);
                 if (diff.Outcome != RuleOutcome.Ran) return Error(diff.Message ?? "the comparison could not run");
@@ -109,30 +130,23 @@ public static class ModelTestRunner
         {
             return Error(FirstLine(ex.Message));
         }
+        catch (SampleDataException ex)
+        {
+            // a value of the case that does not cast to its column's type, or a NULL in a NOT NULL column: the message names the block and the line
+            return Error(ex.Message);
+        }
     }
 
-    /// <summary>A row names only columns the table has, and (for given rows) gives every NOT NULL column a value.</summary>
-    private static string? Check(IReadOnlyList<ColumnDefinition> columns, TestRowData row, string where, bool requireNotNull)
-    {
-        foreach (var (name, _) in row.Values)
-            if (!columns.Any(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase)))
-                return $"{where} has the column `{name}`, which is not declared (declared: {string.Join(", ", columns.Select(c => c.Name))}).";
-        if (requireNotNull)
-            foreach (var c in columns.Where(c => !c.Nullable))
-                if (!row.Values.TryGetValue(c.Name, out var v) || v.Text == null)
-                    return $"{where} gives no value for `{c.Name}`, which is NOT NULL.";
-        return null;
-    }
+    /// <summary>A table block as the shared table file, so its rows load with the table file's rules and messages; <paramref name="where"/> stands for the file in them.</summary>
+    private static TableFile Block(string where, TestTable block) =>
+        new(where, block.Columns.Select(c => new TableFileColumn(c.Name, null, true, false, c.Line)).ToList(), block.Rows.Select(r => new TableFileRow(r.Values.Select(v => v.Text).ToList(), r.Line)).ToList(), null);
 
-    private static void Insert(DuckDBConnection db, string table, IReadOnlyList<ColumnDefinition> columns, IReadOnlyList<TestRowData> rows)
-    {
-        if (rows.Count == 0) return;
-        var names = string.Join(", ", columns.Select(c => Q(c.Name)));
-        string Cell(ColumnDefinition c, TestRowData r) =>
-            r.Values.TryGetValue(c.Name, out var v) && v.Text != null ? $"CAST({SqlString(v.Text)} AS {c.Type.Trim()})" : $"CAST(NULL AS {c.Type.Trim()})";
-        for (var i = 0; i < rows.Count; i += 200)
-            Exec(db, $"INSERT INTO {table} ({names}) VALUES {string.Join(", ", rows.Skip(i).Take(200).Select(r => "(" + string.Join(", ", columns.Select(c => Cell(c, r))) + ")"))}");
-    }
+    /// <summary>
+    /// A declared table as the shape its rows load into, with no key: a case may give a table the same key twice (to test what a model does with
+    /// duplicates). The columns of `expect` all take NULL, as the rows a query returns may.
+    /// </summary>
+    private static TableShape ShapeOf(string name, IReadOnlyList<ColumnDefinition> columns, bool keepNotNull) =>
+        new(name, columns.Select(c => new ColumnShape(c.Name, c.Type.Trim(), !keepNotNull || c.Nullable)).ToList(), []);
 
     private static object? Scalar(DuckDBConnection db, string sql)
     {
@@ -148,7 +162,6 @@ public static class ModelTestRunner
     }
 
     private static string Q(string identifier) => "\"" + identifier.Replace("\"", "\"\"") + "\"";
-    private static string SqlString(string s) => "'" + s.Replace("'", "''") + "'";
     private static string FirstLine(string message) => message.Split('\n')[0].Trim();
 
     private static void Exec(DuckDBConnection c, string sql)

@@ -4,22 +4,32 @@ cases:
   - name: payments become columns and add up
     given:
       staging.orders:
-        - {order_id: 1, customer_id: 7, order_date: 2024-02-01, status: completed, status_group: fulfilled}
-        - {order_id: 2, customer_id: 7, order_date: 2024-02-02, status: placed, status_group: open}
+        columns: [order_id, customer_id, order_date, status, status_group]
+        rows:
+          - [1, 7, 2024-02-01, completed, fulfilled]
+          - [2, 7, 2024-02-02, placed, open]
       staging.payments:
-        - {payment_id: 1, order_id: 1, payment_method: credit_card, amount: 30.00}
-        - {payment_id: 2, order_id: 1, payment_method: coupon, amount: 5.50}
-        - {payment_id: 3, order_id: 1, payment_method: credit_card, amount: 4.50}
+        columns: [payment_id, order_id, payment_method, amount]
+        rows:
+          - [1, 1, credit_card, 30.00]
+          - [2, 1, coupon, 5.50]
+          - [3, 1, credit_card, 4.50]
     expect:
-      - {order_id: 1, customer_id: 7, order_date: 2024-02-01, status: completed, status_group: fulfilled, credit_card_amount: 34.50, bank_transfer_amount: 0, coupon_amount: 5.50, gift_card_amount: 0, amount: 40.00}
-      - {order_id: 2, customer_id: 7, order_date: 2024-02-02, status: placed, status_group: open, credit_card_amount: 0, bank_transfer_amount: 0, coupon_amount: 0, gift_card_amount: 0, amount: 0}
+      columns: [order_id, customer_id, order_date, status, status_group, credit_card_amount, bank_transfer_amount, coupon_amount, gift_card_amount, amount]
+      rows:
+        - [1, 7, 2024-02-01, completed, fulfilled, 34.50, 0, 5.50, 0, 40.00]
+        - [2, 7, 2024-02-02, placed, open, 0, 0, 0, 0, 0]
   - name: the pieces always add up to the amount
     given:
       staging.orders:
-        - {order_id: 1, customer_id: 1, order_date: 2024-02-01, status: completed, status_group: fulfilled}
+        columns: [order_id, customer_id, order_date, status, status_group]
+        rows:
+          - [1, 1, 2024-02-01, completed, fulfilled]
       staging.payments:
-        - {payment_id: 1, order_id: 1, payment_method: bank_transfer, amount: 12.34}
-        - {payment_id: 2, order_id: 1, payment_method: gift_card, amount: 0.66}
+        columns: [payment_id, order_id, payment_method, amount]
+        rows:
+          - [1, 1, bank_transfer, 12.34]
+          - [2, 1, gift_card, 0.66]
     assert: >
       SELECT order_id FROM result
       WHERE credit_card_amount + bank_transfer_amount + coupon_amount + gift_card_amount <> amount

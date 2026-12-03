@@ -270,6 +270,34 @@ release moves the entries into its notes and empties this file.
 
 - **New: a source's sample rows can be a table file, and a sample query can read a data file under `samples/files/`.** `samples/<schema>/<table>.yaml` holds `columns`, `rows` (each a list of values) and `hints`; with `hints`, the generator adds rows up to `scale` with unique keys. A source with both a `.sql` and a `.yaml` file is refused, naming the two files. A sample query reads a CSV, JSON, Parquet or other file DuckDB reads by a path relative to the project (`read_csv('samples/files/customers.csv')`); a path outside `samples/` is DuckDB's `Permission Error`, and a file in `samples/` over 10 MB gets a warning. `project sample-data`, `project sample` and `connection sample-data` all read them. What to do: nothing. A `.yaml` file you keep in `samples/` for another reason is now read as a table file: move it under `samples/files/`, where `.sql` and `.yaml` files are data and not queries or tables.
 
+## Build's model tests write their rows as table blocks
+
+- **Breaking: a model test (`tests/models/<name>.yml`) writes each `given` table and `expect` as a table block, `columns` once and each row a list in that order, the block of a table file.** A test file whose rows are mappings of column to value (`- {order_id: 1, amount: 10.00}`) is refused: `project tests run` reports it as an error with DDB-106, naming the file and saying the file is of format 1. A value that does not cast, or a NULL in a NOT NULL column, is now reported with the block and its line (`` `given` of staging.orders, line 12: `one` is not a value of `order_id` (BIGINT).``). The project templates and the agent kit use the new form. What to do: rewrite each table of each test file. For example,
+
+  ```yaml
+  given:
+    staging.orders:
+      - {order_id: 1, amount: 10.00}
+  expect:
+    - {order_id: 1, amount: 10.00}
+  ```
+
+  becomes
+
+  ```yaml
+  given:
+    staging.orders:
+      columns: [order_id, amount]
+      rows:
+        - [1, 10.00]
+  expect:
+    columns: [order_id, amount]
+    rows:
+      - [1, 10.00]
+  ```
+
+  `ordered: true` stays in `expect`, and an `expect` with no rows is `{columns: [order_id], rows: []}`.
+
 ## Since the last release before the 2026-11-13 beta
 
 These entries were written before the 2026-11-13 beta and are in no release note: the beta's release carries only the install text. They describe

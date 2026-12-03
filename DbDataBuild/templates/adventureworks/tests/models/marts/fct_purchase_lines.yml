@@ -4,13 +4,17 @@ cases:
   - name: on time, late, and not shipped yet
     given:
       staging.purchase_orders:
-        - {purchase_order_id: 1, vendor_id: 1, order_date: 2024-01-01, ship_date: 2024-01-10, status: 4, sub_total: 100.0, tax_amt: 8.0, freight: 3.0}
-        - {purchase_order_id: 2, vendor_id: 1, order_date: 2024-01-01, ship_date: 2024-01-25, status: 4, sub_total: 100.0, tax_amt: 8.0, freight: 3.0}
-        - {purchase_order_id: 3, vendor_id: 2, order_date: 2024-01-01, ship_date: null, status: 2, sub_total: 100.0, tax_amt: 8.0, freight: 3.0}
+        columns: [purchase_order_id, vendor_id, order_date, ship_date, status, sub_total, tax_amt, freight]
+        rows:
+          - [1, 1, 2024-01-01, 2024-01-10, 4, 100.0, 8.0, 3.0]
+          - [2, 1, 2024-01-01, 2024-01-25, 4, 100.0, 8.0, 3.0]
+          - [3, 2, 2024-01-01, null, 2, 100.0, 8.0, 3.0]
       staging.purchase_lines:
-        - {purchase_order_id: 1, purchase_order_detail_id: 1, product_id: 40, order_qty: 100, unit_price: 1.0, received_qty: 100.0, rejected_qty: 5.0, due_date: 2024-01-15, line_total: 100.0}
-        - {purchase_order_id: 2, purchase_order_detail_id: 2, product_id: 40, order_qty: 100, unit_price: 1.0, received_qty: 80.0, rejected_qty: 0.0, due_date: 2024-01-15, line_total: 100.0}
-        - {purchase_order_id: 3, purchase_order_detail_id: 3, product_id: 40, order_qty: 100, unit_price: 1.0, received_qty: 0.0, rejected_qty: 0.0, due_date: 2024-01-15, line_total: 100.0}
+        columns: [purchase_order_id, purchase_order_detail_id, product_id, order_qty, unit_price, received_qty, rejected_qty, due_date, line_total]
+        rows:
+          - [1, 1, 40, 100, 1.0, 100.0, 5.0, 2024-01-15, 100.0]
+          - [2, 2, 40, 100, 1.0, 80.0, 0.0, 2024-01-15, 100.0]
+          - [3, 3, 40, 100, 1.0, 0.0, 0.0, 2024-01-15, 100.0]
     assert: >
       SELECT purchase_order_id FROM result WHERE NOT (
            (purchase_order_id = 1 AND lead_days = 9 AND received_percent = 100.0 AND rejected_percent = 5.00 AND shipped_on_time)
