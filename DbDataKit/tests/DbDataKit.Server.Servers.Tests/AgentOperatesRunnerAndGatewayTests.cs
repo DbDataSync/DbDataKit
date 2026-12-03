@@ -1,0 +1,181 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json.Nodes;
+using DbDataKit.Runner;
+using DbDataKit.Scheduling;
+using DbDataKit.State;
+using DbDataKit.Web.Trust;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DbDataKit.Server.Servers.Tests;
+
+/// <summary>
+/// An outside agent does a Runner's and a Gateway's own work through the console's MCP endpoint, as the person who connected it: the Runner's operations and the Gateway's data source operations
+/// are tools named after each server (<c>package_publish_on_plant</c>, <c>data_source_write_on_edge_gateway</c>). The agent publishes a package to <c>dev</c> and runs its task, and adds a data
+/// source; each change waits in the person's inbox on the console and runs on the server as the person once they approve it, and the reads (the run and its log) run at once.
+/// </summary>
+public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
+{
+    private readonly string root = Path.Combine(Path.GetTempPath(), "ddk-agent-operates-" + Guid.NewGuid().ToString("N")[..8]);
+    private readonly List<IAsyncDisposable> started = [];
+    private string gatewayDirectory = null!;
+    private WebApplication console = null!;
+    private HttpClient http = null!;
+    private string session = null!;
+    private string token = null!;
+    private int ids;
+
+    public async ValueTask InitializeAsync()
+    {
+        // a Gateway and a Runner, each with its management listener, paired with the console only
+        gatewayDirectory = Path.Combine(root, "gateway");
+        Directory.CreateDirectory(Path.Combine(gatewayDirectory, "config"));
+        File.WriteAllText(Path.Combine(gatewayDirectory, "config", "server.yaml"), "schemaVersion: 2\ntls: { mode: selfSigned }\n");
+        var management = Programs.FreePort();
+        var gatewayCode = Programs.CodeIn(await RealProcess.RunAsync(Programs.Gateway, "server", "pair", "--repo", gatewayDirectory, "--max-role", "admin"));
+        var gateway = RealProcess.Start(Programs.Gateway, ["server", "run", $"--Gateway:DataDirectory={gatewayDirectory}", $"--Gateway:Listen=https://127.0.0.1:{Programs.FreePort()}",
+            "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{management}", "--Gateway:Management:LocalChannel=false"]);
+        started.Add(gateway);
+        var gatewayUrl = new Uri($"https://127.0.0.1:{management}");
+
+        var runnerDirectory = Path.Combine(root, "runner");
+        Directory.CreateDirectory(runnerDirectory);
+        var runnerCode = Programs.CodeIn(await RealProcess.RunAsync(Programs.Runner, "server", "pair", "--repo", runnerDirectory, "--max-role", "admin"));
+        var runnerUrl = new Uri($"https://127.0.0.1:{Programs.FreePort()}");
+        var runner = RealProcess.Start(Programs.Runner, ["server", "run", "--repo", runnerDirectory, "--listen", runnerUrl.AbsoluteUri.TrimEnd('/'), "--channels", "prod,dev"]);
+        started.Add(runner);
+        await gateway.WaitUntilAsync(new Uri(gatewayUrl, "/health/live"), TimeSpan.FromSeconds(90));
+        await runner.WaitUntilAsync(new Uri(runnerUrl, "/health"), TimeSpan.FromSeconds(90));
+
+        var consoleDirectory = Path.Combine(root, "console");
+        // the external model connection the agent's MCP client is registered through
+        Directory.CreateDirectory(Path.Combine(consoleDirectory, "connections"));
+        File.WriteAllText(Path.Combine(consoleDirectory, "connections", "outside-agents.yml"),
+            "schema: connection/2\nkind: model-provider\nname: outside-agents\nmodel_provider:\n  provider: external\n  locality: cloud\n");
+        console = ConsoleHost.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
+        await console.StartAsync();
+        await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(gatewayUrl, gatewayCode, "Edge gateway");
+        await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(runnerUrl, runnerCode, "Plant");
+        http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
+
+        var ana = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", "ana@example.com", UserRole.Admin, emailVerified: true);
+        session = console.Services.GetRequiredService<ISessionStore>().Create(ana.Id).Id;
+        var client = (string)(await Send(HttpMethod.Post, "/api/agents/clients", new McpClientBody("claude-code", Connection: "outside-agents"))).Body!["id"]!;
+        token = (string)(await Send(HttpMethod.Post, $"/api/agents/clients/{client}/tokens", new McpClientTokenBody())).Body!["token"]!;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        http?.Dispose();
+        if (console is not null) { await console.StopAsync(); await console.DisposeAsync(); }
+        foreach (var program in started) await program.DisposeAsync();
+        TestFolders.Delete(root);
+    }
+
+    private async Task<(HttpStatusCode Status, JsonNode? Body)> Send(HttpMethod method, string path, object? body = null, string? bearer = null)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (bearer is null) request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
+        else request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        if (body is not null) request.Content = JsonContent.Create(body);
+        using var response = await http.SendAsync(request);
+        var text = await response.Content.ReadAsStringAsync();
+        return (response.StatusCode, text.Length > 0 && text[0] is '{' or '[' ? JsonNode.Parse(text) : null);
+    }
+
+    private async Task<JsonNode> Mcp(string method, JsonObject? parameters = null)
+    {
+        var message = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = ++ids, ["method"] = method, ["params"] = parameters ?? [] };
+        var (status, body) = await Send(HttpMethod.Post, "/mcp", message, token);
+        Assert.Equal(HttpStatusCode.OK, status);
+        return body!["result"]!;
+    }
+
+    private Task<JsonNode> Call(string tool, JsonObject arguments) => Mcp("tools/call", new JsonObject { ["name"] = tool, ["arguments"] = arguments });
+
+    private static string Text(JsonNode result) => (string)result["content"]![0]!["text"]!;
+
+    /// <summary>A change the agent asked for: it waits in Ana's inbox, and runs on the server once she approves it; the server's answer.</summary>
+    private async Task<JsonNode> ApprovedAsync(string tool, JsonObject arguments)
+    {
+        var asked = await Call(tool, arguments);
+        Assert.True((bool)asked["isError"]!, Text(asked));
+        Assert.Contains("waits for", Text(asked));
+        var waiting = Assert.Single((await Send(HttpMethod.Get, "/api/agents/approvals")).Body!.AsArray(), a => (string)a!["tool"]! == tool && (string?)a["state"] is null or "pending")!;
+        Assert.Equal("claude-code", (string)waiting["agent"]!);
+        var (answered, answer) = await Send(HttpMethod.Post, $"/api/agents/approvals/{(string)waiting["id"]!}", new AnswerBody(true));
+        Assert.Equal(HttpStatusCode.OK, answered);
+        Assert.True((bool)answer!["ran"]!, answer.ToJsonString());
+        return answer;
+    }
+
+    private static async Task<T> WaitAsync<T>(Func<Task<T?>> probe, string what) where T : class
+    {
+        var until = DateTime.UtcNow.AddSeconds(90);
+        while (DateTime.UtcNow < until)
+        {
+            if (await probe() is { } found) return found;
+            await Task.Delay(500);
+        }
+        throw new TimeoutException($"Waited 90 s for {what}.");
+    }
+
+    [Fact]
+    public async Task An_agent_publishes_a_package_to_dev_runs_it_and_adds_a_data_source_each_change_approved_by_the_person()
+    {
+        var tools = (await Mcp("tools/list"))["tools"]!.AsArray().ToDictionary(t => (string)t!["name"]!, t => t!);
+        foreach (var name in new[] { "package_list_on_plant", "package_publish_on_plant", "channel_list_on_plant", "task_list_on_plant", "task_run_on_plant", "run_show_on_plant", "run_cancel_on_plant",
+                     "data_source_list_on_edge_gateway", "data_source_write_on_edge_gateway", "data_source_remove_on_edge_gateway" })
+            Assert.True(tools.ContainsKey(name), $"{name} is not offered: {string.Join(", ", tools.Keys)}");
+
+        // the package's files go to the Runner the way the Packages screen sends them, as Ana; the agent names them by hash and size
+        var ana = console.Services.GetRequiredService<IUserAccounts>().FindByEmail("ana@example.com")!;
+        var relay = console.Services.GetRequiredService<ConsoleRelay>();
+        var plant = console.Services.GetRequiredService<ConsoleInstances>().Registry.All().Single(i => i.Name == "Plant");
+        var files = new JsonArray();
+        foreach (var file in Directory.EnumerateFiles(Programs.TestPackageBuildOutput).Where(f => f.EndsWith(".dll", StringComparison.Ordinal) || f.EndsWith(".json", StringComparison.Ordinal)).Order(StringComparer.Ordinal))
+        {
+            var bytes = await File.ReadAllBytesAsync(file);
+            var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+            using var uploaded = await relay.SendAsAsync(plant, ana.Id, ana.DisplayName, ana.Role, HttpMethod.Put, $"api/v1/artifacts/{sha}", new ByteArrayContent(bytes), default);
+            Assert.True(uploaded.IsSuccessStatusCode, $"{file}: {uploaded.StatusCode} {await uploaded.Content.ReadAsStringAsync()}");
+            files.Add(new JsonObject { ["path"] = Path.GetFileName(file), ["sha256"] = sha, ["size"] = bytes.LongLength });
+        }
+        var manifest = PackageManifestWriter.Write(new PackageManifest("sample", null, new PackageLaunch(LaunchKind.Assembly, Assembly: "DbDataKit.Runner.TestPackage.dll"),
+            new BuiltAgainst("10.0", null, "dbdatakit.runner.v1"), [new PackageTask("ok", new TaskEntry("T"), new Schedule(), [], [], [], ProgressDeclaration.Empty, TaskLimits.None, [], [])]));
+
+        // the publish waits for Ana; approved, the Runner serves version 1 in dev
+        await ApprovedAsync("package_publish_on_plant", new JsonObject { ["package"] = "sample", ["channel"] = "dev", ["manifest"] = manifest, ["files"] = files, ["mode"] = "serve" });
+        var shown = await Call("package_show_on_plant", new JsonObject { ["package"] = "sample" });
+        Assert.False((bool)shown["isError"]!, Text(shown));
+        Assert.Contains(shown["structuredContent"]!["channels"]!.AsArray(), c => (string)c!["channel"]! == "dev" && (int?)c["active"] == 1);
+
+        // the version runs outside the sandbox only once an administrator allows it: Ana does, on the Runner, as the Packages screen does
+        var (allowed, why) = await relay.CallAsAsync(plant, ana.Id, ana.DisplayName, ana.Role, HttpMethod.Put, "/api/v1/posture-choices",
+            new JsonObject { ["setting"] = "unsandboxed", ["scope"] = "sample@1", ["confirm"] = true }, default);
+        Assert.True(allowed == 200, $"{allowed} {why}");
+
+        // the run waits for Ana too; approved, the Runner starts it as her, and the agent reads how it ended and its log at once
+        await WaitAsync(async () => (await Call("task_list_on_plant", new JsonObject { ["package"] = "sample" }))["structuredContent"]?["tasks"]?.AsArray().FirstOrDefault(), "the task to be scheduled");
+        await ApprovedAsync("task_run_on_plant", new JsonObject { ["package"] = "sample", ["channel"] = "dev", ["task"] = "ok" });
+        var id = await WaitAsync(async () => (string?)(await Call("run_list_on_plant", new JsonObject { ["package"] = "sample", ["channel"] = "dev", ["task"] = "ok" }))["structuredContent"]?["runs"]?.AsArray().FirstOrDefault()?["id"], "the run to be listed");
+        var ended = await WaitAsync(async () =>
+        {
+            var shown = await Call("run_show_on_plant", new JsonObject { ["run"] = id });
+            return (bool)shown["isError"]! || (string)shown["structuredContent"]!["run"]!["outcome"]! is "running" or "queued" ? null : shown;
+        }, "the run to end");
+        Assert.True((string)ended["structuredContent"]!["run"]!["outcome"]! == "succeeded", ended.ToJsonString());
+        Assert.Contains(ended["structuredContent"]!["log"]!.AsArray(), l => ((string?)l!["message"])?.Contains("hello from ok", StringComparison.Ordinal) == true);
+
+        // the data source waits for Ana; approved, the Gateway writes the file as hers
+        var source = "schema: connection/1\nname: scratch\nengine: duckdb\nconnection_string: 'Data Source=:memory:'\n";
+        await ApprovedAsync("data_source_write_on_edge_gateway", new JsonObject { ["name"] = "scratch", ["text"] = source });
+        Assert.Equal(source, File.ReadAllText(Path.Combine(gatewayDirectory, "config", "connections", "scratch.yaml")));
+        var listed = await Call("data_source_list_on_edge_gateway", []);
+        Assert.False((bool)listed["isError"]!, Text(listed));
+        Assert.Contains(listed["structuredContent"]!["data_sources"]!.AsArray(), d => (string)d!["name"]! == "scratch");
+    }
+}

@@ -175,6 +175,16 @@ internal static class Programs
         }
     }
 
+    /// <summary>The runner's sample package as built (its job <c>ok</c> speaks the Runner's protocol and succeeds), the files a test publishes to a real runner.</summary>
+    public static string TestPackageBuildOutput
+    {
+        get
+        {
+            Built("Shared/tests/DbDataKit.Runner.TestPackage", "DbDataKit.Runner.TestPackage.dll");
+            return Path.Combine(RepositoryRoot, "Shared/tests/DbDataKit.Runner.TestPackage", "bin", Configuration, "net10.0");
+        }
+    }
+
     private static readonly HashSet<int> Issued = [];
 
     /// <summary>
