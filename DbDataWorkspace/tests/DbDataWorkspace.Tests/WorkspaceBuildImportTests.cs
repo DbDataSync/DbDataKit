@@ -102,7 +102,7 @@ public sealed class WorkspaceBuildImportTests
     [Fact]
     public async Task The_real_program_makes_the_descriptor_from_the_cached_types_and_leaves_out_what_has_no_logical_type()
     {
-        await using var server = await WorkspaceHarness.StartAsync(buildExecutable: WorkspaceBuildKindTests.Need());
+        await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
         Assert.True((await Put(server, id, "catalog-cache.yaml", Cache)).Response.IsSuccessStatusCode);
 

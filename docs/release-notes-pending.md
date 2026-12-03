@@ -599,3 +599,11 @@ example the variable names of plan 33 SC31a).
 - **Changed: a seed load is refused when it would delete more than half of a table's rows.** The load names the seed's file, the table and the
   counts, and changes nothing; confirming that seed loads it. `seeds/delete-guards.yaml` sets a seed's guard (`ref.status: {mode: none}`, or
   `mode: ratio` with `maxRatio`). What to do: set `mode: none` for a seed that is meant to shrink its table freely.
+
+## The Workspace runs Build's engine in its own process
+
+- **Changed: the Workspace server checks, compiles, samples, imports into and packages a build project with Build's engine in its own process, and
+  no longer starts `dbdatabuild`.** Its package now carries the polyglot library the engine parses SQL with, beside the DuckDB engine. Each call of
+  the engine has a time limit, 120 seconds unless `build_time_limit_seconds` in `server.yaml` sets another (5 to 3600); a call that runs longer is
+  answered "Build took too long" with exit code 124, and the draft does not change. What to do: nothing; a machine that has `dbdatabuild` installed
+  only for the Workspace no longer needs it there.

@@ -13,5 +13,6 @@
     <ProjectReference Include="..\..\..\DbDataWorkspace\src\DbDataWorkspace.Server\DbDataWorkspace.Server.csproj" />   <!-- a real Workspace server in this process: the build the console deploys -->
     <!-- the fake OAuth provider of the connection library's tests (plan 27a IX03), shared rather than written twice -->
     <Compile Include="..\..\..\Shared\tests\DbDataKit.Connections.Http.Tests\FakeOAuthServer.cs" Link="FakeOAuthServer.cs" />
+    <Compile Include="..\..\..\DbDataWorkspace\tests\DbDataWorkspace.Tests\ScriptBuildEngine.cs" Link="ScriptBuildEngine.cs" />
   </ItemGroup>
 </Project>

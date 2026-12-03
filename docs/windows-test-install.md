@@ -85,7 +85,8 @@ Each task below names where its full description lives. The console's **Docs** h
 ### 4b. Build and Sync authored in the Workspace
 
 A build project (SQL models) and a sync project (replications) are authored in the Workspace and published to the Runner, which runs them. The
-Workspace runs the `dbdatabuild` and `dbdatasync` programs the package installed for its checks and builds.
+Workspace server runs Build's engine in its own process for a build project, and the `dbdatasync` program the package installed for a sync
+project's checks and builds.
 
 The console publishes a build to the Runner as you, so you need the publisher role on the Runner. The Workspace never connects to the Runner.
 

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Build.Core\DbDataKit.Build.Core.csproj" />
+    <ProjectReference Include="..\DbDataKit.Schema\DbDataKit.Schema.csproj" />
+    <ProjectReference Include="..\DbDataKit.State\DbDataKit.State.csproj" />   <!-- the build_tracking module and the follower -->
+    <ProjectReference Include="..\DbDataKit.Build.Models\DbDataKit.Build.Models.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Sql\DbDataKit.Build.Sql.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Define\DbDataKit.Build.Define.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>DbDataBuild.State</RootNamespace>
+    <Version>0.4.0</Version>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="DbDataKit.Schema" />   <!-- the structure model moved to the shared library; the types keep their names -->
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Tracking.Build\DbDataKit.Tracking.Build.csproj" />   <!-- the tracking schema, streams, build_tracking module and store: shared so the runner can host them -->
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="DbDataKit.Tracking.Build" />   <!-- the tracking definition, streams, module and store moved to the shared library; the types keep their names -->
+  </ItemGroup>
+
+</Project>

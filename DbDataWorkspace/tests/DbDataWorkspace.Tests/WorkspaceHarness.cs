@@ -42,7 +42,7 @@ internal sealed class WorkspaceHarness : IAsyncDisposable
         // the outbound list is kept in the server's state, as `outbound set` stores it
         if (outbound is not null)
             new DbDataKit.Web.Trust.GroupOutboundList(new DbDataKit.Web.Trust.GroupSettings(WorkspaceState.Open(Directory, resolved.Settings, Scratch is null ? null : Scratch.Environment))).Save(outbound);
-        Settings = new WorkspaceSettings(Directory, new Uri("https://127.0.0.1:0")) { State = resolved.Settings, StateSources = resolved.Sources, Apps = apps, BuildExecutable = buildExecutable, SyncExecutable = syncExecutable, RunnerExecutable = runnerExecutable, DotnetExecutable = dotnetExecutable, IntegrationSources = integrationSources, Development = development,
+        Settings = new WorkspaceSettings(Directory, new Uri("https://127.0.0.1:0")) { State = resolved.Settings, StateSources = resolved.Sources, Apps = apps, BuildEngine = ScriptBuildEngine.Of(buildExecutable), SyncExecutable = syncExecutable, RunnerExecutable = runnerExecutable, DotnetExecutable = dotnetExecutable, IntegrationSources = integrationSources, Development = development,
             // no launcher answers on this socket, and sandbox.missing is allow: a machine with no container platform whose administrator allowed that
             Sandbox = sandbox ?? new SandboxServiceSettings(SandboxMissing.Allow, Path.Combine(Directory, "no-sandbox-launcher.sock"), Path.Combine(Directory, "no-sandbox-launcher")) };
         app = WorkspaceServer.Build(Settings, WorkspaceServer.Certificate(Directory), Log.Add);

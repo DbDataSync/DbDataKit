@@ -356,37 +356,6 @@ Ana as a home person and gives her no rows, whatever the rules say.
 
 **Recommendation.** Option 2 as its own task, after the owner settles the open design; option 1 meanwhile.
 
-### AGENTTOOLS-P96: how Build's web page is opened now that `ui mcp` is gone (awaiting the owner)
-
-**Context.** Build's web page (`DbDataBuild/src/DbDataBuild.Cli/Web/`) was opened only through `ui mcp`: its `show` tool returned a one-time link,
-and a host with MCP Apps embedded it. With `ui mcp` removed, no command starts the page. The owner's answer was to keep the page if it does
-something the other screens do not. Compared with the Workspace's build screens, the Runner's screens and the console, only the page:
-
-- makes a deploy plan against a connection and asks the person each of the plan's questions, with options and the tool's proposal, writing the
-  answers to `.dbdatabuild/web-answers.yml` (the Runner's `apply_plan` applies a plan with allowances, but no screen answers plan questions);
-- shows the support matrix (the constructs per target and the rewrites);
-- compares two tables of a target with values shown only when the person ticks "Show values" (the Runner's `compare` task covers part of it);
-- runs the project's tests and shows the violating rows (the Workspace does this only through a Runner task, in part).
-
-So the page stays, unchanged except that its MCP carrier (the `mcp` transport in `index.html`, `PageHtml`'s transport argument) is gone. Its server
-is tested in process by `WebServerTests`, `WebActionsTests`, `OneTimeLinkTests` and `WebApplyConformanceTests`. Its Playwright suite
-(`DbDataBuild/tests/DbDataBuild.Web.Tests`) cannot start it, so the job `playwright` is removed from `dbdatabuild-ci.yml` (a default); the suite's
-files stay as they were. `docs/architecture.md` also plans to remove `dbdatabuild` itself, which would take the page with it.
-
-**Scenario.** Ana has a build project and a connection to a test database. She wants to make a deploy plan and answer its two questions about a
-renamed column in a browser. Today nothing opens the page; she runs `dbdatabuild connection deploy` on a terminal and answers in `ui terminal`.
-
-**Options.**
-
-1. Leave the page with no way to open it until the Workspace's build project covers the four things above; then delete the page, its Playwright
-   suite and `ToolSurface`.
-2. A command of Build's own, `dbdatabuild ui web --project . [--allow-apply]`, prints a one-time link on the terminal (the server and the link
-   exist; only the command is missing). The Playwright fixture starts that command and the job comes back.
-3. The four things become tasks of the Workspace's build project (a plan's questions answered on its plan screen, the support matrix, a table
-   diff, tests with violating rows), and the page is deleted when they land.
-
-**Recommendation.** Option 3, with option 1 until then: `dbdatabuild` is planned to go, so a new command for it would be removed again.
-
 ### AGENTTOOLS-P97: the Runner's golden lists commands until it has operations (default, awaiting the owner)
 
 **Context.** The goldens `mcp-tools.txt` of the Gateway and the Workspace now list operations only. The Runner has no operations yet

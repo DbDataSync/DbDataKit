@@ -116,7 +116,8 @@ public class ModelSelectionTests
     {
         // a second copy of the filters in another file is how two commands come to disagree about what `kind:` or `tag:` means
         var root = PolyglotBindingTests.RepoRoot();
-        var offenders = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
+        var offenders = new[] { Path.Combine(root, "src") }.Concat(Directory.EnumerateDirectories(Path.Combine(root, "..", "Shared", "src"), "DbDataKit.Build.*"))
+            .SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
             .Where(f => !f.Contains("/obj/") && !f.Contains("/bin/") && !f.EndsWith("ProjectModel.cs", StringComparison.Ordinal))
             .Where(f => File.ReadAllText(f).Contains("StartsWith(\"tag:\"", StringComparison.Ordinal) || File.ReadAllText(f).Contains("StartsWith(\"property:\"", StringComparison.Ordinal))
             .Select(f => Path.GetRelativePath(root, f)).ToList();

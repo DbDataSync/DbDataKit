@@ -92,4 +92,4 @@ public sealed class ProjectKinds
 }
 
 /// <summary>A kind cannot do what was asked on this server (a program it runs is not installed, say): a sentence a person can act on, never a stack trace. The server answers 409 with it.</summary>
-public sealed class ProjectKindUnavailableException(string message) : Exception(message);
+public sealed class ProjectKindUnavailableException(string message, Exception? inner = null) : Exception(message, inner);

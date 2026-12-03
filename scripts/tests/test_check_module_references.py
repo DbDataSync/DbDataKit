@@ -32,6 +32,7 @@ TESTS = """
         "Clean", "ViaLibrary",
     ];
     private static readonly string[] Core = ["Serving.Abstractions"];
+    private static readonly string[] Clients = ["Caller"];
         var servingLibraries = new[] { "Serving.Abstractions" };
 """
 
@@ -76,6 +77,7 @@ class ModuleReferencesTests(unittest.TestCase):
         self.assertIn("Views", policy.modules)
         self.assertIn("Serving.Semantic", policy.core)
         self.assertIn("Serving.Abstractions", policy.serving_libraries)
+        self.assertIn("Build.Commands", policy.clients)
 
     def test_a_module_that_reaches_a_provider_through_another_library_is_refused_naming_the_path(self):
         project(self.root, "Library", shared("Connections.Postgres"))
@@ -117,6 +119,12 @@ class ModuleReferencesTests(unittest.TestCase):
 
         self.assertTrue(any(p.startswith("ViaLibrary: the module project") for p in problems), problems)
         self.assertTrue(any(p.startswith("DbDataKit.Unlisted reference a serving library") for p in problems), problems)
+
+    def test_a_client_that_references_a_serving_library_is_classified(self):
+        project(self.root, "Caller", shared("Serving.Abstractions"), shared("Connections.Postgres"))
+        project(self.root, "ViaLibrary", shared("Serving.Abstractions"))
+
+        self.assertEqual([], check.check(self.root))
 
     def test_a_list_that_is_gone_from_the_csharp_file_fails_naming_the_file(self):
         write(self.root, check.POLICY, POLICY.replace("DefaultForbiddenTokens", "Tokens"))
