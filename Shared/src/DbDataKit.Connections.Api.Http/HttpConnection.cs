@@ -11,8 +11,8 @@ public static class HttpApi
 }
 
 /// <summary>
-/// A request to the connection's API. <see cref="Path"/> is relative to the connection's address (<c>orders</c> or <c>v2/orders/17</c>); a full address (<c>https://other.example/x</c>) is refused, so a request reaches the connection's system only.
-/// The connection adds its sign-in: a request never carries a key.
+/// A request to the connection's API. <see cref="Path"/> is relative to the connection's address (<c>orders</c> or <c>v2/orders/17</c>), or a full address on a host the connection lists (<c>https://files.vendor-cdn.net/x</c>); a full address on any other host is refused,
+/// so a request reaches only the systems the connection names. The connection adds its sign-in for its own host and the hosts it marks for it: a request never carries a key.
 /// </summary>
 public sealed record HttpApiRequest(string Method, string Path)
 {
@@ -112,7 +112,7 @@ public sealed record HttpCursorPaging : HttpPaging
     public int? PageSize { get; init; }
 }
 
-/// <summary>A page names the next one in its <c>Link</c> header (<c>rel="next"</c>). A link to another origin than the connection's is refused.</summary>
+/// <summary>A page names the next one in its <c>Link</c> header (<c>rel="next"</c>). A link to another host is followed only when the connection lists that host, and is refused otherwise.</summary>
 public sealed record HttpLinkHeaderPaging : HttpPaging;
 
 /// <summary>One page of an API's answer: its number (from 1), its items, and what to give as <c>resumeFrom</c> to continue after it (null on the last page).</summary>

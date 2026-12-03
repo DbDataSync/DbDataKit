@@ -244,12 +244,53 @@ The Runner checks each call before anything reaches the system:
   refused with `outbound-unknown`. An ODBC string that names a DSN (`DSN=warehouse`) is one, because its server is in the driver manager's
   settings: write `Driver={ODBC Driver 18 for SQL Server};Server=db.example,1433;...` instead. A file server and an HTTP API are checked against the list the same way, and every connection
   an HTTP client opens is checked too, so a redirect or a paging link to a host that is not listed is refused.
-- An HTTP request names a path under the connection's address. A full address such as `https://other.example/orders` is refused.
+- An HTTP request names a path under the connection's address, or a full address on a host the connection lists
+  ("Which hosts an HTTP connection may reach", below). A full address on any other host, such as `https://other.example/orders`, is refused.
 
 A refused call fails in the task with a `ConnectionApiException` of kind `Permission` and a code: `binding-read-only`,
-`address-outside-connection`, `outbound-refused`, `outbound-mismatch` or `outbound-unknown`. Example: a job that runs `delete from orders` on a read-only
+`address-outside-connection`, `host-denied`, `host-scheme`, `any-host-not-allowed`, `outbound-refused`, `outbound-mismatch` or `outbound-unknown`. Example: a job that runs `delete from orders` on a read-only
 `warehouse` slot gets "The slot 'warehouse' is bound to the connection 'warehouse_db' for reading only, so a statement that changes the database
 is refused before it reaches the system. [binding-read-only]".
+
+#### Which hosts an HTTP connection may reach
+
+An HTTP connection reaches the host of its `endpoint`. When the API sends the job to another host, such as a storage host that a download or
+paging link points to, the author lists that host in the connection's `hosts:` section:
+
+```yaml
+schema: connection/2
+kind: http
+name: vendor
+endpoint: https://api.vendor.com/v1
+sign_in: { method: api_key, key_secret: 'secret:dbdatakit:server:connection:vendor:key' }
+hosts:
+  extra: [files.vendor-cdn.net, "*.blob.core.windows.net"]
+  deny: [backup.blob.core.windows.net]
+  sign_in: []
+```
+
+- `extra` lists the hosts the connection reaches besides the endpoint's. An entry is a host, or a wildcard such as `*.blob.core.windows.net`,
+  which covers every name under `blob.core.windows.net` and not `blob.core.windows.net` itself. An entry has no scheme, port or path.
+- `deny` lists hosts the connection never reaches, even under a wildcard. With the file above, the job reaches every storage account but
+  `backup.blob.core.windows.net`.
+- `sign_in` lists the hosts that also get the connection's sign-in. The endpoint's host always gets it. A host of `extra` that is not listed here
+  gets the request with no API key, password, token or client certificate.
+- A request to another host than the endpoint's uses `https`, unless the endpoint itself uses `http`.
+
+Example: Ana's integration calls `api.vendor.com`, which answers with download links on `files.vendor-cdn.net`. With the file above, the job sends
+`HttpApiRequest.Get("https://files.vendor-cdn.net/exports/orders.csv")` and the Runner sends it without the key. A page whose `Link` header points
+to `files.vendor-cdn.net` is followed the same way. A request or a link to any other host is refused before anything is sent, with the code
+`address-outside-connection`, and a denied host with `host-denied`. Each refusal is in the Runner's audit. The host must also be on the Runner's
+outbound list, when the Runner has one.
+
+`extra: ["*"]` makes an open connection, which reaches any host but the denied ones. The console saves it with a warning, and its Connections
+screen labels it "Reaches any host". A Runner opens it only when its administrator sets `allow_any_host: true` in the `connections:` section of
+its `server.yaml`. Any other Runner refuses to open it with the code `any-host-not-allowed`: "The connection 'vendor' reaches any host
+(`hosts.extra: ["*"]`), and open connections are not allowed here. An administrator allows them with `connections.allow_any_host: true in the
+Runner's server.yaml`, or the connection lists the hosts it reaches instead." List the hosts where you can: an open connection lets a job send
+data to any address.
+
+A task that runs Unsandboxed (allowed) and opens the connection with `OutsideHttp.Open` follows the same list and the same sign-in rule.
 
 In a dry run (`tasks run <task> --dry-run`), a hosted connection refuses every call that changes a system: a file write, move or delete, a
 statement, a table write, and an HTTP request other than `GET`, `HEAD` or `OPTIONS`. Reads go through as usual. The refused call fails in the
