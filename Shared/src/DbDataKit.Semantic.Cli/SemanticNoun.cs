@@ -25,7 +25,7 @@ public static class SemanticNoun
 
     /// <summary>
     /// The traits of the verbs that answer with the model's data (the rows of a query, the values of an attribute): they read no source directly, but what they return is data, so a rule that keeps data
-    /// from an agent (<c>ui mcp --refuse-data</c>, the agent data rules) leaves them out.
+    /// from an agent (the agent data rules) leaves them out.
     /// </summary>
     private static readonly Traits ReadsData = TraitTable.For(EffectClass.OfflineOnly) | Traits.ReadsData;
 

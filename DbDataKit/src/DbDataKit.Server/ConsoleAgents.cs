@@ -542,17 +542,7 @@ public sealed class ConsoleAgents
     /// <summary>Waits for a conversation's current run (tests).</summary>
     public Task WhenIdle(string conversationId) => _live.TryGetValue(conversationId, out var l) && l.Running is { } r ? r : Task.CompletedTask;
 
-    // ---- outside agents (plan 27a AG29): the console's half of `ui mcp --ask` ----
-
-    /// <summary>An outside agent's step that its client cannot ask the person about: it waits in the inbox. Returns the id the agent polls.</summary>
-    public Guid AskForOutside(string person, string agent, string agentVersion, string tool, string preview, string? arguments, string traits)
-    {
-        var id = _store.RequestApproval(null, person, agent, agentVersion, "mcp", tool, preview, arguments, traits);
-        _store.RecordAudit(null, null, AgentEventKinds.Asked, person, agent, agentVersion, "mcp", tool, arguments, preview);
-        return id;
-    }
-
-    /// <summary>The person's answer to a step; false when it does not count. Answers a waiting run of a console conversation, or the record of an outside agent's step.</summary>
+    /// <summary>The person's answer to a step; false when it does not count. Answers a waiting run of a console conversation, or the record of a step an MCP client's call waits on.</summary>
     public bool Answer(Guid id, bool approved, string by, string? note, bool anyPerson)
     {
         if (_desk.Answer(id, approved, by, note, anyPerson)) return true;

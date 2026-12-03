@@ -161,8 +161,6 @@ public static class ConsoleHost
         builder.Services.AddSingleton(sp => new ConsoleKnowledgeIndex(settings, sp.GetRequiredService<ConsoleKnowledge>(), sp.GetRequiredService<ConsoleModels>(), log: sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Server.KnowledgeIndex")));
         builder.Services.AddSingleton<ConsoleAgents>();
         builder.Services.AddSingleton<ConsoleEvaluation>();   // the evaluation sets of the agents (plan 27a AG23, AG24)
-        // an outside agent (`ui mcp --report-to`) signs in as the person with a token made on the Agents page, as Basic credentials, and reaches the outside endpoints only
-        builder.Services.AddSingleton<IPasswordCredentials>(sp => new AgentTokenCredentials(sp.GetRequiredService<ConsoleAgents>().Store, sp.GetRequiredService<IUserAccounts>(), sp.GetRequiredService<McpClientConnections>()));
         // an outside agent that connects through a registered MCP client signs in as the person who registered it, with the client's token as a bearer token
         // a client is registered through an external model connection; removing the connection removes its clients
         builder.Services.AddSingleton<McpClientConnections>();
@@ -253,11 +251,11 @@ public static class ConsoleHost
         // A session that came from the identity home asks the home again for the person's roles when the last answer is old (plan 13a U17); before authentication, so a session the home ended is refused on this very request.
         if (settings.Home is not null) app.UseFederationRefresh();
         app.UseAuthentication();
-        // a request signed in with an outside agent's token is not a person at a screen: it reaches the outside endpoints and the answer to who it is, nothing else
+        // a request signed in with a token rather than a session is not a person at a screen: it reaches the MCP endpoint and the answer to who it is, nothing else
         app.Use(async (context, next) =>
         {
             if ((context.User.HasClaim(PasswordCredentials.MethodClaim, PasswordCredentials.Method) || context.User.HasClaim(PasswordCredentials.MethodClaim, AgentClientClaims.Method))
-                && !AgentTokenCredentials.Allows(context.Request.Path))
+                && !McpClientCredentials.Allows(context.Request.Path))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 await context.Response.WriteAsJsonAsync(new { error = "A token made for an outside agent reaches only what an outside agent needs. Sign in to use the rest of the console." });

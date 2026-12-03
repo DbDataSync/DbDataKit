@@ -502,7 +502,7 @@ public sealed class AgentStore(StateDatabase database)
 
     /// <summary>
     /// Makes a token for a person, named <paramref name="name"/>: a token of the person's MCP client of that name, which is registered first through <paramref name="connectionName"/> when the person has none.
-    /// The secret is in the result and nowhere else, shown once. The Agents page's "Connect an outside agent" makes the token for <c>ui mcp --report-to</c> this way.
+    /// The secret is in the result and nowhere else, shown once. The Agents page's "Connect an outside agent" makes its token this way.
     /// </summary>
     /// <exception cref="ArgumentException">The name is not a client's name, the lifetime is out of range, or the person has no client of that name and no connection is given.</exception>
     public (AgentTokenRow Row, string Secret) CreateToken(string person, string name, string? connectionName, TimeSpan? lifetime = null)

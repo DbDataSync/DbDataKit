@@ -23,7 +23,7 @@ public static class PromptingResolver
         settings.Where(s => s is not null).Select(s => s!.Value).OrderByDescending(Strictness).DefaultIfEmpty(Prompting.DoNotAsk).First();
 
     /// <summary>The setting of one traits set by the table of plan 27 section 3.3: the strictest of its traits.</summary>
-    public static Prompting ByTraits(Traits traits) => McpGate.Default(traits);
+    public static Prompting ByTraits(Traits traits) => TraitPrompting.Default(traits);
 
     /// <param name="tool">The tool.</param>
     /// <param name="policy">The install policy's prompting part.</param>

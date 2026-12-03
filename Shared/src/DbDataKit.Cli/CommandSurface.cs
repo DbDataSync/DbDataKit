@@ -40,12 +40,12 @@ public static class CommandSurface
     }
 
     /// <summary>
-    /// The tools the router offers to MCP under <paramref name="options"/>, one line each in the router's order: <c>tool_name  traits  [verb summary]</c>. A product's test compares it with a file; <see cref="McpServer.Offered"/> is the rule the MCP server and the agent runtime both use.
+    /// The commands the router offers to an agent under <paramref name="options"/>, one line each in the router's order: <c>tool_name  traits  [verb summary]</c>. A product's test compares it with a file; <see cref="OfferedCommands.Offered"/> is the rule the agent runtime uses.
     /// </summary>
     public static string Golden(NounRouter router, McpOptions options)
     {
         var text = new StringBuilder();
-        foreach (var (name, _, verb) in McpServer.Offered(router, options))
+        foreach (var (name, _, verb) in OfferedCommands.Offered(router, options))
             text.Append(name).Append("  ").Append(verb.EffectiveTraits.Names().Count == 0 ? "-" : string.Join(',', verb.EffectiveTraits.Names())).Append('\n');
         return text.ToString();
     }

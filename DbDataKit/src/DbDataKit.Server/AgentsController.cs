@@ -25,15 +25,9 @@ public sealed record TokenBody(string? Name, int? Days = null, string? Connectio
 
 public sealed record AnswerBody(bool Approve, string? Note = null);
 
-public sealed record OutsideAskBody(string Agent, string AgentVersion, string Tool, string Preview, string? Arguments, string Traits);
-
-public sealed record OutsideEvent(string Kind, string Agent, string AgentVersion, string? Tool, string? Arguments, string? Detail);
-
-public sealed record OutsideEventsBody(IReadOnlyList<OutsideEvent> Events);
-
 /// <summary>
-/// The console's agents (plan 27a AG14 to AG17, AG29 to AG32): the definitions and what each tool will ask, the model's space and the skills; the install policy; conversations with an agent; the approval inbox; the record of what agents did; and the console's half of an outside
-/// agent's approvals. <b>Any signed-in person talks to an agent</b>, which calls operations as that person; a person sees their own conversations, steps and record, an administrator all. A step is answered only by the person it is for.
+/// The console's agents (plan 27a AG14 to AG17, AG29 to AG32): the definitions and what each tool will ask, the model's space and the skills; the install policy; conversations with an agent; the approval inbox; and the record of what agents did.
+/// <b>Any signed-in person talks to an agent</b>, which calls operations as that person; a person sees their own conversations, steps and record, an administrator all. A step is answered only by the person it is for.
 /// </summary>
 [ApiController]
 [Route("api/agents")]
@@ -303,32 +297,5 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
         if (!agents.Store.RevokeToken(id, PersonId)) return NotFound(new { error = "You have no token with that id that is not already revoked." });
         agents.Store.RecordAudit(null, null, "token-revoked", PersonId, "console", "1", "console", null, null, $"the token {id} was revoked");
         return NoContent();
-    }
-
-    // ---- an outside agent's half (AG29): `ui mcp` posts what it asked and did as the person whose token it holds ----
-
-    [HttpPost("outside/ask")]
-    [Authorize(Policies.Viewer)]
-    public IActionResult OutsideAsk([FromBody] OutsideAskBody body) =>
-        Ok(new { id = agents.AskForOutside(PersonId, body.Agent, body.AgentVersion, body.Tool, body.Preview, body.Arguments, body.Traits) });
-
-    [HttpGet("outside/ask/{id:guid}")]
-    [Authorize(Policies.Viewer)]
-    public IActionResult OutsideStatus(Guid id) =>
-        agents.Store.Approval(id) is { Origin: "mcp" } row && row.Person == PersonId ? Ok(new { row.Id, row.Status, row.AnsweredBy, row.Note }) : NotFound();
-
-    /// <summary>What an outside agent's server may report: the kinds the gate writes. It cannot write a kind of the console's own (a policy change).</summary>
-    private static readonly HashSet<string> OutsideKinds = new(StringComparer.Ordinal)
-    {
-        AgentEventKinds.Asked, AgentEventKinds.Approved, AgentEventKinds.Denied, AgentEventKinds.ToolCalled, AgentEventKinds.ToolRefused, AgentEventKinds.ToolFailed, AgentEventKinds.Stopped, "session-started",
-    };
-
-    [HttpPost("outside/events")]
-    [Authorize(Policies.Viewer)]
-    public IActionResult OutsideEvents([FromBody] OutsideEventsBody body)
-    {
-        foreach (var e in body.Events.Where(e => OutsideKinds.Contains(e.Kind)).Take(200))
-            agents.Store.RecordAudit(null, null, e.Kind, PersonId, e.Agent, e.AgentVersion, "mcp", e.Tool, e.Arguments, e.Detail);
-        return Accepted();
     }
 }

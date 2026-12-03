@@ -71,7 +71,7 @@ public sealed class AgentTool(string name, string description, Traits traits, Js
     }
 }
 
-/// <summary>Commands of a router as tools (plan 27a AG03): the same set, names and descriptions that <c>ui mcp</c> offers, run in process with <c>--format json</c>.</summary>
+/// <summary>Commands of a router as tools (plan 27a AG03): the set <see cref="OfferedCommands.Offered"/> gives, run in process with <c>--format json</c>.</summary>
 public static class CommandTools
 {
     /// <param name="router">The product's router.</param>
@@ -79,9 +79,9 @@ public static class CommandTools
     public static IReadOnlyList<AgentTool> From(NounRouter router, McpOptions options)
     {
         var tools = new List<AgentTool>();
-        foreach (var (name, noun, verb) in McpServer.Offered(router, options))
+        foreach (var (name, noun, verb) in OfferedCommands.Offered(router, options))
         {
-            var description = McpServer.Describe(name, noun, verb);
+            var description = OfferedCommands.Describe(name, noun, verb);
             var schema = (JsonObject)description["inputSchema"]!.DeepClone();
             var source = $"command {noun.Name} {verb.Name}";
             tools.Add(new AgentTool(name, (string)description["description"]!, verb.EffectiveTraits, schema, source, async (arguments, cancellation) =>
@@ -89,7 +89,7 @@ public static class CommandTools
                 var args = (arguments["args"] as JsonArray)?.Select(a => (string)a!).ToList() ?? [];
                 if (args.Any(a => a == "--format" || a.StartsWith("--format=", StringComparison.Ordinal)))
                     return new ToolOutcome("--format is not an option here; the result is always the JSON document. Run the command again without it.", true);
-                var (text, isError) = await McpServer.RunToolAsync(router, noun, verb, args, cancellation).ConfigureAwait(false);
+                var (text, isError) = await OfferedCommands.RunToolAsync(router, noun, verb, args, cancellation).ConfigureAwait(false);
                 return new ToolOutcome(text, isError);
             }));
         }

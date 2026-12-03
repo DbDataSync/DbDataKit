@@ -50,8 +50,8 @@ public sealed class TraitsTests
     {
         var router = Router(V("show", EffectClass.OfflineOnly), V("notify", EffectClass.OfflineOnly, Traits.ReadsDefinitions | Traits.Outward));
 
-        Assert.Equal(["thing_show"], new McpServer(router, new McpOptions(new HashSet<string>()), "demo", "1").Tools.Select(t => t.Name));
-        Assert.Equal(["thing_show", "thing_notify"], new McpServer(router, new McpOptions(new HashSet<string>(), AllowWrites: true), "demo", "1").Tools.Select(t => t.Name));
+        Assert.Equal(["thing_show"], OfferedCommands.Offered(router, new McpOptions(new HashSet<string>())).Select(t => t.Name));
+        Assert.Equal(["thing_show", "thing_notify"], OfferedCommands.Offered(router, new McpOptions(new HashSet<string>(), AllowWrites: true)).Select(t => t.Name));
     }
 
     [Fact]
@@ -59,16 +59,15 @@ public sealed class TraitsTests
     {
         var router = Router(V("meta", EffectClass.OfflineOnly), V("rows", EffectClass.TargetReadOnly));
 
-        Assert.Equal(["thing_meta", "thing_rows"], new McpServer(router, new McpOptions(new HashSet<string>()), "demo", "1").Tools.Select(t => t.Name));
-        Assert.Equal(["thing_meta"], new McpServer(router, new McpOptions(new HashSet<string>(), RefuseData: true), "demo", "1").Tools.Select(t => t.Name));
+        Assert.Equal(["thing_meta", "thing_rows"], OfferedCommands.Offered(router, new McpOptions(new HashSet<string>())).Select(t => t.Name));
+        Assert.Equal(["thing_meta"], OfferedCommands.Offered(router, new McpOptions(new HashSet<string>(), RefuseData: true)).Select(t => t.Name));
     }
 
     [Fact]
-    public async Task The_tool_list_carries_the_traits_of_each_tool()
+    public void The_tool_description_carries_the_traits_of_each_tool()
     {
-        var server = new McpServer(Router(V("rows", EffectClass.TargetReadOnly)), new McpOptions(new HashSet<string>()), "demo", "1");
-        var reply = (JsonObject)(await server.HandleAsync(JsonNode.Parse("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""")!)).Single();
-        var tool = reply["result"]!["tools"]![0]!;
+        var (name, noun, verb) = OfferedCommands.Offered(Router(V("rows", EffectClass.TargetReadOnly)), new McpOptions(new HashSet<string>())).Single();
+        var tool = OfferedCommands.Describe(name, noun, verb);
 
         Assert.Equal(["reads-definitions", "reads-data"], tool["annotations"]!["traits"]!.AsArray().Select(n => (string)n!));
         Assert.Equal(Traits.ReadsData, TraitTable.Parse("reads-data"));
