@@ -8,23 +8,17 @@ Every product with a command line (`DbDataKit.Cli`: nouns and verbs) gives each 
 
 The effect class is the line between "reads" and "changes" (`CommandSpec.cs`): offline only, repository files only, target read-only, target writes, target data writes, tracking tables only. It is printed in `--help` and in the header of each run.
 
-**Traits** (`Traits.cs`, plan 27a AG02) say more: reads definitions, reads data, writes definitions, writes data, changes structure, deletes, outward, elevated. Each effect class maps to traits by a fixed table (`TraitTable.For`); a verb may add traits (a verb that sends mail is `outward`) and may not drop one its effect class implies, or the router refuses it when it is made. The MCP server decides what to offer from traits, not from the effect class: a verb with any changing trait is offered only with `--allow-writes`, a policy that keeps data from a model can leave out every verb that `reads data` (`McpOptions.RefuseData`), and each tool's `annotations.traits` lists them.
+**Traits** (`Traits.cs`, plan 27a AG02) say more: reads definitions, reads data, writes definitions, writes data, changes structure, deletes, outward, elevated. Each effect class maps to traits by a fixed table (`TraitTable.For`); a verb may add traits (a verb that sends mail is `outward`) and may not drop one its effect class implies, or the router refuses it when it is made. Which commands are offered to an agent as tools is decided from traits, not from the effect class (`OfferedCommands.Offered` in `DbDataKit.Cli`): a verb with any changing trait is offered only when writes are allowed, a policy that keeps data from a model can leave out every verb that `reads data` (`McpOptions.RefuseData`), and each tool's `annotations.traits` lists them.
 
-## Model Context Protocol: `ui mcp`
-
-`dbdatasync ui mcp` and `dbdatagateway ui mcp` start a stdio MCP server over the product's own command router (`DbDataKit.Cli/Mcp.cs`: newline-delimited JSON-RPC, protocol `2025-06-18` and the two before it). Every offered command is a tool named `noun_verb`; a call runs the command in process with `--format json` and returns its document (cut at 120,000 characters).
-
-- **Only commands that read are offered.** A command whose effect class is anything but offline-only or target read-only is left out unless the operator starts the server with `--allow-writes`.
-- **Some commands are never offered**, whatever the flag says (each product's `NotForAgents` list): the Gateway keeps out `secret`, `query` (it returns rows), pairing, `identity` and `apps`; Sync keeps out `secret set`, `secret remove`, `secret send`, `library validate` and pairing. `ui` itself and `server run` and `server setup` are excluded everywhere.
-- **The Gateway offers the `semantic` noun** (`describe`, `query`, `explain`, `members`) so an agent can read a published semantic model and ask it questions as the person whose token it holds; see [semantic/architecture.md](semantic/architecture.md).
-- **Tests:** `DbDataKit.Cli.Tests/McpServerTests.cs`.
+## What each service offers to an agent
 
 **Each service's list of tools is a file in its tests.** The console, the Gateway, the Runner and the Workspace each have a test that checks every verb
 of their command line (a summary, a usage line, a schema and a trait) and compares what the verbs offer to an agent with a file, one line per tool and
 its traits. A change that offers a new command to an agent, or changes what one may touch, therefore changes that file, and the reviewer sees the line.
 The file lists every tool an agent can reach, writes included: an agent may do whatever the person may, and approval and the agent data rules work
-from each tool's traits, so a write is listed rather than left out. The Runner's and the Workspace's files list every verb of their command lines,
-although they serve no MCP yet, so a new verb is reviewed from the start. The console's file lists the console's operations, writes included, which an agent calls as its person, in a conversation with the console's
+from each tool's traits, so a write is listed rather than left out. The Gateway's and the Workspace's files list their operations, which the
+Gateway's `mcp` module and the console's MCP endpoint offer. The Runner has no operations yet, so its file lists every verb of its command line, and
+a new verb is reviewed from the start. The console's file lists the console's operations, writes included, which an agent calls as its person, in a conversation with the console's
 built-in agent and on the console's [MCP endpoint](#the-consoles-mcp-endpoint) alike. The operations of the Users screen are there today: `user list`,
 `user update`, `user credential-remove`, `invite create` and `invite list`, and `approval status`, which tells an agent where a step that waits for
 its person stands. The console's other screens follow.
@@ -41,18 +35,12 @@ verb, or a verb starts to write, the Runner's test fails until the file has the 
 (`tests/DbDataRunner.Tests/bin/Debug/net10.0/DbDataRunner.Tests -class DbDataRunner.Tests.RunnerCommandSurfaceTests`), then read the diff before
 committing it. An operation's line has the same form (`OperationSurface.Golden` in `DbDataKit.Operations`).
 
-DbDataBuild has its own MCP server (`dbdatabuild ui mcp`: tools, plus the JSON Schemas, the support matrix and the explanation of every diagnostic code as resources, and the workflows of its skill as prompts). It is described in [DbDataBuild/docs/agents.md](../DbDataBuild/docs/agents.md) and [DbDataBuild/docs/interfaces.md](../DbDataBuild/docs/interfaces.md); tests are `AgentKitTests.cs` and `McpServerTests.cs` in `DbDataBuild.Tests.Unit`.
-
 **Why traits beside effect classes.** The six effect classes stay the names a person sees and map to traits by a fixed table, so no command changed
-meaning when traits came and the MCP default (reads only) is the same as before. The agent work is four libraries beside `DbDataKit.Scripting` and
+meaning when traits came. The agent work is four libraries beside `DbDataKit.Scripting` and
 `DbDataKit.Runner*`: `DbDataKit.Agents`, `DbDataKit.Knowledge`, `DbDataKit.Actions` and `DbDataKit.Backlog`, hosted by the console (the back-end agent),
 the Gateway's modules (`mcp`, `knowledge`, `backlog`, the action calls), the Runner (integrations) and the Workspace. Retrieval is tested with a fake
 embedding generator (deterministic vectors from a hash of the words, a few dimensions), so ranking, access filtering and refresh are tested with no model
 and on every engine; the real embedding kinds have tests of their own that need their model or server.
-
-**Approvals through MCP** (`ui mcp --ask`, plan 22a GP36): with `--ask` the commands that change something are offered too, and each call waits for the person. The server asks through the client (MCP elicitation, protocol 2025-06-18); only the client's own answer counts, and a client that cannot ask is refused any change. The default setting follows the traits: reads do not ask, writes of definitions or files ask once per tool, writes of data, structure changes, deletes, outward and elevated steps ask every time. A denied step ends the run. Every ask, approval, denial, refusal and run is a JSON line on standard error naming the person, the agent (the client's name and version), the tool and its arguments. `--refuse-data` leaves out the commands that read data. The Gateway's `semantic query` and `semantic members` are among them: they answer with rows and the values of an attribute. Tests: `DbDataKit.Cli.Tests/McpApprovalTests.cs`.
-
-**Recording and asking in the console** (`ui mcp --report-to <console address>`, plan 27a AG29; every product's `ui mcp`, Build's own server included): the server signs in to the console as the person with a token and posts what the gate asked, what the person answered and what ran, so the console's Agents page (Approvals and Record) shows outside agents' sessions. The token is made on that page ("Connect an outside agent": shown once, revocable, acts as the person, reaches only `/api/agents/outside/` and `/api/agents/whoami`; it is a token of one of the person's [MCP clients](#mcp-clients)) and given to the server in `DBDATAKIT_CONSOLE_USER` (the account id the page shows) and `DBDATAKIT_CONSOLE_TOKEN`, never on the command line. With `--ask`, a client that cannot ask the person (no elicitation) asks in the console's inbox and the step waits for the person's own answer there; a console that cannot be reached means the step is not run. Tests: `McpReportTests.cs`, `ConsoleAgentsTests.cs`.
 
 ## Telling an agent how to work: Build's agent kit
 
@@ -82,7 +70,6 @@ The console runs `DbDataKit.Agents` for back-end agents (`ConsoleAgents`, `Agent
 - **Talk to an agent** (any signed-in person): the conversation, the step that waits for you with the operation's preview and traits, what each turn was given and what it used. The tools are the operations the [console's MCP endpoint](#the-consoles-mcp-endpoint) offers: the console's own and those of the servers it manages. The agent calls them **as you**, with your roles on the console and on each server, so it reaches what you may and nothing more. An agent definition names the ones it is given, as `command: user update` in its `tools:`. Each call meets the agent data rules of the model provider that answered the turn that asked for it, asks you as the install policy and the definition say, and is recorded in the install's audit as the built-in agent's. A step is answered only by the person it is for. Example: Vic, a viewer, asks an agent that names `user update` to make Olga a viewer. The agent's call is refused with `'user update' needs the role 'admin', and <account id> holds viewer here. Nothing ran.`, Vic is not asked anything, and Olga stays an administrator.
 - **The build helper** (`build-helper`, AG14): made on the Agents tab from what a Build server offered an agent. The Build server was deleted (plan 33 SC23), so it is not made and cannot run today: the console refuses its calls, until AG14 points it at a build project of the Workspace. It works on one Build project as **you**: its tools are Build's commands run on that server through the console's relay with a token that names you and the roles you hold there, never the console's own authority. It is offered only what you may run and only commands that read or change the project's own files; a command that touches a database (deploy, refresh, init, seeds, publish of metadata) and `project publish` are never offered, whatever your role. It changes files only in a workspace you name when you start the conversation (a branch of the project that is yours), and each such step waits for you (asked once per conversation by default); a denied step is not sent, so the workspace is unchanged. The skill it is given is the one of the Build server's own version.
 - **See the record**: per session who (the person), which agent and version, and each step asked, approved, denied, refused or run; usage per person, agent and install. The words of a conversation are kept 30 days; the audit rows stay (the `agents` state module).
-- **Approvals of outside agents**: `POST /api/agents/outside/ask` puts a step an outside client could not ask its own person about in the inbox, `GET /api/agents/outside/ask/{id}` is polled for the answer, and `POST /api/agents/outside/events` adds what ran to the record.
 
 ## MCP clients
 
@@ -148,18 +135,16 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
   client is registered (`mcp-client-registered`) and when it is removed (`mcp-client-removed`), saying when the removal came with its connection.
 - You see and remove your own clients. An administrator lists everyone's with `GET /api/agents/clients?all=true` and can remove any of them, but
   cannot issue a token for another person's client.
-- A token made on the Agents page before clients existed belongs to no client. It keeps its earlier sign-in to the outside endpoints
-  (`/api/agents/outside/`) while they exist, and is refused at `/mcp` and as a bearer token. Nothing converts it: make a new token. Example: Bob's
-  token from before still lets his `ui mcp --report-to` post to the inbox, but `GET /api/agents/whoami` with it as a bearer token gets 401; a new
-  token works both ways.
-- A request signed in with a client's token reaches the console's MCP endpoint (`/mcp`), `/api/agents/whoami` and the outside endpoints, and gets
+- A token made on the Agents page before clients existed belongs to no client and signs in nowhere: it is refused at `/mcp` and as a bearer
+  token. Nothing converts it: make a new token. Example: Bob's token from before gets 401 at `GET /api/agents/whoami`; a new token works.
+- A request signed in with a client's token reaches the console's MCP endpoint (`/mcp`) and `/api/agents/whoami`, and gets
   403 anywhere else. An agent therefore cannot register a client or issue itself a token; the person does that with their own sign-in.
   An agent reaches an area of the console once that area's calls are operations, through `/mcp`, so every call an agent makes meets the agent
   data rules, the approvals and the audit. Example: an agent with Tess's client token calls `GET /api/agents/definitions` and gets 403 ("A token
   made for an outside agent reaches only what an outside agent needs"); the same call in Tess's browser works.
 
 There is no screen for clients yet: use the API with your signed-in session. The token that "Connect an outside agent" on the Agents page makes
-is a token of your client with the token's name: naming it `ui mcp` registers the client `ui mcp` if you have none, through an external connection like any client.
+is a token of your client with the token's name: naming it `claude-desktop` registers the client `claude-desktop` if you have none, through an external connection like any client. The page shows the endpoint (`https://<console>/mcp`) and the `Authorization: Bearer` line to put in the agent's configuration.
 
 ## The console's MCP endpoint
 
@@ -425,8 +410,7 @@ the model's `access:` rules and the person's approval.
 
 The rules hold for operations (`Shared/src/DbDataKit.Operations`), through `AgentDataRuleStage` in `DbDataKit.Agents`, so they hold on the
 console's MCP endpoint. The console reads `agent-policy.yml` again on every call. The console's built-in agent calls operations too, so the rules hold for it, matched through the
-model provider that answered the turn. `ui mcp` calls commands, which do not read these rules: `ui mcp --refuse-data` leaves out the commands that
-read data.
+model provider that answered the turn.
 
 When `agent-policy.yml` has an error, the console does not start: it names the file and the error, and starts once the file is fixed. When the file
 stops reading while the console runs, every agent's call of an operation is refused, through an MCP client or a model provider, whether it reads

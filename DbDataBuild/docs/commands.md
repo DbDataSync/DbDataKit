@@ -48,7 +48,6 @@ Generated from the command tree of `dbdatabuild` (`UPDATE_GOLDEN=1 dotnet test t
 | [`semantic explain`](#semantic-explain) | `—` | Offline only | What a semantic query would run on the sources, one row per scan, without running it |
 | [`semantic members`](#semantic-members) | `—` | Offline only | The values an attribute of a published model takes, to choose a parameter's value from |
 | [`ui terminal`](#ui-terminal) | `—` | Offline only | Interactive terminal interface: choose, plan and run operations (each action it runs declares its own effect) |
-| [`ui mcp`](#ui-mcp) | `—` | Offline only | Model Context Protocol server on standard input and output: the commands as tools for an AI agent, the agent kit as resources (each tool it offers declares its own effect; commands that change a connection are offered only with --allow-writes) |
 | [`help code`](#help-code) | `—` | Offline only | Long-form explanation of a diagnostic code |
 | [`help matrix`](#help-matrix) | `—` | Offline only | Print the support matrix and portability report |
 | [`help dialects`](#help-dialects) | `—` | Offline only | What a dialect profile is: its fields, the built-in dialects, how to add one for a system behind odbc or flightsql (with an example) |
@@ -515,7 +514,6 @@ Usage: `dbdatabuild project agent-kit [options]`
 |---|---|
 | `--check` | CI: fail if the installed agent kit differs from this version's; writes nothing |
 | `--dir` `<text>` | Where to install the agent kit, relative to the project (default: .claude/skills/dbdatabuild) |
-| `--mcp` | Also add the dbdatabuild MCP server to the project's .mcp.json (Claude Code starts it: `dbdatabuild ui mcp --project .`, read-only; other servers in the file are kept). With --write it writes the file, with --check it checks it, otherwise it only says what it would do. |
 | `--project` `<path>` | Project root |
 | `--write` | Install the files (default: list them and write nothing) |
 
@@ -888,21 +886,6 @@ Usage: `dbdatabuild ui terminal [connection] [options]`
 | Option | Meaning |
 |---|---|
 | `--project` `<path>` | Project root |
-
-## ui mcp
-
-Model Context Protocol server on standard input and output: the commands as tools for an AI agent, the agent kit as resources (each tool it offers declares its own effect; commands that change a connection are offered only with --allow-writes).
-
-Effect: Offline only. Reads and writes: `—`.
-
-Usage: `dbdatabuild ui mcp [options]`
-
-| Option | Meaning |
-|---|---|
-| `--allow-apply` | Let an MCP app (a page the host shows the person) apply plans: the person confirms in the app by typing the plan's target; the tools it calls are hidden from the model. Needs the write login in this environment. Independent of --allow-writes, which offers the commands to the model (each run then needs the person's approval). |
-| `--allow-writes` | Also offer the commands that change a target or its tracking tables (apply, run, sample-data, init, ack, publish-metadata). Off by default: a person runs those. |
-| `--no-show` | Do not offer the `show` tool (the link to the page in a browser, or the app screen). The other tools, and the app for the tools that carry it, are unchanged. |
-| `--project` `<path>` | Project root the tools work on |
 
 ## help code
 

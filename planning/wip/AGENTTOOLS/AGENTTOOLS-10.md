@@ -25,6 +25,8 @@ Run: `GatewayCommandSurfaceTests` and `GatewayOperationsTests` (10 passed), `Age
 
 ## Left
 
+- `scripts/dev-mcp-tools.json` holds the checksums of the goldens, so `check_dev_mcp_tools.py` fails until it is written again from a running
+  development instance (`scripts/dev-instance.sh start`, then `python3 -I scripts/dev-mcp.py --write-tools`).
 - The "Done when" in full: `AgentReadsOnGatewayTests` reads one row and a change request **through the person's row and column rules**.
   That needs an entity model published to the Gateway with its tables on SQL Server or PostgreSQL (testenv), access rules that hide a
   column and filter rows, a change request proposed, and Ana as a person of the Gateway's identity home. Today the test only reaches the

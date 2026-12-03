@@ -26,7 +26,7 @@ DbDataBuild/DESIGN.md: 38
 DbDataBuild/README.md: 2
 DbDataBuild/dist.json: 1
 DbDataBuild/docs/commands.md: 14
-DbDataBuild/docs/interfaces.md: 3
+DbDataBuild/docs/interfaces.md: 2
 DbDataBuild/docs/keys.md: 4
 DbDataBuild/docs/operations.md: 9
 DbDataBuild/docs/progress/OPEN-ITEMS.md: 5
@@ -61,8 +61,6 @@ DbDataBuild/src/DbDataBuild.Cli/ImportCommand.cs: 1
 DbDataBuild/src/DbDataBuild.Cli/InitCommand.cs: 1
 DbDataBuild/src/DbDataBuild.Cli/KeyMapCommand.cs: 1
 DbDataBuild/src/DbDataBuild.Cli/KeyMapRepairScript.cs: 1
-DbDataBuild/src/DbDataBuild.Cli/Mcp/McpCommand.cs: 1
-DbDataBuild/src/DbDataBuild.Cli/Mcp/McpServer.cs: 2
 DbDataBuild/src/DbDataBuild.Cli/Mcp/ToolSurface.cs: 1
 DbDataBuild/src/DbDataBuild.Cli/MetadataBuilder.cs: 2
 DbDataBuild/src/DbDataBuild.Cli/ModelLowering.cs: 1
@@ -183,7 +181,6 @@ DbDataBuild/tests/DbDataBuild.Tests.Unit/KeyMapTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/KeyUnknownMemberTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/LoginTlsTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/MappedModelOnReadOriginTests.cs: 1
-DbDataBuild/tests/DbDataBuild.Tests.Unit/McpServerTests.cs: 2
 DbDataBuild/tests/DbDataBuild.Tests.Unit/ModelChecksTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/PlanHealthTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Unit/ProjectFileCommandTests.cs: 1
@@ -442,14 +439,14 @@ DbDataGateway/tests/interop/run-flightsql-e2e.sh: 1
 DbDataKit/README.md: 22
 DbDataKit/docs/first-run.md: 1
 DbDataKit/src/DbDataKit.Server/ActivityController.cs: 1
-DbDataKit/src/DbDataKit.Server/AgentsController.cs: 21
+DbDataKit/src/DbDataKit.Server/AgentsController.cs: 20
 DbDataKit/src/DbDataKit.Server/AuditController.cs: 1
 DbDataKit/src/DbDataKit.Server/BacklogController.cs: 3
 DbDataKit/src/DbDataKit.Server/BindingCompareController.cs: 2
 DbDataKit/src/DbDataKit.Server/BindingsController.cs: 2
 DbDataKit/src/DbDataKit.Server/ConnectionCopy.cs: 2
 DbDataKit/src/DbDataKit.Server/ConnectionsController.cs: 1
-DbDataKit/src/DbDataKit.Server/ConsoleAgents.cs: 19
+DbDataKit/src/DbDataKit.Server/ConsoleAgents.cs: 18
 DbDataKit/src/DbDataKit.Server/ConsoleAuditTrail.cs: 2
 DbDataKit/src/DbDataKit.Server/ConsoleBacklog.cs: 3
 DbDataKit/src/DbDataKit.Server/ConsoleBindingCompare.cs: 3
@@ -510,7 +507,7 @@ DbDataKit/tests/DbDataKit.Server.Servers.Tests/SyncOnRunnerVerificationTests.cs:
 DbDataKit/tests/DbDataKit.Server.Servers.Tests/TraceAcrossServersTests.cs: 2
 DbDataKit/tests/DbDataKit.Server.Tests/ConnectionCopyTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleActivityTests.cs: 2
-DbDataKit/tests/DbDataKit.Server.Tests/ConsoleAgentsTests.cs: 19
+DbDataKit/tests/DbDataKit.Server.Tests/ConsoleAgentsTests.cs: 18
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleAnnouncementTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleAuditTrailTests.cs: 1
 DbDataKit/tests/DbDataKit.Server.Tests/ConsoleBacklogTests.cs: 3
@@ -1093,9 +1090,6 @@ Shared/src/DbDataKit.Backlog/schemas/backlog-workflow.schema.json: 1
 Shared/src/DbDataKit.Backlog/schemas/work-item.schema.json: 1
 Shared/src/DbDataKit.Cli/CommandSpec.cs: 1
 Shared/src/DbDataKit.Cli/CommandSurface.cs: 2
-Shared/src/DbDataKit.Cli/ConsoleReporting.cs: 1
-Shared/src/DbDataKit.Cli/Mcp.cs: 4
-Shared/src/DbDataKit.Cli/McpApproval.cs: 4
 Shared/src/DbDataKit.Cli/Noun.cs: 3
 Shared/src/DbDataKit.Cli/Traits.cs: 2
 Shared/src/DbDataKit.Config.Git/GitCommitService.cs: 1
@@ -1917,8 +1911,6 @@ Shared/tests/DbDataKit.Backlog.Tests/BacklogServiceTests.cs: 1
 Shared/tests/DbDataKit.Backlog.Tests/FormatTests.cs: 1
 Shared/tests/DbDataKit.Cli.Tests/CommandSurfaceTests.cs: 1
 Shared/tests/DbDataKit.Cli.Tests/JsonDocumentTests.cs: 1
-Shared/tests/DbDataKit.Cli.Tests/McpApprovalTests.cs: 1
-Shared/tests/DbDataKit.Cli.Tests/McpReportTests.cs: 1
 Shared/tests/DbDataKit.Cli.Tests/RouterPreconditionTests.cs: 1
 Shared/tests/DbDataKit.Cli.Tests/TraitsTests.cs: 1
 Shared/tests/DbDataKit.Config.Git.Tests/AuthenticatedGitServer.cs: 1
@@ -2648,7 +2640,7 @@ dist/tests/test_dist.py: 9
 dist/tests/test_export_component.py: 1
 dist/tests/test_msi.py: 1
 dist/tests/test_suite.py: 5
-docs/agent-tools.md: 31
+docs/agent-tools.md: 29
 docs/agents/context-window.md: 1
 docs/agents/context.md: 2
 docs/agents/order.txt: 1

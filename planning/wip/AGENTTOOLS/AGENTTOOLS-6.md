@@ -35,6 +35,8 @@ Run: `ConsoleAgentsTests`, `ConsoleCommandSurfaceTests`, `ConsoleEvaluationTests
 
 ## Left
 
+- `scripts/dev-mcp-tools.json` holds the checksums of the goldens, so `check_dev_mcp_tools.py` fails until it is written again from a running
+  development instance (`scripts/dev-instance.sh start`, then `python3 -I scripts/dev-mcp.py --write-tools`).
 - The "Done when" tests are written and pass locally; CI's full run of `DbDataKit.Server.Tests` not run (other classes may construct
   `ConsoleAgents` or name `IAgentToolSource`; none found by grep).
 - `planning/AGENTTOOLS.md`, "What exists today": the bullets on the console's embedded agent and on the command surface still describe
