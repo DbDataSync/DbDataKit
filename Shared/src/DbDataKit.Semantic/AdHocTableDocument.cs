@@ -181,7 +181,7 @@ public static class AdHocTableDocument
         long l => JsonValue.Create(l),
         decimal m => JsonValue.Create(m),
         bool b => JsonValue.Create(b),
-        _ => JsonValue.Create(Convert.ToString(value, CultureInfo.InvariantCulture)),
+        _ => JsonValue.Create(Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""),
     };
 
     private static string Quote(string identifier) => "\"" + identifier.Replace("\"", "\"\"") + "\"";

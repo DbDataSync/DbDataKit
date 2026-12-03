@@ -84,6 +84,10 @@ file for a table the project does not declare fails as a query for one does.
 `SampleDataException`. `TableRows.InsertFixed` and `TableRows.TopUp` load a parsed file into a DuckDB table of its shape, for code that keeps rows
 in the same format elsewhere.
 
+The semantic layer's ad hoc table document carries the same block as JSON: `columns` with a descriptor type each, and `rows` as lists
+(`docs/semantic/combine.md`, "Registering ad hoc tables"). The engine reads the block with `TableFile.Read` and casts its values with
+`TableRows.InsertFixed` in an in-memory DuckDB under `TableQueryRunner.LockedSettings`, so a value, a NULL and a key follow the rules above.
+
 ## Data files
 
 A query can read a data file of any format DuckDB reads (CSV, JSON, Parquet and the rest) kept under `samples/files/`, by a path relative to the

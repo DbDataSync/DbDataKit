@@ -480,3 +480,24 @@ example the variable names of plan 33 SC31a).
 - **New: the console's `/mcp` offers a Gateway's operations to agents.** An agent connected to the console reads semantic models, dashboards and master data on a Gateway the console manages, and drafts dashboards and reports there, as the person who connected it: `semantic_model_query_on_<gateway>`, `entity_row_list_on_<gateway>` and the others listed in `docs/agent-tools.md` ("The Gateway's tools"). A change waits in the person's inbox on the console. The Gateway serves them at `GET /api/v1/operations` and `POST /api/v1/operations/<noun>/<verb>` on its management API. What to do: nothing.
 - **Changed: every tool of the Gateway's `mcp` module needs a role on the Gateway.** The semantic tools (`list_semantic_models`, `describe_semantic_model`, `query_semantic`) and `views_validate` need the viewer role, and `write_entity_changes` needs the author role; an administrator without the author role is refused it. Before, a person of the identity home could query through the module with no role when their groups reached the data source. What to do: give the people and service accounts whose agents use the module the viewer role on the Gateway (and the author role to those that write master data).
 - **Changed: a tool of the `mcp` module refuses an argument its input schema does not list.** Example: `read_entity_rows` with `{"model": "sales", "entity": "territory", "offset": 10}` is refused, since the tool takes `model`, `entity` and `limit`. What to do: call each tool with the arguments `tools/list` gives for it.
+
+## A semantic ad hoc table writes its rows as a table block
+
+- **Breaking: a `table` registration of the semantic engine writes `columns` with a type each and every row as a list in that order, the block of a table file.** A document with a `descriptor` and `schema.fields`, or with rows written as objects of column to value, is refused with `table_old_shape`, naming the table; a saved run record replayed with such a document fails the same way, naming the record's file. A value that does not cast to its column's type, a row with too few or too many values, a NULL in a `nullable: false` column and two rows with the same key are `table_rows_invalid` at the row (`$.rows[1]`). The registration's descriptor is built from the columns and now profiles every column, and the extractor's tables come out in the new shape with their `provenance`. What to do: rewrite each table document you keep. For example,
+
+  ```json
+  {"kind": "table", "name": "adhoc.user_territories",
+   "descriptor": {"descriptor_version": "1.0", "name": "user_territories",
+                  "schema": {"fields": [{"name": "territory", "type": "string"}, {"name": "region_label", "type": "string"}]}},
+   "rows": [{"territory": "Pacific", "region_label": "WST-01"}]}
+  ```
+
+  becomes
+
+  ```json
+  {"kind": "table", "name": "adhoc.user_territories",
+   "columns": [{"name": "territory", "type": "string"}, {"name": "region_label", "type": "string"}],
+   "rows": [["Pacific", "WST-01"]]}
+  ```
+
+  A column's type is `string`, `integer`, `number`, `boolean`, `date` or `datetime`; `key: true` marks a key column.
