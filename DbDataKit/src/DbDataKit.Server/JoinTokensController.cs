@@ -23,8 +23,8 @@ public sealed record WaitingJoinToken(string Id, string Product, IReadOnlyList<s
 /// <summary>
 /// The join tokens of the Add a server screen: make one and get the command that spends it, list the ones still waiting, cancel one. Each route runs one of
 /// <see cref="ServerAreaOperations"/> as the signed-in person, the same operation an agent calls; its decision point refuses one who is not an administrator,
-/// since a token lets a server join with the console's signing key. Making and cancelling a token are also audited by <see cref="ConsoleJoins"/>
-/// (<c>server.invite</c>, <c>server.invite.cancel</c>), never with the token's value.
+/// since a token lets a server join with the console's signing key. The operation records each call (<c>join-token.create</c>, <c>join-token.cancel</c>),
+/// never with the token's value.
 /// Design: docs/install.md#pairing
 /// </summary>
 [ApiController]

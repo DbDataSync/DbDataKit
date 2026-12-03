@@ -57,6 +57,14 @@ public sealed class ConsoleOperationsTests
     }
 
     [Fact]
+    public async Task The_join_tokens_that_keep_a_role_ceiling_are_marked_as_storing_roles_and_no_other_server_operation_is()
+    {
+        await using var host = new ConsoleOperationsHost();
+        var servers = host.Operations.Where(o => o.Noun is "server" or "join-token").ToList();
+        Assert.Equal(["join-token list", "join-token create"], OperationSurface.RoleStoring(servers));
+    }
+
+    [Fact]
     public async Task Every_operation_that_changes_something_names_the_input_that_says_what_it_acts_on()
     {
         await using var host = new ConsoleOperationsHost();

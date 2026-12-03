@@ -112,7 +112,7 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
     { Needs = Admin, TargetInput = ["product"], AsksEveryTime = true, StoresRoles = true, Traits = GivesSecret };
 
     public Operation<JoinTokenIdInput, ServerDone> TokenCancel => new("join-token", "cancel", "Cancels a join token that waits, so the command made with it joins nothing", EffectClass.RepoFilesOnly,
-        (caller, input, _) => Task.FromResult(CancelToken(caller, input.Id)))
+        (_, input, _) => Task.FromResult(CancelToken(input.Id)))
     { Needs = Admin, TargetInput = ["id"], Traits = Removes };
 
     /// <summary>Every operation of the servers area, in the order the golden list of tools has them.</summary>
@@ -184,9 +184,9 @@ public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRela
         return new JoinTokenMade(command, minted.Record.Id, product, [.. ServerRoles.Names(ceiling)], scope.Group, minted.Record.ExpiresAt, address.IsLoopback);
     }
 
-    private ServerDone CancelToken(OperationCaller caller, string id)
+    private ServerDone CancelToken(string id)
     {
-        if (joins.Cancel(id, caller.Person) is not { } token) throw NotFound("There is no such join token.");
+        if (joins.Cancel(id) is not { } token) throw NotFound("There is no such join token.");
         if (token.StateAt(DateTimeOffset.UtcNow) == JoinTokenState.Cancelled) return new ServerDone(id);
         throw new OperationFailedException(token.SpentAt is not null ? "That token was already used: the server it was made for has joined." : "That token no longer works: it ended.") { Reason = OperationFailures.Conflict };
     }

@@ -87,10 +87,12 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
         var waiting = Assert.Single(JsonNode.Parse(listText)!.AsArray())!;
         Assert.Equal((record.Id, "runner", "night", "Ada"), ((string)waiting["id"]!, (string)waiting["product"]!, (string?)waiting["group"], (string)waiting["madeBy"]!));
 
-        var invite = Assert.Single(Audit(ConsoleJoins.InviteVerb));
-        Assert.Equal((adminId, record.Id), (invite.Entry.ActorId, invite.Entry.TargetId));
-        Assert.DoesNotContain(token, invite.Entry.Detail);
-        // the request's own audit line would say nothing the token's line does not: the route is left to the joins
+        // one entry for the click, written by the operation with the product as its target; the joins write none of their own, and the list is not recorded
+        var entry = Assert.Single(Audit("join_token.create"));
+        Assert.Equal((adminId, "runner", "ok"), (entry.Entry.ActorId, entry.Entry.TargetId, entry.Entry.Outcome));
+        Assert.DoesNotContain(token, entry.Entry.Detail);
+        Assert.Empty(Audit(ConsoleJoins.InviteVerb));
+        Assert.Empty(Audit("join_token.list"));
         Assert.Empty(Audit("console.write"));
     }
 
@@ -133,19 +135,23 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
 
         using (var cancelled = await Send(HttpMethod.Delete, $"/api/join-tokens/{first}", admin)) Assert.Equal(HttpStatusCode.NoContent, cancelled.StatusCode);
         Assert.Equal(JoinTokenState.Cancelled, joins.Tokens.Find(first)!.StateAt(DateTimeOffset.UtcNow));
-        var line = Assert.Single(Audit(ConsoleJoins.CancelVerb));
+        var line = Assert.Single(Audit("join_token.cancel"));
         Assert.Equal((adminId, first, "ok"), (line.Entry.ActorId, line.Entry.TargetId, line.Entry.Outcome));
         Assert.Equal([second], (await Json(await Send(HttpMethod.Get, "/api/join-tokens", admin), HttpStatusCode.OK)).AsArray().Select(t => (string)t!["id"]!));
 
-        // cancelling again changes nothing and records nothing more
+        // cancelling again changes nothing, and the call is an entry of its own
+        var cancelledAt = joins.Tokens.Find(first)!.CancelledAt;
         using (var again = await Send(HttpMethod.Delete, $"/api/join-tokens/{first}", admin)) Assert.Equal(HttpStatusCode.NoContent, again.StatusCode);
-        Assert.Single(Audit(ConsoleJoins.CancelVerb));
+        Assert.Equal(cancelledAt, joins.Tokens.Find(first)!.CancelledAt);
+        Assert.Equal(2, Audit("join_token.cancel").Count);
 
+        // a spent token and an unknown one are not cancelled; each call is recorded as failed, with the id given
         joins.Tokens.Update(second, t => t with { SpentAt = DateTimeOffset.UtcNow });
         Assert.Contains("already used", (string)(await Json(await Send(HttpMethod.Delete, $"/api/join-tokens/{second}", admin), HttpStatusCode.Conflict))["error"]!);
         Assert.Null(joins.Tokens.Find(second)!.CancelledAt);
         await Json(await Send(HttpMethod.Delete, "/api/join-tokens/jt-0000000000000000", admin), HttpStatusCode.NotFound);
-        Assert.Single(Audit(ConsoleJoins.CancelVerb));
+        Assert.Equal([("failed", "jt-0000000000000000"), ("failed", second)],
+            Audit("join_token.cancel").Where(a => a.Entry.Outcome != "ok").Select(a => (a.Entry.Outcome, a.Entry.TargetId)));
     }
 
     [Fact]

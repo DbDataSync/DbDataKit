@@ -156,6 +156,25 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_persons_click_on_the_servers_screen_is_one_entry_written_by_the_operation_and_none_by_the_trail()
+    {
+        var (admin, adminId) = Session(UserRole.Admin, "Ada");
+        var before = (await Audit(admin)).Count;
+
+        // pairing and forgetting are one entry each; the list the screen reads between them is not recorded
+        var paired = await Send(HttpMethod.Post, "/api/instances", admin, $$"""{"url":"{{server.Url.AbsoluteUri}}","code":"{{server.NewCode()}}","name":"Clicked"}""");
+        Assert.Equal(HttpStatusCode.OK, paired.StatusCode);
+        var id = (string)JsonNode.Parse(await paired.Content.ReadAsStringAsync())!["id"]!;
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/api/instances", admin)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send(HttpMethod.Delete, $"/api/instances/{id}", admin)).StatusCode);
+
+        var all = await Audit(admin);
+        var entries = all.Take(all.Count - before).ToList();
+        Assert.Equal([("server.forget", id), ("server.pair", server.Url.AbsoluteUri)], entries.Select(e => ((string)e!["verb"]!, (string)e["targetId"]!)));
+        Assert.All(entries, e => Assert.Equal(adminId, (string)e!["actor"]!));
+    }
+
+    [Fact]
     public async Task A_persons_click_on_the_users_screen_is_one_entry_written_by_the_operation_and_none_by_the_trail()
     {
         var (admin, adminId) = Session(UserRole.Admin, "Ada");
