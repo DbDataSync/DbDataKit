@@ -141,6 +141,7 @@ public static class SeedTarget
         TransferColumn[] version = versionColumn is null ? [] : [new TransferColumn(versionColumn, CanonicalType.Of(CanonicalKind.Int64), Nullable: false)];
         var stageSchema = new TransferSchema([.. schema.Columns, .. version, new TransferColumn(MarkerColumn, CanonicalType.String(8, unicode: false))]);
         var stage = await staging.CreateAsync(new StagingRequest(target, stageSchema, gate.RunId.ToString("N"), PreferTemporary: true, Lifecycle: StagingLifecycle.DropAlways), ct);
+        if (d.Id == EngineId.SqlServer) await gate.ExecuteAsync(AlignCollations(d, seed, target, stage), ct);
         await staging.LoadAsync(stage, Rows(seeds, seed, stageSchema, versionColumn is not null), ct);
 
         var spec = new ScopedApplySpec
@@ -217,6 +218,29 @@ public static class SeedTarget
         var set = $"{d.Quote(MarkerColumn)} = '{Unchanged}'";
         var text = tsql ? $"UPDATE src SET {set} FROM {stg} src {where}" : $"UPDATE {stg} AS src SET {set} {where}";
         return new SqlStatement($"seed:{s.Seed.Name}:mark", text, [], new WriteIntent($"seed:{s.Seed.Name}:mark", WriteKind.Update, s.Stage.Name.ToString()));
+    }
+
+    /// <summary>
+    /// Gives each text column of the stage the collation of the target's column of the same name, on SQL Server. A temporary stage is made in
+    /// <c>tempdb</c> with its default collation, and a target column may have another one (Build's tables name theirs); comparing the two in the
+    /// key match then fails with a collation conflict. The stage is empty when this runs, so the change costs nothing.
+    /// </summary>
+    private static SqlStatement AlignCollations(ISqlDialect d, SeedTable seed, TableName target, StagingTable stage)
+    {
+        static string Literal(string text) => "N'" + text.Replace("'", "''") + "'";
+        var stg = d.QuoteQualified(stage.Name.Parts);
+        var catalog = stage.IsTemporary ? "tempdb.sys.columns" : "sys.columns";
+        var stageId = stage.IsTemporary ? $"OBJECT_ID({Literal("tempdb.." + stage.Name.Table)})" : $"OBJECT_ID({Literal(stg)})";
+        var text = $"""
+            DECLARE @sql nvarchar(max) = N'';
+            SELECT @sql = @sql + N'ALTER TABLE ' + {Literal(stg)} + N' ALTER COLUMN ' + QUOTENAME(s.name) + N' ' + TYPE_NAME(s.user_type_id)
+                + N'(' + CASE WHEN s.max_length = -1 THEN N'max' WHEN TYPE_NAME(s.user_type_id) IN (N'nvarchar', N'nchar') THEN CAST(s.max_length / 2 AS nvarchar(10)) ELSE CAST(s.max_length AS nvarchar(10)) END + N')'
+                + N' COLLATE ' + t.collation_name + CASE WHEN s.is_nullable = 1 THEN N' NULL;' ELSE N' NOT NULL;' END
+            FROM {catalog} s JOIN sys.columns t ON t.name = s.name COLLATE DATABASE_DEFAULT AND t.object_id = OBJECT_ID({Literal(d.QuoteQualified(target.Parts))})
+            WHERE s.object_id = {stageId} AND s.collation_name IS NOT NULL AND t.collation_name IS NOT NULL AND s.collation_name <> t.collation_name COLLATE DATABASE_DEFAULT;
+            IF @sql <> N'' EXEC sp_executesql @sql;
+            """;
+        return new SqlStatement($"seed:{seed.Name}:collations", text, [], new WriteIntent($"seed:{seed.Name}:collations", WriteKind.Ddl, stage.Name.ToString()));
     }
 
     private static string KeyMatch(ISqlDialect d, StagedSeed s, string left, string right) =>

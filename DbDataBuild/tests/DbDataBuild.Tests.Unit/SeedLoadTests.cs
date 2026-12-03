@@ -1,11 +1,12 @@
 using DbDataBuild.Cli;
 using DbDataBuild.Models;
+using DbDataBuild.Sample;
 using DbDataKit.SampleData;
 
 namespace DbDataBuild.Tests.Unit;
 
-/// <summary>The seeds of a Build project (`connection deploy --seeds`): what is checked and picked before a connection is opened.</summary>
-public class DeploySeedsTests
+/// <summary>The seeds of a Build project (<see cref="SeedLoad"/>): what is checked and picked before a connection is opened. The load itself is in the conformance suite, on SQL Server and PostgreSQL.</summary>
+public class SeedLoadTests
 {
     private static (int Exit, string Out, string Err) Run(params string[] args)
     {
@@ -28,6 +29,12 @@ public class DeploySeedsTests
         File.WriteAllText(full, text);
     }
 
+    private static (SeedData? All, IReadOnlyList<DeclaredModel> Mapped, ProjectConfig Config) Prepare(string root)
+    {
+        var mapped = ProjectValidator.Validate(root).MappedModels;
+        return (SeedLoad.Run(Seeds.Load(root), mapped), mapped, ProjectConfigLoader.LoadFromProject(root, []));
+    }
+
     [Fact]
     public void A_seed_runs_against_its_mapped_model_and_is_picked_for_the_connections_the_model_is_on()
     {
@@ -35,15 +42,22 @@ public class DeploySeedsTests
         try
         {
             Put(root, "seeds/raw/customers.yaml", "columns: [id, first_name, last_name, email]\nrows:\n  - [1, Ann, Lee, ~]\n  - [2, Bo, Ng, bo@example.com]\n");
-            var config = ProjectConfigLoader.LoadFromProject(root, []);
-            using (var here = DeploySeedsCommand.Prepare(root, config, "sqlserver", TextWriter.Null))
-            {
-                Assert.NotNull(here);
-                Assert.Equal(["raw.customers: 2"], here!.Here.Tables.Select(t => $"{t.Name}: {t.Rows}"));
-            }
-            using (var elsewhere = DeploySeedsCommand.Prepare(root, config, "postgres", TextWriter.Null))
-                Assert.Empty(elsewhere!.Here.Tables);
+            var (all, mapped, config) = Prepare(root);
+            using var _ = all;
+            Assert.NotNull(all);
+            using (var here = SeedLoad.On(all!, mapped, config.DefaultConnections, "sqlserver"))
+                Assert.Equal(["raw.customers: 2"], here.Tables.Select(t => $"{t.Name}: {t.Rows}"));
+            using (var elsewhere = SeedLoad.On(all!, mapped, config.DefaultConnections, "postgres"))
+                Assert.Empty(elsewhere.Tables);
         }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void A_project_without_seeds_has_nothing_to_load()
+    {
+        var root = NewStarter();
+        try { Assert.Null(Prepare(root).All); }
         finally { Directory.Delete(root, true); }
     }
 
@@ -54,8 +68,7 @@ public class DeploySeedsTests
         try
         {
             Put(root, "seeds/ref/country.yaml", "columns: [code]\nrows:\n  - [US]\n");
-            var config = ProjectConfigLoader.LoadFromProject(root, []);
-            var ex = Assert.Throws<SampleDataException>(() => DeploySeedsCommand.Prepare(root, config, "sqlserver", TextWriter.Null));
+            var ex = Assert.Throws<SampleDataException>(() => Prepare(root));
             Assert.Contains("seeds/ref/country.yaml", ex.Message);
             Assert.Contains("not a mapped model", ex.Message);
         }
@@ -63,22 +76,14 @@ public class DeploySeedsTests
     }
 
     [Fact]
-    public void A_dry_run_without_the_write_login_checks_the_seeds_and_changes_nothing()
+    public void A_seed_that_reads_scale_is_refused_naming_the_file_before_anything_connects()
     {
         var root = NewStarter();
         try
         {
-            Put(root, "seeds/raw/customers.yaml", "columns: [id, first_name, last_name, email]\nrows:\n  - [1, Ann, Lee, ~]\n");
-            var (exit, output, error) = Run("connection", "deploy", "sqlserver", "--seeds", "--dry-run", "--project", root);
-            Assert.True(exit == 0, output + error);
-            Assert.Contains("raw.customers", output);
-            Assert.Contains("Nothing was changed.", output);
-
-            // a seed may not read `seed` or `scale`: the deploy refuses it before it connects
             Put(root, "seeds/raw/orders.sql", "SELECT i AS id, 1 AS user_id, DATE '2024-01-01' AS order_date, 'open' AS status FROM range(1, getvariable('scale')) t(i)");
-            (exit, output, error) = Run("connection", "deploy", "sqlserver", "--seeds", "--dry-run", "--project", root);
-            Assert.NotEqual(0, exit);
-            Assert.Contains("seeds/raw/orders.sql", error);
+            var ex = Assert.Throws<SampleDataException>(() => Prepare(root));
+            Assert.Contains("seeds/raw/orders.sql", ex.Message);
         }
         finally { Directory.Delete(root, true); }
     }

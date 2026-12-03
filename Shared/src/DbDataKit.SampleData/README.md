@@ -150,6 +150,9 @@ NULL equals NULL), and Transfer's set-based statements delete, update and insert
 every engine: on SQL Server text columns are compared under `Latin1_General_100_BIN2` and by their byte length (`DATALENGTH`), so `Canada` to
 `CANADA` and `Canada` to `"Canada "` are both updates, as on PostgreSQL, whatever the database's collation. The key is matched as the target's
 collation matches it.
+On SQL Server the staging table is made in `tempdb`, under its default collation. Before the rows are loaded, each text column of the staging
+table takes the collation of the target's column, so a target whose columns name another collation than the database's loads the same way. For
+example, Build creates text columns as `Latin1_General_100_CI_AS` unless the project sets another collation.
 
 A load fails, naming the seed's file and its table, when the target has no table for a seed or the target refuses a row (a constraint the model
 does not know, for example).

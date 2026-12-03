@@ -106,6 +106,25 @@ public sealed class SeedTargetTests
 
     [Theory]
     [MemberData(nameof(TargetDatabase.Engines), MemberType = typeof(TargetDatabase))]
+    public async Task A_target_whose_text_columns_name_another_collation_than_the_database_s_loads_and_matches_by_key(string engine)
+    {
+        await using var db = await TargetDatabase.OpenAsync(engine);
+        // on SQL Server the stage is made in tempdb with its default collation; a key compared across two collations is a conflict unless the stage takes the target's
+        var collate = engine == TargetDatabase.SqlServer ? " COLLATE Latin1_General_100_CI_AS" : "";
+        var unicode = engine == TargetDatabase.SqlServer ? "nvarchar" : "varchar";
+        await db.ExecAsync("CREATE SCHEMA ref");
+        await db.ExecAsync($"CREATE TABLE ref.country (code varchar(100){collate} NOT NULL PRIMARY KEY, name {unicode}(100){collate}, population BIGINT, joined DATE)");
+        await db.ExecAsync($"CREATE TABLE ref.unit (code varchar(100){collate} NOT NULL PRIMARY KEY, label varchar(100){collate})");
+        using var p = Project("US,United States,335,2000-01-01\nCA,Canada,38,2001-07-01\n");
+        Assert.Equal(["ref.country: 2 rows, +2 ~0 -0", "ref.unit: 2 rows, +2 ~0 -0"], (await Apply(db, p)).Select(Count).Order());
+
+        using var q = Project("US,United States,336,2000-01-01\nMX,Mexico,128,2002-03-15\n");
+        Assert.Equal(["ref.country: 2 rows, +1 ~1 -1", "ref.unit: 2 rows, +0 ~0 -0"], (await Apply(db, q)).Select(Count).Order());
+        Assert.Equal(["MX|Mexico|128|2002-03-15", "US|United States|336|2000-01-01"], await db.RowsAsync("ref.country", CountryColumns));
+    }
+
+    [Theory]
+    [MemberData(nameof(TargetDatabase.Engines), MemberType = typeof(TargetDatabase))]
     public async Task A_seed_whose_table_the_target_lacks_is_refused_and_nothing_changes(string engine)
     {
         await using var db = await TargetDatabase.OpenAsync(engine);
