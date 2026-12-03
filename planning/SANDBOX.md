@@ -111,13 +111,19 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 | SANDBOX-8 | The files, database and HTTP connection conformance suites, run weekly and on demand: against testenv's `sftp`, `ftps`, `s3` and `azurite` profiles, the database engines, and a new profile with an HTTP test API that has a known OpenAPI description | none | M | every shipped connector passes its suite in the weekly job |
 | SANDBOX-23 | Our runtime image for wslc, published by the release: each release builds `DbDataSandbox/runtime-image` (the Linux runtime image with the unprivileged `USER` 65534), publishes it to ghcr.io, and writes it pinned by digest into `DbDataSandbox/src/DbDataSandbox/runtimes.wslc.yaml`, so the Windows install lists it under `runtimes` and `install.ps1 -InstallService` can start the service `DbDataSandbox`. Today the file ships no runtime and the service does not start until an administrator lists one or puts the image in `images\<runtime>.tar` (docs/sandbox.md, "Windows (wslc)"). Also the check by hand on Windows 11 (`Shared/tests/DbDataKit.Sandbox.WslcProbe/launcher-check.ps1`), where Windows 11 differs from Windows Server 2025 | none | S | a release's Windows package lists the image by digest; on the Windows Server 2025 runner the service started by `install.ps1 -InstallService` runs a request with the published image; the Windows 11 run's output is recorded |
 | SANDBOX-12 | The host list of an HTTP connection ("Which hosts an HTTP connection may reach", in "Hosted connections"): the connection file gains the extra hosts, wildcards, deny entries and the hosts the sign-in goes to (its `connection/2` entry in `docs/formats.json` and its row in `docs/ui-editors.md` change with it); the console's connection screen edits them and labels an open connection "Reaches any host"; an open connection is accepted only where an administrator allows it, and refused elsewhere naming the setting. `HttpConnector` checks every request and paging link against the list and adds the sign-in only for a marked host. Today a request whose host is not the base address's is refused | none | M | tests: a request to an extra host goes out without the sign-in, and with it when the host is marked; a host off the list, and a denied host under a wildcard are refused before anything is sent; `*` is refused until an administrator allows it, then carries the label on the screen |
-| SANDBOX-13 | Removing a package version's shared folder: the launcher takes a request that removes a folder under `shared` by its path, only from the account that shared it, and refuses while a run reads that folder. The Runner's package cleanup asks for it once a version is retired and no channel serves it. Example: Ana retires `orders` 1.3.0; after its last run ends, the Runner asks the launcher to remove `packages/orders/1.3.0`, and the removal is audited | none | S | tests: another account's removal is refused; a removal while a run reads the folder is refused; a retired version's folder is gone after its last run and its audit row is written |
+| SANDBOX-13 | Removing a package version's shared folder: the launcher takes a request that removes a folder under `shared` by its path, only from the account that shared it, and refuses while a run reads that folder. The Runner's package cleanup asks for it once a version is retired and no channel serves it. Example: Ana retires `orders` 1.3.0; after its last run ends, the Runner asks the launcher to remove `packages/orders/1.3.0`, and the removal is audited. The same cleanup removes a shared copy of the task host (`runner/taskhost/<hash>`) that no Runner on the machine uses any more, for example the copy of the release before an upgrade once its last run has ended | none | S | tests: another account's removal is refused; a removal while a run reads the folder is refused; a retired version's folder is gone after its last run and its audit row is written; after an upgrade, the previous release's task host folder is gone once its last run ends, and a folder another Runner on the machine still uses stays |
 | SANDBOX-14 | Review how the launcher is installed and updated. Today the Runner and the Workspace each carry a copy of the launcher, and each install copies it to `/opt/dbdatakit-sandbox` and restarts it. To settle: which copy wins when the two products are at different versions; whether a restart stops the other product's runs; who removes the launcher when both products are gone. The review also covers container mode: where the Runner and the Workspace run as container images, a package install of them on the host adds little; the host may then need only the launcher and the container platform, with the products shipped as images that reach the launcher through its mounted socket and folders. Options include a launcher installed and upgraded on its own, with each product requiring a minimum version. The outcome is a design for the owner, then the rework, which may also change the INSTALLER subject's Linux install | none | S | the owner has approved a design, and the install tests cover an upgrade of one product while the other's run is in flight |
 | SANDBOX-18 | Interface packages for the run's own services: progress, steps, logs, the work queue and tracking get versioned interface packages with nothing else in them (like `DbDataKit.Connections.Api*`), split out of the job library; the library keeps the implementations, and a job compiles against the interfaces only | none | M | a test job that references only the interface packages and the connection APIs builds and runs on the Runner; the existing job tests pass unchanged |
 | SANDBOX-19 | The in-process backing: an Unsandboxed (allowed) job's connection-API slots are filled with the connectors directly (`DbDataKit.Connectors`), with the binding's login in the job's process and the outbound list checked when each connection opens; today they are filled only with hosted handles | SANDBOX-18 | M | the same job passes sandboxed (hosted) and unsandboxed (in process) with no change to its code; an address off the list is refused in process too |
 | SANDBOX-20 | The older direct clients (`ConnectionGrant`, `OutsideHttp`, the file clients) are marked unsupported for new jobs in their docs and by the code analyzers, as a warning; they keep working | SANDBOX-19 | S | an analyzer test: a job that uses one gets the warning naming the supported interface to use instead; existing jobs build unchanged |
 | SANDBOX-22 | A versioning strategy for the job contract (the connection APIs and the run's services, their interfaces and the records they pass), brought to the owner as a design first: how a version is numbered and frozen (like `docs/formats.json`), what change is allowed within a version (adding a member with a default, adding a record field) and what needs a new version, how two versions co-exist in one Runner and in one job (side-by-side interface packages, or an old version served through the new one), how a package says which versions it was built against, and how the Runner refuses one it cannot serve. The design weighs at least (a) one package per API, with side-by-side packages for each major version and shims from an old version to the new, and (b) one package holding every version in V1/V2 namespaces or suffixes, where a new version may extend the old interface, a SemVer major release drops versions no longer supported, and separate shim packages keep the old ones working for a short migration; each with its cost to the suite's maintainers and to package authors. Goal: once an interface is stable and supported, moving to a new version is simple and safe. Left for later and blocks no other task (owner, 2026-12-03): until it is designed, the job contract stays interfaces and plain record classes in standalone projects (`.csproj`) with minimal dependencies, apart from the implementations, so the design costs at most minor rework | none | S | the owner has approved the design; it is written into the APIs' docs and `docs/formats.json` lists the stable interfaces |
 | SANDBOX-24 | The run's own services (log, folders, progress and the other calls a job makes to the Runner) move out of `DbDataKit.Jobs` into a standalone project `Shared/src/DbDataKit.Jobs.Api` with minimal dependencies: interfaces and plain record classes only, referencing no implementation (not `DbDataKit.State`, not `DbDataKit.Runner.Protocol`), the same shape the `DbDataKit.Connections.Api*` projects already have. `DbDataKit.Jobs` keeps the code behind them and references the new project; jobs, the samples and the task host compile against the interfaces. This keeps the job contract apart from its implementations until SANDBOX-22 designs its versions (owner, 2026-12-03) | none | S | a test reads the new project's references and fails on any project or package beyond the connection API projects and the base library; the existing `DbDataKit.Jobs` and Runner suites pass unchanged |
+| SANDBOX-25 | polyglot-sql's pin, fetch script and folder move to the root of the repository, as DuckDB's are: `polyglot.pin`, `scripts/fetch-polyglot.sh` (and `.ps1`), and the folder `.polyglot/<rid>/`, in place of `DbDataBuild/scripts/polyglot.pin`, `DbDataBuild/scripts/fetch-native.sh` and `DbDataBuild/native/`, since `Shared/src/DbDataKit.Sql.Polyglot` serves Build and the Runner. The native cache action (`.github/actions/native-cache`), `scripts/check_native_cache.py`, Build's scripts, the Dockerfiles, the release jobs, `CLAUDE.md`'s build notes and the docs that name the old paths change in the same task | none | S | the Build, Runner and `DbDataKit.Sql.Polyglot` suites pass in CI with the library fetched from the new folder; `scripts/check_native_cache.py` names the new script; no file names the old paths |
+| SANDBOX-26 | The manifest key `built_against.kit` is renamed `jobs` in place in `package/1` (`built_against: { dotnet: "10.0", jobs: "1", protocol: dbdatakit.runner.v1 }`), with its hash re-recorded in `docs/formats.json`. A manifest that still says `kit:` fails to load with a message naming the file and the new key, for example "manifest.yaml: `built_against.kit` is now `built_against.jobs`; build the package again with `package build`". The docs that show the key (`docs/integrations.md`, `DbDataBuild/docs/operations.md`, `Shared/src/DbDataKit.Runner.Abstractions/README.md`) and a new release note change with it | none | S | tests: a manifest with `jobs:` loads; one with `kit:` fails naming the file and `built_against.jobs`; `scripts/check_formats.py` passes with the new hash |
+| SANDBOX-27 | Bun on the Gateway, and one page on using another Bun. The Gateway's package does not carry Bun. `dbdatagateway apps build` keeps finding Bun as it does now, then checks the program it found against the pin built into the Gateway; when it is not the pinned program, the build runs and warns, showing the found Bun's version and SHA-256 beside the pinned version and SHA-256, so the developer can decide. Example: Ben runs `apps build` with Bun 1.2 on his `PATH`; the bundle is built, and the output says "Bun 1.2.0 (SHA-256 5c0e...) at /usr/local/bin/bun is not the pinned Bun 1.3.14 (SHA-256 9fd36f87...)". One documentation page says how to override Bun: which Bun each product uses and which one wins, how a Workspace allows another program by its SHA-256 (`apps.allowedBunSha256`), what a build with it shows, and what the Gateway's `apps build` shows; `docs/apps.md` links it in place of its own section | none | S | tests: `apps build` with a Bun that is not the pinned one builds and prints both versions and hashes; with the pinned Bun it prints no warning; the page exists and `docs/apps.md` links it |
+| SANDBOX-28 | Sandboxed tasks on a Runner on Windows, over wslc, for development and test: the runner protocol is carried into the wslc container (a relay inside the session, or a port mapping to a loopback listener checked by the run's token), so a task written for hosted connections runs in the sandbox there as it does on Linux, in the same Linux container. Today a Runner on Windows treats the sandbox as missing and `sandbox.missing` decides (`docs/integrations.md`, "How a package runs"). The docs that say so change with it | none | M | on the Windows Server 2025 CI runner, a hosted task runs in the launcher's wslc container, reaches its slots through the Runner, and cannot open a socket or read outside its folders |
+| SANDBOX-29 | gVisor and the Runner's socket: `install-gvisor.sh` registers `runsc` with `--host-uds=open`, so a sandboxed task under `runtime: runsc` can connect to the Runner's socket in its run folder (the only host socket it can see). gVisor stays optional. `docs/sandbox.md` says what the flag allows | none | S | a test in the gVisor CI leg (`gvisor` in `.github/workflows/_shared.yml`) runs a hosted task under `runsc`, and it reaches its slots and ends with its end message |
+| SANDBOX-30 | The time limit of a sandboxed task: the launcher's default ceiling `limits.timeout_seconds` becomes 3600 seconds, the Runner's default time limit of a task. A task whose limit is over the ceiling is refused before it starts, in place of being lowered. The message names the service, the server it runs on and the setting with a path relative to that service's folders, never an absolute path, since a container's mounts make an absolute path misleading. Example: "Task `orders/prod/nightly-load` was not started: it allows itself 2 hours (`timeout: 2h`), but the sandbox launcher (`dbdatakit-sandbox`) on `runner-01` stops any run after 1 hour. Lower the task's `timeout`, or raise `limits.timeout_seconds` to at least 7200 in `sandbox.yaml` in the launcher's settings folder." `docs/sandbox.md` and `docs/integrations.md` ("How a package runs") change with it | none | S | tests: with the defaults, a task with `timeout: 2h` is refused with that message and never starts; a task with `timeout: 45m` runs; the launcher's default ceiling is 3600 |
 
 ## What exists today
 
@@ -136,8 +142,8 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
   reach anything the Runner's host can. A task of author code that declares the capability `hosted-connections` runs in a container of the
   sandbox launcher with the task host inside it, no network, no login and only its folders, and reaches the Runner through a socket in its run
   folder; any other version of author code runs in a process of its own only when an administrator allowed it (the posture setting
-  `unsandboxed`, scope `<package>@<version>`), labelled and audited (`docs/integrations.md`, "How a package runs"). Not on Windows, and not
-  in the console's embedded runner (SANDBOX-P56, SANDBOX-P57).
+  `unsandboxed`, scope `<package>@<version>`), labelled and audited (`docs/integrations.md`, "How a package runs"). Not on Windows yet
+  (SANDBOX-28).
 - **Hosted connections on the Runner:** a job's slot typed `IFilesConnection`, `IDatabaseConnection` or `IHttpConnection` opens as a handle the
   Runner's connector runtime serves over the runner protocol (`DbDataKit.Runner.Connectors`, `docs/integrations.md`, "Hosted connections"). The
   runtime holds the login, checks every call against the binding and the outbound list, traces it and audits it.
@@ -772,6 +778,11 @@ Which jobs run when is set by CI.
 What the early version leaves out, each to be worked out and split into tasks when it is next. The designs are in the sections above.
 
 - **More connection APIs:** documents, search, key-value, directory, messages, each with its connectors, connection fake and conformance suite.
+- **Writes over a Flight SQL connection:** a hosted `database/1` connection to a Flight SQL server reads only today (`ExecuteAsync` and
+  `WriteAsync` fail with `engine-read-only`, `Shared/src/DbDataKit.Connectors/README.md`, "Databases"). When a job needs to write to a Flight SQL
+  server, a task of its own adds Flight SQL's update calls (`CommandStatementUpdate`, a prepared statement's update, and ingest for `WriteAsync`)
+  to `DbDataKit.Connections.FlightSql`, so a server that accepts writes takes statements and batched inserts through the write gate as the other
+  engines do.
 - **Added connectors:** a connector package's manifest, trusting a specific version, the label and the audit (the section "Building and testing
   connectors"); then isolated connectors.
 - **Finer control:** a sandbox host list (needed only if CLI-8 keeps running `dotnet` for a compiled integration, whose restore would reach only the
@@ -824,7 +835,17 @@ Worked out with the owner on 2026-12-03; not split into tasks yet.
   no `secrets` grant; how the grants are versioned and shown on the Packages screen; and which subject owns the grants if ACTIONS and PUBLISHING
   use them too.
 
-### Shared ground with PLUGINS, PUBLISHING and the Runner
+### An administrator's override for a statement the parse refuses
+
+On a read-only binding, a statement passes only when both the word check and polyglot-sql's parse say it reads
+(`Shared/src/DbDataKit.Sql.Polyglot/README.md`). The parse refuses some statements the word check allowed: one it cannot classify
+(PostgreSQL's `table orders`, read as a column named `table`), one that takes a row lock (`select * from orders for share`), and one it cannot
+parse (SQL Server's `select 1 begin tran`). The job's author can usually write the same read another way (`select * from orders`).
+
+**Open questions.** Whether an administrator may let such a statement through on a read-only binding: for one statement text, for one task or
+package version, or for one binding; who may allow it and how it is labelled and audited; and whether a row lock (which blocks writers) may ever be
+allowed on a read-only binding, or only a statement the parse could not classify.
+
 
 PLUGINS plans an SDK of contract packages, a plugin manifest and loading plugins at run time. Four parts of this subject meet it.
 
@@ -929,13 +950,6 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
 
 ## Proposed decisions
 
-### SANDBOX-P27: the names and range of the handle limits in `server.yaml`
-
-Default, awaiting the owner. Ana writes `connections: { max_data_handles: 200 }` in the Runner's `server.yaml`. A job that opens 200 files at
-once then runs, and the 201st is refused with `handle-limit`. `max_data_handles: 5000` stops the start, naming the file and the line. Built:
-`max_connections` and `max_data_handles`, each a whole number from 1 to 4096 (`DbDataRunner/README.md`, "Hosted connections"). Options: (a) as
-built; (b) other names, such as `max_open_connections` and `max_open_files_and_results`; (c) another upper bound, or none. Recommendation: (a).
-
 ### SANDBOX-P28: a Runner whose polyglot-sql library does not load
 
 Default, awaiting the owner. Ana builds the Runner from source without running `DbDataBuild/scripts/fetch-native.sh`, or installs it on a
@@ -944,41 +958,6 @@ naming the script, and checks statements on read-only bindings by their words on
 it does for Build (`requiresVcRuntime` in `DbDataRunner/dist.json`). Options: (a) as built; (b) a query on a read-only hosted database
 connection is refused while the library is missing, naming it; (c) the Runner does not start without it. Recommendation: (a), since the
 connector's read-only login and the write gate still stand behind the lexical check, and a release always carries the library.
-
-### SANDBOX-P29: what the parse refuses that the word check allowed
-
-Default, awaiting the owner. Ben's job runs `table orders` (PostgreSQL) or `select * from orders for share` on a read-only slot. Both pass the
-word check. polyglot-sql reads `table orders` as a column named `table`, so the statement's kind is unknown and it is refused; `for share`
-takes a row lock, which blocks writers, and is refused. A text polyglot-sql cannot parse (SQL Server's `select 1 begin tran`) is refused too.
-Options: (a) as built: refuse; (b) let a statement through when only the parse objects and the word check allowed it. Recommendation: (a);
-`select * from orders` reads the same rows.
-
-### SANDBOX-P30: where polyglot-sql's pin and fetch script live
-
-Default, awaiting the owner. The library is now `Shared/src/DbDataKit.Sql.Polyglot`, used by Build and the Runner, but its pin, its fetch script
-and the folder it is fetched into stay in Build's folder (`DbDataBuild/scripts/polyglot.pin`, `DbDataBuild/scripts/fetch-native.sh`,
-`DbDataBuild/native/`), so the native cache, `scripts/check_native_cache.py` and Build's release need no change. Options: (a) as built;
-(b) move them to the root as DuckDB's are (`polyglot.pin`, `scripts/fetch-polyglot.sh`, `.polyglot/<rid>/`), with the cache action, the check,
-Build's scripts and docs in the same task. Recommendation: (b), as a task of its own.
-
-### SANDBOX-P40: writes over a Flight SQL connection
-
-Default, awaiting the owner. Ben's job holds a hosted `database/1` connection to a Flight SQL server and calls `ExecuteAsync("delete from
-staging.orders")` or `WriteAsync(staging.orders, batches)`. Built: both fail with `Unsupported` and the code `engine-read-only` before anything
-is sent, because the suite's Flight SQL client only reads (`FlightSqlCommand.ExecuteNonQuery` throws); queries and the catalog work
-(`Shared/src/DbDataKit.Connectors/README.md`, "Databases"). Options: (a) as built: a Flight SQL connection reads only, and a job writes through
-a connection to the database behind the server; (b) add Flight SQL's update calls (`CommandStatementUpdate`, a prepared statement's update,
-and ingest for `WriteAsync`) to `DbDataKit.Connections.FlightSql`, so a server that accepts writes takes statements and batched inserts through
-the write gate as the other engines do. Recommendation: (a) now, and (b) as a task of its own when a job needs to write to a Flight SQL
-server.
-
-### SANDBOX-P41: how parameters are written for an ODBC connection
-
-Default, awaiting the owner. Ben's job queries an ODBC data source with `select id from orders where changed > @since` and the parameter
-`since`. Built: the connector rewrites each `@name` to `?` (skipping strings, comments and quoted names) and binds the values in order, as the
-Flight SQL client does; a name with no value fails with `Syntax` and the code `parameter-missing`. Options: (a) as built: `@name`, as on SQL
-Server; (b) the text writes `?` and the values are bound in the order of the command's dictionary; (c) both, `?` taken when the text has no
-`@name`. Recommendation: (a): the names stay readable, a name used twice needs one value, and the same text works on Flight SQL.
 
 ### SANDBOX-P42: where an ODBC connection reads its catalog
 
@@ -1004,55 +983,13 @@ anything she gets:
 
 Options: keep these; or size the session from the machine (for example half its memory). Recommendation: keep them; every value is a setting.
 
-### SANDBOX-P45: the Workspace's package carries Bun, rather than its install downloading it
-
-Default, awaiting the owner. Ana installs the Workspace from its zip, its MSI or Scoop on a machine with no access to GitHub. Built: the release job
-downloads the Bun of `bun.pin` for the package's platform (from the Actions cache, hash-checked) and puts it in `bun/` beside the program, so every
-install method brings it and an install needs no network; each package is about 35 MB larger (the Linux zip is 49 MB). Options: (a) as built;
-(b) the install downloads Bun from the pin's address at install time, which keeps the package small but fails offline and needs the same code in
-`install.sh`, `install.ps1`, the MSI and Scoop; (c) a separate release asset installed by a command, as the Gateway's PDF export component is.
-Recommendation: (a).
-
-### SANDBOX-P46: which Bun wins when an administrator names one and the package carries one
-
-Default, awaiting the owner. Ana sets `apps.bun: /opt/bun-1.3.15/bun` and allows its hash, and the package's `bun/bun` is there too. Built: the
-rules are `apps.bun`, `DBDATAKIT_BUN`, the package's `bun/`, a checkout's `.bun/`, then the `PATH`, so the program she named runs. Options: (a) as
-built; (b) the package's `bun/` first, so another Bun runs only when that folder is removed. Recommendation: (a): a named program is still checked
-against the pin and the allowed hashes, so naming one cannot bypass the check.
-
-### SANDBOX-P47: the setting that allows another Bun
-
-Default, awaiting the owner. Ana writes `apps: { allowedBunSha256: [4b1d...] }` in the Workspace's `server.yaml`. Built: a list of SHA-256 values,
-64 hexadecimal characters each, in either letter case; anything else stops the settings from loading, naming the file and the line; the list is
-empty by default. A build with an allowed program has `bun.allowed_by: apps.allowedBunSha256` and `pinned: false` in its `result.json`, its first
-note says so, and the Builds tab shows "Not the pinned Bun". Options: (a) as built; (b) another name (`allowed_bun_sha256`, in the snake case of
-other sections; the `apps:` keys are camel case today); (c) also allow by version, which a hash cannot fake but a version string can.
-Recommendation: (a).
-
-### SANDBOX-P48: the Gateway's `apps build` and the pin
-
-Default, awaiting the owner. Ben runs `dbdatagateway apps build --src app --out dist` on his laptop with Bun 1.2 on his `PATH`. Built: the Workspace
-checks every Bun against the pin; the Gateway's command line keeps its rules (a `.bun/` folder is checked against the `bun.pin` beside it, any other
-Bun runs as it is), and its package does not carry Bun. Options: (a) as built; (b) `apps build` checks every Bun against the built-in pin too, with
-an `--allow-bun-sha256` option, and the Gateway's package carries Bun as the Workspace's does. Recommendation: (b), as a task of its own, so an app
-built by hand and one built on the Workspace use the same program.
-
 ### SANDBOX-P49: Bun's licence in the Workspace's package
 
 Awaiting the owner. The Workspace's package now redistributes Bun's program. Bun is MIT licensed, and its program links JavaScriptCore (WebKit),
 which is under the LGPL 2. Built: the package carries the program and a copy of `bun.pin`, with no licence text of Bun's. Options: (a) add Bun's
 licence file (from the pinned release's tag, hash-checked like the archive) to `bun/`, and a line to the package's notices; (b) leave it as built;
-(c) drop Bun from the package and go back to an install-time download (SANDBOX-P45 (b)). Recommendation: (a), after a check of what the LGPL asks of
+(c) drop Bun from the package and go back to an install-time download. Recommendation: (a), after a check of what the LGPL asks of
 a redistributed program that links it.
-
-### SANDBOX-P50: the manifest key `built_against.kit`
-
-Default, awaiting the owner. The job library is `DbDataKit.Jobs`, but a package manifest still writes its contract as
-`built_against: { dotnet: "10.0", kit: "1", protocol: dbdatakit.runner.v1 }`, because `package/1` is frozen; the C# property is now
-`BuiltAgainst.Jobs` and the Runner's refusal says "built against DbDataKit.Jobs contract 0". Options: (a) as built: the key keeps its name;
-(b) rename the key to `jobs` in place, as the owner allowed for `access:` on 2026-11-12, re-recording the hash: a manifest that says `kit:`
-then fails, naming the new key; (c) rename it in a `package/2`, the reader taking both. Recommendation: (b) now, while the suite is before its
-first stable release and every package is rebuilt by `package build` anyway.
 
 ### SANDBOX-P51: the old word in the index of subjects
 
@@ -1070,23 +1007,6 @@ test, and Slack's Block Kit. `check_kit_name.py` refuses only the old library na
 built; (b) rename the agent kit too (for example "agent files"), and the console's `kit` id where it is still read. Recommendation: (a) for the
 agent kit, whose name says what it is; (b) for the console's `kit` id as a task of the subject that owns it.
 
-### SANDBOX-P53: a compiled project that still references the old packages
-
-Default, awaiting the owner. A csx integration that names the old namespace fails `package build` with `DBD-INT-RENAMED`, naming the new
-name. A compiled .NET project with a `<PackageReference>` to an old package name fails at restore with NuGet's "package not found",
-which does not name `DbDataKit.Jobs`; the release note says what to do. Options: (a) as built; (b) publish a last version of each old package
-whose build target fails with a message naming the new package. Recommendation: (a): no package of the old names has had a stable release.
-
-### SANDBOX-P54: where "transpile one statement" lives
-
-Default, awaiting the owner. Build renders one query at a time and called its own facade's `TranspileOne`, which transpiles a text and fails
-with status 5, "Expected one statement, got 2.", when the text holds more than one. With the facade gone, the call is now
-`PolyglotSql.TranspileOne` in the shared library, beside `Transpile`, with a test there; Build's renderers, planner and tests call it.
-Example: `PolyglotSql.TranspileOne("SELECT a FROM t ORDER BY a LIMIT 10", "duckdb", "tsql")` returns the T-SQL with `TOP 10`, and
-`PolyglotSql.TranspileOne("SELECT 1; SELECT 2", "duckdb", "tsql")` returns status 5 and no SQL. Options: (a) as built, in the shared library;
-(b) a small static class in `DbDataBuild.Sql` over `PolyglotSql.Transpile`, since only Build calls it today. Recommendation: (a): it is
-not specific to Build, and the Runner or a sync script check can use it.
-
 ### SANDBOX-P55: where a manifest says a task is written for hosted connections
 
 Default, awaiting the owner. `package/1` is frozen, so the marker is a capability, a free label the frozen reader already takes: a task
@@ -1097,43 +1017,6 @@ is refused until Ana allows version 5, and then `pull` still runs sandboxed. Opt
 (`hosted: true`), the reader taking both; (c) the same key added to `package/1` in place, as the owner allowed for `access:` on 2026-11-12,
 re-recording its hash. Recommendation: (a): no format changes, and a task is the unit that runs.
 
-### SANDBOX-P56: the console's embedded runner
-
-Default, awaiting the owner. The console's embedded runner (`RunnerHost` inside `dbdatakit`) has no `sandbox:` section, so it applies no rule
-to author code: a package it runs starts in a process of its own as before, unlabelled, with no allowance asked. Example: a console that serves
-`prod` itself runs Ben's `supplier-orders` 4 without Ana allowing it, while a `dbdatarunner` of the same install refuses it. Options: (a) as
-built, until the embedded runner is removed or reviewed; (b) the console reads a `sandbox:` section in `settings.yaml` and applies the same rule
-(a task of the console subject or this one); (c) the embedded runner refuses author code and runs only the console's system tasks.
-Recommendation: (b), with the same default (`refuse`) as the Runner.
-
-### SANDBOX-P57: a Runner on Windows
-
-Default, awaiting the owner. The sandboxed task reaches the Runner through a Unix socket in its run folder, which wslc's file sharing does not
-carry, so a Runner on Windows treats the sandbox as missing and `sandbox.missing` decides. Example: on a Windows Server 2025 Runner with the
-launcher installed, a hosted task fails naming `sandbox.missing` at `refuse`, and at `allow` runs in its own process labelled Unsandboxed
-(allowed). Options: (a) as built (wslc is for development and test anyway); (b) a later task that carries the runner protocol into a wslc
-container (a relay inside the session, or a port mapping to a loopback listener checked by the token). Recommendation: (a) now, (b) when a
-Windows development install needs sandboxed integrations.
-
-### SANDBOX-P58: gVisor and the Runner's socket
-
-Default, awaiting the owner; not checked on gVisor. gVisor's `runsc` refuses a connection to a host Unix socket in a bind mount unless it is
-registered with `--host-uds=open`, and `install-gvisor.sh` does not pass it. Under `runtime: runsc` a sandboxed task would then fail to reach
-the Runner's socket and end without an end message. Example: Ana installs with `--sandbox-gvisor`; Ben's hosted task starts and fails with "The
-run could not be carried out against the runner at unix:/work/runner.sock". Options: (a) register runsc with `--host-uds=open` (the container may
-connect to host sockets it can see, and it sees only the one in its run folder); (b) carry the protocol over the container's standard input
-and output instead of a socket; (c) leave gVisor for the Workspace's builds only. Recommendation: (a), with a test under runsc in the gVisor CI
-leg.
-
-### SANDBOX-P59: the time limit of a sandboxed task
-
-Default, awaiting the owner. A sandboxed task runs at most the launcher's `limits.timeout_seconds`, 600 seconds by default, while the Runner's
-default time limit of a task is one hour; a longer limit is lowered to the ceiling and the run's log says so. Example: Ben's nightly load
-declares `timeout: 2h`; in the sandbox it is stopped at 10 minutes, and its log says "The task's time limit in seconds of 7200 is over the
-sandbox launcher's ceiling of 600". Options: (a) as built: the administrator raises the ceiling in `/etc/dbdatakit-sandbox/sandbox.yaml`;
-(b) raise the launcher's default ceiling to the Runner's default (3600); (c) refuse the run instead of lowering. Recommendation: (b), since the
-Runner's default would otherwise be cut for every sandboxed task.
-
 ### SANDBOX-P60: which code is the suite's
 
 Default, awaiting the owner. Suite code runs as before, labelled Provided by the suite: a package run by a runtime package, the built-in
@@ -1143,30 +1026,6 @@ executable that runs another program on the Runner. Example: a package launched 
 `views-export` package launched as `dbdatakit` runs as before. Options: (a) as built; (b) a runtime package an administrator trusts (any
 `runtime: true` package) also counts as the suite's; (c) a published package signed by the suite's own key counts as the suite's.
 Recommendation: (a) now, (c) once PUBLISHING signs the suite's packages.
-
-### SANDBOX-P61: what a hosted task does at `sandbox.missing: allow`
-
-Default, awaiting the owner. With no sandbox and `allow`, a task written for hosted connections runs in a process of its own, labelled and
-audited, and the Runner still gives it no login: `ResolveConnection` is refused and no slot variable is set. Example: Ben's hosted
-`supplier-orders` 6 runs on a laptop Runner with no Docker; it reaches its slots as handles, as it would in the sandbox. Options: (a) as built;
-(b) it runs fully as before the sandbox, with `ResolveConnection` served. Recommendation: (a): the task is written for handles, and a login
-in its process would be a step back with nothing gained.
-
-### SANDBOX-P62: the shared copies of the task host
-
-Default, awaiting the owner. The Runner shares the task host under `runner/taskhost/<hash of its files>`, so each Runner release adds a folder
-under the launcher's `shared` (about the size of the task host's folder), and package versions add one each under `runner/packages/<hash>`.
-SANDBOX-13 removes a package version's folder; nothing removes an old task host's. Options: (a) SANDBOX-13 also removes a task host folder no
-Runner on the machine uses; (b) the install removes the previous release's folder; (c) an administrator removes them by hand, as old package
-folders today. Recommendation: (a).
-
-### SANDBOX-P63: the trial-run route
-
-Default, awaiting the owner. The command keeps its old name as a verb that warns (`package require-sandbox-run`), while the API route was
-renamed outright: `PUT /api/v1/settings/require_trial_run`, and `require_sandbox_run` is answered 404. A requirement stored under the old name
-still applies. Example: a script that called `PUT .../require_sandbox_run` now fails until it is changed; the release notes say so. Options:
-(a) as built; (b) keep the old route as well, answering with a warning header, for one release. Recommendation: (a): the suite is before its
-first stable release and the console, the one caller, moved with it.
 
 ## Needs from other subjects
 
