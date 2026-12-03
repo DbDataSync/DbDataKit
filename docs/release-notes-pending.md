@@ -544,7 +544,7 @@ example the variable names of plan 33 SC31a).
 
 ## A semantic ad hoc table writes its rows as a table block
 
-- **Breaking: a `table` registration of the semantic engine writes `columns` with a type each and every row as a list in that order, the block of a table file.** A document with a `descriptor` and `schema.fields`, or with rows written as objects of column to value, is refused with `table_old_shape`, naming the table; a saved run record replayed with such a document fails the same way, naming the record's file. A value that does not cast to its column's type, a row with too few or too many values, a NULL in a `nullable: false` column and two rows with the same key are `table_rows_invalid` at the row (`$.rows[1]`). The registration's descriptor is built from the columns and now profiles every column, and the extractor's tables come out in the new shape with their `provenance`. What to do: rewrite each table document you keep. For example,
+- **Breaking: a `table` registration of the semantic engine writes `columns` with a type each and every row as a list in that order, the block of a table file.** A document with a `descriptor` and `schema.fields`, or with rows written as objects of column to value, is refused with `table_old_shape`, naming the table; a saved run record replayed with such a document fails the same way, naming the record's file. A value that is not of its column's type, a row with too few or too many values, a NULL in a `nullable: false` column and two rows with the same key are `table_rows_invalid` at the row (`$.rows[1]`). The registration's descriptor is built from the columns and now profiles every column, and the extractor's tables come out in the new shape with their `provenance`. What to do: rewrite each table document you keep. For example,
 
   ```json
   {"kind": "table", "name": "adhoc.user_territories",
@@ -561,4 +561,4 @@ example the variable names of plan 33 SC31a).
    "rows": [["Pacific", "WST-01"]]}
   ```
 
-  A column's type is `string`, `integer`, `number`, `boolean`, `date` or `datetime`; `key: true` marks a key column.
+  A column's type is `string`, `integer`, `number`, `boolean`, `date` or `datetime`; `key: true` marks a key column. `docs/semantic/combine.md` lists the values each type takes.

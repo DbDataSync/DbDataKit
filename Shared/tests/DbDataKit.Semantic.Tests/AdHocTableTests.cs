@@ -7,7 +7,7 @@ namespace DbDataKit.Semantic.Tests;
 
 /// <summary>
 /// The table document of an ad hoc table: typed `columns` and rows as lists, the block of the table file. Its values are cast to the column types
-/// by the shared table file loader, and a document in the shape from before the block is refused by name.
+/// by the engine with no database, and a document in the shape from before the block is refused by name.
 /// </summary>
 public class AdHocTableTests
 {
@@ -87,10 +87,10 @@ public class AdHocTableTests
     }
 
     [Theory]
-    [InlineData("""[["Pacific", "many"]]""", "$.rows[0]", "`many` is not a value of `reps` (BIGINT)")]
+    [InlineData("""[["Pacific", "many"]]""", "$.rows[0]", "Row 0: `many` is not a value of `reps` (integer)")]
     [InlineData("""[["Pacific", 1], ["Atlantic"]]""", "$.rows[1]", "The row has 1 value(s) and `columns` names 2")]
     [InlineData("""[["Pacific", 1], ["Atlantic", 2], ["Pacific", 3]]""", "$.rows[2]", "Rows 0 and 2: the two rows have the same key (territory)")]
-    [InlineData("""[["Pacific", 1], [null, 2]]""", "$.rows[1]", "`territory` is NOT NULL")]
+    [InlineData("""[["Pacific", 1], [null, 2]]""", "$.rows[1]", "Row 1: `territory` has `nullable: false`")]
     public void ARowThatDoesNotFitItsColumnsIsRefusedAtItsIndex(string rows, string path, string message)
     {
         var doc = Doc($$"""
@@ -106,6 +106,49 @@ public class AdHocTableTests
         Assert.Equal("table_rows_invalid", error.Code);
         Assert.Equal(path, error.Path);
         Assert.Contains(message, error.Message);
+    }
+
+    [Fact]
+    public void ADatetimeIsHandedOnAsIsoTextAndANumberKeepsItsDigits()
+    {
+        var registry = new TableRegistry(NewCatalog(), _ => []);
+        Assert.Empty(registry.RegisterTable(Doc("""
+            {"spec_version": "0.3", "kind": "table", "name": "adhoc.readings",
+             "columns": [{"name": "at", "type": "datetime"}, {"name": "value", "type": "number"}],
+             "rows": [["2025-07-01T10:30:00", 1234567890.123456789], ["2025-07-02 08:00:00.25", "-1.5e2"], ["2025-07-03", 0]]}
+            """), out var table));
+
+        Assert.Equal(["2025-07-01 10:30:00", "2025-07-02 08:00:00.25", "2025-07-03 00:00:00"], table!.Rows.Select(r => r["at"]));
+        Assert.Equal([1234567890.123456789m, -150m, 0m], table.Rows.Select(r => r["value"]));
+    }
+
+    [Theory]
+    [InlineData("boolean", "\"yes\"", "`yes` is not a value of `v` (boolean)")]
+    [InlineData("date", "\"2025-13-01\"", "`2025-13-01` is not a value of `v` (date)")]
+    [InlineData("datetime", "\"soon\"", "`soon` is not a value of `v` (datetime)")]
+    [InlineData("number", "\"1,5\"", "`1,5` is not a value of `v` (number)")]
+    [InlineData("integer", "1.5", "`1.5` is not a value of `v` (integer)")]
+    public void AValueThatIsNotOfItsColumnsTypeIsRefused(string type, string value, string message)
+    {
+        var registry = new TableRegistry(NewCatalog(), _ => []);
+        var errors = registry.RegisterTable(Doc($$"""
+            {"spec_version": "0.3", "kind": "table", "name": "adhoc.values",
+             "columns": [{"name": "v", "type": "{{type}}"}], "rows": [[{{value}}]]}
+            """), out _);
+        var error = Assert.Single(errors);
+        Assert.Equal("$.rows[0]", error.Path);
+        Assert.Contains(message, error.Message);
+    }
+
+    [Fact]
+    public void TwoKeysWrittenDifferentlyAreTheSameKeyWhenTheirValuesAre()
+    {
+        var registry = new TableRegistry(NewCatalog(), _ => []);
+        var errors = registry.RegisterTable(Doc("""
+            {"spec_version": "0.3", "kind": "table", "name": "adhoc.ids",
+             "columns": [{"name": "id", "type": "integer", "key": true}], "rows": [[1], ["01"]]}
+            """), out _);
+        Assert.Contains("Rows 0 and 1: the two rows have the same key (id)", Assert.Single(errors).Message);
     }
 
     [Fact]
