@@ -172,27 +172,32 @@ public sealed class DirectoryAttributeTests : IDisposable
 
     [Theory]
     [MemberData(nameof(StateEngines.Engines), MemberType = typeof(StateEngines))]
-    public void The_admin_api_lists_adds_and_removes_attribute_mappings(string engine)
+    public async Task The_admin_api_lists_adds_and_removes_attribute_mappings(string engine)
     {
         var home = Open(engine);
         var api = new IdentityAdminApi(home.Database, "https://home.example.invalid");
         JsonNode Body(string group, string attribute, string value) => new JsonObject { ["source"] = "entra", ["group"] = group, ["attribute"] = attribute, ["value"] = value };
 
-        Assert.Equal(403, api.Handle("POST", "attribute-mappings", Body(EastGroup, "region", "east"), isAdmin: false, "x").Status);
-        Assert.Equal(200, api.Handle("POST", "attribute-mappings", Body(EastGroup, "region", "east"), true, "x").Status);
-        Assert.Equal(200, api.Handle("POST", "attribute-mappings", Body(EastGroup, "region", "east"), true, "x").Status);     // again: still one
-        var listed = api.Handle("POST", "attribute-mappings", Body(WestGroup, "region", "west"), true, "x");
+        Assert.Equal(403, (await Handle(api, "POST", "attribute-mappings", Body(EastGroup, "region", "east"), admin: false)).Status);
+        Assert.Equal(200, (await Handle(api, "POST", "attribute-mappings", Body(EastGroup, "region", "east"), admin: true)).Status);
+        Assert.Equal(200, (await Handle(api, "POST", "attribute-mappings", Body(EastGroup, "region", "east"), admin: true)).Status);     // again: still one
+        var listed = await Handle(api, "POST", "attribute-mappings", Body(WestGroup, "region", "west"), admin: true);
         var rows = listed.Body!["attribute_mappings"]!.AsArray();
         Assert.Equal(2, rows.Count);
-        Assert.Equal(2, api.Handle("GET", "attribute-mappings", null, true, "x").Body!["attribute_mappings"]!.AsArray().Count);
+        Assert.Equal(2, (await Handle(api, "GET", "attribute-mappings", null, admin: true)).Body!["attribute_mappings"]!.AsArray().Count);
         Assert.Equal("region", rows[0]!["attribute"]!.GetValue<string>());
 
-        Assert.Equal(400, api.Handle("POST", "attribute-mappings", Body(EastGroup, "Not A Name", "east"), true, "x").Status);
-        Assert.Equal(400, api.Handle("POST", "attribute-mappings", new JsonObject { ["source"] = "entra", ["group"] = EastGroup }, true, "x").Status);
+        Assert.Equal(400, (await Handle(api, "POST", "attribute-mappings", Body(EastGroup, "Not A Name", "east"), admin: true)).Status);
+        Assert.Equal(400, (await Handle(api, "POST", "attribute-mappings", new JsonObject { ["source"] = "entra", ["group"] = EastGroup }, admin: true)).Status);
 
         var id = rows[0]!["id"]!.GetValue<string>();
-        Assert.Equal(204, api.Handle("DELETE", $"attribute-mappings/{id}", null, true, "x").Status);
-        Assert.Equal(404, api.Handle("DELETE", $"attribute-mappings/{id}", null, true, "x").Status);
+        Assert.Equal(204, (await Handle(api, "DELETE", $"attribute-mappings/{id}", null, admin: true)).Status);
+        Assert.Equal(404, (await Handle(api, "DELETE", $"attribute-mappings/{id}", null, admin: true)).Status);
         Assert.Single(home.Directory.AttributeMappings());
     }
+
+    /// <summary>A call of the admin API as a person holding the admin role, or only viewer, through a pipeline with no audit.</summary>
+    private static Task<IdentityAdminResult> Handle(IdentityAdminApi api, string method, string path, JsonNode? body, bool admin) =>
+        api.HandleAsync(method, path, body, new DbDataKit.Operations.OperationCaller("x", OperationEndpoints.RoleNames(admin ? ServerRole.Admin : ServerRole.Viewer), DbDataKit.Operations.OperationConnection.Web),
+            new DbDataKit.Operations.OperationPipeline());
 }

@@ -50,7 +50,7 @@ public static class OperationSurface
 /// <summary>
 /// Finds a role check in a handler by reading the code it runs: the handler's own method, and the methods of the same assembly it calls (async and lambda bodies included), a few calls deep. A role check is a
 /// call to the role tables of the trust library (<c>ServerRoles</c>, <c>ManagementAuthorization</c>), to <c>IsInRole</c>, a read of <see cref="OperationCaller.Roles"/>, or any use of the type <c>ServerRole</c>
-/// (left out for a handler that stores roles as data and checks none).
+/// (left out for a handler that stores roles as data and checks none, which may also call <c>ServerRoles.Names</c> and <c>ServerRoles.TryParse</c> to keep and show them).
 /// It reads instructions and resolves the members they name; it never runs the handler.
 /// </summary>
 public static class RoleChecks
@@ -64,6 +64,9 @@ public static class RoleChecks
         "DbDataKit.Web.Trust.ServerRoles",
         "DbDataKit.Web.Trust.ManagementAuthorization",
     };
+
+    /// <summary>The calls of <c>ServerRoles</c> that turn roles into names and names into roles: allowed to an operation that stores roles, a check for any other.</summary>
+    private static readonly HashSet<string> RoleNameConversions = new(StringComparer.Ordinal) { "Names", "TryParse" };
 
     private static readonly Dictionary<short, OpCode> Codes = typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
         .Select(f => (OpCode)f.GetValue(null)!).ToDictionary(o => o.Value);
@@ -154,6 +157,8 @@ public static class RoleChecks
     {
         var declaring = called.DeclaringType;
         if (declaring == typeof(OperationCaller) && called.Name == "get_Roles") return "reads OperationCaller.Roles";
+        // an operation that stores roles turns them into names and back to keep and show them, which compares nothing
+        if (storesRoles && declaring?.FullName == "DbDataKit.Web.Trust.ServerRoles" && RoleNameConversions.Contains(called.Name)) return null;
         if (declaring?.FullName is { } name && RoleTables.Contains(name)) return $"calls {declaring.Name}.{called.Name}";
         if (called.Name == "IsInRole") return $"calls {declaring?.Name}.IsInRole";
         if (storesRoles) return null;

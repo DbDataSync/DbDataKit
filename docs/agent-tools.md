@@ -180,11 +180,11 @@ in the console. An agent of a viewer that calls `user_list` reads:
 'user list' needs the role 'admin', and <account id> holds viewer here. Nothing ran.
 ```
 
-The endpoint also offers the operations of the servers the console manages: the Workspace, the Runner and the Gateway. Each server writes its
-operations once, with `DbDataKit.Operations`, and its own screens and command line use them. The console offers them beside its own, so there is
-one endpoint, one inbox and one audit, and no server's action is written a second time as a console operation. The Workspace and the Gateway
-offer their operations today ([The Workspace's tools](#the-workspaces-tools), [The Gateway's tools](#the-gateways-tools)); the Runner does not
-have operations yet.
+The endpoint also offers the operations of the servers the console manages: the Workspace, the Runner, the Gateway and the identity home. Each
+server writes its operations once, with `DbDataKit.Operations`, and its own screens and command line use them. The console offers them beside its
+own, so there is one endpoint, one inbox and one audit, and no server's action is written a second time as a console operation. The Workspace,
+the Gateway and the identity home offer their operations today ([The Workspace's tools](#the-workspaces-tools), [The Gateway's
+tools](#the-gateways-tools), [The identity home's tools](#the-identity-homes-tools)); the Runner does not have operations yet.
 
 - **The tool's name** is the operation's, then `_on_` and the server's name in lower-case words. Example: the operation `package publish` of the
   Runner named `Runner East` is the tool `package_publish_on_runner_east`, and its description ends with "on the server runner-east". Its input and
@@ -281,6 +281,47 @@ The Gateway records the calls of these tools in the audit of its state, as yours
 
 A change waits in your inbox on the console, as any other agent's change. The Gateway's `mcp` module has an inbox of its own for its end users'
 agents, and a change made through the console never waits there.
+
+### The identity home's tools
+
+An agent administers an identity home with these tools: the people who sign in through it, their groups and roles, the apps that sign in
+through it, and access tokens. The home is `dbdatakit identity run`, or a Gateway with its `identity` module on. The console offers the tools
+of each home it is paired with. The tool names below are for a home paired under the name `Identity home`; each name ends with the name the home
+was paired under, so a Gateway named `Edge gateway` that serves a home offers `group_create_on_edge_gateway`.
+
+| Tool | What it does |
+| --- | --- |
+| `person_list_on_identity_home` | lists the people, with their addresses, groups and the ways each signs in |
+| `person_invite_on_identity_home` | makes an invitation link for a new person; the link is in the answer once |
+| `person_disable_on_identity_home`, `person_enable_on_identity_home` | stops a person signing in, ending their sessions and tokens, or lets them in again |
+| `group_list_on_identity_home`, `group_create_on_identity_home`, `group_remove_on_identity_home` | lists, makes or removes groups |
+| `group_member_add_on_identity_home`, `group_member_remove_on_identity_home` | puts a person in a group or takes them out |
+| `role_assignment_list_on_identity_home`, `role_assignment_set_on_identity_home`, `role_assignment_remove_on_identity_home` | lists, gives or removes roles of a person or a group on a server, a project or an app |
+| `app_client_list_on_identity_home`, `app_client_register_on_identity_home`, `app_client_remove_on_identity_home` | lists, registers or removes the apps that sign in through the home; a new client's secret is in the answer once |
+| `group_mapping_list_on_identity_home`, `group_mapping_set_on_identity_home`, `group_mapping_remove_on_identity_home` | lists, sets or removes the roles an Entra or Windows group gives its members |
+| `attribute_mapping_list_on_identity_home`, `attribute_mapping_add_on_identity_home`, `attribute_mapping_remove_on_identity_home` | lists, adds or removes the attribute values an Entra or Windows group gives its members |
+| `access_token_list_on_identity_home`, `access_token_revoke_on_identity_home` | lists anyone's access tokens, never a secret, or revokes one |
+| `service_account_list_on_identity_home`, `service_account_create_on_identity_home`, `service_account_remove_on_identity_home` | lists, makes or removes service accounts |
+| `service_account_token_create_on_identity_home` | makes a token of a service account; the token is in the answer once |
+
+Every tool needs `admin` on the server that hosts the home. The Identity home screen calls the same operations, so a click there and an agent's
+call are refused with the same sentence:
+
+```
+'role-assignment set' needs the role 'admin', and <account id> holds viewer here. Nothing ran.
+```
+
+An agent's change to who may sign in and what they may do waits for you every time, as `user_update` does on the console: inviting, disabling or
+enabling a person, a group's members, a role assignment, a group mapping, an attribute mapping and a service account each ask on their own. A
+removal asks every time through its trait `deletes`. An invitation, a client's secret and a service account's token leave in the agent's answer,
+so they carry the trait `outward` and ask every time too. Example: Ana asks her agent to give the group `Analysts` the role `author` on the
+Workspace. The agent calls `group_list_on_identity_home` to find the group's id, which runs at once, then `role_assignment_set_on_identity_home`,
+which waits in Ana's inbox until she approves it.
+
+The home records each change and each refusal as yours: `dbdatakit identity run` in `management-audit.log` in its directory, a Gateway in the
+audit of its state. The entry names the operation (`role-assignment.set`) and what it acted on as its target (the person or group, a group's
+name, an attribute, an id), with the agent's MCP client in its details, and nothing else of the input. A read on the screen is not recorded
+there. The console records every call of an agent, reads included, in the install's audit.
 
 What happens to a call:
 
