@@ -69,6 +69,10 @@ PRODUCTS = {
     "dbdataworkspace": "DbDataWorkspace",
     "dbdatabuild": "DbDataBuild",
 }
+# a product whose commands are partly written in shared libraries (Build's commands, which the Workspace runs in process too): their folders under Shared/src
+SHARED_SOURCES = {
+    "dbdatabuild": "DbDataKit.Build.",
+}
 NOUN_DEF = r'new(?:\s+Noun)?\(\s*"(?P<noun>[a-z][a-z-]*)"\s*,\s*"[^"]*"\s*,\s*\['      # a noun: its name, one line of help, then its verbs
 # a verb: `new Verb("run", ...` or a product's helper that makes one, `Forward(cli, "set", "one line of help", EffectClass.X, ...`
 VERB_DEF = r'(?:new\s+Verb\(\s*"(?P<verb>[a-z][a-z-]*)"|\w+\((?:\w+\s*,\s*)*"(?P<verb2>[a-z][a-z-]*)"\s*,\s*"(?:[^"\\]|\\.)*"\s*,\s*EffectClass\.)'
@@ -135,7 +139,10 @@ def commands_of(root, product):
     folder = os.path.join(root, PRODUCTS[product])
     shared = shared_nouns(root)
     found = set()
-    for path in cs_files(os.path.join(folder, "src")):
+    sources = [os.path.join(folder, "src")]
+    if product in SHARED_SOURCES and os.path.isdir(os.path.join(root, "Shared", "src")):
+        sources += [os.path.join(root, "Shared", "src", name) for name in sorted(os.listdir(os.path.join(root, "Shared", "src"))) if name.startswith(SHARED_SOURCES[product])]
+    for path in (p for source in sources for p in cs_files(source)):
         text = read(path)
         current = None
         for match in TOKENS.finditer(text):

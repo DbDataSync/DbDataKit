@@ -36,19 +36,19 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\DbDataBuild.Core\DbDataBuild.Core.csproj" />
+    <DbDataKitReference Include="Build.Core" />
     <ProjectReference Include="..\..\src\DbDataBuild.Tui\DbDataBuild.Tui.csproj" />
-    <ProjectReference Include="..\..\src\DbDataBuild.Models\DbDataBuild.Models.csproj" />
+    <DbDataKitReference Include="Build.Models" />
     <ProjectReference Include="..\..\src\DbDataBuild.Cli\DbDataBuild.Cli.csproj" />
-    <ProjectReference Include="..\..\src\DbDataBuild.Sql\DbDataBuild.Sql.csproj" />
-    <ProjectReference Include="..\..\src\DbDataBuild.Targets.DuckDb\DbDataBuild.Targets.DuckDb.csproj" />
-    <ProjectReference Include="..\..\src\DbDataBuild.Define\DbDataBuild.Define.csproj" />
-    <ProjectReference Include="..\..\src\DbDataBuild.Targets\DbDataBuild.Targets.csproj" />
-    <ProjectReference Include="..\..\src\DbDataBuild.State\DbDataBuild.State.csproj" />
-    <ProjectReference Include="..\..\src\DbDataBuild.Execution\DbDataBuild.Execution.csproj" />
-    <ProjectReference Include="..\..\src\DbDataBuild.Planning\DbDataBuild.Planning.csproj" />
-    <ProjectReference Include="..\..\src\DbDataBuild.Apply\DbDataBuild.Apply.csproj" />
-    <ProjectReference Include="..\..\src\DbDataBuild.Lowering\DbDataBuild.Lowering.csproj" />
+    <DbDataKitReference Include="Build.Sql" />
+    <DbDataKitReference Include="Build.Targets.DuckDb" />
+    <DbDataKitReference Include="Build.Define" />
+    <DbDataKitReference Include="Build.Targets" />
+    <DbDataKitReference Include="Build.State" />
+    <DbDataKitReference Include="Build.Execution" />
+    <DbDataKitReference Include="Build.Planning" />
+    <DbDataKitReference Include="Build.Apply" />
+    <DbDataKitReference Include="Build.Lowering" />
   </ItemGroup>
 
 

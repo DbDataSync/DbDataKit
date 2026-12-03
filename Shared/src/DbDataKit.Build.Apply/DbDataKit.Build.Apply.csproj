@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Build.Core\DbDataKit.Build.Core.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.State\DbDataKit.Build.State.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Execution\DbDataKit.Build.Execution.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Planning\DbDataKit.Build.Planning.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Targets\DbDataKit.Build.Targets.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DbDataBuild.Tests.Unit" />
+    <InternalsVisibleTo Include="DbDataBuild.Tests.Conformance" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>DbDataBuild.Apply</RootNamespace>
+    <Version>0.4.0</Version>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="DbDataKit.Schema" />   <!-- the structure model moved to the shared library; the types keep their names -->
+    <Using Include="DbDataKit.Schema.Planning" />
+    <Using Include="DbDataKit.Transfer.IStatementLog" Alias="IStatementLog" />   <!-- the statement log is the shared gate's; the names stay -->
+    <Using Include="DbDataKit.Transfer.StatementLogEntry" Alias="StatementLogEntry" />
+    <Using Include="DbDataKit.Transfer.MemoryStatementLog" Alias="MemoryStatementLog" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="DbDataKit.Tracking.Build" />   <!-- the tracking definition, streams, module and store moved to the shared library; the types keep their names -->
+  </ItemGroup>
+
+</Project>

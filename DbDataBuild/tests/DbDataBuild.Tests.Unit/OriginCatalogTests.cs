@@ -431,14 +431,15 @@ public class OriginCatalogTests
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null && !File.Exists(Path.Combine(dir.FullName, "DbDataBuild.slnf"))) dir = dir.Parent;
-        var text = File.ReadAllText(Path.Combine(dir!.FullName, "src/DbDataBuild.Execution/OdbcCatalogClient.cs"));
+        var text = File.ReadAllText(Path.Combine(dir!.FullName, "../Shared/src/DbDataKit.Build.Execution/OdbcCatalogClient.cs"));
         // the catalog functions only: nothing that prepares or executes a statement is imported from the driver manager
         Assert.DoesNotContain("SQLExecDirect", text);
         Assert.DoesNotContain("SQLExecute", text);
         Assert.DoesNotContain("SQLPrepare", text);
         Assert.DoesNotContain("SQLBulkOperations", text);
         Assert.DoesNotContain("SQLSetPos", text);
-        var users = Directory.EnumerateFiles(Path.Combine(dir.FullName, "src"), "*.cs", SearchOption.AllDirectories)
+        var users = new[] { Path.Combine(dir.FullName, "src") }.Concat(Directory.EnumerateDirectories(Path.Combine(dir.FullName, "..", "Shared", "src"), "DbDataKit.Build.*"))
+            .SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories))
             .Where(f => !f.Contains("/obj/") && !f.Contains("\\obj\\") && File.ReadAllText(f).Contains("DllImport(\"ddb-odbc\")")).Select(f => Path.GetFileName(f)).ToList();
         Assert.Equal(["OdbcCatalogClient.cs"], users);
     }

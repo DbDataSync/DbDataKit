@@ -10,7 +10,7 @@ namespace DbDataKit.Transfer.Tests;
 public class GateInvariantTests
 {
     /// <summary>A product's source folder under the repository root and the files (or folders) that may touch a command object.</summary>
-    public sealed record Product(string Name, string SourceFolder, string[] Allowed)
+    public sealed record Product(string Name, string SourceFolder, string[] Allowed, string Packages = "DbDataKit.Transfer*")
     {
         public override string ToString() => Name;
     }
@@ -20,10 +20,13 @@ public class GateInvariantTests
         new Product("DbDataKit transfer packages", "Shared/src", [
             "DbDataKit.Transfer/Gate/AdoWriteExecutor.cs", "DbDataKit.Transfer.Conformance/ConformanceRunner.cs", "DbDataKit.Transfer.SqlServer/SqlServerBulkWriter.cs",
             "DbDataKit.Transfer.Postgres/PostgresBulkWriter.cs", "DbDataKit.Transfer/Gate/SourceInvariants.cs"]),
-        // Build: the write executor lives in MutationGate.cs (the Build front of the shared gate), reads in ReadSession.cs; the in-memory DuckDB describer and sample runner have no target connection
-        new Product("DbDataBuild", "DbDataBuild/src", [
-            "DbDataBuild.Execution/MutationGate.cs", "DbDataBuild.Execution/ReadSession.cs", "DbDataBuild.Targets.DuckDb/", "DbDataBuild.Sample/",
-            "DbDataBuild.State/BuildRunsModule.cs"]),     // the runs of the scheduled plans in the server's state database: the state layer's statements, never a target's (BuildTrackingStore moved to the shared DbDataKit.Tracking.Build, plan 28c E16)
+        // the dbdatabuild program parses the command line and holds the terminal, MCP and web screens: no file of it may touch a command object
+        new Product("DbDataBuild", "DbDataBuild/src", []),
+        // Build's engine and commands, which the dbdatabuild program and the Workspace run: the write executor lives in MutationGate.cs (the Build front of the shared gate), reads in ReadSession.cs; the in-memory DuckDB
+        // describer and sample runner have no target connection; BuildRunsModule keeps the runs of the scheduled plans in a state database, never a target's
+        new Product("DbDataKit Build engine", "Shared/src", [
+            "DbDataKit.Build.Execution/MutationGate.cs", "DbDataKit.Build.Execution/ReadSession.cs", "DbDataKit.Build.Targets.DuckDb/", "DbDataKit.Build.Sample/",
+            "DbDataKit.Build.State/BuildRunsModule.cs"], "DbDataKit.Build.*"),
     };
 
     private static string? RepositoryRoot() => SourceInvariants.FindRoot(AppContext.BaseDirectory, "DbDataKit.slnx");
@@ -35,7 +38,7 @@ public class GateInvariantTests
         Assert.SkipWhen(root is null || !Directory.Exists(Path.Combine(root, product.SourceFolder)), $"{product.Name}: its source is not beside the shared libraries here");
         var source = Path.Combine(root!, product.SourceFolder);
         var packages = product.SourceFolder.StartsWith("Shared/", StringComparison.Ordinal)
-            ? Directory.EnumerateDirectories(source, "DbDataKit.Transfer*").ToList()
+            ? Directory.EnumerateDirectories(source, product.Packages).ToList()
             : [source];
         var offenders = new List<string>();
         foreach (var package in packages)

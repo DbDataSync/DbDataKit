@@ -103,7 +103,7 @@ public sealed class WorkspaceBuildLineageTests
     [Fact]
     public async Task The_real_program_gives_the_lineage_of_the_starter_template_whole_and_followed_to_the_raw_table()
     {
-        await using var server = await WorkspaceHarness.StartAsync(buildExecutable: WorkspaceBuildKindTests.Need());
+        await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
 
         var whole = await Lineage(server, id);

@@ -32,7 +32,7 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
         if (OperatingSystem.IsWindows()) Assert.Skip("the stand-in dbdatabuild and dbdatasync are shell scripts");
         var workspaceDirectory = Path.Combine(root, "workspace");
         Directory.CreateDirectory(workspaceDirectory);
-        workspace = WorkspaceServer.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0")) { BuildExecutable = FakeBuild.Create(), SyncExecutable = FakeSync.Create() },
+        workspace = WorkspaceServer.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0")) { BuildEngine = DbDataWorkspace.Tests.ScriptBuildEngine.Of(FakeBuild.Create()), SyncExecutable = FakeSync.Create() },
             WorkspaceServer.Certificate(workspaceDirectory), _ => { });
         await workspace.StartAsync();
 

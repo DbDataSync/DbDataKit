@@ -6,31 +6,11 @@ using DbDataKit.State;
 namespace DbDataWorkspace.Tests;
 
 /// <summary>
-/// The Build project kind (plan 33 SC20c): a new project starts as Build's own starter template (made by the real <c>dbdatabuild</c>) and a draft is checked by it, offline. The program is <c>DBDATAKIT_TEST_DBDATABUILD</c>, or the
-/// one a build of <c>DbDataBuild/src/DbDataBuild.Cli</c> leaves in the repository; the tests that need it skip without it (<c>DBDATAKIT_TEST_REQUIRE_BUILD=true</c> makes that a failure).
+/// The Build project kind (plan 33 SC20c): a new project starts as Build's own starter template and a draft is checked by Build's engine, offline, in the Workspace's process: no <c>dbdatabuild</c> program is needed.
 /// </summary>
 [Collection(ServerCollection.Name)]
 public sealed class WorkspaceBuildKindTests
 {
-    internal static string? Locate()
-    {
-        if (Environment.GetEnvironmentVariable("DBDATAKIT_TEST_DBDATABUILD") is { Length: > 0 } given) return File.Exists(given) ? given : null;
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            var candidate = Path.Combine(dir.FullName, "DbDataBuild", "src", "DbDataBuild.Cli", "bin", "Debug", "net10.0", OperatingSystem.IsWindows() ? "dbdatabuild.exe" : "dbdatabuild");
-            if (File.Exists(candidate)) return candidate;
-        }
-        return null;
-    }
-
-    internal static string Need()
-    {
-        var found = Locate();
-        Assert.False(found is null && string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_REQUIRE_BUILD"), "true", StringComparison.OrdinalIgnoreCase), "dbdatabuild is required but was not found.");
-        if (found is null) Assert.Skip("dbdatabuild is not built (DbDataBuild/src/DbDataBuild.Cli) and DBDATAKIT_TEST_DBDATABUILD is not set");
-        return found;
-    }
-
     private static async Task<string> DraftAsync(WorkspaceHarness server, string project = "shop")
     {
         var made = await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", new JsonObject { ["id"] = project, ["kind"] = "build", ["title"] = "Shop models" }.ToJsonString());
@@ -41,7 +21,7 @@ public sealed class WorkspaceBuildKindTests
     [Fact]
     public async Task A_build_project_starts_as_the_starter_template_titled_for_it_and_its_draft_checks_sound()
     {
-        await using var server = await WorkspaceHarness.StartAsync(buildExecutable: Need());
+        await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
 
         var files = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/shop/workspaces/{id}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
@@ -59,7 +39,7 @@ public sealed class WorkspaceBuildKindTests
     [Fact]
     public async Task A_damaged_model_file_is_reported_with_its_code_file_and_line_by_the_tool_itself()
     {
-        await using var server = await WorkspaceHarness.StartAsync(buildExecutable: Need());
+        await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
         var original = (string)(await server.AsAda(HttpMethod.Get, $"/api/v1/projects/shop/workspaces/{id}/files/models/marts/orders.yml")).Body!["content"]!;
         var write = await server.AsAda(HttpMethod.Put, $"/api/v1/projects/shop/workspaces/{id}/files/models/marts/orders.yml", new JsonObject { ["content"] = original + "\ngarbage: [\n" }.ToJsonString());
@@ -76,7 +56,7 @@ public sealed class WorkspaceBuildKindTests
     [Fact]
     public async Task The_check_runs_in_the_draft_and_writes_nothing_there()
     {
-        await using var server = await WorkspaceHarness.StartAsync(buildExecutable: Need());
+        await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
         await server.AsAda(HttpMethod.Get, $"/api/v1/projects/shop/workspaces/{id}/check");
         var changes = await server.AsAda(HttpMethod.Get, $"/api/v1/projects/shop/workspaces/{id}/changes");
@@ -90,7 +70,7 @@ public sealed class WorkspaceBuildKindTests
         await using var server = await WorkspaceHarness.StartAsync(buildExecutable: Path.Combine(Path.GetTempPath(), "no-such-dbdatabuild"));
         var made = await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"shop","kind":"build"}""");
         Assert.Equal(HttpStatusCode.Conflict, made.Response.StatusCode);
-        Assert.Contains("dbdatabuild is not beside it or on its PATH", (string)made.Body!["error"]!);
+        Assert.Contains(BuildProjectKind.Missing, (string)made.Body!["error"]!);
         Assert.False(Directory.Exists(Path.Combine(server.Directory, "projects", "shop")));
         Assert.Null(server.Store().FindProject("shop"));
     }
