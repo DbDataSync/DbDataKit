@@ -17,6 +17,10 @@ that started you gave you the subject, the task ids and what the owner said. You
 
 ## Your limits
 
+- Check where the code is headed before you change it. Read "Planned architecture changes" in `docs/architecture.md` (it is short). If a direction
+  there touches the code you are changing, search `planning/` for the project, command or file names and read only the rows that match. If a plan
+  removes or replaces that code, do not add to it or work to keep it running; build what the plan puts in its place, or report what stops you. A
+  proposal that keeps such code says which plan it conflicts with.
 - Edit only your subject file and the code and docs your tasks need. Edit another subject's file only to clear references to a task you finished: its id leaves each "Depends on" cell and each line under "Needs from other subjects"; a line that still says something another task relies on is rewritten to name what now exists (a library, a command, a page), a line with nothing left goes (`planning/ROLES.md`, "Task rows"). Never edit `planning/README.md`.
 - Never decide. A question the owner has not answered, or a choice you had to make to keep going (a default), is written down and reported; a default
   is a proposal until the owner answers. Never write a default into a product doc as settled.
