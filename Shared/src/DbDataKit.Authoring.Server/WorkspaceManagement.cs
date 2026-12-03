@@ -321,35 +321,31 @@ public static class WorkspaceManagement
             catch (ProjectKindUnavailableException ex) { return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status409Conflict); }
         });
 
-        // a store project's sample rows per entity: its samples/ queries and table files, the generator for the rest, in memory, the draft untouched
+        // a store project's sample rows per entity: its samples/ queries and table files, the generator for the rest, run by dbdatastore on a copy of the draft (StoreProjectKind.SampleAsync), the draft untouched
         app.MapPost("/api/v1/projects/{project}/workspaces/{id}/store-sample", async (string project, string id, HttpContext context) =>
         {
             if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
             if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
-            if (store.FindProject(hosted.Id)!.Kind != "store") return Results.Json(new { error = "Sample rows per entity are for a store project." }, statusCode: StatusCodes.Status409Conflict);
+            if (projects.Kinds.Find(store.FindProject(hosted.Id)!.Kind) is not StoreProjectKind kind) return Results.Json(new { error = "Sample rows per entity are for a store project." }, statusCode: StatusCodes.Status409Conflict);
             var body = await Body(context);
             const string Shape = "The body is a JSON object with optional \"seed\" (default 1), \"scale\" (1 to 10000, default 100) and \"limit\" (1 to 500, default 50).";
             int seed, scale, limit;
             try { (seed, scale, limit) = (body?["seed"]?.GetValue<int>() ?? 1, body?["scale"]?.GetValue<int>() ?? 100, body?["limit"]?.GetValue<int>() ?? 50); }
             catch (Exception ex) when (ex is InvalidOperationException or FormatException) { return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest); }
             if (scale is < 1 or > 10000 || limit is < 1 or > 500) return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest);
-            var root = workspaces.RootOf(workspace);
-            var result = await Task.Run(() => StoreSamples.Run(root, seed, scale, limit), context.RequestAborted);
-            return Results.Json(new JsonObject
+            try
             {
-                ["ok"] = result.Ok,
-                ["error"] = result.Error,
-                ["seed"] = seed,
-                ["scale"] = scale,
-                ["entities"] = new JsonArray([.. result.Entities.Select(e => (JsonNode?)new JsonObject
+                var result = await kind.SampleAsync(workspaces.RootOf(workspace), seed, scale, limit, context.RequestAborted);
+                return Results.Json(new JsonObject
                 {
-                    ["table"] = e.Table,
-                    ["file"] = e.File,
-                    ["count"] = e.Rows,
-                    ["columns"] = new JsonArray([.. e.Columns.Select(c => (JsonNode?)new JsonObject { ["name"] = c.Name, ["type"] = c.Type, ["nullable"] = c.Nullable })]),
-                    ["rows"] = new JsonArray([.. e.FirstRows.Select(r => (JsonNode?)new JsonArray([.. r.Select(v => (JsonNode?)(v is null ? null : JsonValue.Create(SampleText(v))))]))]),
-                })]),
-            });
+                    ["ok"] = result.Ok,
+                    ["error"] = result.Ok ? null : string.Join("\n", result.Diagnostics.Select(d => d.Message)),
+                    ["seed"] = seed,
+                    ["scale"] = scale,
+                    ["entities"] = result.Ok ? result.Data?["entities"]?.DeepClone() ?? new JsonArray() : new JsonArray(),
+                });
+            }
+            catch (ProjectKindUnavailableException ex) { return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status409Conflict); }
         });
 
         app.MapPost("/api/v1/projects/{project}/workspaces/{id}/sample", async (string project, string id, HttpContext context) =>
@@ -386,16 +382,6 @@ public static class WorkspaceManagement
             return null;
         }
 
-        // a sample value as the text the grid reads: invariant numbers, ISO dates, true/false, hex for bytes
-        static string SampleText(object value) => value switch
-        {
-            bool b => b ? "true" : "false",
-            DateTime d => d.ToString(d.TimeOfDay == TimeSpan.Zero ? "yyyy-MM-dd" : "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", System.Globalization.CultureInfo.InvariantCulture),
-            DateTimeOffset o => o.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
-            byte[] bytes => Convert.ToHexString(bytes),
-            IFormattable f => f.ToString(null, System.Globalization.CultureInfo.InvariantCulture),
-            _ => value.ToString() ?? "",
-        };
         static JsonObject ToolJson(DraftToolResult result) => new() { ["ok"] = result.Ok, ["diagnostics"] = DiagnosticsJson(result.Diagnostics), ["data"] = result.Data };
 
         app.MapGet("/api/v1/projects/{project}/workspaces/{id}/scripts", async (string project, string id, HttpContext context) =>

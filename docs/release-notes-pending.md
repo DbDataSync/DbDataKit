@@ -565,9 +565,10 @@ example the variable names of plan 33 SC31a).
   on the version read when it was pasted, and the others are inserted, in one write. The button says how many rows are added and how many are
   updated before anything is sent. An empty cell clears the value of a row that is updated. A row someone changed since is refused, naming its key,
   and nothing is written. What to do: nothing; a paste that relied on being refused for an existing key now updates it.
-- **New: the Sample tab of a store project.** It runs the draft's `samples/<model>/<entity>.sql` or `.yaml`, generates rows for an entity with
-  neither, and shows each entity's rows; the same seed shows the same rows. A store project's table files are typed by the entity they hold.
-  What to do: nothing.
+- **New: the Sample tab of a store project, and `dbdatastore project sample`.** The tab runs the draft's `samples/<model>/<entity>.sql` or
+  `.yaml`, generates rows for an entity with neither, and shows each entity's rows; the same seed shows the same rows. The command does the same on
+  a folder. A store project's table files are typed by the entity they hold. `dbdatastore` now ships the DuckDB engine beside it. What to do:
+  install `dbdatastore` beside the Workspace server or the console, or on its `PATH`, for the Sample tab to run.
 - **Changed: a seed load is refused when it would delete more than half of a table's rows.** The load names the seed's file, the table and the
   counts, and changes nothing; confirming that seed loads it. `seeds/delete-guards.yaml` sets a seed's guard (`ref.status: {mode: none}`, or
   `mode: ratio` with `maxRatio`). What to do: set `mode: none` for a seed that is meant to shrink its table freely.

@@ -1,8 +1,9 @@
 # DbDataKit.SampleData
 
 Sample data for the tables of a project: rows that look like the real ones and keep the table's columns, types and key, made the same way for every
-kind of project. Build uses it for its sources (`dbdatabuild project sample-data`, `project sample`, `connection sample-data`). It also loads a
-project's seeds, the real rows of reference tables, into a target (Seeds, below).
+kind of project. Build uses it for its sources (`dbdatabuild project sample-data`, `project sample`, `connection sample-data`), and Store for the
+entities of a store project (`dbdatastore project sample`, Store models, below). It also loads a project's seeds, the real rows of reference tables,
+into a target (Seeds, below).
 
 ## Sample queries
 
@@ -94,6 +95,29 @@ table file without DuckDB, so a library that must not open a data source can rea
 The semantic layer's ad hoc table document carries the same block as JSON: `columns` with a descriptor type each, and `rows` as lists
 (`docs/semantic/combine.md`, "Registering ad hoc tables"). The engine reads the block with `TableFile.Read`, so a NULL and a row's length follow
 the rules above, and checks each value against its column's type in its own code.
+
+## Store models
+
+The entities of a store project have sample rows too. Each entity of each model in `models/` is the table `<model>.<entity>`: the model's name is
+the schema, and the entity's attributes are the columns, each in the DuckDB type that holds its values, NOT NULL for a required or key attribute.
+`samples/<model>/<entity>.sql` or `samples/<model>/<entity>.yaml` fills a table as a query or a table file fills a build project's source, and the
+generator fills an entity that has neither, `scale` rows of it.
+
+- `ModelSamples.Run(root, seed, scale, limit)` runs a folder's samples in an in-memory DuckDB under the settings above and returns each entity's
+  table, the file that made its rows (none when the generator did), its columns, its row count and its first `limit` rows, ordered by the key and
+  then every column. A file that does not load stops the run with its `SampleDataException`, which names the file.
+- `ModelSamples.UnloadedModels(root)` names each file of `models/` that does not load as a model. Its entities get no rows.
+
+`dbdatastore project sample` runs it on a folder and prints each entity, or the same as one JSON document with `--format json`. It reads the
+current folder, or the one `--project` names; `--seed` (1 by default), `--scale` (1 to 10,000, 100 by default) and `--limit` (1 to 500, 50 by
+default) set the run. It writes nothing. The Workspace's Sample tab runs this command on a copy of the draft, so the Workspace server needs
+`dbdatastore` beside it or on its `PATH`.
+
+```
+$ dbdatastore project sample --seed 7 --scale 20
+mdm.territory: 2 rows, from samples/mdm/territory.yaml
+mdm.customer: 20 rows, generated from its attributes
+```
 
 ## Data files
 

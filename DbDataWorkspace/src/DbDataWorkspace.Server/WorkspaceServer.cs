@@ -143,7 +143,7 @@ public static class WorkspaceServer
         var store = new WorkspaceStore(state);
         var workspaces = new DbDataKit.Authoring.Workspaces(settings.Directory, TimeProvider.System);
         var kinds = StandardProjectKinds.Create(new BuildTool(settings.BuildExecutable), new SyncTool(settings.SyncExecutable, platform: settings.SyncPlatform),
-            new RunnerTool(settings.RunnerExecutable, sources: settings.IntegrationSources, cache: settings.IntegrationCache ?? Path.Combine(settings.Directory, "integration-cache")), new DotnetTool(settings.DotnetExecutable));
+            new RunnerTool(settings.RunnerExecutable, sources: settings.IntegrationSources, cache: settings.IntegrationCache ?? Path.Combine(settings.Directory, "integration-cache")), new DotnetTool(settings.DotnetExecutable), new StoreTool(settings.StoreExecutable));
         var builds = new WorkspaceBuilds(settings.Directory, store, workspaces, () => settings.Apps ?? WorkspaceAppSettings.Load(settings.Directory), log, kinds, sandbox);
         app.Lifetime.ApplicationStopping.Register(builds.Dispose);
         var projects = new WorkspaceProjects(settings.Directory, store, kinds);

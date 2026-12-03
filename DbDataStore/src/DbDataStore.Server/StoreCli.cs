@@ -17,9 +17,9 @@ public static class StoreCli
     /// <summary>What the program is now, first in its help.</summary>
     public static string About => $"{Program} is the runtime a Runner starts for the tasks of a Store model's package ({Program} {StoreRunnerEntry.Flag}) and a command line on a folder of models. {Capitalised(Authoring)}; {Deploy}; {Rows}.";
 
-    /// <summary>The command line on a folder (<c>--repo</c>, by default <see cref="StoreSettings.DefaultDirectory"/>): <c>model put|publish|unpublish</c>, <c>storage create</c>, <c>gateway add|list|remove</c>.</summary>
+    /// <summary>The command line on a folder (<c>--repo</c>, by default <see cref="StoreSettings.DefaultDirectory"/>): <c>model put|publish|unpublish</c>, <c>storage create</c>, <c>gateway add|list|remove</c>; and <c>project sample</c> on a store project's folder.</summary>
     public static NounRouter Router(Func<string, string?>? environment = null) => new(Program,
-        [StoreAdminCommand.Model(), StoreAdminCommand.Storage(), StoreAdminCommand.Proxy()],
+        [StoreAdminCommand.Model(), StoreAdminCommand.Storage(), StoreAdminCommand.Proxy(), StoreSampleCommand.Project()],
         typeof(StoreCli).Assembly.GetName().Version?.ToString() ?? "0", () => DbDataKit.State.SuiteEnvironment.OldNameProblem(environment));
 
     public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error)

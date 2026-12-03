@@ -12,7 +12,7 @@ namespace DbDataKit.Authoring.Server;
 /// (SC21b); this kind is checked, not built. Each model is also made into its deploy package for a Runner (SC24, <see cref="ModelDeployPackage"/>): the manual task <c>deploy</c> that creates or expands the model's tables, run on the
 /// Runner with the login bound to its slot <c>storage</c> there, so the Workspace creates no table and holds no login.
 /// </summary>
-public sealed partial class StoreProjectKind : IProjectKind
+public sealed partial class StoreProjectKind(StoreTool tool) : IProjectKind
 {
     public const string Folder = "models";
 

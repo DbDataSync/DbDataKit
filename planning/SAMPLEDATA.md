@@ -20,7 +20,11 @@ sync definition. The same sample data stands in for real data where an agent or 
   own (columns, types, NOT NULL, key). DbDataBuild calls it directly; its `SampleShapes` maps a mapped model to the shape (the grain as the key) and words Build's
   two refusals (a sample query or table file for a table that is no mapped model; a type with no generator, with the way out `--data`).
 - **Build's model tests** run in DuckDB on given rows.
-- Nothing for Store models, sync definitions or agents.
+- **Store models** (`Shared/src/DbDataKit.SampleData/README.md`, "Store models"): each entity of a store project is the table
+  `<model>.<entity>`, filled from `samples/<model>/<entity>.sql` or `.yaml` or by the generator. `dbdatastore project sample` runs them on a
+  folder, and the Workspace's Sample tab of a store project runs that command on a copy of the draft (`DbDataWorkspace/README.md`, "A store
+  project's sample rows").
+- Nothing for sync definitions or agents.
 - **Table files and data files** (`Shared/src/DbDataKit.SampleData/README.md`, "Table files" and "Data files"): a table's rows in
   `<folder>/<schema>/<table>.yaml` (`columns`, `rows`, `hints`; the format `table-file` in `docs/formats.json`), typed by the model or by typed
   `columns`; with `hints`, the generator adds rows up to `scale` with keys unique. The hints built are `values` (with `weights`) and `references`
@@ -29,13 +33,12 @@ sync definition. The same sample data stands in for real data where an agent or 
 - **The grid editor** (`Shared/web/data-grid/README.md`, `@dbdatakit/data-grid`): a grid that takes a paste from a spreadsheet and checks each
   cell against its column's type, and the table file's reader, writer and editor. The Workspace opens `samples/` and `seeds/` table files in it
   (`DbDataWorkspace/README.md`, "A table's rows in the grid"), typed by a build project's model; Store's entity grid draws with it and takes pasted
-  rows. Consumers to come: the Seeds tab (SEEDS-4) and the sample views of SAMPLEDATA-3.
+  rows, and the Sample tab of a store project shows each entity's sample rows in its `GridView`. Consumer to come: the Seeds tab (SEEDS-4).
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SAMPLEDATA-3 | A store project has sample data per entity, from its queries in `samples/` or from the generator: a Sample command and a Sample button in the store project's Designer that shows the rows (in `@dbdatakit/data-grid`'s `GridView` or `EditGrid`). | none | M | A browser story runs Sample on a two-entity model and sees the same rows on two runs with the same seed, in CI |
 | SAMPLEDATA-4 | A sync project has sample data per source table, and a replication runs on it with no live system: sample source tables in, target rows out. | none | M | A test runs a replication on sample data and checks the target rows, in CI |
 | SAMPLEDATA-5 | Sample deployments: deploying a version can choose "with sample data", a seed number and a scale; it loads the version's `samples/` into the source tables and the seeds as usual, and when the tables already hold rows it warns plainly and asks for a second confirmation, in every channel. | SEEDS-2 | M | a test deploys a demo build project with sample data, and a browser story sees the warning and the second confirmation, in CI |
 
@@ -87,6 +90,68 @@ show are never touched in any option.
 
 **Recommendation.** Option 1 for a key the Store fills (a default or a generated key); option 2 when the key has no default, so the person sees
 the problem on the cell instead of after sending.
+
+### SAMPLEDATA-P11: an entity's sample table is `<model>.<entity>` (default, awaiting the owner)
+
+**Context.** A store project's sample files sit in `samples/<schema>/<table>.*`, the layout every project kind shares, and an entity has no schema of
+its own.
+
+**Scenario.** The model `mdm` (in `models/mdm.yaml`) has the entity `territory`. Ana wants its sample rows in a table file.
+
+**Options.**
+
+1. As built (the default): the model's name is the schema and the entity's name the table: `samples/mdm/territory.yaml`. The grid types the file
+   from `models/mdm.yaml`; a model kept in a file of another name types its table files by their own `columns` in the grid (the Sample run still
+   finds the model, because it reads every model file).
+2. The folder is the model's file name (`models/master.yaml` gives `samples/master/territory.yaml`) rather than its `name`, so the grid always finds
+   the model, and two files that hold one model name are kept apart.
+3. The entity's name alone, `samples/territory.yaml`, which breaks when two models have an entity of the same name.
+
+**Recommendation.** Option 1: it names the schema and table the Runner's `deploy` creates when it keeps its default schema (the model's name).
+
+### SAMPLEDATA-P12: the Sample tab's defaults (default, awaiting the owner)
+
+**Context.** The Sample tab and `dbdatastore project sample` take a seed, a scale and how many rows to show.
+
+**Scenario.** Ana opens the Sample tab and clicks **Sample** without changing anything.
+
+**Options.**
+
+1. As built (the default): seed 1, scale 100 (1 to 10,000 allowed), the first 50 rows of each entity shown with no paging, ordered by the key and
+   then every column. The count says how many rows the entity has.
+2. The same, with paging through every row of an entity, which keeps the run's rows on the server between pages.
+
+**Recommendation.** Option 1: a sample is read to check its shape, and a later task can add paging if authors ask for it.
+
+### SAMPLEDATA-P13: Sample is a tab of the store draft (default, awaiting the owner)
+
+**Context.** The task asked for "a Sample button in the store project's Designer".
+
+**Scenario.** Ana edits `models/mdm.yaml` and wants to see its sample rows.
+
+**Options.**
+
+1. As built (the default): a **Sample** tab beside **Rows** and **Deploy** shows every entity of every model of the draft.
+2. A **Sample** button in the model editor that shows the rows of that model's entities only.
+
+**Recommendation.** Option 1, with option 2 added when the store project has a model form of its own.
+
+### SAMPLEDATA-P14: the Workspace runs `dbdatastore` for a store draft's samples (default, awaiting the owner)
+
+**Context.** The sample run needs DuckDB. The library that serves the Workspace's routes (`DbDataKit.Authoring.Server`) is also hosted by the
+console and may not reach a data source by itself, so DuckDB cannot run in it.
+
+**Scenario.** An administrator installs the console without the Store program, and Ana clicks **Sample** on a store draft.
+
+**Options.**
+
+1. As built (the default): the Workspace runs `dbdatastore project sample` on a copy of the draft as a child program, as it runs `dbdatabuild`
+   and `dbdatasync`. `dbdatastore` ships the DuckDB engine beside it. Without the program, Sample answers "the program dbdatastore is not beside
+   it or on its PATH. Install Store (the suite package has it)".
+2. A library outside the serving modules runs the sample in the host's process, through an interface the host fills; the console and the
+   Workspace server then ship the DuckDB engine themselves.
+
+**Recommendation.** Option 1: one way to run a product's tools from the Workspace, and a command line that does the same on a folder.
 
 ## Open designs
 

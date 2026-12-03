@@ -2,38 +2,55 @@ using System.Globalization;
 using System.Text;
 using DbDataKit.DataModel;
 using DbDataKit.Dialect;
-using DbDataKit.SampleData;
 using DuckDB.NET.Data;
 
-namespace DbDataKit.Authoring.Server;
+namespace DbDataKit.SampleData;
 
 /// <summary>The sample rows of one entity: its table (<c>model.entity</c>), the file that made them (a query, a table file, or none when the generator did), the columns (with the DuckDB type each was sampled in) and the first rows.</summary>
 public sealed record EntitySample(string Table, string? File, IReadOnlyList<ColumnShape> Columns, long Rows, IReadOnlyList<object?[]> FirstRows);
 
-/// <summary>What a sample run of a store project gave: the entities' rows, or the problem that stopped it (naming its file).</summary>
-public sealed record StoreSampleResult(bool Ok, string? Error, IReadOnlyList<EntitySample> Entities);
+/// <summary>What a sample run of a folder of Store models gave: the entities' rows, or the problem that stopped it (naming its file).</summary>
+public sealed record ModelSampleResult(bool Ok, string? Error, IReadOnlyList<EntitySample> Entities);
 
 /// <summary>
-/// Sample data of a store project: each entity of each model in <c>models/</c> is a table <c>&lt;model&gt;.&lt;entity&gt;</c> (the model's schema and
+/// Sample data of a folder of Store models (a store project): each entity of each model in <c>models/</c> is a table <c>&lt;model&gt;.&lt;entity&gt;</c> (the model's schema and
 /// the entity's table), typed by its attributes. The project's <c>samples/&lt;model&gt;/&lt;entity&gt;.sql</c> or <c>.yaml</c> fills a table as it fills a
 /// build project's source; an entity with neither is filled by the generator from its attributes, <c>scale</c> rows. Everything runs in an in-memory
 /// DuckDB under the shared settings (no extension, no file outside <c>samples/</c>), so the same seed gives the same rows on every run.
 /// Design: Shared/src/DbDataKit.SampleData/README.md#sample-queries
 /// </summary>
-public static class StoreSamples
+public static class ModelSamples
 {
-    /// <summary>The table shapes of the models of a store project's <c>models/</c> folder; a file that does not load is left out (the check reports it).</summary>
+    /// <summary>The folder of a store project that holds its models.</summary>
+    public const string ModelsFolder = "models";
+
+    /// <summary>The table shapes of the models of a store project's <c>models/</c> folder; a file that does not load is left out (the project's check reports it).</summary>
     public static IReadOnlyList<TableShape> Shapes(string root)
     {
-        var folder = Path.Combine(root, StoreProjectKind.Folder);
+        var folder = Path.Combine(root, ModelsFolder);
         if (!Directory.Exists(folder)) return [];
         var shapes = new List<TableShape>();
         foreach (var file in Directory.EnumerateFiles(folder, "*.*", SearchOption.TopDirectoryOnly).Where(f => f.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".yml", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal))
         {
-            var relative = StoreProjectKind.Folder + "/" + Path.GetFileName(file);
+            var relative = ModelsFolder + "/" + Path.GetFileName(file);
             if (DataModelLoader.Load(File.ReadAllText(file, Encoding.UTF8), relative).Model is { } model) shapes.AddRange(Shapes(model));
         }
         return shapes;
+    }
+
+    /// <summary>The files of <c>models/</c> that do not load as a model, each with its first error: their entities have no sample rows.</summary>
+    public static IReadOnlyList<string> UnloadedModels(string root)
+    {
+        var folder = Path.Combine(root, ModelsFolder);
+        if (!Directory.Exists(folder)) return [];
+        var problems = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(folder, "*.*", SearchOption.TopDirectoryOnly).Where(f => f.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".yml", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal))
+        {
+            var relative = ModelsFolder + "/" + Path.GetFileName(file);
+            var loaded = DataModelLoader.Load(File.ReadAllText(file, Encoding.UTF8), relative);
+            if (loaded.Model is null) problems.Add(loaded.Diagnostics.FirstOrDefault(d => d.Severity == DbDataKit.Config.Yaml.ConfigSeverity.Error) is { } error ? $"{relative} does not load as a model ({error.Message}); its entities have no sample rows." : $"{relative} does not load as a model; its entities have no sample rows.");
+        }
+        return problems;
     }
 
     /// <summary>A model's entities as table shapes: <c>model.entity</c>, each attribute in DuckDB's type, NOT NULL for a required or key attribute.</summary>
@@ -62,7 +79,7 @@ public static class StoreSamples
     };
 
     /// <summary>Runs a store project's samples: every entity, the first <paramref name="limit"/> rows of each in a fixed order.</summary>
-    public static StoreSampleResult Run(string root, int seed, int scale, int limit)
+    public static ModelSampleResult Run(string root, int seed, int scale, int limit)
     {
         var shapes = Shapes(root);
         var set = Directory.Exists(Path.Combine(root, TableQueryLoader.SamplesFolder)) ? TableQueryLoader.Load(root) : TableQuerySet.Empty(TableQueryLoader.SamplesFolder);
@@ -86,13 +103,13 @@ public static class StoreSamples
                 }
                 entities.Add(Read(db, shape, file, limit));
             }
-            return new StoreSampleResult(true, null, entities);
+            return new ModelSampleResult(true, null, entities);
         }
         catch (UnsupportedSampleTypeException ex)
         {
-            return new StoreSampleResult(false, $"Sample values cannot be generated for `{ex.Column}` ({ex.Type}) of `{ex.Table}`: write its rows in samples/{ex.Table.Replace('.', '/')}.yaml or a query in samples/{ex.Table.Replace('.', '/')}.sql.", []);
+            return new ModelSampleResult(false, $"Sample values cannot be generated for `{ex.Column}` ({ex.Type}) of `{ex.Table}`: write its rows in samples/{ex.Table.Replace('.', '/')}.yaml or a query in samples/{ex.Table.Replace('.', '/')}.sql.", []);
         }
-        catch (SampleDataException ex) { return new StoreSampleResult(false, ex.Message, []); }
+        catch (SampleDataException ex) { return new ModelSampleResult(false, ex.Message, []); }
     }
 
     private static EntitySample Read(DuckDBConnection db, TableShape shape, string? file, int limit)
@@ -120,6 +137,18 @@ public static class StoreSamples
         }
         return new EntitySample(shape.Name, file, shape.Columns, count, rows);
     }
+
+    /// <summary>A sample value as the text a grid reads: invariant numbers, ISO dates and times, <c>true</c>/<c>false</c>, hex for bytes.</summary>
+    public static string Text(object value) => value switch
+    {
+        bool b => b ? "true" : "false",
+        DateTime d => d.ToString(d.TimeOfDay == TimeSpan.Zero ? "yyyy-MM-dd" : "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture),
+        DateTimeOffset o => o.ToString("O", CultureInfo.InvariantCulture),
+        DateOnly d => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        byte[] bytes => Convert.ToHexString(bytes),
+        IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
+        _ => value.ToString() ?? "",
+    };
 
     private static (string, string) Split(string table)
     {

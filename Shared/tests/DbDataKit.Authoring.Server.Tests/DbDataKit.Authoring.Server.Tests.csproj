@@ -3,5 +3,4 @@
     <ProjectReference Include="..\..\src\DbDataKit.Authoring.Server\DbDataKit.Authoring.Server.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
-  <Import Project="..\..\build\DuckDb.Native.targets" />   <!-- the sample runs of StoreSamples and SyncSamples open DuckDB -->
 </Project>

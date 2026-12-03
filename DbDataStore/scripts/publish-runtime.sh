@@ -12,6 +12,7 @@ VERSION="${VERSION:-$(dotnet msbuild src/DbDataStore.Server -getProperty:Version
 MANIFEST="$(scripts/runtime-manifest.sh "$RID" "$VERSION")"
 rm -rf "$OUT"
 mkdir -p "$OUT/files/bin"
+../scripts/fetch-duckdb.sh "$RID"   # project sample runs in DuckDB: the engine of the pin goes beside the program
 dotnet publish src/DbDataStore.Server -c Release -r "$RID" --no-self-contained \
   -p:Version="${VERSION%%[-+]*}" -p:DebugType=none -p:DebugSymbols=false -o "$OUT/files/bin"
 printf '%s\n' "$MANIFEST" > "$OUT/package.yaml"

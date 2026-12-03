@@ -445,6 +445,10 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
       workspaceRuns.push(`${method} ${tail}`)
       return json(route, { error: 'This build has not been staged on a Runner.' }, 409)
     }
+    if (rest[0] === 'store-sample' && method === 'POST' && project.kind === 'store') {
+      const asked = JSON.parse(body || '{}') as { seed?: number; scale?: number; limit?: number }
+      return json(route, storeSample(w.files, asked.seed ?? 1, asked.scale ?? 100, asked.limit ?? 50))
+    }
     if (rest[0] === 'history') return json(route, { commits: [] })
     if (rest[0] === 'events') return json(route, { events: [] })
     if (rest[0] === 'builds' && rest.length === 1 && method === 'GET') return json(route, { builds: w.builds.map((b) => buildSummary(w, b)) })
@@ -472,6 +476,29 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
   })
 
   return { published, workspacePublishes, runs, bindingTests, activations, workspaceRuns, files: (project, name) => workspaces.find((w) => w.project === project && w.name === name)?.files, get adoptRefusal() { return fake.adoptRefusal }, set adoptRefusal(v) { fake.adoptRefusal = v } }
+}
+
+/**
+ * A store draft's sample rows per entity, in the shape `dbdatastore project sample` answers through the Workspace (`ok`, `seed`, `scale`, `entities`; the real
+ * command is `StoreSampleCommandTests`, the route `WorkspaceStoreSampleTests`): each entity of `models/*.yaml` is `model.entity`, its rows come from
+ * `samples/<model>/<entity>.yaml` when the draft has it, and are made from the seed otherwise, so the same seed gives the same rows.
+ */
+function storeSample(files: Map<string, string>, seed: number, scale: number, limit: number) {
+  const entities: { table: string; file: string | null; count: number; columns: { name: string; type: string; nullable: boolean }[]; rows: (string | null)[][] }[] = []
+  for (const [path, text] of [...files].sort(([a], [b]) => a.localeCompare(b))) {
+    if (!/^models\/[^/]+\.ya?ml$/.test(path)) continue
+    const model = YAML.parse(text) as { name: string; entities?: Record<string, { key?: string[]; attributes?: Record<string, { type: string; required?: boolean }> }> }
+    for (const [entity, shape] of Object.entries(model.entities ?? {})) {
+      const columns = Object.entries(shape.attributes ?? {}).map(([name, a]) => ({ name, type: a.type.startsWith('VARCHAR') ? 'VARCHAR' : a.type, nullable: !(a.required || shape.key?.includes(name)) }))
+      const file = `samples/${model.name}/${entity}.yaml`
+      const table = files.get(file)
+      const rows = table
+        ? (YAML.parse(table) as { rows: unknown[][] }).rows.map((row) => row.map((v) => (v === null ? null : String(v))))
+        : Array.from({ length: scale }, (_, i) => columns.map((c, j) => (c.nullable && (seed + i + j) % 5 === 0 ? null : `${c.name}-${((seed * 7919 + i * 104729 + j * 31) % 9973).toString(36)}`)))
+      entities.push({ table: `${model.name}.${entity}`, file: table ? file : null, count: rows.length, columns, rows: rows.slice(0, limit) })
+    }
+  }
+  return { ok: true, error: null, seed, scale, entities }
 }
 
 function buildSummary(w: Workspace, b: Build) {

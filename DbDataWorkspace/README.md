@@ -157,6 +157,21 @@ three rows copied from a spreadsheet with its header row into the first cell. Th
 `2024-02-30` in **Joined on**: "A date as YYYY-MM-DD." She types `2024-02-29`, the mark goes, and **Save** writes
 `- [2, Grace, 2024-02-29]` into the file.
 
+## A store project's sample rows
+
+The **Sample** tab of a store draft shows sample rows for each entity of its models. It runs the draft's `samples/<model>/<entity>.sql` and
+`.yaml` files and generates rows for an entity that has neither (`DbDataKit.SampleData`'s README, "Store models"). A person sets **Seed** and
+**Scale** and clicks **Sample**. Each entity shows its table, how many rows it has, where they came from and its first 50 rows in the grid. The
+same seed shows the same rows, so a change to a sample file can be compared run to run. Nothing in the draft changes.
+
+The server runs `dbdatastore project sample` on a copy of the draft, in a child process with a cleared environment and a time limit, so the
+Workspace server needs `dbdatastore` beside it or on its `PATH`. Without it, Sample answers with what to install. A sample file that does not load
+stops the run, and the tab shows the program's message with the file and line.
+
+Example: the model `mdm` has the entities `territory` and `customer`, and the draft has `samples/mdm/territory.yaml` with two rows. Ana opens
+**Sample**, sets the scale to 20 and clicks **Sample**. `mdm.territory` shows its two rows "from samples/mdm/territory.yaml", and `mdm.customer`
+shows "20 rows, generated from its attributes".
+
 ## Reading a database while authoring
 
 The Workspace holds no login of a customer database and never opens one. What a project's databases hold is read on a Runner, as a task run as the person who asked, with the login a channel binds to the project's slot: discovery of databases, schemas, tables and columns, a query's columns, the connection test, and each package's `preflight` before it is served in production. Before anything is published, **Set up for development** binds a slot in a non-production channel on the Runner with a login the person types once (it is sent to the Runner and kept nowhere in the Workspace). What discovery finds is committed in the draft as `catalog-cache.yaml` with the channel and Runner group it was read from, refreshed only on request with the difference shown, and read offline by the pickers and the draft's check; no row, sample, value statistic, login or address is kept. The design, with what is built and examples: [docs/authoring-metadata.md](../docs/authoring-metadata.md).

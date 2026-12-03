@@ -19,7 +19,7 @@ export function sampleSource(entity: EntitySample): string {
 /**
  * The Sample tab of a store project: runs the draft's sample data (each entity's `samples/<model>/<entity>.sql` or `.yaml`, the generator for an entity
  * with neither) with a seed and a scale, offline, and shows each entity's first rows in the shared grid. The same seed shows the same rows.
- * Design: Shared/src/DbDataKit.SampleData/README.md#sample-queries
+ * Design: Shared/src/DbDataKit.SampleData/README.md#store-models
  */
 export function StoreSamplePanel({ project, id }: { project: string; id: string }) {
   const [seed, setSeed] = useState('1')
