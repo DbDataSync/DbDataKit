@@ -7,6 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import check_branches  # noqa: E402
 import check_plans  # noqa: E402
 import plan_status  # noqa: E402
 import status_page  # noqa: E402
@@ -185,6 +186,57 @@ class StatusPageOfThisRepository(unittest.TestCase):
         last = table(self.page, "| Day | Opened |")
         newest = next(iter(last.values()))
         self.assertEqual(str(total), newest[2])
+
+
+def workflow_triggers(text):
+    """{event: [the lines under it]} of a workflow's top-level `on:` block (standard library only, so read as text)."""
+    events, current, inside = {}, None, False
+    for line in text.splitlines():
+        if re.match(r"^on:\s*$", line):
+            inside = True
+            continue
+        if inside and re.match(r"^\S", line):
+            break
+        if not inside or not line.strip() or line.strip().startswith("#"):
+            continue
+        head = re.match(r"^  (\w[\w-]*):", line)
+        if head:
+            current = head.group(1)
+            events[current] = []
+        elif current:
+            events[current].append(line.strip())
+    return events
+
+
+class StatusPageWorkflow(unittest.TestCase):
+    """When the workflow Status page runs (docs/ci-lessons.md, "The status page")."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.workflows = os.path.join(REPO, ".github", "workflows")
+        with open(os.path.join(cls.workflows, "status.yml"), encoding="utf-8") as f:
+            cls.text = f.read()
+        cls.on = workflow_triggers(cls.text)
+
+    def test_it_runs_on_a_push_to_next_a_daily_schedule_and_by_hand(self):
+        self.assertEqual({"push", "schedule", "workflow_dispatch"}, set(self.on))
+        branches, _ = check_branches.trigger_branches(self.text, "push")
+        self.assertEqual(["next"], branches)
+
+    def test_the_schedule_fires_once_a_day_outside_the_busy_hours_of_github(self):
+        crons = [re.search(r"cron:\s*['\"]([^'\"]+)['\"]", line).group(1) for line in self.on["schedule"] if "cron:" in line]
+        self.assertEqual(1, len(crons), crons)
+        minute, hour, day, month, weekday = crons[0].split()
+        self.assertTrue(minute.isdigit() and hour.isdigit(), f"{crons[0]} fires more than once a day")
+        self.assertEqual(("*", "*", "*"), (day, month, weekday), crons[0])
+        self.assertNotIn(int(minute), (0, 30), "a schedule on the hour or the half hour is the first GitHub delays")
+        # 06:00 to 09:00 Pacific, in summer and in winter time.
+        self.assertNotIn(int(hour), range(13, 18), f"{crons[0]} fires in the morning of the Pacific time zone")
+
+    def test_runs_wait_for_each_other_and_none_is_cancelled(self):
+        block = self.text.split("\nconcurrency:\n", 1)[1].split("\n\n", 1)[0]
+        self.assertRegex(block, r"group:\s*status-page")
+        self.assertRegex(block, r"cancel-in-progress:\s*false")
 
 
 if __name__ == "__main__":
