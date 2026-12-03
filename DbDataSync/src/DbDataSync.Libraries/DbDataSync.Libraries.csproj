@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The types moved to the shared library DbDataKit.Sync.Libraries with their namespace; this assembly forwards to it (TypeForwards.cs). -->
+  <!-- The types moved to the shared library DbDataKit.Sync.Libraries with their namespace; this project holds none and only passes that reference on to the projects that still reference it. Sync's assemblies forward no type (NoForwardedTypesTests). -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>

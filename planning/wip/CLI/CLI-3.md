@@ -5,7 +5,7 @@ Drafted on `backup/draft-cli-sync` by a drafting worker: compile-only, with the 
 ## Built
 
 - `Shared/src/DbDataKit.Sync.Libraries`: the code of `DbDataSync.Libraries` moved here with its namespace (`DbDataSync.Libraries`) kept;
-  `DbDataSync/src/DbDataSync.Libraries` is now a forwarding assembly (`TypeForwards.cs`), as SYNCAUTHORING-7 did for the other Sync libraries.
+  `DbDataSync/src/DbDataSync.Libraries` is now an empty project that only references the shared library, so the projects that reference it build unchanged. It forwards no type: `NoForwardedTypesTests` (Sync.Cli.Tests) refuses a forwarder in a Sync assembly.
 - `Shared/src/DbDataKit.Sync.Packaging`: `ReplicationSetPackage`, `BuiltReplicationSet`, `PublishedReplication`, `SetPackageFile` (namespace
   `DbDataSync.TaskRunner.Runner` kept) and `RunnerTaskNames` (namespace `DbDataSync.State` kept) moved here; new `ReplicationSetTemplates` reads the
   tasks a set declares from the embedded `replication-set-tasks.yaml`, and new `BuiltInDriverCatalog` holds the library of each built-in driver.
