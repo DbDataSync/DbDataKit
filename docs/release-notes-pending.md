@@ -554,3 +554,7 @@ example the variable names of plan 33 SC31a).
   ```
 
   A column's type is `string`, `integer`, `number`, `boolean`, `date` or `datetime`; `key: true` marks a key column. `docs/semantic/combine.md` lists the values each type takes.
+
+## The built-in agent stops while the agent policy does not read
+
+- **Breaking: while `agent-policy.yml` does not read, the console's built-in agent does not run.** A new chat and the next message of a chat in progress are refused (409) with `agent-policy.yml does not read, and no agent's call runs until it is fixed: <first error>`, and no model is called; an evaluation run records each of its cases as not run, with the same words. Before, the chat ran as if the install had no policy: its limits did not hold, and a tenant-only install could fall back to a cloud provider. A person's own work in the console is not affected. What to do: fix the file on the Agents page; the chat goes on with its next message once the file reads.
