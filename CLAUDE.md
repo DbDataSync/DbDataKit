@@ -43,12 +43,14 @@ product, it moves to `Shared/src/DbDataKit.*` first (an adapter in the product i
 
 ```
 dotnet build DbDataKit.slnx                                   # everything
-python3 -I -m unittest discover -s scripts/tests              # the repository checks
-python3 -I scripts/check_package_versions.py && python3 -I scripts/check_solution.py && python3 -I scripts/check_duckdb_cache.py && python3 -I scripts/check_native_cache.py && python3 -I scripts/check_apt_cache.py && python3 -I scripts/check_plans.py && python3 -I scripts/check_formats.py && python3 -I scripts/check_state_migrations.py && python3 -I scripts/check_compatibility.py && python3 -I scripts/check_ui_editors.py && python3 -I scripts/check_env_names.py && python3 -I scripts/check_secret_names.py && python3 -I scripts/check_default_ports.py && python3 -I scripts/check_product_name.py && python3 -I scripts/check_doc_inputs.py && python3 -I scripts/check_caught_exceptions.py && python3 -I scripts/check_old_plan_refs.py && python3 -I scripts/check_branches.py
+python3 -I scripts/checks.py --tests                         # every repository check and the script tests (--list shows them)
 ```
 
-Before a pull request into `next` or `main` merges: `python3 -I scripts/check_no_wip.py` (it fails while any file exists under `planning/wip/`; CI runs it on
-pull requests into `next` or `main` and on pushes to either, not on other branches).
+`scripts/checks.py` runs every `scripts/check_*.py`; a new check is a new file with that prefix. `--tests` adds the script tests, `--only <name>` runs one check.
+
+Before a pull request into `next` or `main` merges: `python3 -I scripts/checks.py --premerge` (it adds the `scripts/premerge_*.py` checks, such as
+`premerge_no_wip.py`, which fails while any file exists under `planning/wip/`; CI runs them on pull requests into `next` or `main` and on pushes to
+either, not on other branches).
 
 Per product, from its folder: `dotnet build`, then the suites below. Run the suites a change can affect; CI runs the rest on the pull request.
 
@@ -117,7 +119,7 @@ How the work is run is [planning/ROLES.md](planning/ROLES.md): the owner, the se
   open questions, defaults taken (each with an example). A task branch is ready when it has none: finished work leaves the subject file, an answered
   question becomes design in the product doc, an unanswered question or a default becomes a proposed decision `<SLUG>-P<n>` (a concrete scenario with
   options and a recommendation), a need goes under "Needs from other subjects". A pull request into `next` or `main` cannot merge while any file exists under
-  `planning/wip/` (`scripts/check_no_wip.py`, run by CI on pull requests into `next` or `main` and on pushes to either).
+  `planning/wip/` (`scripts/premerge_no_wip.py`, run by CI on pull requests into `next` or `main` and on pushes to either).
 - **Product docs describe how the product is**: what it does, why and an example, never as a list of decisions. Write and check them with the skill
   `product-docs` (`.claude/skills/product-docs/SKILL.md`): plain sentences a reader can act on, no slogans, no decisions, owners or dates in the text. A doc's one date is its review date
   (`<!-- reviewed: YYYY-MM-DD -->` under the title, set when the owner approves a full review of the file; the skill and [planning/ROLES.md](planning/ROLES.md), "Review dates"). When the owner answers a proposed
