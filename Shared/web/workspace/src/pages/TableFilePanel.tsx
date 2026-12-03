@@ -3,7 +3,7 @@ import { TableFileEditor } from '@dbdatakit/data-grid/table-file'
 import { CodeEditor } from '@dbdatakit/shell'
 import { useDraftFile } from '../draft'
 import { tableFileOf } from '../editors'
-import { buildModelColumns, buildModelPathOf } from '../tableModel'
+import { buildModelColumns, buildModelPathOf, storeEntityColumns, storeModelPathOf } from '../tableModel'
 
 export type TableFileMode = 'grid' | 'yaml'
 
@@ -21,6 +21,8 @@ export interface TableFileViewProps {
   mode: TableFileMode
   onMode: (mode: TableFileMode) => void
   onOpen?: (path: string) => void
+  /** The project's kind: a store project's table is an entity of a model, a build project's a model of its own. */
+  kind?: string
 }
 
 /**
@@ -29,7 +31,7 @@ export interface TableFileViewProps {
  * own typed `columns`. The columns and the hints are edited in the YAML. Design: Shared/src/DbDataKit.SampleData/README.md#table-files
  */
 export function TableFileView(p: TableFileViewProps) {
-  const model = useMemo(() => (p.modelText ? buildModelColumns(p.modelText) : null), [p.modelText])
+  const model = useMemo(() => (p.modelText ? (p.kind === 'store' ? storeEntityColumns(p.modelText, p.table.slice(p.table.indexOf('.') + 1)) : buildModelColumns(p.modelText)) : null), [p.modelText, p.kind, p.table])
   const what = p.folder === 'seeds' ? 'The seed rows of' : 'The sample rows of'
   return (
     <div data-testid="wsp-table-file" data-mode={p.mode} data-table={p.table}>
@@ -50,15 +52,15 @@ export function TableFileView(p: TableFileViewProps) {
   )
 }
 
-/** The view wired to the draft: the model file that declares the table is read from the draft (a build project's `models/`), the grid shown first. */
+/** The view wired to the draft: the model file that declares the table is read from the draft (a build project's model, or the store model whose entity the table is), the grid shown first. */
 export function TableFileFileEditor({ kind, path, paths, text, onText, readOnly, onOpen }: { kind: string | undefined; path: string; paths: readonly string[]; text: string; onText: (text: string) => void; readOnly: boolean; onOpen?: (path: string) => void }) {
   const [mode, setMode] = useState<TableFileMode>('grid')
   const found = tableFileOf(kind, path)
-  const modelPath = found && kind === 'build' ? buildModelPathOf(found.table, paths) : null
+  const modelPath = found && kind === 'build' ? buildModelPathOf(found.table, paths) : found && kind === 'store' ? storeModelPathOf(found.table, paths) : null
   const model = useDraftFile(modelPath)
   if (!found) return null
   return (
     <TableFileView path={path} table={found.table} folder={found.folder} text={text} onText={onText} readOnly={readOnly}
-      modelPath={modelPath} modelText={modelPath ? model.text ?? null : null} mode={mode} onMode={setMode} onOpen={onOpen} />
+      modelPath={modelPath} modelText={modelPath ? model.text ?? null : null} mode={mode} onMode={setMode} onOpen={onOpen} kind={kind} />
   )
 }
