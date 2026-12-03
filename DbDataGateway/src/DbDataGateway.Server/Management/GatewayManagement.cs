@@ -98,8 +98,9 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
             catch (JsonException) { return ManagementResult.Problem(400, "The body is not JSON."); }
             if (json is not null and not JsonObject) return ManagementResult.Problem(400, "The body is a JSON object.");
             var rest = path[DbDataKit.Identity.IdentityAdminApi.Prefix.Length..];
-            var answer = identityAdmin.Handle(method, rest, json, caller.Holds(ServerRole.Admin), caller.Token?.SubjectId ?? "local:" + caller.Author.Name);
-            if (method != "GET" && audit is not null && answer.Status != 403) AuditIdentityChange(caller, method, rest, json, answer.Status);
+            // each call runs one of the home's operations, which checks the role and records the call in the audit
+            var pipeline = new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = audit is null ? null : new GatewayOperationAudit(audit, caller) });
+            var answer = await identityAdmin.HandleAsync(method, rest, json, caller.OperationCaller(), pipeline, cancellationToken);
             return new ManagementResult(answer.Status, answer.Body);
         }
         if (route == Prefix + "/data-sources" || route.StartsWith(Prefix + "/data-sources/", StringComparison.Ordinal))
@@ -165,29 +166,6 @@ public sealed partial class GatewayManagement(IConfigurationRoot configuration, 
             return certificate.Handle(method, first, body, caller);
         }
         return ManagementResult.Problem(404, "There is no such call.");
-    }
-
-    /// <summary>
-    /// A change to the identity home through the management API is in the audit: what kind of thing, which one (an id from the path, never a body), and whether it was done. An attribute mapping names its attribute, the group and the value, which are
-    /// settings and not secrets; a token or a password is never in the body of an entry (the answer of a token's creation is not recorded).
-    /// </summary>
-    private void AuditIdentityChange(ManagementCaller caller, string method, string rest, JsonNode? body, int status)
-    {
-        var parts = rest.Split('?')[0].Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 0) return;
-        var verb = method == "DELETE" ? "remove" : "change";
-        var resource = parts[0];
-        string target = string.Join('/', parts.Skip(1));
-        string outcome = status < 300 ? "done" : status == 404 ? "not found" : "refused";
-        if (resource == "attribute-mappings" && method == "POST")
-        {
-            verb = "add";
-            string Say(string key) => body?[key] is JsonValue v && v.TryGetValue<string>(out var text) ? text.Trim() : "";
-            target = Say("attribute");
-            if (status < 300) outcome = $"{Say("source")}:{Say("group")} gives {Say("attribute")}={Say("value")}";
-        }
-        else if (method == "POST" && parts.Length == 1) verb = "add";
-        audit!.Append(caller.Audit($"identity {resource} {verb}", target, outcome, DateTimeOffset.UtcNow));
     }
 
     private static ManagementResult Denied(ServerRole needed) => ManagementResult.Problem(403, $"This call needs the {needed.ToString().ToLowerInvariant()} role.");

@@ -12,6 +12,18 @@ public sealed class ConsoleCommandSurfaceTests
 {
     private static string GoldenFile([CallerFilePath] string source = "") => Path.Combine(Path.GetDirectoryName(source)!, "golden", "mcp-tools.txt");
 
+    /// <summary>The identity home's operations, read for their names, schemas and traits only: none runs here.</summary>
+    private static IReadOnlyList<DbDataKit.Operations.Operation> IdentityHomeOperations => new DbDataKit.Identity.IdentityOperations(null!, "https://identity.example.invalid/").All;
+
+    [Fact]
+    public void Every_operation_of_the_identity_home_passes_the_audit_and_the_ones_that_store_roles_are_listed()
+    {
+        Assert.Empty(DbDataKit.Operations.OperationSurface.Audit("dbdatakit identity", IdentityHomeOperations));
+        // the roles an administrator assigns to people and groups, and maps to external groups, are data to these; no other operation of the home uses the type of a role
+        Assert.Equal(["role-assignment list", "role-assignment set", "group-mapping list", "group-mapping set"], DbDataKit.Operations.OperationSurface.RoleStoring(IdentityHomeOperations));
+        Assert.All(IdentityHomeOperations, o => Assert.Equal(["admin"], o.Needs.Select(n => n.Role)));
+    }
+
     [Fact]
     public void Every_verb_of_the_console_has_a_summary_a_usage_a_schema_and_a_trait()
     {
@@ -24,8 +36,9 @@ public sealed class ConsoleCommandSurfaceTests
         var source = new ConsoleToolSource();
         var commands = CommandSurface.Golden(source.Router(), source.Options);
         await using var host = new ConsoleOperationsHost();
-        // the commands the built-in agent runs with the console's authority, then every operation an agent reaches as its person, writes included
-        var offered = commands + DbDataKit.Operations.OperationSurface.Golden(host.Operations);
+        // the commands the built-in agent runs with the console's authority, then every operation an agent reaches as its person, writes included: the console's own, then the identity home's,
+        // which the console offers through its relay from the home it is paired with (dbdatakit identity run, or a Gateway that serves one)
+        var offered = commands + DbDataKit.Operations.OperationSurface.Golden(host.Operations) + DbDataKit.Operations.OperationSurface.Golden(IdentityHomeOperations);
         if (string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_UPDATE_GOLDEN"), "true", StringComparison.OrdinalIgnoreCase))
         {
             Directory.CreateDirectory(Path.GetDirectoryName(GoldenFile())!);

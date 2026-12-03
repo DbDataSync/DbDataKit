@@ -358,14 +358,17 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         const string Route = "/api/v1/identity/attribute-mappings";
         const string East = "{\"source\":\"entra\",\"group\":\"00000000-0000-0000-0000-00000000ea57\",\"attribute\":\"region\",\"value\":\"east\"}";
 
-        // every role below administrator is refused, on the read and on each change, and nothing is recorded as a change
+        // every role below administrator is refused, on the read and on each change, by the operation: each refused change is recorded by it, a read is not
         foreach (var roles in new[] { ServerRole.Viewer, ServerRole.Operator, ServerRole.Author, ServerRole.Approver })
         {
             Assert.Equal(403, (await served.HandleAsync("GET", Route, null, CallerHolding(roles))).Status);
             Assert.Equal(403, (await served.HandleAsync("POST", Route, East, CallerHolding(roles))).Status);
             Assert.Equal(403, (await served.HandleAsync("DELETE", Route + "/x", null, CallerHolding(roles))).Status);
         }
-        Assert.Empty(audit.Entries);
+        Assert.Equal(8, audit.Entries.Count);
+        Assert.All(audit.Entries, e => Assert.StartsWith("role: 'attribute-mapping ", e.Outcome));
+        Assert.DoesNotContain(audit.Entries, e => e.Command == "attribute-mapping.list");
+        audit.Entries.Clear();
         Assert.Empty((await served.HandleAsync("GET", Route, null, admin)).Body["attribute_mappings"]!.AsArray());
 
         // a mapping is made, the same again changes nothing, a second group gives a second value of the same attribute
@@ -390,13 +393,13 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         Assert.Equal(404, (await served.HandleAsync("DELETE", Route + "/" + id, null, admin)).Status);
         Assert.Single((await served.HandleAsync("GET", Route, null, admin)).Body["attribute_mappings"]!.AsArray());
 
-        // each change is in the audit with who made it and what it was, a refusal as a refusal, a read not at all
+        // each change is one entry the operation writes, with who made it, the attribute or the mapping's id as its target and nothing else of the input; a failure as a failure, a read not at all
         Assert.All(audit.Entries, e => Assert.Equal("ada", e.UserId));
-        Assert.Contains(audit.Entries, e => e.Command == "identity attribute-mappings add" && e.Target == "region" && e.Outcome.Contains("entra:00000000-0000-0000-0000-00000000ea57 gives region=east", StringComparison.Ordinal));
-        Assert.Contains(audit.Entries, e => e.Command == "identity attribute-mappings add" && e.Outcome == "refused");
-        Assert.Contains(audit.Entries, e => e.Command == "identity attribute-mappings remove" && e.Target == id && e.Outcome == "done");
-        Assert.Contains(audit.Entries, e => e.Command == "identity attribute-mappings remove" && e.Outcome == "not found");
-        Assert.DoesNotContain(audit.Entries, e => e.Command.Contains("get", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(8, audit.Entries.Count);   // three adds, three refused adds, two removes (a body that is no JSON object is refused before the home is asked)
+        Assert.Equal(3, audit.Entries.Count(e => e.Command == "attribute-mapping.add" && e.Target == "region" && e.Outcome == "ok"));
+        Assert.Equal(3, audit.Entries.Count(e => e.Command == "attribute-mapping.add" && e.Outcome.StartsWith("failed: ", StringComparison.Ordinal)));
+        Assert.Contains(audit.Entries, e => e.Command == "attribute-mapping.remove" && e.Target == id && e.Outcome == "ok");
+        Assert.Contains(audit.Entries, e => e.Command == "attribute-mapping.remove" && e.Target == id && e.Outcome == "failed: There is no such attribute mapping.");
+        Assert.DoesNotContain(audit.Entries, e => e.Command.Contains("list", StringComparison.Ordinal) || e.Outcome.Contains("east", StringComparison.Ordinal));
+        Assert.Equal(8, audit.Entries.Count);   // three adds, three failed adds, two removes (a body that is no JSON object is refused before the home is asked)
     }
 }

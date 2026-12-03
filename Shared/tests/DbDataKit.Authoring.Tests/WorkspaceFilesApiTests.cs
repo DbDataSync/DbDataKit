@@ -6,7 +6,7 @@ using DbDataKit.Web.Trust;
 
 namespace DbDataKit.Authoring.Tests;
 
-/// <summary>The file commands of a workspace (plan 22a, GP35a) on the fake app project: list, read, write, move and delete in a draft, with the roles they need and a path that cannot leave the draft.</summary>
+/// <summary>The file commands of a workspace (plan 22a, GP35a) on the app project: list, read, write, move and delete in a draft, with the roles they need and a path that cannot leave the draft.</summary>
 public sealed partial class WorkspaceApiTests
 {
     private static string Files(string id, string? path = null) => $"/api/v1/projects/orders/workspaces/{id}/files" + (path is null ? "" : "/" + path);
@@ -100,7 +100,7 @@ public sealed partial class WorkspaceApiTests
             await AsAda(HttpMethod.Get, Files(id, path)),
             await AsAda(HttpMethod.Delete, Files(id, path)),
         })
-            Assert.True(response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Forbidden or HttpStatusCode.NotFound, $"{path}: {response.StatusCode}");
+            Assert.True(response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.UnprocessableEntity, $"{path}: {response.StatusCode}");
         var written = await AsAda(HttpMethod.Put, Files(id, path), Put("x"));
         Assert.NotEqual(HttpStatusCode.Created, written.StatusCode);
         Assert.NotEqual(HttpStatusCode.OK, written.StatusCode);
@@ -129,16 +129,22 @@ public sealed partial class WorkspaceApiTests
     {
         var id = await Draft();
 
+        // a file the operation refuses for its size or its text is a failure it does not classify (422), with its sentence
         var tooBig = await AsAda(HttpMethod.Put, Files(id, "big.txt"), Put(new string('a', WorkspaceFiles.MaxFileBytes + 1)));
-        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, tooBig.StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, tooBig.StatusCode);
+        Assert.Equal($"A file is at most {WorkspaceFiles.MaxFileBytes} bytes.", (string)(await Json(tooBig))["error"]!);
         Assert.False(File.Exists(Path.Combine(FolderOf(id), "big.txt")));
         Assert.Equal(HttpStatusCode.Created, (await AsAda(HttpMethod.Put, Files(id, "limit.txt"), Put(new string('a', WorkspaceFiles.MaxFileBytes)))).StatusCode);
 
         File.WriteAllBytes(Path.Combine(FolderOf(id), "logo.bin"), [1, 2, 0, 3]);
-        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await AsAda(HttpMethod.Get, Files(id, "logo.bin"))).StatusCode);
+        var binary = await AsAda(HttpMethod.Get, Files(id, "logo.bin"));
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, "'logo.bin' is not a text file."), (binary.StatusCode, (string)(await Json(binary))["error"]!));
         File.WriteAllBytes(Path.Combine(FolderOf(id), "latin.txt"), [0xE9, 0x41]);
-        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await AsAda(HttpMethod.Get, Files(id, "latin.txt"))).StatusCode);
-        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await AsAda(HttpMethod.Put, Files(id, "nul.txt"), Put("a\0b"))).StatusCode);
+        var latin = await AsAda(HttpMethod.Get, Files(id, "latin.txt"));
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, "'latin.txt' is not UTF-8 text."), (latin.StatusCode, (string)(await Json(latin))["error"]!));
+        var nul = await AsAda(HttpMethod.Put, Files(id, "nul.txt"), Put("a\0b"));
+        Assert.Equal((HttpStatusCode.UnprocessableEntity, "A file is text: no NUL characters."), (nul.StatusCode, (string)(await Json(nul))["error"]!));
+        Assert.False(File.Exists(Path.Combine(FolderOf(id), "nul.txt")));
 
         var folder = await AsAda(HttpMethod.Put, Files(id, "views"), Put("x"));
         Assert.Equal(HttpStatusCode.Conflict, folder.StatusCode);
