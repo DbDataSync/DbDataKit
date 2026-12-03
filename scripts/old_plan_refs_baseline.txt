@@ -1079,8 +1079,8 @@ Shared/src/DbDataKit.Authoring.Server/WorkspacePreview.cs: 5
 Shared/src/DbDataKit.Authoring.Server/WorkspaceProjects.cs: 6
 Shared/src/DbDataKit.Authoring/DbDataKit.Authoring.csproj: 1
 Shared/src/DbDataKit.Authoring/ProjectKinds.cs: 6
-Shared/src/DbDataKit.Authoring/README.md: 5
-Shared/src/DbDataKit.Authoring/WorkspaceApi.cs: 4
+Shared/src/DbDataKit.Authoring/README.md: 3
+Shared/src/DbDataKit.Authoring/WorkspaceApi.cs: 2
 Shared/src/DbDataKit.Authoring/WorkspaceFiles.cs: 1
 Shared/src/DbDataKit.Authoring/Workspaces.cs: 2
 Shared/src/DbDataKit.Backlog/BacklogService.cs: 1
@@ -1911,7 +1911,6 @@ Shared/tests/DbDataKit.Apps.Manifest.Tests/AppEgressTests.cs: 1
 Shared/tests/DbDataKit.Apps.Manifest.Tests/CustomViewTests.cs: 1
 Shared/tests/DbDataKit.Apps.Manifest.Tests/HomeViewTests.cs: 1
 Shared/tests/DbDataKit.Apps.Manifest.Tests/ViewSpecTests.cs: 1
-Shared/tests/DbDataKit.Authoring.Tests/WorkspaceApiTests.cs: 2
 Shared/tests/DbDataKit.Authoring.Tests/WorkspaceFilesApiTests.cs: 1
 Shared/tests/DbDataKit.Backlog.Tests/BacklogServiceTests.cs: 1
 Shared/tests/DbDataKit.Backlog.Tests/FormatTests.cs: 1

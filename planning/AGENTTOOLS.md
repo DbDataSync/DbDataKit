@@ -111,10 +111,12 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-8 | The rest of the Workspace's operations (the project's life from a draft to a build is built: "What exists today"): publishing a build of a project of every kind through the console's `/mcp` (the console's deploy, `POST /api/deploys`, becomes an operation of the delivery area of AGENTTOOLS-7, since the Workspace never calls a Runner or a Gateway; no Workspace action is written again as a console operation); preview (an app's built page, a Build draft's compile, lowered text, lineage and sample, a Sync draft's scripts, provisioning plan and Designer questions) and the other calls of the Workspace's screens as operations; the rest of the Workspace's screens calling the operations as they are built, with no role check of their own (the project list, a draft's changes, merge, history, move and push, builds, and the Build and Sync previews; "The first version of permissions"), the console's relay then forwarding each unchecked; the command line's `project create`, `project list` and `workspace list` calling them (planning/CLI.md: they become the operations' verbs, run on the server's directory as the machine's operator holding `admin`, so `project create <id>` becomes `project create --project <id>`, named in the release notes); the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay, its tools the Workspace's operations on one draft; the relay to the deleted Build server goes) | AGENTTOOLS-7 | L | `AgentAuthorsOnWorkspaceTests` also publishes the build of a build, a sync and a store project through `/mcp` as the person, the deploy waiting in the console's inbox; the Workspace's screens' tests pass unchanged on the operations; `WorkspaceServerTests` pass with the command line on the operations; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
 | AGENTTOOLS-9 | The Runner's and the Gateway's own operations (`DbDataKit.Operations`, used by their screens and command lines), offered on the console's `/mcp` by mapping them with `MapServerOperations`: packages, channels, runs; data sources, apps, semantic models. No server action is written again as a console operation; each server checks the person's roles | none | L | an MCP test through the console's `/mcp` publishes a package to `dev` and runs it, and adds a data source, each as the person, each change waiting in the console's inbox; the Runner's and the Gateway's `golden/mcp-tools.txt` list their operations |
 | AGENTTOOLS-10 | The rest of the calls an end user's app makes on the Gateway, as the Gateway's operations offered as tools by its `mcp` module and the console (the module's tools are built as operations: "What exists today"): one row of an entity, its history and an as-of read, a model's drafts and change requests (the store module's routes, `GroupAppData`), and the semantic `explain` and `members` requests (`GroupAppSemantic`) | none | M | each is a line of the Gateway's `mcp-tools.txt`; `AgentReadsOnGatewayTests` reads one row and a change request through the console's `/mcp` as the person, through their row and column rules |
-| AGENTTOOLS-11 | Screens: the agent data rule of a channel, a model provider and an MCP client; MCP client registration and tokens over `/api/agents/clients` (`docs/ui-editors.md` rows) | none | M | Playwright: register a client, set its rule to refuse, see the refusal in its record |
+| AGENTTOOLS-11 | Screens: the agent data rule of a channel, a model provider and an MCP client; MCP client registration and tokens over `/api/agents/clients` (`docs/ui-editors.md` rows); the page asks for the external model connection a client is registered through, and from then on `POST /api/agents/clients` requires `connection`: the rule that uses an install's only connection when none is named is removed, with no fallback left | none | M | Playwright: register a client, set its rule to refuse, see the refusal in its record; a registration that names no connection is refused naming the field, with one connection or several |
 | AGENTTOOLS-13 | Remove `ui mcp` from every product (Build's own MCP server included) once the console's and the Gateway's MCP endpoints serve operations; with it `--ask`, `--report-to` and the console's `/api/agents/outside/` and the adapter of AGENTTOOLS-4 for the old token. `ui mcp` is simply removed: it is an unknown command, as any other, with no message naming a replacement, and its removal is noted in `docs/release-notes-pending.md` when it lands; voids `docs/agent-tools.md` ("Model Context Protocol: `ui mcp`", "Recording and asking in the console"), `DbDataBuild/docs/agents.md` (its MCP server), `McpServerTests`, `McpApprovalTests`, `McpReportTests` and Build's `McpServerTests`, each updated or deleted in the same pull request | none | M | `ui mcp` in each product is refused as an unknown command, as any other, and no test looks for a sentence naming a replacement; `docs/release-notes-pending.md` notes the removal; no code path starts a stdio MCP server; the goldens are of operations |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
-| AGENTTOOLS-18 | Remove the adapter of AGENTTOOLS-17: `Operation.Role` (the first need's role, kept so `OperationTests` reads it unchanged) and the routes of `WorkspaceApi` (`DbDataKit.Authoring`) that the Workspace answers with its operations, kept behind `WorkspaceApiOptions.HostRunsOperations` for `WorkspaceApiTests`; those tests read `Needs` and run on `WorkspaceScreenRoutes` | none | S | no code reads `Operation.Role` or names `HostRunsOperations`; `OperationTests` and `WorkspaceApiTests` pass on the needs and the operations |
+| AGENTTOOLS-21 | Clients registered before connections are left alone: the `agents` state module's migration that added `connection_name` no longer deletes `mcp_client` rows and their tokens (the two `DELETE` lines go, changed in place before the first release); a client with no connection is refused like an unknown token (401, the same sentence), and no code looks for such clients or removes them (the removal at a call whose connection file was deleted by hand does not apply to a client that names none) | none | S | a state test: a client row with no connection and its token survive the migrations, and its call is answered 401 as an unknown token; no code path deletes it |
+| AGENTTOOLS-22 | The built-in agent stops while `agent-policy.yml` does not read: a new chat and the next turn of a chat in progress are refused with the sentence an agent's operation gets (`agent-policy.yml does not read, and no agent's call runs until it is fixed: ...`), and no model is called; people's own work in the console is not affected | none | S | `ConsoleAgentsTests`: with a policy file that does not read, a chat is refused naming the file, no provider is called, and a person's own console call runs; after the file is fixed the chat runs |
+| AGENTTOOLS-23 | The console's configuration files are kept in git: the console's directory (connections, `agent-policy.yml`, `bindings.yml`, agent definitions and the other configuration it keeps as files, never `state.db`, the certificate or secrets) is a git repository, and every change the console makes to them, by a screen, an API call or on its own (such as removing a deleted connection's clients), is a commit naming who or what made it, so nothing is lost silently and an administrator can see and undo it; a change made by hand on the machine is shown as uncommitted until it is committed or reverted. Other services' configuration files follow later | none | M | a test changes a connection through the API and through the automatic removal, and each is a commit with its author; a hand edit shows as uncommitted; reverting a commit restores the file |
 
 ## Needs from other subjects
 
@@ -123,131 +125,6 @@ keep that model from being a rework (R1 to R8).
 - AGENTS-4 builds on the Gateway's operations (`GatewayOperations`) and its `mcp` module; AUTHORING's tasks for the build-helper and for agents authoring through MCP moved into AGENTTOOLS-8.
 
 ## Proposed decisions
-
-### AGENTTOOLS-P38: what happens to the MCP clients registered before clients had a connection (default, awaiting the owner)
-
-**Context.** An MCP client is now registered through an external model connection, and the agent data rules match its calls through that
-connection. The clients registered before this version name no connection. The suite is before its first release, so the upgrade keeps no
-compatibility code (`docs/release-notes-pending.md` says what changed).
-
-**Scenario.** Bob registered `cursor` last week and gave its token to Cursor. The console is upgraded, and the administrator adds the external
-connection `outside-agents` afterwards.
-
-**Options.**
-
-1. The upgrade of the console's state removes every client registered before, with its tokens (built as the default). Cursor's next call gets
-   401; Bob's client list is empty; he registers `cursor` again through `outside-agents` and gives Cursor the new token. A token made before
-   clients existed, which belongs to no client, is kept as it was.
-2. The clients are kept with no connection. Their tokens are refused with a message that names the client and says to register it again, and the
-   client stays listed as "registered before connections" until its owner removes it. More code, kept only for an upgrade before the first
-   release.
-3. The clients are kept and moved to an external connection when there is exactly one; refused otherwise. Bob's Cursor keeps working when the
-   administrator has added one connection, but the rules that hold for it change without Bob choosing the connection.
-
-**Recommendation.** Option 1: nothing is released yet, the release notes say what to do, and no client ends up with rules its owner did not pick.
-
-### AGENTTOOLS-P39: whether an external model connection must say its locality (default, awaiting the owner)
-
-**Context.** The agent data rules match an outside agent on `model-location` through the `locality` of its client's connection. A provider
-whose file leaves `locality` out is read as cloud, except `ollama`, which is local; `openai-compatible` must say it.
-
-**Scenario.** An administrator saves `connections/outside-agents.yml` with `model_provider: { provider: external }` and no `locality`.
-
-**Options.**
-
-1. `locality` is required (built as the default): the save is refused with "`locality` is missing: say whether the model of the outside agents
-   that connect through this connection runs in the cloud (`cloud`) or on your own machines (`local`)", naming the line.
-2. It is read as `cloud` when left out, the stricter reading, as for most providers: the file saves, and a rule on `model-location: cloud`
-   holds for its clients.
-
-**Recommendation.** Option 1: the console cannot know where an outside agent's model runs, so the administrator says it once.
-
-### AGENTTOOLS-P40: which external connection a client is registered through when the person names none (default, awaiting the owner)
-
-**Context.** `POST /api/agents/clients` takes `connection`. The Agents page's "Connect an outside agent" makes a token for a client named as
-the token, and registers that client when the person has none, and the page does not ask for a connection yet (the screens of clients are
-AGENTTOOLS-11).
-
-**Scenario.** Tess names her token `ui mcp` on the Agents page. The install has the external connections `outside-agents` and
-`outside-agents-no-data`; another install has only `outside-agents`.
-
-**Options.**
-
-1. With one external connection, a request that names none uses it; with several, it is refused naming them (built as the default): with one
-   connection Tess's client is registered through `outside-agents`; with two she reads "Name the external model connection the client 'ui mcp'
-   connects through: you may use 'outside-agents', 'outside-agents-no-data'." The API takes `connection` in both cases.
-2. A connection must always be named, by the API and by the page: the page gets a choice of connection now, before AGENTTOOLS-11.
-3. With several, the first by name is used. Tess may get the rules of a connection she did not choose.
-
-**Recommendation.** Option 1 until AGENTTOOLS-11 gives the page a choice of connection; then the page always sends one.
-
-### AGENTTOOLS-P41: an external connection whose file stops reading, or is deleted by hand (default, awaiting the owner)
-
-**Context.** Removing an external connection removes the clients registered through it and revokes their tokens. An administrator can also
-delete the file in the console's folder by hand, or save it with an error, or change it to another provider.
-
-**Scenario.** Tess's agent is connected through `outside-agents`. An administrator saves `connections/outside-agents.yml` with an error and
-fixes it ten minutes later. On another day the administrator deletes the file by hand while the console runs.
-
-**Options.**
-
-1. Built as the default: while the file does not read, or is no longer an external connection, the clients' calls are refused (401) and the
-   clients are kept; once it reads again their tokens work again. A file deleted by hand removes its clients and their tokens at the first call
-   of one of them, with the same entry in the record as a removal on the screen; a connection of the same name added later does not bring them
-   back.
-2. Any time the console sees that a connection is not a usable external connection (deleted, broken or changed), it removes its clients. A typo
-   saved by hand removes every client, and people register them again.
-3. Only a removal through the console removes clients; a file deleted by hand only refuses their calls, and they come back if a file of that
-   name returns.
-
-**Recommendation.** Option 1: a mistake in the file is mended without people registering their clients again, and a deleted connection ends its
-clients as a removal on the screen does.
-
-### AGENTTOOLS-P42: the built-in agent's conversations while `agent-policy.yml` does not read (default, awaiting the owner)
-
-**Context.** While the console runs, a policy file that does not read now stops every agent's call of an operation (`docs/agent-tools.md`,
-"Agent data rules"). The built-in agent's conversations do not call operations yet (AGENTTOOLS-6): they call the console's commands, and they
-read the same file for three things, each of which still reads a file with an error as no policy: the prompting minimums and the settings by
-tool (`ConsoleAgents`), the limits per conversation, person and install, and `fallback: { cloud: refuse }` (`ConsoleModels`, which picks the
-model a slot is bound to).
-
-**Scenario.** Ana's install is tenant-only: `agent-policy.yml` has `fallback: { cloud: refuse }` and `limits: { person: { tokens: 200000 } }`.
-An administrator saves the file by hand with a tab in it. Ana opens a chat with the built-in agent; its local model fails on the first turn.
-
-**Options.**
-
-1. Leave it as it is (built as the default): the chat runs as if there were no policy. The slot's list may fall through to a cloud provider,
-   so the conversation is sent to it, and Ana's limit no longer holds. The Agents page shows the file's errors. AGENTTOOLS-6 later moves the
-   chat's tools onto operations, which then stop, but the cloud fall-through and the limits stay as they are.
-2. The built-in agent stops too: while the file does not read, a new chat and the next turn of a chat in progress are refused with the same
-   sentence as an operation's (`agent-policy.yml does not read, and no agent's call runs until it is fixed: ...`), and no model is called.
-   People's own work in the console is not affected.
-3. As option 1, and only `ConsoleModels` reads such a file as tenant-only (no fall-through to a cloud provider): the stricter answer for the one
-   setting that sends data out, the rest unchanged.
-
-**Recommendation.** Option 2: it is the same answer as for an agent's operations, and a file that does not read never sends a conversation to a
-cloud model. A small task in this subject, before or with AGENTTOOLS-6.
-
-### AGENTTOOLS-P43: where and how the pipeline refuses an agent's call that names no model provider or MCP client (default, awaiting the owner)
-
-**Context.** The pipeline refuses an agent's call whose `OperationCaller.Via` is empty (`docs/agent-tools.md`, "Agent data rules"). Such a
-call comes only from code of ours that made the caller wrong, never from a person or an agent. Two things had to be chosen to build it: where in
-the order of checks it comes, and how the refusal is reported.
-
-**Scenario.** A host is changed and forgets to pass the MCP client's name; Tess, a viewer, has her agent call `user list` (which needs `admin`)
-through it.
-
-**Options.**
-
-1. First, before the role, with a kind of its own, `caller` (built as the default): Tess's agent reads `'user list' is refused: this agent's
-   call does not name its model provider or MCP client. Nothing ran.`; the web answers 403 with `{ "kind": "caller" }`, the command line exits
-   with 1, and the audit records the call as refused with the outcome `caller`. The fault is named whatever else is wrong with the call.
-2. After the role and the input, as a refusal of the kind `rule`: Tess's agent reads the role's sentence first (`'user list' needs the role
-   'admin' ...`), and the missing client shows only on a call the role allows. No new kind for adapters and audit readers.
-3. A fault: the pipeline throws, the web answers 500, and the audit records `fault` with the exception's type. The fault is loud in the logs,
-   and the agent reads no sentence of ours.
-
-**Recommendation.** Option 1: the fault is in our code, so it is named first and in its own kind, and the agent and the audit still read why.
 
 ### AGENTTOOLS-P52: who may call `project list` on the Workspace (default, awaiting the owner)
 

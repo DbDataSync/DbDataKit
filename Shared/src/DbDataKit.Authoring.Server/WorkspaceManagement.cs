@@ -154,7 +154,7 @@ public static class WorkspaceManagement
 
         // the calls the operations cover run them; the shared calls answer the rest (moving a file, the history, push and merge)
         WorkspaceScreenRoutes.Map(app, operations, pipeline);
-        DbDataKit.Authoring.WorkspaceApi.Map(app, projects, workspaces, new WorkspaceApiOptions("dbdataworkspace.local", Outbound: outbound, Changed: Recorder(store, log), HostRunsOperations: true));
+        DbDataKit.Authoring.WorkspaceApi.Map(app, projects, workspaces, new WorkspaceApiOptions("dbdataworkspace.local", Outbound: outbound, Changed: Recorder(store, log)));
 
         app.MapGet("/api/v1/projects/{project}/workspaces/{id}/events", (string project, string id, HttpContext context) =>
         {
