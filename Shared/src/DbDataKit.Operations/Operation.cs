@@ -72,16 +72,6 @@ public abstract class Operation
     /// </summary>
     public IReadOnlyList<OperationNeed> Needs { get; init; }
 
-    /// <summary>
-    /// The role of its first need, by name (<c>viewer</c>); setting it makes the needs one need on the server of that role. Kept while code and tests that name an operation's one role move to
-    /// <see cref="Needs"/>.
-    /// </summary>
-    public string Role
-    {
-        get => Needs.Count > 0 ? Needs[0].Role : "";
-        init => Needs = [Need.OnServer(value)];
-    }
-
     /// <summary>The kinds of rule it accepts beyond the generic ones (<see cref="OperationRules.Generic"/>), by name. Empty: only allow, refuse and ask apply to it.</summary>
     public IReadOnlyList<string> RuleKinds { get; init; } = [];
 

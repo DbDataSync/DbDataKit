@@ -45,8 +45,8 @@ public sealed class OperationTests
         var notes = new Notes();
 
         Assert.Equal(TraitTable.For(EffectClass.RepoFilesOnly), notes.Add.Traits);
-        Assert.Equal("author", notes.Add.Role);
-        Assert.Equal("viewer", notes.List.Role);
+        Assert.Equal(("author", null, null), (notes.Add.Needs.Single().Role, notes.Add.Needs.Single().Kind, notes.Add.Needs.Single().Input));   // one need, on the server
+        Assert.Equal("viewer", notes.List.Needs.Single().Role);
         Assert.Equal(Traits.ReadsDefinitions | Traits.WritesDefinitions | Traits.Deletes, notes.Remove.Traits);
         Assert.Equal("note_add", notes.Add.ToolName);
     }
@@ -62,7 +62,7 @@ public sealed class OperationTests
     public async Task A_role_is_a_name_so_a_role_defined_later_needs_no_change_to_the_operation_or_the_pipeline()
     {
         var notes = new Notes();
-        var operation = new Operation<NoteListInput, NoteList>("note", "audit", "Lists the notes for an audit", EffectClass.OfflineOnly, (_, _, _) => Task.FromResult(new NoteList([]))) { Role = "support-analyst" };
+        var operation = new Operation<NoteListInput, NoteList>("note", "audit", "Lists the notes for an audit", EffectClass.OfflineOnly, (_, _, _) => Task.FromResult(new NoteList([]))) { Needs = [Need.OnServer("support-analyst")] };
 
         Assert.True((await new OperationPipeline().InvokeAsync(operation, OperationCaller.Of("ana", ["support-analyst"], OperationConnection.Web), null)).Ok);
         var refused = await new OperationPipeline().InvokeAsync(operation, OperationCaller.Of("bo", ["operator", "viewer"], OperationConnection.Web), null);

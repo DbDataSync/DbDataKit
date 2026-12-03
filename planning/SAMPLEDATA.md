@@ -38,60 +38,7 @@ sync definition. The same sample data stands in for real data where an agent or 
 | SAMPLEDATA-3 | A store project has sample data per entity, from its queries in `samples/` or from the generator: a Sample command and a Sample button in the store project's Designer that shows the rows (in `@dbdatakit/data-grid`'s `GridView` or `EditGrid`). | none | M | A browser story runs Sample on a two-entity model and sees the same rows on two runs with the same seed, in CI |
 | SAMPLEDATA-4 | A sync project has sample data per source table, and a replication runs on it with no live system: sample source tables in, target rows out. | none | M | A test runs a replication on sample data and checks the target rows, in CI |
 | SAMPLEDATA-5 | Sample deployments: deploying a version can choose "with sample data", a seed number and a scale; it loads the version's `samples/` into the source tables and the seeds as usual, and when the tables already hold rows it warns plainly and asks for a second confirmation, in every channel. | SEEDS-2 | M | a test deploys a demo build project with sample data, and a browser story sees the warning and the second confirmation, in CI |
-
-## Proposed decisions
-
-### SAMPLEDATA-P1: how a store project's table files are typed (default, awaiting the owner)
-
-**Scenario.** In a store project, Ana opens `seeds/mdm/customer.yaml` (`columns: [code, name, joined_on]`). The grid shows the rows but checks no
-cell: no store entity is matched to the table yet, so only a file that writes `columns` as `{name, type}` gets its cells checked. In a build project
-the same file is typed by `models/<schema>/<table>.yml`. **Options:** (a) as built, the file's own typed `columns` until SEEDS-3 and SAMPLEDATA-3
-say which entity a store table file belongs to; (b) match now by the entity's name (`<schema>` ignored), which may pick the wrong entity in a project
-with two models. **Recommendation:** (a), and type store table files by their entity in SEEDS-3 or SAMPLEDATA-3, whichever lands first.
-
-### SAMPLEDATA-P2: what a paste does with the spreadsheet's header and empty cells (default, awaiting the owner)
-
-**Scenario.** Ana copies `customer_id, name, joined_on` and three rows below it in Excel and pastes them into the grid. The grid leaves out the first
-row because every cell names the column it lands on, and says so under the grid; an empty Excel cell becomes NULL. An empty text can be written only
-in the YAML (`""`), because an empty cell is NULL. **Options:** (a) as built; (b) ask, after a paste, whether the first row is a header; (c) never
-skip a row. **Recommendation:** (a): a header row of exactly the column names is almost never data, and the note shows what happened.
-
-### SAMPLEDATA-P3: what the grid accepts as true and false (default, awaiting the owner)
-
-**Scenario.** A spreadsheet column `active` holds `TRUE`, `FALSE`, `yes`, `1`. The grid accepts `true`, `false`, `t`, `f`, `yes`, `no`, `y`, `n`,
-`1` and `0` in any case for a boolean column, both in a table file and in a Store paste (where `TRUE` is sent as `true`). For a table file DuckDB's
-cast is the authority and may refuse a word the grid accepted. **Options:** (a) as built; (b) accept only `true` and `false`. **Recommendation:** (a),
-and check DuckDB's cast of each word with SAMPLEDATA-3's sample runs.
-
-### SAMPLEDATA-P4: pasted Store rows are inserts only, in one write (default, awaiting the owner)
-
-**Scenario.** Ana pastes 40 rows into a Store entity's grid. They show in an editable grid; **Add 40 rows** sends 40 inserts in one write, so one
-refused row refuses them all and a model with approval makes one change request. A pasted row whose key already exists is refused by the Store; it
-does not update that row. **Options:** (a) as built; (b) a pasted row with an existing key updates it (an upsert, needing the row's version);
-(c) one write per row. **Recommendation:** (a) now; (b) as a later task if people paste corrections.
-
-### SAMPLEDATA-P5: the Store's forms check dates, times and GUIDs as they are typed (default, awaiting the owner)
-
-**Scenario.** The Store's forms now read a typed value with the shared grid's parsing. A date attribute given `2024-02-30` (by an app that fills the
-field from code), a time given `25:00` or a GUID given `abc` is marked against its field and nothing is sent; before, the text went to the Store,
-which refused it. A date and time must be written `YYYY-MM-DD HH:MM[:SS]` (the browser's date-time input always is). The Store's own UI tests pass
-unchanged, and the release notes say so. **Options:** (a) as built; (b) `@dbdatakit/store-ui`'s forms send these kinds' text as typed, without the shared grid's checks.
-**Recommendation:** (a): the person sees the problem at once, and the Store still decides every rule.
-
-### SAMPLEDATA-P6: the draft's check does not run beside the table file grid (default, awaiting the owner)
-
-**Scenario.** Ana edits `samples/staging/orders.yaml` in the grid. The grid checks the cells itself, and the file is saved with **Save**; the draft's
-check (Build's `validate`) does not run as she types, as it does beside a model's form, because the check does not read table files yet. A row of
-the wrong length, or a column the model does not have, is named above the grid. **Options:** (a) as built; (b) run the draft's check beside the grid
-too (it saves the draft as she types, as the forms do). **Recommendation:** (a) until Build's check reports table files, then (b).
-
-### SAMPLEDATA-P7: saving a Store row leaves a NULL boolean NULL (default, awaiting the owner)
-
-**Scenario.** A `territory` row has `active` NULL. Ana opens it in the Store's form, changes its name and clicks **Save**. The checkbox shows
-unticked; since `@dbdatakit/store-ui` reads the form with the shared grid's `parseCell`, an untouched checkbox is no value, so the update sends only
-`name` and `active` stays NULL. Before, the form read an unticked box as `false`, so every save of that row also set `active` to false. Ticking and
-unticking the box sends `false`. The release notes say so. **Options:** (a) as built; (b) an unticked box is `false` again, as before.
-**Recommendation:** (a): a save changes only what the person changed.
+| SAMPLEDATA-9 | Pasted Store rows that match existing rows update them: a pasted row whose key already exists in the entity updates that row (with the row's version, so a row changed since it was read is refused naming it) instead of being refused, and the grid says before sending how many rows are new and how many update | none | M | a Store UI test pastes rows of which some keys exist: those rows are updated, the others inserted, in one write; a row changed meanwhile is refused naming its key |
 
 ## Open designs
 
