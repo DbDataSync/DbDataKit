@@ -606,3 +606,14 @@ example the variable names of plan 33 SC31a).
   process, and no longer starts `dbdatasync`.** The script list and the provisioning plan read the draft in place, not a copy of it. The setting
   `SyncExecutable` of the Workspace's settings is gone. What to do: nothing; a machine that has `dbdatasync` installed only for the Workspace no longer
   needs it there.
+
+## A sync draft's libraries and drivers on the Libraries tab
+
+- **New: the Libraries tab of a sync project** lists, installs and removes the draft's libraries and drivers, and validates a library against one of
+  the draft's connections. Any author of the project installs into any draft of it, and the files are written into the draft at once. The Workspace
+  server's routes are `sync/libraries`, `sync/drivers` and `sync/lineage` of a draft, and the console relays them.
+- **New: a library's validation runs on a Runner**, as the replication set's manual task `library-validate`, with the run login the channel binds.
+  It creates a scratch table, writes three rows through the connection's driver and drops the table. What to do: a run login that validates needs the
+  right to create and drop a table in `dbo` (SQL Server) or `public` (PostgreSQL).
+- **Changed: `dbdatasync driver install` refuses a driver id that is already installed before it installs the driver's library.** It used to install
+  the library and then refuse. What to do: nothing.
