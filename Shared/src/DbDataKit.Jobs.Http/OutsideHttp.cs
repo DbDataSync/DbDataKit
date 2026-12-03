@@ -156,6 +156,9 @@ public sealed class OutsideHttp : IDisposable
 
     public Uri? BaseAddress => _client.BaseAddress;
 
+    /// <summary>The hosts the connection may reach and sign in to, when the client was made from an API connection's file; null for a client made elsewhere (a test's handler), which follows a link to its own origin only.</summary>
+    public HttpHostList? Hosts => _owned?.Hosts;
+
     private readonly List<string> _wouldSend = [];
 
     /// <summary>What a dry run would have sent, in order (empty unless <see cref="OutsideHttpOptions.DryRun"/>).</summary>

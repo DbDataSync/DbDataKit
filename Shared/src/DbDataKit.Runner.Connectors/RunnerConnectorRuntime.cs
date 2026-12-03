@@ -37,6 +37,12 @@ public sealed record ConnectorRuntimeOptions
     /// <summary>Opens a file store's connection; null: the shipped connector (<see cref="FileConnector.OpenAsync"/>). A test gives a folder's store.</summary>
     public Func<ConnectionDefinition, ISecretResolver, CancellationToken, Task<IFilesConnection>>? OpenFiles { get; init; }
 
+    /// <summary>Whether an open HTTP connection (<c>hosts.extra: ["*"]</c>) may be opened; false: it is refused naming <see cref="AnyHostSetting"/>.</summary>
+    public bool AllowAnyHost { get; init; }
+
+    /// <summary>The setting that allows open HTTP connections, as a refusal names it.</summary>
+    public string AnyHostSetting { get; init; } = HostedConnectionSettings.AllowAnyHostSetting;
+
     /// <summary>The HTTP handler under the outbound gate's checks; null: a new one per connection. A test gives its own.</summary>
     public Func<SocketsHttpHandler>? HttpHandler { get; init; }
 }
@@ -176,7 +182,8 @@ public sealed class RunnerConnectorRuntime(IConnectionCatalog catalog, ISecretRe
             handler = gate.CreateHttpHandler(OutboundOperation, handler);
         }
 
-        var connection = HttpConnector.Open(definition, secrets, _options.Http, handler is null ? null : new DbDataKit.Connections.Http.HttpConnectionOptions(InnerHandler: handler));
+        var connection = HttpConnector.Open(definition, secrets, _options.Http,
+            new DbDataKit.Connections.Http.HttpConnectionOptions(InnerHandler: handler) { AllowAnyHost = _options.AllowAnyHost, AnyHostSetting = _options.AnyHostSetting });
         return new HostedHttpConnection(connection, calls);
     }
 
