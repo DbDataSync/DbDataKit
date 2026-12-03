@@ -1,7 +1,9 @@
 # SAMPLEDATA-3: a store project's sample data per entity (work in progress)
 
 Drafting pass of 2026-12-03 (compile-only): the C# compiles (`DbDataKit.Authoring.Server`), the web code typechecks (`tsc -b` of the console,
-which takes in `@dbdatakit/workspace`); one small vitest file ran (`storeTableModel.test.ts`, 2 tests). No suite, no browser story.
+which takes in `@dbdatakit/workspace`); `storeTableModel.test.ts` ran (2 passed) and
+`Shared/tests/DbDataKit.Authoring.Server.Tests/ProjectSamplesTests.cs` ran (2 passed: a two-entity store model, same seed same rows; a sync
+replication's source written to DuckDB). No suite, no browser story.
 
 ## Built so far
 
@@ -20,10 +22,12 @@ which takes in `@dbdatakit/workspace`); one small vitest file ran (`storeTableMo
 
 - A Sample command on the command line (`dbdatastore sample <folder>`?): not built. `StoreSamples` sits in `DbDataKit.Authoring.Server`; a command
   line needs it in a shared library (`DbDataKit.DataModel` would then reference DuckDB, so probably a small `DbDataKit.DataModel.Samples`).
-- Tests: a C# test of `StoreSamples.Run` (two entities, same seed twice gives the same rows, a query and a table file and a generated entity); a
-  vitest of `StoreSamplePanel`; the browser story of "Done when".
-- Docs: `DbDataWorkspace/README.md` (the Sample tab), `Shared/src/DbDataKit.SampleData/README.md` (store projects), `docs/ui-editors.md` row for the
-  table file if it names project kinds.
+- **The hosts do not ship the DuckDB engine**: `DbDataWorkspace.Server` and the console's host (`DbDataKit.Server`) do not import
+  `Shared/build/DuckDb.Native.targets`, so the Sample tab fails with `DllNotFoundException` at run time until they do (and their CI jobs and
+  Dockerfiles fetch DuckDB through `.github/actions/duckdb-cache`, `scripts/check_duckdb_cache.py`). The test project imports it.
+- Tests: a vitest of `StoreSamplePanel`; the browser story of "Done when".
+- Docs: `DbDataWorkspace/README.md` (the Sample tab), `Shared/src/DbDataKit.SampleData/README.md` (store projects). `docs/ui-editors.md`'s
+  table-file row and the release notes are written.
 - The panel shows the first 50 rows only; no paging.
 - References between entities are not followed by the generator (a reference attribute gets unrelated values unless a table file's
   `references` hint says so).

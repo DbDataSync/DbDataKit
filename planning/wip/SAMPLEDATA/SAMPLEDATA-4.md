@@ -1,6 +1,6 @@
 # SAMPLEDATA-4: a sync project's sample data per source table (work in progress)
 
-Drafting pass of 2026-12-03 (compile-only): `DbDataKit.Authoring.Server` compiles; nothing was run.
+Drafting pass of 2026-12-03: `DbDataKit.Authoring.Server` compiles; one test ran (`ProjectSamplesTests`, the sync case: sources from the cache, 10 generated rows written to DuckDB).
 
 ## Built so far
 
@@ -23,7 +23,7 @@ Drafting pass of 2026-12-03 (compile-only): `DbDataKit.Authoring.Server` compile
   applied to the sample (the replication applies it when it reads).
 - `SyncSamples` duplicates the few lines of `SyncOfflineCheck` that read a mapping's source side (`connectionName`, `schema`, `table`, inherited
   from `task.yaml`'s `endpoints.source`); share them when the code settles.
-- Tests: "Done when" (a replication on sample data, target rows checked, in CI); a unit test of `Sources` on a draft with a cache.
+- Tests: "Done when" (a replication on sample data, target rows checked, in CI).
 - Docs: `Shared/src/DbDataKit.SampleData/README.md` and the sync project's Workspace docs.
 
 ## Defaults taken (to become proposals)
