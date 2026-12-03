@@ -31,7 +31,7 @@ public sealed class JoinTokensApiTests : IAsyncLifetime
         http.Dispose();
         await app.StopAsync();
         await app.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private (string Session, string UserId) Session(UserRole role, string name)

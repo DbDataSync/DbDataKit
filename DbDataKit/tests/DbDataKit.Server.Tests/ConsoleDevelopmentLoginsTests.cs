@@ -57,7 +57,7 @@ public sealed class ConsoleDevelopmentLoginsTests : IAsyncLifetime
         await app.DisposeAsync();
         await workspace.DisposeAsync();
         await runner.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     /// <summary>

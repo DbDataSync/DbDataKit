@@ -18,8 +18,7 @@ public sealed class ServerStartupTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_directory, recursive: true); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* temp */ }
+        TestFolders.Delete(_directory);
     }
 
     [Fact]

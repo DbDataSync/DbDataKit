@@ -14,7 +14,7 @@ public sealed class ConsoleStateSettingsFileTests : IDisposable
         Npgsql.NpgsqlConnection.ClearAllPools();
         Microsoft.Data.SqlClient.SqlConnection.ClearAllPools();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private string SettingsFile => Path.Combine(directory, "settings.yaml");

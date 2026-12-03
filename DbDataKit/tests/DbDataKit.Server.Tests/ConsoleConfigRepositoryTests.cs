@@ -9,9 +9,7 @@ public sealed class ConsoleConfigRepositoryTests : IDisposable
 
     public void Dispose()
     {
-        if (!Directory.Exists(directory)) return;
-        foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);   // git's objects are read-only
-        Directory.Delete(directory, recursive: true);
+        TestFolders.Delete(directory);
     }
 
     private string Write(string relative, string text)

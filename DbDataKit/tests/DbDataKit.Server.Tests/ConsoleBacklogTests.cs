@@ -31,7 +31,7 @@ public sealed class ConsoleBacklogTests : IAsyncLifetime
         http.Dispose();
         await app.StopAsync();
         await app.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private string SessionFor(string name, UserRole role) =>

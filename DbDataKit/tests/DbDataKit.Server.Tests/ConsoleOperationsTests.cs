@@ -27,7 +27,7 @@ public sealed class ConsoleOperationsHost : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await App.DisposeAsync();
-        try { Directory.Delete(_directory, true); } catch (IOException) { /* a file still held on Windows; the temp folder is cleaned later */ }
+        TestFolders.Delete(_directory);
     }
 }
 

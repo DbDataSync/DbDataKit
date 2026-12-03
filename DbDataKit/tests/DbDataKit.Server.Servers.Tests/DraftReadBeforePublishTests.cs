@@ -127,7 +127,7 @@ public sealed class DraftReadBeforePublishTests
             if (workspace is not null) { await workspace.StopAsync(); await workspace.DisposeAsync(); }
             if (runnerProcess is not null) await runnerProcess.DisposeAsync();
             await drop();
-            try { Directory.Delete(root, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            TestFolders.Delete(root);
         }
     }
 }
