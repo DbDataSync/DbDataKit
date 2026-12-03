@@ -1,0 +1,17 @@
+# The order of the pages in the console's docs index, one `slug: Title` a line (the slug is the file's path below this folder without .md). Build's docs are
+# registered by the Workspace's package (Shared/web/workspace/package.json), where build projects are authored. A subfolder is part of the docs when a line
+# here names a page in it (reference/); the others (progress/, research/) are left out. The build that generates the docs for the console
+# (Shared/web/console/build/moduleDocs.mjs) fails if this and the folders it names disagree: a page that is not listed, or a line with no page. Not a page itself.
+getting-started: Getting started
+concepts: Concepts: project and connection, deploy and refresh
+models: Model kinds
+keys: Surrogate keys
+semantic-models: Semantic models
+interfaces: Interfaces: terminal and console
+commands: Command reference
+operations: Operations guide
+agents: AI agents
+native-library: The native SQL library
+reference/diagnostics: Diagnostic codes
+reference/matrix: Support matrix
+reference/dialects: Dialects

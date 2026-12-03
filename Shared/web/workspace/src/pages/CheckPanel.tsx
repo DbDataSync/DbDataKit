@@ -1,9 +1,10 @@
 import { useMutation } from '@tanstack/react-query'
 import { ErrorBanner } from '@dbdatakit/shell'
 import { workspaceApi, type CheckResult } from '../api'
-import { checkLine, checkVerdict } from '../model'
+import { checkVerdict } from '../model'
+import { DiagnosticCode, FindingText } from './FindingText'
 
-/** A check's findings, drawn without a query so a test can render them: the verdict first, then each finding with its code and place; a file name opens that file when the screen says how. */
+/** A check's findings, drawn without a query so a test can render them: the verdict first, then each finding with its code and place; a file name opens that file when the screen says how, and a code of Build's opens its section of Build's docs. */
 export function CheckResultView({ result, onOpen }: { result: CheckResult; onOpen?: (path: string) => void }) {
   const verdict = checkVerdict(result)
   return (
@@ -13,8 +14,8 @@ export function CheckResultView({ result, onOpen }: { result: CheckResult; onOpe
         {result.diagnostics.map((d, i) => (
           <li key={i} data-testid="wsp-check-finding" data-severity={d.severity} data-code={d.code} className={d.severity === 'error' ? 'error' : 'hint'}>
             {d.file && onOpen
-              ? <><button type="button" className="btn-link mono" data-testid="wsp-check-open" onClick={() => onOpen(d.file!)}>{d.file}{d.line ? `:${d.line}` : ''}</button> {d.code}: {d.message}</>
-              : checkLine(d)}
+              ? <><button type="button" className="btn-link mono" data-testid="wsp-check-open" onClick={() => onOpen(d.file!)}>{d.file}{d.line ? `:${d.line}` : ''}</button> <DiagnosticCode code={d.code} />: {d.message}</>
+              : <FindingText finding={d} />}
           </li>
         ))}
       </ul>

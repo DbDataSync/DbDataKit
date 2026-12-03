@@ -663,6 +663,10 @@ matches its generator, an example the loader refuses) fails the product suite on
 (the console's build reads the module docs again) and Build's release runs its full conformance, but the other products' release guards look up a
 green run rather than run the tests again. `scripts/check_docs_commands.py` keeps checking the commands every document names.
 
+The console's build also turns `DbDataBuild/docs` into `/docs/build/` (the Workspace's web package registers Sync's and Build's docs folders),
+with the subfolders its `order.txt` names (`reference/`), and a Playwright story opens a `DDB-` code's section there. A change to
+`DbDataBuild/docs/**` alone starts no console suite: `scripts/check_doc_inputs.py` checks those pages and links as the bundle builds them.
+
 | Signature | Cause | Fix |
 | --- | --- | --- |
 | a pull request shows **Pull request** with only `What the change affects`, `checks`, `wip` and `Pull request passed`; every suite is skipped | the change is planning, documentation, Markdown or a repository script, so tier 2 has nothing to run; this is the rule, not a fault | nothing to do |

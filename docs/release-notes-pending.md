@@ -640,3 +640,21 @@ example the variable names of plan 33 SC31a).
   console relays it. What to do: nothing.
 - **New: a store model's dry run shows its seeds.** The Deploy tab and the Seeds tab list, after **Dry run**, the rows each seed would insert,
   update and delete in the channel, and **Deploy** is offered when only a seed would change rows. What to do: nothing.
+
+## Build's docs in the console
+
+- **New: the console serves Build's docs, and a `DDB-` code in the Workspace links to its section.** Docs lists DbDataBuild beside the other
+  products, with its reference pages: the diagnostic codes, the support matrix and the dialects. In a build project, each `DDB-` code that a check,
+  a compile, an import or a lineage reports is a link that opens its section of the diagnostic codes in a new tab
+  (`/docs/build/reference/diagnostics#ddb-301`). What to do: nothing.
+
+## The MCP clients tab is the one place to connect an outside agent
+
+- **Removed: the form "Connect an outside agent" on the Approvals tab of the Agents page.** A person registers an MCP client on the tab **MCP
+  clients**, issues it a token there, and copies the two lines the tab shows under the new token: the console's endpoint `https://<console>/mcp`
+  and `Authorization: Bearer <token>`. Tokens made with the old form keep working, and they are listed on the MCP clients tab under the client of
+  the token's name. What to do: nothing; to make a token, open the tab MCP clients.
+- **Removed: `GET /api/agents/tokens` and `POST /api/agents/tokens`.** A token is made only for a registered MCP client: `POST
+  /api/agents/clients` registers the client through its external model connection, and `POST /api/agents/clients/<id>/tokens` issues its token.
+  `GET /api/agents/clients` lists each client with its tokens. `DELETE /api/agents/tokens/<id>` still revokes a token. What to do: in a script
+  that posted a name to `/api/agents/tokens`, register the client once and issue its tokens through the client's id.

@@ -21,7 +21,6 @@ public sealed record KeyBody(string Key);
 
 public sealed record TestModelBody(string Model);
 
-public sealed record TokenBody(string? Name, int? Days = null, string? Connection = null);
 
 public sealed record AnswerBody(bool Approve, string? Note = null);
 
@@ -31,7 +30,7 @@ public sealed record AnswerBody(bool Approve, string? Note = null);
 /// </summary>
 [ApiController]
 [Route("api/agents")]
-public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models, IUserAccounts users, ConsoleInstances instances, McpClientConnections external, IBuildRelay? relay = null, ConsoleConfigRepository? config = null) : ControllerBase
+public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models, IUserAccounts users, ConsoleInstances instances, IBuildRelay? relay = null, ConsoleConfigRepository? config = null) : ControllerBase
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
@@ -266,35 +265,7 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
         return result.Ok ? Ok(new { message = result.Message }) : NotFound(new { error = result.Message });
     }
 
-    // ---- the tokens an outside agent signs in with (AG29): a person's own, shown once ----
-
-    [HttpGet("tokens")]
-    [Authorize(Policies.Viewer)]
-    public IActionResult Tokens() => Ok(agents.Store.Tokens(PersonId).Select(t => new { t.Id, t.Name, t.CreatedAt, t.ExpiresAt, t.RevokedAt, t.LastUsedAt, active = t.IsActiveAt(DateTimeOffset.UtcNow) }));
-
-    [HttpPost("tokens")]
-    [Authorize(Policies.Viewer)]
-    public IActionResult MakeToken([FromBody] TokenBody body)
-    {
-        try
-        {
-            // a token of the person's client of that name, or of a new client registered through the external model connection named
-            string? connection = null;
-            if (agents.Store.ClientNamed(PersonId, body.Name ?? "") is null)
-            {
-                var available = external.Available();
-                if (available.Count == 0) return BadRequest(new { error = McpClientsController.NoConnection });
-                var named = body.Connection?.Trim();
-                connection = string.IsNullOrEmpty(named) ? null : available.FirstOrDefault(c => c.Name == named)?.Name;
-                if (connection is null)
-                    return BadRequest(new { error = $"'connection' is required: name the external model connection the client '{body.Name?.Trim()}' connects through; you may use {string.Join(", ", available.Select(c => $"'{c.Name}'"))}." });
-            }
-            var (row, secret) = agents.Store.CreateToken(PersonId, body.Name ?? "", connection, body.Days is { } d ? TimeSpan.FromDays(d) : null);
-            agents.Store.RecordAudit(null, null, "token-made", PersonId, "console", "1", "console", null, null, $"a token named '{row.Name}' was made for an outside agent");
-            return Ok(new { token = secret, user = PersonId, record = new { row.Id, row.Name, row.CreatedAt, row.ExpiresAt } });
-        }
-        catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
-    }
+    // ---- revoking a token an outside agent signs in with; tokens are made for an MCP client (McpClientsController) ----
 
     [HttpDelete("tokens/{id}")]
     [Authorize(Policies.Viewer)]

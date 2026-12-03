@@ -1,7 +1,8 @@
 import { expect, test, type Route } from '@playwright/test'
 import { signInNewAdmin } from './people'
 
-// The Agents page's MCP clients tab on the real console: a person registers a client through an external model connection they pick, an administrator sets the rule of that connection to refuse from the client's card,
+// The Agents page's MCP clients tab on the real console, the one place a token is made: a person registers a client through an external model connection they pick, is issued a token with the endpoint and the
+// Authorization line to configure the agent with, and finds no token form on the Approvals tab; an administrator sets the rule of that connection to refuse from the client's card,
 // and the record shows a refused call of the client. The console has no operation that reads data, so the refused call itself is mocked in the page (the record's rows); the refusal on the host is
 // `DbDataKit.Server.Tests` ConsoleMcpTests, and the registration's refusals are McpClientsTests. A registration that names no connection is refused by the real console here, with one connection and with two.
 // It invites a console administrator as `identity-admin.spec.ts` does, so its name sorts after `first-run` and `identity-home` (which spend the first-run invitation).
@@ -15,14 +16,11 @@ test('a client is registered through the connection picked, its rule is set to r
   const api = page.request
   const policyBefore = (await (await api.get('/api/agents/policy')).json()).yaml as string
 
-  // with one external connection, a registration or a token that names none is refused naming the field; the only connection is not taken for it
+  // with one external connection, a registration that names none is refused naming the field; the only connection is not taken for it
   expect((await api.put(`/api/outside-connections/${first}`, { data: { yaml: external(first) } })).status()).toBe(200)
   const unnamed = await api.post('/api/agents/clients', { data: { name: 'no-connection' } })
   expect(unnamed.status()).toBe(400)
   expect((await unnamed.json()).error).toContain("'connection' is required")
-  const token = await api.post('/api/agents/tokens', { data: { name: 'no-connection' } })
-  expect(token.status()).toBe(400)
-  expect((await token.json()).error).toContain("'connection' is required")
 
   // with two, the refusal names the field and both choices
   expect((await api.put(`/api/outside-connections/${second}`, { data: { yaml: external(second) } })).status()).toBe(200)
@@ -50,9 +48,21 @@ test('a client is registered through the connection picked, its rule is set to r
   await expect(card.getByTestId('client-rules').locator('li[data-setting="reads-data: refuse"]').filter({ hasText: `model-provider: ${first}` })).toBeVisible()
   expect(((await (await api.get('/api/agents/policy')).json()).yaml as string)).toContain(first)
 
-  // a token is issued for it and shown once
+  // a token is issued for it and shown once, with the two lines the agent is configured with; before, the line holds a placeholder
+  const endpoint = `${new URL(baseURL!).origin}/mcp`
+  await expect(page.getByTestId('client-connect')).toContainText(endpoint)
+  await expect(page.getByTestId('client-connect')).toContainText('Authorization: Bearer <the token, shown when it is made>')
   await card.getByTestId('client-token-issue').click()
   await expect(page.getByTestId('client-token-secret')).toContainText('ddka_')
+  const secret = (await page.getByTestId('client-token-secret').innerText()).trim()
+  await expect(page.getByTestId('client-connect')).toHaveText(`${endpoint}\nAuthorization: Bearer ${secret}`)
+  await expect(card.getByTestId('client-tokens').locator('tr[data-state="active"]')).toHaveCount(1)
+
+  // the Approvals tab makes no token: the MCP clients tab is the one place
+  await page.goto('/agents?tab=inbox')
+  await expect(page.getByTestId('agents-inbox')).toBeVisible()
+  await expect(page.getByTestId('outside-agents')).toHaveCount(0)
+  await expect(page.getByText('Connect an outside agent')).toHaveCount(0)
 
   // the client's refused call, as the record shows it
   const refusal = `the rule 'reads-data: refuse' of every outside agent on the model provider '${first}', set in agent-policy.yml`

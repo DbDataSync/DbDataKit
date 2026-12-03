@@ -33,8 +33,9 @@ export interface DocsManifest {
   pages: readonly DocPage[]
 }
 
-/** A picture in a module's docs is written `../screenshots/<folder>/<file>`, a path that works where the docs are read as files, and the build copies each one beside the pages. Raster formats, one folder deep, no separators in the name. */
-const ASSET = /^\.\.\/(screenshots\/[a-z0-9-]+\/[A-Za-z0-9._-]+\.(?:png|jpe?g|gif|webp))$/i
+/** A picture in a module's docs is written `../screenshots/<folder>/<file>` (one more `../` for each folder the page is in), a path that works where the docs are read as files, and the build copies each one beside the pages
+ *  after checking the path fits the page. Raster formats, one folder deep, no separators in the name. */
+const ASSET = /^(?:\.\.\/)+(screenshots\/[a-z0-9-]+\/[A-Za-z0-9._-]+\.(?:png|jpe?g|gif|webp))$/i
 
 /** Where the web app serves a module's bundled docs, under the module's id. */
 export const bundledDocsBase = (id: string) => `/docs/${id}`
@@ -64,7 +65,7 @@ export function bundledDocs({ id, title, base = bundledDocsBase(id), fetcher }: 
     // Not `request`: the answer is a document, not JSON. A page that is not there is a 404, but the content type is checked as well, so that anything other than Markdown
     // (an HTML error page from a proxy in front of the app, or the app itself answering an address it does not have) is refused rather than shown as a document.
     async page(slug) {
-      const response = await get(`${root}/${encodeURIComponent(slug)}.md`)
+      const response = await get(`${root}/${slug.split('/').map(encodeURIComponent).join('/')}.md`)
       if (!response.ok) throw new ApiError(response.status, response.status === 404 ? 'That page is not part of this build.' : response.statusText)
       if (!response.headers.get('content-type')?.toLowerCase().startsWith('text/markdown'))
         throw new ApiError(response.status, 'The server did not answer with a document.')

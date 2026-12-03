@@ -227,13 +227,12 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 | CLI-8 | Building and testing an integration project: the Workspace compiles a csx or compiled integration in process with the shared package build library, which runs none of the author's code; Test starts the project's test task as a run on a Runner in a non-production channel and shows its result in the Workspace, until SANDBOX-6 runs it in the Workspace's sandbox; `IntegrationProjectKind` starts no `dbdatarunner` and no `dotnet` that runs the author's code; the in-process NuGet restore takes the Workspace's outbound gate's handler (`OutboundGate.CreateHttpHandler("nuget.restore")`), so it follows the Workspace's outbound list | none | M | the Workspace's integration tests pass with no `dbdatarunner` on the machine; a test script that writes a file leaves no file on the Workspace and its run is in the Runner's record for the `dev` channel |
 | CLI-4 | The runtime packages carry a task host the Runner loads by its task protocol, not a command-line program; Build's Runner jobs leave `DbDataBuild.Cli` | none | L | a Runner runs a Build refresh, a Sync replication and a Store deploy from the new packages; a package with the old program is refused naming the new one |
 | CLI-5 | Each verb the list marks operation is removed from its program, with no message naming its replacement, once AGENTTOOLS-7, -8 or -9 has built that operation for its area; "The commands" gives AGENTTOOLS the order of the areas | AGENTTOOLS-7, AGENTTOOLS-8, AGENTTOOLS-9 | S | per area: the verb is answered as an unknown verb, its docs and tests are gone, and the operation's test passes |
-| CLI-6 | Remove `dbdatabuild`, `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove; their packaging in `dist/` (MSI, Scoop, install scripts), their docs and tests | CLI-4, CLI-5, CLI-12, CLI-13, CLI-15 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
+| CLI-6 | Remove `dbdatabuild`, `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove; their packaging in `dist/` (MSI, Scoop, install scripts), their docs and tests | CLI-4, CLI-5, CLI-12, CLI-13 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
 | CLI-7 | Docs: the "Planned architecture changes" section of `docs/architecture.md` thinned as each task lands and what is built described in its place; the products' READMEs | each task | S | `check_doc_inputs.py` passes; the section lists only what is still to come |
 | CLI-9 | Retire the offline verb `project publish --to gateway --out` and the per-publish adopt confirmation (adapter first: the slot bindings' tests have run) | PUBLISHING-2 | S | the verb and `adopt` are answered as unknown verbs; `gateway-publish/1` leaves `docs/formats.json` and `docs/ui-editors.md`; the Workspace's publish tests pass unchanged |
 | CLI-10 | DbDataBuild calls the engine in `Shared/src/DbDataKit.Build.*` directly, and what forwards to it is deleted: `CliApp`'s exit constants that forward to `CommandExit`, and `CliApp`'s compile that calls `CompileCommand` | none | S | Build's tests pass with the forwarding gone, in CI |
 | CLI-12 | Build: `project model update` and `project update` from the catalog cache in the Workspace, the way `project import --from-cache` reads it: the mapped models are compared with the tables the cache describes, and no connection is opened. The Workspace calls both offline only today (`ProjectCommands.UpdateModels` and `UpdateProject`, through `IBuildEngine`); the other offline project verbs are called in process already, and AGENTTOOLS-8 offers them as operations | none | S | a Workspace test runs `project update` on a draft with a catalog cache and finds a mapped model that differs from its cached table, with no `dbdatabuild` on the machine and no connection opened |
 | CLI-13 | Build: a Runner task for each connection verb that has none: `connection inspect`, `monitor`, `check` and `key-map show` as view tasks of the build package (beside `status` and `compare`); `connection init` (with `--upgrade`), `connection publish` and `key-map repair` as tasks of the operations package (beside `apply_plan`, `ack` and `seed`), each started by a person and recorded under their name | none | M | Build's conformance tests run each task on a Runner in the `dev` channel and the run's result holds what the verb prints; the verbs' own tests pass unchanged |
-| CLI-15 | Build's reference pages are served and linked: the pages exist (`DbDataBuild/docs/reference/` `diagnostics.md`, `matrix.md` and `dialects.md`, generated from the catalogs by `ReferencePages` and kept current by `ReferencePagesTests`), and Build's docs are served to a browser the way every other module's are: they are registered in the console's docs bundle under the id `build` (`Shared/web/console/build/moduleDocs.mjs` takes more than one docs folder per package, or Build gets a package of its own; `DbDataBuild/docs` gets an `order.txt`; the bundle takes subfolders; Build's pictures follow the bundle's rules), so a diagnostic's page is `/docs/build/reference/diagnostics#ddb-104`. Then the Workspace's check panels (`CheckPanel.tsx`, `StructuredPanel.tsx` and the Build panels' `findingLine`) turn each `DDB-` code into a link to its section of `diagnostics.md` | none | S | a browser story opens a diagnostic's link from a build project and lands on its section, in CI |
 | CLI-16 | Remove the adapter of CLI-3 (Sync's libraries and a replication set's packaging moved to `Shared/src/DbDataKit.Sync.*`) and the adapter of CLI-14 (Sync's library and driver installs moved to the same libraries): the empty project `DbDataSync.Libraries`, which only passes on its reference to the shared library, is deleted; the types moved with their old namespaces take the namespace of their library (`DbDataSync.Libraries` becomes `DbDataKit.Sync.Libraries`; `ReplicationSetPackage`, its records and `RunnerTaskNames` become `DbDataKit.Sync.Packaging`; `CompiledDriverManifest` becomes `DbDataKit.Sync.Drivers.Descriptor`); `BuiltInDriverLibraries.CatalogManifestsFor`, `ProvisioningCommand.Plan` and `ScriptCommand.List`, which only call the shared code, are deleted; the libraries' tests move to `Shared/tests` | none | S | Sync's and the Workspace's tests pass with `DbDataSync.Libraries` gone and no type of `Shared/src/DbDataKit.Sync.*` in a `DbDataSync.*` namespace, in CI |
 
 ## Needs from other subjects
@@ -577,6 +576,47 @@ restored on the Workspace server, and `dbdatasync driver sync` was the command t
 
 **Recommendation.** Option 1 until a screen reads a compiled driver's packages.
 
+### CLI-P31: Build's docs are registered by the Workspace's package (default, awaiting the owner)
+
+**Scenario.** The console lists DbDataBuild under Docs because `Shared/web/workspace/package.json` registers two docs folders, Sync's and Build's
+(`"docs": [{ "id": "sync", ... }, { "id": "build", "dir": "../../../DbDataBuild/docs" }]`). The Workspace is where build projects are authored, and
+its check panels link a `DDB-` code to `/docs/build/reference/diagnostics#ddb-<n>`. `moduleDocs.mjs` and `check_doc_inputs.py` take one entry or a list.
+
+**Options.**
+
+1. A package registers one docs folder or a list of them; the Workspace's package registers Sync's and Build's (built as the default).
+2. Build gets a web package of its own that only registers its docs; each package keeps one folder.
+
+**Recommendation.** Option 1: no empty package, and the docs sit with the screens that link to them.
+
+### CLI-P32: which subfolders of a docs folder the console serves (default, awaiting the owner)
+
+**Scenario.** `DbDataBuild/docs` has three subfolders: `reference/` (the generated reference pages), `progress/` and `research/` (notes and studies,
+some with Windows paths and CSV files). Its `order.txt` names `reference/diagnostics`, `reference/matrix` and `reference/dialects`. The console
+serves those three pages and every page at the top, and leaves `progress/` and `research/` out. A person who adds `reference/codes-old.md` and
+forgets `order.txt` gets a failing console build; a person who adds `research/new.md` gets no message and no page.
+
+**Options.**
+
+1. A subfolder is served when `order.txt` names a page in it, and then every `*.md` in it must be listed (built as the default).
+2. Every subfolder is served, and `order.txt` has a way to leave a folder out (a line such as `-research/`).
+3. Only folders the package registration names (`"folders": ["reference"]`).
+
+**Recommendation.** Option 1: the ordering file already says what readers see, so nothing new is written to leave notes out.
+
+### CLI-P33: a `DDB-` code's link opens a new tab (default, awaiting the owner)
+
+**Scenario.** An author edits `models/staging/orders.sql` in a build project, the live check reports `DDB-301` beside the editor, and the author
+clicks the code. Build's page of diagnostic codes opens in a new browser tab at the section `ddb-301`; the draft, its unsaved text and the check's
+findings stay as they were in the first tab.
+
+**Options.**
+
+1. A new tab (built as the default).
+2. The same tab, through the console's router; the Back button returns to the project, and unsaved text asks first as any other move away does.
+
+**Recommendation.** Option 1: the author reads the fix beside the file they are fixing.
+
 ## Open designs
 
 ### Framework-dependent or self-contained programs
@@ -619,4 +659,4 @@ ODBC worker stay separate programs: one isolates each task, the other loads 32-b
 ## Shared areas touched
 
 `Shared/src/DbDataKit.Authoring.Server` (the project kinds), the runtime packages and their manifests, `dist/`, `DbDataKit.slnx`, the products'
-READMEs, `docs/architecture.md`.
+READMEs, `docs/architecture.md`, the console's docs bundle (`Shared/web/console/build/moduleDocs.mjs`, the shell's docs viewer, `scripts/check_doc_inputs.py`).

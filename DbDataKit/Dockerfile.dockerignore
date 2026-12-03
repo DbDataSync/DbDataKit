@@ -8,6 +8,8 @@ DbDataSync/
 !DbDataSync/screenshots/
 DbDataGateway/
 DbDataBuild/
+# except the docs of Build's module, which the console's web build reads (they show no pictures)
+!DbDataBuild/docs/
 **/node_modules/
 **/dist/
 DbDataKit/tests/

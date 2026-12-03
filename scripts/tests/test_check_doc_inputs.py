@@ -85,6 +85,28 @@ class ModuleDocsTests(unittest.TestCase):
         self.assertIn("is not lower-case letters", text)
         self.assertIn("registered by more than one package", text)
 
+    def test_a_package_registers_several_folders_and_a_subfolder_named_in_the_order_file(self):
+        tree = module_tree({"concepts": "# Concepts\n\nSee [codes](reference/codes.md#ddb-104).\n",
+                            "reference/codes": "# Codes\n\n## DDB-104\n\n[back](../concepts.md) ![a](../../screenshots/shots/a.png)\n",
+                            "notes/scratch": "# Not listed, not shipped\n"},
+                           "concepts: Concepts\nreference/codes: Codes\n",
+                           package_docs=[{"id": "sync", "title": "DbDataSync", "dir": "../../../DbDataSync/docs"},
+                                         {"id": "build", "title": "DbDataBuild", "dir": "../../../DbDataBuild/docs"}],
+                           extra={"DbDataSync/screenshots/shots/a.png": "png", "DbDataBuild/docs/order.txt": "start: Start\n", "DbDataBuild/docs/start.md": "# Start\n"})
+        self.assertEqual(["build", "sync"], sorted(m["id"] for m in check.discover_modules(tree.root)))
+        self.assertEqual([], self.run_on(tree))
+
+    def test_a_subfolder_page_not_listed_a_bad_slug_a_wrong_link_and_a_picture_at_the_wrong_depth_are_named(self):
+        tree = module_tree({"concepts": "# Concepts\n\n[x](reference/ghost.md) [y](reference/codes.md#nope)\n",
+                            "reference/codes": "# Codes\n\n![a](../screenshots/shots/a.png)\n", "reference/other": "# Other\n"},
+                           "concepts: Concepts\nreference/codes: Codes\n../out: Out\n", extra={"DbDataSync/screenshots/shots/a.png": "png"})
+        text = "\n".join(self.run_on(tree))
+        self.assertIn("reference/other.md is not listed", text)
+        self.assertIn("../out in DbDataSync/docs/order.txt is not a page's path", text)
+        self.assertIn("reference/ghost.md names a page that does not ship", text)
+        self.assertIn("reference/codes.md#nope names no heading of reference/codes.md", text)
+        self.assertIn("../screenshots/shots/a.png, which is not a picture under ../../screenshots/", text)
+
     def test_heading_slugs_follow_github_slugger(self):
         slugs = check.heading_slugs("# Getting started\n## Bulk loading a table\n## Bulk loading a table\n### `tool install` (Linux)\n```\n# not a heading\n```\n")
         self.assertEqual({"getting-started", "bulk-loading-a-table", "bulk-loading-a-table-1", "tool-install-linux"}, slugs)

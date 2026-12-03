@@ -428,7 +428,7 @@ DbDataGateway/tests/interop/run-flightsql-e2e.sh: 1
 DbDataKit/README.md: 22
 DbDataKit/docs/first-run.md: 1
 DbDataKit/src/DbDataKit.Server/ActivityController.cs: 1
-DbDataKit/src/DbDataKit.Server/AgentsController.cs: 20
+DbDataKit/src/DbDataKit.Server/AgentsController.cs: 19
 DbDataKit/src/DbDataKit.Server/AuditController.cs: 1
 DbDataKit/src/DbDataKit.Server/BacklogController.cs: 3
 DbDataKit/src/DbDataKit.Server/BindingCompareController.cs: 2
@@ -2256,7 +2256,6 @@ Shared/web/admin/src/boundary.test.ts: 1
 Shared/web/admin/src/pages/UsersPage.tsx: 1
 Shared/web/app-store/README.md: 3
 Shared/web/app-store/build.mjs: 3
-Shared/web/console/build/moduleDocs.mjs: 1
 Shared/web/console/src/agents.test.ts: 3
 Shared/web/console/src/agents.ts: 5
 Shared/web/console/src/api.ts: 9
