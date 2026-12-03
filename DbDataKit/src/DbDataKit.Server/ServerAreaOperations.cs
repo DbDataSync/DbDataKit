@@ -1,0 +1,207 @@
+using System.ComponentModel;
+using DbDataKit.Cli;
+using DbDataKit.Operations;
+using DbDataKit.Web.Trust;
+
+namespace DbDataKit.Server;
+
+/// <summary>The input of an operation that lists and takes nothing.</summary>
+public sealed record ServerListInput;
+
+/// <summary>The input of an operation that acts on one server by its id or name.</summary>
+public sealed record ServerIdInput([property: Description("The server's instance id or name, as server list gives it.")] string Id);
+
+/// <summary>The servers this console manages.</summary>
+public sealed record ServerList(IReadOnlyList<InstanceSummary> Servers);
+
+/// <summary>The servers that announced themselves and wait for an administrator to confirm them.</summary>
+public sealed record PendingServerList(IReadOnlyList<PendingSummary> Servers);
+
+public sealed record ServerPairInput(
+    [property: Description("The server's https address, such as https://runner.example:7840.")] string Url,
+    [property: Description("A pairing code made on that server.")] string Code,
+    [property: Description("What the console calls the server; the server's own name when left out.")] string? Name = null);
+
+public sealed record ServerLinkInput(
+    [property: Description("The server that tells the other (a Runner): its id or name.")] string From,
+    [property: Description("The server it pairs with (a Gateway): its id or name.")] string To,
+    [property: Description("What the first server calls the second; the second's name, made into an id, when left out.")] string? Name = null);
+
+public sealed record ServerLinked(string From, string To, string Name);
+
+public sealed record ServerJoinInput(
+    [property: Description("The server whose group the instance joins: its id or name.")] string Id,
+    [property: Description("The address of another instance of the group; left out to hand the key to the registered instance again.")] string? Url = null,
+    [property: Description("A pairing code made on that instance.")] string? Code = null);
+
+public sealed record ServerJoined(string Server, string? Instance, bool Already);
+
+/// <summary>What an operation removed, by its id.</summary>
+public sealed record ServerDone(string Id);
+
+public sealed record JoinTokenList(IReadOnlyList<WaitingJoinToken> Tokens);
+
+public sealed record JoinTokenCreateInput(
+    [property: Description("The server the token is for: gateway, runner or workspace.")] string Product,
+    [property: Description("The role ceiling the console is paired with on that server: viewer, operator, author, approver, admin or publisher; admin when left out.")] IReadOnlyList<string>? Roles = null,
+    [property: Description("The group the server joins; none when left out.")] string? Group = null,
+    [property: Description("How long the token works, 1 to 1440 minutes; 15 when left out.")] int? Minutes = null,
+    [property: Description("The address the server's machine reaches the console at; the console's own public address when left out.")] string? Url = null);
+
+public sealed record JoinTokenIdInput([property: Description("The token's id, as join-token list gives it.")] string Id);
+
+/// <summary>
+/// The servers this console manages, as operations: list them, confirm or reject a server that announced itself, pair one by its code, link a Runner
+/// with a Gateway, join an instance to its group, forget one, and the join tokens a server joins with. The Servers screens (<see cref="InstancesController"/>,
+/// <see cref="JoinTokensController"/>) and an agent call these through the pipeline as the signed-in person. Each needs <c>admin</c> on the console, since
+/// pairing gives the console's signing key to another machine; the pipeline checks it, and nothing here does. <c>join-token create</c> stores a role
+/// ceiling as data and <c>join-token list</c> shows the stored ones; both are marked so.
+/// Design: docs/agent-tools.md#the-consoles-servers
+/// </summary>
+public sealed class ServerAreaOperations(ConsoleInstances instances, ConsoleRelay relay, PendingInstances pending, ConsoleJoins joins, ConsoleSettings settings, DbDataKit.State.IUserAccounts users, IServiceProvider services)
+{
+    private static IReadOnlyList<OperationNeed> Admin => [Need.OnServer(OperationRoles.Admin)];
+
+    private static Traits Removes => TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes;
+
+    private static Traits GivesSecret => TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Outward;
+
+    public Operation<ServerListInput, ServerList> List => new("server", "list", "Lists the servers this console manages, with how each is: reachable, ready, its version and any problem", EffectClass.OfflineOnly,
+        async (_, _, ct) => new ServerList([.. (await instances.StatusOfAllAsync(ct)).Select(Summarise)]))
+    { Needs = Admin };
+
+    public Operation<ServerListInput, PendingServerList> PendingList => new("server", "pending-list", "Lists the servers that announced themselves and wait to be confirmed (never their codes)", EffectClass.OfflineOnly,
+        (_, _, _) => Task.FromResult(new PendingServerList([.. pending.All().Select(p => new PendingSummary(p.InstanceId, p.Name, p.Product, p.Url.AbsoluteUri, p.LastSeen))])))
+    { Needs = Admin };
+
+    public Operation<ServerIdInput, InstanceSummary> Confirm => new("server", "confirm", "Pairs with a server that announced itself and waits, giving it the console's signing key", EffectClass.RepoFilesOnly,
+        async (_, input, ct) => await PairedAsync(() => instances.ConfirmAsync(pending, input.Id, ct), ct))
+    { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true, Traits = GivesSecret };
+
+    public Operation<ServerIdInput, ServerDone> Reject => new("server", "reject", "Forgets a server that waits without pairing; it is listed again while it keeps announcing", EffectClass.RepoFilesOnly,
+        (_, input, _) => pending.Remove(input.Id) ? Task.FromResult(new ServerDone(input.Id)) : throw NotFound("No such server is waiting."))
+    { Needs = Admin, TargetInput = ["id"], Traits = Removes };
+
+    public Operation<ServerPairInput, InstanceSummary> Pair => new("server", "pair", "Pairs with a server by its address and a pairing code made on it, giving it the console's signing key", EffectClass.RepoFilesOnly,
+        async (_, input, ct) =>
+        {
+            if (!Uri.TryCreate(input.Url?.Trim(), UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps)
+                throw new OperationInputException("The address is an https address, such as https://runner.example:7840.");
+            return await PairedAsync(() => instances.PairAsync(url, input.Code ?? "", input.Name, ct), ct);
+        })
+    { Needs = Admin, TargetInput = ["url"], AsksEveryTime = true, Traits = GivesSecret };
+
+    public Operation<ServerLinkInput, ServerLinked> Link => new("server", "link", "Pairs a Runner with a Gateway this console manages, so the Runner tells the Gateway's cache when it wrote data", EffectClass.RepoFilesOnly,
+        async (_, input, ct) => await LinkAsync(input, ct))
+    { Needs = Admin, TargetInput = ["from"] };
+
+    public Operation<ServerJoinInput, ServerJoined> Join => new("server", "join", "Hands an instance the key of its server's group (a Runner's), pairing it first when its address and a code are given", EffectClass.RepoFilesOnly,
+        async (_, input, ct) => await JoinAsync(input, ct))
+    { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true, Traits = GivesSecret };
+
+    public Operation<ServerIdInput, ServerDone> Forget => new("server", "forget", "Forgets a server this console manages: its screens and its calls through the console end", EffectClass.RepoFilesOnly,
+        (_, input, _) => instances.Remove(input.Id) ? Task.FromResult(new ServerDone(input.Id)) : throw NotFound("No such server is registered."))
+    { Needs = Admin, TargetInput = ["id"], AsksEveryTime = true, Traits = Removes };
+
+    public Operation<ServerListInput, JoinTokenList> TokenList => new("join-token", "list", "Lists the join tokens still waiting to be used, never their values", EffectClass.OfflineOnly,
+        (_, _, _) => Task.FromResult(new JoinTokenList([.. joins.Waiting().Select(t => new WaitingJoinToken(t.Id, t.Product, [.. ServerRoles.Names(t.Ceiling)], t.Group, t.MadeByName ?? t.MadeBy, t.MadeAt, t.ExpiresAt, t.Tries))])))
+    { Needs = Admin, StoresRoles = true };
+
+    public Operation<JoinTokenCreateInput, JoinTokenMade> TokenCreate => new("join-token", "create", "Makes a join token and the command that spends it on the server's machine; the command is shown once", EffectClass.RepoFilesOnly,
+        (caller, input, _) => Task.FromResult(MakeToken(caller, input)))
+    { Needs = Admin, TargetInput = ["product"], AsksEveryTime = true, StoresRoles = true, Traits = GivesSecret };
+
+    public Operation<JoinTokenIdInput, ServerDone> TokenCancel => new("join-token", "cancel", "Cancels a join token that waits, so the command made with it joins nothing", EffectClass.RepoFilesOnly,
+        (caller, input, _) => Task.FromResult(CancelToken(caller, input.Id)))
+    { Needs = Admin, TargetInput = ["id"], Traits = Removes };
+
+    /// <summary>Every operation of the servers area, in the order the golden list of tools has them.</summary>
+    public IReadOnlyList<Operation> All => [List, PendingList, Confirm, Reject, Pair, Link, Join, Forget, TokenList, TokenCreate, TokenCancel];
+
+    private static OperationFailedException NotFound(string message) => new(message) { Reason = OperationFailures.NotFound };
+
+    private async Task<InstanceSummary> PairedAsync(Func<Task<RegisteredInstance>> pair, CancellationToken ct)
+    {
+        RegisteredInstance paired;
+        try { paired = await pair(); }
+        catch (PairingFailedException ex) { throw new OperationFailedException(ex.Message, ex); }
+        catch (IncompatibleServerException ex) { throw new OperationFailedException(ex.Message, ex); }
+        // a server whose group takes its key from the console (a Runner) is joined to its group at once; the pairing stands when that fails
+        var join = await services.GetRequiredService<ConsoleGroupKeys>().JoinPairedAsync(paired, ct);
+        return Summarise(await instances.StatusAsync(paired, ct)) with { GroupJoin = join is { Ok: false } ? join.Error : null };
+    }
+
+    private async Task<ServerLinked> LinkAsync(ServerLinkInput input, CancellationToken ct)
+    {
+        if (instances.Registry.Find(input.From ?? "") is not { } publisher || instances.Registry.Find(input.To ?? "") is not { } target)
+            throw NotFound("Both servers must be registered here.");
+        if (publisher.InstanceId == target.InstanceId) throw new OperationInputException("A server cannot be paired with itself.");
+        var (from, to) = (await instances.StatusAsync(publisher, ct), await instances.StatusAsync(target, ct));
+        if (from.Product is null || !LinkRoutes.TryGetValue(from.Product, out var route) || to.Product != ServerProducts.Gateway)
+            throw new OperationInputException($"Linking pairs a runner with a gateway; {publisher.Name} is {from.Product ?? "not reachable"} and {target.Name} is {to.Product ?? "not reachable"}.");
+
+        var name = string.IsNullOrWhiteSpace(input.Name) ? Slug(target.Name) : input.Name.Trim();
+        var (codeStatus, code) = await relay.CallAsync(target, HttpMethod.Post, PairingCodeIssuer.Path, new { name = $"{publisher.Name} ({LinkLabels[from.Product]})", minutes = 5 }, ct);
+        if (codeStatus != 200 || code?["code"]?.GetValue<string>() is not { } text)
+            throw new OperationFailedException($"{target.Name} would not make a pairing code: {code?["error"]?.GetValue<string>() ?? "no answer"}");
+
+        var (status, answer) = await relay.CallAsync(publisher, HttpMethod.Post, route, new { name, url = target.Url.AbsoluteUri.TrimEnd('/'), code = text }, ct);
+        return status == 200
+            ? new ServerLinked(publisher.Name, target.Name, name)
+            : throw new OperationFailedException($"{publisher.Name} could not pair with {target.Name}: {answer?["error"]?.GetValue<string>() ?? "no answer"}");
+    }
+
+    private async Task<ServerJoined> JoinAsync(ServerJoinInput input, CancellationToken ct)
+    {
+        if (instances.Registry.Find(input.Id) is not { } group) throw NotFound("No such server is registered.");
+        if (!ConsoleGroupKeys.TakesKey((await instances.StatusAsync(group, ct)).Product))
+            throw new OperationInputException($"{group.Name} is not a server whose group takes its key from the console (a runner).");
+        Uri? url = null;
+        if (!string.IsNullOrWhiteSpace(input.Url) && !Uri.TryCreate(input.Url.Trim(), UriKind.Absolute, out url))
+            throw new OperationInputException("The address is an https address, such as https://runner-2.example:7840.");
+        var join = await services.GetRequiredService<ConsoleGroupKeys>().JoinAsync(group, url, input.Code, ct);
+        return join.Ok ? new ServerJoined(group.Name, join.Instance, join.Already) : throw new OperationFailedException(join.Error ?? "The instance could not join the group.");
+    }
+
+    private JoinTokenMade MakeToken(OperationCaller caller, JoinTokenCreateInput input)
+    {
+        var product = (input.Product ?? "").Trim().ToLowerInvariant();
+        if (!ConsoleJoins.Products.ContainsKey(product)) throw new OperationInputException("Choose the server that joins: a Gateway, a Runner or a Workspace.");
+        var ceiling = ServerRole.Admin;
+        if (input.Roles is { Count: > 0 } roles && (!ServerRoles.TryParse(roles, out ceiling) || ceiling == ServerRole.None))
+            throw new OperationInputException($"'{string.Join(',', roles)}' is not a role ceiling: choose from viewer, operator, author, approver, admin and publisher.");
+        if (input.Minutes is { } minutes && (minutes < 1 || minutes > JoinTokens.MaxLifetime.TotalMinutes))
+            throw new OperationInputException($"A token works from 1 to {JoinTokens.MaxLifetime.TotalMinutes:0} minutes.");
+        var scope = new JoinScope(product, ceiling, string.IsNullOrWhiteSpace(input.Group) ? null : input.Group.Trim());
+        if (scope.Problem() is { } problem) throw new OperationInputException($"The join token cannot be made: {problem}.");
+
+        var given = string.IsNullOrWhiteSpace(input.Url) ? settings.Public.GetLeftPart(UriPartial.Authority) : input.Url.Trim().TrimEnd('/');
+        if (!Uri.TryCreate(given, UriKind.Absolute, out var address) || address.Scheme != Uri.UriSchemeHttps || address.AbsolutePath != "/" || address.Query.Length > 0)
+            throw new OperationInputException($"The console's address '{given}' cannot be used: it is https://, a host and a port, such as https://console.example.com:7800.");
+        address = ServerJoin.AddressFor(address);
+
+        var (minted, command) = joins.Invite(scope, address, caller.Person, users.Get(caller.Person)?.DisplayName, input.Minutes is { } m ? TimeSpan.FromMinutes(m) : null);
+        return new JoinTokenMade(command, minted.Record.Id, product, [.. ServerRoles.Names(ceiling)], scope.Group, minted.Record.ExpiresAt, address.IsLoopback);
+    }
+
+    private ServerDone CancelToken(OperationCaller caller, string id)
+    {
+        if (joins.Cancel(id, caller.Person) is not { } token) throw NotFound("There is no such join token.");
+        if (token.StateAt(DateTimeOffset.UtcNow) == JoinTokenState.Cancelled) return new ServerDone(id);
+        throw new OperationFailedException(token.SpentAt is not null ? "That token was already used: the server it was made for has joined." : "That token no longer works: it ended.") { Reason = OperationFailures.Conflict };
+    }
+
+    /// <summary>The call that makes a server pair with a gateway, by product: the pairing a runner keeps to tell a gateway's cache that data changed.</summary>
+    private static readonly Dictionary<string, string> LinkRoutes = new(StringComparer.Ordinal) { [ServerProducts.Runner] = "/api/v1/gateways" };
+
+    private static readonly Dictionary<string, string> LinkLabels = new(StringComparer.Ordinal) { [ServerProducts.Runner] = "Runner" };
+
+    private static string Slug(string name)
+    {
+        var slug = new string([.. name.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '-')]).Trim('-');
+        return slug.Length == 0 ? "gateway" : slug;
+    }
+
+    internal static InstanceSummary Summarise(InstanceStatus s) => new(
+        s.Instance.InstanceId, s.Instance.Name, s.Instance.Url.AbsoluteUri, s.Product, s.Version, s.ApiVersion ?? s.Instance.ApiVersion, s.Reachable, s.Ready, s.Problem, s.Instance.PairedAt, Generation: s.KnownGeneration, OutsideSupport: s.OutsideSupport);
+}

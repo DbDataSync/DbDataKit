@@ -59,16 +59,11 @@ public static partial class ConsoleAuditTrail
             if (path.Equals("/api/invites/complete-registration", StringComparison.OrdinalIgnoreCase)) return new Rule("invite.redeem", "user", null, FromResponse: true);
             if (path.Equals("/api/auth/passkey/complete", StringComparison.OrdinalIgnoreCase)) return new Rule("signin.passkey", "user", null, FromResponse: true);
             if (path.Equals("/api/auth/windows", StringComparison.OrdinalIgnoreCase)) return new Rule("signin.windows", "user", null, FromResponse: true);
-            if (path.Equals("/api/instances", StringComparison.OrdinalIgnoreCase)) return new Rule("server.pair", "server", null, FromResponse: true);
-            if (path.Equals("/api/instances/link", StringComparison.OrdinalIgnoreCase)) return new Rule("server.link", null, null);
-            if (PendingConfirm().Match(path) is { Success: true } confirm) return new Rule("server.confirm", "server", Uri.UnescapeDataString(confirm.Groups[1].Value));
         }
 
         // the sign-in ceremonies' first halves, sign-out and the invitation's first half change nothing worth a line
         if (path.StartsWith("/api/auth/", StringComparison.OrdinalIgnoreCase) || path.Equals("/api/invites/begin-registration", StringComparison.OrdinalIgnoreCase)) return null;
 
-        if (HttpMethods.IsDelete(method) && PendingServer().Match(path) is { Success: true } reject) return new Rule("server.reject", "server", Uri.UnescapeDataString(reject.Groups[1].Value));
-        if (HttpMethods.IsDelete(method) && InstanceOf().Match(path) is { Success: true } forget) return new Rule("server.forget", "server", Uri.UnescapeDataString(forget.Groups[1].Value));
 
         // the state wizard (plan 29b C06): a connection saved or removed, the check before a move (it opens the target with the console's login) and the start of a move
         if (HttpMethods.IsPost(method) && path.Equals("/api/state-moves/preflight", StringComparison.OrdinalIgnoreCase)) return new Rule("state.move.check", "path", path);
@@ -81,9 +76,13 @@ public static partial class ConsoleAuditTrail
         return new Rule("console.write", "path", path);
     }
 
-    /// <summary>Whether the route calls one of the console's operations (making an invitation, changing a person, removing a way in), which records the call itself.</summary>
+    /// <summary>
+    /// Whether the route calls one of the console's operations (making an invitation, changing a person, removing a way in, and every write of the servers
+    /// area: pairing, confirming, rejecting, linking, joining and forgetting a server), which records the call itself.
+    /// </summary>
     public static bool OperationRoute(string method, string path) =>
         (HttpMethods.IsPost(method) && path.Equals("/api/invites", StringComparison.OrdinalIgnoreCase))
+        || path.Equals("/api/instances", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/api/instances/", StringComparison.OrdinalIgnoreCase)
         || (HttpMethods.IsPut(method) && UserOf().IsMatch(path))
         || (HttpMethods.IsDelete(method) && UserCredential().IsMatch(path));
 
@@ -160,9 +159,6 @@ public static partial class ConsoleAuditTrail
 
     private static string Truncate(string text, int length) => text.Length <= length ? text : text[..length];
 
-    [GeneratedRegex(@"^/api/instances/pending/([^/]+)/confirm$", RegexOptions.IgnoreCase)] private static partial Regex PendingConfirm();
-    [GeneratedRegex(@"^/api/instances/pending/([^/]+)$", RegexOptions.IgnoreCase)] private static partial Regex PendingServer();
-    [GeneratedRegex(@"^/api/instances/([^/]+)$", RegexOptions.IgnoreCase)] private static partial Regex InstanceOf();
     [GeneratedRegex(@"^/api/state-connections/([^/]+)$", RegexOptions.IgnoreCase)] private static partial Regex StateConnectionOf();
     [GeneratedRegex(@"^/api/users/([^/]+)$", RegexOptions.IgnoreCase)] private static partial Regex UserOf();
     [GeneratedRegex(@"^/api/users/([^/]+)/credentials/[^/]+$", RegexOptions.IgnoreCase)] private static partial Regex UserCredential();

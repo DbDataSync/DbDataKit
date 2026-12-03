@@ -10,4 +10,15 @@ user_update  reads-definitions,writes-definitions
 user_credential_remove  reads-definitions,writes-definitions,deletes
 invite_create  reads-definitions,writes-definitions,outward
 invite_list  reads-definitions
+server_list  reads-definitions
+server_pending_list  reads-definitions
+server_confirm  reads-definitions,writes-definitions,outward
+server_reject  reads-definitions,writes-definitions,deletes
+server_pair  reads-definitions,writes-definitions,outward
+server_link  reads-definitions,writes-definitions
+server_join  reads-definitions,writes-definitions,outward
+server_forget  reads-definitions,writes-definitions,deletes
+join_token_list  reads-definitions
+join_token_create  reads-definitions,writes-definitions,outward
+join_token_cancel  reads-definitions,writes-definitions,deletes
 approval_status  reads-definitions

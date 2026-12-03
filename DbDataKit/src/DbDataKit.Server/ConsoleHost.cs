@@ -140,6 +140,7 @@ public static class ConsoleHost
         // the model providers (connections of kind model-provider) and the slots of bindings.yml (plan 27a AG05, IX23): what an agent's slot is bound to; a test gives its own IAgentModels and ModelHttp
         builder.Services.TryAddSingleton<ModelHttp>();
         // the connections of outside systems (plan 27a IX01): connections/ in the console's directory
+        builder.Services.AddSingleton<ServerAreaOperations>();
         builder.Services.AddSingleton(sp => new ConsoleConfigRepository(settings.Directory, sp.GetService<ILogger<ConsoleConfigRepository>>()));
         builder.Services.AddSingleton(sp => new ConsoleConnections(settings, sp.GetRequiredService<EncryptedFileSecretStore>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
         builder.Services.AddSingleton(sp => new ConsoleBindings(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<AuditLog>(), sp.GetRequiredService<StateDatabase>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
