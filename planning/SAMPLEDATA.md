@@ -39,7 +39,7 @@ sync definition. The same sample data stands in for real data where an agent or 
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SAMPLEDATA-4 | A sync project has sample data per source table, and a replication runs on it with no live system: sample source tables in, target rows out. | none | M | A test runs a replication on sample data and checks the target rows, in CI |
+| SAMPLEDATA-4 | A sync project has sample data per source table, and a replication runs on it with no live system: sample source tables in, target rows out. The source tables of a replication's mappings are typed by the draft's `catalog-cache.yaml` (each native type read by the source engine's reader, the cache's key columns as the key) and filled from `samples/<schema>/<table>.sql` or `.yaml` or by the generator into a DuckDB file; the replication then runs with its source connection replaced by a `duckdb` connection on that file and its target by a second DuckDB file, the engine's `RunExecutor` with a SQLite state in a temporary folder (as `DbDataSync/tests/DbDataSync.TaskRunner.Tests/RunExecutorTests.cs` builds one), and the target's rows are read back. It runs in `dbdatasync` (a command such as `replication sample-run <name>`), which the Workspace runs as a child program for a sync draft, as it runs `dbdatastore project sample` for a store draft, so no DuckDB runs in `DbDataKit.Authoring.Server`. A first draft of the source half (`SyncSamples`) is in this subject's history at commit `91ea836c6`; it ran DuckDB in `DbDataKit.Authoring.Server` and was removed. A mapping's `filter` and a query-only or multi-source mapping are not sampled by that draft. | none | M | A test runs a replication on sample data and checks the target rows, in CI |
 | SAMPLEDATA-5 | Sample deployments: deploying a version can choose "with sample data", a seed number and a scale; it loads the version's `samples/` into the source tables and the seeds as usual, and when the tables already hold rows it warns plainly and asks for a second confirmation, in every channel. | SEEDS-2 | M | a test deploys a demo build project with sample data, and a browser story sees the warning and the second confirmation, in CI |
 
 ## Proposed decisions
@@ -152,6 +152,22 @@ console and may not reach a data source by itself, so DuckDB cannot run in it.
    Workspace server then ship the DuckDB engine themselves.
 
 **Recommendation.** Option 1: one way to run a product's tools from the Workspace, and a command line that does the same on a folder.
+
+### SAMPLEDATA-P15: a sync replication's sample source tables are typed by the catalog cache (default, awaiting the owner)
+
+**Context.** SAMPLEDATA-4 makes a replication's source tables from the draft, offline.
+
+**Scenario.** The replication copies `sales.orders` from SQL Server; the draft's `catalog-cache.yaml` says `order_id int NOT NULL key,
+status nvarchar(20)`.
+
+**Options.**
+
+1. The draft's first approach (the default): the sample table is `sales.orders (order_id INTEGER NOT NULL, status VARCHAR)`, from the cache. A
+   draft with no cache gets "refresh the catalog" and no sample. Two mappings that read one table share one sample of it, and the sample file is
+   `samples/sales/orders.yaml`, the source schema as the cache spells it.
+2. The types come from a live read of the source on a Runner each time.
+
+**Recommendation.** Option 1: it runs offline, like every other check of a sync draft.
 
 ## Open designs
 
