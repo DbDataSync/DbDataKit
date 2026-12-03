@@ -9,9 +9,9 @@ namespace DbDataBuild.Cli;
 /// </summary>
 internal static class HelpDialects
 {
-    private sealed record Field(string Name, IReadOnlyList<string> Choices, string Default, string Meaning, string Used);
+    internal sealed record Field(string Name, IReadOnlyList<string> Choices, string Default, string Meaning, string Used);
 
-    private static readonly Field[] Fields =
+    internal static readonly Field[] Fields =
     [
         new("extends", [.. DialectProfiles.BuiltIn.Keys.Order(StringComparer.Ordinal), "another profile of the project"], "ansi", "The dialect this one starts from. Each field a profile does not name is the base's.",
             "every field below."),
@@ -30,7 +30,7 @@ internal static class HelpDialects
             "`project import` and the structure check; a copy converts by the declared type and never needs them."),
     ];
 
-    private const string Example = """
+    internal const string Example = """
         dialects:
           clickhouse_sql:                # a backend with no built-in: named after the backend
             extends: ansi
@@ -91,10 +91,10 @@ internal static class HelpDialects
         }).ToList());
         output.Payload("keywords", new { access = new[] { ConnectionKeywords.ReadOnlyKeyword }, driver = ConnectionKeywords.Drivers, dialect = ConnectionKeywords.BuiltInDialects });
         output.Payload("example", string.Join("\n", Example.Split('\n').Select(l => l.TrimEnd())));
-        return CliApp.ExitOk;
+        return CommandExit.Ok;
     }
 
-    private static string Quote(DialectProfile p) => p.QuoteOpen == p.QuoteClose ? p.QuoteOpen : p.QuoteOpen + " " + p.QuoteClose;
+    internal static string Quote(DialectProfile p) => p.QuoteOpen == p.QuoteClose ? p.QuoteOpen : p.QuoteOpen + " " + p.QuoteClose;
 
-    private static string Choice(IReadOnlyList<string> choices, int index) => choices[index];
+    internal static string Choice(IReadOnlyList<string> choices, int index) => choices[index];
 }
