@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>DbDataKit.Sync.Packaging</PackageId>
+    <Description>A Sync replication set made into a definition package for a Runner: the checks a set must pass before it is sent, the manifest of its tasks, its files and the driver-libraries part. It needs no engine or driver of Sync: the tasks' declarations are embedded.</Description>
+    <IsPackable>true</IsPackable>
+    <NoWarn>$(NoWarn);CS1573;CS1572;CS1587</NoWarn>   <!-- doc comments on positional record parameters, and param tags of only some parameters -->
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- the tasks of a replication set as the engine's jobs declare them; the engine's tests keep it current -->
+    <EmbeddedResource Include="replication-set-tasks.yaml" LogicalName="replication-set-tasks.yaml" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Sync.Core\DbDataKit.Sync.Core.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Abstractions\DbDataKit.Sync.Drivers.Abstractions.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Libraries\DbDataKit.Sync.Libraries.csproj" />
+    <ProjectReference Include="..\DbDataKit.Runner.Abstractions\DbDataKit.Runner.Abstractions.csproj" />
+    <ProjectReference Include="..\DbDataKit.Lineage\DbDataKit.Lineage.csproj" />
+    <ProjectReference Include="..\DbDataKit.State\DbDataKit.State.csproj" />
+  </ItemGroup>
+</Project>

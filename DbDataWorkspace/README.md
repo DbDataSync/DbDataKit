@@ -60,6 +60,20 @@ In `@dbdatakit/sync-ui`, one module asks these routes: `api/syncApi.ts`, with th
 
 The databases, tables and columns are not a server call: the screens read the draft's `catalog-cache.yaml` in the browser through the Workspace's route that reads a draft's file, a refresh not yet saved included ([docs/authoring-metadata.md](../docs/authoring-metadata.md), "A sync project"). The Workspace server never runs a script a person wrote. **Test** on the Scripts tab runs the script on a Runner, as the replication set's task `script-test`, after the console stages the draft's build there ([docs/authoring-metadata.md](../docs/authoring-metadata.md), "A script's test runs on a Runner").
 
+A sync draft's libraries and drivers are installed and removed on the Libraries tab, with Sync's own code in the Workspace's process. Any author of the project installs into any draft of it, the draft of another person included, and the files are written into the draft at once, as **New file** writes: `libraries/<id>/library.csx` and `library.lock`, or `drivers/<id>/driver.yaml` (or `driver.csx` for a compiled driver). The packages are downloaded into the draft's `lib/` folders, which git ignores; a build restores them again for the platform it packages. Each install and removal is written to `management-audit.log` (`sync.library.install`, `sync.driver.uninstall` and so on). **Validate** runs on a Runner, as the set's task `library-validate` ([docs/authoring-metadata.md](../docs/authoring-metadata.md#a-librarys-validation-runs-on-a-runner)). The routes are under the sync draft's `sync/`, beside the Designer's, and one more answers the set's lineage from the draft:
+
+| Route | Role | What it does |
+| --- | --- | --- |
+| `GET libraries` | viewer | the draft's libraries, each with its packages, version and whether its `lib/` folder is restored |
+| `POST libraries/install` `{"packages", "version", "id"?}` | author | installs a library at one exact version; a catalog id such as `mysql-connector` stands for its package |
+| `POST libraries/sync` `{"id"?}`, `POST libraries/uninstall` `{"id"}` | author | restores one library or all of them; removes one |
+| `GET drivers` | viewer | the draft's drivers and the ready-made templates a descriptor driver can start from |
+| `POST drivers/install` `{"id", "version", "template"?, "library"?}` or `{"id", "version", "package", "driver_type"}` | author | installs a descriptor driver (from a template, or the minimal one) with its library, or a compiled driver from its package; an id already installed is refused before anything is downloaded |
+| `POST drivers/uninstall` `{"id"}` | author | removes a driver |
+| `POST lineage` `{"verb": "graph"\|"impact"\|"provenance", "node", "kind", "depth"}` | viewer | the set's lineage graph, or what a node feeds or is fed by |
+
+Example: Ada installs `mysql-connector` 2.4.0 in Ana's draft `add-mart` of `erp-sync`. `libraries/MySqlConnector/library.csx` and `library.lock` show in the draft as changed files, Ana sees them at her next look, and `management-audit.log` records Ada's install with the project and the library.
+
 A sync project's engines come from the suite's engine registry (`DbDataKit.Connections.Descriptor`'s `engines/*.engine.yaml`, read into the web build), one list that the Files area's Sync forms and the Designer's screens both read (`useSyncEngines` of `@dbdatakit/workspace`): as a source the engines whose `sync_source` role is `supported` or `unverified`, as a target those whose `sync_target` is, each with the role's note; a role that is `planned` is shown as planned and not offered, and an engine with no Sync role is not listed. A driver the project carries itself (`drivers/<id>/driver.yaml` or `driver.csx`) is listed as custom and offered as both a source and a target, with the note that what it reads and writes is checked when the draft is checked; once the Workspace answers a connection's capabilities from the driver registry (as the old Sync server did), such a driver is offered only in the roles it has. Example: the new-connection form of Files offers `postgres: source and target` and `flightsql: source`, and a connection naming `flightsql` says under its form that it may be a source and not a target; a project's `drivers/legacy/driver.yaml` that lists readers and no writer is offered as `legacy (custom): source and target`, and the draft's check says it cannot be a target.
 
 The registry is read into the web build, and no server is asked: the console's build is the list. A release that marks `sync_target` of `duckdb` as `supported` makes the console of that release offer DuckDB as a target, whatever version the Workspace or the Runner runs. This holds while the console and the Workspace of an install run the same release; when they can run different ones, a Workspace route answering its own build's registry takes over, so the list follows the server that checks and packages the draft.
@@ -211,7 +225,7 @@ The list is not read from `server.yaml`. A `server.yaml` that still has an `outb
 
 When a project has a git remote, the server pushes a draft only to a listed remote. An entry is `scheme://host[:port]`; the full form is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
 
-The programs the server starts (`dbdatasync`, `dbdatarunner`, `dotnet` and Bun) open their own connections, and the list does not limit them. The NuGet restores of an integration and of a Sync set's driver libraries run in those programs.
+The programs the server starts (`dbdatarunner`, `dotnet` and Bun) open their own connections, and the list does not limit them. The NuGet restores of an integration run in those programs. A Sync set's libraries are restored by the server's own process, and the list does not limit that restore either.
 
 The server adds the destinations it needs for its own work to its own checks, so they need no entry:
 
@@ -271,6 +285,8 @@ A build of a project whose kind produces something to publish (`build`, `sync`, 
 
 The `integration` kind (IX20) is a manifest (`package.yaml`), job classes in `src/*.csx` (or a `.csproj` for a compiled project), and test scripts in `tests/`: the check is `dbdatarunner package build` into a scratch folder (no .NET SDK needed for csx), a build runs `package test` first and then writes the package, and a compiled project is built with `dotnet publish` only where the SDK is installed (a server without it says so, `DBD-WS-INTEGRATION-SDK`). The programs are `dbdatarunner` and `dotnet`, found beside the server or on PATH (`RunnerExecutable`, `DotnetExecutable`, `IntegrationSources` and `IntegrationCache` name them and the NuGet feeds otherwise); see [`docs/integrations.md`](../docs/integrations.md).
 
+The `sync` kind is checked and packaged in the server's own process with Sync's packaging library (`DbDataKit.Sync.Packaging`); the server does not need `dbdatasync`. The check reads every file of the draft with the readers a Runner uses, compiles and runs nothing, and reads no secret. The package holds a task per replication, the set's own manual tasks (`provision`, `preflight`, `preview`, `try-strategy`, `script-test`, `discover`, `describe`) and the libraries the set's connections need, restored for the platform the Workspace server runs on. The Scripts tab's list and the Provisioning tab's plan are read with Sync's own code in the same process, from the draft in place. Example: Ana builds the draft `add-order-lines` of `erp-sync`, whose target is SQL Server, on a Workspace server that runs on Linux; the build's package carries Microsoft.Data.SqlClient for `linux-x64`, and a Runner on Linux runs it.
+
 The operations are the life of a project from a draft to a build: `project list|create`, `workspace list|create|abandon|changes|commit|merge|check`,
 `file list|read|write|delete` and `build start|show` (`WorkspaceOperations` in `DbDataKit.Authoring.Server`). They do the same work as the routes
 above and record a draft's events the same way; each call is written to `management-audit.log` as the person's (`file.write`, the project as its
@@ -279,7 +295,7 @@ the person approved it ([docs/agent-tools.md](../docs/agent-tools.md#the-workspa
 `{"project":"territories","workspace":"<draft id>","path":"models/regions.yaml","content":"..."}` writes the file as the person the token
 names, and is refused with "A workspace is its owner's." when the draft is someone else's.
 
-The console relays an explicit table of these (`ServerProducts.WorkspaceRoutes` in `DbDataKit.Server`: 45 routes, each with its role, checked at the relay against what the person holds, in the route's project too, and by the server again), not the whole API. The relay does not check the role of a call the server answers with an operation (`ServerProducts.WorkspaceOperationRoutes`): it forwards the call, and the operation refuses it with its own sentence.
+The console relays an explicit table of these (`ServerProducts.WorkspaceRoutes` in `DbDataKit.Server`: 53 routes, each with its role, checked at the relay against what the person holds, in the route's project too, and by the server again), not the whole API. The relay does not check the role of a call the server answers with an operation (`ServerProducts.WorkspaceOperationRoutes`): it forwards the call, and the operation refuses it with its own sentence.
 
 ## Build and test
 

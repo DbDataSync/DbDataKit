@@ -1,10 +1,8 @@
-namespace DbDataSync.Cli;
+namespace DbDataKit.Sync.Drivers.Descriptor;
 
-/// <summary>The minimal starter shape for <c>driver install</c> with no <c>--from</c> at all — an
-/// empty <c>typeMap</c> maps every native type to <c>Unmappable</c>, which provisioning reports rather
-/// than guesses at, so an incomplete descriptor fails loud, not silently. A curated starting point for
-/// a common engine instead of this blank shell is <c>DbDataSync.Drivers.Descriptor.KnownDrivers</c>
-/// (phase 117) — reached through <c>--from &lt;id&gt;</c>, which this class has no part in.</summary>
+/// <summary>The minimal starter shape of a <c>driver.yaml</c> installed with no template: an empty <c>typeMap</c> maps every native type to
+/// <c>Unmappable</c>, which provisioning reports rather than guesses at, so an incomplete descriptor fails loud, not silently. A filled-in starting
+/// point for a common engine is <see cref="KnownDrivers"/>.</summary>
 public static class DriverTemplates
 {
     public static string Minimal(string id, string displayName, string libraryId) =>

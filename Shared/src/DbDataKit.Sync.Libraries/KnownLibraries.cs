@@ -70,7 +70,7 @@ public static class KnownLibraries
         // real assembly rather than guessed: DuckDB.NET.Data's own DbProviderFactory subclass is
         // DuckDBClientFactory (with a public static Instance field DbProviderFactories'
         // string-registration path doesn't need but that's how the package itself exposes it).
-        // Plan 13 (K05): the package with managed bindings only, not `.Full`; the engine itself (DuckDB 2.0.0)
+        // The package with managed bindings only, not `.Full`; the engine itself (DuckDB 2.0.0)
         // is added next to it from the repository's duckdb.pin by DuckDbEngine, hash-checked.
         new(
             "duckdb", "DuckDB.NET.Data", "DuckDB.NET.Data.DuckDBClientFactory, DuckDB.NET.Data",

@@ -5,8 +5,8 @@ namespace DbDataWorkspace.Tests;
 
 /// <summary>
 /// A build of a Sync, Build or Store project that the kind's check refuses fails with the finding's file and line, so there is nothing for the console to
-/// deploy; a sound one names its package. The stand-in programs (<see cref="FakeSync"/>, <see cref="FakeBuild"/>) play <c>dbdatasync</c> and
-/// <c>dbdatabuild</c>; a Store model is checked in process.
+/// deploy; a sound one names its package. The stand-in program <see cref="FakeBuild"/> plays <c>dbdatabuild</c>; a Sync replication set and a Store model are checked
+/// and packaged in process.
 /// </summary>
 [Collection(ServerCollection.Name)]
 public sealed class WorkspaceKindBuildTests
@@ -46,7 +46,7 @@ public sealed class WorkspaceKindBuildTests
     [Fact]
     public async Task A_replication_set_builds_as_its_package_and_a_mapping_with_no_column_cache_fails_the_build_naming_the_file()
     {
-        await using var server = await WorkspaceHarness.StartAsync(syncExecutable: Fake(FakeSync.Create(), "dbdatasync"));
+        await using var server = await WorkspaceHarness.StartAsync();
         const string project = "orders-set";
         var workspace = await DraftAsync(server, project, "sync");
 
@@ -59,7 +59,7 @@ public sealed class WorkspaceKindBuildTests
         var failed = await BuildAsync(server, project, workspace, expectSuccess: false);
         var finding = failed["result"]!["diagnostics"]!.AsArray().First(d => (string)d!["severity"]! == "error")!;
         Assert.Equal("config/replications/orders/table-mappings/orders.yaml", (string)finding["file"]!);
-        Assert.Contains("has not been cached", (string)failed["build"]!["message"]!);
+        Assert.Contains("has no cached source column", (string)failed["build"]!["message"]!);
     }
 
     [Fact]

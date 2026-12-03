@@ -7,20 +7,13 @@ using DbDataKit.Web.Trust;
 namespace DbDataWorkspace.Tests;
 
 /// <summary>
-/// The scripts of a Sync draft (plan 33 SC22k): the list runs through <c>dbdatasync script list --json</c> on a copy of the draft, offline, the draft untouched. The Workspace server never tests a script: that runs the
-/// draft's C#, which is the set's task <c>script-test</c> on a Runner (Design: docs/authoring-metadata.md#a-scripts-test-runs-on-a-runner), and the route that did it answers where it went. These run the stand-in
-/// <see cref="FakeSync"/> for the mechanics; the real program is the test of <c>DBDATAKIT_TEST_DBDATASYNC</c> (<see cref="WorkspaceSyncKindTests"/>).
+/// The scripts of a Sync draft (plan 33 SC22k): the list is read in the server's process with Sync's own reader, offline, the draft untouched. The Workspace server never tests a script: that runs the
+/// draft's C#, which is the set's task <c>script-test</c> on a Runner (Design: docs/authoring-metadata.md#a-scripts-test-runs-on-a-runner), and the route that did it answers where it went. The test of the skeletons runs
+/// <c>dbdatasync script test</c> itself, when <c>DBDATAKIT_TEST_DBDATASYNC</c> names it.
 /// </summary>
 [Collection(ServerCollection.Name)]
 public sealed class WorkspaceSyncScriptTests
 {
-    private static string Fake()
-    {
-        var path = FakeSync.Create();
-        if (path is null) Assert.Skip("the stand-in dbdatasync is a shell script");
-        return path;
-    }
-
     private static async Task<string> DraftAsync(WorkspaceHarness server)
     {
         Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"orders-set","kind":"sync"}""")).Response.StatusCode);
@@ -33,7 +26,7 @@ public sealed class WorkspaceSyncScriptTests
     [Fact]
     public async Task A_new_sync_project_has_a_scripts_folder_with_a_manifest_and_its_code()
     {
-        await using var server = await WorkspaceHarness.StartAsync(syncExecutable: Fake());
+        await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
 
         var files = (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/files")).Body!["files"]!.AsArray().Select(f => (string)f!["path"]!).ToList();
@@ -46,7 +39,7 @@ public sealed class WorkspaceSyncScriptTests
     [Fact]
     public async Task The_scripts_of_the_draft_are_listed_with_their_slot()
     {
-        await using var server = await WorkspaceHarness.StartAsync(syncExecutable: Fake());
+        await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
 
         var listed = await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders-set/workspaces/{id}/scripts");
@@ -57,24 +50,21 @@ public sealed class WorkspaceSyncScriptTests
     }
 
     [Fact]
-    public async Task The_route_that_tested_a_script_says_it_runs_on_a_Runner_and_starts_no_program()
+    public async Task The_route_that_tested_a_script_says_it_runs_on_a_Runner()
     {
-        var fake = Fake();
-        await using var server = await WorkspaceHarness.StartAsync(syncExecutable: fake);
+        await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
 
         var tested = await Post(server, id, "script-test", """{"name":"upper-name","rows":3}""");
         Assert.Equal(HttpStatusCode.Gone, tested.Response.StatusCode);
         Assert.Equal(WorkspaceManagement.ScriptTestMoved, (string)tested.Body!["error"]!);
         Assert.Contains("on a Runner", WorkspaceManagement.ScriptTestMoved);
-        var arguments = Path.Combine(Path.GetDirectoryName(fake)!, "arguments.txt");
-        Assert.False(File.Exists(arguments) && File.ReadAllText(arguments).Contains("script test"), "the Workspace server started dbdatasync script test");
     }
 
     [Fact]
     public async Task A_build_project_has_no_sync_scripts()
     {
-        await using var server = await WorkspaceHarness.StartAsync(syncExecutable: Fake(), buildExecutable: FakeBuild.Create());
+        await using var server = await WorkspaceHarness.StartAsync(buildExecutable: FakeBuild.Create());
         Assert.Equal(HttpStatusCode.Created, (await server.AsAdmin(HttpMethod.Post, "/api/v1/projects", """{"id":"shop","kind":"build"}""")).Response.StatusCode);
         var other = (string)(await server.AsAda(HttpMethod.Post, "/api/v1/projects/shop/workspaces", """{"name":"draft"}""")).Body!["id"]!;
         Assert.Equal(HttpStatusCode.Conflict, (await server.AsAda(HttpMethod.Get, $"/api/v1/projects/shop/workspaces/{other}/scripts")).Response.StatusCode);
@@ -106,7 +96,7 @@ public sealed class WorkspaceSyncScriptTests
         var real = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_DBDATASYNC");
         Assert.False(string.IsNullOrEmpty(real) && string.Equals(Environment.GetEnvironmentVariable("DBDATAKIT_TEST_REQUIRE_SYNC"), "true", StringComparison.OrdinalIgnoreCase), "dbdatasync is required but DBDATAKIT_TEST_DBDATASYNC is not set.");
         if (string.IsNullOrEmpty(real) || !File.Exists(real)) Assert.Skip("DBDATAKIT_TEST_DBDATASYNC is not set (a build of DbDataSync/src/DbDataSync.Cli)");
-        await using var server = await WorkspaceHarness.StartAsync(syncExecutable: real);
+        await using var server = await WorkspaceHarness.StartAsync();
         var id = await DraftAsync(server);
         foreach (var (kind, code) in Skeletons)
         {
