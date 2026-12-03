@@ -6,14 +6,19 @@ namespace DbDataBuild.Cli;
 /// <summary>
 /// `dbdatabuild connection deploy`: change a connection's structure to match the models. One command for the whole flow a person goes through. By default it plans (asking the questions a plan needs),
 /// writes the plan, shows it and asks whether to apply it. `--write-plan` stops after writing; `--apply-plan` applies a plan that was written; `--ack` records a decision the plan needs
-/// (a drift, a changed definition, a history). Applying a plan that stopped part-way continues it, so there is no resume option.
+/// (a drift, a changed definition, a history); `--seeds` makes the connection's seed tables hold the project's seeds (<see cref="DeploySeedsCommand"/>). Applying a plan that stopped part-way continues it, so there is no resume option.
 /// </summary>
 internal static class DeployCommand
 {
     public static int Run(CommandSpec spec, string root, string? target, string[] models, FileInfo? answers, bool acceptInferred, DirectoryInfo? outDir, string[] ops, string[] backfill, string[] parameters,
         bool writePlan, FileInfo? applyPlan, string? ack, string? reason, bool allowRisky, string[] allowDestructive, bool allowDirty, bool dryRun, bool yes, string[] inputArgs,
-        TextWriter output, TextWriter error, TextReader input, bool interactive, Func<string, string?> env, string[]? allowConsumers = null)
+        TextWriter output, TextWriter error, TextReader input, bool interactive, Func<string, string?> env, string[]? allowConsumers = null, bool seeds = false)
     {
+        if (seeds)
+        {
+            if (writePlan || applyPlan != null || ack != null) { error.WriteLine("--seeds loads the project's seeds and nothing else: it does not go with --write-plan, --apply-plan or --ack."); return CliApp.ExitUsage; }
+            return DeploySeedsCommand.Run(spec, root, target, dryRun, output, error, env);
+        }
         if (ack != null)
         {
             if (writePlan || applyPlan != null) { error.WriteLine("--ack records a decision and nothing else: it does not go with --write-plan or --apply-plan."); return CliApp.ExitUsage; }

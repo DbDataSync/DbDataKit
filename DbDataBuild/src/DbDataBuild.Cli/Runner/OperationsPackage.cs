@@ -7,15 +7,15 @@ using DbDataKit.State;
 namespace DbDataBuild.Cli.Runner;
 
 /// <summary>
-/// A project's person-driven writes as a definition package of their own (plan 28c E21): the tasks `apply_plan`, `ack` and `sample_data` of <see cref="BuildOperations"/>, every one manual-only (no schedule, no trigger but a person's
+/// A project's person-driven writes as a definition package of their own (plan 28c E21): the tasks `apply_plan`, `ack`, `sample_data` and `seeds` of <see cref="BuildOperations"/>, every one manual-only (no schedule, no trigger but a person's
 /// hand) and holding a slot for every connection the project uses (<see cref="UsedConnections"/>), so the runner's binding of the channel is where the write login comes from. It is a package apart from the refresh package (<see cref="RunnerProject"/>)
-/// because it carries what the refresh package leaves out on purpose: the project's sources (`models/`, `samples/`, `macros/`, `hooks/`, `views/`), which `ack definition` and `sample_data` read; the refresh package holds only what was compiled.
+/// because it carries what the refresh package leaves out on purpose: the project's sources (`models/`, `samples/`, `seeds/`, `macros/`, `hooks/`, `views/`), which `ack definition`, `sample_data` and `seeds` read; the refresh package holds only what was compiled.
 /// It holds no plan and no secret: a plan is kept in the tracking tables or travels as an input of the run.
 /// </summary>
 internal static class OperationsPackage
 {
     /// <summary>The folders of the project's sources a package carries, beside the project file and the connection files.</summary>
-    public static readonly string[] SourceFolders = ["models", "samples", "macros", "hooks", "views"];
+    public static readonly string[] SourceFolders = ["models", "samples", "seeds", "macros", "hooks", "views"];
 
     /// <summary>How long each task may run: an apply may rebuild large tables; an acknowledgement is one row.</summary>
     private static TimeSpan TimeoutOf(string task) => task switch { BuildOperations.Ack => TimeSpan.FromMinutes(15), _ => TimeSpan.FromHours(6) };
@@ -46,10 +46,10 @@ internal static class OperationsPackage
             diagnostics.Add(new Diagnostic(DiagnosticCatalog.InvalidValue, new(ProductInfo.ConfigFile, 0, 0), "No model of the project builds on a connection, so there is nothing for an operation to write to."));
         if (diagnostics.Count > before) return null;
 
-        // each operation honours a dry run (apply-plan passes it to the deploy, ack records nothing, sample-data prints and connects to nothing), so each declares the capability
+        // each operation honours a dry run (apply-plan passes it to the deploy, ack records nothing, sample-data prints and connects to nothing, seeds counts and changes nothing), so each declares the capability
         var tasks = BuildOperations.All.Select(task => new PackageTask(task, new TaskEntry(), new Schedule(), [TaskTrigger.ByHand()], BuildOperations.InputsOf(task), slots, ProgressDeclaration.Empty,
             new TaskLimits(Timeout: TimeoutOf(task), Concurrency: 1), [], [TaskCapabilities.DryRun])).ToList();
-        var manifest = new PackageManifest(package, $"The dbdatabuild project {package}: the writes a person starts (apply a plan, acknowledge a block, load sample data), manual only",
+        var manifest = new PackageManifest(package, $"The dbdatabuild project {package}: the writes a person starts (apply a plan, acknowledge a block, load sample data, load the seeds), manual only",
             new PackageLaunch(LaunchKind.Executable, Runtime: new RuntimeReference(RunnerProject.RuntimeName, runtimeRange)),
             new BuiltAgainst($"{Environment.Version.Major}.{Environment.Version.Minor}", null, RunnerProtocol.V1), tasks);
         var text = PackageManifestWriter.Write(manifest);

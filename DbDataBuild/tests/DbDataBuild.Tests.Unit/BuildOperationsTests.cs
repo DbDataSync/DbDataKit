@@ -35,10 +35,10 @@ public sealed class BuildOperationsTests : IDisposable
     }
 
     [Fact]
-    public void The_operations_package_has_three_manual_only_tasks_the_used_connections_as_slots_and_the_sources_but_no_plan_and_no_compiled_file()
+    public void The_operations_package_has_four_manual_only_tasks_the_used_connections_as_slots_and_the_sources_but_no_plan_and_no_compiled_file()
     {
         var built = Built();
-        Assert.Equal(["apply_plan", "ack", "sample_data"], built.Manifest.Tasks.Select(t => t.Name));
+        Assert.Equal(["apply_plan", "ack", "sample_data", "seeds"], built.Manifest.Tasks.Select(t => t.Name));
         Assert.All(built.Manifest.Tasks, t =>
         {
             Assert.False(t.Schedule.HasSchedule);                                    // nothing starts it but a person
@@ -88,6 +88,9 @@ public sealed class BuildOperationsTests : IDisposable
         var seed = BuildOperations.Arguments(BuildOperations.SampleData, Inputs(("connection", "wh"), ("seed", "7"), ("scale", "100"), ("replace", "true")), "/p", null, dryRun: false);
         Assert.Equal(["connection", "sample-data", "wh", "--seed", "7", "--scale", "100", "--replace", "--apply", "--project", "/p", "--format", "json"], seed);
         Assert.DoesNotContain("--apply", BuildOperations.Arguments(BuildOperations.SampleData, Inputs(("connection", "wh")), "/p", null, dryRun: true));
+
+        Assert.Equal(["connection", "deploy", "wh", "--seeds", "--project", "/p", "--format", "json"], BuildOperations.Arguments(BuildOperations.Seeds, Inputs(("connection", "wh")), "/p", null, dryRun: false));
+        Assert.Equal(["connection", "deploy", "wh", "--seeds", "--dry-run", "--project", "/p", "--format", "json"], BuildOperations.Arguments(BuildOperations.Seeds, Inputs(("connection", "wh")), "/p", null, dryRun: true));
     }
 
     [Theory]

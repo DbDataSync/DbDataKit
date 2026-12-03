@@ -122,6 +122,8 @@ are loaded. A seed owns its whole table: after a load, the table holds exactly t
   `seeds/`. It fails with a `SampleDataException` that names the file when a seed reads the variable `seed` or `scale` (a seed's rows are the same
   on every deploy), when a seed's table file has `hints:` (a seed is its rows only), when a seed's table is not in the model or has no key there, when a query returns other columns than its table, and when two
   rows have one key or a row has no key.
+- `SeedData.Only(keep)` is a view of the same rows with only the tables `keep` takes, for a load into one target of a project whose seed tables
+  are in several. The seeds still run and are checked together, so a seed may read the table of another.
 - `SeedTarget.PlanAsync(gate, dialect, data)` counts, per table, the rows a load would insert, update and delete, and leaves the target as it was.
 - `SeedTarget.ApplyAsync(gate, dialect, data)` makes each table match its seed by key. A row whose key the table lacks is inserted. A row whose key
   the table holds with other values is updated. A row of the table whose key the seed does not have is deleted. All tables change in one

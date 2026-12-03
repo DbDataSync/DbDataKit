@@ -18,13 +18,21 @@ public sealed class SeedData : IDisposable
     /// <summary>The tables the seeds fill, in the order they ran.</summary>
     public IReadOnlyList<SeedTable> Tables { get; }
 
-    internal SeedData(TableQueryData data, IReadOnlyList<SeedTable> tables) { Data = data; Tables = tables; }
+    private readonly bool _owns;
+
+    internal SeedData(TableQueryData data, IReadOnlyList<SeedTable> tables, bool owns = true) { Data = data; Tables = tables; _owns = owns; }
+
+    /// <summary>
+    /// The same rows with only the tables <paramref name="keep"/> takes, for a load into one target of a project whose seeds fill tables on
+    /// several. The view shares this one's rows: disposing it leaves them open, and it is not used after this one is disposed.
+    /// </summary>
+    public SeedData Only(Func<SeedTable, bool> keep) => new(Data, [.. Tables.Where(keep)], owns: false);
 
     /// <summary>The rows of a seed's table in a fixed order (by every column), as batches; each row has a value per column of its shape, null for NULL.</summary>
     public IEnumerable<IReadOnlyList<object?[]>> Batches(SeedTable table, int rowsPerBatch) =>
         Data.Batches(table.Name, table.Shape.Columns.Select(c => c.Name).ToList(), rowsPerBatch);
 
-    public void Dispose() => Data.Dispose();
+    public void Dispose() { if (_owns) Data.Dispose(); }
 }
 
 /// <summary>

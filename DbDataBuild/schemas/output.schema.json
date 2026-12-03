@@ -2401,7 +2401,7 @@
       }
     },
     "data_connection_deploy": {
-      "description": "the plan (questions, plan, files), or the apply of one (outcomes, statements), or an acknowledgement, by the option given.",
+      "description": "the plan (questions, plan, files), or the apply of one (outcomes, statements), an acknowledgement, or the load of the seeds (--seeds), by the option given.",
       "anyOf": [
         {
           "type": "object",
@@ -2688,6 +2688,56 @@
               }
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "connection": {
+              "type": "string"
+            },
+            "dry_run": {
+              "type": "boolean"
+            },
+            "seeds": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "table": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": "string"
+                  },
+                  "rows": {
+                    "type": "integer"
+                  },
+                  "inserted": {
+                    "type": "integer"
+                  },
+                  "updated": {
+                    "type": "integer"
+                  },
+                  "deleted": {
+                    "type": "integer"
+                  },
+                  "created": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "table",
+                  "file",
+                  "rows"
+                ]
+              }
+            }
+          },
+          "required": [
+            "seeds"
+          ]
         }
       ]
     },

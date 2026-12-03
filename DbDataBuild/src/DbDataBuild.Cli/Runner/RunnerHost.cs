@@ -24,6 +24,7 @@ public static class RunnerHost
                 case BuildOperations.ApplyPlan: await RemoteJobHost.RunAsync<ApplyPlanJob>(cancel.Token, options).ConfigureAwait(false); break;
                 case BuildOperations.Ack: await RemoteJobHost.RunAsync<AckJob>(cancel.Token, options).ConfigureAwait(false); break;
                 case BuildOperations.SampleData: await RemoteJobHost.RunAsync<SampleDataJob>(cancel.Token, options).ConfigureAwait(false); break;
+                case BuildOperations.Seeds: await RemoteJobHost.RunAsync<SeedsJob>(cancel.Token, options).ConfigureAwait(false); break;
                 case CatchUpJob.TaskName: await RemoteJobHost.RunAsync<CatchUpJob>(cancel.Token, options).ConfigureAwait(false); break;
                 case BuildViews.Tests: await RemoteJobHost.RunAsync<TestsViewJob>(cancel.Token, options).ConfigureAwait(false); break;
                 case BuildViews.Status: await RemoteJobHost.RunAsync<StatusViewJob>(cancel.Token, options).ConfigureAwait(false); break;

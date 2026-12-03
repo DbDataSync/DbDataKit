@@ -15,6 +15,9 @@ public sealed record AckInput(string Connection, string Kind, string Name, strin
 /// <summary>What the sample data task is started with: the connection, the variables the sample queries read and whether a sample table that exists is dropped and recreated.</summary>
 public sealed record SampleDataInput(string Connection, int Seed = 1, string Scale = "", bool Replace = false);
 
+/// <summary>What the seeds task is started with: the connection whose seed tables are made to hold the project's seeds.</summary>
+public sealed record SeedsInput(string Connection);
+
 /// <summary>
 /// The person-driven writes of Build as manual-only runner tasks (plan 28c E21, owner decision of 2026-11-12: no write login in a Build server, every person-driven write a manual runner task). What each task runs is the command
 /// of the same name through <see cref="CliApp"/> in the task process, so the statements, the gate, the tracking rows and the refusals are exactly what the command line gives; what is new is who the run is for (the person the
@@ -26,8 +29,9 @@ internal static class BuildOperations
     public const string ApplyPlan = "apply_plan";
     public const string Ack = "ack";
     public const string SampleData = "sample_data";
+    public const string Seeds = "seeds";
 
-    public static IReadOnlyList<string> All { get; } = [ApplyPlan, Ack, SampleData];
+    public static IReadOnlyList<string> All { get; } = [ApplyPlan, Ack, SampleData, Seeds];
 
     /// <summary>The package of a project's operations on a runner: its refresh package's name with `-ops` (the project folder's name, as `project publish --operations` names it when `--package` is not given).</summary>
     public static string PackageOf(string projectId) => Cap(RunnerProject.NameOf(projectId), 64 - 4) + "-ops";
@@ -67,6 +71,10 @@ internal static class BuildOperations
             new("scale", ProgressType.Text, Default: "", Description: "The variable `scale` the sample queries read (blank: the project's own)"),
             new("replace", ProgressType.Bool, Default: "false", Description: "Drop and recreate a sample table that exists"),
         ],
+        Seeds =>
+        [
+            new("connection", ProgressType.Text, Required: true, Description: "The connection whose seed tables are made to hold the project's seeds"),
+        ],
         _ => [],
     };
 
@@ -93,14 +101,16 @@ internal static class BuildOperations
                 if (Get("seed").Length > 0 && !int.TryParse(Get("seed"), out _)) return "`seed` is a whole number.";
                 if (Get("scale").Length > 0 && !int.TryParse(Get("scale"), out _)) return "`scale` is a whole number.";
                 return null;
+            case Seeds:
+                return null;
             default:
-                return $"`{task}` is not an operation (apply_plan, ack, sample_data).";
+                return $"`{task}` is not an operation (apply_plan, ack, sample_data, seeds).";
         }
     }
 
     private static IEnumerable<string> Split(string text, char separator) => text.Split(separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-    /// <summary>The command line of the task: `connection deploy --apply-plan`, `connection deploy --ack`, `connection sample-data`. A dry run is the command's own (`--dry-run`, and sample data without `--apply`).</summary>
+    /// <summary>The command line of the task: `connection deploy --apply-plan`, `connection deploy --ack`, `connection sample-data`, `connection deploy --seeds`. A dry run is the command's own (`--dry-run`, and sample data without `--apply`).</summary>
     public static string[] Arguments(string task, IReadOnlyDictionary<string, string> inputs, string project, string? planFile, bool dryRun)
     {
         string Get(string name) => inputs.TryGetValue(name, out var v) ? v : "";
@@ -114,6 +124,10 @@ internal static class BuildOperations
                 foreach (var o in Split(Get("allow_destructive"), ',')) { args.Add("--allow-destructive"); args.Add(o); }
                 foreach (var c in Split(Get("allow_consumers"), ',')) { args.Add("--allow-consumer"); args.Add(c); }
                 foreach (var pin in Split(Get("input_pins"), '\n')) args.Add("--input=" + pin);
+                if (dryRun) args.Add("--dry-run");
+                break;
+            case Seeds:
+                args.Add("--seeds");
                 if (dryRun) args.Add("--dry-run");
                 break;
             case Ack:
@@ -239,4 +253,11 @@ public sealed class AckJob : OperationJob<AckInput>
 public sealed class SampleDataJob : OperationJob<SampleDataInput>
 {
     internal override string Operation => BuildOperations.SampleData;
+}
+
+/// <summary>Makes the seed tables of a connection hold the project's seeds (`connection deploy --seeds`); a dry run counts what the load would insert, update and delete and changes nothing.</summary>
+[RunnerTask(BuildOperations.Seeds)]
+public sealed class SeedsJob : OperationJob<SeedsInput>
+{
+    internal override string Operation => BuildOperations.Seeds;
 }
