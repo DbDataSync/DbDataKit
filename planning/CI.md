@@ -38,9 +38,9 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
 - **Windows legs** run on every push in seven workflows: the Gateway, Runner, Sync, Shared, `dist`, and two in `dist-msi`. On a pull request they
   run only when a Windows-specific project or file changed.
 - **Flakes:** recorded in `docs/ci-lessons.md` and rerun by the reviewer; `docs/ci-flakes.md` starts the tracked list.
-- **The status page** (`docs/ci-lessons.md`, "The status page"): the workflow **Status page** writes `STATUS.md` to the branch `status` every
-  three hours and after each Promotion run: each plan and subject by status, the totals, the tests retried in the last week, and charts of the
-  backlog since the first commit of `planning/`, counted on `next`.
+- **The status page** (`docs/ci-lessons.md`, "The status page"): the workflow **Status page** writes `STATUS.md` to the branch `status` on each
+  push to `next` and once a day: each plan and subject by status, the totals, the tests retried in the last week, and charts of the backlog since
+  the first commit of `planning/`, counted on `next`.
 
 ## Three tiers
 
@@ -129,7 +129,7 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-27 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-27" (first seen 2026-12-02, on the pull request of `work/runner`, #543, which does not change the Gateway): Gateway `ViewsModuleTests.A_gateway_with_no_delivery_channels_enqueues_by_the_kind_the_console_stored_and_sends_nothing_itself` (Windows) creates two subscriptions already due, calls `RunPassAsync` and finds the first one's `LastOutcome` still null where `sent` is expected. Cause not known; one guess to check first is that the gateway's own scheduled pass claimed the subscription in the same moment, so the test's pass saw nothing due and the other pass had not recorded its outcome yet. Find where the outcome goes (the log, the subscription's row, the delivery store) and make the test wait on the outcome it means rather than on one pass; a worker with high reasoning effort does it | none | S | the cause is named in the fix's commit; the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the fix is explained from the log; its entry says "fix merged" |
 | CI-28 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-28" (first seen 2026-12-02, on the pull request of `work/sandbox`, #552): in the job `sandbox-wslc`, the wslc probe run as the service `WslcProbe` under a local account with its session storage in the account's profile stopped writing after its container timings, so `session.Terminate()` of the wslc SDK (`Program.cs` of `DbDataKit.Sandbox.WslcProbe`) is the first step to suspect; the service ran until `Wait-Service` gave up at 600 s. Windows servicing (Windows Modules Installer) ran on the runner at the same time. Find whether `Terminate` hangs, give the step a timeout of its own that writes what it was waiting on into the report, and make the check fail with that line rather than after 600 s | none | S | the cause is named in the fix's commit, or the probe reports the step that hung; its entry says "fix merged" |
 | CI-29 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-29" (first seen 2026-12-02, on the pull request of `work/sandbox`, #552): the `dist-msi` job `windows (dbdatagateway)` hung in "Install, upgrade and remove DbDataGateway" until the job's timeout cancelled it, and a cancelled job leaves no log, so the step that hung is not known. Give every wait in `dist/tests/msi-e2e.ps1` (msiexec, the service starting and stopping, the port answering) a bound of its own that fails with a line naming what it waited for, and give the step a `timeout-minutes` below the job's, so a hang fails the step with its log kept | none | S | a test of the script, or a run with a wait made to hang, shows the step failing with the line naming the wait before the job's timeout; its entry says "fix merged" |
-| CI-30 | The status page also runs when `next` or `main` moves (a push to either), and its schedule becomes once a day: GitHub has not fired the three-hourly schedule since the page was added, and a page captured on each move of the branches is fresher; the daily run captures the state when nothing moves | none | S | the workflow's triggers are the push to `next` and `main`, a daily schedule and the dispatch; a test of `scripts/` (or the existing status tests) reads the workflow and checks them; one run on a push to `next` writes the page |
+| CI-30 | The status page also runs when `next` moves (a push to it), and its schedule becomes once a day: GitHub has not fired the three-hourly schedule since the page was added, and a page captured on each move of `next` is fresher; the page reads `next`, and `main` moves only to commits `next` already has or by planning that **Merge main into next** brings to `next`; the daily run captures the state when nothing moves | none | S | the workflow's triggers are the push to `next`, a daily schedule and the dispatch; a test of `scripts/` (or the existing status tests) reads the workflow and checks them; one run on a push to `next` writes the page |
 
 ## Proposed decisions
 
@@ -228,20 +228,19 @@ The first commit of `planning/` (2026-11-17) had 169 rows.
 **Recommendation.** 1: the open-tasks line, the chart that shows the backlog shrinking, is right either way, and a rename is rare. 2 would
 guess, and 3 makes the first bar so tall that every other bar is hard to read.
 
-### CI-P19: what the branch `status` keeps and how often it is written (default, awaiting the owner)
+### CI-P19: what the branch `status` keeps (default, awaiting the owner)
 
-**Scenario.** The workflow **Status page** runs at 00:23, 03:23, 06:23 and so on (UTC), and after each Promotion run. Each run adds one commit with
-the new `STATUS.md` on top of `status`, about 12 KB, so the branch keeps every page: about ten commits a day, a few thousand a year. The scratch
-run on 2026-12-02 took 11 seconds of a Linux runner (3 for the checkout of `next` without file contents, 5 for the page and the week's retry
-reports).
+**Scenario.** The workflow **Status page** runs on each push to `next` and once a day at 11:23 UTC. Each run adds one commit with the new
+`STATUS.md` on top of `status`, about 12 KB, so the branch keeps every page: on a day with ten merges into `next`, about eleven commits, a few
+thousand a year. The scratch run on 2026-12-02 took 11 seconds of a Linux runner (3 for the checkout of `next` without file contents, 5 for the
+page and the week's retry reports).
 
 **Options.**
-1. (Built) Every three hours and after each Promotion run; every page is kept as a commit.
-2. As 1, but each run replaces the branch with one commit (a forced push), so `status` holds only the newest page.
-3. Every six hours (the most the page may lag) and after each Promotion run: half the runs.
+1. (Built) Every page is kept as a commit.
+2. Each run replaces the branch with one commit (a forced push), so `status` holds only the newest page.
 
-**Recommendation.** 1: the history lets anyone see the page as it was on a given day with `git log status`, and the runs cost about two minutes
-of a small runner a day.
+**Recommendation.** 1: the history lets anyone see the page as it was on a given day with `git log status`, and the runs cost a few minutes of a
+small runner a day.
 
 ### CI-P20: the trend charts as the history grows (default, awaiting the owner)
 
@@ -346,6 +345,25 @@ steps: Playwright runs `apt-get update` and `apt-get install` against the mirror
 2. Refuse only `--with-deps`, as the task said.
 
 **Recommendation.** 1: both run apt against the mirror.
+
+### CI-P27: a planning push to `main` reaches the status page only at the next push to `next` (default, awaiting the owner)
+
+**Scenario.** At 10:00 a session pushes a new subject to `main`. **Merge main into next** merges it into `next` a minute later, but it pushes with
+the workflow's own token, and GitHub starts no workflow for a push made with that token. So the push to `next` starts no run of **Status page**,
+and the push to `main` starts none either. The new subject shows on the page at the next merge of a pull request into `next`, or at 11:23 UTC
+the next day if nothing merges. The same holds for the tests retried by a Promotion run: before this change the page also ran after each
+Promotion run; now the table is at most a day old.
+
+**Options.**
+1. (Built, as asked) The page runs on a push to `next`, once a day and by hand.
+2. As 1, and also after each run of **Merge main into next** and of **Promotion** (`workflow_run`, about 15 seconds each): the page shows a
+   planning push within a few minutes and the retried tests after each tier 3 run. `workflow_run` is a trigger GitHub starts from the copy of the
+   file on `main`, like a schedule, but it is started by an event rather than a clock.
+3. As 1, and **Merge main into next** pushes with a token that starts workflows (a GitHub App's), which would also start the product workflows on
+   `next` for each planning push.
+
+**Recommendation.** 2: planning pushes to `main` are the most frequent change to what the page shows, and the two extra triggers cost about a
+minute of a small runner a day.
 
 ## Open designs
 
