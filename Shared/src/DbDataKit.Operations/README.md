@@ -226,8 +226,8 @@ A server lists its operations to the console that manages it, and the console of
   `ServerOperationAudit` (`DbDataKit.Web`) writes the calls the server's pipeline records into its management audit, in the shape of the management
   API's other entries: the person and the console the token names, the operation as `file.write`, its target, its details, and `ok` or the refusal. Two
   servers list operations: the Workspace (`WorkspaceOperations` in `DbDataKit.Authoring.Server`) and the Gateway (`GatewayOperations` in
-  `DbDataGateway.Server`). The Gateway's `mcp` module offers the same operations to its own end users' agents, each under the module's own tool name
-  (`query_semantic` runs `semantic-model query`), through the Gateway's pipeline with its own approval inbox.
+  `DbDataGateway.Server`). The Gateway's `mcp` module offers the same operations to its own end users' agents, each under the operation's own tool name
+  (`semantic_model_query` runs `semantic-model query`), through the Gateway's pipeline with its own approval inbox.
 - **On the console**: `RelayedOperation.From(description, server, send)` reads one line of the list into an operation whose `Server` is the
   server's name in lower-case words (`RelayedOperation.ServerName("Runner East")` is `runner-east`). Its name and tool name end with that server
   (`package publish on runner-east`, `package_publish_on_runner_east`), so the person's approval, a refusal and the audit say where it runs. Its

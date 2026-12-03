@@ -124,7 +124,7 @@ It lists its tools from the session's start, before the instance runs. They come
 | --- | --- |
 | an operation of the console (`user_list`, `invite_create`, `approval_status`) | the console's MCP endpoint (`/mcp`) |
 | `<operation>_on_<service>` (`project_list_on_workspace`, `semantic_model_list_on_gateway`) | that service's operation, through the console's MCP endpoint |
-| `gateway_<tool>` (`gateway_list_semantic_models`, `gateway_approval_status`) | the Gateway's `mcp` module, on its public listener |
+| `gateway_<tool>` (`gateway_semantic_model_list`, `gateway_approval_status`) | the Gateway's `mcp` module, on its public listener |
 
 Every tool runs as the development administrator. A tool that changes something does not run at once:
 

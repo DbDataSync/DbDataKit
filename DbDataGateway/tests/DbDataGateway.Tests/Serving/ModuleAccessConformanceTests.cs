@@ -64,7 +64,7 @@ public sealed class ModuleAccessConformanceTests
         Assert.Contains("feeds (saved)/by-region", report.Asked);
         Assert.Contains("views (dashboard render)/members", report.Asked);
         Assert.Contains("views (subscription export)/by-customer", report.Asked);
-        Assert.Contains("mcp (query_semantic)/total", report.Asked);
+        Assert.Contains("mcp (semantic_model_query)/total", report.Asked);
         Assert.Contains("apps host (semantic call)/by-customer", report.Asked);
     }
 

@@ -61,6 +61,19 @@ public sealed class GatewayCommandSurfaceTests
     }
 
     [Fact]
+    public void The_mcp_module_offers_each_operation_under_the_name_the_golden_lists_for_it()
+    {
+        // one operation has one name: the module's tool is the operation's tool name, the line of the golden after the commands
+        var module = McpTools.Create(new GatewayOperations(null!, null!, null!, () => null, null!, null!), McpTools.Pipeline()).Select(t => t.Name).ToList();
+        var golden = File.ReadAllText(GoldenFile()).ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split("  ")[0]).ToHashSet(StringComparer.Ordinal);
+
+        Assert.Equal(Operations.Select(o => o.ToolName).Order(StringComparer.Ordinal), module.Order(StringComparer.Ordinal));
+        Assert.All(module, name => Assert.Contains(name, golden));
+        Assert.Contains("semantic_model_query", module);
+        Assert.Contains("entity_row_list", module);
+    }
+
+    [Fact]
     public void Every_operation_of_the_gateway_passes_the_audit_and_the_reads_of_data_say_so()
     {
         Assert.Empty(OperationSurface.Audit(Product, Operations));
