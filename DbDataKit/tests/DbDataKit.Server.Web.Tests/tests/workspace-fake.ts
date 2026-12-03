@@ -305,7 +305,7 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
     const record = (outcome: string, answer: Record<string, unknown> | null, error: string | null) => {
       const kept: Record<string, unknown> = { id: `deploy-${counter}`, workspace_server: sent.workspaceServer, project: project.id, workspace: sent.workspace, build: sent.build, item: gateway ? 'model' : 'package', kind: project.kind,
         target, target_name: target, product: gateway ? 'gateway' : 'runner', route: gateway ? 'model' : 'package', name: project.id, channel: gateway ? null : sent.channel ?? null,
-        version: answer ? 1 : null, mode: gateway || !answer ? null : sent.serve ? 'serve' : 'stage', signature: answer ? 'verified' : null, deployed_by: 'tester', deployed_at: stamp(), outcome, error,
+        model: sent.model ?? null, version: answer ? 1 : null, mode: gateway || !answer ? null : sent.serve ? 'serve' : 'stage', signature: answer ? 'verified' : null, deployed_by: 'tester', deployed_at: stamp(), outcome, error,
         tasks: answer && !gateway ? (answer.tasks as string[] | undefined) ?? [] : [], preflight: answer?.preflight ?? null }
       if (answer?.mode === 'stage') kept.mode = 'stage'
       deploys.unshift(kept)
@@ -332,6 +332,13 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
     return json(route, { steps, deployed: answer, deploy: record('ok', answer, null) })
   })
 
+  // what a run recorded: a Store model's deploy reports on the draft the deploy was built from (its seeds counted against an empty channel), any other task as `stepsOf` says
+  const runSteps = (deploy: Record<string, unknown>, task: string, inputs: Record<string, string>, step: string | null) => {
+    const w = workspaces.find((x) => x.id === deploy.workspace)
+    if (step === 'deploy-report' && task === 'deploy' && w) return storeDeploySteps(w.files, String(deploy.model ?? ''), inputs)
+    return stepsOf(task, inputs, step, String(deploy.kind))
+  }
+
   // the runs of what a deploy put on the Runner, through the console as the person
   await page.route((url) => url.pathname.startsWith('/api/deploys/'), async (route) => {
     const request = route.request()
@@ -356,7 +363,7 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
       if (index === undefined) return json(route, { ...answer, link: null, run: null })
       const id = `6f1c0f1e-0000-4000-8000-${String(index + 1).padStart(12, '0')}`
       return json(route, { ...answer, link: `/servers/${String(deploy.target)}/runs?run=${id}`,
-        run: { id, task, outcome: 'succeeded', started: '2026-11-11T11:00:00Z', finished: '2026-11-11T11:00:05Z', version: String(deploy.version), failure: null, steps: stepsOf(task, runs[index]!.inputs, url.searchParams.get('step'), String(deploy.kind)) } })
+        run: { id, task, outcome: 'succeeded', started: '2026-11-11T11:00:00Z', finished: '2026-11-11T11:00:05Z', version: String(deploy.version), failure: null, steps: runSteps(deploy, task, runs[index]!.inputs, url.searchParams.get('step')) } })
     }
     if (what === 'runs' && runId && request.method() === 'GET') {
       const index = Number(runId.slice(-12)) - 1
@@ -365,7 +372,7 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
       const n = (reads.get(runId) ?? 0) + 1
       reads.set(runId, n)
       if (n === 1) return json(route, { error: `${String(deploy.target_name)} has no run ${runId}.` }, 404)   // queued: not on the Runner's record yet
-      return json(route, { run: { id: runId, task: started.task, outcome: 'succeeded', started: '2026-11-11T11:00:00Z', finished: '2026-11-11T11:00:05Z', version: String(deploy.version), failure: null, steps: stepsOf(started.task, started.inputs, url.searchParams.get('step'), String(deploy.kind)) } })
+      return json(route, { run: { id: runId, task: started.task, outcome: 'succeeded', started: '2026-11-11T11:00:00Z', finished: '2026-11-11T11:00:05Z', version: String(deploy.version), failure: null, steps: runSteps(deploy, started.task, started.inputs, url.searchParams.get('step')) } })
     }
     // the activation of a version staged for its preflight: refused while its error is not confirmed, the confirmation kept with it
     if (what === 'activate' && request.method() === 'POST') {
@@ -449,6 +456,7 @@ export async function mockWorkspace(page: Page, options: FakeOptions = {}): Prom
       const asked = JSON.parse(body || '{}') as { seed?: number; scale?: number; limit?: number }
       return json(route, storeSample(w.files, asked.seed ?? 1, asked.scale ?? 100, asked.limit ?? 50))
     }
+    if (rest[0] === 'seeds' && method === 'POST' && (project.kind === 'store' || project.kind === 'build')) return json(route, seedsAnswer(project.kind, w.files))
     if (rest[0] === 'history') return json(route, { commits: [] })
     if (rest[0] === 'events') return json(route, { events: [] })
     if (rest[0] === 'builds' && rest.length === 1 && method === 'GET') return json(route, { builds: w.builds.map((b) => buildSummary(w, b)) })
@@ -499,6 +507,62 @@ function storeSample(files: Map<string, string>, seed: number, scale: number, li
     }
   }
   return { ok: true, error: null, seed, scale, entities }
+}
+
+type StoreModelText = { name: string; entities?: Record<string, { key?: string[]; attributes?: Record<string, { type: string; required?: boolean }> }> }
+
+/** The models of a store draft and each entity's columns, as the seed runner types them. */
+function storeTables(files: Map<string, string>) {
+  const tables: { model: string; table: string; columns: { name: string; type: string; nullable: boolean }[]; key: string[] }[] = []
+  for (const [path, text] of [...files].sort(([a], [b]) => a.localeCompare(b))) {
+    if (!/^models\/[^/]+\.ya?ml$/.test(path)) continue
+    const model = YAML.parse(text) as StoreModelText
+    for (const [entity, shape] of Object.entries(model.entities ?? {})) {
+      const key = shape.key ?? []
+      tables.push({ model: model.name, table: `${model.name}.${entity}`, key, columns: Object.entries(shape.attributes ?? {}).map(([name, a]) => ({ name, type: a.type.startsWith('VARCHAR') ? 'VARCHAR' : a.type, nullable: !(a.required || key.includes(name)) })) })
+    }
+  }
+  return tables
+}
+
+/** A seed's rows in the order of its model's columns, from its table file (`seeds/<model>/<entity>.yaml`; a column the file leaves out is NULL). */
+function seedRows(text: string, columns: { name: string }[]): (string | null)[][] {
+  const file = YAML.parse(text) as { columns: (string | { name: string })[]; rows?: unknown[][] | null }
+  const named = file.columns.map((c) => (typeof c === 'string' ? c : c.name))
+  return (file.rows ?? []).map((row) => columns.map((c) => { const i = named.indexOf(c.name); return i < 0 || row[i] === null || row[i] === undefined ? null : String(row[i]) }))
+}
+
+/**
+ * A draft's seeds in the shape the Workspace server's `seeds` route answers (`kind`, `ok`, `errors`, `tables`, `seeds`; the real runs are `WorkspaceSeedsTests`): for a store draft, each
+ * entity of `models/*.yaml` is a table a seed can fill, and each `seeds/<model>/<entity>.yaml` is that table's seed with the default delete guard. A build draft has no table here.
+ */
+function seedsAnswer(kind: Kind, files: Map<string, string>) {
+  const tables = kind === 'store' ? storeTables(files) : []
+  const seeds = tables.flatMap((t) => {
+    const file = `seeds/${t.table.replace('.', '/')}.yaml`
+    const text = files.get(file)
+    if (text === undefined) return []
+    const rows = seedRows(text, t.columns).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
+    return [{ table: t.table, file, count: rows.length, columns: t.columns, key: t.key, connections: [], guard: { set: false, mode: 'ratio', max_ratio: 0.5 }, rows: rows.slice(0, 50) }]
+  })
+  return { kind, ok: true, errors: [], warnings: [], seeds,
+    tables: tables.map((t) => ({ table: t.table, columns: t.columns, key: t.key, connections: [], seed: files.has(`seeds/${t.table.replace('.', '/')}.yaml`) ? `seeds/${t.table.replace('.', '/')}.yaml` : null })) }
+}
+
+/** What a Store model's `deploy` records (`ModelDeployReport`, the step `deploy-report`) on a channel that has nothing of the model yet: its tables created, every row of each seed inserted. */
+function storeDeploySteps(files: Map<string, string>, model: string, inputs: Record<string, string>) {
+  const dryRun = inputs.dry_run !== 'false'
+  const schema = inputs.schema || model
+  const tables = storeTables(files).filter((t) => t.model === model)
+  const seeds = tables.flatMap((t) => {
+    const file = `seeds/${t.table.replace('.', '/')}.yaml`
+    const text = files.get(file)
+    if (text === undefined) return []
+    const rows = seedRows(text, t.columns).length
+    return [{ table: `${schema}.${t.table.split('.')[1]}`, file, rows, inserted: rows, updated: 0, deleted: 0 }]
+  })
+  const report = { model, schema, engine: 'postgres', action: 'create', dryRun, applied: !dryRun, statements: tables.map((t) => `create table ${schema}.${t.table.split('.')[1]}`), blocked: [], notes: [], seeds }
+  return [{ key: schema, started: '2026-11-11T11:00:01Z', completed: '2026-11-11T11:00:01Z', result: report }]
 }
 
 function buildSummary(w: Workspace, b: Build) {

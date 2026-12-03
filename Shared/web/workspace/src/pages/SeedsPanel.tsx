@@ -73,7 +73,7 @@ function SeedSection({ file, preview, onOpen }: { file: SeedFile; preview: SeedP
 
 /** Adds a seed for a table of the model that has none: its file is written into the draft (a table file to fill in the grid, or a query) and opens in Files. */
 function AddSeed({ tables, busy, onAdd }: { tables: SeedTableInfo[]; busy: boolean; onAdd: (path: string, text: string) => void }) {
-  const free = tables.filter((t) => t.seed === null && t.key.length > 0)
+  const free = tables.filter((t) => t.seed === null && t.key.length > 0).sort((a, b) => a.table.localeCompare(b.table))
   const [chosen, setChosen] = useState('')
   const [form, setForm] = useState<'yaml' | 'sql'>('yaml')
   const table = free.find((t) => t.table === chosen) ?? free[0]
