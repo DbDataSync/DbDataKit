@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTarget, targetLine, connectLines, providerTemplate, cost, eventWord, percent, promptingMeaning, promptingName, sessions, statusWord, tokenState, waitingOn, type AgentToken, type Approval, type AuditRow } from './agents'
+import { buildTarget, targetLine, connectLines, providerTemplate, cost, eventWord, percent, promptingMeaning, promptingName, sessions, statusWord, tokenState, waitingOn, type ClientToken, type Approval, type AuditRow } from './agents'
 import { againstLimit } from './agents'
 import { emptyPolicy, isClientRule, policyFromYaml, policyToYaml, ruleMatch, ruleReadsData, settingMeaning, withClientRule, withRuleMatch, withRuleReadsData } from './policyForm'
 import { contextLine, isPolicyItem, parseInPlay, policyItemId, policyItemText, workActions, workWord, type WorkItem } from './knowledge'
@@ -35,7 +35,7 @@ describe('connecting an outside agent', () => {
     expect(connectLines('https://c', 'ddka_x_y').header).toBe('Authorization: Bearer ddka_x_y')
   })
   it('names a token active, revoked or expired', () => {
-    const token = (over: Partial<AgentToken>): AgentToken => ({ id: 't', name: 'n', createdAt: '2026-11-01T00:00:00Z', expiresAt: null, revokedAt: null, lastUsedAt: null, active: true, ...over })
+    const token = (over: Partial<ClientToken>): ClientToken => ({ id: 't', createdAt: '2026-11-01T00:00:00Z', expiresAt: null, revokedAt: null, lastUsedAt: null, active: true, ...over })
     expect(tokenState(token({}))).toBe('active')
     expect(tokenState(token({ active: false }))).toBe('expired')
     expect(tokenState(token({ active: false, revokedAt: '2026-11-02T00:00:00Z' }))).toBe('revoked')

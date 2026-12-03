@@ -116,9 +116,12 @@ export async function chatStory(page: Page, mock: AgentHostMock) {
   await expect(page.getByTestId('chat-context')).toContainText('platform/platform-rules@platform-rules/1')
 }
 
-/** AG29: the inbox lists an outside agent's step beside the console's, and the record groups what happened by session. */
+/** AG29: the inbox lists an outside agent's step beside the console's, and makes no token (that is the MCP clients tab's); the record groups what happened by session. */
 export async function inboxStory(page: Page, mock: AgentHostMock) {
   await page.goto('/agents?tab=inbox')
+  await expect(page.getByTestId('agents-inbox')).toBeVisible()
+  await expect(page.getByTestId('outside-agents')).toHaveCount(0)
+  await expect(page.getByText('Connect an outside agent')).toHaveCount(0)
   const prompt = page.getByTestId('approval-prompt').filter({ hasText: 'build_model_add' }).or(page.getByTestId('approval-prompt').filter({ hasText: 'model add orders' }))
   await expect(prompt.first()).toBeVisible()
   await prompt.first().getByTestId('approval-approve').click()

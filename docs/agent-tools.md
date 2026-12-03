@@ -148,14 +148,21 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
   data rules, the approvals and the audit. Example: an agent with Tess's client token calls `GET /api/agents/definitions` and gets 403 ("A token
   made for an outside agent reaches only what an outside agent needs"); the same call in Tess's browser works.
 
-The tab **MCP clients** of the Agents page lists your clients with their connection, the rules that hold for them and their tokens. You register
-a client there by picking its connection, issue it a token, revoke a token and remove the client. An administrator also sets there the rule for
-every outside agent through the client's connection (`match: { agent: outside, model-provider: <connection> }`). A change that makes the install
-less strict is saved only after a confirmation, as on the policy tab.
+The tab **MCP clients** of the Agents page is where you connect an outside agent. It lists your clients with their connection, the rules that hold
+for them and their tokens. You register a client there by picking its connection, issue it a token, revoke a token and remove the client. An
+administrator also sets there the rule for every outside agent through the client's connection (`match: { agent: outside, model-provider:
+<connection> }`). A change that makes the install less strict is saved only after a confirmation, as on the policy tab.
 
-The token that "Connect an outside agent" on the Agents page makes is a token of your client with the token's name: naming it `claude-desktop`
-registers the client `claude-desktop` if you have none, through the external connection you pick beside the name. The page shows the endpoint
-(`https://<console>/mcp`) and the `Authorization: Bearer` line to put in the agent's configuration.
+The tab shows the two lines to put in the agent's MCP configuration: the console's endpoint and the token as a bearer header. Example, for a
+token Tess has just issued for her client `claude-desktop` on `https://console.example.com`:
+
+```
+https://console.example.com/mcp
+Authorization: Bearer ddka_3f9c...
+```
+
+Before a token is issued, the second line shows a placeholder. The token appears in the lines only right after it is issued; after the page is
+reloaded, the placeholder is back, and the console cannot show that token again.
 
 A registration always names its connection, even when only one exists. One that names none is refused, naming the field and the connections you
 may use:

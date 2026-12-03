@@ -219,7 +219,7 @@ public sealed class AgentStoreTests : IDisposable
     {
         var (store, database, clock) = Open(engine);
 
-        var (row, secret) = store.CreateToken("ada", "ui mcp", "outside-agents", TimeSpan.FromDays(10));
+        var (row, secret) = store.IssueToken(store.RegisterClient("ada", "ui mcp", "outside-agents")!.Id, TimeSpan.FromDays(10));
         Assert.StartsWith("ddka_" + row.Id + "_", secret);
         Assert.Equal("ada", store.VerifyToken(secret));
         Assert.NotNull(Assert.Single(store.Tokens("ada")).LastUsedAt);
@@ -237,13 +237,14 @@ public sealed class AgentStoreTests : IDisposable
         Assert.False(store.RevokeToken(row.Id, "grace"));      // another person's token is not theirs to revoke
         clock.Advance(TimeSpan.FromDays(11));
         Assert.Null(store.VerifyToken(secret));                 // expired
-        var (second, secondSecret) = store.CreateToken("ada", "other", "outside-agents");
+        var other = store.RegisterClient("ada", "other", "outside-agents")!;
+        var (second, secondSecret) = store.IssueToken(other.Id);
         Assert.Equal("ada", store.VerifyToken(secondSecret));
         Assert.True(store.RevokeToken(second.Id, "ada"));
         Assert.False(store.RevokeToken(second.Id, "ada"));
         Assert.Null(store.VerifyToken(secondSecret));
-        Assert.Throws<ArgumentException>(() => store.CreateToken("ada", " ", "outside-agents"));
-        Assert.Throws<ArgumentException>(() => store.CreateToken("ada", "x", "outside-agents", TimeSpan.FromDays(400)));
+        Assert.Throws<ArgumentException>(() => store.RegisterClient("ada", " ", "outside-agents"));
+        Assert.Throws<ArgumentException>(() => store.IssueToken(other.Id, TimeSpan.FromDays(400)));
     }
 
     [Theory, MemberData(nameof(Engines))]
@@ -356,19 +357,6 @@ public sealed class AgentStoreTests : IDisposable
         Assert.Null(upgraded.VerifyToken(secret));
         Assert.Null(upgraded.VerifyClientToken("ddka_nosuch_secret"));
         Assert.Single(upgraded.Clients("ada"));
-    }
-
-    [Theory, MemberData(nameof(Engines))]
-    public void A_token_made_by_name_is_a_token_of_the_persons_client_of_that_name(string engine)
-    {
-        var (store, _, _) = Open(engine);
-        Assert.Throws<ArgumentException>(() => store.CreateToken("ada", "ui mcp", null));   // a new client needs its connection
-        var (first, firstSecret) = store.CreateToken("ada", "ui mcp", "outside-agents");
-        var (second, _) = store.CreateToken("ada", "UI MCP", null);                      // the client exists: its connection is kept
-        var client = Assert.Single(store.Clients("ada"));
-        Assert.Equal(("ui mcp", "outside-agents"), (client.Name, client.Connection));
-        Assert.Equal([client.Id, client.Id], new[] { first.Client, second.Client });
-        Assert.Equal("ui mcp", store.VerifyClientToken(firstSecret)!.ClientName);
     }
 
     [Theory, MemberData(nameof(Engines))]

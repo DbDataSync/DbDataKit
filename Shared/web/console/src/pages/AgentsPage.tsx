@@ -224,7 +224,7 @@ function InboxTab() {
   const answer = useMutation({ mutationFn: ({ id, approve }: { id: string; approve: boolean }) => agentsApi.answer(id, approve), onSuccess: () => client.invalidateQueries({ queryKey: ['agents'] }) })
   return (
     <div data-testid="agents-inbox">
-      <p className="hint">Steps agents ask a person about wait here: the ones in a conversation in this console, and the ones an outside agent asked through the console&apos;s MCP endpoint. Only the person a step is for can answer it.</p>
+      <p className="hint">Steps agents ask a person about wait here: the ones in a conversation in this console, and the ones an outside agent asked through the console&apos;s MCP endpoint. Only the person a step is for can answer it. An outside agent connects through an MCP client you register on the tab MCP clients.</p>
       {isAdmin && <label><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} data-testid="inbox-all" /> Show everyone's</label>}
       <ErrorBanner error={pending.error ?? answer.error} />
       {pending.data?.length === 0 && <div className="empty" data-testid="inbox-empty">Nothing is waiting for you.</div>}
@@ -243,52 +243,7 @@ function InboxTab() {
           ))}
         </tbody>
       </table>
-      <OutsideAgents />
     </div>
-  )
-}
-
-/** Connect an outside agent: a token of the person's own MCP client, shown once, and the lines to put in the agent's configuration. */
-function OutsideAgents() {
-  const client = useQueryClient()
-  const [name, setName] = useState('')
-  const [made, setMade] = useState<MadeToken | null>(null)
-  const [connection, setConnection] = useState('')
-  const tokens = useQuery({ queryKey: ['agents', 'tokens'], queryFn: agentsApi.tokens })
-  const connections = useQuery({ queryKey: ['agents', 'clients', 'connections'], queryFn: agentsApi.clientConnections })
-  const make = useMutation({ mutationFn: () => agentsApi.makeToken(name.trim(), connection), onSuccess: (m) => { setMade(m); setName(''); client.invalidateQueries({ queryKey: ['agents', 'tokens'] }) } })
-  const revoke = useMutation({ mutationFn: (id: string) => agentsApi.revokeToken(id), onSuccess: () => client.invalidateQueries({ queryKey: ['agents', 'tokens'] }) })
-  const connect = connectLines(window.location.origin, made?.token ?? null)
-  return (
-    <section data-testid="outside-agents" style={{ marginTop: 24 }}>
-      <h3>Connect an outside agent</h3>
-      <p className="hint">An agent in another tool (Claude Code, an IDE) connects to the console&apos;s MCP endpoint with a token of yours: its calls are recorded here, and a step that needs your approval waits in this inbox. Make a token, give it to the agent&apos;s configuration, and revoke it here when it is no longer wanted. The token acts as you, and only on the MCP endpoint: it reaches nothing else of the console.</p>
-      <ErrorBanner error={tokens.error ?? make.error ?? revoke.error} />
-      <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) make.mutate() }} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="A name, such as my laptop" maxLength={100} data-testid="token-name" />
-        <ConnectionPicker value={connection} onChange={setConnection} options={connections.data?.map((c) => c.name) ?? []} testId="token-connection" />
-        <button type="submit" className="btn btn-sm btn-primary" disabled={!name.trim() || make.isPending} data-testid="token-make">Make a token</button>
-      </form>
-      {made && (
-        <div className="banner" data-testid="token-made" style={{ margin: '8px 0' }}>
-          <div><strong>The token is shown once.</strong> Copy it now; the console keeps only a fingerprint.</div>
-          <pre className="mono" data-testid="token-secret">{made.token}</pre>
-        </div>
-      )}
-      <div className="hint" style={{ marginTop: 8 }}>In the agent&apos;s MCP configuration:</div>
-      <pre className="mono" data-testid="token-command">{connect.endpoint}{'\n'}{connect.header}</pre>
-      <table className="table" data-testid="token-list">
-        <thead><tr><th>Name</th><th>Made</th><th>Expires</th><th>Last used</th><th>State</th><th /></tr></thead>
-        <tbody>
-          {tokens.data?.map((t) => (
-            <tr key={t.id} data-state={tokenState(t)}>
-              <td>{t.name} <span className="hint mono">{t.id}</span></td><td>{t.createdAt.slice(0, 10)}</td><td>{t.expiresAt?.slice(0, 10) ?? ''}</td><td>{t.lastUsedAt?.replace('T', ' ').slice(0, 16) ?? 'never'}</td><td>{tokenState(t)}</td>
-              <td>{t.active && <button type="button" className="btn btn-sm" onClick={() => revoke.mutate(t.id)} data-testid={`token-revoke-${t.id}`}>Revoke</button>}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
   )
 }
 
@@ -823,6 +778,7 @@ function ClientsTab() {
   const remove = useMutation({ mutationFn: (id: string) => agentsApi.removeClient(id), onSuccess: refresh })
   const revoke = useMutation({ mutationFn: (id: string) => agentsApi.revokeToken(id), onSuccess: refresh })
   const none = connections.data?.length === 0
+  const connect = connectLines(window.location.origin, made?.token ?? null)
   return (
     <div data-testid="agents-clients">
       <p className="hint">An outside agent (Claude Desktop, an IDE) connects to this console&apos;s MCP endpoint through an MCP client you register here. A client is registered through an external model connection, which says where its model runs; the agent data rules on that connection hold for its calls. A token issued for a client signs in as you, through that client, and is shown once.</p>
@@ -841,6 +797,8 @@ function ClientsTab() {
           <pre className="mono" data-testid="client-token-secret">{made.token}</pre>
         </div>
       )}
+      <div className="hint" style={{ marginTop: 8 }}>In the agent&apos;s MCP configuration:</div>
+      <pre className="mono" data-testid="client-connect">{connect.endpoint}{'\n'}{connect.header}</pre>
       {clients.data?.length === 0 && <div className="empty" data-testid="clients-empty">You have registered no MCP client.</div>}
       {clients.data?.map((c) => <ClientCard key={c.id} client={c} isAdmin={isAdmin} busy={issue.isPending || remove.isPending} onIssue={() => issue.mutate(c.id)} onRemove={() => remove.mutate(c.id)} onRevoke={(id) => revoke.mutate(id)} />)}
     </div>
@@ -862,8 +820,8 @@ function ClientCard({ client: c, isAdmin, busy, onIssue, onRemove, onRevoke }: {
         <thead><tr><th>Token</th><th>Made</th><th>Expires</th><th>Last used</th><th>State</th><th /></tr></thead>
         <tbody>
           {c.tokens.map((t) => (
-            <tr key={t.id} data-state={t.revokedAt ? 'revoked' : t.active ? 'active' : 'expired'}>
-              <td className="mono">{t.id}</td><td>{t.createdAt.slice(0, 10)}</td><td>{t.expiresAt?.slice(0, 10) ?? ''}</td><td>{t.lastUsedAt?.replace('T', ' ').slice(0, 16) ?? 'never'}</td><td>{t.revokedAt ? 'revoked' : t.active ? 'active' : 'expired'}</td>
+            <tr key={t.id} data-state={tokenState(t)}>
+              <td className="mono">{t.id}</td><td>{t.createdAt.slice(0, 10)}</td><td>{t.expiresAt?.slice(0, 10) ?? ''}</td><td>{t.lastUsedAt?.replace('T', ' ').slice(0, 16) ?? 'never'}</td><td>{tokenState(t)}</td>
               <td>{t.active && <button type="button" className="btn btn-sm" onClick={() => onRevoke(t.id)} data-testid={`client-token-revoke-${t.id}`}>Revoke</button>}</td>
             </tr>
           ))}

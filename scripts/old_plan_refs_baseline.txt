@@ -428,7 +428,7 @@ DbDataGateway/tests/interop/run-flightsql-e2e.sh: 1
 DbDataKit/README.md: 22
 DbDataKit/docs/first-run.md: 1
 DbDataKit/src/DbDataKit.Server/ActivityController.cs: 1
-DbDataKit/src/DbDataKit.Server/AgentsController.cs: 20
+DbDataKit/src/DbDataKit.Server/AgentsController.cs: 19
 DbDataKit/src/DbDataKit.Server/AuditController.cs: 1
 DbDataKit/src/DbDataKit.Server/BacklogController.cs: 3
 DbDataKit/src/DbDataKit.Server/BindingCompareController.cs: 2
