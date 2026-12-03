@@ -102,7 +102,6 @@ offers the running instance's MCP endpoints to the session through a development
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CLOUDDEV-4 | The preview, checked by hand: what is left of the task is the check in the Claude app. `start` prints the console's port for the preview and `DBDATAKIT_DEV_PUBLIC_URL` sets the console's public address (What exists today); the check finds out what the preview opens (a plain http or an https connection to the port, and its address), and CLOUDDEV-P15 decides what changes if it is plain http | none | S | by hand: the console's page in the preview of the Claude app, as the development administrator, with the development mode banner |
-| CLOUDDEV-7 | The pointer from `CLAUDE.md` to `docs/cloud-dev.md`: what is left of the task, since `CLAUDE.md` changes only with the owner's approval (the page is written, and `Shared/src/DbDataKit.Web/README.md` links it) | none | S | `check_doc_inputs.py` passes |
 
 ## Needs from other subjects
 

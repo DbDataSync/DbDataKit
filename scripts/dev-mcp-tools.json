@@ -3,7 +3,7 @@
   "goldens": {
     "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "ac7793f3b326d64f4b348febce90badf2060dadf0ca148f9253447ed0db8e3de",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "e7e26ca147a28ca5ed2ebbba37e224df06f308ef5c1d6c237b4c379cdfdb3b84",
-    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "a183be9c8774639a20daa2c6144c7a226fb73169b6d4f51969223fd984301c78",
+    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "148d60820bc5067115b802faa39a5acca8e2742598e8798e9c2a984bc2a6d7da",
     "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "6482e251fe6d749f49826417411c843d09287608bd58673e6790fc311d977625"
   },
   "tools": [
