@@ -56,9 +56,17 @@ with its spec and file.
 
 How the values are read:
 
-- Each value is read as text and cast to its column's type, by the same loader as a project's sample and seed rows.
+- Each value is read as text by the reader of a project's sample and seed rows (`DbDataKit.SampleData.Format`), then checked against its
+  column's type by the engine. Registering a table does not open a database.
 - A JSON `null` is NULL. The string `"null"` and the empty string `""` are text.
-- `integer` values come back as whole numbers, `number` values as decimals, and `date` and `datetime` values as ISO text such as `2025-07-01`.
+- What each type takes, and what it comes back as:
+  - `string`: any text, as written.
+  - `integer`: a whole number, such as `3` or `"-4"`. It comes back as a whole number.
+  - `number`: a decimal number, such as `0.1`, `"1.5e2"` or `1234567890.123456789`. It comes back as a decimal, with every digit kept.
+  - `boolean`: `true` or `false`.
+  - `date`: `yyyy-MM-dd`, such as `2025-07-01`. It comes back as that text.
+  - `datetime`: a date, or a date and a time with a space or `T` between them, such as `2025-07-01T10:30:00`. It comes back as ISO text with
+    a space, such as `2025-07-01 10:30:00`. A time zone is not accepted.
 
 The registration answers with the table's descriptor, built from the columns: each field with its type, `x_kind: column` and a profile
 (`x_profile`: the count of NULLs, the count of distinct values and up to five samples), the key columns as `primaryKey`, `x_row_count`, and
@@ -66,8 +74,8 @@ The registration answers with the table's descriptor, built from the columns: ea
 
 A document that does not fit is refused, and nothing is registered:
 
-- A row with more or fewer values than `columns`, a value that does not cast, a NULL in a `nullable: false` column, and two rows with the same
-  key are `table_rows_invalid` at the row (`$.rows[1]`), such as ``Row 1: `many` is not a value of `reps` (BIGINT).``
+- A row with more or fewer values than `columns`, a value that is not of its column's type, a NULL in a `nullable: false` column, and two rows
+  with the same key are `table_rows_invalid` at the row (`$.rows[1]`), such as ``Row 1: `many` is not a value of `reps` (integer).``
 - A type that is not one of the six is `schema_invalid`.
 - A document with a `descriptor` and `schema.fields`, or with rows written as objects of column to value, is `table_old_shape`. The message names
   the table and shows the shape to write. A run record replayed with such a document fails the same way, and the message starts with the record's

@@ -10,6 +10,7 @@
     <None Include="README.md" Pack="true" PackagePath="/" />
     <PackageReference Include="DuckDB.NET.Data" />
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
+    <ProjectReference Include="..\DbDataKit.SampleData.Format\DbDataKit.SampleData.Format.csproj" />
     <ProjectReference Include="..\DbDataKit.Connections.DuckDb\DbDataKit.Connections.DuckDb.csproj" />
     <ProjectReference Include="..\DbDataKit.Transfer\DbDataKit.Transfer.csproj" />
   </ItemGroup>
