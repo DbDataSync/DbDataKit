@@ -8,7 +8,7 @@ The tools it lists are the committed list `scripts/dev-mcp-tools.json`, so a ses
   * the operations of a server the console manages, as `<operation>_on_<service>` (`project_list_on_workspace`, `semantic_model_list_on_gateway`):
     the console names them after the server's name, which in the development instance is the machine's, so the forwarder finds the server of that
     service in the console's `instances.yaml` and calls the console's own name for the tool;
-  * the tools of the Gateway's `mcp` module as `gateway_<tool>` (`gateway_list_semantic_models`), called on the Gateway's public listener.
+  * the tools of the Gateway's `mcp` module as `gateway_<tool>` (`gateway_semantic_model_list`), called on the Gateway's public listener.
 
 A call goes to the address the service pinned in its settings file under `.dev/`, which must be a loopback address, over TLS that trusts only the
 instance's own certificates: the console's (its SHA-256 in `.dev/run/console.sha256`, written by `start`) and those the console pinned when the

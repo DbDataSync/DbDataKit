@@ -168,8 +168,8 @@ class Forwarding(unittest.TestCase):
             {"route": "console", "remote": "user_list", "tool": {"name": "user_list", "description": "d", "inputSchema": {"type": "object"}}},
             {"route": "console", "service": "workspace", "operation": "project_list",
              "tool": {"name": "project_list_on_workspace", "description": "d", "inputSchema": {"type": "object"}}},
-            {"route": "gateway", "remote": "list_semantic_models",
-             "tool": {"name": "gateway_list_semantic_models", "description": "d", "inputSchema": {"type": "object"}}},
+            {"route": "gateway", "remote": "semantic_model_list",
+             "tool": {"name": "gateway_semantic_model_list", "description": "d", "inputSchema": {"type": "object"}}},
         ]}
         (self.root / "scripts" / "dev-mcp-tools.json").write_text(json.dumps(listing), encoding="utf-8")
 
@@ -192,8 +192,8 @@ class Forwarding(unittest.TestCase):
                          "the Workspace is the third server named after the machine: the console names it by its id, which starts with a digit")
 
     def test_a_gateway_tool_goes_to_the_gateway_with_its_token(self):
-        answers = converse(self.root, *initialize(), call(1, "gateway_list_semantic_models", {"x": 1}))
-        self.assertEqual('gateway ran list_semantic_models with {"x": 1}', self.text(answers[1]))
+        answers = converse(self.root, *initialize(), call(1, "gateway_semantic_model_list", {"x": 1}))
+        self.assertEqual('gateway ran semantic_model_list with {"x": 1}', self.text(answers[1]))
         self.assertEqual("Bearer ddk_gateway", self.gateway.seen[-1]["authorization"])
         self.assertEqual("/mcp", self.gateway.seen[-1]["path"])
 
@@ -220,7 +220,7 @@ class Forwarding(unittest.TestCase):
     def test_a_stopped_service_is_the_not_running_error(self):
         self.gateway.shutdown()
         self.gateway.server_close()
-        answers = converse(self.root, *initialize(), call(1, "gateway_list_semantic_models", {}))
+        answers = converse(self.root, *initialize(), call(1, "gateway_semantic_model_list", {}))
         self.assertEqual(NOT_RUNNING, self.text(answers[1]))
 
 
