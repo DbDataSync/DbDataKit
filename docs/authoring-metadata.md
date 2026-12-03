@@ -14,7 +14,7 @@ plan); the Runner's built-in package `dbdatakit-metadata` with its tasks `discov
 ([below](#the-built-in-package-dbdatakit-metadata)); the console's routes that read a connection's shape for a Workspace project from a Runner channel
 or a Gateway's data source and describe a query ([below](#how-a-screen-asks-for-a-read)); the shared pieces of the screens ([below](#every-kind-uses-the-same-pieces)):
 the channel picker with **Set up for development** (the login stored, the draft's connection copied and the slot bound on the Runner), **Refresh**, **Test**, **Describe columns** and the newest-check card; a Sync mapping's **Preview rows** and a
-segmenting strategy's **Try**, answered to the screen and kept nowhere ([below](#rows-and-trials-are-answered-never-kept)); a Sync set's own tasks `discover` and `describe`, which read a connection whose driver is Sync's own, with **Build and stage** where the channel holds no build of the set ([A sync project](#a-sync-project)); a Sync script's **Test**, run on a Runner ([below](#a-scripts-test-runs-on-a-runner)). **Not built yet:** everything else on this page (the subjects [AUTHORING](../planning/AUTHORING.md) and
+segmenting strategy's **Try**, answered to the screen and kept nowhere ([below](#rows-and-trials-are-answered-never-kept)); a Sync set's own tasks `discover` and `describe`, which read a connection whose driver is Sync's own, with **Build and stage** where the channel holds no build of the set ([A sync project](#a-sync-project)); a Sync script's **Test**, run on a Runner ([below](#a-scripts-test-runs-on-a-runner)); a Sync library's **Validate**, run on a Runner ([below](#a-librarys-validation-runs-on-a-runner)). **Not built yet:** everything else on this page (the subjects [AUTHORING](../planning/AUTHORING.md) and
 [SYNCAUTHORING](../planning/SYNCAUTHORING.md) build it).
 
 ## Who reads: the Runner, with the login the channel binds
@@ -611,6 +611,48 @@ Example: Ana edits `config/scripts/upper-name.csx` and saves it. On the Scripts 
 **Test** next to `upper-name`. The screen says "Building the draft...", then "Staging the build...", then "Running the test...", and shows
 "upper-name compiled and ran: generated sample, ANSI quoting." with each case, and a link to the run on `runners-eu`. She breaks a line of the
 script, saves, and presses **Test** again: the screen shows "Script 'upper-name' did not compile: (1,14) ..." and the run's link.
+
+## A library's validation runs on a Runner
+
+**Validate** on the Libraries tab of a Sync project checks an installed library against one of the draft's connections. It opens that connection
+with a login, so it runs on a Runner, as the manual task `library-validate` of the replication set's package, in the channel the person picks. The
+Runner opens the connection with the run login the channel binds to the connection's slot.
+
+The task creates a scratch table on the connection's database, named `DbDataSync_LibraryValidation_` followed by the time and a random part. It
+stages three generated rows and writes them into the table through the connection's built-in driver, with the driver's own staging provider and
+writer and the library's assemblies from the package. It then drops the table. A scratch table that an earlier run left behind, because its process
+stopped, is dropped by the next validation on the same connection once it is five minutes old. The run login therefore needs the right to create
+and drop a table in the default schema: `dbo` on SQL Server, `public` on PostgreSQL.
+
+The screen builds, stages and runs the same way as a script's **Test** ([A script's test runs on a Runner](#a-scripts-test-runs-on-a-runner)): the
+draft as saved is built, the build is staged in the channel without being served, and the task is started on the staged version with
+`"answer": true`. Production is a channel like any other: when the person picks `prod`, the tab first shows that the version staged there is
+replaced and that the validation creates and drops a scratch table on the connection.
+
+| Input | What it is |
+| --- | --- |
+| `library` | the library, as its folder under `libraries/` is named |
+| `connection` | the connection it is validated against, as its file under `config/connections/` is named |
+| `repo_dir` | where the definition is in the package; `repo` |
+
+The answer has the library and the connection, `ok`, the staging provider and the writer that ran, how many rows were written, and `message`. A
+library that does not work is still a validation that ran: `ok` is false and `message` says what failed (the connection could not be opened, the
+table could not be created, or the provider or the writer failed with the library's words). The run fails when an input is wrong: a name that is
+not one, a connection the set does not have, a connection whose driver is not built in, or a library that is not the one the driver needs. Like
+every answer, it is shown on the screen that asked and kept nowhere.
+
+```
+POST /api/deploys/01a2.../runs
+{"task": "library-validate", "answer": true, "inputs": {"library": "MicrosoftDataSqlClient", "connection": "dw"}}
+
+200 {"state": "done", "run_id": "01a4...", "runner_name": "runners-eu", "channel": "dev", "production": false, "link": "/servers/r-1/runs?run=01a4...",
+     "answer": {"library": "MicrosoftDataSqlClient", "connection": "dw", "ok": true, "stagingProvider": "MsSqlStagingTable",
+                "writer": "MsSqlMerge", "rowsWritten": 3, "message": null}}
+```
+
+Example: Ana installs Microsoft.Data.SqlClient 5.2.2 on the Libraries tab of `erp-sync`. She picks the connection `dw` and leaves `runners-eu` and
+`dev` beside the buttons, then presses **Validate** next to the library. The screen says "Building the draft...", then "Staging the build...", then
+"Validating...", and shows that the library works on `dw`, with the staging provider and the writer that wrote 3 rows, and a link to the run.
 
 ## Checking before production: `preflight`
 
