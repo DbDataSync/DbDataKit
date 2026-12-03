@@ -38,10 +38,11 @@ export function DocsDirectoryPage() {
   )
 }
 
-/** `/docs/<module>` and `/docs/<module>/<page>`: one module's docs in the console's own frame, by the same viewer a module shows inside its server's screens. */
+/** `/docs/<module>` and `/docs/<module>/<page>` (`<page>` may be a path, `reference/diagnostics`): one module's docs in the console's own frame, by the same viewer a module shows inside its server's screens. */
 export function ModuleDocsPage() {
   const { module = '', '*': rest = '' } = useParams()
-  const page = rest.split('/')[0] || undefined
+  // A page of a subfolder keeps its folder: `/docs/build/reference/diagnostics` is the page `reference/diagnostics`.
+  const page = rest.replace(/\/+$/, '') || undefined
   const modules = useQuery({ queryKey: modulesKey, queryFn: listModules, staleTime: Infinity, retry: false })
   const entry = modules.data?.find((m) => m.id === module)
   const source = useMemo(() => (entry ? bundledDocs({ id: entry.id, title: entry.title }) : undefined), [entry])

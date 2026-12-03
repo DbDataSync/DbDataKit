@@ -640,3 +640,10 @@ example the variable names of plan 33 SC31a).
   console relays it. What to do: nothing.
 - **New: a store model's dry run shows its seeds.** The Deploy tab and the Seeds tab list, after **Dry run**, the rows each seed would insert,
   update and delete in the channel, and **Deploy** is offered when only a seed would change rows. What to do: nothing.
+
+## Build's docs in the console
+
+- **New: the console serves Build's docs, and a `DDB-` code in the Workspace links to its section.** Docs lists DbDataBuild beside the other
+  products, with its reference pages: the diagnostic codes, the support matrix and the dialects. In a build project, each `DDB-` code that a check,
+  a compile, an import or a lineage reports is a link that opens its section of the diagnostic codes in a new tab
+  (`/docs/build/reference/diagnostics#ddb-301`). What to do: nothing.
