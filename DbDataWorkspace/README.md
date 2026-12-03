@@ -160,8 +160,8 @@ three rows copied from a spreadsheet with its header row into the first cell. Th
 ## A store project's sample rows
 
 The **Sample** tab of a store draft shows sample rows for each entity of its models. It runs the draft's `samples/<model>/<entity>.sql` and
-`.yaml` files and generates rows for an entity that has neither (`DbDataKit.SampleData`'s README, "Store models"). A person sets **Seed** and
-**Scale** and clicks **Sample**. Each entity shows its table, how many rows it has, where they came from and its first 50 rows in the grid. The
+`.yaml` files and generates rows for an entity that has neither (`DbDataKit.SampleData`'s README, "Store models"). A person sets **Seed** (1 at first) and
+**Scale** (100 at first, from 1 to 10,000) and clicks **Sample**. Each entity shows its table, how many rows it has, where they came from and its first 50 rows in the grid. The
 same seed shows the same rows, so a change to a sample file can be compared run to run. Nothing in the draft changes.
 
 The Workspace server makes the rows in its own process, in an in-memory DuckDB that reads only the draft's `models/` and `samples/` and loads no
