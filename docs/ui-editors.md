@@ -193,13 +193,13 @@ The console writes to a remote runner **route by route, as the signed-in person*
 | --- | --- |
 | viewer | the reads, `HEAD` and `GET artifacts`, `GET definitions/integration/{name}/versions/{n}` (what a promotion reads) |
 | operator | run, pause, resume, `PUT .../owner` |
-| admin | the package life cycle, `PUT artifacts`, `PUT definitions`, `PUT bindings`, `PUT settings/require_signatures`, `PUT .../labels` |
+| admin | the package life cycle, `PUT artifacts`, `PUT definitions`, `PUT bindings`, `PUT settings/require_signatures`, `PUT .../labels`, `PUT trust/integration/keys` and `POST trust/integration/{key id}/revoke`, `POST outbound/check` and `PUT outbound` |
 
 A publisher is also accepted where the runner accepts one. There is no blanket PUT or HEAD pass: a call that is not a row (a product's report of decisions, a webhook, any other path or method) is refused with "the console relays only its management calls". The token the relay signs carries the signed-in person's roles (never a console or service identity). The relay refuses before the runner is asked, with "This needs the <role> role on <server>, and you hold <roles> there", and the runner checks the same roles again from the token. The console's person holds admin, never publisher, and admin is not limited by owner. An upload has its own limits (no Kestrel body limit, 30 minutes, the runner's cap decides).
 
 The promotion of a package between two groups is not a relayed screen call: the console makes the calls of `DefinitionPromoter` itself through `ConsoleRelay.SendAsAsync` (a call that keeps the answer a stream), one row of the table each, as the signed-in person.
 
-A new screen that needs a runner call adds three things: a row in the route table, its expected line in `ConsoleRunnerTests.Expected`, and its line in `DbDataRunner.Tests/RelayRolesTests.cs`, which pins the role to the real runner.
+A new screen that needs a runner call adds three things: a row in the route table, its expected line in `ConsoleRunnerTests.Expected`, and its line in `DbDataRunner.Tests/RelayRolesTests.cs`, which pins the role to the real runner. The test `RunnerRelayTableTests` in `DbDataKit.Server.Tests` builds a real Runner and fails when a route the Runner maps is neither a row of the table nor listed in the test as one the console does not relay. The routes listed there are those the console calls itself (the group's key, the pairing with a Gateway, the read of a database's shape) those a product calls (its report of decisions, the work it hands a run, a checkpoint's recovery), and those no screen calls (stopping a run, removing a login or a connection copy).
 
 ## Rows with no screen yet
 
