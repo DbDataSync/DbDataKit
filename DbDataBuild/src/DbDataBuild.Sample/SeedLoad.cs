@@ -42,9 +42,11 @@ public static class SeedLoad
     /// <summary>
     /// Makes each table of <paramref name="seeds"/> hold exactly its seed's rows, through <paramref name="gate"/> (the connection's write login; its statements are recorded in the gate's log). A table the connection lacks is
     /// created first from its mapped model with <paramref name="ddl"/>. A dry run creates nothing and changes nothing: it counts on the tables that exist, and a table it would create counts every seed row as an insert.
+    /// <paramref name="options"/> carries the seeds' delete guards and the seeds a person confirmed (<see cref="SeedLoadOptions.Default"/> without it: every seed has the default guard).
     /// </summary>
-    public static async Task<SeedLoadResult> LoadAsync(SeedData seeds, IReadOnlyList<DeclaredModel> mapped, WriteGate gate, ISqlDialect dialect, DdlGenerator ddl, bool dryRun, CancellationToken ct = default)
+    public static async Task<SeedLoadResult> LoadAsync(SeedData seeds, IReadOnlyList<DeclaredModel> mapped, WriteGate gate, ISqlDialect dialect, DdlGenerator ddl, bool dryRun, SeedLoadOptions? options = null, CancellationToken ct = default)
     {
+        options ??= SeedLoadOptions.Default;
         var models = mapped.ToDictionary(m => m.Name, StringComparer.OrdinalIgnoreCase);
         var missing = new List<SeedTable>();
         foreach (var t in seeds.Tables)
@@ -60,12 +62,12 @@ public static class SeedLoad
                 await gate.ExecuteAsync(Ddl($"seed:{t.Name}:schema", ddl.CreateSchema(schema), t.Name), ct).ConfigureAwait(false);
                 await gate.ExecuteAsync(Ddl($"seed:{t.Name}:create", ddl.CreateTable(schema, name, columns), t.Name), ct).ConfigureAwait(false);
             }
-            return new SeedLoadResult(await SeedTarget.ApplyAsync(gate, dialect, seeds, ct).ConfigureAwait(false), created);
+            return new SeedLoadResult(await SeedTarget.ApplyAsync(gate, dialect, seeds, options, ct).ConfigureAwait(false), created);
         }
 
         // a dry run counts on the tables that exist; a table it would create gets every row of its seed
         using var existing = seeds.Only(t => !created.Contains(t.Name, StringComparer.OrdinalIgnoreCase));
-        var planned = existing.Tables.Count > 0 ? await SeedTarget.PlanAsync(gate, dialect, existing, ct).ConfigureAwait(false) : [];
+        var planned = existing.Tables.Count > 0 ? await SeedTarget.PlanAsync(gate, dialect, existing, options, ct).ConfigureAwait(false) : [];
         return new SeedLoadResult([.. seeds.Tables.Select(t => planned.FirstOrDefault(p => p.Table == t.Name) ?? new SeedChanges(t.Name, t.File, t.Rows, t.Rows, 0, 0))], created);
     }
 

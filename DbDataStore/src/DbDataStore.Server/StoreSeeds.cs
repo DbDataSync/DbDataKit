@@ -38,7 +38,11 @@ public sealed class StoreSeeds : IModelSeedLoader
             var gate = new WriteGate(new KeepOpen(new AdoWriteExecutor(connection, dialect)), new WriteGateOptions("store-seeds", new MemoryStatementLog()));
             await using (gate)
             {
-                var options = new SeedLoadOptions(ModelStorage.VersionColumn);
+                // the project's delete guards (seeds/delete-guards.yaml) by the model's tables, named for the schema the deploy writes; a seed with none gets the default
+                var guards = SeedGuards.Load(seedsRoot)
+                    .Where(g => g.Key.StartsWith(model.Name + ".", StringComparison.OrdinalIgnoreCase))
+                    .ToDictionary(g => schema + g.Key[model.Name.Length..], g => g.Value, StringComparer.OrdinalIgnoreCase);
+                var options = new SeedLoadOptions(Guards: guards, VersionColumn: ModelStorage.VersionColumn);
                 if (!dryRun)
                     return [.. (await SeedTarget.ApplyAsync(gate, dialect, data, options, ct).ConfigureAwait(false)).Select(Change)];
                 // a dry run of a model whose tables are not there yet counts every seed row as an insert

@@ -1,8 +1,9 @@
 # DbDataKit.SampleData
 
 Sample data for the tables of a project: rows that look like the real ones and keep the table's columns, types and key, made the same way for every
-kind of project. Build uses it for its sources (`dbdatabuild project sample-data`, `project sample`, `connection sample-data`). It also loads a
-project's seeds, the real rows of reference tables, into a target (Seeds, below).
+kind of project. Build uses it for its sources (`dbdatabuild project sample-data`, `project sample`, `connection sample-data`), and the Workspace for the
+entities of a store project (Store models, below). It also loads a project's seeds, the real rows of reference tables,
+into a target (Seeds, below).
 
 ## Sample queries
 
@@ -95,6 +96,26 @@ The semantic layer's ad hoc table document carries the same block as JSON: `colu
 (`docs/semantic/combine.md`, "Registering ad hoc tables"). The engine reads the block with `TableFile.Read`, so a NULL and a row's length follow
 the rules above, and checks each value against its column's type in its own code.
 
+## Store models
+
+The entities of a store project have sample rows too. Each entity of each model in `models/` is the table `<model>.<entity>`: the model's name is
+the schema, and the entity's attributes are the columns, each in the DuckDB type that holds its values, NOT NULL for a required or key attribute.
+`samples/<model>/<entity>.sql` or `samples/<model>/<entity>.yaml` fills a table as a query or a table file fills a build project's source, and the
+generator fills an entity that has neither, `scale` rows of it.
+
+- `ModelSamples.Run(root, seed, scale, limit)` runs a folder's samples in an in-memory DuckDB under the settings above and returns each entity's
+  table, the file that made its rows (none when the generator did), its columns, its row count and its first `limit` rows, ordered by the key and
+  then every column. A file that does not load stops the run with its `SampleDataException`, which names the file. A file of `models/` that
+  does not load as a model adds no entities.
+
+The Workspace's Sample tab calls `ModelSamples.Run` in the Workspace server's own process, on the draft as it is, and writes nothing. For a
+project with the model `mdm` and the file `samples/mdm/territory.yaml`, seed 7 and scale 20 give:
+
+```
+mdm.territory: 2 rows, from samples/mdm/territory.yaml
+mdm.customer: 20 rows, generated from its attributes
+```
+
 ## Data files
 
 A query can read a data file of any format DuckDB reads (CSV, JSON, Parquet and the rest) kept under `samples/files/`, by a path relative to the
@@ -130,8 +151,17 @@ are loaded. A seed owns its whole table: after a load, the table holds exactly t
 - `SeedTarget.PlanAsync(gate, dialect, data)` counts, per table, the rows a load would insert, update and delete, and leaves the target as it was.
 - `SeedTarget.ApplyAsync(gate, dialect, data)` makes each table match its seed by key. A row whose key the table lacks is inserted. A row whose key
   the table holds with other values is updated. A row of the table whose key the seed does not have is deleted. All tables change in one
-  transaction, so a load that fails changes nothing. No delete guard runs: a seed that has lost most of its rows deletes them from the table,
-  so a seed emptied by mistake empties its table. `PlanAsync`'s counts are how a deploy shows that before it loads.
+  transaction, so a load that fails changes nothing. `PlanAsync`'s counts are how a deploy shows that before it loads.
+- Each seed has a delete guard, so a seed emptied by mistake does not empty its table. Every load checks it, a call without `SeedLoadOptions`
+  included. By default one load may delete at most half of a table's rows; a seed that would delete more is refused with a `SeedDeleteGuardException` naming its file, its table and the counts, before anything
+  changes. `SeedLoadOptions.Confirmed` names the seeds a person confirmed, which load past their guard. `PlanAsync` with options marks such a
+  seed (`GuardRefuses`), so a deploy can ask for the confirmation first. A project sets a seed's guard in `seeds/delete-guards.yaml`, in the shape
+  of Sync's reconcile guard (`SeedGuards.Load`):
+
+  ```yaml
+  ref.country: {mode: ratio, maxRatio: 0.2}   # at most a fifth of its rows
+  ref.status: {mode: none}                    # no check
+  ```
 
 Both take `SeedLoadOptions` for a target whose tables keep a version column beside the model's columns: with `VersionColumn` set, an inserted row
 gets 1 in that column and an updated row its version plus one, and an unchanged row keeps its version. A seed that supplies that column itself is

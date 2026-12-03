@@ -32,7 +32,7 @@ public static class ModelSeeds
 
     /// <summary>
     /// The seed files of <paramref name="model"/> in the project at <paramref name="projectRoot"/>, by their path under the project (<c>seeds/...</c>, <c>/</c> separators): the model's own folder <c>seeds/&lt;model&gt;/</c>, and
-    /// <c>seeds/macros.sql</c> and <c>seeds/files/</c> when the model has a seed (its queries may use them). Empty when the model has none.
+    /// <c>seeds/macros.sql</c>, <c>seeds/delete-guards.yaml</c> and <c>seeds/files/</c> when the model has a seed (its queries may use them; the guards hold for its load). Empty when the model has none.
     /// </summary>
     public static IReadOnlyList<(string Path, string Source)> FilesOf(string projectRoot, string model)
     {
@@ -44,6 +44,7 @@ public static class ModelSeeds
         foreach (var file in Directory.EnumerateFiles(own, "*", SearchOption.AllDirectories).Where(f => Path.GetExtension(f) is ".sql" or ".yaml" or ".yml")) Add(file);
         if (files.Count == 0) return [];
         if (File.Exists(Path.Combine(seeds, "macros.sql"))) Add(Path.Combine(seeds, "macros.sql"));
+        if (File.Exists(Path.Combine(seeds, "delete-guards.yaml"))) Add(Path.Combine(seeds, "delete-guards.yaml"));
         if (Directory.Exists(Path.Combine(seeds, "files")))
             foreach (var file in Directory.EnumerateFiles(Path.Combine(seeds, "files"), "*", SearchOption.AllDirectories)) Add(file);
         return [.. files.Select(f => (f.Key, f.Value))];

@@ -104,6 +104,86 @@ export function pastedInserts(entity: EntitySchema, attributes: readonly Attribu
   return changes
 }
 
+/** One pasted row read as its attributes' values: the cells that are not empty in `values`, and every shown attribute's value (empty is null) in `all`. */
+export interface PastedRow {
+  values: RowValues
+  all: RowValues
+}
+
+/**
+ * The rows pasted into an entity's grid, read as their attributes' grid columns read them, rows that are all empty left out. Null when a cell does not
+ * parse; the grid shows why.
+ */
+export function pastedRows(attributes: readonly AttributeSchema[], rows: readonly (readonly (string | null)[])[]): PastedRow[] | null {
+  const read: PastedRow[] = []
+  for (const row of rows) {
+    if (row.every((cell) => cell === null || cell.trim() === '')) continue
+    const values: RowValues = {}
+    const all: RowValues = {}
+    for (const [i, attribute] of attributes.entries()) {
+      const text = row[i] ?? null
+      if (text === null || text.trim() === '') { all[attribute.name] = null; continue }
+      const parsed = readText(attribute, text)
+      if (!parsed.ok) return null
+      values[attribute.name] = parsed.value
+      all[attribute.name] = parsed.value
+    }
+    read.push({ values, all })
+  }
+  return read
+}
+
+/** The key of a pasted row, or null when the grid does not show every key attribute or one of them is empty (the row can only be new). */
+export function pastedKeyOf(entity: EntitySchema, row: PastedRow): RowValues | null {
+  if (!entity.key.every((k) => row.values[k] !== undefined && row.values[k] !== null)) return null
+  return keyOf(entity, row.values)
+}
+
+/** What a paste writes: the changes in the pasted order, and how many rows are new, update a row or are the same as the row stored. */
+export interface PastePlan {
+  changes: RowChange[]
+  inserts: number
+  updates: number
+  unchanged: number
+}
+
+/**
+ * The write rows pasted into an entity's grid make, given the rows already stored under their keys (by `rowIdOf`). A row whose key is new is an insert of
+ * its cells that are not empty (the model's defaults apply to the rest). A row whose key exists updates that row on the version it read, with every shown
+ * attribute that differs from it: an empty cell clears the value, as it does in the row's form. A row equal to the stored one writes nothing.
+ */
+export function pastePlan(entity: EntitySchema, rows: readonly PastedRow[], stored: ReadonlyMap<string, StoredRow>): PastePlan {
+  const plan: PastePlan = { changes: [], inserts: 0, updates: 0, unchanged: 0 }
+  for (const row of rows) {
+    const key = pastedKeyOf(entity, row)
+    const current = key ? stored.get(rowIdOf(entity, key)) : undefined
+    if (!key || !current) {
+      plan.changes.push({ action: 'insert', entity: entity.name, values: row.values })
+      plan.inserts++
+      continue
+    }
+    const values: RowValues = {}
+    for (const [name, value] of Object.entries(row.all)) {
+      if (entity.key.includes(name)) continue
+      if (!sameValue(current.values[name], value)) values[name] = value
+    }
+    if (Object.keys(values).length === 0) { plan.unchanged++; continue }
+    plan.changes.push({ action: 'update', entity: entity.name, key, expected_version: current.version, values })
+    plan.updates++
+  }
+  return plan
+}
+
+/** The keys of pasted rows to look up before the plan is made, each once. */
+export function pastedKeys(entity: EntitySchema, rows: readonly PastedRow[]): RowValues[] {
+  const seen = new Map<string, RowValues>()
+  for (const row of rows) {
+    const key = pastedKeyOf(entity, row)
+    if (key) seen.set(rowIdOf(entity, key), key)
+  }
+  return [...seen.values()]
+}
+
 function sameValue(a: unknown, b: unknown): boolean {
   if (a === null || a === undefined) return b === null || b === undefined
   if (b === null || b === undefined) return false

@@ -319,7 +319,7 @@ public sealed class SeedsJob : RunnerJob<SeedsInput, NoProgress, NoSlots>
             var ddl = TargetRegistry.Get(write.Engine).CreateDdl(config.ForConnection(connection));
             using var log = new FileStatementLog(InitCommand.StatementLogPath(project, Env), Run.DryRun ? "seeds-dry-run" : "seeds", runId);
             await using var gate = await MutationGate.OpenSharedAsync(write, dialect, BuildOperations.Seeds, StatementKind.Ddl | StatementKind.Data, log, runId, ct).ConfigureAwait(false);
-            result = await SeedLoad.LoadAsync(here, mapped, gate, dialect, ddl, Run.DryRun, ct).ConfigureAwait(false);
+            result = await SeedLoad.LoadAsync(here, mapped, gate, dialect, ddl, Run.DryRun, new SeedLoadOptions(Guards: SeedGuards.Load(project)), ct).ConfigureAwait(false);
         }
         catch (SampleDataException ex) { throw new TaskFailureException(TaskFailureKind.Permanent, ex.Message, inner: ex); }
         catch (DbDataKit.Transfer.GateRefusedException ex) { throw new TaskFailureException(TaskFailureKind.Permanent, ex.Message, inner: ex); }
@@ -328,7 +328,7 @@ public sealed class SeedsJob : RunnerJob<SeedsInput, NoProgress, NoSlots>
         foreach (var c in result.Changes)
         {
             var created = result.Created.Contains(c.Table, StringComparer.OrdinalIgnoreCase);
-            var line = $"{c.Table}: {c.Rows} row(s) from {c.File}, {c.Inserted} inserted, {c.Updated} updated, {c.Deleted} deleted{(created ? " (the table is created)" : "")}";
+            var line = $"{c.Table}: {c.Rows} row(s) from {c.File}, {c.Inserted} inserted, {c.Updated} updated, {c.Deleted} deleted{(created ? " (the table is created)" : "")}{(c.GuardRefuses ? $" (its delete guard refuses deleting {c.Deleted} of {c.TargetRows} row(s); a load needs this seed confirmed)" : "")}";
             if (Run.DryRun) Run.WouldDo(line);
             else Console.Out.WriteLine("seeds " + line);
         }

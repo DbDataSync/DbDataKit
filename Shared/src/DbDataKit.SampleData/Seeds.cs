@@ -46,8 +46,15 @@ public static class Seeds
     /// <summary>The folder of a project's seeds.</summary>
     public const string Folder = "seeds";
 
-    /// <summary>The seeds of the project at <paramref name="projectRoot"/>, read as <see cref="TableQueryLoader.Load"/> reads a folder (warnings included).</summary>
-    public static TableQuerySet Load(string projectRoot) => TableQueryLoader.Load(projectRoot, Folder);
+    /// <summary>
+    /// The seeds of the project at <paramref name="projectRoot"/>, read as <see cref="TableQueryLoader.Load"/> reads a folder (warnings included). The
+    /// seeds' delete guards, <see cref="SeedGuards.File"/>, are no seed and are left out.
+    /// </summary>
+    public static TableQuerySet Load(string projectRoot)
+    {
+        var set = TableQueryLoader.Load(projectRoot, Folder);
+        return set with { Tables = [.. set.Tables.Where(t => t.File != SeedGuards.File)] };
+    }
 
     private static readonly Regex ReadsSeedOrScale = new(@"getvariable\s*\(\s*'(seed|scale)'\s*\)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
