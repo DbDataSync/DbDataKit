@@ -36,10 +36,7 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
     /// <summary>The program that checks a Build project (<c>dbdatabuild</c>), when something other than "beside the server or on PATH" says (tests); null: found the usual way.</summary>
     public string? BuildExecutable { get; init; }
 
-    /// <summary>The path of <c>dbdatasync</c> when it is not beside the server or on PATH (a test, or a machine with Sync installed elsewhere); a Sync project is checked and published with it.</summary>
-    public string? SyncExecutable { get; init; }
-
-    /// <summary>The platform the runners run on (<c>linux-x64</c> or <c>win-x64</c>) when it is not the one of this machine: a Sync project's package is made with the driver libraries restored for it (<c>dbdatasync package publish --platform</c>); null: the machine's own.</summary>
+    /// <summary>The platform the runners run on (<c>linux-x64</c> or <c>win-x64</c>) when it is not the one of this machine: a Sync project's package is made with the driver libraries restored for it; null: the machine's own.</summary>
     public string? SyncPlatform { get; init; }
 
     /// <summary>The path of <c>dbdatarunner</c> when it is not beside the server or on PATH: an integration project (csx) is checked, tested and built with its <c>package build</c> and <c>package test</c>, which need only the .NET runtime.</summary>
