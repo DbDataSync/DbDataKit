@@ -48,6 +48,8 @@ that started you gave you the subject, the task ids and what the owner said. You
   the handover if your session or machine goes away.
 - When `next` moves, merge it into your branch (`git fetch origin next && git merge origin/next`); `next` always contains `main`. Never rewrite a pushed branch: no amend, squash,
   rebase or reset of pushed commits.
+- Finishing a drafting worker's batch (`planning/ROLES.md`, "A drafting worker"): keep working on its branch `backup/draft-<area>`, one task at a
+  time, each commit starting with its task id; the branch is ready, whole, when no wip file is left on it.
 - Several workers may run on separate tasks of the same subject; stay inside your task's code. If you find you must change code another task of the
   subject is changing, stop and report it.
 
@@ -90,7 +92,7 @@ Then the product's build and the suites your change can affect (`CLAUDE.md`, "Bu
 
 To the session that started you: the branch and its head commit; ready or not (and what is left); what was built; the tests run with counts and what was
 not run; every default you took and every open question (as written in the wip file or as the proposals you added); needs from other subjects. Never
-merge into `main`, `next` or `work/<slug>`: the reviewer does.
+merge into `main`, `next` or a batch branch `work/batch-<n>`: the reviewer does.
 
 ## Pushing
 
