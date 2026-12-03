@@ -65,32 +65,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
-      - run: python3 -I -m unittest discover -s scripts/tests -v
-      - run: python3 -I scripts/check_package_versions.py
-      - run: python3 -I scripts/check_docs_commands.py
-      - run: python3 -I scripts/check_ui_coverage.py
-      - run: python3 -I scripts/check_ui_editors.py
-      # the checkout is shallow (fetch-depth 1), so a plan's merged task cannot be found in the history: a warning here, a failure on a full clone
-      - run: python3 -I scripts/check_plans.py --history-optional
-      - run: python3 -I scripts/check_formats.py
-      - run: python3 -I scripts/check_state_migrations.py
-      - run: python3 -I scripts/check_duckdb_cache.py
-      - run: python3 -I scripts/check_native_cache.py
-      - run: python3 -I scripts/check_bun_cache.py
-      - run: python3 -I scripts/check_apt_cache.py
-      - run: python3 -I scripts/check_jdbc_cache.py
-      - run: python3 -I scripts/check_test_retry.py
-      - run: python3 -I scripts/check_env_names.py
-      - run: python3 -I scripts/check_secret_names.py
-      - run: python3 -I scripts/check_default_ports.py
-      - run: python3 -I scripts/check_product_name.py
-      - run: python3 -I scripts/check_kit_name.py
-      - run: python3 -I scripts/check_doc_inputs.py
-      - run: python3 -I scripts/check_caught_exceptions.py
-      - run: python3 -I scripts/check_old_plan_refs.py
-      - run: python3 -I scripts/check_branches.py
-      - run: python3 -I scripts/check_dev_mcp_tools.py
-      - run: python3 -I scripts/check_module_references.py
+      # every scripts/check_*.py, found by the runner, and their tests (scripts/checks.py); the checkout is shallow (fetch-depth 1), so a plan's merged
+      # task cannot be found in the history: --history-optional makes that a warning of check_plans here, a failure on a full clone
+      - run: python3 -I scripts/checks.py --tests --history-optional
 
   solution:
     needs: changes
@@ -98,7 +75,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
-      - run: python3 -I scripts/check_solution.py
       - if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
         uses: actions/setup-dotnet@v6
         with:

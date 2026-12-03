@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-import check_no_wip as check  # noqa: E402
+import premerge_no_wip as check  # noqa: E402
 
 
 def tree(files):
