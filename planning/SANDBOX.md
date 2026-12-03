@@ -824,6 +824,10 @@ Worked out with the owner on 2026-12-03; not split into tasks yet.
   version asks for; the Packages screen shows a waiting version with the grants it asks for, and a version that asks for none needs no
   allowance. A run that needs a grant its version was not allowed is refused before it starts, naming the grant and the screen. A new version
   that asks for the same grants as the one before still waits for its own allowance; whether an allowance can carry over is still open.
+- **The `any-host` grant** (owner, 2026-12-03, answering how an unsandboxed task may use an open HTTP connection): a task asks for it to use an open HTTP connection (`hosts.extra: ["*"]`), and an administrator
+  allows it per task of a version. The Runner's setting gets three values instead of a yes or no: `always` (every open connection opens),
+  `never` (none does, whatever was granted) and `granted` (only for a task whose version was allowed `any-host`). Until it is built, the Runner
+  records in the audit and on the run each time it gives an unsandboxed task an open connection, also where the setting is off.
 - **A trusted version can still run sandboxed.** A version with the `secrets` grant runs in the sandbox and receives the generic connection's
   values inside its container; it does not have to leave the sandbox to get a signing key or an API key for a third-party library.
 - **The generic connection** (`kind: generic` in `connection/2`, name to be decided): free `properties`, any of them a `secret:<name>`
