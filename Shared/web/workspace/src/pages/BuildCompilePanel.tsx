@@ -5,13 +5,12 @@ import { workspaceApi, type CheckDiagnostic, type CompileResult, type LoweredRes
 import { cellText, compileActions, compileCounts, compiledWord } from '../buildCompile'
 import { modelsOf } from '../buildPlan'
 import { findingsKey } from './SyncSetPanel'
-
-const findingLine = (d: CheckDiagnostic) => `${d.file ? `${d.file}${d.line ? `:${d.line}` : ''} ` : ''}${d.code}: ${d.message}`
+import { FindingText } from './FindingText'
 
 function Findings({ diagnostics }: { diagnostics: readonly CheckDiagnostic[] }) {
   return (
     <ul style={{ listStyle: 'none', padding: 0, margin: '6px 0 0' }}>
-      {diagnostics.map((d, i) => <li key={i} className={d.severity === 'error' ? 'error' : 'hint'} data-testid="wsp-compile-finding" data-code={d.code} data-severity={d.severity}>{findingLine(d)}</li>)}
+      {diagnostics.map((d, i) => <li key={i} className={d.severity === 'error' ? 'error' : 'hint'} data-testid="wsp-compile-finding" data-code={d.code} data-severity={d.severity}><FindingText finding={d} /></li>)}
     </ul>
   )
 }

@@ -42,16 +42,36 @@ export type LinkTarget =
 
 /** Every page opens with a nav line whose first link is `[DbDataSync](../README.md)` — the repository's front page.
  *  In the app the same place is the docs index. */
-const README_LINK = /^\.\.\/README\.md$/i
+const README_LINK = /^readme\.md$/i
 
-const DOC_LINK = /^(?:\.\/)?([a-z0-9-]+)\.md(#[A-Za-z0-9_-]*)?$/i
+/** A relative link to a Markdown file: path segments of plain characters (no scheme, no `//`, no spaces), `.md`, and an optional `#section`. */
+const DOC_LINK = /^((?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_-]+\.md)(#[A-Za-z0-9_-]*)?$/i
+
+/**
+ * Where a relative link written in the page `fromPage` points, as a path below the docs folder (`reference/diagnostics.md`), or `../x` when it leaves the folder by one level, or null when it leaves
+ * it by more. A page in a subfolder (`reference/diagnostics`) writes `../concepts.md` for a page at the top, as it would on disk.
+ */
+function resolveRelative(file: string, fromPage: string): string | null {
+  const parts = fromPage.split('/').slice(0, -1)
+  let above = 0
+  for (const segment of file.split('/')) {
+    if (segment === '.' || segment === '') continue
+    if (segment === '..') {
+      if (parts.length > 0) parts.pop()
+      else above++
+    } else parts.push(segment)
+  }
+  if (above > 1) return null
+  return (above === 1 ? '../' : '') + parts.join('/')
+}
 
 /**
  * @param docSlugs the pages that ship. Present only for a renderer that is showing the docs: a note, which is not one
  * of the app's own pages, gets no relative resolution at all, so `[install](install.md)` in a note is not a link.
  * @param docBase the route the docs being read are shown at (`/docs` for a module's own, `/docs/<module>` when the console lists every module's): a link to a page is `<docBase>/<slug>`.
+ * @param docPage the slug of the page being read, so a link in a page of a subfolder resolves from that folder: `reference/diagnostics` writes `../concepts.md` for `concepts`.
  */
-export function resolveLink(href: string | undefined, docSlugs?: readonly string[], docBase = '/docs'): LinkTarget {
+export function resolveLink(href: string | undefined, docSlugs?: readonly string[], docBase = '/docs', docPage = ''): LinkTarget {
   if (!href) return { kind: 'unavailable' }
   if (isSafeExternalUrl(href)) return { kind: 'external', href }
   // Any other scheme, or a protocol-relative URL, is a destination the reader did not agree to be sent to.
@@ -59,10 +79,13 @@ export function resolveLink(href: string | undefined, docSlugs?: readonly string
 
   if (docSlugs) {
     if (/^#[A-Za-z0-9_-]+$/.test(href)) return { kind: 'anchor', href }
-    if (README_LINK.test(href)) return { kind: 'doc', to: docBase }
     const match = DOC_LINK.exec(href)
-    const slug = match?.[1].toLowerCase()
-    if (match && slug && docSlugs.includes(slug)) return { kind: 'doc', to: `${docBase}/${slug}${match[2] ?? ''}` }
+    const resolved = match ? resolveRelative(match[1], docPage) : null
+    if (resolved !== null) {
+      if (resolved.startsWith('../')) return README_LINK.test(resolved.slice(3)) ? { kind: 'doc', to: docBase } : { kind: 'unavailable' }
+      const slug = resolved.slice(0, -3).toLowerCase()
+      if (docSlugs.includes(slug)) return { kind: 'doc', to: `${docBase}/${slug}${match![2] ?? ''}` }
+    }
   }
 
   return { kind: 'unavailable' }

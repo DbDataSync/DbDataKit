@@ -56,7 +56,8 @@ describe('the compile drawn', () => {
     const bad: CompileResult = { ok: false, message: 'Nothing was compiled: the project has errors.', diagnostics: [{ severity: 'error', code: 'DDB-301', message: 'A table is not defined', file: 'models/marts/orders.sql', line: 1 }], files: [] }
     const html = renderToStaticMarkup(<CompileResultView result={bad} canWrite busy={false} onWrite={() => {}} />)
     expect(html).toContain('data-ok="false"')
-    expect(html).toContain('models/marts/orders.sql:1 DDB-301')
+    expect(html).toContain('models/marts/orders.sql:1 <a href="/docs/build/reference/diagnostics#ddb-301"')
+    expect(html).toContain('>DDB-301</a>')
     expect(html).not.toContain('wsp-compile-write')
   })
 })
