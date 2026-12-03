@@ -212,7 +212,13 @@ Kept per service in the state database (`DbDataKit.State`, `WorkspaceModule`): `
 
 ## The management API
 
-Every call needs a token a paired console issued; the roles are the suite's (`DbDataKit.Web`).
+Every call needs a token a paired console issued; the roles are the suite's (`DbDataKit.Web`). A role a call needs in a project is a role the person
+holds on the whole server or in that project.
+
+These calls of the screens run the Workspace's operations: a project's drafts (list, make, abandon), a draft's files (list, read, write, delete), its
+commit and its check. The operation checks the role, as it does for an agent's call ([docs/agent-tools.md](../docs/agent-tools.md#who-may-run-an-operation)).
+A call without the role answers 403 with the operation's sentence, such as "'file write' needs 'author' on project 'orders', and bo holds viewer
+there. Nothing ran.", and `management-audit.log` records the refusal. `admin` holds every role, on these calls and on the others.
 
 | Call | Role |
 | --- | --- |
@@ -228,7 +234,7 @@ Every call needs a token a paired console issued; the roles are the suite's (`Db
 | `POST .../{id}/merge` | approver (a project that follows a git remote is pushed to, never merged here) |
 | `GET .../{id}/builds/{build}/contents`, `GET .../{id}/builds/{build}/files/{sha256}` | viewer (what a build holds to send, its record and each file by hash: what the console reads to deploy it) |
 | `GET /api/v1/operations` | viewer (the Workspace's operations, with their roles, traits and schemas: what the console offers to agents) |
-| `POST /api/v1/operations/{noun}/{verb}` | the role the operation names, on the whole server (a person's call; the console's own token is refused) |
+| `POST /api/v1/operations/{noun}/{verb}` | the needs the operation lists: a role on the whole server, or in the project its `project` input names (a person's call; the console's own token is refused) |
 | `GET /api/v1/state` and the maintenance calls | the shared state API (`DbDataKit.State.Api`) |
 
 A build of a project whose kind produces something to publish (`build`, `sync`, `store`, `integration`) is the kind's check followed by its artifact in `builds/<project>/<id>/artifact/` (`package.yaml` and `files/` for a Runner, `models/` for a Gateway); the console deploys it to a Runner or a Gateway as the person (`POST /api/deploys`). The calls that sent a build, ran its tasks, read a Gateway's catalog or kept publisher keys answer `410 Gone` with the console's call to use instead ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)).
@@ -237,13 +243,13 @@ The `integration` kind (IX20) is a manifest (`package.yaml`), job classes in `sr
 
 The operations are the life of a project from a draft to a build: `project list|create`, `workspace list|create|abandon|changes|commit|merge|check`,
 `file list|read|write|delete` and `build start|show` (`WorkspaceOperations` in `DbDataKit.Authoring.Server`). They do the same work as the routes
-above and record a draft's events the same way; each call is written to `management-audit.log` as the person's (`file.write`, its target, `ok` or
-the refusal). The console offers them to an outside agent on its MCP endpoint as `file_write_on_workspace` and so on, and sends a call here once
+above and record a draft's events the same way; each call is written to `management-audit.log` as the person's (`file.write`, the project as its
+target, the file's path in its details, `ok` or the refusal). The console offers them to an outside agent on its MCP endpoint as `file_write_on_workspace` and so on, and sends a call here once
 the person approved it ([docs/agent-tools.md](../docs/agent-tools.md#the-workspaces-tools)). Example: `POST /api/v1/operations/file/write` with
 `{"project":"territories","workspace":"<draft id>","path":"models/regions.yaml","content":"..."}` writes the file as the person the token
 names, and is refused with "A workspace is its owner's." when the draft is someone else's.
 
-The console relays an explicit table of these (`ServerProducts.WorkspaceRoutes` in `DbDataKit.Server`: 45 routes, each with its role, checked at the relay against what the person holds, in the route's project too, and by the server again), not the whole API.
+The console relays an explicit table of these (`ServerProducts.WorkspaceRoutes` in `DbDataKit.Server`: 45 routes, each with its role, checked at the relay against what the person holds, in the route's project too, and by the server again), not the whole API. The relay does not check the role of a call the server answers with an operation (`ServerProducts.WorkspaceOperationRoutes`): it forwards the call, and the operation refuses it with its own sentence.
 
 ## Build and test
 

@@ -71,7 +71,7 @@ public static class OperationErrorKinds
     /// <summary>The input does not fit the operation's schema. Nothing ran.</summary>
     public const string Input = "input";
 
-    /// <summary>The caller does not hold the role the operation needs. Nothing ran.</summary>
+    /// <summary>The caller does not hold what one of the operation's needs asks for: a role on the server or on the object the input names. Nothing ran.</summary>
     public const string Role = "role";
 
     /// <summary>An agent data rule refuses the agent's call. Nothing ran.</summary>
@@ -160,8 +160,8 @@ public sealed record OperationPipelineOptions
 }
 
 /// <summary>
-/// The one path every adapter calls an operation through. The decision point is here and nowhere else. It checks a call in this order and stops at the first refusal: for an agent's call, that it names the model provider or MCP client it runs through (<see cref="OperationCaller.Via"/>); the role the operation names against
-/// the caller's role names; the input against the operation's schema (and sets the caller's channel from it when the operation's input names one); for an agent's call, the agent data rules
+/// The one path every adapter calls an operation through. The decision point is here and nowhere else. It checks a call in this order and stops at the first refusal: for an agent's call, that it names the model provider or MCP client it runs through (<see cref="OperationCaller.Via"/>); every need of the
+/// operation (<see cref="Operation.Needs"/>) against the roles the caller holds for it (<see cref="OperationRoles.Held"/>: their roles on the server and on the object the input names, <c>admin</c> holding every role), naming each that does not hold; the input against the operation's schema (and sets the caller's channel from it when the operation's input names one); for an agent's call, the agent data rules
 /// (<see cref="IOperationRuleStage"/>); for an agent's call, the person's approval as the operation's traits, the host's prompting and the rules say (reads do not ask, writes of definitions ask once per
 /// session, writes of data, structure changes, deletes, outward and elevated steps ask every time, and so does an operation that says it does, <see cref="Operation.AsksEveryTime"/>; an approver that queues the step ends the call there, as pending). Then the handler runs, the result stages shape its output (<see cref="IOperationResultStage"/>), and
 /// the audit records the call with the whole caller and how it ended: every call of an agent, and every call of a person except one of an operation that only reads definitions. A refusal says why in a sentence that is the same whichever adapter the call came through.
@@ -199,9 +199,10 @@ public sealed class OperationPipeline
         if (caller.IsAgent && string.IsNullOrWhiteSpace(caller.Via))
             return Refuse(call, OperationErrorKinds.Caller, $"'{operation.Name}' is refused: this agent's call does not name its model provider or MCP client. Nothing ran.");
 
-        if (!caller.Roles.Contains(operation.Role))
-            return Refuse(call, OperationErrorKinds.Role,
-                $"'{operation.Name}' needs the role '{operation.Role}', and {caller.Person} holds {(caller.Roles.Count == 0 ? "no role" : string.Join(", ", caller.Roles.Order(StringComparer.Ordinal)))} here. Nothing ran.");
+        // every need must hold: the caller's roles on the server and on the object the input names, compared by name (Design: docs/agent-tools.md#who-may-run-an-operation)
+        var needs = NeedsChecked.Of(operation, caller, input as JsonObject ?? new JsonObject());
+        call.Objects = needs.Objects;
+        if (needs.Failed.Count > 0) return Refuse(call, OperationErrorKinds.Role, needs.Refusal(operation));
 
         if (input is not null and not JsonObject)
             return Refuse(call, OperationErrorKinds.Input, $"The input of '{operation.Name}' is a JSON object. Nothing ran.");
@@ -214,8 +215,8 @@ public sealed class OperationPipeline
         catch (JsonException ex) { return Refuse(call, OperationErrorKinds.Input, $"The input of '{operation.Name}' could not be read: {ex.Message} Nothing ran."); }
         if (operation.ChannelInput is { } channelInput && given[channelInput] is JsonValue channelValue && channelValue.TryGetValue<string>(out var channel))
             call.Caller = caller = caller with { Channel = channel };
-        if (operation.TargetInput.Select(name => given[name]).OfType<JsonValue>().FirstOrDefault() is { } targetValue)
-            call.Target = targetValue.TryGetValue<string>(out var text) ? text : targetValue.ToJsonString();
+        if (operation.TargetInput.FirstOrDefault(name => given[name] is JsonValue) is { } targetName && given[targetName] is JsonValue targetValue)
+            call.Named = (targetName, targetValue.TryGetValue<string>(out var text) ? text : targetValue.ToJsonString());
 
         if (caller.IsAgent)
         {
@@ -322,7 +323,15 @@ public sealed class OperationPipeline
     {
         // a person browsing a server's own records leaves no entries; their agent's same call does, and so does a person's call that changes something or reads data
         if (!call.Caller.IsAgent && (call.Operation.Traits & ~Traits.ReadsDefinitions) == Traits.None) return;
-        _options.Audit?.Record(new OperationAuditEntry(_options.Time.GetUtcNow(), call.Operation.Name, call.Caller, outcome, message, call.Rule, call.Approval) { Target = call.Target });
+        // the first object the needs name is the target and the others are details, with the value of the input that names what the call acts on in it; an operation with no object has that value as its target
+        var details = call.Objects.Skip(1).Select(o => o.ToString()).ToList();
+        if (call.Objects.Count > 0 && call.Named is { } named) details.Add($"{named.Name} '{named.Value}'");
+        _options.Audit?.Record(new OperationAuditEntry(_options.Time.GetUtcNow(), call.Operation.Name, call.Caller, outcome, message, call.Rule, call.Approval)
+        {
+            Target = call.Objects.Count > 0 ? call.Objects[0].Name : call.Named?.Value,
+            Objects = call.Objects,
+            Details = details,
+        });
     }
 
     /// <summary>What the audit is told of one call as the decision point goes along.</summary>
@@ -336,6 +345,9 @@ public sealed class OperationPipeline
 
         public string? Approval { get; set; }
 
-        public string? Target { get; set; }
+        /// <summary>The input property that names what the call acts on (<see cref="Operation.TargetInput"/>) and its value, once the input is read.</summary>
+        public (string Name, string Value)? Named { get; set; }
+
+        public IReadOnlyList<OperationObject> Objects { get; set; } = [];
     }
 }

@@ -66,7 +66,9 @@ public sealed class RelayedOperationTests
     [InlineData("traits", """["reads-definitions","teleports"]""", "has the trait 'teleports', which this console does not know")]
     [InlineData("effect", "\"rewrites-history\"", "has the effect class 'rewrites-history', which this console does not know")]
     [InlineData("traits", """["reads-definitions"]""", "leave out what its effect class implies")]
-    [InlineData("role", "null", "is described without its noun, verb, summary or role")]
+    [InlineData("needs", "null", "is described without its noun, verb, summary or needs")]
+    [InlineData("needs", """[{"role":"author","kind":"project"}]""", "lists a need on an object without both its kind and its input")]
+    [InlineData("needs", """[{"role":"author","kind":"project","input":"workspace"}]""", "its input has no text or number property 'workspace'")]
     [InlineData("input_schema", "null", "is described without its input or output schema")]
     public void A_description_this_version_cannot_read_is_refused_naming_the_operation_and_the_server(string part, string value, string expected)
     {

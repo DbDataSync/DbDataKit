@@ -148,7 +148,7 @@ public sealed class ConsoleOneAccountTests : IAsyncLifetime
         var afterwards = await AuditOf(sessions.Create(users.FindByCredential(CredentialMethods.Passkey, "ada-passkey")!.Id).Id);
         Assert.Equal(byHome.Subject, afterwards.Subject);
         Assert.Equal(byHome.Roles, afterwards.Roles);                // and the same roles: the home's word now applies to every way in
-        Assert.DoesNotContain("approver", afterwards.Roles);         // what the console granted a local administrator is not what the home gives; now it is the home's
+        Assert.Equal(["admin", "approver", "author", "operator", "viewer"], afterwards.Roles.Order());   // the home's admin, which holds every other role
 
         // and the home's sign-in again is that same account, not a second one
         Assert.Equal(person.Id, (await AuditOf((await SignInThroughHome(person.Id)).Session!)).Subject);

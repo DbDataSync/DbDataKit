@@ -212,12 +212,15 @@ public sealed class AppsScreenTests : IAsyncLifetime
         }
         Assert.NotNull(Store.Get("safe"));
 
-        // revoking is the approver's: an administrator without the role is refused, and says which pairing would do
+        // revoking is the approver's: an operator is refused, and says which role would do; an administrator holds every role, so it revokes
         var approvalId = new AppApprovalStore(Definitions).All().Single().Id;
-        var admin = await CallAsync(ServerRole.Admin, HttpMethod.Post, $"/api/v1/app-approvals/{approvalId}/revoke", "{\"by\": \"Grace Hopper\"}");
-        Assert.Equal(HttpStatusCode.Forbidden, admin.Status);
-        Assert.Contains("approver role", (string)admin.Body["error"]!);
+        var operating = await CallAsync(ServerRole.Operator, HttpMethod.Post, $"/api/v1/app-approvals/{approvalId}/revoke", "{\"by\": \"Grace Hopper\"}");
+        Assert.Equal(HttpStatusCode.Forbidden, operating.Status);
+        Assert.Contains("approver role", (string)operating.Body["error"]!);
         Assert.Null(new AppApprovalStore(Definitions).All().Single().RevokedAt);
+        var admin = await CallAsync(ServerRole.Admin, HttpMethod.Post, $"/api/v1/app-approvals/{approvalId}/revoke", "{\"by\": \"Grace Hopper\"}");
+        Assert.Equal(HttpStatusCode.OK, admin.Status);
+        Assert.NotNull(new AppApprovalStore(Definitions).All().Single().RevokedAt);
     }
 
     [Fact]

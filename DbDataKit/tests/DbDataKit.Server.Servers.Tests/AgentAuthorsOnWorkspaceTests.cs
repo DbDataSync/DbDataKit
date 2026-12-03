@@ -150,7 +150,9 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
         var mine = Assert.Single(drafts["workspaces"]!.AsArray())!;
         Assert.Equal(("Ana", true), ((string)mine["owner"]!, (bool)mine["mine"]!));
         var audited = console.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: "file.write.on.workspace")).Select(r => r.Entry).ToList();
-        Assert.Contains(audited, e => (e.Outcome, e.ViaKind, e.ViaId, e.TargetId) == (AuditEvent.Ok, "mcp_client", "claude-code", path));
+        // the project is the call's target, and the file's path is in its details
+        Assert.Contains(audited, e => (e.Outcome, e.ViaKind, e.ViaId, e.TargetKind, e.TargetId) == (AuditEvent.Ok, "mcp_client", "claude-code", "project", project)
+            && e.Detail is { } detail && JsonNode.Parse(detail)!["details"]!.AsArray().Any(d => (string?)d == $"path '{path}'"));
     }
 
     [Fact]

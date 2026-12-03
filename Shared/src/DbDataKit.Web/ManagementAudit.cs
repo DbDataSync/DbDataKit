@@ -5,11 +5,12 @@ namespace DbDataKit.Web.Trust;
 
 /// <summary>
 /// One change made through the management API: who (the user the console vouched for, and which console), what (the command and its target), and how it ended.
-/// Never a value: a secret or a file's content has no place in an audit line.
+/// Never a value: a secret or a file's content has no place in an audit line. <paramref name="Detail"/> names the rest of what an operation's call acted on (the other objects of its needs, the
+/// input that names its target: <c>project 'orders'; path 'models/orders.sql'</c>), or is null.
 /// </summary>
 public sealed record AuditEntry(
     DateTimeOffset At, string ConsoleId, string ConsoleName, string UserId, string? UserName, bool ByConsole,
-    string Command, string? Target, string Outcome, string TokenId);
+    string Command, string? Target, string Outcome, string TokenId, string? Detail = null);
 
 public interface IAuditLog
 {

@@ -200,7 +200,7 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
         var onA = Roles(await Echo(consoleA, sessionA!, ServerAId));
         Assert.Contains("admin", onA);
         Assert.Contains("operator", onA);
-        Assert.DoesNotContain("approver", onA);          // the home did not give it, whatever an administrator here would have had
+        Assert.Equal(["admin", "approver", "author", "operator", "viewer"], onA.Order());   // the home gave admin, which holds every other role
 
         // the home says admin on server B; the second console may grant only viewer there
         Assert.Equal(["viewer"], Roles(await Echo(consoleB, sessionB!, ServerBId)));

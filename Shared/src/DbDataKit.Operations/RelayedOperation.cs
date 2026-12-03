@@ -5,7 +5,7 @@ using DbDataKit.Cli;
 namespace DbDataKit.Operations;
 
 /// <summary>
-/// An operation as one service tells another about it: its name, summary, effect class and traits, role, rule kinds, the input properties that name its channel and its target, and its two schemas.
+/// An operation as one service tells another about it: its name, summary, effect class and traits, needs, rule kinds, the input properties that name its channel and its target, and its two schemas.
 /// A server lists its operations this way (<see cref="Listing"/>), and the console reads each line back as a <see cref="RelayedOperation"/> it offers to agents. The handler is not part of it.
 /// Design: docs/agent-tools.md#the-consoles-mcp-endpoint
 /// </summary>
@@ -14,7 +14,10 @@ public static class OperationDescriptions
     /// <summary>The property of a listing that holds the descriptions.</summary>
     public const string OperationsProperty = "operations";
 
-    /// <summary>One operation's description: <c>{ noun, verb, summary, effect, traits, role, rule_kinds, channel_input, target_input, asks_every_time, input_schema, output_schema }</c>; <c>target_input</c> is a list of names, in order.</summary>
+    /// <summary>
+    /// One operation's description: <c>{ noun, verb, summary, effect, traits, needs, rule_kinds, channel_input, target_input, asks_every_time, input_schema, output_schema }</c>; <c>target_input</c> is a
+    /// list of names, in order, and <c>needs</c> a list of <c>{ role, kind?, input?, server_input? }</c>, each property named as the input schema spells it.
+    /// </summary>
     public static JsonObject Of(Operation operation)
     {
         ArgumentNullException.ThrowIfNull(operation);
@@ -25,7 +28,7 @@ public static class OperationDescriptions
             ["summary"] = operation.Summary,
             ["effect"] = EffectName(operation.Effect),
             ["traits"] = new JsonArray([.. operation.Traits.Names().Select(n => (JsonNode)JsonValue.Create(n)!)]),
-            ["role"] = operation.Role,
+            ["needs"] = new JsonArray([.. operation.Needs.Select(n => (JsonNode)NeedOf(n))]),
             ["rule_kinds"] = new JsonArray([.. operation.RuleKinds.Select(k => (JsonNode)JsonValue.Create(k)!)]),
             ["channel_input"] = operation.ChannelInput,
             ["target_input"] = new JsonArray([.. operation.TargetInput.Select(t => (JsonNode)JsonValue.Create(t)!)]),
@@ -42,6 +45,15 @@ public static class OperationDescriptions
         return new JsonObject { [OperationsProperty] = new JsonArray([.. operations.Select(o => (JsonNode)Of(o))]) };
     }
 
+    private static JsonObject NeedOf(OperationNeed need)
+    {
+        var described = new JsonObject { ["role"] = need.Role };
+        if (need.Kind is not null) described["kind"] = need.Kind;
+        if (need.Input is not null) described["input"] = need.Input;
+        if (need.ServerInput is not null) described["server_input"] = need.ServerInput;
+        return described;
+    }
+
     /// <summary>The effect class as a description spells it: <c>repo-files-only</c>.</summary>
     public static string EffectName(EffectClass effect) =>
         string.Concat(effect.ToString().Select((c, i) => i > 0 && char.IsUpper(c) ? "-" + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
@@ -52,7 +64,7 @@ public static class OperationDescriptions
 
 /// <summary>
 /// Another server's operation, offered by this service as its own: made from the description that server listed (<see cref="OperationDescriptions"/>), with a handler that sends the call there. It runs
-/// through this service's <see cref="OperationPipeline"/> like any other operation, so the role it names, its input schema, the agent data rules, the person's approval and the audit all happen here
+/// through this service's <see cref="OperationPipeline"/> like any other operation, so its needs (each object read from the input as the server reads it), its input schema, the agent data rules, the person's approval and the audit all happen here
 /// before the call is sent; the server then checks the person's roles itself. Its <see cref="Operation.Server"/> names the server, so its name and tool name say where it runs
 /// (<c>package_publish_on_runner_east</c>). An output that does not fit the schema the server listed is a failure, never passed on.
 /// Design: docs/agent-tools.md#the-consoles-mcp-endpoint
@@ -81,8 +93,18 @@ public sealed class RelayedOperation : Operation
         var noun = Text("noun");
         var verb = Text("verb");
         var called = noun is null || verb is null ? "an operation" : $"'{noun} {verb}'";
-        if (noun is null || verb is null || Text("summary") is not { } summary || Text("role") is not { } role)
-            return (null, $"{called} of {server} is described without its noun, verb, summary or role.");
+        if (noun is null || verb is null || Text("summary") is not { } summary || description["needs"] is not JsonArray { Count: > 0 } listedNeeds)
+            return (null, $"{called} of {server} is described without its noun, verb, summary or needs.");
+        var needs = new List<OperationNeed>();
+        foreach (var node in listedNeeds)
+        {
+            string? Part(string name) => node?[name] is JsonValue v && v.TryGetValue<string>(out var t) ? t : null;
+            if (node is not JsonObject || Part("role") is not { } role) return (null, $"{called} of {server} lists a need without its role.");
+            var kind = Part("kind");
+            var property = Part("input");
+            if ((kind is null) != (property is null)) return (null, $"{called} of {server} lists a need on an object without both its kind and its input.");
+            needs.Add(kind is null ? Need.OnServer(role) with { ServerInput = Part("server_input") } : Need.On(kind, property!, role, Part("server_input")));
+        }
         if (OperationDescriptions.EffectOf(Text("effect")) is not { } effect) return (null, $"{called} of {server} has the effect class '{Text("effect")}', which this console does not know.");
         if (description["input_schema"] is not JsonObject input || description["output_schema"] is not JsonObject output) return (null, $"{called} of {server} is described without its input or output schema.");
         var traits = Traits.None;
@@ -106,7 +128,7 @@ public sealed class RelayedOperation : Operation
         var operation = new RelayedOperation(noun, verb, summary, effect, input, output, send)
         {
             Traits = traits,
-            Role = role,
+            Needs = needs,
             RuleKinds = kinds,
             ChannelInput = Text("channel_input"),
             TargetInput = targets,
