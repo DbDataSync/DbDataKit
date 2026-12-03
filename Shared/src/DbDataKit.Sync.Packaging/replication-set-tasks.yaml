@@ -138,3 +138,12 @@ tasks:
     limits: { timeout: 5m, attempts: 1 }
     steps:
       - { name: describe, input: String, result: SetDescribeAnswer }
+  - name: library-validate
+    allow_overlap: true
+    triggers:
+      - manual: true
+    inputs:
+      - { name: library, default: "", description: "The library of libraries/ to validate" }
+      - { name: connection, default: "", description: "The connection of config/connections/ to validate it against; the run opens it with the login the channel binds" }
+      - { name: repo_dir, default: "repo", description: "Where the definition is in the package" }
+    limits: { timeout: 5m, attempts: 1 }

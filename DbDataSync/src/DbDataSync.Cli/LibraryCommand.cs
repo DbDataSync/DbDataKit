@@ -4,6 +4,7 @@ using DbDataKit.Config.Git;
 using DbDataKit.Sync.Drivers.Abstractions;
 using DbDataKit.Sync.Libraries;
 using DbDataSync.Libraries;
+using DbDataSync.TaskRunner.Runner;
 
 namespace DbDataSync.Cli;
 
@@ -186,28 +187,9 @@ public static class LibraryCommand
         }
 
         var driver = BuiltInDrivers.All.FirstOrDefault(d => d.DriverType == connection.DriverType);
-        if (driver is null)
+        if (LibraryValidationRunner.Refusal(driver, connection, libraryId) is { } refusal)
         {
-            Console.Error.WriteLine(
-                $"Connection '{connectionName}' uses driver '{connection.DriverType}', which has no " +
-                "compiled staging/writer pipeline to validate (only built-in drivers do).");
-            return 1;
-        }
-
-        if (!string.Equals(driver.RequiredLibraryId, libraryId, StringComparison.OrdinalIgnoreCase))
-        {
-            Console.Error.WriteLine(
-                $"Connection '{connectionName}' uses driver '{connection.DriverType}', which requires " +
-                $"library '{driver.RequiredLibraryId ?? "(none)"}' — not '{libraryId}'.");
-            return 1;
-        }
-
-        if (driver.StagingProviders.Count == 0 || driver.Writers.Count == 0)
-        {
-            Console.Error.WriteLine(
-                $"The '{connection.DriverType}' driver has no staging provider/writer registered — " +
-                "there is nothing to stage or write end to end for this engine. " +
-                "(Its static IL-surface compatibility check still runs from `library install`/`sync`/`config check`.)");
+            Console.Error.WriteLine(refusal);
             return 1;
         }
 
@@ -218,7 +200,7 @@ public static class LibraryCommand
         // `new LibraryRegistry(repoRoot).LoadAll()` for the identical reason).
         new LibraryRegistry(repoRoot).LoadAll();
 
-        var result = await LibraryValidationRunner.RunAsync(driver, connection, secretStore, CancellationToken.None);
+        var result = await LibraryValidationRunner.RunAsync(driver!, connection, secretStore, CancellationToken.None);
         if (!result.Succeeded)
         {
             Console.Error.WriteLine($"Validation failed: {result.Error}");

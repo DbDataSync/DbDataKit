@@ -66,6 +66,9 @@ public static class ReplicationSetPackage
     /// <summary>The name of the set's manual task that tests a script against generated input (the job <c>ScriptTestJob</c>); it uses no connection, and a replication may not take it.</summary>
     public const string ScriptTestTask = "script-test";
 
+    /// <summary>The name of the set's manual task that validates an installed library against one of the set's connections (the job <c>LibraryValidateJob</c>); a replication may not take it.</summary>
+    public const string LibraryValidateTask = "library-validate";
+
     /// <summary>The names of the set's tasks that read a connection's shape for a screen (the jobs <c>SetDiscoverJob</c> and <c>SetDescribeJob</c>); a replication may not take them.</summary>
     public static readonly IReadOnlyList<string> CatalogTaskNames = ["discover", "describe"];
 
@@ -152,6 +155,7 @@ public static class ReplicationSetPackage
             if (taskName == ProvisionTask) { problems.Add($"{file}: the replication `{task.Name}` makes the task `{taskName}`, the name of the set's provisioning task; rename the replication."); continue; }
             if (taskName == PreflightTask) { problems.Add($"{file}: the replication `{task.Name}` makes the task `{taskName}`, the name of the set's preflight; rename the replication."); continue; }
             if (taskName == ScriptTestTask) { problems.Add($"{file}: the replication `{task.Name}` makes the task `{taskName}`, the name of the set's test of a script; rename the replication."); continue; }
+            if (taskName == LibraryValidateTask) { problems.Add($"{file}: the replication `{task.Name}` makes the task `{taskName}`, the name of the set's validation of a library; rename the replication."); continue; }
             if (CatalogTaskNames.Contains(taskName)) { problems.Add($"{file}: the replication `{task.Name}` makes the task `{taskName}`, the name of a task the set has for its screens (the read of a connection's tables and columns, the description of a query); rename the replication."); continue; }
             if (PreviewTaskNames.Contains(taskName)) { problems.Add($"{file}: the replication `{task.Name}` makes the task `{taskName}`, the name of a task the set has for its screens (the rows of a mapping, the trial of a segmenting strategy); rename the replication."); continue; }
             if (named.TryGetValue(taskName, out var other)) { problems.Add($"{file}: the replications `{other}` and `{task.Name}` both make the task `{taskName}`; rename one of them."); continue; }

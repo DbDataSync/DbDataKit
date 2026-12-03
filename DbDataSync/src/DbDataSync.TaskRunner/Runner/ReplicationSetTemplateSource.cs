@@ -37,6 +37,7 @@ public static class ReplicationSetTemplateSource
             Screen(typeof(ScriptTestJob), ScriptTestJob.Inputs(repoDir)),
             Screen(typeof(SetDiscoverJob), SetCatalogSteps.DiscoverInputs(repoDir)),
             Screen(typeof(SetDescribeJob), SetCatalogSteps.DescribeInputs(repoDir)),
+            Screen(typeof(LibraryValidateJob), LibraryValidateJob.Inputs(repoDir)),
         ];
     }
 

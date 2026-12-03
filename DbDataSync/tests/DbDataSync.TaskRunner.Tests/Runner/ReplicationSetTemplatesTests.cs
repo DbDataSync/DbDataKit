@@ -42,10 +42,11 @@ public sealed class ReplicationSetTemplatesTests
     {
         Assert.Equal(ProvisionJobName(), ReplicationSetPackage.ProvisionTask);
         Assert.Equal(ScriptTestJob.TaskName, ReplicationSetPackage.ScriptTestTask);
+        Assert.Equal(LibraryValidateJob.TaskName, ReplicationSetPackage.LibraryValidateTask);
         Assert.Equal(new[] { PreviewTasks.Preview, PreviewTasks.TryStrategy }, ReplicationSetPackage.PreviewTaskNames);
         Assert.Equal(new[] { SetCatalogSteps.Discover, SetCatalogSteps.Describe }, ReplicationSetPackage.CatalogTaskNames);
         Assert.Equal(
-            (string[])[ReplicationSetPackage.ProvisionTask, ReplicationSetPackage.PreflightTask, .. ReplicationSetPackage.PreviewTaskNames, ReplicationSetPackage.ScriptTestTask, .. ReplicationSetPackage.CatalogTaskNames],
+            (string[])[ReplicationSetPackage.ProvisionTask, ReplicationSetPackage.PreflightTask, .. ReplicationSetPackage.PreviewTaskNames, ReplicationSetPackage.ScriptTestTask, .. ReplicationSetPackage.CatalogTaskNames, ReplicationSetPackage.LibraryValidateTask],
             ReplicationSetTemplates.SetTasks.Select(t => t.Name));
     }
 
