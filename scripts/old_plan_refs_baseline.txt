@@ -7,7 +7,7 @@
 .github/workflows/dbdatabuild-release.yml: 2
 .github/workflows/dbdatagateway-ci.yml: 2
 .github/workflows/dbdatagateway-release.yml: 3
-.github/workflows/dbdatakit-ci.yml: 18
+.github/workflows/dbdatakit-ci.yml: 17
 .github/workflows/dbdatarunner-ci.yml: 2
 .github/workflows/dbdatarunner-release.yml: 1
 .github/workflows/dbdatastore-ci.yml: 1
