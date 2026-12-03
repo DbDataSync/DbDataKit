@@ -185,7 +185,8 @@ claude mcp add --transport http dbdatakit https://console.example.com/mcp --head
 ```
 
 The tools are the console's operations: the same lines as the second part of the console's file of tools (`golden/mcp-tools.txt`, below), today
-`user_list`, `user_update`, `user_credential_remove`, `invite_create`, `invite_list` and `approval_status`. Every tool runs as you, with your role
+`user_list`, `user_update`, `user_credential_remove`, `invite_create`, `invite_list`, the servers' tools ([The console's servers](#the-consoles-servers))
+and `approval_status`. Every tool runs as you, with your role
 in the console. An agent of a viewer that calls `user_list` reads:
 
 ```
@@ -223,6 +224,26 @@ approves it, the console sends it to the Runner as Ana, and the Runner publishes
 Example: Ana's agent, connected through her MCP client `claude-desktop`, writes `models/regions.yaml` with `file_write_on_workspace`, and Ana
 approves it. The Workspace's `management-audit.log` then has an entry `file.write` by Ana, with `MCP client 'claude-desktop'` in its details.
 When Ana saves the same file on the Workspace's Files screen, its entry names no client.
+
+### The console's servers
+
+The servers the console manages and the join tokens they join with are operations of the console. The Servers screens call them as the signed-in
+person, and an agent calls the same tools through `/mcp`. Every one needs `admin` on the console, because pairing gives the console's signing key to
+another machine.
+
+| Tool | What it does |
+| --- | --- |
+| `server_list`, `server_pending_list` | the servers the console manages, with how each is; the servers that announced themselves and wait |
+| `server_confirm`, `server_reject` | pair with a server that waits, or forget it without pairing |
+| `server_pair` | pair with a server by its address and a pairing code made on it |
+| `server_link` | pair a Runner with a Gateway, so the Runner tells the Gateway's cache when it wrote data |
+| `server_join` | hand an instance the key of its Runner group |
+| `server_forget` | forget a server: its screens and its calls through the console end |
+| `join_token_list`, `join_token_create`, `join_token_cancel` | the join tokens that wait, make one with the command that spends it, cancel one |
+
+An agent's `server_confirm`, `server_pair`, `server_join`, `server_forget` and `join_token_create` ask you every time. `join_token_create` keeps a
+role ceiling, the most the console may do on the server that joins, so it is marked as storing roles. The install's audit has one entry for each
+call, written by the operation, with the server's id, the address given to `server_pair` or the token's product as its target.
 
 ### The Workspace's tools
 

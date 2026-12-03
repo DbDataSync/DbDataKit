@@ -30,8 +30,7 @@ Branch: `backup/draft-console` (one branch for AGENTTOOLS-11, -23 and -7 servers
   test shows it in part), a `reads-definitions` call not recorded for a person and recorded for an agent; `OperationSurface.RoleStoring` lists
   `join-token list` and `join-token create`.
 - `scripts/dev-mcp-tools.json` (the development forwarder's list) is not regenerated.
-- Docs: `docs/agent-tools.md` (the servers' tools; the class comment points at `#the-consoles-servers`, which does not exist yet),
-  `DbDataKit/README.md`, "The audit trail" (the servers' routes are recorded by their operations), release notes.
+- Docs written in this pass: `docs/agent-tools.md`, "The console's servers", and release notes; `DbDataKit/README.md`, "The audit trail", not yet.
 - `ConsoleJoins` still writes `server.invite` and `server.invite.cancel` beside the operation's entry: two entries for one click.
 
 ## Defaults taken

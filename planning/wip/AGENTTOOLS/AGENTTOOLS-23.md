@@ -17,7 +17,7 @@ Branch: `backup/draft-console`.
 
 ## Left
 
-- The "Done when" test through the API (change a connection by `PUT /api/outside-connections/{name}` and see the commit's author) and through
+- Release notes written. The "Done when" test through the API (change a connection by `PUT /api/outside-connections/{name}` and see the commit's author) and through
   the automatic change; a screen (history, uncommitted files, undo) and its `docs/ui-editors.md` row; release notes entry.
 - Check that staging a folder path (`agents/<name>`, `skills/`) with LibGit2Sharp's `Commands.Stage` works, and that a never-tracked missing path
   does not throw.

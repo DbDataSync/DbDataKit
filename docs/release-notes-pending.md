@@ -532,3 +532,12 @@ example the variable names of plan 33 SC31a).
 
 - **Changed: `POST /api/agents/clients` and `POST /api/agents/tokens` require `connection`.** A registration that names no external model connection is refused with 400 naming the field, even when the install has only one; before, the only one was used. What to do: send `"connection": "<name>"` in a script that registers clients or makes tokens.
 - **New: the Agents page has a tab MCP clients and a card Agent data rules.** People register clients through a connection they pick, issue and revoke tokens and remove clients there; administrators edit the agent data rules on the policy tab and the rule of a client's connection on its card.
+
+## The console's servers are operations
+
+- **New: an agent manages the console's servers through `/mcp`.** The tools `server_list`, `server_pending_list`, `server_confirm`, `server_reject`, `server_pair`, `server_link`, `server_join`, `server_forget`, `join_token_list`, `join_token_create` and `join_token_cancel` run as the person, need `admin` on the console, and a change asks the person first. The Servers screens call the same operations.
+- **Changed: the audit entry of pairing, confirming, rejecting or forgetting a server is written by its operation.** The verbs stay `server.pair`, `server.confirm`, `server.reject` and `server.forget`; the entry of `server.pair` names the address given as its target, and the entry of `server.forget` no longer carries the server's name in its details. `server.link` and joining are recorded too. What to do: read the target of `server.pair` as an address in a report that read it as an id.
+
+## The console's configuration is kept in git
+
+- **New: the console's directory is a git repository of its configuration files.** Each change of a connection, the install agent policy, the bindings or an agent's definition is a commit naming who made it; `GET /api/config/history`, `GET /api/config/uncommitted` and `POST /api/config/commits/<sha>/revert` show and undo them. What to do: nothing; a console directory that is inside another git repository keeps its own repository.
