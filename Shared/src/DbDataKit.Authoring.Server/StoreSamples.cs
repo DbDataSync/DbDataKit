@@ -1,0 +1,138 @@
+using System.Globalization;
+using System.Text;
+using DbDataKit.DataModel;
+using DbDataKit.Dialect;
+using DbDataKit.SampleData;
+using DuckDB.NET.Data;
+
+namespace DbDataKit.Authoring.Server;
+
+/// <summary>The sample rows of one entity: its table (<c>model.entity</c>), the file that made them (a query, a table file, or none when the generator did), the columns (with the DuckDB type each was sampled in) and the first rows.</summary>
+public sealed record EntitySample(string Table, string? File, IReadOnlyList<ColumnShape> Columns, long Rows, IReadOnlyList<object?[]> FirstRows);
+
+/// <summary>What a sample run of a store project gave: the entities' rows, or the problem that stopped it (naming its file).</summary>
+public sealed record StoreSampleResult(bool Ok, string? Error, IReadOnlyList<EntitySample> Entities);
+
+/// <summary>
+/// Sample data of a store project: each entity of each model in <c>models/</c> is a table <c>&lt;model&gt;.&lt;entity&gt;</c> (the model's schema and
+/// the entity's table), typed by its attributes. The project's <c>samples/&lt;model&gt;/&lt;entity&gt;.sql</c> or <c>.yaml</c> fills a table as it fills a
+/// build project's source; an entity with neither is filled by the generator from its attributes, <c>scale</c> rows. Everything runs in an in-memory
+/// DuckDB under the shared settings (no extension, no file outside <c>samples/</c>), so the same seed gives the same rows on every run.
+/// Design: Shared/src/DbDataKit.SampleData/README.md#sample-queries
+/// </summary>
+public static class StoreSamples
+{
+    /// <summary>The table shapes of the models of a store project's <c>models/</c> folder; a file that does not load is left out (the check reports it).</summary>
+    public static IReadOnlyList<TableShape> Shapes(string root)
+    {
+        var folder = Path.Combine(root, StoreProjectKind.Folder);
+        if (!Directory.Exists(folder)) return [];
+        var shapes = new List<TableShape>();
+        foreach (var file in Directory.EnumerateFiles(folder, "*.*", SearchOption.TopDirectoryOnly).Where(f => f.EndsWith(".yaml", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".yml", StringComparison.OrdinalIgnoreCase)).Order(StringComparer.Ordinal))
+        {
+            var relative = StoreProjectKind.Folder + "/" + Path.GetFileName(file);
+            if (DataModelLoader.Load(File.ReadAllText(file, Encoding.UTF8), relative).Model is { } model) shapes.AddRange(Shapes(model));
+        }
+        return shapes;
+    }
+
+    /// <summary>A model's entities as table shapes: <c>model.entity</c>, each attribute in DuckDB's type, NOT NULL for a required or key attribute.</summary>
+    public static IReadOnlyList<TableShape> Shapes(DataModel.DataModel model) =>
+        model.Entities.Select(e => new TableShape(model.Name + "." + e.Name,
+            e.Attributes.Select(a => new ColumnShape(a.Name, DuckDbType(a.Canonical), !(a.Required || e.Key.Contains(a.Name)))).ToList(), e.Key)).ToList();
+
+    /// <summary>The DuckDB type that holds an attribute's values in a sample run.</summary>
+    public static string DuckDbType(CanonicalType type) => type.Kind switch
+    {
+        CanonicalKind.Boolean => "BOOLEAN",
+        CanonicalKind.Int8 => "TINYINT",
+        CanonicalKind.Int16 => "SMALLINT",
+        CanonicalKind.Int32 => "INTEGER",
+        CanonicalKind.Int64 => "BIGINT",
+        CanonicalKind.Decimal => $"DECIMAL({type.Precision ?? 18},{type.Scale ?? 0})",
+        CanonicalKind.Float => "FLOAT",
+        CanonicalKind.Double => "DOUBLE",
+        CanonicalKind.Binary => "BLOB",
+        CanonicalKind.Date => "DATE",
+        CanonicalKind.Time => "TIME",
+        CanonicalKind.Timestamp => type.TimeZone == true ? "TIMESTAMPTZ" : "TIMESTAMP",
+        CanonicalKind.Guid => "UUID",
+        CanonicalKind.Interval => "INTERVAL",
+        _ => "VARCHAR",
+    };
+
+    /// <summary>Runs a store project's samples: every entity, the first <paramref name="limit"/> rows of each in a fixed order.</summary>
+    public static StoreSampleResult Run(string root, int seed, int scale, int limit)
+    {
+        var shapes = Shapes(root);
+        var set = Directory.Exists(Path.Combine(root, TableQueryLoader.SamplesFolder)) ? TableQueryLoader.Load(root) : TableQuerySet.Empty(TableQueryLoader.SamplesFolder);
+        using var db = new DuckDBConnection("DataSource=:memory:");
+        db.Open();
+        try
+        {
+            foreach (var setting in TableQueryRunner.SettingsFor(set)) Exec(db, setting);
+            var loaded = TableQueryRunner.Load(db, shapes, set, null, seed, scale).ToDictionary(t => t.Name, StringComparer.OrdinalIgnoreCase);
+            var entities = new List<EntitySample>();
+            foreach (var shape in shapes)
+            {
+                string? file = null;
+                if (loaded.TryGetValue(shape.Name, out var table)) file = table.File;
+                else
+                {
+                    TableQueryRunner.Create(db, shape);
+                    var (schema, name) = Split(shape.Name);
+                    foreach (var row in SampleGenerator.Rows(shape, scale, seed))
+                        Exec(db, $"INSERT INTO {Q(schema)}.{Q(name)} VALUES ({string.Join(", ", row)})");
+                }
+                entities.Add(Read(db, shape, file, limit));
+            }
+            return new StoreSampleResult(true, null, entities);
+        }
+        catch (UnsupportedSampleTypeException ex)
+        {
+            return new StoreSampleResult(false, $"Sample values cannot be generated for `{ex.Column}` ({ex.Type}) of `{ex.Table}`: write its rows in samples/{ex.Table.Replace('.', '/')}.yaml or a query in samples/{ex.Table.Replace('.', '/')}.sql.", []);
+        }
+        catch (SampleDataException ex) { return new StoreSampleResult(false, ex.Message, []); }
+    }
+
+    private static EntitySample Read(DuckDBConnection db, TableShape shape, string? file, int limit)
+    {
+        var (schema, name) = Split(shape.Name);
+        var columns = shape.Columns.Select(c => c.Name).ToList();
+        var list = string.Join(", ", columns.Select(Q));
+        long count;
+        using (var c = db.CreateCommand())
+        {
+            c.CommandText = $"SELECT count(*) FROM {Q(schema)}.{Q(name)}";
+            count = Convert.ToInt64(c.ExecuteScalar(), CultureInfo.InvariantCulture);
+        }
+        var rows = new List<object?[]>();
+        using var cmd = db.CreateCommand();
+        // ordered by the key, then every column, so two runs with one seed show the same first rows
+        var order = string.Join(", ", shape.Key.Concat(columns.Where(c => !shape.Key.Contains(c))).Select(Q));
+        cmd.CommandText = $"SELECT {list} FROM {Q(schema)}.{Q(name)} ORDER BY {order} LIMIT {limit.ToString(CultureInfo.InvariantCulture)}";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            var row = new object?[columns.Count];
+            for (var i = 0; i < row.Length; i++) row[i] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+            rows.Add(row);
+        }
+        return new EntitySample(shape.Name, file, shape.Columns, count, rows);
+    }
+
+    private static (string, string) Split(string table)
+    {
+        var dot = table.IndexOf('.', StringComparison.Ordinal);
+        return (table[..dot], table[(dot + 1)..]);
+    }
+
+    private static string Q(string identifier) => "\"" + identifier.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+
+    private static void Exec(DuckDBConnection db, string sql)
+    {
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = sql;
+        cmd.ExecuteNonQuery();
+    }
+}

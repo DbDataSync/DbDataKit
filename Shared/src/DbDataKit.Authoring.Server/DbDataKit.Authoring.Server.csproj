@@ -24,6 +24,7 @@
     <ProjectReference Include="..\DbDataKit.Transfer\DbDataKit.Transfer.csproj" />   <!-- FidelityRules: whether a source type fits a target type -->
     <ProjectReference Include="..\DbDataKit.DataModel\DbDataKit.DataModel.csproj" />
     <ProjectReference Include="..\DbDataKit.DataModel.Runner\DbDataKit.DataModel.Runner.csproj" />   <!-- a Store model's deploy package for a Runner (plan 33 SC24) -->
+    <ProjectReference Include="..\DbDataKit.SampleData\DbDataKit.SampleData.csproj" />   <!-- a store project's sample rows per entity -->
     <ProjectReference Include="..\DbDataKit.State\DbDataKit.State.csproj" />
     <ProjectReference Include="..\DbDataKit.Web\DbDataKit.Web.csproj" />
     <ProjectReference Include="..\DbDataKit.Deploy\DbDataKit.Deploy.csproj" />   <!-- BuildContents and BuildRecord: what a build holds for the control service to deploy; this server calls none of its clients -->
