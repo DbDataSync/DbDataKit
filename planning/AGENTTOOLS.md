@@ -110,6 +110,8 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-13 | Remove `ui mcp` from every product (Build's own MCP server included) once the console's and the Gateway's MCP endpoints serve operations; with it `--ask`, `--report-to` and the console's `/api/agents/outside/` and the adapter of AGENTTOOLS-4 for the old token. `ui mcp` is simply removed: it is an unknown command, as any other, with no message naming a replacement, and its removal is noted in `docs/release-notes-pending.md` when it lands; voids `docs/agent-tools.md` ("Model Context Protocol: `ui mcp`", "Recording and asking in the console"), `DbDataBuild/docs/agents.md` (its MCP server), `McpServerTests`, `McpApprovalTests`, `McpReportTests` and Build's `McpServerTests`, each updated or deleted in the same pull request | none | M | `ui mcp` in each product is refused as an unknown command, as any other, and no test looks for a sentence naming a replacement; `docs/release-notes-pending.md` notes the removal; no code path starts a stdio MCP server; the goldens are of operations |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
 | AGENTTOOLS-17 | The first version of permissions ("The first version of permissions"): one function gives a caller's roles for a call (their roles on the server and on the object the operation names), used by the pipeline's decision point on the console and on every server; an operation lists its needs (`Needs`: a role, and an object's kind, the input property named by a lambda and, on the console, its server), every one checked, the catalog refusing a need whose property the schema lacks; `admin` includes every other role on its scope; the console's role check of a relayed operation reads the object from the input as the server does; the Workspace's operations that act in a project name it, and the Workspace's screens' routes that have operations call them, with no role check of their own; the Gateway's `entity-row write` needs `author`, which an administrator now holds | none | M | `DbDataKit.Operations.Tests`: a caller who is a viewer on the server and an author in project `sales` may run an operation scoped to `sales` and is refused one scoped to `orders`, by the same sentence on the pipeline and through the console's relay; an operation of two needs runs only when both hold and its refusal names each failed one; a need naming a property the input lacks stops the catalog; an admin runs an `author` operation; `WorkspaceServerTests`: Bo's save on the Files screen and his agent's `file_write_on_workspace` in `sales` both run, and both are refused in `orders` |
+| AGENTTOOLS-19 | The Gateway's `mcp` module offers the operations' own tool names (`semantic_model_query`, `entity_row_read`, ...) in place of its earlier names (`query_semantic`, `read_entity_rows`, ...), so one operation has one name on the module and (with `_on_<server>`) on the console; the release notes name each old and new name | none | S | the Gateway's MCP tests call the operations' names; a call of an old name is answered `There is no tool 'query_semantic'.`; the module's `golden/mcp-tools.txt` lists the new names |
+| AGENTTOOLS-20 | The client's name on the server's record: the console sends the MCP client's name with a call it relays for an agent, and the server adds it to the details of its audit entry; the server's pipeline still decides the call as the person's own | none | S | `AgentAuthorsOnWorkspaceTests` and `AgentReadsOnGatewayTests`: the Workspace's and the Gateway's audit entries of an agent's relayed call name the client; a person's own relayed call names none |
 
 ## Needs from other subjects
 
@@ -118,77 +120,6 @@ keep that model from being a rework (R1 to R8).
 - AGENTS-4 builds on the Gateway's operations (`GatewayOperations`) and its `mcp` module; AUTHORING's tasks for the build-helper and for agents authoring through MCP moved into AGENTTOOLS-8.
 
 ## Proposed decisions
-
-### AGENTTOOLS-P33: how a server's operation is named on the console's `/mcp` (default, awaiting the owner)
-
-**Context.** The console offers every paired server's operations on its MCP endpoint beside its own (`docs/agent-tools.md`, "The console's MCP
-endpoint"). Two servers can offer an operation of the same name (two Runners each have `package publish`), and the name is what the agent calls,
-what the person reads in the inbox, what a refusal and the audit name, and what a prompting setting of `agent-policy.yml` names by tool.
-
-**Scenario.** Ana's install has two Runners, `Runner East` and `Runner West`. She asks her agent to publish a package to `dev` on Runner East.
-
-**Options.**
-
-1. One tool per server and operation, the operation's tool name followed by `_on_` and the server's name in lower-case words (built as the
-   default): the agent calls `package_publish_on_runner_east`; Ana's inbox shows `package publish on runner-east {...}`; the audit's verb is
-   `package.publish.on.runner_east`. A prompting setting by tool name applies to one server. The list grows with each server, and renaming a
-   server renames its tools.
-2. One tool per operation with a required input `server` naming one of the paired servers that offer it: the agent calls `package_publish` with
-   `{"server": "runner-east", ...}`. The list stays short and the tool name matches the server's own command, but two servers of different
-   versions can list different schemas for the same name, and the server has to be read from the input for the inbox and the audit.
-3. The server's name first: `runner_east__package_publish`. The same as option 1, grouped by server in a client's list.
-
-**Recommendation.** Option 1: it is built, every place that shows the call says where it runs, and each tool has one schema.
-
-### AGENTTOOLS-P34: what a server records of a call the console relays for an agent (default, awaiting the owner)
-
-**Context.** The console applies the agent data rules, the person's approval and its audit, then sends the call to the server with the token a
-relayed call of the person carries. The server runs it through its own pipeline as the person's own call: it checks the role and does not apply
-the agent rules or ask again. When the servers record their operations' calls, as the console records its own, the server's
-record shows the person, and only the console's audit shows that an agent made the call and through which MCP client. A refusal by the server (a
-role the person does not hold there) is recorded on the console as `failed` with the server's sentence.
-
-**Scenario.** Ana's agent, through the MCP client `claude-desktop`, publishes a package on Runner East; Ana approves it in the console's inbox. An
-auditor later reads Runner East's record of that publish.
-
-**Options.**
-
-1. The server records Ana's own call (built as the default). The console's audit is the one record of the agent and its client.
-2. The console's token says that an agent made the call and through which client, and the server records it as an agent's call made through the
-   console. The server's pipeline then needs a new case: an agent's call whose rules and approval the console already applied.
-3. As option 1, and the console sends the client's name with the call, which the server adds to its record's details only; its pipeline still
-   treats the call as the person's.
-
-**Recommendation.** Option 1 now, and option 3 when the servers record their operations' calls (AGENTTOOLS-8, AGENTTOOLS-9): the auditor sees the
-agent on the server too, and the server still has one way to decide a call.
-
-**As built on the Workspace.** The Workspace records an operation's call the way its pipeline records a person's own: changes, refusals and failures,
-not a read of definitions. A call the console relays for an agent arrives as the person's, so the agent's reads leave no entry on the Workspace.
-Example: Ana's agent reads `models/regions.yaml` and then writes it through `/mcp`; the console's audit has both calls through her client, and the
-Workspace's `management-audit.log` has only `file.write` by Ana, with the path as its target. Option 3 would add the client's name to that line.
-
-**As built on the Gateway.** The Gateway records the same way, in the audit of its state: Ana's agent's `entity_row_write_on_edge_gateway` is
-an entry `entity-row.write` by Ana with the model as its target, and its `semantic_model_query_on_edge_gateway` leaves an entry too, since the
-query reads data, without the client's name.
-
-### AGENTTOOLS-P36: how fresh the console's list of a server's operations is (default, awaiting the owner)
-
-**Context.** The console asks each paired server for its operations as itself and keeps each server's list for five minutes. A server that does
-not answer keeps the tools it listed last; one that never answered has none. An operation the console cannot read is left out and logged.
-
-**Scenario.** Runner East is upgraded and gains an operation `run cancel`. Ana's agent lists the tools a minute later. Later Runner East is down
-for maintenance while the agent lists the tools again.
-
-**Options.**
-
-1. A five-minute list (built as the default): `run_cancel_on_runner_east` appears within five minutes of the upgrade; while the Runner is down
-   its tools stay listed and a call fails with "Runner East did not answer."
-2. Ask every server on every `tools/list`: always current, but one slow or down server delays every agent's list by up to the relay's two-minute
-   wait.
-3. As option 1, and the list is asked again at once when the console sees the server report another version or generation (it reads both when a
-   server reports its status or joins again).
-
-**Recommendation.** Option 1 now; option 3 if agents need a new operation as soon as a server is upgraded.
 
 ### AGENTTOOLS-P38: what happens to the MCP clients registered before clients had a connection (default, awaiting the owner)
 
@@ -314,81 +245,6 @@ through it.
    and the agent reads no sentence of ours.
 
 **Recommendation.** Option 1: the fault is in our code, so it is named first and in its own kind, and the agent and the audit still read why.
-
-### AGENTTOOLS-P46: the tool names of the Gateway's `mcp` module (default, awaiting the owner)
-
-**Context.** The module's tools are the Gateway's operations, whose names put the noun first (`semantic-model query`, tool `semantic_model_query`).
-The module offered its tools under other names before they were operations (`query_semantic`, `list_semantic_models`, `read_entity_rows`,
-`write_entity_changes`; the dashboard tools already matched). The console offers the operations as `semantic_model_query_on_edge_gateway`.
-
-**Scenario.** Lee's agent is set up against the Gateway's module in Claude Desktop and calls `query_semantic`. Ana's agent on the console calls
-`semantic_model_query_on_edge_gateway` for the same query.
-
-**Options.**
-
-1. The module keeps its earlier tool names, each mapped to its operation (built as the default). Lee's agent works unchanged; the same operation
-   has two tool names, one on the module and one on the console.
-2. The module offers the operations' own tool names (`semantic_model_query`). One name for one operation everywhere; Lee's agent is told
-   `There is no tool 'query_semantic'.` until its setup is changed, and the release notes say so.
-3. Both names on the module for one release, then option 2.
-
-**Recommendation.** Option 2 before the first stable release, since breaking changes are expected now and one name is easier to document; option 1
-until the owner says so.
-
-### AGENTTOOLS-P47: agent data rules on the Gateway's `mcp` module (default, awaiting the owner)
-
-**Context.** The agent data rules are the console's `agent-policy.yml`, matched by channel, kind of agent and the model connection an MCP client is
-registered through. The module's agents sign in with tokens of the Gateway's identity home, which name no MCP client and no connection, and the
-Gateway has no policy file.
-
-**Scenario.** An administrator wants no agent of the Gateway's end users to read rows of the `finance` data, while the people themselves keep
-reading them on Flight SQL.
-
-**Options.**
-
-1. The module reads no agent data rules (built as the default): every operation runs for the agent as for the person, with the person's own access
-   rules and column masks. An agent through the console is ruled by `agent-policy.yml`.
-2. The Gateway reads a `data-rules:` list of the same form from its own configuration, matched by the service account or the home group of the
-   token; the module's pipeline gets `AgentDataRuleStage` over it.
-3. The console sends its `agent-policy.yml` to the Gateways it manages, as it sends deploys, and the module applies the rules that name no MCP
-   client or connection (a channel, `agent: outside`).
-
-**Recommendation.** Option 3: one policy file for the install, and the rules an administrator already wrote hold for the end users' agents too.
-
-### AGENTTOOLS-P50: a draft that would be refused, through the console (default, awaiting the owner)
-
-**Context.** The module checks a dashboard or report draft as it would be saved before it puts the request to a person, so nobody is asked to
-approve a draft that could never be saved. The console's inbox does not know the Gateway's check: through the console the draft is checked when it
-runs, after the person approved it.
-
-**Scenario.** Ana's agent calls `dashboard_draft_on_edge_gateway` with a widget that names a field the model lacks.
-
-**Options.**
-
-1. As built: the request waits in Ana's inbox; when she approves it, the Gateway refuses the draft and `approval_status` says why.
-2. An operation may have a check that runs before the approval (a second handler that changes nothing), listed with the operation, and the
-   console calls it on the server before it queues the request.
-3. The agent is told to call `view_validate_on_edge_gateway` first, and the console asks nothing more.
-
-**Recommendation.** Option 2, so the console and the module put only drafts that could run to a person.
-
-### AGENTTOOLS-P51: who a console person is on a Gateway whose identity home does not know them (default, awaiting the owner)
-
-**Context.** The console relays a call as its own person, by the console's account id. The Gateway's semantic reads and documents need a person of
-its identity home; the views screens already treat a console person the home does not know as a caller who reaches no data source.
-
-**Scenario.** Ana is an administrator of the console and not a person of the Gateway's identity home. Her agent calls
-`semantic_model_list_on_edge_gateway` and then `dashboard_draft_on_edge_gateway`.
-
-**Options.**
-
-1. As the views screens do (built as the default): the list is empty, and a draft is saved as a document of Ana's console name, which reaches no
-   model, so a draft that names a model is refused.
-2. The Gateway refuses every semantic read and document of a person its home does not know, with "Data is for the people and service accounts of
-   the identity home.", as the module does.
-3. The console's account and the home's person are linked (the home's person is found by the console account's verified address).
-
-**Recommendation.** Option 3 once a console and a Gateway share people; option 1 until then.
 
 ## The first version of permissions
 
@@ -523,6 +379,82 @@ Open questions:
   commands are the first candidates).
 - Whether a verb an agent needs later becomes an operation, or the command router keeps offering verbs as tools.
 - Whether the tool goldens keep listing every verb, or only what an agent is offered.
+
+### A check before approval
+
+An operation may have a check that changes nothing and runs before a person is asked to approve the call, listed with the operation (a second
+handler). The console calls it on the server before it puts the request in the inbox, so nobody approves a call that could never run. Today the
+Gateway's `mcp` module checks a dashboard or report draft before it asks, and the console's inbox does not: through the console, Ana approves
+`dashboard_draft_on_edge_gateway` with a widget naming a field the model lacks, and only then reads why it failed.
+
+### A console account and the identity home's person
+
+The console relays a call as its own person, by the console's account id. A Gateway whose identity home does not know that person treats them as a
+caller who reaches no data source: Ana, a console administrator who is not a person of the home, lists no semantic models and cannot save a draft
+that names one. Once a console and a Gateway share people, the console's account and the home's person are linked (the home's person found by the
+console account's verified address), and Ana's agent reads what Ana reads on the Gateway.
+
+### MCP connections: how outside agents get in, and what they are offered
+
+**What.** An administrator publishes **connections**, and each has its own address: `https://gateway/mcp/<connection>` on the Gateway and
+`https://console/mcp/<connection>` on the console. A person adds the address to their agent (Claude Desktop, Cursor, Codex, an agent of their own); the
+agent signs the person in through the identity home's browser sign-in (OAuth with PKCE, MCP's sign-in standard) and gets a token for that address
+only. The administrator shares the addresses however they like. This replaces registering a client and pasting its token into the agent, and agents
+get in the same way on the console and on the Gateway.
+
+**A connection holds:**
+
+- **Its model properties**, in the format of today's external model connections: the provider and whether the outside agent's model runs in the
+  cloud or locally. The agent data rules match on them.
+- **Who may use it**: roles (or groups mapped to roles), as "The first version of permissions" describes. The sign-in checks them, and a person who
+  holds none is told so on the sign-in page, before any token exists. Removing the role, or the connection, stops the agent's next renewal.
+- **How long a sign-in lasts** before the agent opens the sign-in page again (today's refresh tokens last 12 hours; a connection sets its own length,
+  at most 365 days). An access token lasts 10 minutes, so access ends within 10 minutes of a removal.
+- **What it offers**, one of:
+  - **every operation the person may use** (the default, and what the `mcp` module offers today);
+  - **a published agent's definition, run by the outside agent's own model**: the agent's tools and scopes are the only tools offered and the
+    only data reached, its knowledge items are offered as resources with a search over them, its limits hold, and its instructions and skills
+    are the MCP server's instructions and prompts. The definition's model slot is not used;
+  - **published agents as tools** (`ask_<agent>`, below), alone or beside either of the above.
+
+**A token names its connection.** The agent names the address it wants a token for (MCP's resource indicator), the home writes it into the token as
+its audience, and the Gateway or console accepts the token only at that address: a token signed in for `/mcp/analysts-cloud` is refused at
+`/mcp/analysts-local`. The agent's OAuth client id is not trusted for anything, so the home accepts any agent's sign-in (dynamic registration or a
+public client); the connection is what the administrator controls.
+
+**Example.** The administrator publishes `/mcp/order-entry`, bound to the published agent `order-entry`: it reads the `orders` and `customers` models,
+writes `order` rows, and its knowledge holds the order rules. Its users are the role `order-desk`. Kim, who holds it, points Claude Desktop at the
+address, signs in once, and her agent gets exactly those tools and that knowledge; asked to change a price list, it has no tool for it. Lee, who does
+not hold `order-desk`, is refused at the sign-in.
+
+**Which guardrails hold, and how firmly.** The tools offered, the data reached, the knowledge offered, the limits and the person's own roles and data
+rules are enforced by the Gateway or the console. The instructions, skills and the focus they ask for are guidance the outside model follows in good
+faith; agent products differ in how far they use MCP's instructions, prompts and resources, and the enforced guardrails do not depend on them. The
+connection's model properties are what the person says by using that address: a person allowed a cloud and a local connection could point a cloud
+agent at the local one, and an agent product cannot be proven genuine (a desktop agent's sign-in returns to the person's own machine, where any program
+can send the same client id). So agent rules are guardrails for honest use; keeping data from a cloud model for certain is done with the person's
+roles and data rules.
+
+**`ask_<agent>`: a published agent as a tool.** The outside agent calls one tool with a question; our agent runs its own loop on its own model slot,
+with its instructions, knowledge and tools, calling operations as the person, and returns an answer and a conversation id for follow-ups. Only the
+answer reaches the outside model. The connection that offers the tool also holds the administrator's instructions for calling it:
+
+- **before**: instructions added to the agent's own for every question through this connection (for example "answer about order status only; never
+  give a customer's address");
+- **after**: a review of the answer before it is returned, with its own instructions (for example "refuse an answer that contains an email address,
+  a phone number or a price list"), run by the agent's model as a second step; an answer it refuses returns its sentence and nothing of the answer,
+  and both are recorded.
+
+The connection's data rules apply to the answer as well as the agent's own (the strictest wins): an agent on a local model that may read `finance`,
+called through a cloud connection whose rules refuse `finance`, returns no `finance` data. In an app's assistant panel there is no connection, and only
+the agent's own rules apply.
+
+**One definition, three places.** The author writes an agent once (`agent/1`); it runs in an app's panel on our model, in a Runner task unattended,
+and through a connection on the person's own model. AGENTS-4 builds the Gateway's side.
+
+**Open questions.** How the Gateway gets the agent data rules: today its `mcp` module applies none (an agent runs as the person, with the person's
+access rules and column masks); the likely way is that the console sends its `agent-policy.yml` with the Gateway's connections, as it sends deploys. The format of a connection (an extension of today's external model connection, or a new kind); whether the console's registered
+clients and pasted tokens go once connections exist; the screens (AGENTTOOLS-11's place); whether the review step may use another model slot.
 
 ### Matching calls that belong to no channel
 
