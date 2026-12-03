@@ -527,3 +527,16 @@ example the variable names of plan 33 SC31a).
 ## A server's record of an agent's call names its MCP client
 
 - **New: the Workspace's and the Gateway's audit entries of a call the console relays for an outside agent name the agent's MCP client.** The console sends the client's name with the call (the header `X-DbData-Mcp-Client`), and the server adds `MCP client '<name>'` to the details of its entry; the call is still recorded and decided as the person's own. A person's own call names no client. What to do: nothing; a report that reads the servers' audit can find an agent's calls by the client in `detail`.
+
+## Sample data of store projects, pasted rows that update, guarded seed loads
+
+- **Changed: rows pasted into a Store entity's grid update the rows whose key exists.** A pasted row whose key the entity holds updates that row
+  on the version read when it was pasted, and the others are inserted, in one write. The button says how many rows are added and how many are
+  updated before anything is sent. An empty cell clears the value of a row that is updated. A row someone changed since is refused, naming its key,
+  and nothing is written. What to do: nothing; a paste that relied on being refused for an existing key now updates it.
+- **New: the Sample tab of a store project.** It runs the draft's `samples/<model>/<entity>.sql` or `.yaml`, generates rows for an entity with
+  neither, and shows each entity's rows; the same seed shows the same rows. A store project's table files are typed by the entity they hold.
+  What to do: nothing.
+- **Changed: a seed load is refused when it would delete more than half of a table's rows.** The load names the seed's file, the table and the
+  counts, and changes nothing; confirming that seed loads it. `seeds/delete-guards.yaml` sets a seed's guard (`ref.status: {mode: none}`, or
+  `mode: ratio` with `maxRatio`). What to do: set `mode: none` for a seed that is meant to shrink its table freely.
