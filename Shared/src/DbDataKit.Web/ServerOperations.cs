@@ -81,7 +81,14 @@ public static class ServerOperations
     public static OperationCaller? CallerOf(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        if (context.ManagementTokenOrNull() is not { IsConsole: false } token) return null;
+        return context.ManagementTokenOrNull() is { } token ? CallerOf(token) : null;
+    }
+
+    /// <summary>The person a management token names, as an operation's caller here (<see cref="CallerOf(HttpContext)"/>); null for the console's own token, which names no person.</summary>
+    public static OperationCaller? CallerOf(ValidatedToken token)
+    {
+        ArgumentNullException.ThrowIfNull(token);
+        if (token.IsConsole) return null;
         return new OperationCaller(token.SubjectId, OperationEndpoints.RoleNames(ManagementAuthorization.Effective(token)), OperationConnection.Web)
         {
             Grants = OperationEndpoints.ProjectGrants(token.Projects, token.Client.Ceiling),

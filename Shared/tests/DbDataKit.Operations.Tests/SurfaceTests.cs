@@ -64,6 +64,22 @@ public sealed class SurfaceTests
         Assert.Equal(["role grant"], OperationSurface.RoleStoring([marked, unmarked, new Notes().Add]));
     }
 
+    /// <summary>A grant kept by its role names, as an identity home writes and lists the roles it assigns.</summary>
+    private static Operation<NoteRemoveInput, Removed> GrantByName(bool storesRoles) =>
+        new("role", storesRoles ? "name" : "name-unmarked", "Grants a person the roles a name gives", EffectClass.RepoFilesOnly, (_, input, _) =>
+        {
+            if (!ServerRoles.TryParse([input.Id], out var roles)) throw new OperationFailedException("not a role");
+            Granted[string.Join(',', ServerRoles.Names(roles))] = roles;
+            return Task.FromResult(new Removed(input.Id));
+        }) { TargetInput = ["id"], StoresRoles = storesRoles };
+
+    [Fact]
+    public void An_operation_that_stores_roles_may_turn_roles_into_names_and_back_and_no_other_may()
+    {
+        var problem = Assert.Single(OperationSurface.Audit("identity", [GrantByName(storesRoles: true), GrantByName(storesRoles: false)]));
+        Assert.StartsWith("identity role name-unmarked: its handler checks a role itself (calls ServerRoles.TryParse)", problem);
+    }
+
     [Fact]
     public void An_operation_that_stores_roles_is_still_reported_when_it_checks_a_role()
     {
