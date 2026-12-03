@@ -36,6 +36,7 @@ class SessionStart(unittest.TestCase):
         write(self.repo / "scripts" / "session-start.sh", SCRIPT.read_text(encoding="utf-8"), executable=True)
         write(self.repo / "scripts" / "dev-instance.sh", FAKE_PREPARE, executable=True)
         self.log = self.repo / ".dev" / "prepare.log"
+        self.packages = self.repo / "nuget" / "packages"
 
     def cleanup(self):
         # A background run may still hold its lock: wait for it before the folder goes.
@@ -45,7 +46,9 @@ class SessionStart(unittest.TestCase):
         shutil.rmtree(self.repo, True)
 
     def env(self, **extra):
-        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CODE_REMOTE", "DBDATAKIT_DEV_PREPARE_ON_START")}
+        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CODE_REMOTE", "DBDATAKIT_DEV_PREPARE_ON_START", "DBDATAKIT_KEEP_IKVM")}
+        # a NuGet cache of the test's own: the hook removes IKVM packages from the cache it is given, never the machine's
+        env["NUGET_PACKAGES"] = str(self.packages)
         env.update(extra)
         return env
 
@@ -130,6 +133,46 @@ class SessionStart(unittest.TestCase):
         self.assertEqual(0, result.returncode)
         self.wait_for_end()
         self.assertEqual(["start prepare"], self.starts())
+
+    def nuget_cache(self):
+        """A NuGet cache with two IKVM packages of 3 MB in all and one other package."""
+        for name, size in (("ikvm", 2), ("ikvm.msbuild", 1)):
+            write(self.packages / name / "8.11.2" / "lib.bin", "x" * (size * 1024 * 1024))
+        write(self.packages / "newtonsoft.json" / "13.0.3" / "lib.bin", "kept")
+
+    def test_in_a_cloud_session_it_removes_the_ikvm_packages_and_says_how_much_it_freed(self):
+        self.nuget_cache()
+        result, seconds = self.hook(CLAUDE_CODE_REMOTE="true", FAKE_PREPARE_SECONDS="0")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertLess(seconds, 5, "the hook waited for the deletion")
+        self.assertEqual(["newtonsoft.json"], sorted(p.name for p in self.packages.iterdir()))
+        self.assertIn("The IKVM packages were removed from the NuGet cache (3 MB freed)", result.stdout)
+        self.assertIn("DBDATAKIT_KEEP_IKVM=true keeps them", result.stdout)
+        # the folders moved out of the cache are deleted in the background
+        deadline = time.monotonic() + 10
+        while list(self.packages.parent.glob(".ikvm-removed.*")) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertEqual([], list(self.packages.parent.glob(".ikvm-removed.*")))
+        self.wait_for_end()
+
+    def test_the_variable_keeps_the_ikvm_packages(self):
+        self.nuget_cache()
+        result, _ = self.hook(CLAUDE_CODE_REMOTE="true", DBDATAKIT_KEEP_IKVM="true", FAKE_PREPARE_SECONDS="0")
+        self.assertEqual(0, result.returncode)
+        self.assertEqual(["ikvm", "ikvm.msbuild", "newtonsoft.json"], sorted(p.name for p in self.packages.iterdir()))
+        self.assertNotIn("IKVM", result.stdout)
+        self.wait_for_end()
+
+    def test_outside_a_cloud_session_the_ikvm_packages_stay(self):
+        self.nuget_cache()
+        result, _ = self.hook(DBDATAKIT_DEV_PREPARE_ON_START="1", FAKE_PREPARE_SECONDS="0")
+        self.assertEqual(0, result.returncode)
+        self.assertEqual(["ikvm", "ikvm.msbuild", "newtonsoft.json"], sorted(p.name for p in self.packages.iterdir()))
+        self.wait_for_end()
+
+    def test_with_no_ikvm_package_it_says_nothing_about_them(self):
+        result, _ = self.hook(CLAUDE_CODE_REMOTE="true", DBDATAKIT_DEV_PREPARE_ON_START="0")
+        self.assertEqual("", result.stdout)
 
 
 class Settings(unittest.TestCase):

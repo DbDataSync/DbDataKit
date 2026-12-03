@@ -193,6 +193,7 @@ makes every request without credentials the development administrator, so it is 
 ```
 
 `scripts/dev-instance.sh start` starts the four services with the flag and copies the Gateway's token to `.dev/token`.
+[docs/cloud-dev.md](../../../docs/cloud-dev.md) describes the development instance, its preview and its MCP tools.
 
 ## Audit and authorship
 
