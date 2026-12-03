@@ -14,5 +14,6 @@
     <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
     <ProjectReference Include="..\DbDataKit.Quality\DbDataKit.Quality.csproj" />
     <ProjectReference Include="..\DbDataKit.Access\DbDataKit.Access.csproj" />
+    <ProjectReference Include="..\DbDataKit.SampleData\DbDataKit.SampleData.csproj" />
   </ItemGroup>
 </Project>

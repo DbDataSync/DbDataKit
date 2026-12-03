@@ -13,8 +13,10 @@ attributes is not part of this spec; that is ad hoc mapping ([combine.md](combin
    sheet (the top 40 rows, the bottom 10, and every row a merged region touches).
 4. **Specify.** The agent writes or revises the spec from the map.
 5. **Extract and verify.** `Extractor.Extract(spec, workbook, context)` runs it and the spec's checks.
-6. **Describe.** Each table gets a core descriptor: typed fields with `x_kind: attribute` (until mapping binds them), a profile per field (`x_profile`: nulls, distinct count, up to five samples),
-   `x_row_count`, and provenance (`spec: extraction`, the spec id, the file name and version if the caller gave them).
+6. **Describe.** Each table comes out as a table document ([combine.md](combine.md#registering-ad-hoc-tables)): the typed `columns`, each row as a
+   list in that order, and `provenance` (`spec: extraction`, the spec id, the file name and version if the caller gave them). Registering it gives
+   the core descriptor: the typed fields with `x_kind: column` (until mapping binds them), a profile per field (`x_profile`: nulls, distinct count,
+   up to five samples), `x_row_count` and the provenance.
 
 ## The spec
 
