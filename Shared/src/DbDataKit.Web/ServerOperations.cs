@@ -21,6 +21,41 @@ public static class ServerOperations
     /// <summary>Where one operation is run: <c>/api/v1/operations/package/publish</c>.</summary>
     public static string RouteOf(string noun, string verb) => $"{Route}/{Uri.EscapeDataString(noun)}/{Uri.EscapeDataString(verb)}";
 
+    /// <summary>
+    /// The header the console sends with a call it relays for an outside agent: the name of the MCP client the agent called through, escaped as a URI component (a client's name may hold spaces and
+    /// letters outside ASCII). The server adds it to the details of its record of the call and reads it for nothing else: the call is decided as the person's own.
+    /// </summary>
+    public const string ClientHeader = "X-DbData-Mcp-Client";
+
+    /// <summary>The longest client name the server records; a longer one is cut there. The console's client names are no longer than this.</summary>
+    public const int ClientNameLength = 100;
+
+    /// <summary>The value of <see cref="ClientHeader"/> for a client's name.</summary>
+    public static string ClientHeaderValue(string client)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        return Uri.EscapeDataString(client);
+    }
+
+    /// <summary>
+    /// The MCP client a relayed call names (<see cref="ClientHeader"/>), or null when it names none. A value that is blank once read, or holds a control character, is given as
+    /// <c>(unreadable)</c>, so the record still says an agent's client was named; a name longer than <see cref="ClientNameLength"/> is cut there.
+    /// </summary>
+    public static string? ClientOf(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        string? value = context.Request.Headers[ClientHeader];
+        if (string.IsNullOrEmpty(value)) return null;
+        var name = Uri.UnescapeDataString(value).Trim();
+        if (name.Length == 0 || name.Any(char.IsControl)) return Unreadable;
+        return name.Length > ClientNameLength ? name[..ClientNameLength] : name;
+    }
+
+    private const string Unreadable = "(unreadable)";
+
+    /// <summary>How a record's details name the MCP client: <c>MCP client 'claude-desktop'</c>.</summary>
+    public static string ClientDetail(string client) => $"MCP client '{client}'";
+
     /// <summary>Maps the listing and one route per operation. The routes are under <see cref="ManagementAuthentication.ApiPrefix"/>, so the token check of the management API has run before them.</summary>
     /// <param name="endpoints">The server's routes.</param>
     /// <param name="catalog">The server's operations: the same ones its screens and command line call.</param>
