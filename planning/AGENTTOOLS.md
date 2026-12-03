@@ -452,9 +452,22 @@ the agent's own rules apply.
 **One definition, three places.** The author writes an agent once (`agent/1`); it runs in an app's panel on our model, in a Runner task unattended,
 and through a connection on the person's own model. AGENTS-4 builds the Gateway's side.
 
-**Open questions.** How the Gateway gets the agent data rules: today its `mcp` module applies none (an agent runs as the person, with the person's
-access rules and column masks); the likely way is that the console sends its `agent-policy.yml` with the Gateway's connections, as it sends deploys. The format of a connection (an extension of today's external model connection, or a new kind); whether the console's registered
-clients and pasted tokens go once connections exist; the screens (AGENTTOOLS-11's place); whether the review step may use another model slot.
+**The agent data rules on every server.** One `agent-policy.yml`, in today's format, holds the rules for the console, the Gateways and the Runners:
+a rule's `match` may also name the kind of server (`server-kind: console | gateway | runner`) and a server or a server group (`server: edge-gateway`,
+`server-group: edge`), so the Gateway's rules can be stricter than the console's, or the other way round, in the same file. The console sends each
+managed server the policy with its connections, as it sends deploys, and each server applies the rules that match it. Settings that only make sense on
+one side are added as they turn out to be needed. Example: `match: { server-kind: gateway, model-location: cloud }` with `actions: { finance: refuse }`
+keeps `finance` from cloud agents on every Gateway, while the console's own agents keep their rules.
+
+**Pasted tokens stay.** Registering an MCP client and giving its token to the agent (today's way on the console) stays beside the sign-in, as the
+way an agent that cannot open a browser gets in; personal access tokens may later work the same way.
+
+**The `ask_<agent>` review step** runs on the agent's own model slot.
+
+**Screens.** Administrators build and publish connections on admin screens (with AGENTTOOLS-11's screens of the rules and clients); what an end user
+sees of an agent is a component an app renders (its assistant panel), not a screen of its own.
+
+**Open questions.** The format of a connection (an extension of today's external model connection, or a new kind).
 
 ### Matching calls that belong to no channel
 
