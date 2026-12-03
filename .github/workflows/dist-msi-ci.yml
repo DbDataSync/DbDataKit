@@ -12,7 +12,16 @@ on:
         description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs everything a push runs."
         type: string
         default: ''
+      msi_timeout_seconds:
+        description: "The bound on each msiexec call of dist/tests/msi-e2e.ps1; empty: the script's own."
+        type: string
+        default: ''
   workflow_dispatch:
+    inputs:
+      msi_timeout_seconds:
+        description: "The bound on each msiexec call of dist/tests/msi-e2e.ps1 (empty: the script's own); a bound of 1 shows what a hang leaves in the log."
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -115,8 +124,10 @@ jobs:
         with:
           name: msi
           path: msi
+      # Below the job's timeout, so a wait that outlasts the script's own bounds fails this step and the logs are still uploaded.
       - name: Install, upgrade and remove ${{ matrix.display }}
         shell: pwsh
+        timeout-minutes: 15
         run: |
           $args = @{
             Msi1 = "$PWD\msi\${{ matrix.product }}\v1.msi"
@@ -128,9 +139,11 @@ jobs:
           if ('${{ matrix.service }}') { $args.ServiceName = '${{ matrix.service }}' }
           if ('${{ matrix.runs }}' -eq 'true') { $args.ServiceRuns = $true }
           if ('${{ matrix.path }}' -eq 'true') { $args.OnPath = $true }
+          if ('${{ inputs.msi_timeout_seconds }}') { $args.MsiTimeoutSeconds = [int]'${{ inputs.msi_timeout_seconds }}' }
           ./dist/tests/msi-e2e.ps1 @args
+      # The installer's logs and the script's own (<display>-e2e.log), also when the job was cancelled: its own log is then lost.
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: failure() || cancelled()
         with:
           name: msi-logs-${{ matrix.product }}
           path: ${{ runner.temp }}/*.log

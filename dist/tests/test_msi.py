@@ -319,5 +319,50 @@ class BuildTests(unittest.TestCase):
             self.assertEqual([], [line for line in self.table("Environment").splitlines()[3:] if line.strip()])
 
 
+class EndToEndScriptTests(unittest.TestCase):
+    """What keeps dist/tests/msi-e2e.ps1 from hanging until the job's timeout, checked here because the script itself needs Windows."""
+
+    SCRIPT = DIST / "tests" / "msi-e2e.ps1"
+    WORKFLOW = DIST.parent / ".github" / "workflows" / "dist-msi-ci.yml"
+
+    def code_lines(self):
+        text = self.SCRIPT.read_text(encoding="utf-8")
+        text = text[text.index("#>") + 2:]                     # the synopsis
+        return [line.split("#")[0] for line in text.splitlines() if not line.lstrip().startswith("#")]
+
+    def test_the_script_parses(self):
+        text = self.SCRIPT.read_text(encoding="utf-8")
+        from test_suite import PWSH, check_balanced
+        check_balanced(text)
+        if PWSH:
+            command = (f"$e=$null;[void][System.Management.Automation.Language.Parser]::ParseFile('{self.SCRIPT}',[ref]$null,[ref]$e);"
+                       "if($e){$e|Out-String;exit 1}")
+            r = subprocess.run([PWSH, "-NoProfile", "-Command", command], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_no_wait_is_without_a_bound(self):
+        code = "\n".join(self.code_lines())
+        # Start-Process -Wait, Start-Service and Stop-Service wait for as long as the process runs or the service says it is starting or stopping.
+        for unbounded in ("-Wait", "Start-Service", "Stop-Service", "Wait-Process", "WaitForExit()"):
+            self.assertNotIn(unbounded, code)
+        self.assertEqual(1, code.count("Start-Process msiexec.exe"), "every msiexec call goes through RunMsiexec")
+        self.assertIn("$p.WaitForExit($MsiTimeoutSeconds * 1000)", code)
+        self.assertIn("WaitForStatus('Running', [TimeSpan]::FromSeconds($ServiceTimeoutSeconds))", code)
+        self.assertIn("TIMED OUT: msiexec $arguments has not ended", code)
+        self.assertIn("Start-Transcript", code)
+
+    def test_the_step_ends_before_the_job_and_its_logs_are_uploaded_when_it_fails_or_is_cancelled(self):
+        text = self.WORKFLOW.read_text(encoding="utf-8")
+        job = text[text.index("\n  windows:"):text.index("\n  pairing:")]
+        job_minutes = int(job.split("timeout-minutes:")[1].split()[0])
+        step = job[job.index("- name: Install, upgrade and remove"):]
+        step_minutes = int(step.split("timeout-minutes:")[1].split()[0])
+        self.assertLess(step_minutes + 5, job_minutes)        # checkout and the download of the MSIs take a few minutes
+        upload = step[step.index("actions/upload-artifact"):]
+        self.assertIn("if: failure() || cancelled()", upload)
+        self.assertIn("${{ runner.temp }}/*.log", upload)       # the installer's logs and the script's transcript (<display>-e2e.log)
+        self.assertIn("$args.MsiTimeoutSeconds", step)
+
+
 if __name__ == "__main__":
     unittest.main()
