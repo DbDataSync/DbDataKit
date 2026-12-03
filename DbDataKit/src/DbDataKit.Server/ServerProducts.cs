@@ -37,7 +37,7 @@ public static class ServerProducts
     /// <summary>
     /// The calls of a runner's API that a console relays, one row each (plan 33 UE06, UE08, UE10 and UE11, plan 24a UC09 and the screens before them), with the role the runner itself asks for: owner decision of 2026-11-08, a console writes to a runner route by route
     /// and as the signed-in person, whose roles the relay checks before it forwards anything. Every other call of a runner (a product's report of its decisions, a webhook, any other write, any other method) is not a console's, whoever signed in.
-    /// The roles are those of <c>DbDataKit.Runner.Api</c> (<c>RunnerApi</c>, <c>RunnerGroupApi</c>, <c>RunnerPublishApi</c>, <c>RunnerLineageApi</c>); a test pins each row to what the runner answers.
+    /// The roles are those of <c>DbDataKit.Runner.Api</c> (<c>RunnerApi</c>, <c>RunnerGroupApi</c>, <c>RunnerPublishApi</c>, <c>RunnerLineageApi</c>, and <c>OutboundApi</c> of <c>DbDataKit.Web</c>); a test pins each row to what the runner answers.
     /// </summary>
     public static readonly IReadOnlyList<RunnerRoute> RunnerRoutes =
     [
@@ -105,6 +105,11 @@ public static class ServerProducts
         new("POST", "api/v1/bindings/{name}/integration/{name}/test", ServerRole.Admin),                    // UI08: try a slot's binding (never a value in the answer)
         new("PUT", "api/v1/settings/require_signatures", ServerRole.Admin),                                // UE08
         new("PUT", "api/v1/settings/require_trial_run", ServerRole.Admin),                                 // IX16
+        new("PUT", "api/v1/trust/integration/keys", ServerRole.Admin),                                      // the Publishing card's trust store: add a publisher key
+        new("POST", "api/v1/trust/integration/{name}/revoke", ServerRole.Admin),                            // and revoke one ({name} is its key id)
+        new("GET", "api/v1/outbound", ServerRole.Viewer),                                                   // the Outbound list card: the group's list, this instance's additions, the connections it leaves out
+        new("POST", "api/v1/outbound/check", ServerRole.Admin),                                             // the connections a list would cut off, nothing stored
+        new("PUT", "api/v1/outbound", ServerRole.Admin),                                                    // store the group's list (audited by the runner)
         new("PUT", "api/v1/posture-choices", ServerRole.Admin),                                                    // R19: choose a loosened default (confirmed) or take it back; audited by the runner
         new("PUT", "api/v1/instances/{id}/labels", ServerRole.Admin),                                      // UE11
         new("POST", "api/v1/tracking/divergences/{id}/resolve", ServerRole.Admin),                         // E18: archive or reset the runner's copy from the common point (audited by the runner)
@@ -177,6 +182,10 @@ public static class ServerProducts
         ("GET", "api/v1/state/maintenance", ServerRole.Viewer),     // 29b C05: maintenance mode and whether it is idle
         ("POST", "api/v1/state/maintenance", ServerRole.Admin),     // 29b C05: put it into maintenance or out of it; audited by the server
         ("GET", "api/v1/state/move", ServerRole.Viewer),            // 29b C06: the progress of a move of its state
+        // the outbound list of its group, on the Workspaces page: read it (viewer), check what a list would cut off and save it (administrator); the server checks the same roles
+        ("GET", "api/v1/outbound", ServerRole.Viewer),
+        ("POST", "api/v1/outbound/check", ServerRole.Admin),
+        ("PUT", "api/v1/outbound", ServerRole.Admin),
         ("POST", "api/v1/projects", ServerRole.Admin),
         ("GET", "api/v1/projects/{p}/workspaces", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces", ServerRole.Author),
@@ -202,8 +211,10 @@ public static class ServerProducts
         ("POST", "api/v1/projects/{p}/workspaces/{id}/compile", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/lowered", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/sample", ServerRole.Viewer),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/store-sample", ServerRole.Viewer),   // a store draft's sample rows per entity (the Sample tab), made on a copy, read only
         ("POST", "api/v1/projects/{p}/workspaces/{id}/import-preview", ServerRole.Viewer),   // plan 33 SC20k: the mapped models the catalog cache would make, on a copy
         ("POST", "api/v1/projects/{p}/workspaces/{id}/lineage", ServerRole.Viewer),   // plan 33 SC20h: the column lineage of a Build draft, read only
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/seeds", ServerRole.Viewer),   // a build or store draft's seeds run as a deploy would run them, read only, no target opened
         // plan 33 SC22k: a Sync draft's scripts (read); the route that tested one answers that a script is tested on a Runner (the set's task script-test, through the console's deploy)
         ("GET", "api/v1/projects/{p}/workspaces/{id}/scripts", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/script-test", ServerRole.Author),

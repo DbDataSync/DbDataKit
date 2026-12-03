@@ -9,8 +9,11 @@ import { followStagedRun } from './SyncProvisioningPanel'
 /** The step the task `deploy` records its report as (`DbDataKit.DataModel.Runner`, `ModelDeploySteps.Report`). */
 export const DeployStep = 'deploy-report'
 
-/** What a run of `deploy` reports (the step `deploy-report`): what it did or would do to the model's schema. */
-export interface DeployReport { model: string; schema: string; engine: string; action: 'create' | 'expand' | 'none' | string; dryRun: boolean; applied: boolean; statements: string[]; blocked: string[]; notes: string[] }
+/** What loading one seed did, or would do, to its entity's table (`ModelSeedChange`): the seed's rows and the rows inserted, updated and deleted. */
+export interface SeedChange { table: string; file: string; rows: number; inserted: number; updated: number; deleted: number }
+
+/** What a run of `deploy` reports (the step `deploy-report`): what it did or would do to the model's schema, and to the rows of its seeds' tables (none when the package carries no seed). */
+export interface DeployReport { model: string; schema: string; engine: string; action: 'create' | 'expand' | 'none' | string; dryRun: boolean; applied: boolean; statements: string[]; blocked: string[]; notes: string[]; seeds?: SeedChange[] | null }
 
 /** The step the task `contract` records its report as (`ModelContractSteps.Report`). */
 export const ContractStep = 'contract-report'
@@ -55,13 +58,26 @@ export const deployReportOf = (run: StagedRun): DeployReport | null => reportOf<
 /** The contract report a run recorded, or null. */
 export const contractReportOf = (run: StagedRun): ContractReport | null => reportOf<ContractReport>(run)
 
-/** Whether a dry run's report allows the deploy itself: it planned a change and nothing is blocked (a blocked change is the contract step's, not a deploy's). */
-export const canApply = (report: DeployReport | null): boolean => !!report && report.dryRun && report.statements.length > 0 && report.blocked.length === 0
+/** Whether a seed's load changes any row of its table. */
+export const seedChanges = (c: SeedChange): boolean => c.inserted + c.updated + c.deleted > 0
+
+/** Whether a dry run's report allows the deploy itself: it planned a change to the tables or to a seed's rows, and nothing is blocked (a blocked change is the contract step's, not a deploy's). */
+export const canApply = (report: DeployReport | null): boolean =>
+  !!report && report.dryRun && report.blocked.length === 0 && (report.statements.length > 0 || (report.seeds ?? []).some(seedChanges))
+
+/** A seed's line: what its load does, or would do, to its table. */
+export function seedLine(c: SeedChange, dryRun: boolean): string {
+  if (!seedChanges(c)) return `${c.table}: ${c.rows} row(s) from ${c.file}, already in the table.`
+  const counts = `${c.inserted} inserted, ${c.updated} updated, ${c.deleted} deleted`
+  return `${c.table}: ${c.rows} row(s) from ${c.file}, ${dryRun ? `would be ${counts}` : counts}.`
+}
 
 /** What a report says in a sentence. */
 export function reportLine(r: DeployReport): string {
   const where = `${r.schema} (${r.engine})`
-  if (r.action === 'none') return `The tables of ${r.model} in ${where} are what the model says: nothing to do.`
+  if (r.action === 'none') return (r.seeds ?? []).some(seedChanges)
+    ? `The tables of ${r.model} in ${where} are what the model says; ${r.dryRun ? 'a deploy would change the rows of its seeds' : 'the deploy loaded its seeds'}.`
+    : `The tables of ${r.model} in ${where} are what the model says: nothing to do.`
   const [verb, done] = r.action === 'create' ? ['create', 'created'] : ['expand', 'expanded']
   if (r.dryRun) return `A deploy would ${verb} the tables of ${r.model} in ${where}: ${r.statements.length} statement(s)${r.blocked.length > 0 ? `, ${r.blocked.length} blocked` : ''}.`
   return r.applied ? `Deployed: ${done} the tables of ${r.model} in ${where}.` : `Not deployed: the tables of ${r.model} in ${where} were left as they were.`
@@ -107,6 +123,19 @@ export function DeployResult({ result }: { result: Deployed }) {
           {report.statements.map((s, i) => <div key={i} className="mono hint" data-testid="wsp-deploy-statement">{s}</div>)}
           {report.blocked.map((s, i) => <div key={i} className="error" data-testid="wsp-deploy-blocked">Blocked: {s}</div>)}
           {report.notes.map((s, i) => <div key={i} className="hint" data-testid="wsp-deploy-note">{s}</div>)}
+          {(report.seeds ?? []).length > 0 && (
+            <table className="table" data-testid="wsp-deploy-seeds">
+              <thead><tr><th>Seed</th><th>Rows</th><th>Inserted</th><th>Updated</th><th>Deleted</th></tr></thead>
+              <tbody>
+                {report.seeds!.map((c) => (
+                  <tr key={c.table} data-testid="wsp-deploy-seed" data-table={c.table} data-inserted={c.inserted} data-updated={c.updated} data-deleted={c.deleted} title={seedLine(c, report.dryRun)}>
+                    <td className="mono">{c.table} <span className="hint">({c.file})</span></td>
+                    <td>{c.rows}</td><td>{c.inserted}</td><td>{c.updated}</td><td className={c.deleted > 0 ? 'error' : ''}>{c.deleted}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </>
       )}
     </div>
@@ -146,7 +175,7 @@ export function ContractResult({ result }: { result: Deployed }) {
  * to a connection the Runner holds, and runs the manual task `deploy` of that staged version for the signed-in person without writing; **Deploy** runs it again on the same version, writing. The login is the Runner's; this server holds none.
  * The stage is the console's deploy of the build and the runs go through the console as the person (Design: docs/publishing.md#runs-of-a-deployed-build): the Workspace server only builds.
  */
-export function StoreDeployPanel({ project, id, paths }: { project: string; id: string; paths: readonly string[] }) {
+export function StoreDeployPanel({ project, id, paths, seedsOnly = false }: { project: string; id: string; paths: readonly string[]; seedsOnly?: boolean }) {
   const models = modelsOf(paths)
   const [chosen, setChosen] = useState('')
   const model = chosen !== '' && models.includes(chosen) ? chosen : (models[0] ?? '')
@@ -203,7 +232,11 @@ export function StoreDeployPanel({ project, id, paths }: { project: string; id: 
   if (models.length === 0) return <div className="hint" data-testid="wsp-deploy-no-model">No model yet: a model's tables are deployed once the draft has one.</div>
   return (
     <div data-testid="wsp-deploy">
-      <div className="hint" style={{ marginBottom: 6 }}>Creates the tables of a model, or adds what the model has gained, on a Runner: the draft is built and the model's package staged there (not served), then its task deploy runs for you with the Runner's login. A dry run comes first and writes nothing; removing a column or a table is never done here.</div>
+      <div className="hint" style={{ marginBottom: 6 }}>
+        {seedsOnly
+          ? 'What a deploy of a model would load from its seeds on a Runner: the draft is built and the model\'s package staged on the channel (not served), then its task deploy runs for you as a dry run with the Runner\'s login, and each seed\'s inserts, updates and deletes are counted against the table there. Deploy creates or expands the tables and loads the seeds.'
+          : 'Creates the tables of a model, or adds what the model has gained, on a Runner: the draft is built and the model\'s package staged there (not served), then its task deploy runs for you with the Runner\'s login. A dry run comes first and writes nothing; removing a column or a table is never done here.'}
+      </div>
       <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <select className="input mono" aria-label="Model" value={model} onChange={(e) => { setChosen(e.target.value); setConnection(null); dry.reset(); apply.reset(); plan.reset(); contract.reset() }} data-testid="wsp-deploy-model">
           {models.map((m) => <option key={m} value={m}>{m}</option>)}
@@ -222,7 +255,7 @@ export function StoreDeployPanel({ project, id, paths }: { project: string; id: 
       {dry.data && <DeployResult result={dry.data} />}
       {apply.data && <DeployResult result={apply.data} />}
 
-      <div style={{ marginTop: 18 }} data-testid="wsp-contract">
+      {!seedsOnly && <div style={{ marginTop: 18 }} data-testid="wsp-contract">
         <div className="hint" style={{ marginBottom: 6 }}>The contract step removes what the model no longer has (a column is dropped) and makes required what it now requires. Read the plan first; what runs is exactly the plan you approve, and only once no published dashboard, report, app or model member reads what it drops (or you allow each by name, which is recorded).</div>
         <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <button type="button" className="btn" disabled={busy || !runner || channel.trim() === ''} data-testid="wsp-contract-plan" onClick={() => { contract.reset(); plan.mutate() }}>{plan.isPending ? 'Reading the plan...' : 'Plan the contract'}</button>
@@ -236,7 +269,7 @@ export function StoreDeployPanel({ project, id, paths }: { project: string; id: 
         <ErrorBanner error={plan.error ?? contract.error} />
         {plan.data && <ContractResult result={plan.data} />}
         {contract.data && <ContractResult result={contract.data} />}
-      </div>
+      </div>}
     </div>
   )
 }

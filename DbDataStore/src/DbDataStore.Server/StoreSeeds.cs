@@ -23,16 +23,11 @@ public sealed class StoreSeeds : IModelSeedLoader
     {
         try
         {
-            var set = Seeds.Load(seedsRoot);
-            set = InSchema(Only(set, model.Name), model.Name, schema);
+            // the model's own seeds, named for the schema, refused for dated entities and shared-table instances as the Workspace's preview refuses them
+            var set = ModelSeedSet.Of(Seeds.Load(seedsRoot), model, schema);
             if (set.IsEmpty) return [];
-            if (model.Instances == InstanceMode.Column)
-                throw new SampleDataException($"{FirstFile(set)}: the model {model.Name} keeps its instances in shared tables, where every key starts with the instance; seeds are loaded into a model whose instances have tables of their own.");
-            foreach (var entity in model.Entities.Where(e => e.History == HistoryMode.EffectiveDated))
-                if (set.Fills($"{schema}.{entity.Name}"))
-                    throw new SampleDataException($"{FileOf(set, $"{schema}.{entity.Name}")}: `{entity.Name}` keeps its history in dated versions, so a key has several rows; a seed fills an entity that keeps one row per key.");
 
-            var shapes = Shapes(model, schema);
+            var shapes = ModelSeedSet.Shapes(model, schema);
             using var data = DbDataKit.SampleData.Seeds.Run(set, shapes);
             var dialect = DialectCatalog.For(new EngineId(engine));
             var gate = new WriteGate(new KeepOpen(new AdoWriteExecutor(connection, dialect)), new WriteGateOptions("store-seeds", new MemoryStatementLog()));
@@ -61,42 +56,6 @@ public sealed class StoreSeeds : IModelSeedLoader
     }
 
     private static ModelSeedChange Change(SeedChanges c) => new(c.Table, c.File, c.Rows, c.Inserted, c.Updated, c.Deleted);
-
-    /// <summary>The seeds of one model: its own folder's queries and table files (a model's seeds are named <c>&lt;model&gt;.&lt;entity&gt;</c> by their folder).</summary>
-    private static TableQuerySet Only(TableQuerySet set, string model)
-    {
-        bool Mine(string name) => name.StartsWith(model + ".", StringComparison.OrdinalIgnoreCase);
-        return set with { Queries = [.. set.Queries.Where(q => Mine(q.Name))], Tables = [.. set.Tables.Where(t => Mine(t.Name))] };
-    }
-
-    /// <summary>
-    /// The seeds named for the schema the deploy writes (the model's name by default, another for a copy or an instance in a schema of its own). A seed query that reads another seed's table by the model's name reads it
-    /// under the schema it is loaded into only when the two are the same.
-    /// </summary>
-    private static TableQuerySet InSchema(TableQuerySet set, string model, string schema)
-    {
-        if (string.Equals(model, schema, StringComparison.Ordinal)) return set;
-        string Renamed(string name) => schema + name[model.Length..];
-        return set with { Queries = [.. set.Queries.Select(q => q with { Name = Renamed(q.Name) })], Tables = [.. set.Tables.Select(t => t with { Name = Renamed(t.Name) })] };
-    }
-
-    /// <summary>The entities of the model as the seed runner's table shapes: <c>schema.entity</c>, the attributes with DuckDB's type for each, NOT NULL for a required or key attribute, and the entity's key.</summary>
-    internal static IReadOnlyList<TableShape> Shapes(DataModel model, string schema)
-    {
-        var duck = DialectCatalog.For(EngineId.DuckDb);
-        return [.. model.Entities.Select(e => new TableShape($"{schema}.{e.Name}",
-            [.. e.Attributes.Select(a =>
-            {
-                var type = duck.ColumnType(a.Canonical);
-                if (!type.IsMapped) throw new SampleDataException($"`{e.Name}.{a.Name}` is `{a.Type}`, which a seed cannot hold ({type.Note}).");
-                return new ColumnShape(a.Name, type.Result!, !(a.Required || e.Key.Contains(a.Name)));
-            })],
-            e.Key))];
-    }
-
-    private static string FirstFile(TableQuerySet set) => set.Queries.Select(q => q.File).Concat(set.Tables.Select(t => t.File)).First();
-
-    private static string FileOf(TableQuerySet set, string table) => set.Find(table)?.File ?? set.FindTable(table)?.File ?? table;
 
     private static async Task<bool> ExistsAsync(WriteGate gate, ISqlDialect d, string table, CancellationToken ct)
     {

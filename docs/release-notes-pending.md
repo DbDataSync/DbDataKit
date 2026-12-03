@@ -435,6 +435,7 @@ example the variable names of plan 33 SC31a).
 - **Breaking: the Workspace's outbound list is kept in its state, and an `outbound:` line in `server.yaml` stops the start.** The message says where the list is edited now. What to do: if the Workspace's `server.yaml` has an `outbound:` line, run `dbdataworkspace outbound set` with the same entries, then remove the line.
 - **Changed: the console a server joined, the console it announces itself to and its telemetry endpoint are allowed without an entry, and the join, the announcement and the telemetry export of the Workspace go through its list.** Before, these three connections were not checked. What to do: nothing.
 - **New: the list is edited on a screen, with `outbound set`, and by `PUT /api/v1/outbound`.** The card **Outbound list** is on the Runner's Packages page and on the Workspace's page in the console; `dbdatarunner outbound show|set|clear` and `dbdataworkspace outbound show|set|clear` do the same for a scripted install. A change is used at once, and by the other instances of a group within 10 seconds (`outbound_refresh_seconds` in `server.yaml` changes the interval). `GET /api/v1/outbound` shows the list and the destinations the server added itself, labelled "added by the service". A change is audited as `outbound.set`. What to do: nothing.
+- **Fixed: through the console, the Runner's Outbound list card and the add and revoke of a publisher key on its Publishing card reach the Runner.** The console refused these calls with 403 for every person, because its relay table for a Runner did not list them. A viewer now reads the outbound list; an administrator checks, saves and clears it, and adds or revokes a key. What to do: nothing.
 
 ## The console answers MCP
 
@@ -630,3 +631,12 @@ example the variable names of plan 33 SC31a).
   right to create and drop a table in `dbo` (SQL Server) or `public` (PostgreSQL).
 - **Changed: `dbdatasync driver install` refuses a driver id that is already installed before it installs the driver's library.** It used to install
   the library and then refuse. What to do: nothing.
+
+## A Seeds tab for build and store projects
+
+- **New: the Seeds tab of a build or store draft.** It lists each seed with its table, its row count, its key, its delete guard and its first rows
+  in the grid, run in the Workspace server as a deploy runs them; a seed a deploy would refuse shows its message. **Add seed** writes a new seed for
+  a table of the model that has none and opens it in Files. The Workspace's management API has the call `POST .../{id}/seeds` (viewer), and the
+  console relays it. What to do: nothing.
+- **New: a store model's dry run shows its seeds.** The Deploy tab and the Seeds tab list, after **Dry run**, the rows each seed would insert,
+  update and delete in the channel, and **Deploy** is offered when only a seed would change rows. What to do: nothing.

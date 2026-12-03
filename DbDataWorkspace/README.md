@@ -185,6 +185,44 @@ Example: the model `mdm` has the entities `territory` and `customer`, and the dr
 **Sample**, sets the scale to 20 and clicks **Sample**. `mdm.territory` shows its two rows "from samples/mdm/territory.yaml", and `mdm.customer`
 shows "20 rows, generated from its attributes".
 
+## A project's seeds
+
+A seed is the rows of a reference table that a project keeps in `seeds/<schema>/<table>.yaml` or `.sql` and that every deploy loads, the same in
+each channel. After a load, the table holds exactly the seed's rows: new keys are inserted, changed rows are updated and other keys are deleted
+(`DbDataKit.SampleData`'s README, "Seeds"). The **Seeds** tab of a build or store draft shows them. It is in the row of tabs under Files, with
+**Changes** and **History**.
+
+The tab lists each seed with its table, its file, how many rows it has, its key and its delete guard, then its first 50 rows in the grid. In a build
+project it also names the connections the seed is loaded on, which are those of the mapped model the seed fills. Clicking the file opens it in
+Files: a `.yaml` seed in the grid with **YAML** one click away, a `.sql` seed in the file editor. **Preview** runs the seeds again after a file was
+saved.
+
+Where a seed's table comes from:
+
+- A build project: a mapped model (`models/<schema>/<table>.yml`), so `seeds/raw/customers.yaml` fills `raw.customers`.
+- A store project: an entity of a model, so `seeds/mdm/territory.yaml` fills the entity `territory` of `models/mdm.yaml`. A seed whose folder names
+  no model of the draft is listed as an error.
+
+The Workspace server runs the seeds in its own process, as a deploy runs them, in an in-memory DuckDB that reads only the draft's `seeds/` and
+`models/`. It writes nothing and does not open a target. A seed a deploy would refuse is shown with its message, file and line, for example
+two rows with the same key: "seeds/mdm/territory.yaml, lines 3 and 4 ...". Edits not yet saved are left out of the run, and the tab says how many
+there are.
+
+**Add seed** (author) lists the tables of the model that have a key and no seed. The person picks one and a form: its rows in the grid (`.yaml`,
+written with the table's columns and no rows) or a query (`.sql`). The file is written into the draft and opens in Files.
+
+What a deploy would load:
+
+- A store project: the tab shows the Deploy tab's form without the contract. **Dry run** builds the draft, has the console deploy the build to a
+  Runner's channel, and runs the model's task `deploy` there with `dry_run`, which changes no table. The result lists each seed with the rows the load would insert, update and delete in that channel.
+- A build project: the tab says that the count is not offered. A build project's seeds are loaded by the task `seeds` of its operations package, and
+  this Workspace does not build that package yet.
+
+Example: the store model `mdm` has the entities `territory` and `customer`. Ana opens **Seeds**, picks `mdm.territory` and clicks **Add seed**. The
+draft gets `seeds/mdm/territory.yaml` with `columns: [code, name]` and `rows: []`, and the file opens in the grid. She types two rows, saves and
+clicks **Preview**: the seed shows "2 rows, key code; a load may delete at most 50% of its rows (the default)". She types `dev` in **Channel** and
+clicks **Dry run**: the row for `mdm.territory` shows 2 inserted, 0 updated and 0 deleted.
+
 ## How long Build's engine may run
 
 The Workspace server runs Build's engine in its own process for a build project: the check, compile, the compiled text of one model, sample runs,
@@ -276,6 +314,7 @@ is taken, a file too large or not text) answers 422 with its sentence, and nothi
 | `PUT .../{id}/files/{path}` `{content}`, `DELETE .../{id}/files/{path}`, `POST .../{id}/move` `{from, to}` | author, the owner (text files of at most 1 MiB; a path stays inside the draft and never names `.git`; saves are not history, the commit is) |
 | `POST .../{id}/commit`, `POST .../{id}/push` | author, the owner |
 | `POST .../{id}/merge` | approver (a project that follows a git remote is pushed to, never merged here) |
+| `POST .../{id}/seeds` `{limit?}` | viewer (a build or store draft's seeds run as a deploy runs them: the tables a seed can fill, each seed's rows, at most `limit` of them (50; 1 to 500), and its delete guard; nothing is written) |
 | `GET .../{id}/builds/{build}/contents`, `GET .../{id}/builds/{build}/files/{sha256}` | viewer (what a build holds to send, its record and each file by hash: what the console reads to deploy it) |
 | `GET /api/v1/operations` | viewer (the Workspace's operations, with their roles, traits and schemas: what the console offers to agents) |
 | `POST /api/v1/operations/{noun}/{verb}` | the needs the operation lists: a role on the whole server, or in the project its `project` input names (a person's call; the console's own token is refused) |
@@ -295,7 +334,7 @@ the person approved it ([docs/agent-tools.md](../docs/agent-tools.md#the-workspa
 `{"project":"territories","workspace":"<draft id>","path":"models/regions.yaml","content":"..."}` writes the file as the person the token
 names, and is refused with "A workspace is its owner's." when the draft is someone else's.
 
-The console relays an explicit table of these (`ServerProducts.WorkspaceRoutes` in `DbDataKit.Server`: 53 routes, each with its role, checked at the relay against what the person holds, in the route's project too, and by the server again), not the whole API. The relay does not check the role of a call the server answers with an operation (`ServerProducts.WorkspaceOperationRoutes`): it forwards the call, and the operation refuses it with its own sentence.
+The console relays an explicit table of these (`ServerProducts.WorkspaceRoutes` in `DbDataKit.Server`: 58 routes, each with its role, checked at the relay against what the person holds, in the route's project too, and by the server again), not the whole API. A route the table leaves out is refused at the console (403) for everyone, so a screen that calls it fails; the test `WorkspaceRelayTableTests` in `DbDataKit.Server.Tests` builds a Workspace server and fails when a route it maps is neither in the table nor listed there as one the console does not relay (`/api/v1/info`, one project's record, a move of the state, and the operations, which the console runs itself for its agents). The relay does not check the role of a call the server answers with an operation (`ServerProducts.WorkspaceOperationRoutes`): it forwards the call, and the operation refuses it with its own sentence.
 
 ## Build and test
 
