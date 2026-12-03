@@ -134,7 +134,7 @@ Each service's program only runs and configures its service. Everything else is 
 ## How our code calls our code
 
 - **One part of the suite calls another in the same process, as a library.** Our code never starts one of our own programs and parses what it prints.
-- **A separate process is used only for**:
+- **A separate process is used only for** the cases below; any other is a change to this architecture:
   - an external program: git, a database's own tool, a browser;
   - isolation, so a crash or a hang does not take the service down (each Runner task runs in its own process for this);
   - a security sandbox, so code cannot reach the service's memory, files or network;
