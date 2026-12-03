@@ -17,8 +17,12 @@ public sealed class GatewayCommandSurfaceTests
 
     private static string GoldenFile([CallerFilePath] string source = "") => Path.Combine(Path.GetDirectoryName(source)!, "Golden", "mcp-tools.txt");
 
-    // the operations' names, traits and roles: nothing here runs them, so they need no services
-    private static IReadOnlyList<Operation> Operations => new GatewayOperations(null!, null!, null!, () => null, null!, null!).All;
+    // the operations' names, traits and roles: nothing here runs them, so they need no services. The console offers them all; the mcp module offers the Gateway's own, not its administrators'
+    private static IReadOnlyList<Operation> Own => new GatewayOperations(null!, null!, null!, () => null, null!, null!).All;
+
+    private static IReadOnlyList<Operation> Administrators => new DbDataGateway.Server.Management.GatewayAdminOperations((_, _, _, _, _, _) => null!).All;
+
+    private static IReadOnlyList<Operation> Operations => [.. Own, .. Administrators];
 
     private static Task<int> Nothing(string[] args, CliContext context) => Task.FromResult(0);
 
@@ -63,7 +67,8 @@ public sealed class GatewayCommandSurfaceTests
         var module = McpTools.Create(new GatewayOperations(null!, null!, null!, () => null, null!, null!), McpTools.Pipeline()).Select(t => t.Name).ToList();
         var golden = File.ReadAllText(GoldenFile()).ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split("  ")[0]).ToHashSet(StringComparer.Ordinal);
 
-        Assert.Equal(Operations.Select(o => o.ToolName).Order(StringComparer.Ordinal), module.Order(StringComparer.Ordinal));
+        Assert.Equal(Own.Select(o => o.ToolName).Order(StringComparer.Ordinal), module.Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(module, name => name.StartsWith("data_source_", StringComparison.Ordinal));
         Assert.All(module, name => Assert.Contains(name, golden));
         Assert.Contains("semantic_model_query", module);
         Assert.Contains("entity_row_list", module);
@@ -78,6 +83,10 @@ public sealed class GatewayCommandSurfaceTests
         Assert.Equal(["semantic-model query", "semantic-model members", "entity-row list", "entity-row show", "entity-row history", "entity-row write", "entity-draft show", "entity-draft discard", "entity-draft submit", "change-request show"],
             Operations.Where(o => o.Traits.HasFlag(Traits.ReadsData)).Select(o => o.Name));
         Assert.Equal(("viewer", "author", "viewer"), (Find("semantic-model query").Needs.Single().Role, Find("entity-row write").Needs.Single().Role, Find("dashboard draft").Needs.Single().Role));
+        // the data sources are an administrator's, and removing one says it deletes
+        Assert.All(Administrators, o => Assert.Equal("admin", o.Needs.Single().Role));
+        Assert.True(Find("data-source remove").Traits.HasFlag(Traits.Deletes));
+        Assert.Equal(["data-source write", "data-source remove"], Administrators.Where(o => o.Traits.HasFlag(Traits.WritesDefinitions)).Select(o => o.Name));
 
         static Operation Find(string name) => Operations.Single(o => o.Name == name);
     }

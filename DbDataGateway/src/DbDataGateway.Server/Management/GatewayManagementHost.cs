@@ -322,10 +322,11 @@ public static class GatewayManagementHost
                 var result = await GatewayMcpManagement.HandleAsync(app.Services.GetRequiredService<Serving.McpServices>().Approvals, context.ManagementToken(), context.Request.Method, context.Request.Path.Value! + context.Request.QueryString, body, context.RequestAborted);
                 return Results.Json(result.Body, statusCode: result.Status);
             });
-        // the Gateway's own operations, and those of the identity home it serves, which the console offers to agents on its MCP endpoint: run here as the person the console's token names, with their
-        // roles on this server, and recorded in the audit; the mcp module offers the Gateway's own operations to the Gateway's end users' agents
+        // the Gateway's own operations, its administrators' (its data sources) and those of the identity home it serves, which the console offers to agents on its MCP endpoint: run here as the
+        // person the console's token names, with their roles on this server, and recorded in the audit; the mcp module offers only the Gateway's own operations to the Gateway's end users' agents
         var http = app.Services.GetRequiredService<IHttpContextAccessor>();
-        app.MapServerOperations(new DbDataKit.Operations.OperationCatalog([.. GatewayMcpManagement.Operations(app.Services, () => http.HttpContext?.ManagementTokenOrNull()).All, .. identityAdmin?.Operations.All ?? []]),
+        var adminOperations = GatewayAdminOperations.FromToken(dataSources, () => http.HttpContext?.ManagementTokenOrNull());
+        app.MapServerOperations(new DbDataKit.Operations.OperationCatalog([.. GatewayMcpManagement.Operations(app.Services, () => http.HttpContext?.ManagementTokenOrNull()).All, .. adminOperations.All, .. identityAdmin?.Operations.All ?? []]),
             new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) }));
         app.MapMethods($"{GatewayManagement.Prefix}/{{**rest}}", ["GET", "POST", "PUT", "DELETE"], async (HttpContext context) =>
         {
