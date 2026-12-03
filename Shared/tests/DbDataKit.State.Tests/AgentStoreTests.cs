@@ -325,7 +325,7 @@ public sealed class AgentStoreTests : IDisposable
     }
 
     [Theory, MemberData(nameof(Engines))]
-    public void The_upgrade_removes_the_clients_registered_before_connections_and_their_tokens(string engine)
+    public void The_upgrade_keeps_the_clients_registered_before_connections_and_their_tokens_are_refused_as_unknown(string engine)
     {
         var location = _engines.Provision(engine);
         var before = new StateModule("agents", StateScopeKind.Install, [.. AgentsModule.Module.Migrations.Take(AgentsModule.Module.Migrations.Count - 1)], retention: AgentsModule.Module.Retention);
@@ -342,12 +342,20 @@ public sealed class AgentStoreTests : IDisposable
             insert.Bind(older, "at", Start);
             insert.ExecuteNonQuery();
         }
-        Assert.Equal(1, Count(older, "mcp_client"));
 
         var upgraded = new AgentStore(location.Open([AgentsModule.Module]));
 
-        Assert.Empty(upgraded.Clients());
-        Assert.Equal(["t0"], upgraded.Tokens("ada").Select(t => t.Id));          // a token of no client stays as it was
+        var kept = Assert.Single(upgraded.Clients("ada"));                                 // the client and its tokens stay as they were
+        Assert.Equal(("c1", "cursor", ""), (kept.Id, kept.Name, kept.Connection));
+        Assert.Equal(["t0", "t1"], upgraded.Tokens("ada").Select(t => t.Id).Order());
+        Assert.All(upgraded.Tokens("ada"), t => Assert.Null(t.RevokedAt));
+
+        // a token of such a client is refused as an unknown token is, on both ways in, and nothing removes the client
+        var (_, secret) = upgraded.IssueToken("c1");
+        Assert.Null(upgraded.VerifyClientToken(secret));
+        Assert.Null(upgraded.VerifyToken(secret));
+        Assert.Null(upgraded.VerifyClientToken("ddka_nosuch_secret"));
+        Assert.Single(upgraded.Clients("ada"));
     }
 
     [Theory, MemberData(nameof(Engines))]
