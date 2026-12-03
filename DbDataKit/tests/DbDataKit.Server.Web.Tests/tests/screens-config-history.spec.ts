@@ -41,8 +41,11 @@ test('a saved connection is a commit by its person, a hand edit waits to be comm
 
   // undoing the committed hand edit writes the file back as it was, in a new commit
   await handEdit.getByTestId('config-commit-toggle').click()
+  const undone = page.waitForResponse((r) => r.url().includes('/revert') && r.request().method() === 'POST')
   await handEdit.getByTestId('config-commit-undo').click()
-  await expect(page.getByTestId('config-commit').first()).toContainText('Undo')
+  expect((await undone).status()).toBe(200)
+  // the open card has its own "Undo this change" button, so the new commit is known by its message
+  await expect(page.getByTestId('config-commit').first().getByTestId('config-commit-toggle')).toHaveText(/^Undo [0-9a-f]{7}$/)
   expect(fs.readFileSync(file, 'utf8')).not.toContain('added on the machine')
 
   // the connection goes, which is a commit too
