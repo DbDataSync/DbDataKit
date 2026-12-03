@@ -98,7 +98,7 @@ Operation:
 
 - `runs list`, `tasks list|run|pause|resume` [person, tests]: AGENTTOOLS-9, runs (the Runner's Runs and Tasks screens).
 - `label add|remove|list` [person]: AGENTTOOLS-9, Runner settings.
-- `package require-signatures|require-sandbox-run|allow-production-binding` [person, tests]: AGENTTOOLS-9, Runner settings.
+- `package require-signatures|require-trial-run|allow-production-binding` [person, tests]: AGENTTOOLS-9, Runner settings.
 - `package install` [the runtime scripts `publish-runtime.sh` of Build, Sync and Store, person, tests]: AGENTTOOLS-9, packages ("Publish a
   package from files" on the Packages screen).
 - `package build`, `package test` [Workspace, person, tests]: CLI-8 takes them out of the Workspace; for a person, the integration project's
