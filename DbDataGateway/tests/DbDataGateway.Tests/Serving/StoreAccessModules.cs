@@ -101,13 +101,13 @@ internal sealed class AppsDataModule(ModuleAccessRig rig) : StoreModule(rig, "ap
     }
 }
 
-/// <summary>The <c>mcp</c> module's read tool <c>read_entity_rows</c>.</summary>
-internal sealed class McpEntityModule(ModuleAccessRig rig) : StoreModule(rig, "mcp (read_entity_rows)")
+/// <summary>The <c>mcp</c> module's read tool <c>entity_row_list</c>.</summary>
+internal sealed class McpEntityModule(ModuleAccessRig rig) : StoreModule(rig, "mcp (entity_row_list)")
 {
     public override async Task<ModuleAnswer> AskAsync(string person, ConformanceQuestion question, CancellationToken cancellationToken = default)
     {
         using var http = ModuleAccessRig.Trusting();
-        var call = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/call", ["params"] = new JsonObject { ["name"] = "read_entity_rows", ["arguments"] = new JsonObject { ["model"] = "sales", ["entity"] = "territory" } } };
+        var call = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/call", ["params"] = new JsonObject { ["name"] = "entity_row_list", ["arguments"] = new JsonObject { ["model"] = "sales", ["entity"] = "territory" } } };
         using var request = new HttpRequestMessage(HttpMethod.Post, $"https://127.0.0.1:{Rig.McpPort}/mcp") { Content = new StringContent(call.ToJsonString(), Encoding.UTF8, "application/json") };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Person(person).Token);
         using var response = await http.SendAsync(request, cancellationToken);

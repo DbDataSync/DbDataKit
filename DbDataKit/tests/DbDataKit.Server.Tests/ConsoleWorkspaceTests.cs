@@ -140,15 +140,27 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
     [Fact]
     public async Task A_viewer_is_refused_at_the_relay_for_what_needs_more_and_the_server_is_not_asked()
     {
-        var made = await Send(HttpMethod.Post, Relay("api/v1/projects/orders/workspaces"), viewer, """{"name":"draft"}""");
-        Assert.Equal(HttpStatusCode.Forbidden, made.StatusCode);
-        Assert.Equal("This needs the author role.", (string)JsonNode.Parse(await made.Content.ReadAsStringAsync())!["error"]!);
         var project = await Send(HttpMethod.Post, Relay("api/v1/projects"), viewer, """{"id":"x"}""");
         Assert.Equal(HttpStatusCode.Forbidden, project.StatusCode);
         Assert.Contains("admin role", await project.Content.ReadAsStringAsync());
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Delete, Relay("api/v1/projects/orders/workspaces/ada-draft"), viewer)).StatusCode);
 
         Assert.Empty(reached);
+    }
+
+    [Fact]
+    public async Task A_call_the_server_answers_through_its_operations_reaches_it_and_the_server_refuses_it()
+    {
+        // the relay passes the call on unjudged: the server's operation decides, and refuses with its own sentence
+        var made = await Send(HttpMethod.Post, Relay("api/v1/projects/orders/workspaces"), viewer, """{"name":"draft"}""");
+        Assert.Equal(HttpStatusCode.Forbidden, made.StatusCode);
+        Assert.Equal("This needs the author role.", (string)JsonNode.Parse(await made.Content.ReadAsStringAsync())!["error"]!);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Delete, Relay("api/v1/projects/orders/workspaces/ada-draft"), viewer)).StatusCode);
+
+        Assert.Equal(["POST /api/v1/projects/orders/workspaces by Viewer person", "DELETE /api/v1/projects/orders/workspaces/ada-draft by Viewer person"], reached);
+        Assert.True(ServerProducts.ServerDecides("dbdataworkspace", "PUT", "api/v1/projects/orders/workspaces/ada-draft/files/views/orders.yaml"));
+        Assert.False(ServerProducts.ServerDecides("dbdataworkspace", "POST", "api/v1/projects/orders/workspaces/ada-draft/merge"));
+        Assert.False(ServerProducts.ServerDecides("dbdatarunner", "GET", "api/v1/projects/orders/workspaces"));
+        Assert.All(ServerProducts.WorkspaceOperationRoutes, r => Assert.Contains((r.Method, r.Route), ServerProducts.WorkspaceRoutes.Select(w => (w.Method, w.Route))));
     }
 
     [Fact]
@@ -156,7 +168,7 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
     {
         await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(ServerRole.Viewer), "Workspaces", default);
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, Relay("api/v1/projects/orders/workspaces"), admin, """{"name":"draft"}""")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, Relay("api/v1/projects"), admin, """{"id":"made"}""")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, Relay("api/v1/projects"), admin)).StatusCode);
         Assert.DoesNotContain(reached, r => r.StartsWith("POST", StringComparison.Ordinal));
     }
@@ -184,7 +196,7 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
 
     [Theory]
     [MemberData(nameof(Routes))]
-    public async Task Each_route_of_a_draft_passes_for_the_role_it_needs_and_a_viewer_is_refused_at_the_relay_with_the_server_never_called(string method, string path, string needed, int ok)
+    public async Task Each_route_of_a_draft_passes_for_the_role_it_needs_and_a_viewer_is_refused_at_the_relay_or_by_the_operation_on_the_server(string method, string path, string needed, int ok)
     {
         var body = method is "PUT" or "POST" ? "{}" : null;
 
@@ -199,7 +211,8 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         {
             Assert.Equal(HttpStatusCode.Forbidden, viewed.StatusCode);
             Assert.Equal($"This needs the {needed} role.", (string)JsonNode.Parse(await viewed.Content.ReadAsStringAsync())!["error"]!);
-            Assert.Equal(calls, reached.Count);          // refused at the relay: the server was not asked
+            // refused at the relay, the server not asked; a call the server answers through its operations reaches it, and the server refuses it
+            Assert.Equal(calls + (ServerProducts.ServerDecides("dbdataworkspace", method, path) ? 1 : 0), reached.Count);
         }
     }
 

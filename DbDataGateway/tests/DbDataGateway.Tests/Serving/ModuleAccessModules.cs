@@ -138,8 +138,8 @@ internal sealed class AppsSemanticModule(ModuleAccessRig rig) : RigModule(rig, "
     }
 }
 
-/// <summary>The <c>mcp</c> module's read tool <c>query_semantic</c>, as the agent's person.</summary>
-internal sealed class McpSemanticModule(ModuleAccessRig rig) : RigModule(rig, "mcp (query_semantic)")
+/// <summary>The <c>mcp</c> module's read tool <c>semantic_model_query</c>, as the agent's person.</summary>
+internal sealed class McpSemanticModule(ModuleAccessRig rig) : RigModule(rig, "mcp (semantic_model_query)")
 {
     public override bool Asks(ConformanceQuestion question) => question.Id != "members";
 
@@ -149,7 +149,7 @@ internal sealed class McpSemanticModule(ModuleAccessRig rig) : RigModule(rig, "m
         var call = new JsonObject
         {
             ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/call",
-            ["params"] = new JsonObject { ["name"] = "query_semantic", ["arguments"] = new JsonObject { ["model"] = ModuleAccessRig.Model, ["request"] = JsonNode.Parse(ModuleAccessRig.AskOf(question).Json) } },
+            ["params"] = new JsonObject { ["name"] = "semantic_model_query", ["arguments"] = new JsonObject { ["model"] = ModuleAccessRig.Model, ["request"] = JsonNode.Parse(ModuleAccessRig.AskOf(question).Json) } },
         };
         using var request = new HttpRequestMessage(HttpMethod.Post, $"https://127.0.0.1:{Rig.McpPort}/mcp") { Content = new StringContent(call.ToJsonString(), Encoding.UTF8, "application/json") };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Person(person).Token);

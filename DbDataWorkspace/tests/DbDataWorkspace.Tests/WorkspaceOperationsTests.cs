@@ -16,7 +16,7 @@ public sealed class WorkspaceOperationsTests
         server.Send(user, role, HttpMethod.Post, ServerOperations.RouteOf(noun, verb), input.ToJsonString());
 
     [Fact]
-    public async Task The_operations_are_listed_with_their_roles_and_a_project_input_first()
+    public async Task The_operations_are_listed_with_their_needs_and_a_project_input_first()
     {
         await using var server = await WorkspaceHarness.StartAsync();
 
@@ -26,7 +26,7 @@ public sealed class WorkspaceOperationsTests
         var listed = body!["operations"]!.AsArray().Select(o => $"{o!["noun"]} {o["verb"]}").ToList();
         Assert.Equal(new WorkspaceOperations(null!, null!, null!, null!).All.Select(o => o.Name), listed);
         var write = body["operations"]!.AsArray().Single(o => (string)o!["noun"]! == "file" && (string)o["verb"]! == "write")!;
-        Assert.Equal("author", (string)write["role"]!);
+        Assert.Equal("""[{"role":"author","kind":"project","input":"project"}]""", write["needs"]!.ToJsonString());
         Assert.Equal(WorkspaceOperations.ProjectInput, write["input_schema"]!["properties"]!.AsObject().First().Key);
     }
 
@@ -56,9 +56,9 @@ public sealed class WorkspaceOperationsTests
         var (_, history) = await server.AsAda(HttpMethod.Get, $"/api/v1/projects/territories/workspaces/{workspace}/history");
         Assert.Equal("ada", (string)history!["commits"]![0]!["author"]!);
 
-        // the management audit has each change as the person's, with its target; a person's read of definitions is not recorded
+        // the management audit has each change as the person's, with its project as the target and the file in the details; a person's read of definitions is not recorded
         var audited = server.Audit().Where(a => a.Command.StartsWith("workspace.", StringComparison.Ordinal) || a.Command.StartsWith("file.", StringComparison.Ordinal)).ToList();
-        Assert.Contains(audited, a => (a.Command, a.UserId, a.Target, a.Outcome) == ("file.write", "ada", "notes/readme.md", "ok"));
+        Assert.Contains(audited, a => (a.Command, a.UserId, a.Target, a.Detail, a.Outcome) == ("file.write", "ada", "territories", "path 'notes/readme.md'", "ok"));
         Assert.Contains(audited, a => (a.Command, a.UserId, a.Outcome) == ("workspace.commit", "ada", "ok"));
         Assert.DoesNotContain(audited, a => a.Command == "file.read");
     }
@@ -74,17 +74,17 @@ public sealed class WorkspaceOperationsTests
 
         var (viewer, refused) = await Call(server, "vic", ServerRole.Viewer, "file", "write", input);
         Assert.Equal(HttpStatusCode.Forbidden, viewer.StatusCode);
-        Assert.Equal("'file write' needs the role 'author', and vic holds viewer here. Nothing ran.", (string)refused!["error"]!);
+        Assert.Equal("'file write' needs 'author' on project 'territories', and vic holds viewer there. Nothing ran.", (string)refused!["error"]!);
 
         // a draft is its owner's: another author's call is refused by the operation, and the project's administrator cannot make one
         var (other, otherBody) = await Call(server, "bo", ServerRole.Author, "file", "write", (JsonObject)input.DeepClone());
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, other.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, other.StatusCode);
         Assert.Equal("A workspace is its owner's.", (string)otherBody!["error"]!);
         Assert.Equal(HttpStatusCode.Forbidden, (await Call(server, "ada", ServerRole.Author, "project", "create", new JsonObject { ["project"] = "other" })).Response.StatusCode);
 
         var (_, files) = await server.AsAda(HttpMethod.Get, $"/api/v1/projects/territories/workspaces/{workspace}/files");
         Assert.DoesNotContain(files!["files"]!.AsArray(), f => (string)f!["path"]! == "notes/readme.md");
-        Assert.Contains(server.Audit(), a => (a.Command, a.UserId, a.Outcome) == ("file.write", "vic", "role: 'file write' needs the role 'author', and vic holds viewer here. Nothing ran."));
+        Assert.Contains(server.Audit(), a => (a.Command, a.UserId, a.Outcome) == ("file.write", "vic", "role: 'file write' needs 'author' on project 'territories', and vic holds viewer there. Nothing ran."));
     }
 
     [Fact]

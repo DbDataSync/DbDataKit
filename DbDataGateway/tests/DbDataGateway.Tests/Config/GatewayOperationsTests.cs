@@ -122,4 +122,20 @@ public sealed class GatewayOperationsTests : IAsyncLifetime
         Assert.Equal(OperationErrorKinds.Role, refused.Error!.Kind);
         Assert.Contains("needs the role 'viewer'", refused.Error.Message);
     }
+
+    [Fact]
+    public async Task Writing_master_data_needs_author_which_an_administrator_holds()
+    {
+        var (mcp, person) = await StartAsync();
+        var input = new JsonObject { ["model"] = "nowhere", ["changes"] = new JsonArray() };
+
+        var operating = await new OperationPipeline().InvokeAsync(mcp.Operations.EntityRowWrite, person("Olly", ServerRole.Operator), input);
+        // an administrator holds every role, author too: the call passes the decision point and reaches the store, which serves no such model
+        var administering = await new OperationPipeline().InvokeAsync(mcp.Operations.EntityRowWrite, person("Ada", ServerRole.Admin), (JsonObject)input.DeepClone());
+
+        Assert.Equal(OperationErrorKinds.Role, operating.Error!.Kind);
+        Assert.StartsWith("'entity-row write' needs the role 'author', and ", operating.Error.Message);
+        Assert.EndsWith(" holds operator, viewer here. Nothing ran.", operating.Error.Message);
+        Assert.Equal(OperationErrorKinds.Failed, administering.Error!.Kind);
+    }
 }

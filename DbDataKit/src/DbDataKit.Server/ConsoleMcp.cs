@@ -56,7 +56,7 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
     /// <summary>The operation that tells an agent where a step it asked for stands.</summary>
     public Operation<ApprovalStatusInput, ApprovalStatus> Status => new("approval", "status", "Says where a step that waits for your approval stands: waiting, approved (and what it gave), denied or expired",
         EffectClass.OfflineOnly, (caller, input, _) => Task.FromResult(StatusOf(caller, input.Id)))
-    { Role = OperationRoles.Viewer, TargetInput = ["id"] };
+    { Needs = [Need.OnServer(OperationRoles.Viewer)], TargetInput = ["id"] };
 
     /// <summary>Answers one POST to the endpoint.</summary>
     public async Task<IResult> PostAsync(HttpContext context)

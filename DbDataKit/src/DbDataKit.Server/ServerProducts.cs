@@ -241,6 +241,36 @@ public static class ServerProducts
         return null;
     }
 
+    /// <summary>
+    /// The routes of <see cref="WorkspaceRoutes"/> a Workspace server answers by running its operations: the drafts of a project, a draft's files, its commit and its check. The relay passes them
+    /// on without judging the person's role, so a call without the role reaches the operation, which refuses it with the sentence an agent's call gets and records it.
+    /// Design: docs/agent-tools.md#who-may-run-an-operation
+    /// </summary>
+    public static IReadOnlyList<(string Method, string Route)> WorkspaceOperationRoutes { get; } =
+    [
+        ("GET", "api/v1/projects/{p}/workspaces"),
+        ("POST", "api/v1/projects/{p}/workspaces"),
+        ("DELETE", "api/v1/projects/{p}/workspaces/{id}"),
+        ("GET", "api/v1/projects/{p}/workspaces/{id}/files"),
+        ("GET", "api/v1/projects/{p}/workspaces/{id}/files/{path}"),
+        ("PUT", "api/v1/projects/{p}/workspaces/{id}/files/{path}"),
+        ("DELETE", "api/v1/projects/{p}/workspaces/{id}/files/{path}"),
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/commit"),
+        ("GET", "api/v1/projects/{p}/workspaces/{id}/check"),
+    ];
+
+    /// <summary>Whether a call to a server of this product is one the server decides through its operations (<see cref="WorkspaceOperationRoutes"/>), so the relay does not judge the person's role first.</summary>
+    public static bool ServerDecides(string? product, string method, string path)
+    {
+        if (product != Workspace) return false;
+        var route = path.Split('?', 2)[0];
+        // the table is made from WorkspaceRoutes in order, so the row a call matches first is the route at the same place
+        for (var i = 0; i < WorkspaceTable.Count; i++)
+            if (string.Equals(WorkspaceTable[i].Method, method, StringComparison.OrdinalIgnoreCase) && WorkspaceTable[i].Pattern.IsMatch(route))
+                return WorkspaceOperationRoutes.Contains((WorkspaceRoutes[i].Method, WorkspaceRoutes[i].Route));
+        return false;
+    }
+
     /// <summary>The project a Workspace route names, for the person's roles in that project; null for a route about the server.</summary>
     public static string? ProjectOf(string? product, string method, string path)
     {

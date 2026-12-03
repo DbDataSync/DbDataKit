@@ -19,17 +19,19 @@ keep that model from being a rework (R1 to R8).
 ## What exists today
 
 - **The operation** (`Shared/src/DbDataKit.Operations`, its README): `Operation<TInput, TOutput>` with a noun and a verb, a summary, schemas made
-  from the types (the output closed), the effect class and traits, the role by name, the rule kinds it accepts and the input property that names the
-  channel. `OperationPipeline` is the one path: the role by name, the input, the agent data rules (`IOperationRuleStage`, an agent's call only: allow,
+  from the types (the output closed), the effect class and traits, its needs (`Needs`: a role and, for one object, its kind and the input property
+  a lambda names; `Need.On`, `Need.OnServer`), the rule kinds it accepts and the input property that names the channel. `OperationPipeline` is the
+  one path: the needs (every one must hold; the caller's roles on the server plus those on the object, `OperationRoles.Held`; `admin` holds every
+  role, `OperationRoles.Satisfies`; docs/agent-tools.md, "Who may run an operation"), the input, the agent data rules (`IOperationRuleStage`, an agent's call only: allow,
   refuse or ask, the strictest winning, a refusal naming the rule), an agent's approval (the prompting of a host; `OperationPrompting.From` in
   `DbDataKit.Agents` brings the install policy's minimums through `PromptingResolver`), the handler, the result stages (`IOperationResultStage`, the
   output checked against its closed schema) and the audit (`IOperationAudit`, one entry per call with the whole caller, never the input or output).
-  `OperationCaller` holds the person, their roles and groups by name, the scope (server, project or app), the channel, how they connected and the
+  `OperationCaller` holds the person, their roles and groups by name, their roles on objects (`Grants`, from the token's project roles), the scope (server, project or app), the channel, how they connected and the
   model provider or MCP client. Four adapters: `OperationVerbs` (command line), `OperationMcp` (MCP messages, no transport), `OperationEndpoints`
   (`DbDataKit.Web`) and `OperationTools` (`DbDataKit.Agents`). `OperationSurface.Audit` fails an operation whose handler checks a role itself; an
   operation marked as storing roles (`StoresRoles`, listed by `OperationSurface.RoleStoring`) may use the type `ServerRole`. An operation names the
-  input properties that say what it acts on, in order (`TargetInput`), and its audit entry records the first one the call gives and nothing else of
-  the input. An operation may declare that an agent's call of it asks every time (`AsksEveryTime`). The pipeline records every agent's call, and a
+  input properties that say what it acts on, in order (`TargetInput`); its audit entry records the first object the needs name as the target, the
+  other objects and the first of those input properties the call gives in its details, and nothing else of the input. An operation may declare that an agent's call of it asks every time (`AsksEveryTime`). The pipeline records every agent's call, and a
   person's call unless the operation only reads definitions. The agent data rules' stage is `AgentDataRuleStage` (`DbDataKit.Agents`, below).
 - **The console's first operations**: the Users screen's `user list`, `user update`, `user credential-remove`, `invite create` and `invite list`
   (`UserOperations` in `DbDataKit.Web`, `ConsoleOperations` lists the console's). `UsersController` and `InvitesController` call them as the
@@ -53,16 +55,19 @@ keep that model from being a rework (R1 to R8).
   The endpoint also offers the operations of every paired server: a server maps them with `MapServerOperations` (`DbDataKit.Web`, a listing and
   one route per operation under the management API), the console reads each server's listing through `ConsoleRelay.OperationsOfAsync` into
   `RelayedOperation`s named after the server (`package_publish_on_runner_east`, `ConsoleServerOperations`), runs an agent's call through its own
-  pipeline with the person's roles on that server, and sends it with `ConsoleRelay.CallOperationAsync` as the person. The Workspace and the Gateway
+  pipeline with the person's roles on that server and its projects (the description lists the needs), and sends it with `ConsoleRelay.CallOperationAsync` as the person. The Workspace and the Gateway
   are the servers with operations (below); the Runner has none yet (AGENTTOOLS-9).
 - **The Workspace's operations** (`WorkspaceOperations` in `DbDataKit.Authoring.Server`, `docs/agent-tools.md`, "The Workspace's tools"): `project
   list|create`, `workspace list|create|abandon|changes|commit|merge|check`, `file list|read|write|delete`, `build start|show`, over the same code as
   the management routes (a draft's events recorded by `WorkspaceManagement.Recorder` for both), every input naming its project first
   (`WorkspaceOperations.ProjectInput`). The Workspace maps them with `MapServerOperations` and records each call in `management-audit.log` as the
-  person's (`ServerOperationAudit` in `DbDataKit.Web`); its golden lists them after the commands. `AgentAuthorsOnWorkspaceTests` (the console's
+  person's (`ServerOperationAudit` in `DbDataKit.Web`), with the MCP client of a call the console relays for an outside agent in the entry's details
+  (`ServerOperations.ClientHeader`); its golden lists them after the commands. `AgentAuthorsOnWorkspaceTests` (the console's
   servers suite): through `/mcp` an agent makes a build, a sync and a store project, a draft, writes, commits, checks and builds each as the person,
-  each change waiting in the console's inbox, and a denied step changes nothing. The Workspace's screens still call the management routes, and its
-  command line's `project create|list` and `workspace list` are still commands on the server's directory.
+  each change waiting in the console's inbox, and a denied step changes nothing. Each operation that acts in a project needs a role in it. The
+  screens' calls of a project's drafts (list, make, abandon), a draft's files, its commit and its check run the operations (`WorkspaceScreenRoutes`;
+  the console's relay forwards them unchecked, `ServerProducts.WorkspaceOperationRoutes`); the screens' other calls are still management routes
+  with their own role checks, and the command line's `project create|list` and `workspace list` are still commands on the server's directory.
 - **MCP clients.** A person registers **MCP clients** (`McpClientsController`, `/api/agents/clients`; rows of the `agents` state
   module) through an **external model connection** (a `model-provider` connection with `provider: external` and its `locality`, read by
   `ModelProviderConnection` and listed on the Models tab; `McpClientConnections` in the console: every signed-in person may use every one, and
@@ -76,11 +81,11 @@ keep that model from being a rework (R1 to R8).
   list|describe|query`, `view list|validate`, `dashboard draft`, `report draft`, `layout add`, `view pin`, `entity-model list|describe`, `entity-row
   list|write`, over the serving services and the group's store as the person (`GroupStoreApi`'s role-free paths; its routes keep their own role
   checks), so their home groups decide the data sources, row rules and column masks. The management API maps them with `MapServerOperations` and
-  records each call in the state's audit (`ServerOperationAudit`); the Gateway's golden lists them after the commands. `AgentReadsOnGatewayTests`
+  records each call in the state's audit (`ServerOperationAudit`, an agent's MCP client in the details); the Gateway's golden lists them after the commands. `AgentReadsOnGatewayTests`
   (the console's servers suite): through `/mcp` an agent reads and writes on a Gateway as the person, the write waiting in the console's inbox, and a
   rule that refuses data stops its query on the console, naming the rule.
 - **The Gateway's `mcp` module** (`POST /mcp`, `docs/serving-layer.md`, "The mcp module"): as the signed-in person by an identity-home token; each
-  tool runs one of the Gateway's operations under the module's own name (`query_semantic` runs `semantic-model query`) through the Gateway's
+  tool runs one of the Gateway's operations under the operation's own tool name (`semantic_model_query` runs `semantic-model query`) through the Gateway's
   pipeline, as an agent's call through the module (`McpTools.Via`); changes wait in the module's own inbox (`McpApprovals`), a draft is checked
   before it is put to a person, and an approval runs the operation through the pipeline again. The module reads no agent data rules.
 - **Model providers** (`DbDataKit.Agents.Providers`, connection kind `model-provider`, `models/_slots.yml`); the agent loop, approvals by traits
@@ -103,15 +108,13 @@ keep that model from being a rework (R1 to R8).
 | --- | --- | --- | --- | --- |
 | AGENTTOOLS-6 | The console's embedded agent on operations as the person, replacing the console-authority tools (no console-authority kind is kept; existing agent definitions keep working with the person's reach); the same tools as the console's MCP endpoint | none | M | `ConsoleAgentsTests`: the chat offers the same tools as the MCP endpoint for the same person; a viewer's agent cannot change anything; the console's `golden/mcp-tools.txt` lists the writes its agent can now reach |
 | AGENTTOOLS-7 | Console operations, area by area (one task branch each; the console's own users and invitations are built, with the mark of an operation that stores roles, ordered target inputs, an agent's change to people asking every time, and their routes recorded by the operations instead of the console's audit trail): the identity home's administration through the relay (people, groups, role assignments, clients, group and attribute mappings, tokens, service accounts: `IdentityAdminApi`, called by the console's `IdentityHost` and the Gateway's management; the `identity` verbs of planning/CLI.md; `identity assign`, `identity map-group` marked as storing roles), servers (with the join tokens, whose role ceiling is stored with the same mark), connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input properties that identify what it acts on (its target, for example a note's id), and its audit entry records the first one the call gives, as the management API does; nothing else of the input is recorded; when an area calls operations, the console's audit trail stops recording its routes (`DbDataKit/README.md`, "The audit trail") | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; in each area, a test sees a person's click on its screen recorded as one entry written by the operation and none by the trail, and a person's `reads-definitions` call not recorded while an agent's same call is; an operation that stores roles passes `OperationSurface.Audit` with the mark and is listed by `OperationSurface.RoleStoring` |
-| AGENTTOOLS-8 | The rest of the Workspace's operations (the project's life from a draft to a build is built: "What exists today"): publishing a build of a project of every kind through the console's `/mcp` (the console's deploy, `POST /api/deploys`, becomes an operation of the delivery area of AGENTTOOLS-7, since the Workspace never calls a Runner or a Gateway; no Workspace action is written again as a console operation); preview (an app's built page, a Build draft's compile, lowered text, lineage and sample, a Sync draft's scripts, provisioning plan and Designer questions) and the other calls of the Workspace's screens as operations; the rest of the Workspace's screens calling the operations as they are built ("The first version of permissions"); the command line's `project create`, `project list` and `workspace list` calling them (planning/CLI.md: they become the operations' verbs, run on the server's directory as the machine's operator holding `admin`, so `project create <id>` becomes `project create --project <id>`, named in the release notes); the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay, its tools the Workspace's operations on one draft; the relay to the deleted Build server goes) | AGENTTOOLS-7, AGENTTOOLS-17 | L | `AgentAuthorsOnWorkspaceTests` also publishes the build of a build, a sync and a store project through `/mcp` as the person, the deploy waiting in the console's inbox; the Workspace's screens' tests pass unchanged on the operations; `WorkspaceServerTests` pass with the command line on the operations; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
+| AGENTTOOLS-8 | The rest of the Workspace's operations (the project's life from a draft to a build is built: "What exists today"): publishing a build of a project of every kind through the console's `/mcp` (the console's deploy, `POST /api/deploys`, becomes an operation of the delivery area of AGENTTOOLS-7, since the Workspace never calls a Runner or a Gateway; no Workspace action is written again as a console operation); preview (an app's built page, a Build draft's compile, lowered text, lineage and sample, a Sync draft's scripts, provisioning plan and Designer questions) and the other calls of the Workspace's screens as operations; the rest of the Workspace's screens calling the operations as they are built, with no role check of their own (the project list, a draft's changes, merge, history, move and push, builds, and the Build and Sync previews; "The first version of permissions"), the console's relay then forwarding each unchecked; the command line's `project create`, `project list` and `workspace list` calling them (planning/CLI.md: they become the operations' verbs, run on the server's directory as the machine's operator holding `admin`, so `project create <id>` becomes `project create --project <id>`, named in the release notes); the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay, its tools the Workspace's operations on one draft; the relay to the deleted Build server goes) | AGENTTOOLS-7 | L | `AgentAuthorsOnWorkspaceTests` also publishes the build of a build, a sync and a store project through `/mcp` as the person, the deploy waiting in the console's inbox; the Workspace's screens' tests pass unchanged on the operations; `WorkspaceServerTests` pass with the command line on the operations; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
 | AGENTTOOLS-9 | The Runner's and the Gateway's own operations (`DbDataKit.Operations`, used by their screens and command lines), offered on the console's `/mcp` by mapping them with `MapServerOperations`: packages, channels, runs; data sources, apps, semantic models. No server action is written again as a console operation; each server checks the person's roles | none | L | an MCP test through the console's `/mcp` publishes a package to `dev` and runs it, and adds a data source, each as the person, each change waiting in the console's inbox; the Runner's and the Gateway's `golden/mcp-tools.txt` list their operations |
 | AGENTTOOLS-10 | The rest of the calls an end user's app makes on the Gateway, as the Gateway's operations offered as tools by its `mcp` module and the console (the module's tools are built as operations: "What exists today"): one row of an entity, its history and an as-of read, a model's drafts and change requests (the store module's routes, `GroupAppData`), and the semantic `explain` and `members` requests (`GroupAppSemantic`) | none | M | each is a line of the Gateway's `mcp-tools.txt`; `AgentReadsOnGatewayTests` reads one row and a change request through the console's `/mcp` as the person, through their row and column rules |
 | AGENTTOOLS-11 | Screens: the agent data rule of a channel, a model provider and an MCP client; MCP client registration and tokens over `/api/agents/clients` (`docs/ui-editors.md` rows) | none | M | Playwright: register a client, set its rule to refuse, see the refusal in its record |
 | AGENTTOOLS-13 | Remove `ui mcp` from every product (Build's own MCP server included) once the console's and the Gateway's MCP endpoints serve operations; with it `--ask`, `--report-to` and the console's `/api/agents/outside/` and the adapter of AGENTTOOLS-4 for the old token. `ui mcp` is simply removed: it is an unknown command, as any other, with no message naming a replacement, and its removal is noted in `docs/release-notes-pending.md` when it lands; voids `docs/agent-tools.md` ("Model Context Protocol: `ui mcp`", "Recording and asking in the console"), `DbDataBuild/docs/agents.md` (its MCP server), `McpServerTests`, `McpApprovalTests`, `McpReportTests` and Build's `McpServerTests`, each updated or deleted in the same pull request | none | M | `ui mcp` in each product is refused as an unknown command, as any other, and no test looks for a sentence naming a replacement; `docs/release-notes-pending.md` notes the removal; no code path starts a stdio MCP server; the goldens are of operations |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
-| AGENTTOOLS-17 | The first version of permissions ("The first version of permissions"): one function gives a caller's roles for a call (their roles on the server and on the object the operation names), used by the pipeline's decision point on the console and on every server; an operation lists its needs (`Needs`: a role, and an object's kind, the input property named by a lambda and, on the console, its server), every one checked, the catalog refusing a need whose property the schema lacks; `admin` includes every other role on its scope; the console's role check of a relayed operation reads the object from the input as the server does; the Workspace's operations that act in a project name it, and the Workspace's screens' routes that have operations call them, with no role check of their own; the Gateway's `entity-row write` needs `author`, which an administrator now holds | none | M | `DbDataKit.Operations.Tests`: a caller who is a viewer on the server and an author in project `sales` may run an operation scoped to `sales` and is refused one scoped to `orders`, by the same sentence on the pipeline and through the console's relay; an operation of two needs runs only when both hold and its refusal names each failed one; a need naming a property the input lacks stops the catalog; an admin runs an `author` operation; `WorkspaceServerTests`: Bo's save on the Files screen and his agent's `file_write_on_workspace` in `sales` both run, and both are refused in `orders` |
-| AGENTTOOLS-19 | The Gateway's `mcp` module offers the operations' own tool names (`semantic_model_query`, `entity_row_read`, ...) in place of its earlier names (`query_semantic`, `read_entity_rows`, ...), so one operation has one name on the module and (with `_on_<server>`) on the console; the release notes name each old and new name | none | S | the Gateway's MCP tests call the operations' names; a call of an old name is answered `There is no tool 'query_semantic'.`; the module's `golden/mcp-tools.txt` lists the new names |
-| AGENTTOOLS-20 | The client's name on the server's record: the console sends the MCP client's name with a call it relays for an agent, and the server adds it to the details of its audit entry; the server's pipeline still decides the call as the person's own | none | S | `AgentAuthorsOnWorkspaceTests` and `AgentReadsOnGatewayTests`: the Workspace's and the Gateway's audit entries of an agent's relayed call name the client; a person's own relayed call names none |
+| AGENTTOOLS-18 | Remove the adapter of AGENTTOOLS-17: `Operation.Role` (the first need's role, kept so `OperationTests` reads it unchanged) and the routes of `WorkspaceApi` (`DbDataKit.Authoring`) that the Workspace answers with its operations, kept behind `WorkspaceApiOptions.HostRunsOperations` for `WorkspaceApiTests`; those tests read `Needs` and run on `WorkspaceScreenRoutes` | none | S | no code reads `Operation.Role` or names `HostRunsOperations`; `OperationTests` and `WorkspaceApiTests` pass on the needs and the operations |
 
 ## Needs from other subjects
 
@@ -246,47 +249,98 @@ through it.
 
 **Recommendation.** Option 1: the fault is in our code, so it is named first and in its own kind, and the agent and the audit still read why.
 
+### AGENTTOOLS-P52: who may call `project list` on the Workspace (default, awaiting the owner)
+
+**Context.** The operation `project list` needs `viewer` on the whole Workspace. The Workspace's screen lists projects with its own route
+(`GET /api/v1/projects`), which also lets in a person who holds a role in some projects only and lists those. That route is not on the operation yet
+(AGENTTOOLS-8), because the two answer differently.
+
+**Scenario.** Cy holds no role on the Workspace and is an author in the project `sales`. Cy opens the Workspace's projects screen, then asks an
+agent for the projects with `project_list_on_workspace`.
+
+**Options.**
+
+1. As built (the default): the screen lists `sales`; the agent's call is refused, "'project list' needs the role 'viewer', and cy holds no role
+   here. Nothing ran."
+2. `project list` lets in any person with a role on the server or in a project, and lists only the projects they may view, as the screen does. The
+   operation then decides in its handler which projects to show, which is a role check outside the decision point; it would need a new kind of
+   need ("a role on the server or in any object of a kind").
+3. As option 2, with the filter written as a result stage of the pipeline (the place R6 keeps for shaping results), so the handler lists every
+   project and the stage drops those the caller may not view.
+
+**Recommendation.** Option 3: Cy sees the same list on the screen and through the agent, and the decision stays in the pipeline.
+
+### AGENTTOOLS-P55: how a refusal for another person's draft answers (default, awaiting the owner)
+
+**Context.** A draft is its owner's: a write, a commit or an abandon of someone else's draft is refused by the operation's handler with "A
+workspace is its owner's." It is not a role, so the decision point does not make it. A failure has a reason that sets the web answer.
+
+**Scenario.** Bo, an author in `sales`, calls `file_write_on_workspace` on Ana's draft of `sales`.
+
+**Options.**
+
+1. As built (the default): the failure carries the reason `forbidden` (`OperationFailures.Forbidden`), and the web answer is 403, the same as the
+   screen's route answered before; the audit records it as `failed`.
+2. A need of a new kind, "the owner of the draft", checked by the decision point and recorded as `role`.
+3. As before on the operations' endpoint: 422 for every failure without the reasons not found and conflict.
+
+**Recommendation.** Option 1 now, and option 2 when roles become sets of permissions (the open design "A permissions model for people and agents").
+
+### AGENTTOOLS-P56: how the console tells a server the MCP client of a relayed call (default, awaiting the owner)
+
+**Context.** The console sends the name of an outside agent's MCP client with each call it relays to a server, and the server adds
+`MCP client '<name>'` to the details of its audit entry. The server reads the name for its record only.
+
+**Scenario.** Ana's agent, through her client `Cursor – laptop`, writes a file on the Workspace. Another day a console of an older version, or a
+bug, sends a name the server cannot read: blank, or with a line break, or 300 characters long.
+
+**Options.**
+
+1. A header beside the console's token, `X-DbData-Mcp-Client`, with the name escaped as a URI component (built as the default). The Workspace's
+   entry says `MCP client 'Cursor – laptop'`. A blank name or one with a control character is recorded as `MCP client '(unreadable)'`; a longer
+   name is cut at 100 characters, the longest name a console registers. Anyone who holds the person's token for the call could send another name
+   with it, and could already make any call the token allows.
+2. A claim in the signed token the console issues for the call: only the console can set it, but the token's format changes and every server reads
+   the new claim.
+
+**Recommendation.** Option 1: the name only describes the call, the token already carries the trust, and the token's format stays as it is.
+
+### AGENTTOOLS-P57: what a server records of a call the built-in agent relays (default, awaiting the owner)
+
+**Context.** Only an outside agent's calls reach a server's operations today. When the console's built-in agent calls them (AGENTTOOLS-6), the
+console sends no client's name: the call goes through a model provider, not an MCP client.
+
+**Scenario.** Ana asks the console's chat, running on the model provider `claude-prod`, to write a file on the Workspace, and approves it.
+
+**Options.**
+
+1. The Workspace records Ana's own call, with nothing in its details about the agent (built as the default). The console's audit names the
+   built-in agent and its model provider.
+2. The console sends the model provider too, and the details say `built-in agent on 'claude-prod'`.
+
+**Recommendation.** Option 2 when AGENTTOOLS-6 lands, so an auditor of the server sees every agent's call the same way.
+
 ## The first version of permissions
 
 Every check of who may run an operation follows this, for a person's click, a command and an agent's call alike; a question it answers is not a
-proposal (AGENTTOOLS-17 builds what is not built yet).
+proposal. What is built is described in docs/agent-tools.md ("Who may run an operation") and the Operations README ("Needs"): assignments on a
+server, a project or an app; an operation's needs, each a role and an object named by a lambda over the input; every need checked by the one
+decision point on the console and every server, a refusal naming each failed one; `admin` holding every role; the console reading the project from
+a relayed operation's input; the audit's first object as the target. What is left:
 
-- **An assignment** gives a user or a group roles on a scope: a whole server, or one object on it (today a project or an app). The identity home
-  stores them (`RoleAssignment`, with external groups mapped the same way), and the token carries them.
-- **An operation lists its needs.** Each need is a role and, when it is about one object, the object's kind and the input property that names
-  it; an operation of the console that spans servers also names each object's server. The call runs only when every need holds, and a refusal
-  names each one that does not. A caller's roles for a need are their roles on that server plus their roles on that object; nothing else adds
-  roles. An operation with no object has one need on the server.
-- **The input property is named by a lambda** over the operation's input type (`(FileCopyInput i) => i.ToProject`), turned into the name the
-  input's JSON schema spells (`to_project`) when the catalog is built, so a rename follows the property. A relayed operation, which has only the
-  schema it was sent, carries that name as text. The catalog refuses to start a server whose need names a property the schema lacks.
 - **Across servers.** The Workspace never calls a Runner, so an operation spanning servers runs on the console: it checks every need first, then
-  makes each step as the person's own call on its server, and each server checks its step again with the same code.
-- **The audit** records the first object as the call's target and the other objects in its details.
-- **One check.** One function works out those roles and the pipeline's decision point compares them, the same on the console and on every server.
-  No route, screen or controller checks a role itself; each moves onto its operations when they are built.
-- **`admin` includes every other role** on its scope.
-- **A call without the role reaches the operation**, which refuses it with a sentence naming the role and records the refusal; nothing is blocked
-  before it.
-- **An agent needs the role its person would**: the Gateway's semantic reads through an agent need `viewer` on the Gateway, though the person's own
-  Flight SQL query needs only the home groups that reach the data source.
+  makes each step as the person's own call on its server, and each server checks its step again with the same code. A need names the input
+  property of its server (`server:` in `Need.On`) and the decision point reads the caller's grants on that server; the console does not yet give a
+  caller its roles on other servers, since no console operation spans servers.
+- **One check.** No route, screen or controller checks a role itself; each moves onto its operations when they are built (the Workspace's
+  remaining screens: AGENTTOOLS-8; the console's areas: AGENTTOOLS-7; the Runner's and the Gateway's routes: AGENTTOOLS-9). Until then those
+  routes check with `ManagementAuthorization`, whose roles (`ServerRoles.Close`) agree with the decision point: `admin` holds every other role.
 - **Later, as additions:** a role becomes a named set of permissions on operations, the five built-in roles are predefined sets, and a role a person
   makes is another set; a new kind of object is a new scope name. The open design "A permissions model for people and agents" builds on this.
 
-Examples:
+Example of an operation spanning servers:
 
 ```csharp
-new FileWrite { Needs = [Need.On("project", (FileWriteInput i) => i.Project, role: "author")] };
-
-new FileCopy                     // between two projects of one Workspace
-{
-    Needs =
-    [
-        Need.On("project", (FileCopyInput i) => i.FromProject, role: "viewer"),
-        Need.On("project", (FileCopyInput i) => i.ToProject, role: "author"),
-    ],
-};
-
 new RunOutputSave                // a console operation: a Runner's output into a Workspace project
 {
     Needs =
@@ -295,13 +349,7 @@ new RunOutputSave                // a console operation: a Runner's output into 
         Need.On("project", (RunOutputSaveInput i) => i.Project, role: "author", server: (RunOutputSaveInput i) => i.Workspace),
     ],
 };
-
-new ProjectList { Needs = [Need.OnServer("viewer")] };
 ```
-
-Bo is a viewer on the Workspace and an author in `sales`: his save of `models/orders.sql` in `sales` runs, on the Files screen and through his
-agent; the same in `orders` is refused with "'file write' needs 'author' on project 'orders', and bo holds viewer there. Nothing ran." His copy
-from `orders` into `sales` runs (viewer is enough to read `orders`); his copy from `sales` into `orders` is refused, naming `orders`.
 
 ## Requirements for the permissions model
 

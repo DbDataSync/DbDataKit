@@ -132,10 +132,13 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// <summary>
     /// Runs one of a paired server's operations as a named person, with the token a relayed call of theirs carries: the server checks the role the operation names against what the person holds
     /// there. The console calls it only once its own pipeline let the call through (the agent data rules, the person's approval, the audit). The answer is the server's status and body.
+    /// <paramref name="client"/> is the MCP client an outside agent made the call through, or null for a person's own call: it goes with the call (<see cref="ServerOperations.ClientHeader"/>), so the
+    /// server's record of the call names it; the server still decides the call as the person's own.
     /// </summary>
     public Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> CallOperationAsync(RegisteredInstance instance, string userId, string? userName, UserRole role, string noun, string verb,
-        System.Text.Json.Nodes.JsonObject input, CancellationToken ct) =>
-        CallAsAsync(instance, userId, userName, role, HttpMethod.Post, ServerOperations.RouteOf(noun, verb), input, ct);
+        System.Text.Json.Nodes.JsonObject input, CancellationToken ct, string? client = null) =>
+        CallAsAsync(instance, userId, userName, role, HttpMethod.Post, ServerOperations.RouteOf(noun, verb), input, ct,
+            client is null ? null : new Dictionary<string, string> { [ServerOperations.ClientHeader] = ServerOperations.ClientHeaderValue(client) });
 
     private async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> SendAsync(RegisteredInstance instance, string token, HttpMethod method, string path, object? body, IReadOnlyDictionary<string, string>? headers, CancellationToken ct)
     {
@@ -165,6 +168,9 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
 
     /// <summary>What the person holds on <paramref name="instance"/> (what <see cref="RelayAsync"/> checks a relayed call against): the lower of their role here and what the server lets this console grant, or what the identity home says.</summary>
     public ServerRole RolesHeldOn(RegisteredInstance instance, string userId, UserRole role) => HeldOn(instance, userId, role).Roles;
+
+    /// <summary>What the person holds in each project of <paramref name="instance"/>, as the identity home assigns it (the console's ceiling still limits it); null when the home says nothing of projects.</summary>
+    public IReadOnlyDictionary<string, ServerRole>? ProjectRolesHeldOn(RegisteredInstance instance, string userId, UserRole role) => HeldOn(instance, userId, role).Projects;
 
     /// <summary>
     /// A call to a registered server as the signed-in person that keeps the answer a stream (plan 30 PB06: a promotion reads a package's files from one group and sends them to another, so neither the body sent nor the one read can be held as JSON in memory).
@@ -251,8 +257,9 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
             }
         }
 
-        // a Workspace server's routes each name the role they need: the relay checks it against what the person holds (in the route's project too) before forwarding, and the server checks it again
-        if (ServerProducts.RoleNeeded(product, context.Request.Method, path) is { } needed)
+        // a Workspace server's routes each name the role they need: the relay checks it against what the person holds (in the route's project too) before forwarding, and the server checks it again.
+        // A route the server answers through its operations is passed on unjudged: the operation decides, refuses with its own sentence and records the refusal.
+        if (!ServerProducts.ServerDecides(product, context.Request.Method, path) && ServerProducts.RoleNeeded(product, context.Request.Method, path) is { } needed)
         {
             var (roles, projects) = HeldOn(instance, userId, role);
             if (ServerProducts.ProjectOf(product, context.Request.Method, path) is { } project && projects?.TryGetValue(project, out var inProject) == true) roles |= inProject;

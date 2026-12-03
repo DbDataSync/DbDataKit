@@ -67,7 +67,7 @@ Columns: **Con** console; **Home** identity home on its own; **Px-F** Gateway Fl
 
 ### Roles
 
-Servers a console manages use one set of five roles, carried in the console token: **Viewer, Operator, Author, Approver, Admin** (`ServerRole`). A paired client's **ceiling** caps what a token may claim; a token that claims more is refused, not trimmed. Admin does not approve plans, and Author does not either. The Gateway's Flight clients have no roles: a client may use the data sources its user, its Windows account, its token mappings or its pass-through setting name, and a Gateway publisher adds the publishing role on management.
+Servers a console manages use one set of five roles, carried in the console token: **Viewer, Operator, Author, Approver, Admin** (`ServerRole`). A paired client's **ceiling** caps what a token may claim; a token that claims more is refused, not trimmed. Admin holds the four other roles, so a ceiling of Admin lets a token claim any of them. Author does not approve, and Approver does not author. The Gateway's Flight clients have no roles: a client may use the data sources its user, its Windows account, its token mappings or its pass-through setting name, and a Gateway publisher adds the publishing role on management.
 
 ### Credentials the services use outward
 

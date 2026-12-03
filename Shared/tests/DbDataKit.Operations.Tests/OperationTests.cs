@@ -65,15 +65,15 @@ public sealed class OperationTests
         var operation = new Operation<NoteListInput, NoteList>("note", "audit", "Lists the notes for an audit", EffectClass.OfflineOnly, (_, _, _) => Task.FromResult(new NoteList([]))) { Role = "support-analyst" };
 
         Assert.True((await new OperationPipeline().InvokeAsync(operation, OperationCaller.Of("ana", ["support-analyst"], OperationConnection.Web), null)).Ok);
-        var refused = await new OperationPipeline().InvokeAsync(operation, OperationCaller.Of("bo", ["admin", "operator", "viewer"], OperationConnection.Web), null);
-        Assert.Equal("'note audit' needs the role 'support-analyst', and bo holds admin, operator, viewer here. Nothing ran.", refused.Error!.Message);
+        var refused = await new OperationPipeline().InvokeAsync(operation, OperationCaller.Of("bo", ["operator", "viewer"], OperationConnection.Web), null);
+        Assert.Equal("'note audit' needs the role 'support-analyst', and bo holds operator, viewer here. Nothing ran.", refused.Error!.Message);
         Assert.Empty(notes.All);
     }
 
     [Fact]
     public void The_web_role_names_of_a_server_role_include_what_it_implies()
     {
-        Assert.True(OperationEndpoints.RoleNames(ServerRole.Admin).SetEquals(["viewer", "operator", "admin"]));
+        Assert.True(OperationEndpoints.RoleNames(ServerRole.Admin).SetEquals(["viewer", "operator", "author", "approver", "admin"]));
     }
 
     [Fact]

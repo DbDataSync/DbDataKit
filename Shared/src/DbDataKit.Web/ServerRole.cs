@@ -1,8 +1,9 @@
 namespace DbDataKit.Web.Trust;
 
 /// <summary>
-/// What a user may do on a server (plan 13, W12). A role is a set, not a ladder: <see cref="Author"/> and <see cref="Approver"/> are about a Build project's files and plans and neither
-/// contains the other, nor <see cref="Admin"/>; <see cref="Publisher"/> is for another server publishing into this one and stands alone. What a role implies is in <see cref="ServerRoles.Close"/>.
+/// What a user may do on a server (plan 13, W12). A role is a set, not a ladder: <see cref="Author"/> and <see cref="Approver"/> are about a project's files and its merges and neither
+/// contains the other; <see cref="Admin"/> holds every role but <see cref="Publisher"/>, which is for another server publishing into this one and stands alone. What a role implies is in
+/// <see cref="ServerRoles.Close"/>.
 /// </summary>
 [Flags]
 public enum ServerRole
@@ -24,10 +25,14 @@ public enum ServerRole
 
 public static class ServerRoles
 {
-    /// <summary>The role with everything it implies added: Operator and Author and Approver can read; Admin can operate and read.</summary>
+    /// <summary>
+    /// The role with everything it implies added: Operator and Author and Approver can read; Admin holds every other role on its scope (operator, author, approver and viewer), never
+    /// <see cref="ServerRole.Publisher"/>, which is a server client's and stands alone.
+    /// Design: docs/agent-tools.md#who-may-run-an-operation
+    /// </summary>
     public static ServerRole Close(ServerRole role)
     {
-        if (role.HasFlag(ServerRole.Admin)) role |= ServerRole.Operator;
+        if (role.HasFlag(ServerRole.Admin)) role |= ServerRole.Operator | ServerRole.Author | ServerRole.Approver;
         if (role.HasFlag(ServerRole.Operator) || role.HasFlag(ServerRole.Author) || role.HasFlag(ServerRole.Approver)) role |= ServerRole.Viewer;
         return role;
     }

@@ -12,16 +12,16 @@ then offers it as a web endpoint, an MCP tool, a tool of the built-in agent and 
 | Input type | `record NoteAddInput(string Title, int? Priority = null)` | its JSON Schema, the command's options, the check of every call |
 | Output type | `record Note(string Id, string Title, ...)` | its closed JSON Schema, the `data` of `--format json`, the MCP tool's `outputSchema` |
 | Effect class and traits | `RepoFilesOnly`: reads definitions, writes definitions | the help, the golden list of tools, when an agent's step waits for the person |
-| Role | `author` | the decision point, which refuses a caller without it |
+| Needs | `[Need.On("project", (FileWriteInput i) => i.Project, role: "author")]` | the decision point, which refuses a caller who does not hold each one ([Needs](#needs)) |
 | Rule kinds | none | which rules other than allow, refuse and ask can be set on it |
-| Target | `TargetInput = ["id"]` on `note remove` | the audit entry, which records the value of the first of those input properties that the call gives, and nothing else of the input |
+| Target | `TargetInput = ["id"]` on `note remove` | the audit entry, which records the objects the needs name and the value of the first of those input properties that the call gives, and nothing else of the input |
 
 Both schemas are made from the types: property names in snake_case, every object closed (a property the type does not have is refused), and
 a property whose constructor parameter has no default is required. A `[property: Description("...")]` on a parameter becomes the property's
 `description`. An output whose type cannot state its shape (a `JsonObject`) gives its schema with `DataSchema`, written with `DataSchemas` as a
 command's is.
 
-The effect class sets the traits and the role unless the operation names its own: reading is `viewer`, changing a project's files is
+The effect class sets the traits and a need on the server unless the operation names its own needs: reading needs `viewer`, changing a project's files is
 `author`, refreshing data is `operator`, changing the tracking tables is `admin`, and changing a target's structure is `approver`. An
 operation may add traits, such as `Deletes`. It may not drop a changing trait its effect class implies, and `OperationCatalog` refuses it.
 
@@ -35,8 +35,8 @@ var add = new Operation<NoteAddInput, Note>("note", "add", "Adds a note", Effect
 
 A handler that ran and has to say no throws `OperationFailedException` with the sentence the caller reads (`There is no note 'n9'.`).
 It may give a reason: `Reason = OperationFailures.NotFound` when what the input names is not there, `OperationFailures.Conflict` when it clashes
-with what is there (an address another account holds). A web endpoint answers those with 404 and 409; the other adapters answer every failure
-the same way.
+with what is there (an address another account holds), `OperationFailures.Forbidden` when the thing belongs to someone else (another person's
+draft). A web endpoint answers those with 404, 409 and 403; the other adapters answer every failure the same way.
 
 ## One path for every call
 
@@ -46,7 +46,7 @@ the same way.
    the rules are decided by it. A caller without it is a fault of the code that made it, and the call is refused whatever the operation and
    the rules, as `caller`: `'note list' is refused: this agent's call does not name its model provider or MCP client. Nothing ran.` A person's
    own call names none and is not affected.
-2. The role: the role the operation names has to be one of the caller's role names. Only this step compares roles. A role is a name, so
+2. The needs: every need the operation lists has to hold for the caller ([Needs](#needs)). Only this step compares roles. A role is a name, so
    a role `support-analyst` works the same way as `viewer`.
 3. The input: it has to fit the input schema and the input type. When the operation names the input property that holds the channel
    (`ChannelInput = "channel"`), the caller's channel becomes the one the input names.
@@ -68,7 +68,7 @@ the same way.
    operation that only reads definitions is not recorded ([The record of every call](#the-record-of-every-call)).
 
 The caller (`OperationCaller`) is made by the adapter. It holds the person's account name, their role names with what each role implies (an
-`admin` is also `operator` and `viewer`), their group names, the scope (the server, or a project or an app on it), the channel, how the call came
+`admin` is also `operator`, `author`, `approver` and `viewer`), the roles they hold on single objects (`Grants`: `author` in project `sales`), their group names, the scope (the server, or a project or an app on it), the channel, how the call came
 (web, command line, MCP client, embedded agent) and, for an agent, the model provider or MCP client it runs through. An agent always acts as the
 person who connected it. `Describe()` gives the caller in one line:
 
@@ -101,6 +101,55 @@ Every adapter gives the same sentence for a refusal. Example, a person who holds
 The sentence names the role the operation needs and the roles the caller holds on this server, so the person knows which role to ask
 an administrator for. It shows only the caller's own roles, which they can already see in their account.
 
+### Needs
+
+An operation lists what a caller must hold to run it (`Needs`). Each need is a role and, when it is about one object, the object's kind and the
+input property that names the object. A call runs only when every need holds. The caller's roles for a need are their roles on the server plus
+their roles on that object (`OperationRoles.Held`), and nothing else adds roles. A caller who holds `admin` there holds every role, `author`
+included (`OperationRoles.Satisfies`). An operation with no object has one need on the server.
+
+```csharp
+new Operation<FileWriteInput, FileDone>("file", "write", "Writes a file of a project", EffectClass.RepoFilesOnly, handler)
+{
+    Needs = [Need.On("project", (FileWriteInput i) => i.Project, role: "author")],
+};
+
+new Operation<FileCopyInput, FileDone>("file", "copy", "Copies a file from one project into another", EffectClass.RepoFilesOnly, handler)
+{
+    Needs =
+    [
+        Need.On("project", (FileCopyInput i) => i.FromProject, role: "viewer"),
+        Need.On("project", (FileCopyInput i) => i.ToProject, role: "author"),
+    ],
+};
+
+new Operation<ProjectListInput, ProjectList>("project", "list", "Lists the projects", EffectClass.OfflineOnly, handler)
+{
+    Needs = [Need.OnServer("viewer")],
+};
+```
+
+The lambda names a property of the input type. The need keeps the name the input's JSON schema gives that property (`to_project` for
+`ToProject`), so renaming the property renames the need with it. A lambda that does more than read one property of the input (`i =>
+i.Project.ToUpperInvariant()`) throws. `OperationCatalog` refuses an operation whose need names a property the input does not have as text or a
+number, a need written over another input type, a need with a kind and no property (or the reverse), the same need twice and an empty list:
+
+```
+The operation 'file touch' has the need 'author' on the project named by 'workspace', and its input has no text or number property 'workspace'.
+```
+
+The caller's roles on objects come from the adapter. On a server, the console's token carries the person's roles on each project the identity home
+assigns them (`RoleAssignment` of scope project or app), limited by what the server lets the console grant, and `ServerOperations.CallerOf`
+turns them into `Grants`. Example: Bo is a viewer on the Workspace and an author in the project `sales`. His `file write` in `sales` runs. In
+`orders` it is refused:
+
+```
+'file write' needs 'author' on project 'orders', and bo holds viewer there. Nothing ran.
+```
+
+When several needs fail, the sentence names each one, joined by `; and`. A need of an operation of the console that spans servers also names
+the input property that says which server the object is on (`server:` in `Need.On`), and the roles for it are the grants on that server.
+
 The person is shown one line before an agent's step runs, the same in every adapter:
 
 ```
@@ -129,15 +178,20 @@ an operation, so a call is never recorded twice or in two shapes.
 
 The pipeline gives the host's audit (`IOperationAudit`) one `OperationAuditEntry` per recorded call: the time, the operation, the whole caller, how the call ended
 (`ran`, `fault`, or the kind of refusal: `caller`, `role`, `input`, `rule`, `not-approved`, `no-approver`, `pending`, `failed`), the sentence the caller read, the agent
-data rule that refused or asked, whether the person approved (`approved`, `denied`, `approved-earlier`, or `asked` for a step put in an inbox), and the target: the value of the input
-property the operation names in `TargetInput`. Example: `note remove` with `{"id":"n7"}` is recorded with the target `n7`.
+data rule that refused or asked, whether the person approved (`approved`, `denied`, `approved-earlier`, or `asked` for a step put in an inbox), the objects
+the needs name (`Objects`), the target and the details. The target is the first object's name. The details are the other objects and the value of the
+input property the operation names in `TargetInput`. An operation that names no object has the value of that input property as its target and no
+details. Examples: `note remove` with `{"id":"n7"}` is recorded with the target `n7`. `file write` with `{"project":"sales","path":"models/orders.sql",...}`
+is recorded with the target `sales` and the detail `path 'models/orders.sql'`. A copy from `orders` into `sales` has the target `orders` and the detail
+`project 'sales'`.
 
 `TargetInput` is an ordered list of input properties, for an operation that is called with one of several ways to name what it acts on: the
 first property the call gives is the target. `invite create` names `email`, then `for_user_id`, so an invitation of a new person is recorded with
 its address and an invitation of an existing account with the account's id. The catalog refuses an operation whose `TargetInput` names a property
 the input does not have, or one that is not text or a number. The entry holds nothing
 else of the input and never the output, so a secret or a row of data is never written to the audit. An operation that acts on no one thing (a list)
-names no target, and its entries have none; so does a call refused before its input was read. A host writes the entries to its own audit store;
+names no target, and its entries have none. A call refused for its needs keeps the objects its input names, and has no details, since its input
+was not read. A host writes the entries to its own audit store;
 `OperationAuditLog` keeps them in memory.
 
 When the handler or a result stage throws anything other than `OperationFailedException`, the call is recorded as a `fault` with the exception's
@@ -148,7 +202,7 @@ type, and the exception goes on to the adapter's host unchanged. The record leav
 | Adapter | Where | How a call answers |
 | --- | --- | --- |
 | Command-line verb | `OperationVerbs.Verb` or `OperationVerbs.Noun`, added to a product's router | the output's text (or the output as JSON), exit 0; a refusal on standard error, exit 2 for the input, 1 otherwise; `--format json` puts the output in `data` |
-| Web endpoint | `MapOperations(prefix, ...)` or `MapOperation(pattern, ...)` in `DbDataKit.Web` | 200 and the output; `{ error, kind }` with 400 for the input, 403 for the role, a rule, the approval or an agent's caller that names no model provider or MCP client, 404 or 409 for a failure with that reason, 422 for any other failure, 401 with no caller |
+| Web endpoint | `MapOperations(prefix, ...)` or `MapOperation(pattern, ...)` in `DbDataKit.Web` | 200 and the output; `{ error, kind }` with 400 for the input, 403 for a need, a rule, the approval or an agent's caller that names no model provider or MCP client, 404, 409 or 403 for a failure with that reason (`NotFound`, `Conflict`, `Forbidden`), 422 for any other failure, 401 with no caller |
 | MCP tool | `OperationMcp.HandleAsync`, whatever carries the JSON-RPC messages | `structuredContent` and the output as text; a refusal as a text with `isError` |
 | Agent tool | `OperationTools.From` in `DbDataKit.Agents` | the output as JSON text; a refusal as an error the model reads |
 
@@ -164,22 +218,26 @@ A server lists its operations to the console that manages it, and the console of
 
 - **On the server**: `app.MapServerOperations(catalog, pipeline)` (`ServerOperations` in `DbDataKit.Web`) serves `GET /api/v1/operations` and
   `POST /api/v1/operations/<noun>/<verb>` under the management API. The list is `OperationDescriptions.Listing(operations)`: one object per
-  operation with its noun, verb, summary, effect class (`repo-files-only`), traits, role, rule kinds, channel input, target inputs (a list, in
+  operation with its noun, verb, summary, effect class (`repo-files-only`), traits, needs (`[{"role":"author","kind":"project","input":"project"}]`), rule kinds, channel input, target inputs (a list, in
   order), whether an agent's call asks every time (`asks_every_time`) and both schemas.
-  A call runs through the server's own pipeline as the person the console's token names, with the role names of what the token gives them there,
-  as that person's own call (`OperationConnection.Web`), so the server checks the role and does not ask for an approval again.
+  A call runs through the server's own pipeline as the person the console's token names, with the role names of what the token gives them there
+  and their roles on its projects, as that person's own call (`OperationConnection.Web`), so the server checks the needs and does not ask for an
+  approval again.
   `ServerOperationAudit` (`DbDataKit.Web`) writes the calls the server's pipeline records into its management audit, in the shape of the management
-  API's other entries: the person and the console the token names, the operation as `file.write`, its target, and `ok` or the refusal. Two
+  API's other entries: the person and the console the token names, the operation as `file.write`, its target, its details, and `ok` or the refusal. When the
+  console relays an outside agent's call, it sends the MCP client's name in the header `X-DbData-Mcp-Client` (`ServerOperations.ClientHeader`),
+  and the entry's details name it last (`path 'models/orders.sql'; MCP client 'claude-desktop'`); the pipeline still decides the call as the person's own. Two
   servers list operations: the Workspace (`WorkspaceOperations` in `DbDataKit.Authoring.Server`) and the Gateway (`GatewayOperations` in
-  `DbDataGateway.Server`). The Gateway's `mcp` module offers the same operations to its own end users' agents, each under the module's own tool name
-  (`query_semantic` runs `semantic-model query`), through the Gateway's pipeline with its own approval inbox.
+  `DbDataGateway.Server`). The Gateway's `mcp` module offers the same operations to its own end users' agents, each under the operation's own tool name
+  (`semantic_model_query` runs `semantic-model query`), through the Gateway's pipeline with its own approval inbox.
 - **On the console**: `RelayedOperation.From(description, server, send)` reads one line of the list into an operation whose `Server` is the
   server's name in lower-case words (`RelayedOperation.ServerName("Runner East")` is `runner-east`). Its name and tool name end with that server
   (`package publish on runner-east`, `package_publish_on_runner_east`), so the person's approval, a refusal and the audit say where it runs. Its
   schemas are the listed ones, and its handler sends the call. A description with an effect class or a trait this version does not know, or one
   `OperationCatalog` refuses, gives the sentence that says why and no operation. An output that does not fit the listed schema is a failure.
-- `OperationMcp.CallerFor` gives the caller of each operation. The console uses it to give the person's roles on the operation's server, so its own
-  role check agrees with the server's.
+- `OperationMcp.CallerFor` gives the caller of each operation. The console uses it to give the person's roles on the operation's server and on that
+  server's projects, so its own check of the needs reads the project from the input as the server does and agrees with the server's. A relayed
+  operation carries the property name of each need as text, as the description lists it.
 
 The list is part of the management API, whose version both sides check on every call (`ManagementApi`). A reader ignores a property of a
 description it does not know.
@@ -189,7 +247,7 @@ description it does not know.
 `OperationSurface.Audit(product, operations)` lists what is wrong, one sentence each naming the product and the operation. A product's test keeps the
 list empty. It reports:
 
-- what `OperationCatalog` refuses: a name that is not a lower-case noun and verb, a missing summary or role, a dropped trait, a generic rule kind
+- what `OperationCatalog` refuses: a name that is not a lower-case noun and verb, a missing summary, a need it refuses ([Needs](#needs)), a dropped trait, a generic rule kind
   listed as the operation's own, a channel input the input does not have, two operations with one name;
 - an output schema with an open part (`/properties/extra/additionalProperties`);
 - a handler that checks a role itself. The audit reads the code of the handler and of the methods of its assembly that it calls, and reports a read
