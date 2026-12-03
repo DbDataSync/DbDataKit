@@ -128,7 +128,6 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-24 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-24" (first seen 2026-12-01, on the pull request of `work/agenttools`, which changes neither the spec nor the Runner): the console's Playwright story `runner.spec.ts:38` writes a gone instance's row straight into the running Runner's SQLite `state.db` with Node's `DatabaseSync` and no busy timeout, so a write of the Runner on the same file at that moment fails the insert at once with `database is locked`. Inferred from the log: the failure came 1.2 s into the test, at that insert. Give the test's connection a busy timeout (or retry the insert while the file is busy), or have the Runner write the row through what it already offers | none | S | the story passes in CI, and a test of the helper that writes the row shows it waiting for a lock another connection holds instead of failing |
 | CI-27 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-27" (first seen 2026-12-02, on the pull request of `work/runner`, #543, which does not change the Gateway): Gateway `ViewsModuleTests.A_gateway_with_no_delivery_channels_enqueues_by_the_kind_the_console_stored_and_sends_nothing_itself` (Windows) creates two subscriptions already due, calls `RunPassAsync` and finds the first one's `LastOutcome` still null where `sent` is expected. Cause not known; one guess to check first is that the gateway's own scheduled pass claimed the subscription in the same moment, so the test's pass saw nothing due and the other pass had not recorded its outcome yet. Find where the outcome goes (the log, the subscription's row, the delivery store) and make the test wait on the outcome it means rather than on one pass; a worker with high reasoning effort does it | none | S | the cause is named in the fix's commit; the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the fix is explained from the log; its entry says "fix merged" |
 | CI-28 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-28" (first seen 2026-12-02, on the pull request of `work/sandbox`, #552): in the job `sandbox-wslc`, the wslc probe run as the service `WslcProbe` under a local account with its session storage in the account's profile stopped writing after its container timings, so `session.Terminate()` of the wslc SDK (`Program.cs` of `DbDataKit.Sandbox.WslcProbe`) is the first step to suspect; the service ran until `Wait-Service` gave up at 600 s. Windows servicing (Windows Modules Installer) ran on the runner at the same time. Find whether `Terminate` hangs, give the step a timeout of its own that writes what it was waiting on into the report, and make the check fail with that line rather than after 600 s | none | S | the cause is named in the fix's commit, or the probe reports the step that hung; its entry says "fix merged" |
-| CI-29 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-29" (first seen 2026-12-02, on the pull request of `work/sandbox`, #552): the `dist-msi` job `windows (dbdatagateway)` hung in "Install, upgrade and remove DbDataGateway" until the job's timeout cancelled it, and a cancelled job leaves no log, so the step that hung is not known. Give every wait in `dist/tests/msi-e2e.ps1` (msiexec, the service starting and stopping, the port answering) a bound of its own that fails with a line naming what it waited for, and give the step a `timeout-minutes` below the job's, so a hang fails the step with its log kept | none | S | a test of the script, or a run with a wait made to hang, shows the step failing with the line naming the wait before the job's timeout; its entry says "fix merged" |
 | CI-32 | GitHub has started none of this repository's scheduled workflows since 2026-12-02 04:23 UTC (Promotion, Status page, Backup branch cleanup, the Build conformance run), and turning each workflow off and on again did not help. Until it is fixed, a Claude scheduled task ("DbDataKit: start promotion, status and branch cleanup", 03:41 and 15:41 UTC) starts Promotion with the same check as its `start` job, and dispatches Status page and Backup branch cleanup. Find why the schedules stopped (the default branch's workflow files, the repository's Actions settings, GitHub's own notices on inactive or throttled schedules) and fix it; then remove the scheduled task, and say in `docs/ci-lessons.md` what stopped the schedules | none | S | each scheduled workflow has started on its own schedule for two days in a row (the runs' `event` is `schedule`), and the Claude scheduled task is deleted |
 
 ## Open designs
@@ -189,6 +188,43 @@ Open questions:
 - Do the JDBC tests outside `Category=Integration` need the jars? If not, `dotnet` and `dotnet-windows` build with JDBC left out.
 - Should `solution` build with JDBC left out and no cache, so the jars are fetched only where their tests run?
 - Should `check_jdbc_cache.py` change from "a job that builds the project uses the cache" to "only a job that runs the JDBC tests builds it"?
+
+## Proposed decisions
+
+### CI-P31: the bounds of the MSI install test's waits (default, awaiting the owner)
+
+**Context.** `dist/tests/msi-e2e.ps1` now bounds each wait: an msiexec call 300 s, a start of the service 120 s, and the workflow gives each phase's
+step 10 minutes in a job of 30. In passing runs an msiexec call takes under 20 s and the Gateway's start 17 to 29 s (with 1 s of CPU: it waits).
+
+**Scenario.** The upgrade of the Gateway hangs in the MSI's custom action that stops the service. After 300 s the step fails with `TIMED OUT:
+msiexec /i "...\v2.msi" has not ended after 300 s`, the `powershell.exe ... Stop-Service` process and the service's `STOP_PENDING` state, and the
+logs are uploaded as `msi-logs-dbdatagateway`.
+
+**Options.**
+
+1. As built: 300 s, 120 s, 10 minutes: room for a slow runner, a hang still fails within 6 minutes of its start.
+2. Tighter: 120 s, 60 s, 5 minutes: a hang fails sooner, and a slow but working start of the Gateway (29 s seen) is closer to the bound.
+
+**Recommendation.** Option 1, until the logs of a failure show what is slow.
+
+### CI-P32: the MSI's own start and stop of a service wait with no limit (awaiting the owner)
+
+**Context.** The MSI that `dist/msi.py` builds stops the service before it replaces the files (custom action `StopService`, `Stop-Service -Force`)
+and starts it again after an upgrade (`StartService`, `Start-Service`). Both wait for as long as the service says it is stopping or starting, and
+msiexec waits for each with no limit. The test now bounds its own msiexec calls, so a hang there fails the test with the custom action's command
+line; an administrator's upgrade has no such bound. (The hang the test met in run 47166625968 was another: the runner itself stopped answering.)
+
+**Scenario.** Ana upgrades DbDataGateway with `msiexec /i dbdatagateway-2026.12.msi /qn` while the service runs. The Gateway does not finish
+stopping. The install never ends, and nothing says why.
+
+**Options.**
+
+1. Leave the MSI as it is; only the test is bounded.
+2. Bound both custom actions in `dist/msi.py`: the stop waits up to 60 s, then ends the service's process and goes on (the files must be replaced);
+   the start waits up to 60 s and leaves a line in the installer's log when the service is not running yet. A task of INSTALLER, which owns the MSI.
+3. As 2, but a stop that runs out fails the install, which rolls back and keeps the old version running.
+
+**Recommendation.** Option 2: an upgrade always ends, and the installer's log says what was slow.
 
 ## Shared areas touched
 
