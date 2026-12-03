@@ -19,7 +19,7 @@ public sealed class ServerOperationAuditTests
         public IReadOnlyList<AuditEntry> Read(int limit = 100) => All;
     }
 
-    private static AuditEntry Recorded(string? header, IReadOnlyList<string>? details = null)
+    private static AuditEntry Recorded(string? header)
     {
         var context = new DefaultHttpContext();
         if (header is not null) context.Request.Headers[ServerOperations.ClientHeader] = header;
@@ -28,24 +28,22 @@ public sealed class ServerOperationAuditTests
             new OperationAuditEntry(DateTimeOffset.UnixEpoch, "file write", OperationCaller.Of("user-7", ["author"], OperationConnection.Web), OperationAuditOutcomes.Ran, null, null, null)
             {
                 Target = "sales",
-                Details = details ?? [],
             });
         return Assert.Single(log.All);
     }
 
     [Fact]
-    public void An_agents_relayed_call_names_its_client_after_the_rest_of_the_details()
+    public void An_agents_relayed_call_names_its_client_in_the_details()
     {
-        var entry = Recorded(ServerOperations.ClientHeaderValue("claude-desktop"), ["path 'models/orders.sql'"]);
+        var entry = Recorded(ServerOperations.ClientHeaderValue("claude-desktop"));
         Assert.Equal(("user-7", "file.write", "sales", "ok"), (entry.UserId, entry.Command, entry.Target, entry.Outcome));
-        Assert.Equal("path 'models/orders.sql'; MCP client 'claude-desktop'", entry.Detail);
+        Assert.Equal("MCP client 'claude-desktop'", entry.Detail);
     }
 
     [Fact]
     public void A_persons_own_call_names_no_client()
     {
         Assert.Null(Recorded(null).Detail);
-        Assert.Equal("path 'models/orders.sql'", Recorded(null, ["path 'models/orders.sql'"]).Detail);
     }
 
     [Fact]

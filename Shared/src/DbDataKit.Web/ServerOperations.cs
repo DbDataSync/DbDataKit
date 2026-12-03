@@ -38,13 +38,12 @@ public static class ServerOperations
     }
 
     /// <summary>
-    /// The MCP client a relayed call names (<see cref="ClientHeader"/>), or null when it names none. A value that is blank once read, or holds a control character, is given as
+    /// The MCP client a relayed call names (<see cref="ClientHeader"/>), or null when it names none or there is no request. A value that is blank once read, or holds a control character, is given as
     /// <c>(unreadable)</c>, so the record still says an agent's client was named; a name longer than <see cref="ClientNameLength"/> is cut there.
     /// </summary>
-    public static string? ClientOf(HttpContext context)
+    public static string? ClientOf(HttpContext? context)
     {
-        ArgumentNullException.ThrowIfNull(context);
-        string? value = context.Request.Headers[ClientHeader];
+        string? value = context?.Request.Headers[ClientHeader];
         if (string.IsNullOrEmpty(value)) return null;
         var name = Uri.UnescapeDataString(value).Trim();
         if (name.Length == 0 || name.Any(char.IsControl)) return Unreadable;
@@ -90,7 +89,7 @@ public static class ServerOperations
 /// <summary>
 /// A server's record of its operations' calls, in its management audit (<see cref="IAuditLog"/>), in the shape of the management API's other entries: the person and the console the token names, the
 /// operation as <c>project.create</c>, its target and how it ended (<c>ok</c>, or the kind of refusal and its sentence). A call the console relays for an agent arrives as the person's own, so it is
-/// recorded as theirs; the console's audit names the agent and its client.
+/// recorded as theirs, and its details name the MCP client the console says it came through (<see cref="ServerOperations.ClientHeader"/>); the console's audit names the agent and its client too.
 /// Design: docs/agent-tools.md#the-consoles-mcp-endpoint
 /// </summary>
 public sealed class ServerOperationAudit(IAuditLog audit, IHttpContextAccessor http) : IOperationAudit
@@ -101,6 +100,6 @@ public sealed class ServerOperationAudit(IAuditLog audit, IHttpContextAccessor h
         var token = http.HttpContext?.ManagementTokenOrNull();
         var outcome = entry.Outcome == OperationAuditOutcomes.Ran ? "ok" : entry.Message is { } message ? $"{entry.Outcome}: {message}" : entry.Outcome;
         audit.Append(new AuditEntry(entry.At, token?.Client.Id ?? "", token?.Client.Name ?? "", entry.Caller.Person, token?.SubjectName, token?.IsConsole ?? false,
-            entry.Operation.Replace(' ', '.'), entry.Target, outcome, token?.TokenId ?? ""));
+            entry.Operation.Replace(' ', '.'), entry.Target, outcome, token?.TokenId ?? "", ServerOperations.ClientOf(http.HttpContext) is { } client ? ServerOperations.ClientDetail(client) : null));
     }
 }
