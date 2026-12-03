@@ -636,7 +636,8 @@ what their pull request ran, and every leg then runs only in the promotion run:
 
 A push starts the product workflows as before: a push that changes **only** planning, documentation or Markdown starts no
 product suite. The list is `PRODUCT_IGNORE` in `scripts/ci_paths.py`, written as the `paths-ignore` of the `push` trigger of every product CI
-(`scripts/tests/test_ci_paths.py` keeps the workflows and the list equal):
+(`scripts/tests/test_ci_paths.py` keeps the workflows and the list equal). Every push to `next` also starts **Status page**, whatever it changed: a
+run of about 15 seconds with no build ("The status page"). The table:
 
 | Changed path in a push | Product CIs (Build incl. its conformance groups, Gateway, Kit, Runner, Store, Sync, Workspace) | Shared CI, Distribution files | Repository checks | Planning work in progress |
 | --- | --- | --- | --- | --- |
@@ -863,7 +864,7 @@ What runs where:
 - A pull request into `next`: the workflow **Pull request**, which runs Repository checks, Planning work in progress (it fails while a file
   exists under `planning/wip/`) and the suites the change affects ("Which changes start which workflow"). A pull request into `main` runs the
   same, without Planning work in progress.
-- A push to `next` (a pull request merged into it): the same workflows as a push to `main`.
+- A push to `next` (a pull request merged into it): the same workflows as a push to `main`, and **Status page** ("The status page").
 - A push to `main`: those workflows, and **Merge main into next** (`.github/workflows/merge-main-into-next.yml`). It merges `main` into `next`, or
   fast-forwards `next` when `next` has nothing of its own, and pushes without forcing. A conflict fails the run: its summary names the files, and
   `next` stays where it was.
