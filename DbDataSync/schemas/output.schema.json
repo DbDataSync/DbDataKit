@@ -737,52 +737,6 @@
           }
         }
       }
-    },
-    {
-      "if": {
-        "properties": {
-          "command": {
-            "const": "ui mcp"
-          },
-          "ok": {
-            "const": true
-          }
-        },
-        "required": [
-          "command",
-          "ok"
-        ]
-      },
-      "then": {
-        "properties": {
-          "data": {
-            "$ref": "#/$defs/data_ui_mcp"
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "command": {
-            "const": "ui mcp"
-          },
-          "ok": {
-            "const": false
-          }
-        },
-        "required": [
-          "command",
-          "ok"
-        ]
-      },
-      "then": {
-        "properties": {
-          "data": {
-            "$ref": "#/$defs/data_ui_mcp"
-          }
-        }
-      }
     }
   ],
   "$defs": {
@@ -2006,10 +1960,6 @@
           ]
         }
       }
-    },
-    "data_ui_mcp": {
-      "type": "object",
-      "additionalProperties": false
     }
   }
 }

@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import { CodeEditor, ErrorBanner, useIsAdmin } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
 import {
-  agentsApi, buildTarget, targetLine, connectCommand, keyReferenceFor, providerTemplate, cost, eventWord, percent, promptingMeaning, promptingName, sessions, statusWord, tokenState, waitingOn,
+  agentsApi, buildTarget, targetLine, connectLines, keyReferenceFor, providerTemplate, cost, eventWord, percent, promptingMeaning, promptingName, sessions, statusWord, tokenState, waitingOn,
   type AgentDetail, type Approval, type McpClient, type AuditRow, type ConversationView, type Diagnostic, type MadeToken, type PolicyChange, type ProviderTest, type ProviderView, type MemoryItem, againstLimit } from '../agents'
 import { outsideApi } from '../outsideConnections'
 import { BindingsPanel } from './BindingsPage'
@@ -130,17 +130,16 @@ function ChatTab() {
       <div className="card" style={{ minWidth: 260, flex: '0 1 300px' }}>
         <div className="card-body">
           <strong>Conversations</strong>
-          {isAdmin ? (
-            <div style={{ margin: '8px 0' }}>
-              <select value={agent} onChange={(e) => setAgent(e.target.value)} data-testid="chat-agent-select" aria-label="Agent">
-                <option value="">Choose an agent…</option>
-                {agents.data?.map((a) => <option key={a.name} value={a.name}>{a.title ?? a.name}{a.modelBound ? '' : ' (no model bound)'}</option>)}
-              </select>{' '}
-              <button type="button" className="btn btn-sm btn-primary" disabled={!agent || start.isPending} onClick={() => start.mutate()} data-testid="chat-start">Start</button>
-              <BuildTargetPicker {...where} withWorkspace onChange={setWhere} />
-              <div className="hint" data-testid="chat-target-line">Works on: {targetLine(buildTarget(where.server, where.project, where.workspace))}</div>
-            </div>
-          ) : <div className="hint">Only an administrator talks to an agent here: its tools hold the console's own authority.</div>}
+          {/* anyone signed in talks to an agent: its tools reach only what that person may do */}
+          <div style={{ margin: '8px 0' }}>
+            <select value={agent} onChange={(e) => setAgent(e.target.value)} data-testid="chat-agent-select" aria-label="Agent">
+              <option value="">Choose an agent…</option>
+              {agents.data?.map((a) => <option key={a.name} value={a.name}>{a.title ?? a.name}{a.modelBound ? '' : ' (no model bound)'}</option>)}
+            </select>{' '}
+            <button type="button" className="btn btn-sm btn-primary" disabled={!agent || start.isPending} onClick={() => start.mutate()} data-testid="chat-start">Start</button>
+            {isAdmin && <BuildTargetPicker {...where} withWorkspace onChange={setWhere} />}
+            {isAdmin && <div className="hint" data-testid="chat-target-line">Works on: {targetLine(buildTarget(where.server, where.project, where.workspace))}</div>}
+          </div>
           <ErrorBanner error={start.error ?? agents.error} />
           {list.data?.length === 0 && <div className="hint" data-testid="chat-none">No conversation yet.</div>}
           {list.data?.map((c) => (
@@ -170,12 +169,10 @@ function ChatTab() {
               </div>
               {waiting && <ApprovalPrompt approval={waiting} busy={answer.isPending} onAnswer={(approve) => answer.mutate({ id: waiting.id, approve })} />}
               <ErrorBanner error={answer.error ?? send.error} />
-              {isAdmin && (
-                <form onSubmit={(e) => { e.preventDefault(); if (message.trim() && !data.running) send.mutate() }} data-testid="chat-form">
-                  <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={3} style={{ width: '100%' }} placeholder="Ask the agent…" data-testid="chat-input" aria-label="Message" />
-                  <button type="submit" className="btn btn-sm btn-primary" disabled={!message.trim() || data.running || send.isPending} data-testid="chat-send">Send</button>
-                </form>
-              )}
+              <form onSubmit={(e) => { e.preventDefault(); if (message.trim() && !data.running) send.mutate() }} data-testid="chat-form">
+                <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={3} style={{ width: '100%' }} placeholder="Ask the agent…" data-testid="chat-input" aria-label="Message" />
+                <button type="submit" className="btn btn-sm btn-primary" disabled={!message.trim() || data.running || send.isPending} data-testid="chat-send">Send</button>
+              </form>
               <details style={{ marginTop: 12 }} data-testid="chat-usage">
                 <summary>What it used</summary>
                 <table className="table">
@@ -227,7 +224,7 @@ function InboxTab() {
   const answer = useMutation({ mutationFn: ({ id, approve }: { id: string; approve: boolean }) => agentsApi.answer(id, approve), onSuccess: () => client.invalidateQueries({ queryKey: ['agents'] }) })
   return (
     <div data-testid="agents-inbox">
-      <p className="hint">Steps agents ask a person about wait here: the ones in a conversation in this console, and the ones an outside agent (a client using <span className="mono">ui mcp</span>) could not ask its own person about. Only the person a step is for can answer it.</p>
+      <p className="hint">Steps agents ask a person about wait here: the ones in a conversation in this console, and the ones an outside agent asked through the console&apos;s MCP endpoint. Only the person a step is for can answer it.</p>
       {isAdmin && <label><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} data-testid="inbox-all" /> Show everyone's</label>}
       <ErrorBanner error={pending.error ?? answer.error} />
       {pending.data?.length === 0 && <div className="empty" data-testid="inbox-empty">Nothing is waiting for you.</div>}
@@ -251,7 +248,7 @@ function InboxTab() {
   )
 }
 
-/** Connect an outside agent (`ui mcp --report-to`): a token of the person's own, shown once, and the lines to put in the agent's configuration. */
+/** Connect an outside agent: a token of the person's own MCP client, shown once, and the lines to put in the agent's configuration. */
 function OutsideAgents() {
   const client = useQueryClient()
   const [name, setName] = useState('')
@@ -261,11 +258,11 @@ function OutsideAgents() {
   const connections = useQuery({ queryKey: ['agents', 'clients', 'connections'], queryFn: agentsApi.clientConnections })
   const make = useMutation({ mutationFn: () => agentsApi.makeToken(name.trim(), connection), onSuccess: (m) => { setMade(m); setName(''); client.invalidateQueries({ queryKey: ['agents', 'tokens'] }) } })
   const revoke = useMutation({ mutationFn: (id: string) => agentsApi.revokeToken(id), onSuccess: () => client.invalidateQueries({ queryKey: ['agents', 'tokens'] }) })
-  const connect = connectCommand('dbdatakit', window.location.origin, made?.user ?? '<your account id>', made?.token ?? null)
+  const connect = connectLines(window.location.origin, made?.token ?? null)
   return (
     <section data-testid="outside-agents" style={{ marginTop: 24 }}>
       <h3>Connect an outside agent</h3>
-      <p className="hint">An agent in another tool (Claude Code, an IDE) that uses <span className="mono">ui mcp</span> can have its session recorded here and, when its client cannot ask you, ask you in this inbox. Make a token, give it to the agent&apos;s configuration, and revoke it here when it is no longer wanted. The token is yours: it acts as you, and only for this: it reaches nothing else of the console.</p>
+      <p className="hint">An agent in another tool (Claude Code, an IDE) connects to the console&apos;s MCP endpoint with a token of yours: its calls are recorded here, and a step that needs your approval waits in this inbox. Make a token, give it to the agent&apos;s configuration, and revoke it here when it is no longer wanted. The token acts as you, and only on the MCP endpoint: it reaches nothing else of the console.</p>
       <ErrorBanner error={tokens.error ?? make.error ?? revoke.error} />
       <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) make.mutate() }} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="A name, such as my laptop" maxLength={100} data-testid="token-name" />
@@ -279,7 +276,7 @@ function OutsideAgents() {
         </div>
       )}
       <div className="hint" style={{ marginTop: 8 }}>In the agent&apos;s MCP configuration:</div>
-      <pre className="mono" data-testid="token-command">{connect.command}{'\n'}{connect.environment.map((e) => `${e.name}=${e.value}`).join('\n')}</pre>
+      <pre className="mono" data-testid="token-command">{connect.endpoint}{'\n'}{connect.header}</pre>
       <table className="table" data-testid="token-list">
         <thead><tr><th>Name</th><th>Made</th><th>Expires</th><th>Last used</th><th>State</th><th /></tr></thead>
         <tbody>

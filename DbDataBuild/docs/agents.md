@@ -13,8 +13,6 @@ An agent should operate dbdatabuild through its **command line with `--format js
 
 **Not an HTTP service.** A server would add a long-lived process, authentication, and a network surface to a tool whose design is explicit, offline-first and plan-then-apply, and it would offer nothing the CLI cannot do.
 
-**MCP.** `dbdatabuild ui mcp` is a stdio MCP server over the same command layer: typed tools, and the schemas, the support matrix and the explanation of each code as resources. It offers the commands that only read, `project compile` and the rest of the `project` group, and `connection deploy` to plan; it leaves applying a plan, `connection refresh`, `connection init --apply`, `connection publish` and `--ack` off unless an operator starts it with `--allow-writes`, and then each run is put to the person through the host. `docs/interfaces.md` has the details.
-
 ## Give the agent the knowledge
 
 The tool has rules a model will not guess: the SQL is DuckDB's dialect and the engine SQL is generated; `grain` and `unique_key` mean specific things; indexes are never inferred; some constructs are refused with a reason; a plan must not be edited; questions about data belong to a person. `dbdatabuild project agent-kit --write` installs a **skill** (`.claude/skills/dbdatabuild/SKILL.md`) and the JSON Schemas next to it. They are embedded in the executable, so they always match the version of the tool; `agent-kit --check` in CI fails when an installed copy is stale, and tests keep every command, option, diagnostic code and schema the skill names real.

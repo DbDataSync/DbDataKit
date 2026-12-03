@@ -42,21 +42,6 @@ public class JsonOutputTests
     }
 
     [Fact]
-    public void Agent_kit_with_mcp_reports_the_config_file_and_satisfies_the_schema()
-    {
-        var dir = Path.Combine(Path.GetTempPath(), "ddb-kitjson-" + Guid.NewGuid().ToString("N")[..8]);
-        Directory.CreateDirectory(dir);
-        try
-        {
-            var (_, doc, _, _) = Run("project", "agent-kit", "--project", dir, "--mcp");
-            Assert.False(doc["data"]!["mcp"]!["up_to_date"]!.GetValue<bool>());
-            var (_, written, _, _) = Run("project", "agent-kit", "--project", dir, "--mcp", "--write");
-            Assert.True(written["data"]!["mcp"]!["wrote"]!.GetValue<bool>());
-        }
-        finally { Directory.Delete(dir, true); }
-    }
-
-    [Fact]
     public void A_command_says_what_comes_next_as_commands_in_the_text_and_in_the_document()
     {
         var dir = Project();
@@ -203,7 +188,7 @@ public class JsonOutputTests
     {
         var text = File.ReadAllText(Path.Combine(RepoRoot(), "schemas", "output.schema.json"));
         var declared = JsonNode.Parse(text)!["allOf"]!.AsArray().Select(x => (string)x!["if"]!["properties"]!["command"]!["const"]!).Order().ToList();
-        Assert.Equal(CommandSpecs.All.Where(c => c.Name is not ("ui terminal" or "ui mcp")).Select(c => c.Name).Order(), declared);       // a new command without a data schema fails here (`tui` is interactive and has no JSON form)
+        Assert.Equal(CommandSpecs.All.Where(c => c.Name is not "ui terminal").Select(c => c.Name).Order(), declared);       // a new command without a data schema fails here (`tui` is interactive and has no JSON form)
 
         var dir = Project();
         var (_, doc, _, _) = Run("project", "show", "loads", "--project", dir);

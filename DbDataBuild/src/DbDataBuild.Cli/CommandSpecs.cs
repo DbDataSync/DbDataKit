@@ -72,7 +72,6 @@ public static class CommandSpecs
         new("semantic explain", EffectClass.OfflineOnly, "What a semantic query would run on the sources, one row per scan, without running it", true, "", "—"),
         new("semantic members", EffectClass.OfflineOnly, "The values an attribute of a published model takes, to choose a parameter's value from", true, "", "—"),
         new("ui terminal", EffectClass.OfflineOnly, "Interactive terminal interface: choose, plan and run operations (each action it runs declares its own effect)", true, "", "—"),
-        new("ui mcp", EffectClass.OfflineOnly, "Model Context Protocol server on standard input and output: the commands as tools for an AI agent, the agent kit as resources (each tool it offers declares its own effect; commands that change a connection are offered only with --allow-writes)", true, "", "—"),
         new("help code", EffectClass.OfflineOnly, "Long-form explanation of a diagnostic code", true, "", "—"),
         new("help matrix", EffectClass.OfflineOnly, "Print the support matrix and portability report", true, "", "—"),
         new("help dialects", EffectClass.OfflineOnly, "What a dialect profile is: its fields, the built-in dialects, how to add one for a system behind odbc or flightsql (with an example)", true, "", "—"),

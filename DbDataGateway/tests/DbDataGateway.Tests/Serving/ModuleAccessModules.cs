@@ -160,6 +160,28 @@ internal sealed class McpSemanticModule(ModuleAccessRig rig) : RigModule(rig, "m
     }
 }
 
+/// <summary>The <c>mcp</c> module's read tool <c>semantic_model_members</c>, as the agent's person: the values of the region attribute that person may see.</summary>
+internal sealed class McpMembersModule(ModuleAccessRig rig) : RigModule(rig, "mcp (semantic_model_members)")
+{
+    public override bool Asks(ConformanceQuestion question) => question.Id == "members";
+
+    public override async Task<ModuleAnswer> AskAsync(string person, ConformanceQuestion question, CancellationToken cancellationToken = default)
+    {
+        using var http = ModuleAccessRig.Trusting();
+        var call = new JsonObject
+        {
+            ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/call",
+            ["params"] = new JsonObject { ["name"] = "semantic_model_members", ["arguments"] = new JsonObject { ["model"] = ModuleAccessRig.Model, ["attribute"] = "customers.region" } },
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"https://127.0.0.1:{Rig.McpPort}/mcp") { Content = new StringContent(call.ToJsonString(), Encoding.UTF8, "application/json") };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Person(person).Token);
+        using var response = await http.SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var result = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken))!["result"]!;
+        return (bool)result["isError"]! ? ModuleAnswer.Refusal((string)result["content"]![0]!["text"]!) : ModuleAccessRig.RowsOf(result["structuredContent"]!);
+    }
+}
+
 /// <summary>
 /// The <c>views</c> module's render route over its HTTPS listener: a published dashboard drawn as the person. Its widgets are the questions: a table of revenue by region, a table of orders by customer, and a control whose values are the members of the region attribute.
 /// A widget that is an error is a refusal.

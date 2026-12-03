@@ -131,4 +131,20 @@ public sealed class AgentAdministersIdentityHomeTests : IAsyncLifetime
         var assign = await Call("role_assignment_set_on_identity_home", new JsonObject { ["group"] = group, ["server"] = "build-1", ["roles"] = new JsonArray("viewer") });
         Assert.Contains("waits for", Text(assign));
     }
+
+    [Fact]
+    public async Task A_call_the_built_in_agent_relays_is_recorded_by_the_home_with_the_model_provider_that_answered_its_turn()
+    {
+        // the console's built-in agent calls the home's operation as Ana, through the model provider 'claude-prod'; the console's pipeline already let it through
+        var operations = console.Services.GetRequiredService<ConsoleServerOperations>();
+        var create = (await operations.AllAsync(CancellationToken.None)).Single(o => o.ToolName == "group_create_on_identity_home");
+        var ana = console.Services.GetRequiredService<IUserAccounts>().FindByEmail("ana@example.com")!;
+        var caller = operations.CallerOn(create, DbDataKit.Web.Auth.OperationActions.CallerOf(ana.Id, ana.Role, DbDataKit.Operations.OperationConnection.EmbeddedAgent) with { Via = "claude-prod" });
+        await ((Func<DbDataKit.Operations.OperationCaller, JsonObject, CancellationToken, Task<JsonObject>>)create.Handler)(caller, new JsonObject { ["name"] = "Stewards" }, CancellationToken.None);
+
+        var made = Assert.Single(HomeRecord());
+        Assert.Equal(("group.create", "Stewards", ana.Id), ((string)made["command"]!, (string?)made["target"], (string)made["userId"]!));
+        Assert.Contains("built-in agent on 'claude-prod'", (string)made["detail"]!);
+        Assert.DoesNotContain("MCP client", (string)made["detail"]!);
+    }
 }

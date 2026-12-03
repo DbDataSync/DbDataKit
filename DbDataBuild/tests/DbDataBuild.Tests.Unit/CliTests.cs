@@ -26,9 +26,21 @@ public class CliTests
     }
 
     [Fact]
+    public void Ui_mcp_is_an_unknown_command_as_any_other()
+    {
+        static (int Exit, string Error) Run(params string[] args) { var o = new StringWriter(); var e = new StringWriter(); return (CliApp.Run(args, o, e), e.ToString()); }
+        var removed = Run("ui", "mcp");
+        var invented = Run("ui", "nonsense");
+
+        Assert.NotEqual(0, removed.Exit);
+        Assert.Equal(invented.Exit, removed.Exit);
+        Assert.Equal(invented.Error.Replace("nonsense", "mcp"), removed.Error);
+    }
+
+    [Fact]
     public void Command_surface_matches_the_design_document()
     {
-        string[] expected = ["project create", "project model create", "project model update", "project compile", "project tests run", "project tests list", "project sample", "project sample-data", "project import", "project update", "project show loads", "project show graph", "project show metadata", "project show semantic", "dashboard validate", "report validate", "dashboard new", "report new", "project show plan", "project show refresh", "project file list", "project publish", "project file read", "project file write", "project file move", "project file delete", "project agent-kit", "connection inspect", "connection init", "connection status", "connection deploy", "connection refresh", "connection monitor", "connection compare", "connection check", "connection sample-data", "connection key-map show", "connection key-map repair", "connection publish", "ui terminal", "ui mcp", "help code", "help dialects", "help matrix", "semantic describe", "semantic query", "semantic explain", "semantic members"];
+        string[] expected = ["project create", "project model create", "project model update", "project compile", "project tests run", "project tests list", "project sample", "project sample-data", "project import", "project update", "project show loads", "project show graph", "project show metadata", "project show semantic", "dashboard validate", "report validate", "dashboard new", "report new", "project show plan", "project show refresh", "project file list", "project publish", "project file read", "project file write", "project file move", "project file delete", "project agent-kit", "connection inspect", "connection init", "connection status", "connection deploy", "connection refresh", "connection monitor", "connection compare", "connection check", "connection sample-data", "connection key-map show", "connection key-map repair", "connection publish", "ui terminal", "help code", "help dialects", "help matrix", "semantic describe", "semantic query", "semantic explain", "semantic members"];
         Assert.Equal(expected.OrderBy(x => x), CommandSpecs.All.Select(c => c.Name).OrderBy(x => x));
     }
 

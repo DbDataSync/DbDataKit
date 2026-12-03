@@ -34,28 +34,19 @@ public sealed class ConsoleEvaluationTests : IAsyncLifetime
         public BoundModel? For(string slot, string? channel)
         {
             if (slot == "judge") return Judge is { } j ? new BoundModel(j, "judge-model", new ModelPrice(1m, 1m), 10_000) : null;
-            return Agent is { } a ? new BoundModel(a, "scripted", new ModelPrice(1m, 2m), 10_000) : null;
+            return Agent is { } a ? new BoundModel(a, "local/scripted", new ModelPrice(1m, 2m), 10_000) : null;
         }
     }
 
-    private sealed class DemoTools : IAgentToolSource
-    {
-        public NounRouter Router() => new("demo",
-        [
-            new Noun("thing", "Things",
-            [
-                new Verb("show", "Show a thing", EffectClass.OfflineOnly, "<name>", async (a, c) => { c.Data["name"] = a.FirstOrDefault(); await c.Out.WriteLineAsync("a widget"); return 0; }, DataSchemas.Object([("name", DataSchemas.String)])),
-            ]),
-        ], "1");
-
-        public McpOptions Options { get; } = new(new HashSet<string>());
-    }
 
     public async ValueTask InitializeAsync()
     {
         var agent = Path.Combine(directory, "agents", "helper");
         Directory.CreateDirectory(Path.Combine(agent, "instructions"));
         Directory.CreateDirectory(Path.Combine(agent, "tests", "evaluation"));
+        Directory.CreateDirectory(Path.Combine(directory, "connections"));
+        // the model provider the scripted model stands for: the agent data rules read its location for each call of an operation
+        File.WriteAllText(Path.Combine(directory, "connections", "local.yml"), "schema: connection/2\nkind: model-provider\nname: local\nmodel_provider:\n  provider: ollama\n  models:\n    - { id: scripted, window: 10000 }\n");
         File.WriteAllText(Path.Combine(agent, "agent.yml"), "agent: 1\nname: helper\ntitle: Helper\naudience: back-end\nmodel: { slot: default }\ninstructions: [instructions/role.md]\ntools:\n  - command: thing show\n");
         File.WriteAllText(Path.Combine(agent, "instructions", "role.md"), "You help with things. Be brief.\n");
         File.WriteAllText(Path.Combine(agent, "tests", "evaluation", "widget.yml"), "evaluation: 1\ntask: What is the widget?\npass-at: 0.8\nexpect:\n  - tools-called: thing_show\n  - answer-contains: widget\n  - rubric: The answer says what the widget is.\n");
@@ -64,7 +55,7 @@ public sealed class ConsoleEvaluationTests : IAsyncLifetime
         app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services =>
         {
             services.AddSingleton<IAgentModels>(models);
-            services.AddSingleton<IAgentToolSource, DemoTools>();
+            services.AddSingleton<IAgentOperations, DemoAgentOperations>();
         });
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
@@ -131,7 +122,7 @@ public sealed class ConsoleEvaluationTests : IAsyncLifetime
         var run = Assert.Single(state["runs"]!.AsArray())!;
         Assert.Equal(2, (int)run["total"]!);
         Assert.True((int)run["passed"]! == 1, (await Call(HttpMethod.Get, $"/api/agents/helper/evaluation/runs/{(string)run["id"]!}", viewer)).Body!.ToJsonString());
-        Assert.Equal(("scripted", "main", "manual"), ((string)run["model"]!, (string)run["channel"]!, (string)run["trigger"]!));
+        Assert.Equal(("local/scripted", "main", "manual"), ((string)run["model"]!, (string)run["channel"]!, (string)run["trigger"]!));
         Assert.Equal((string)state["version"]!, (string)run["agentVersion"]!);
         Assert.True((decimal)run["cost"]! > 0);
 
