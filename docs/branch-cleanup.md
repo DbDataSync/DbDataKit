@@ -28,8 +28,8 @@ To delete another branch later, add it to the list (with a comment saying why) a
 
 ## Task branches
 
-A worker builds a task on `backup/<slug>-<n>` (`backup/installer-3` for the task `INSTALLER-3`), and the reviewer merges the ready task branches of a
-subject into `work/<slug>`, whose pull request goes into `next` (CLAUDE.md, "Branches"). Two things delete a task branch:
+A worker builds a task on `backup/<slug>-<n>` (`backup/installer-3` for the task `INSTALLER-3`), and the reviewer merges the ready task branches, across
+subjects, into a batch branch `work/batch-<n>`, whose pull request goes into `next` (CLAUDE.md, "Branches"). Two things delete a task branch:
 
 - the **Backup branch cleanup** above, once `main` contains its tip (the pull request was merged with a merge commit) or every file it changed;
 - the job `task-branches` of the workflow **Delete merged branch**, when a pull request from a `work/*` branch merges into `next` (or `main`): it reads the commits of the pull
@@ -38,7 +38,7 @@ subject into `work/<slug>`, whose pull request goes into `next` (CLAUDE.md, "Bra
   commits the pull request did not carry (its worker went on after the combine) is kept and listed in the job's log; it goes later, with the pull
   request that carries the rest, or by the cleanup above.
 
-When a `work/<slug>` pull request merges, both of them run and can delete the same task branches; whichever comes second finds them gone.
+When a batch's pull request merges, both of them run and can delete the same task branches; whichever comes second finds them gone.
 GitHub's error for a delete of a branch that is gone has more than one wording (`remote ref does not exist`, `cannot lock ref
 'refs/heads/backup/installer-15': unable to resolve reference`), so after a failed delete each workflow asks GitHub whether the branch is still there:
 
@@ -48,5 +48,5 @@ GitHub's error for a delete of a branch that is gone has more than one wording (
 `scripts/backup_branches.py` asks with `git ls-remote --heads`, for the task branches and the backups. The head-branch step of **Delete merged
 branch** reads the branch with `gh api`, and a 404 means it is gone.
 
-By hand, from a clone: `python3 scripts/backup_branches.py tasks --base <base commit> --head <head commit>` is a dry run; `--apply` deletes. `work/<slug>`
+By hand, from a clone: `python3 scripts/backup_branches.py tasks --base <base commit> --head <head commit>` is a dry run; `--apply` deletes. The batch branch
 itself goes with its pull request, like any merged branch.
