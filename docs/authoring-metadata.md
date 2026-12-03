@@ -631,7 +631,7 @@ replaced and that the validation creates and drops a scratch table on the connec
 
 | Input | What it is |
 | --- | --- |
-| `library` | the library, as its folder under `libraries/` is named |
+| `library` | the library, as its folder under `libraries/` is named; it is the library the connection's driver loads, such as `microsoft-data-sqlclient` for SQL Server or `npgsql` for PostgreSQL |
 | `connection` | the connection it is validated against, as its file under `config/connections/` is named |
 | `repo_dir` | where the definition is in the package; `repo` |
 
@@ -643,14 +643,15 @@ every answer, it is shown on the screen that asked and kept nowhere.
 
 ```
 POST /api/deploys/01a2.../runs
-{"task": "library-validate", "answer": true, "inputs": {"library": "MicrosoftDataSqlClient", "connection": "dw"}}
+{"task": "library-validate", "answer": true, "inputs": {"library": "microsoft-data-sqlclient", "connection": "dw"}}
 
 200 {"state": "done", "run_id": "01a4...", "runner_name": "runners-eu", "channel": "dev", "production": false, "link": "/servers/r-1/runs?run=01a4...",
-     "answer": {"library": "MicrosoftDataSqlClient", "connection": "dw", "ok": true, "stagingProvider": "MsSqlStagingTable",
+     "answer": {"library": "microsoft-data-sqlclient", "connection": "dw", "ok": true, "stagingProvider": "MsSqlStagingTable",
                 "writer": "MsSqlMerge", "rowsWritten": 3, "message": null}}
 ```
 
-Example: Ana installs Microsoft.Data.SqlClient 5.2.2 on the Libraries tab of `erp-sync`. She picks the connection `dw` and leaves `runners-eu` and
+Example: Ana installs the package `Microsoft.Data.SqlClient` 5.2.2 on the Libraries tab of `erp-sync`, with the id `microsoft-data-sqlclient`, the
+library the SQL Server driver loads. She picks the connection `dw` and leaves `runners-eu` and
 `dev` beside the buttons, then presses **Validate** next to the library. The screen says "Building the draft...", then "Staging the build...", then
 "Validating...", and shows that the library works on `dw`, with the staging provider and the writer that wrote 3 rows, and a link to the run.
 

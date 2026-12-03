@@ -82,11 +82,10 @@ public sealed class SyncScriptTestOnRunnerTests : IAsyncLifetime
         TestFolders.Delete(root);
     }
 
-    /// <summary>A runtime version in the line of dbdatasync as built, so a set the Workspace builds with dbdatasync's own range runs on it.</summary>
+    /// <summary>A runtime in the release line the Workspace's Sync packaging accepts, so a set the Workspace builds runs on it.</summary>
     private static string RuntimeManifest()
     {
-        var parts = (System.Diagnostics.FileVersionInfo.GetVersionInfo(Programs.Sync).ProductVersion ?? "").Split('-', '+')[0].Split('.');
-        var version = parts.Length >= 2 && parts.Take(2).All(p => p.Length > 0 && p.All(char.IsAsciiDigit)) ? $"{parts[0]}.{parts[1]}.0" : "1.0.0";
+        var version = Programs.SyncRuntimeVersion;
         return "schema: package/1\nname: " + RuntimePackage + "\ndescription: \"The dbdatasync engine for the test\"\nruntime: true\nversion: \"" + version + "\"\nplatform: " + (OperatingSystem.IsWindows() ? "win-x64" : "linux-x64") + "\n" +
             "launch: { kind: executable, command: dotnet, args: [\"{runtime}/bin/DbDataSync.TaskRunner.dll\", \"--runner\"] }\nbuilt_against: { dotnet: \"10.0\", kit: \"1\", protocol: dbdatakit.runner.v1 }\n";
     }
