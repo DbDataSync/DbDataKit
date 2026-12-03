@@ -98,8 +98,8 @@ keep that model from being a rework (R1 to R8).
   `AgentClientClaims` in `DbDataKit.Web`) and reaches only `/mcp` and `/api/agents/whoami` (`docs/agent-tools.md`, "MCP clients").
   `AgentClientClaims.Caller` makes such a principal's operation caller an agent's call through the client, with the client's connection as
   `OperationCaller.ModelConnection`. The tab MCP clients of the Agents page is the one screen that makes a token, and shows the endpoint and the
-  `Authorization: Bearer` line under a token it has just issued. `POST /api/agents/tokens`, which no screen calls since the Approvals tab's token form
-  went, still makes a token of the person's client of that name (AGENTTOOLS-P111).
+  `Authorization: Bearer` line under a token it has just issued. A token is made only for a registered client (`POST
+  /api/agents/clients/<id>/tokens`); `DELETE /api/agents/tokens/<id>` revokes one.
 - **The Gateway's operations** (`GatewayOperations` in `DbDataGateway.Server`, `docs/agent-tools.md`, "The Gateway's tools"): `semantic-model
   list|describe|query|explain|members`, `view list|validate`, `dashboard draft`, `report draft`, `layout add`, `view pin`, `entity-model
   list|describe`, `entity-row list|show|history|write`, `entity-draft list|show|discard|submit`, `change-request list|show`, over the serving services and the group's store as the person (`GroupStoreApi`'s role-free paths; its routes keep their own role
@@ -565,24 +565,6 @@ act on `reads-data`, so a rule that refuses reads of data for a model provider a
 2. The traits `writes-data` alone for these operations, since the agent reads no row.
 
 **Recommendation.** Option 2: the agent is never handed data by these calls, so a rule about reading data should not stop them.
-
-### AGENTTOOLS-P111: the token routes of the old form stay (default, awaiting the owner)
-
-**Context.** The form "Connect an outside agent" is gone from the Approvals tab, and the tab MCP clients is the one screen that makes a token. The
-routes the form called stay: `GET /api/agents/tokens` lists the person's tokens, and `POST /api/agents/tokens` makes a token of the person's client
-of the name given, registering it through the `connection` given when the person has no client of that name. No screen calls either.
-
-**Scenario.** Tess's script posts `{"name": "claude-desktop", "connection": "outside-agents"}` to `/api/agents/tokens` with her session and gets a
-token; the client `claude-desktop` and the token appear on her MCP clients tab.
-
-**Options.**
-
-1. As built (the default): both routes stay, undocumented, and the tests that use them (`McpClientsTests`, `ConsoleAgentsTests`, the story
-   `screens-agents-clients.spec.ts`) keep them.
-2. Remove both routes, so `POST /api/agents/clients` and `POST /api/agents/clients/<id>/tokens` are the one way to make a token; the tests move to
-   those routes, and the release notes name the removal. `DELETE /api/agents/tokens/<id>` stays: the tab revokes with it.
-
-**Recommendation.** Option 2, as a small task: a second way to make the same token is what the removal of the form was for.
 
 ## The first version of permissions
 

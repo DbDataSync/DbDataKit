@@ -16,14 +16,11 @@ test('a client is registered through the connection picked, its rule is set to r
   const api = page.request
   const policyBefore = (await (await api.get('/api/agents/policy')).json()).yaml as string
 
-  // with one external connection, a registration or a token that names none is refused naming the field; the only connection is not taken for it
+  // with one external connection, a registration that names none is refused naming the field; the only connection is not taken for it
   expect((await api.put(`/api/outside-connections/${first}`, { data: { yaml: external(first) } })).status()).toBe(200)
   const unnamed = await api.post('/api/agents/clients', { data: { name: 'no-connection' } })
   expect(unnamed.status()).toBe(400)
   expect((await unnamed.json()).error).toContain("'connection' is required")
-  const token = await api.post('/api/agents/tokens', { data: { name: 'no-connection' } })
-  expect(token.status()).toBe(400)
-  expect((await token.json()).error).toContain("'connection' is required")
 
   // with two, the refusal names the field and both choices
   expect((await api.put(`/api/outside-connections/${second}`, { data: { yaml: external(second) } })).status()).toBe(200)

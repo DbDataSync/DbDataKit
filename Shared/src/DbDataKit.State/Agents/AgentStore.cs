@@ -500,30 +500,11 @@ public sealed class AgentStore(StateDatabase database)
         return life;
     }
 
-    /// <summary>
-    /// Makes a token for a person, named <paramref name="name"/>: a token of the person's MCP client of that name, which is registered first through <paramref name="connectionName"/> when the person has none.
-    /// The secret is in the result and nowhere else, shown once. The Agents page's "Connect an outside agent" makes its token this way.
-    /// </summary>
-    /// <exception cref="ArgumentException">The name is not a client's name, the lifetime is out of range, or the person has no client of that name and no connection is given.</exception>
-    public (AgentTokenRow Row, string Secret) CreateToken(string person, string name, string? connectionName, TimeSpan? lifetime = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(person);
-        var clean = ClientName(name);
-        var life = Lifetime(lifetime);
-        var client = ClientNamed(person, clean);
-        if (client is null)
-        {
-            if (string.IsNullOrWhiteSpace(connectionName)) throw new ArgumentException($"You have no MCP client named '{clean}': name the external model connection to register it through.", nameof(connectionName));
-            client = RegisterClient(person, clean, connectionName) ?? ClientNamed(person, clean) ?? throw new InvalidOperationException($"The MCP client '{clean}' of {person} could not be registered or read.");
-        }
-        return Issue(client, life);
-    }
-
     private static string ClientName(string? name)
     {
         var clean = name?.Trim() ?? "";
         if (clean.Length == 0 || clean.Length > ClientNameLength || clean.Any(char.IsControl))
-            throw new ArgumentException($"A token needs a name of up to {ClientNameLength} characters, to tell it apart from the person's others; it is the name of its MCP client.", nameof(name));
+            throw new ArgumentException($"An MCP client needs a name of up to {ClientNameLength} characters, to tell it apart from the person's other clients.", nameof(name));
         return clean;
     }
 
