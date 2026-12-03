@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { pasteLabel } from './controls'
 import { pastedInserts, pastedKeys, pastedRows, pastePlan, rowIdOf } from './fields'
 import { territory } from './testing'
 
@@ -52,5 +53,14 @@ describe('pasted rows whose key exists', () => {
     const read = pastedRows(shown, [['Europe']])!
     expect(pastedKeys(territory, read)).toEqual([])
     expect(pastePlan(territory, read, new Map()).inserts).toBe(1)
+  })
+})
+
+describe('the paste button', () => {
+  it('says what it adds and what it updates', () => {
+    expect(pasteLabel(2, 0)).toBe('Add 2 rows')
+    expect(pasteLabel(1, 3)).toBe('Add 1 row, update 3 rows')
+    expect(pasteLabel(0, 1)).toBe('Update 1 row')
+    expect(pasteLabel(0, 0)).toBe('Nothing to change')
   })
 })

@@ -259,6 +259,8 @@ function PasteRows({ model, entity, attributes, rows, onRows, onSaved, onCancel 
   // the stored rows under the pasted keys, looked up again when the keys change; null while a lookup runs
   const [stored, setStored] = useState<{ id: string; rows: Map<string, StoredRow> } | null>(null)
   const [lookupError, setLookupError] = useState<Error | null>(null)
+  // a refused write looks the keys up again, so the button counts against the rows stored now (a row changed since shows its new values)
+  const [refusals, setRefusals] = useState(0)
   useEffect(() => {
     let live = true
     setLookupError(null)
@@ -268,7 +270,7 @@ function PasteRows({ model, entity, attributes, rows, onRows, onSaved, onCancel 
         (e: unknown) => { if (live) setLookupError(e instanceof Error ? e : new Error(String(e))) })
     }, 250)
     return () => { live = false; clearTimeout(timer) }
-  }, [client, model, entity, keysId])
+  }, [client, model, entity, keysId, refusals])
   const plan = read && stored && stored.id === keysId ? pastePlan(entity, read, stored.rows) : null
   const add = async () => {
     if (!plan || plan.changes.length === 0) return
@@ -278,6 +280,8 @@ function PasteRows({ model, entity, attributes, rows, onRows, onSaved, onCancel 
       const failure = e instanceof Error ? e : new Error(String(e))
       setError(failure)
       if (failure instanceof StoreError) setViolations(failure.violations)
+      setStored(null)
+      setRefusals((n) => n + 1)
     } finally { setBusy(false) }
   }
   return (

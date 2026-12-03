@@ -38,7 +38,55 @@ sync definition. The same sample data stands in for real data where an agent or 
 | SAMPLEDATA-3 | A store project has sample data per entity, from its queries in `samples/` or from the generator: a Sample command and a Sample button in the store project's Designer that shows the rows (in `@dbdatakit/data-grid`'s `GridView` or `EditGrid`). | none | M | A browser story runs Sample on a two-entity model and sees the same rows on two runs with the same seed, in CI |
 | SAMPLEDATA-4 | A sync project has sample data per source table, and a replication runs on it with no live system: sample source tables in, target rows out. | none | M | A test runs a replication on sample data and checks the target rows, in CI |
 | SAMPLEDATA-5 | Sample deployments: deploying a version can choose "with sample data", a seed number and a scale; it loads the version's `samples/` into the source tables and the seeds as usual, and when the tables already hold rows it warns plainly and asks for a second confirmation, in every channel. | SEEDS-2 | M | a test deploys a demo build project with sample data, and a browser story sees the warning and the second confirmation, in CI |
-| SAMPLEDATA-9 | Pasted Store rows that match existing rows update them: a pasted row whose key already exists in the entity updates that row (with the row's version, so a row changed since it was read is refused naming it) instead of being refused, and the grid says before sending how many rows are new and how many update | none | M | a Store UI test pastes rows of which some keys exist: those rows are updated, the others inserted, in one write; a row changed meanwhile is refused naming its key |
+
+## Proposed decisions
+
+### SAMPLEDATA-P8: an empty pasted cell clears the value of a row that is updated (default, awaiting the owner)
+
+**Context.** Rows pasted into a Store entity's grid update the rows whose key exists (`Shared/web/store-ui/README.md`, "The grid and pasted rows").
+An update sends every shown attribute whose pasted value differs from the stored one, and an empty cell reads as no value.
+
+**Scenario.** The entity `territory` holds `EU | Europe | gold | TRUE`. Ana copies `EU | Europe | (empty) | TRUE` from a spreadsheet and pastes it.
+
+**Options.**
+
+1. As built (the default): the update sets `tier` to null, as clearing the field in the row's form does. A value can be cleared by paste; a person
+   who pastes a few filled columns over many rows clears the empty ones.
+2. An empty cell leaves the stored value: pasting a few columns is safe, and a value cannot be cleared by paste (the row's form clears it).
+3. As option 1, and the button says how many values the paste clears ("Update 3 rows, clearing 2 values") before anything is sent.
+
+**Recommendation.** Option 3: a paste is the same edit as the form, and the person sees the cleared values before sending. Columns the grid does not
+show are never touched in any option.
+
+### SAMPLEDATA-P9: a pasted row equal to the stored row is skipped (default, awaiting the owner)
+
+**Context.** Each pasted row whose key exists is compared with the stored row, attribute by attribute, before the write is made.
+
+**Scenario.** Ana pastes ten rows; four of them hold exactly what the entity already holds for their keys.
+
+**Options.**
+
+1. As built (the default): those four write nothing. They are counted beside the button ("4 rows are the same as stored"), and the button counts
+   only the rows that change. A paste where every row is the same sends nothing.
+2. Each of them is sent as an update with no changed values, so it gets a new version and a history entry, and a row changed meanwhile is refused
+   for it too.
+
+**Recommendation.** Option 1: an update that changes nothing would add history entries that say nothing.
+
+### SAMPLEDATA-P10: a pasted row with no key is added (default, awaiting the owner)
+
+**Context.** A pasted row's key is looked up only when the grid shows every key attribute and none of them is empty.
+
+**Scenario.** Ana pastes rows into a grid that shows `name` and `tier` but not the key `code`, or a row whose `code` cell is empty.
+
+**Options.**
+
+1. As built (the default): the row is an insert; the Store refuses it when the key is required and has no default, naming the row, and nothing of
+   the write is applied.
+2. The grid refuses such a row before sending (the cell is marked "the key is needed to add or update a row").
+
+**Recommendation.** Option 1 for a key the Store fills (a default or a generated key); option 2 when the key has no default, so the person sees
+the problem on the cell instead of after sending.
 
 ## Open designs
 
