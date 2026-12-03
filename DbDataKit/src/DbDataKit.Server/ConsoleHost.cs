@@ -140,8 +140,10 @@ public static class ConsoleHost
         // the model providers (connections of kind model-provider) and the slots of bindings.yml (plan 27a AG05, IX23): what an agent's slot is bound to; a test gives its own IAgentModels and ModelHttp
         builder.Services.TryAddSingleton<ModelHttp>();
         // the connections of outside systems (plan 27a IX01): connections/ in the console's directory
-        builder.Services.AddSingleton(sp => new ConsoleConnections(settings, sp.GetRequiredService<EncryptedFileSecretStore>()));
-        builder.Services.AddSingleton(sp => new ConsoleBindings(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<AuditLog>(), sp.GetRequiredService<StateDatabase>()));
+        builder.Services.AddSingleton<ServerAreaOperations>();
+        builder.Services.AddSingleton(sp => new ConsoleConfigRepository(settings.Directory, sp.GetService<ILogger<ConsoleConfigRepository>>()));
+        builder.Services.AddSingleton(sp => new ConsoleConnections(settings, sp.GetRequiredService<EncryptedFileSecretStore>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
+        builder.Services.AddSingleton(sp => new ConsoleBindings(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<AuditLog>(), sp.GetRequiredService<StateDatabase>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
         builder.Services.AddSingleton<ConsoleRunnerBindings>();
         builder.Services.AddSingleton<ConsoleCatalogRead>();   // the shape of a Workspace project's connection, read from a Runner channel as the signed-in person
         builder.Services.AddSingleton<ConsoleDevelopmentLogins>();   // a development login a Workspace screen sends, put on a Runner as the signed-in person; the Workspace server never receives it
@@ -200,6 +202,9 @@ public static class ConsoleHost
         configure?.Invoke(builder.Services);
 
         var app = builder.Build();
+        // the configuration repository is opened at the start, so a file changed or deleted on the machine while the console was stopped shows as uncommitted
+        if (!app.Services.GetRequiredService<ConsoleConfigRepository>().Available)
+            log("The console's directory could not be kept as a git repository; changes to its configuration files are saved but not committed. The log says why.");
         if (settings.Development)
         {
             DevelopmentAdministrator.Ensure(app.Services.GetRequiredService<IUserAccounts>());
@@ -251,6 +256,14 @@ public static class ConsoleHost
         // A session that came from the identity home asks the home again for the person's roles when the last answer is old (plan 13a U17); before authentication, so a session the home ended is refused on this very request.
         if (settings.Home is not null) app.UseFederationRefresh();
         app.UseAuthentication();
+        app.Use(async (context, next) =>
+        {
+            // the person a request acts for names the commits of the configuration files it changes
+            var user = context.User;
+            if (user.Identity?.IsAuthenticated == true)
+                ConsoleConfigRepository.Current = new ConfigActor(user.FindFirst(Auth.UserIdClaim)?.Value ?? user.Identity.Name ?? "unknown", user.Identity.Name ?? "unknown");
+            await next();
+        });
         // a request signed in with an outside agent's token is not a person at a screen: it reaches the outside endpoints and the answer to who it is, nothing else
         app.Use(async (context, next) =>
         {

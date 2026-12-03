@@ -142,7 +142,7 @@ public sealed class McpClientsTests : IAsyncLifetime
     public async Task The_outside_agents_token_from_the_agents_page_is_a_token_of_the_persons_client_and_signs_in_as_a_bearer_token_too()
     {
         var (vic, session) = SignIn("Vic", UserRole.Viewer);
-        var token = (string)(await Call(HttpMethod.Post, "/api/agents/tokens", session, new TokenBody("ui mcp"))).Body!["token"]!;
+        var token = (string)(await Call(HttpMethod.Post, "/api/agents/tokens", session, new TokenBody("ui mcp", Connection: "outside-agents"))).Body!["token"]!;
 
         var client = Assert.Single((await Call(HttpMethod.Get, "/api/agents/clients", session)).Body!.AsArray())!;
         Assert.Equal("ui mcp", (string)client["name"]!);
@@ -165,6 +165,20 @@ public sealed class McpClientsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task With_one_external_connection_a_registration_or_a_token_that_names_none_is_still_refused_naming_the_field()
+    {
+        var (_, session) = SignIn("Tess", UserRole.Viewer);
+
+        var (status, why) = await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop"));
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.Contains("'connection' is required", (string)why!["error"]!);
+        var (tokenStatus, tokenWhy) = await Call(HttpMethod.Post, "/api/agents/tokens", session, new TokenBody("ui mcp"));
+        Assert.Equal(HttpStatusCode.BadRequest, tokenStatus);
+        Assert.Contains("'connection' is required", (string)tokenWhy!["error"]!);
+        Assert.Empty((await Call(HttpMethod.Get, "/api/agents/clients", session)).Body!.AsArray());
+    }
+
+    [Fact]
     public async Task A_person_picks_one_of_the_external_connections_and_one_that_is_not_there_is_refused_naming_the_choices()
     {
         File.WriteAllText(ConnectionFile("outside-agents-no-data"), OutsideAgents.Replace("name: outside-agents", "name: outside-agents-no-data"));
@@ -173,7 +187,8 @@ public sealed class McpClientsTests : IAsyncLifetime
         Assert.Equal(["outside-agents", "outside-agents-no-data"], (await Call(HttpMethod.Get, "/api/agents/clients/connections", session)).Body!.AsArray().Select(c => (string)c!["name"]!));
         var (unnamed, why) = await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop"));
         Assert.Equal(HttpStatusCode.BadRequest, unnamed);
-        Assert.Contains("'outside-agents', 'outside-agents-no-data'", (string)why!["error"]!);
+        Assert.Contains("'connection' is required", (string)why!["error"]!);
+        Assert.Contains("'outside-agents', 'outside-agents-no-data'", (string)why["error"]!);
         var (wrong, whyNot) = await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop", Connection: "cloud-model"));
         Assert.Equal(HttpStatusCode.BadRequest, wrong);
         Assert.Contains("no external model connection named 'cloud-model'", (string)whyNot!["error"]!);
