@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <ProjectReference Include="..\DbDataBuild.Core\DbDataBuild.Core.csproj" />
-    <ProjectReference Include="..\DbDataBuild.Models\DbDataBuild.Models.csproj" />
-    <ProjectReference Include="..\DbDataBuild.Planning\DbDataBuild.Planning.csproj" />
+    <DbDataKitReference Include="Build.Core" />
+    <DbDataKitReference Include="Build.Models" />
+    <DbDataKitReference Include="Build.Planning" />
   </ItemGroup>
 
   <ItemGroup>

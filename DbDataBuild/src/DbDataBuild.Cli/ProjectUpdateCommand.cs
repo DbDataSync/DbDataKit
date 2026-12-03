@@ -7,9 +7,6 @@ using DbDataBuild.Models;
 
 namespace DbDataBuild.Cli;
 
-/// <summary>Opens the read side of a login. The command's one way to a connection, so a test can give it a source of its own.</summary>
-internal delegate Task<ReadSession> SessionOpener(LoginSettings login, CancellationToken ct);
-
 /// <summary>
 /// `dbdatabuild project update [selectors]` (effect: target read-only, writes project files): the one command that brings in everything that comes from connections. It is `project model update` for every model
 /// (the definitions from their queries, then the metadata of every mapped model and of the tables copies read from, from the connections they are on: `ConnectionCapture`) plus the dialect of each connection whose

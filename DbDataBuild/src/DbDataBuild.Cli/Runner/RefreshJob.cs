@@ -147,8 +147,7 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
         return (exit, document);
     }
 
-    internal static IEnumerable<string> Lines(JsonDocument document, string name) =>
-        document.RootElement.TryGetProperty(name, out var lines) && lines.ValueKind == JsonValueKind.Array ? lines.EnumerateArray().Select(l => l.GetString() ?? "").ToList() : [];
+    internal static IEnumerable<string> Lines(JsonDocument document, string name) => CommandDocument.Lines(document, name);
 
     private static List<LoadResult> Results(JsonElement results) => results.EnumerateArray().Select(e =>
     {
@@ -158,11 +157,7 @@ public sealed class RefreshJob : RunnerJob<RefreshInput, NoProgress, NoSlots>
         return new LoadResult(model + "." + load, Text("state"), Text("detail") is { Length: > 0 } detail ? detail : null, e.TryGetProperty("rows", out var rows) && rows.ValueKind == JsonValueKind.Number ? rows.GetInt64() : 0);
     }).ToList();
 
-    /// <summary>The diagnostics of the document as `code: title (what was found)`, which is what names a refused plan (DDB-450 for a plan that does not exist, DDB-447 for a structure the project does not expect).</summary>
-    internal static string Describe(JsonDocument document) =>
-        document.RootElement.TryGetProperty("diagnostics", out var list) && list.ValueKind == JsonValueKind.Array
-            ? string.Join("; ", list.EnumerateArray().Select(x => $"{x.GetProperty("code").GetString()}: {x.GetProperty("title").GetString()}{(x.TryGetProperty("found", out var found) && found.ValueKind == JsonValueKind.String ? " (" + found.GetString() + ")" : "")}"))
-            : "";
+    internal static string Describe(JsonDocument document) => CommandDocument.Describe(document);
 
     /// <summary>A command that ran no loads: refused (usage or findings, with the diagnostic named) or failed (the database or the tool).</summary>
     private TaskFailureException FailureOf(int exit, JsonDocument document)
@@ -186,7 +181,7 @@ public sealed record CatchUpInput(string Connection = "");
 [RunnerTask("catch-up")]
 public sealed class CatchUpJob : RunnerJob<CatchUpInput, NoProgress, NoSlots>
 {
-    public const string TaskName = "catch-up";
+    public const string TaskName = RunnerProject.CatchUpTask;
 
     protected override async Task RunAsync(CancellationToken ct)
     {

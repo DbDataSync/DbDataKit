@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Build.Core\DbDataKit.Build.Core.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Models\DbDataKit.Build.Models.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Targets.DuckDb\DbDataKit.Build.Targets.DuckDb.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.SampleData\DbDataKit.SampleData.csproj" />   <!-- the sample queries, their runner and the type-driven generator -->
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>DbDataBuild.Sample</RootNamespace>
+    <Version>0.4.0</Version>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

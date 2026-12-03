@@ -89,7 +89,7 @@ public class MatrixTests
     [Fact]
     public void Expression_tag_list_matches_the_pinned_commit_and_walker_knows_it()
     {
-        var header = File.ReadLines(Path.Combine(RepoRoot(), "src", "DbDataBuild.Sql", "Ast", "expression-types.txt")).Skip(1).First();
+        var header = File.ReadLines(Path.Combine(RepoRoot(), "..", "Shared", "src", "DbDataKit.Build.Sql", "Ast", "expression-types.txt")).Skip(1).First();
         Assert.Equal("# pin: " + PolyglotSql.PinnedCommit, header);
         Assert.Contains("like", AstNode.KnownTypes);
         Assert.Contains("i_like", AstNode.KnownTypes);

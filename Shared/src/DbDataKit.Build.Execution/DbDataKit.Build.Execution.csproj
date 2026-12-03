@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Build.Core\DbDataKit.Build.Core.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.State\DbDataKit.Build.State.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Connections.Abstractions\DbDataKit.Connections.Abstractions.csproj" />   <!-- the login variable name every product shares, and the failure classifier -->
+    <ProjectReference Include="..\DbDataKit.Connections.Odbc\DbDataKit.Connections.Odbc.csproj" />   <!-- the ODBC failure mapper and the missing-prerequisite sentence -->
+    <ProjectReference Include="..\DbDataKit.Connections.SqlServer\DbDataKit.Connections.SqlServer.csproj" />   <!-- the SQL Server failure mapper -->
+    <ProjectReference Include="..\DbDataKit.Metadata\DbDataKit.Metadata.csproj" />   <!-- the catalog readers of SQL Server and PostgreSQL, run through the read session -->
+    <ProjectReference Include="..\DbDataKit.Connections.Postgres\DbDataKit.Connections.Postgres.csproj" />   <!-- the PostgreSQL failure mapper -->
+    <ProjectReference Include="..\DbDataKit.Connections.FlightSql\DbDataKit.Connections.FlightSql.csproj" />   <!-- the Flight SQL connection: channel, TLS, sign-in, deadlines, prepared statements -->
+    <ProjectReference Include="..\DbDataKit.Transfer.SqlServer\DbDataKit.Transfer.SqlServer.csproj" />   <!-- SqlBulkCopy from batches, the route of a copy to SQL Server -->
+    <ProjectReference Include="..\DbDataKit.Transfer.Postgres\DbDataKit.Transfer.Postgres.csproj" />   <!-- binary COPY from batches, the route of a copy to PostgreSQL -->
+    <ProjectReference Include="..\DbDataKit.Lineage\DbDataKit.Lineage.csproj" />   <!-- the identity of the tracking store a copy is kept under -->
+    <ProjectReference Include="..\DbDataKit.Transfer\DbDataKit.Transfer.csproj" />   <!-- the write gate every product's writes go through, and its statement log -->
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.SqlClient" />
+    <!-- SqlClient 7.1.1 brings 9.0.18, which has advisories (GHSA-2fmv-rv2c-59x7, GHSA-846f-f764-76mx); a direct reference takes precedence until SqlClient moves -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+    <PackageReference Include="DuckDB.NET.Data" />
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="System.Data.Odbc" />
+    <!-- the Flight SQL client (managed gRPC over Grpc.Net.Client; Apache.Arrow, Google.Protobuf and Grpc.Net.Client come with it): docs/research/read-origins.md, section 8b -->
+    <PackageReference Include="Apache.Arrow.Flight.Sql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DbDataBuild.Tests.Unit" />
+    <InternalsVisibleTo Include="DbDataBuild.Tests.Conformance" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>DbDataBuild.Execution</RootNamespace>
+    <Version>0.4.0</Version>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <Import Project="..\..\build\DuckDb.Native.targets" />
+  <ItemGroup>
+    <Using Include="DbDataKit.Schema" />   <!-- the structure model moved to the shared library; the types keep their names -->
+    <Using Include="DbDataKit.Schema.Planning" />
+    <Using Include="DbDataKit.Transfer.IStatementLog" Alias="IStatementLog" />   <!-- the statement log is the shared gate's; the names stay -->
+    <Using Include="DbDataKit.Transfer.StatementLogEntry" Alias="StatementLogEntry" />
+    <Using Include="DbDataKit.Transfer.MemoryStatementLog" Alias="MemoryStatementLog" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="DbDataKit.Tracking.Build" />   <!-- the tracking definition, streams, module and store moved to the shared library; the types keep their names -->
+  </ItemGroup>
+
+</Project>

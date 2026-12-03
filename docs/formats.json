@@ -78,7 +78,7 @@
       "previous": 1,
       "status": "open",
       "note": "gains checks (23a FQ02); format 1 has no schemaVersion; open until the first release that holds checks (24a D5)",
-      "version_source": { "file": "DbDataBuild/src/DbDataBuild.Models/ModelDefinitionLoader.cs", "pattern": "public const int Version = (\\d+);" },
+      "version_source": { "file": "Shared/src/DbDataKit.Build.Models/ModelDefinitionLoader.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "DbDataBuild/schemas/model.schema.json", "sha256": null } ]
     },
     {
@@ -88,7 +88,7 @@
       "previous": 1,
       "status": "open",
       "note": "format 2 writes each `given` table and `expect` as the table block of the table file (`columns` once, each row a list in that order, `ordered: true` in `expect`); format 1 wrote each row as a mapping of column to value. A clean break: no version key in the file, and a file of format 1 is refused by its shape, naming the file (DDB-106). DbDataBuild/DESIGN.md 9.8",
-      "version_source": { "file": "DbDataBuild/src/DbDataBuild.Models/ModelTestFile.cs", "pattern": "public const int Version = (\\d+);" },
+      "version_source": { "file": "Shared/src/DbDataKit.Build.Models/ModelTestFile.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "DbDataBuild/schemas/model-test.schema.json", "sha256": null } ]
     },
     {
@@ -268,8 +268,8 @@
       "previous": 1,
       "status": "open",
       "note": "new with plan 33 SC20e: written by `dbdatabuild project publish --to gateway --out <folder>`, read by the Workspace server's Gateway publish; the compiled catalog of each semantic model and the read-only connection/2 document of each data source it reads, with no login and no reference to one",
-      "version_source": { "file": "DbDataBuild/src/DbDataBuild.Cli/Runner/ProjectPublishGateway.cs", "pattern": "Schema = \"gateway-publish/(\\d+)\";" },
-      "files": [ { "path": "DbDataBuild/src/DbDataBuild.Cli/Runner/ProjectPublishGateway.cs", "sha256": null } ]
+      "version_source": { "file": "Shared/src/DbDataKit.Build.Commands/Runner/ProjectPublishGateway.cs", "pattern": "Schema = \"gateway-publish/(\\d+)\";" },
+      "files": [ { "path": "Shared/src/DbDataKit.Build.Commands/Runner/ProjectPublishGateway.cs", "sha256": null } ]
     },
     {
       "id": "http-recording",

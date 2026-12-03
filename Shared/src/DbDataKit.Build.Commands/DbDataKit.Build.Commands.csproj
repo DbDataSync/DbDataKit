@@ -1,0 +1,68 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>DbDataBuild.Cli</RootNamespace>
+    <Version>0.4.0</Version>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <Description>Build's commands on a project folder (check, compile, sample, lineage, import, package, and the commands a Runner task runs), each writing one report: the dbdatabuild program and the Workspace run them in process.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Build.Core\DbDataKit.Build.Core.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Models\DbDataKit.Build.Models.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Sql\DbDataKit.Build.Sql.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Define\DbDataKit.Build.Define.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Targets\DbDataKit.Build.Targets.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.State\DbDataKit.Build.State.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Execution\DbDataKit.Build.Execution.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Planning\DbDataKit.Build.Planning.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Apply\DbDataKit.Build.Apply.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Lowering\DbDataKit.Build.Lowering.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Sample\DbDataKit.Build.Sample.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Semantic\DbDataKit.Build.Semantic.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Targets.DuckDb\DbDataKit.Build.Targets.DuckDb.csproj" />
+    <ProjectReference Include="..\DbDataKit.Catalog.Cache\DbDataKit.Catalog.Cache.csproj" />   <!-- the catalog cache of a draft: project import reads it offline -->
+    <ProjectReference Include="..\DbDataKit.Cli\DbDataKit.Cli.csproj" />   <!-- the report a command writes: text or one JSON document -->
+    <ProjectReference Include="..\DbDataKit.Monitoring\DbDataKit.Monitoring.csproj" />
+    <ProjectReference Include="..\DbDataKit.Scheduling\DbDataKit.Scheduling.csproj" />   <!-- the schedule a refresh plan declares, which a Runner package carries -->
+    <ProjectReference Include="..\DbDataKit.State\DbDataKit.State.csproj" />   <!-- the state database of a results directory -->
+    <ProjectReference Include="..\DbDataKit.State.Engines\DbDataKit.State.Engines.csproj" />   <!-- the state settings of a results directory (SQLite, SQL Server, PostgreSQL) -->
+    <ProjectReference Include="..\DbDataKit.Secrets.Abstractions\DbDataKit.Secrets.Abstractions.csproj" />   <!-- the references in a state connection string, resolved from the environment -->
+    <ProjectReference Include="..\DbDataKit.Secrets\DbDataKit.Secrets.csproj" />
+    <ProjectReference Include="..\DbDataKit.Connections.Abstractions\DbDataKit.Connections.Abstractions.csproj" />
+    <ProjectReference Include="..\DbDataKit.Quality.Runner\DbDataKit.Quality.Runner.csproj" />   <!-- the check evaluator: Build evaluates the checks of its models after a refresh -->
+    <ProjectReference Include="..\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />   <!-- the typed job surface: a refresh plan as a runner task -->
+    <ProjectReference Include="..\DbDataKit.Views\DbDataKit.Views.csproj" />   <!-- the loaders of dashboards and reports and their catalog check -->
+    <ProjectReference Include="..\DbDataKit.Serving.Notify\DbDataKit.Serving.Notify.csproj" />   <!-- the Gateway lineage client the contract guard asks -->
+    <ProjectReference Include="..\DbDataKit.Lineage\DbDataKit.Lineage.csproj" />   <!-- the lineage graph and the identity of a dataset -->
+    <ProjectReference Include="..\DbDataKit.Semantic.Cli\DbDataKit.Semantic.Cli.csproj" />   <!-- the semantic verbs over the shared Flight SQL client -->
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- project templates (DBDATABUILD DESIGN.md 15.7): templates/<name>/** is written out by `project create <name>`; the dot files too -->
+    <EmbeddedResource Include="..\..\..\DbDataBuild\templates\**\*" LogicalName="templates/$([System.String]::Copy('%(RecursiveDir)').Replace('\','/'))%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="dbdatabuild" />
+    <InternalsVisibleTo Include="DbDataBuild.Tests.Unit" />
+    <InternalsVisibleTo Include="DbDataBuild.Tests.Conformance" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="DbDataKit.Cli" />
+    <Using Include="DbDataKit.Schema" />   <!-- the structure model is the shared library's; the types keep their names -->
+    <Using Include="DbDataKit.Schema.Planning" />
+    <Using Include="DbDataKit.Transfer.IStatementLog" Alias="IStatementLog" />   <!-- the statement log is the shared gate's; the names stay -->
+    <Using Include="DbDataKit.Transfer.StatementLogEntry" Alias="StatementLogEntry" />
+    <Using Include="DbDataKit.Transfer.MemoryStatementLog" Alias="MemoryStatementLog" />
+    <Using Include="DbDataKit.Transfer.FileStatementLog" Alias="FileStatementLog" />
+    <Using Include="DbDataKit.Schema.Ddl" />
+    <Using Include="DbDataKit.Schema.Questions" />
+    <Using Include="DbDataKit.Tracking.Build" />   <!-- the tracking definition, streams, module and store are the shared library's; the types keep their names -->
+  </ItemGroup>
+
+</Project>
