@@ -15,6 +15,7 @@ public sealed record ReferenceFinding(string Module, string Rule, string Detail)
 /// <summary>
 /// What a module may not reach by itself (plan 22a GP14): the projects that open a data source (the connection providers and the registry that finds them, the semantic engine's executors) and the types through which a statement runs or the engine scans.
 /// A module reaches rows through <see cref="IServingQueries"/> and <see cref="IServingEntities"/> only; the serving core is the one place the rules are applied, so a module that holds its own way to a source has a way around them.
+/// <c>scripts/check_module_references.py</c> reads the three default lists from this file by their names and applies the same rule before a build, so a renamed list is renamed there too.
 /// </summary>
 public sealed class ModuleReferencePolicy
 {
