@@ -14,6 +14,12 @@ export interface RunRecord {
   rows: number | null
   failed_item: string | null
   failure: { kind: string; message: string } | null
+  /** How the run ran: `suite`, `sandboxed` or `unsandboxed`; null for a run recorded before runs were labelled. */
+  isolation?: string | null
+  /** The label people read: Provided by the suite, Sandboxed, Unsandboxed (allowed). */
+  isolation_label?: string | null
+  /** Who allowed an unsandboxed run and when, or why it ran unsandboxed. */
+  isolation_note?: string | null
 }
 
 import type { RunLogLine } from './logs'
@@ -71,9 +77,15 @@ export interface RunnerStatus {
 
 export interface ChannelHead { channel: string; active: number | null; previous: number | null; staged: number | null }
 
-export interface DefinitionSummary { name: string; latest_version: number; owner: string | null; channels: ChannelHead[] }
+export interface DefinitionSummary { name: string; latest_version: number; owner: string | null; channels: ChannelHead[]; waiting_versions?: number[] }
 
-export interface VersionInfo { version: number; hash: string; published_by: string; published_at: string; note: string | null; depends_on: string[]; files: number }
+/**
+ * How a version runs (`isolation` of a version in the definition detail): `suite` (provided by the suite), `sandboxed` (every task is written for hosted connections), `unsandboxed` (an administrator allowed the
+ * version: who and when) or `waiting` (its runs are refused until an administrator allows it). `scope` is what an allowance names: `<package>@<version>`.
+ */
+export interface VersionIsolation { runs_as: 'suite' | 'sandboxed' | 'unsandboxed' | 'waiting' | string; label: string; scope?: string; tasks_not_hosted?: string[]; allowed_by?: string; allowed_at?: string; note?: string | null }
+
+export interface VersionInfo { version: number; hash: string; published_by: string; published_at: string; note: string | null; depends_on: string[]; files: number; isolation?: VersionIsolation | null }
 
 export interface StagingInfo { channel: string; version: number; summary: string; all_ready: boolean; failed: { instance: string; error: string }[]; losses: string[]; needs_confirmation: boolean }
 

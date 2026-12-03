@@ -35,7 +35,8 @@ public sealed class RelayedOperationTests
         foreach (var (own, relayed) in notes.Offered.Zip(read))
         {
             Assert.Equal($"{own.Name} on runner-east", relayed.Name);
-            Assert.Equal((own.Summary, own.Effect, own.Traits, own.Role, own.ChannelInput, own.AsksEveryTime), (relayed.Summary, relayed.Effect, relayed.Traits, relayed.Role, relayed.ChannelInput, relayed.AsksEveryTime));
+            Assert.Equal((own.Summary, own.Effect, own.Traits, own.ChannelInput, own.AsksEveryTime), (relayed.Summary, relayed.Effect, relayed.Traits, relayed.ChannelInput, relayed.AsksEveryTime));
+            Assert.Equal(own.Needs.Select(n => n.ToString()), relayed.Needs.Select(n => n.ToString()));
             Assert.Equal(own.TargetInput, relayed.TargetInput);
             Assert.Equal(own.InputSchema.ToJsonString(), relayed.InputSchema.ToJsonString());
             Assert.Equal(own.OutputSchema.ToJsonString(), relayed.OutputSchema.ToJsonString());

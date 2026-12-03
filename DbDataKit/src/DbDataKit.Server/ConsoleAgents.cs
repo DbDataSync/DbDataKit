@@ -168,6 +168,13 @@ public sealed class ConsoleAgents
         if (!result.Ok) throw new InvalidOperationException(AgentDataRules.Unreadable(path, result, "the console does not start until it is fixed"));
     }
 
+    /// <summary>
+    /// Why the built-in agent cannot run now: the install policy does not read (<c>agent-policy.yml does not read, and no agent's call runs until it is fixed: agent-policy.yml:1:1: error DBD-101: ...</c>), the
+    /// same words an agent's call of an operation is refused with; null when the file reads or the install has none. While it is set no conversation starts and no turn runs, so no model is called with
+    /// limits or a cloud fall-through the file no longer says. Design: docs/agent-tools.md#agent-data-rules
+    /// </summary>
+    public string? PolicyProblem() => ReadPolicy() is { Ok: false } result ? AgentDataRules.Unreadable("agent-policy.yml", result) : null;
+
     public string PolicyText() => File.Exists(PolicyFile) ? File.ReadAllText(PolicyFile) : PolicyEditing.Write(AgentPolicy.None);
 
     public IReadOnlyList<AgentListing> List()
@@ -412,6 +419,7 @@ public sealed class ConsoleAgents
 
     public async Task<(ConversationRow? Conversation, string? Problem)> StartAsync(string agentName, string person, string personName, string? title, BuildTarget? build = null, CancellationToken cancellation = default, Action<ToolCall, ToolOutcome>? observe = null)
     {
+        if (PolicyProblem() is { } unreadable) return (null, unreadable);
         // an agent that works on a Build project asks the server for what it may use, as the person, before its definition is read (a tool it names is checked against that list)
         IReadOnlyList<BuildCommand> live = [];
         if (build is not null)
@@ -508,11 +516,12 @@ public sealed class ConsoleAgents
         return new SubagentSetup(definition, KnowledgeItemLoader.HashOf(detail.Yaml)[..12], model.Client, string.Join("\n\n", Instructions(name, definition).Select(c => c.Text)), [.. parentTools.Where(t => wanted.Contains(t.Name))]);
     }
 
-    /// <summary>Takes the person's message and runs it in the background; false when the conversation is not here, is another person's or is still running.</summary>
+    /// <summary>Takes the person's message and runs it in the background; false when the conversation is not here, is another person's, is still running or the install policy does not read.</summary>
     public (bool Accepted, string? Problem) Send(string conversationId, string person, string text)
     {
         if (!_live.TryGetValue(conversationId, out var live) || _store.Find(conversationId) is not { } row || row.Person != person) return (false, "There is no such conversation of yours here (a conversation does not survive a restart of the console; start a new one).");
         if (live.Running is { IsCompleted: false }) return (false, "The agent is still answering the last message.");
+        if (PolicyProblem() is { } unreadable) return (false, unreadable);
         live.Cancel = new CancellationTokenSource();
         live.Running = Task.Run(async () =>
         {

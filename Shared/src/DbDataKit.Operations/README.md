@@ -253,8 +253,8 @@ list empty. It reports:
 - a handler that checks a role itself. The audit reads the code of the handler and of the methods of its assembly that it calls, and reports a read
   of `OperationCaller.Roles`, a call to `ServerRoles`, `ManagementAuthorization` or `IsInRole`, and any use of `ServerRole`. An operation that
   stores roles as data and checks none (the roles an identity home assigns to a person or maps to a group, the role ceiling of a join token) is
-  marked as storing roles where it is defined (`StoresRoles = true`). For that operation alone the audit skips the type `ServerRole`, and it still
-  reports every other role check. `OperationSurface.RoleStoring(operations)` lists the marked operations, so each exemption can be found and reviewed.
+  marked as storing roles where it is defined (`StoresRoles = true`). For that operation alone the audit skips the type `ServerRole` and the calls
+  that turn roles into names and back (`ServerRoles.Names`, `ServerRoles.TryParse`), and it still reports every other role check. `OperationSurface.RoleStoring(operations)` lists the marked operations, so each exemption can be found and reviewed.
 
 `OperationSurface.Golden(operations)` writes one line per tool, `note_add  reads-definitions,writes-definitions`, the same lines
 `CommandSurface.Golden` writes for commands, so a product's golden file of tools keeps its form when a command becomes an operation.

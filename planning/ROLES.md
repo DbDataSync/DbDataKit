@@ -216,7 +216,7 @@ owner as a proposed decision in the subject that came second.
 ## Proposed decisions and answers
 
 1. An open question or a default a worker took goes into its wip file, and back to the session that started it.
-2. If the owner has not answered when the task is ready, it becomes a proposed decision `<SLUG>-P<n>` in the subject file.
+2. If the owner has not answered when the task is ready, it becomes a proposed decision `<SLUG>-P<n>` in the subject file. A proposal that keeps or extends code a plan removes or replaces says which plan it conflicts with.
 3. The owner may answer anywhere: in the subject's session or in another one. Whoever hears the answer outside the subject's session (the reviewer, or
    the session) writes the owner's exact words under the proposal: `Answer from the owner, <date>: ...`. The next session or worker for that subject acts
    on it.

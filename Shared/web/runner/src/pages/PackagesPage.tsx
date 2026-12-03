@@ -15,6 +15,7 @@ import { PruneDialog } from './PruneDialog'
 import { PromoteDialog } from './PromoteDialog'
 import { hostedServer } from '../promote'
 import { noteText, workspaceOriginOf, workspaceRunsLink } from '../origin'
+import { allowBody, versionIsolationText, waitingText } from '../isolation'
 
 /**
  * The activation of a staged version. When the progress migration the runner ran as a dry run would lose something, the dialog lists the losses and the person confirms them: the runner takes the confirmation only with the same list echoed back. When
@@ -65,6 +66,7 @@ type Pending =
   | { kind: 'switch'; head: ChannelHead; version: number }
   | { kind: 'prune' }
   | { kind: 'promote'; channel?: string; version?: number }
+  | { kind: 'allow'; version: number }
 
 function PackageDetail({ detail, isAdmin }: { detail: DefinitionDetail; isAdmin: boolean }) {
   const client = useQueryClient()
@@ -130,11 +132,13 @@ function PackageDetail({ detail, isAdmin }: { detail: DefinitionDetail; isAdmin:
 
       <div className="page-head" style={{ marginTop: 24 }}><h2 className="page-title">Versions</h2>{isAdmin && <button type="button" className="btn btn-sm" onClick={() => setPending({ kind: 'prune' })} data-testid="runner-prune">Prune versions</button>}</div>
       <div className="card flush" data-testid="runner-versions">
-        <div className="grid-head" style={{ gridTemplateColumns: '0.6fr 1.6fr 1.4fr 3fr 1.2fr', gap: 14 }}><span>Version</span><span>Published</span><span>By</span><span>Note</span><span /></div>
+        <div className="grid-head" style={{ gridTemplateColumns: '0.6fr 1.4fr 1.2fr 2.4fr 2fr 1.2fr', gap: 14 }}><span>Version</span><span>Published</span><span>By</span><span>Note</span><span>Runs as</span><span /></div>
         {detail.versions.map((v) => (
-          <div key={v.version} className="grid-row" style={{ gridTemplateColumns: '0.6fr 1.6fr 1.4fr 3fr 1.2fr', gap: 14 }} data-testid="runner-version" data-version={v.version}>
+          <div key={v.version} className="grid-row" style={{ gridTemplateColumns: '0.6fr 1.4fr 1.2fr 2.4fr 2fr 1.2fr', gap: 14 }} data-testid="runner-version" data-version={v.version}>
             <span>v{v.version}</span><span>{when(v.published_at)}</span><span>{v.published_by}</span><span>{noteText(v.note)} ({v.files} files){workspaceOriginOf(v.note) && <> <ConsoleLink to={workspaceRunsLink(workspaceOriginOf(v.note)!)} data-testid="runner-version-origin">its project in the Workspace</ConsoleLink></>}</span>
+            <span data-testid="runner-version-isolation" data-runs-as={v.isolation?.runs_as ?? ''}>{versionIsolationText(v.isolation)}</span>
             <span className="row" style={{ gap: 6 }}>
+              {isAdmin && v.isolation?.runs_as === 'waiting' && <button type="button" className="btn btn-sm" onClick={() => setPending({ kind: 'allow', version: v.version })} data-testid="runner-version-allow">Allow unsandboxed</button>}
               {isAdmin && detail.channels.filter((h) => h.active !== v.version).map((head) => (
                 <button key={head.channel} type="button" className="btn btn-sm" onClick={() => setPending({ kind: 'switch', head, version: v.version })} data-testid="runner-switch">Serve on {head.channel}</button>
               ))}
@@ -158,6 +162,9 @@ function PackageDetail({ detail, isAdmin }: { detail: DefinitionDetail; isAdmin:
       {pending?.kind === 'retire' && <ConfirmDialog label="Retire" text={`Stop serving ${detail.name} on ${pending.head.channel}: its tasks leave the schedule.`} go={() => runnerApi.retire(detail.name, expected(pending.head))} onCancel={() => setPending(null)} onDone={done} />}
       {pending?.kind === 'promote' && here !== null && <PromoteDialog here={here} name={detail.name} channels={detail.channels.map((c) => c.channel)} versions={detail.versions.map((v) => v.version)} from={pending.channel} version={pending.version} onCancel={() => setPending(null)} onDone={() => void refresh()} />}
       {pending?.kind === 'prune' && <PruneDialog name={detail.name} versions={detail.versions.map((v) => v.version)} heads={detail.channels} onCancel={() => setPending(null)} onDone={done} />}
+      {pending?.kind === 'allow' && <ConfirmDialog label="Allow unsandboxed"
+        text={`Version ${pending.version} of ${detail.name} is not written for hosted connections. Allowed, it runs in a process of its own outside the sandbox: it opens its own connections with the bound logins in its process, and it can reach the network and every file the Runner's account can. Every run of it is labelled Unsandboxed (allowed) with your name and the time, and written to the audit. A later version waits for its own allowance.`}
+        go={() => runnerApi.choosePosture(allowBody(detail.name, pending.version))} onCancel={() => setPending(null)} onDone={done} />}
       {pending?.kind === 'switch' && <ConfirmDialog label="Serve" text={`Serve version ${pending.version} on ${pending.head.channel}.`} go={() => runnerApi.switchTo(detail.name, { ...expected(pending.head), version: pending.version })} onCancel={() => setPending(null)} onDone={done} />}
     </div>
   )
@@ -185,6 +192,7 @@ export function PackagesPage() {
             <div className="card-body">
               <div className="card-title"><Link to={`/packages/${encodeURIComponent(p.name)}`} data-testid="runner-package-link">{p.name}</Link></div>
               <div className="hint">{p.channels.map((c) => `${c.channel}: ${headText(c)}`).join('; ')}{p.owner ? `, owned by ${p.owner}` : ''}</div>
+              {waitingText(p) && <div className="field-error" data-testid="runner-package-waiting">{waitingText(p)}</div>}
             </div>
           </div>
         ))}

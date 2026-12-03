@@ -134,7 +134,7 @@ Each service's program only runs and configures its service. Everything else is 
 ## How our code calls our code
 
 - **One part of the suite calls another in the same process, as a library.** Our code never starts one of our own programs and parses what it prints.
-- **A separate process is used only for**:
+- **A separate process is used only for** the cases below; any other is a change to this architecture:
   - an external program: git, a database's own tool, a browser;
   - isolation, so a crash or a hang does not take the service down (each Runner task runs in its own process for this);
   - a security sandbox, so code cannot reach the service's memory, files or network;
@@ -157,13 +157,14 @@ Each service's program only runs and configures its service. Everything else is 
   libraries.
 - **Planned.** `ui mcp` is removed from every program.
 - **Planned.** Screens that are still organised by service move to this layout.
-- **Planned.** Author code runs in a process sandbox by default. On each host, a launcher service (`dbdatakit-sandbox`) is the only holder of the
+- **In progress.** Author code runs in a process sandbox by default. On each host, a launcher service (`dbdatakit-sandbox`) is the only holder of the
   Docker or Podman socket. It starts a fresh container for each run, with no network, no secrets and only the run's folders. The code reaches files,
   databases and HTTP through hosted connections, which the connector runtime in the Runner opens, checks against the binding and the outbound list,
-  and records in the audit. An administrator with the right to do so can allow a specific version of a task to run unsandboxed, as code runs today
-  with direct connections. The console and the audit label each such run Unsandboxed (allowed). Work that has to sit next to the data can run as a
-  runtime function in the connector runtime. An upgrade never allows a task to run unsandboxed on its own. Today author code runs in the Runner's
-  task process with direct connections.
+  and records in the audit. An administrator with the right to do so can allow a specific version of a package to run unsandboxed, in its own
+  process with direct connections. The console and the audit label each such run Unsandboxed (allowed). Work that has to sit next to the data can
+  run as a runtime function in the connector runtime. An upgrade never allows a task to run unsandboxed on its own. On a Linux Runner, a task
+  written for hosted connections runs in the sandbox, and any other version of author code runs only when an administrator allowed it; the
+  Workspace's tests and Sync's scripts still run in the services' own processes.
 - **Planned.** Administrators can turn on settings that block chosen risky actions, such as reading production while authoring. Today every
   risky action a person has access to is allowed with a warning.
 

@@ -223,4 +223,42 @@ public sealed class McpClientsTests : IAsyncLifetime
         File.WriteAllText(ConnectionFile("outside-agents"), OutsideAgents);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Call(HttpMethod.Get, "/api/agents/whoami", bearer: token)).Status);   // a connection of the same name later does not bring it back
     }
+
+    [Fact]
+    public async Task A_client_registered_before_clients_had_a_connection_is_refused_as_an_unknown_token_and_kept()
+    {
+        var (_, session) = SignIn("Tess", UserRole.Viewer);
+        var id = (string)(await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("cursor", Connection: "outside-agents"))).Body!["id"]!;
+        var token = (string)(await Call(HttpMethod.Post, $"/api/agents/clients/{id}/tokens", session, new McpClientTokenBody())).Body!["token"]!;
+
+        // the client as the state upgrade leaves one registered before clients had an external model connection
+        var database = app.Services.GetRequiredService<StateDatabase>();
+        using (var connection = database.OpenConnection())
+        {
+            using var update = database.Command(AgentsModule.Name, connection, "UPDATE {table:mcp_client} SET connection_name = NULL WHERE id = $id;");
+            update.Bind(database, "id", id);
+            Assert.Equal(1, update.ExecuteNonQuery());
+        }
+
+        var ping = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "ping" };
+        var unknown = AgentStore.TokenPrefix + "nosuch_secret";
+        foreach (var (method, path, body) in new (HttpMethod, string, object?)[] { (HttpMethod.Get, "/api/agents/whoami", null), (HttpMethod.Post, "/mcp", ping) })
+        {
+            var refused = await Raw(method, path, body, token);
+            var asUnknown = await Raw(method, path, body, unknown);
+            Assert.Equal(HttpStatusCode.Unauthorized, refused.Status);
+            Assert.Equal(asUnknown, refused);
+        }
+        Assert.Equal(id, (string)Assert.Single((await Call(HttpMethod.Get, "/api/agents/clients", session)).Body!.AsArray())!["id"]!);   // the call removed nothing
+        Assert.True((bool)Assert.Single((await Call(HttpMethod.Get, "/api/agents/tokens", session)).Body!.AsArray())!["active"]!);
+    }
+
+    private async Task<(HttpStatusCode Status, string Body)> Raw(HttpMethod method, string path, object? body, string bearer)
+    {
+        var request = new HttpRequestMessage(method, path);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        if (body is not null) request.Content = JsonContent.Create(body);
+        var response = await http.SendAsync(request);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync());
+    }
 }

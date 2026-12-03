@@ -38,9 +38,9 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
 - **Windows legs** run on every push in seven workflows: the Gateway, Runner, Sync, Shared, `dist`, and two in `dist-msi`. On a pull request they
   run only when a Windows-specific project or file changed.
 - **Flakes:** recorded in `docs/ci-lessons.md` and rerun by the reviewer; `docs/ci-flakes.md` starts the tracked list.
-- **The status page** (`docs/ci-lessons.md`, "The status page"): the workflow **Status page** writes `STATUS.md` to the branch `status` every
-  three hours and after each Promotion run: each plan and subject by status, the totals, the tests retried in the last week, and charts of the
-  backlog since the first commit of `planning/`, counted on `next`.
+- **The status page** (`docs/ci-lessons.md`, "The status page"): the workflow **Status page** writes `STATUS.md` to the branch `status` on each
+  push to `next` and once a day: each plan and subject by status, the totals, the tests retried in the last week, and charts of the backlog since
+  the first commit of `planning/`, counted on `next`.
 
 ## Three tiers
 
@@ -227,20 +227,19 @@ The first commit of `planning/` (2026-11-17) had 169 rows.
 **Recommendation.** 1: the open-tasks line, the chart that shows the backlog shrinking, is right either way, and a rename is rare. 2 would
 guess, and 3 makes the first bar so tall that every other bar is hard to read.
 
-### CI-P19: what the branch `status` keeps and how often it is written (default, awaiting the owner)
+### CI-P19: what the branch `status` keeps (default, awaiting the owner)
 
-**Scenario.** The workflow **Status page** runs at 00:23, 03:23, 06:23 and so on (UTC), and after each Promotion run. Each run adds one commit with
-the new `STATUS.md` on top of `status`, about 12 KB, so the branch keeps every page: about ten commits a day, a few thousand a year. The scratch
-run on 2026-12-02 took 11 seconds of a Linux runner (3 for the checkout of `next` without file contents, 5 for the page and the week's retry
-reports).
+**Scenario.** The workflow **Status page** runs on each push to `next` and once a day at 11:23 UTC. Each run adds one commit with the new
+`STATUS.md` on top of `status`, about 12 KB, so the branch keeps every page: on a day with ten merges into `next`, about eleven commits, a few
+thousand a year. The scratch run on 2026-12-02 took 11 seconds of a Linux runner (3 for the checkout of `next` without file contents, 5 for the
+page and the week's retry reports).
 
 **Options.**
-1. (Built) Every three hours and after each Promotion run; every page is kept as a commit.
-2. As 1, but each run replaces the branch with one commit (a forced push), so `status` holds only the newest page.
-3. Every six hours (the most the page may lag) and after each Promotion run: half the runs.
+1. (Built) Every page is kept as a commit.
+2. Each run replaces the branch with one commit (a forced push), so `status` holds only the newest page.
 
-**Recommendation.** 1: the history lets anyone see the page as it was on a given day with `git log status`, and the runs cost about two minutes
-of a small runner a day.
+**Recommendation.** 1: the history lets anyone see the page as it was on a given day with `git log status`, and the runs cost a few minutes of a
+small runner a day.
 
 ### CI-P20: the trend charts as the history grows (default, awaiting the owner)
 
@@ -345,6 +344,25 @@ steps: Playwright runs `apt-get update` and `apt-get install` against the mirror
 2. Refuse only `--with-deps`, as the task said.
 
 **Recommendation.** 1: both run apt against the mirror.
+
+### CI-P27: a planning push to `main` reaches the status page only at the next push to `next` (default, awaiting the owner)
+
+**Scenario.** At 10:00 a session pushes a new subject to `main`. **Merge main into next** merges it into `next` a minute later, but it pushes with
+the workflow's own token, and GitHub starts no workflow for a push made with that token. So the push to `next` starts no run of **Status page**,
+and the push to `main` starts none either. The new subject shows on the page at the next merge of a pull request into `next`, or at 11:23 UTC
+the next day if nothing merges. The same holds for the tests retried by a Promotion run: before this change the page also ran after each
+Promotion run; now the table is at most a day old.
+
+**Options.**
+1. (Built, as asked) The page runs on a push to `next`, once a day and by hand.
+2. As 1, and also after each run of **Merge main into next** and of **Promotion** (`workflow_run`, about 15 seconds each): the page shows a
+   planning push within a few minutes and the retried tests after each tier 3 run. `workflow_run` is a trigger GitHub starts from the copy of the
+   file on `main`, like a schedule, but it is started by an event rather than a clock.
+3. As 1, and **Merge main into next** pushes with a token that starts workflows (a GitHub App's), which would also start the product workflows on
+   `next` for each planning push.
+
+**Recommendation.** 2: planning pushes to `main` are the most frequent change to what the page shows, and the two extra triggers cost about a
+minute of a small runner a day.
 
 ## Open designs
 

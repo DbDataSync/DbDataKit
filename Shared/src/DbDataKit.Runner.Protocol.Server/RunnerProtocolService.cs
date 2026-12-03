@@ -557,6 +557,9 @@ internal sealed partial class RunnerProtocolService(RunSessions sessions, RunAns
         if (string.IsNullOrWhiteSpace(request.Slot)) throw Refuse(StatusCode.InvalidArgument, "The slot has no name.");
         var role = string.IsNullOrEmpty(request.Role) ? "default" : request.Role;
         if (role is not ("default" or "read" or "write")) throw Refuse(StatusCode.InvalidArgument, $"The login role '{role}' is not one of default, read or write.");
+        // a task written for hosted connections never holds a login: its slots open as handles the runner serves
+        if (session.Grant.Hosted)
+            throw Refuse(StatusCode.PermissionDenied, $"This run reaches its slots only through hosted connections, so it is given no address or login: open the slot '{request.Slot}' as a connection API (IFilesConnection, IDatabaseConnection or IHttpConnection), which the runner serves.");
         // only a slot the run was started with: the handles are the channel's bindings as they were when the run began
         if (!session.Grant.Start.ConnectionHandles.TryGetValue(request.Slot, out var connection))
             throw Refuse(StatusCode.PermissionDenied, $"The slot '{request.Slot}' is not one this run was given: it is not declared by the task, or it has no binding in channel '{session.Grant.Start.Task.Channel}'.");

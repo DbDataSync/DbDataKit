@@ -79,7 +79,7 @@ public sealed class WorkspaceCommandSurfaceTests
         // the project an operation acts in is always the input's first property, so the project's roles can be read from it
         foreach (var operation in Operations.Where(o => o.Name != "project list"))
             Assert.Equal(WorkspaceOperations.ProjectInput, operation.InputSchema["properties"]!.AsObject().First().Key);
-        Assert.Equal(("admin", "approver", "author", "viewer"), (Find("project create").Role, Find("workspace merge").Role, Find("file write").Role, Find("file read").Role));
+        Assert.Equal(("admin", "approver", "author", "viewer"), (Find("project create").Needs.Single().Role, Find("workspace merge").Needs.Single().Role, Find("file write").Needs.Single().Role, Find("file read").Needs.Single().Role));
 
         static Operation Find(string name) => Operations.Single(o => o.Name == name);
     }

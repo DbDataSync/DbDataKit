@@ -104,8 +104,11 @@ public static class RunnerServer
         var groupSecrets = new RunnerGroupSecrets(state, () => secretStore.Open(), secretStore.Provider, () => secretStore.Exists);
         // the connections: section of server.yaml says which hosted calls the audit keeps and how many handles a run may hold; a value it does not take stops the start
         var hostedConnections = DbDataKit.Runner.Connectors.HostedConnectionSettings.Load(settings.ServerYaml);
+        // the sandbox: section: where the sandbox launcher is and what author code does when it does not answer; a value it does not take stops the start
+        var sandbox = settings.Sandbox ?? DbDataKit.Sandbox.SandboxServiceSettings.Load(settings.ServerYaml);
         settings = settings with
         {
+            Sandbox = sandbox,
             SecretStore = settings.SecretStore ?? groupSecrets.Provider,
             DataChanges = dataChanges,
             // a slot a task opens as a hosted connection: checked against its binding and this outbound list, traced, and written to the runner's audit
@@ -128,8 +131,6 @@ public static class RunnerServer
             host.Version = Version;
             host.Outbound = outbound;
         });
-        // the sandbox: section: where the sandbox launcher is and what author code does when it does not answer; a value it does not take stops the start
-        var sandbox = DbDataKit.Sandbox.SandboxServiceSettings.Load(settings.ServerYaml);
         builder.Services.AddSingleton(sandbox);
         builder.Services.AddSingleton(hostedConnections);
         // stopping waits for the running tasks to take their cancellation, and then for the processes to go

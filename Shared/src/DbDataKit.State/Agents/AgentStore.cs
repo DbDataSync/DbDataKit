@@ -558,7 +558,7 @@ public sealed class AgentStore(StateDatabase database)
         });
     }
 
-    /// <summary>The person a token belongs to when it is well formed, its secret is right and it is neither revoked nor expired (and it records when it was used); otherwise null, whatever the reason.</summary>
+    /// <summary>The person a token belongs to when it is well formed, its secret is right, it is neither revoked nor expired and its client, when it has one, is still registered through an external model connection (it records when it was used); otherwise null, whatever the reason.</summary>
     public string? VerifyToken(string token) => Check(token)?.Person;
 
     /// <summary>
@@ -566,7 +566,7 @@ public sealed class AgentStore(StateDatabase database)
     /// otherwise null, whatever the reason. A token that belongs to no client is null here.
     /// </summary>
     public McpClientSignIn? VerifyClientToken(string token) =>
-        Check(token) is { ClientId: { } clientId, ClientName: { } clientName } found ? new McpClientSignIn(found.Person, clientId, clientName, found.TokenId, found.Connection ?? "") : null;
+        Check(token) is { ClientId: { } clientId, ClientName: { } clientName, Connection: { } connectionName } found ? new McpClientSignIn(found.Person, clientId, clientName, found.TokenId, connectionName) : null;
 
     private (string TokenId, string Person, string? ClientId, string? ClientName, string? Connection)? Check(string token)
     {
@@ -591,8 +591,9 @@ public sealed class AgentStore(StateDatabase database)
         if (row is not var (person, hash, expires, revoked, client, clientName, connectionName)) return null;
         if (!System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(System.Text.Encoding.ASCII.GetBytes(HashOf(secret)), System.Text.Encoding.ASCII.GetBytes(hash))) return null;
         if (revoked is not null || expires is { } at && at <= now) return null;
-        // a token whose client is gone is refused even when its own row was not revoked
-        if (client is not null && clientName is null) return null;
+        // a token whose client is gone is refused even when its own row was not revoked, and so is one whose client was registered before clients had an external model connection: such a client is
+        // kept as it is and its calls are answered as an unknown token's
+        if (client is not null && (clientName is null || connectionName is null)) return null;
         database.Retry(() =>
         {
             using var connection = database.OpenConnection();

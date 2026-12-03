@@ -256,6 +256,41 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task While_the_policy_does_not_read_no_chat_starts_and_no_turn_runs_and_a_persons_own_work_goes_on()
+    {
+        var model = new ScriptedChatClient(ScriptStep.Say("First answer."), ScriptStep.Say("Second answer."));
+        models.Client = model;
+        var (_, conversation) = await Call(HttpMethod.Post, "/api/agents/conversations", admin, new StartConversationBody("helper"));
+        var id = (string)conversation!["id"]!;
+        Assert.Equal(HttpStatusCode.Accepted, (await Call(HttpMethod.Post, $"/api/agents/conversations/{id}/messages", admin, new SendMessageBody("hello"))).Status);
+        await app.Services.GetRequiredService<ConsoleAgents>().WhenIdle(id);
+        Assert.Single(model.Requests);
+
+        // an administrator saves the file by hand with a tab in it while the conversation goes on
+        const string broken = "agent-policy: 1\ndata-rules:\n\t- { match: { agent: built-in }, actions: { reads-data: refuse } }\n";
+        var policyFile = Path.Combine(directory, "agent-policy.yml");
+        File.WriteAllText(policyFile, broken);
+        var firstError = AgentPolicyLoader.Load(broken, "agent-policy.yml").Diagnostics.First(d => d.Severity == DbDataKit.Config.Yaml.ConfigSeverity.Error).ToString();
+        var expected = $"agent-policy.yml does not read, and no agent's call runs until it is fixed: {firstError}";
+
+        var (nextTurn, refusedTurn) = await Call(HttpMethod.Post, $"/api/agents/conversations/{id}/messages", admin, new SendMessageBody("and now?"));
+        var (newChat, refusedChat) = await Call(HttpMethod.Post, "/api/agents/conversations", admin, new StartConversationBody("helper"));
+
+        Assert.Equal((HttpStatusCode.Conflict, expected), (nextTurn, (string)refusedTurn!["error"]!));
+        Assert.Equal((HttpStatusCode.Conflict, expected), (newChat, (string)refusedChat!["error"]!));
+        Assert.Single(model.Requests);                                                                       // no model was called
+        Assert.Single((await Get("/api/agents/conversations", admin)).Body!.AsArray());                     // and no conversation was opened
+        Assert.Equal(HttpStatusCode.OK, (await Get("/api/users", admin)).Status);                            // the person's own work is not affected
+
+        // once the file reads again, the chat goes on
+        File.WriteAllText(policyFile, "agent-policy: 1\n");
+        Assert.Equal(HttpStatusCode.Accepted, (await Call(HttpMethod.Post, $"/api/agents/conversations/{id}/messages", admin, new SendMessageBody("and now?"))).Status);
+        await app.Services.GetRequiredService<ConsoleAgents>().WhenIdle(id);
+        Assert.Equal(2, model.Requests.Count);
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Post, "/api/agents/conversations", admin, new StartConversationBody("helper"))).Status);
+    }
+
+    [Fact]
     public async Task A_message_to_someone_elses_conversation_is_refused()
     {
         models.Client = new ScriptedChatClient(ScriptStep.Say("hi"));

@@ -33,9 +33,19 @@ public sealed record PostureSetting(string Name, string Default, string Effect)
     public static readonly PostureSetting ProductionBindingOnNonProduction = new("production_binding_on_non_production", "a non-production release channel uses a connection of its own (a sandbox) or has none",
         "The release channel uses a connection that production uses: a message or a write sent from it reaches production's far side (its Slack, its mail server, its system), so a test or a preview can notify or change what production notifies or changes.");
 
+    /// <summary>
+    /// A version of author code that is not written for hosted connections runs in a process of its own, outside the sandbox. The scope of a choice is one version, <c>&lt;package&gt;@&lt;version&gt;</c>
+    /// (<see cref="VersionScope"/>): a new version is refused until an administrator allows that version too.
+    /// </summary>
+    public static readonly PostureSetting Unsandboxed = new("unsandboxed", "author code runs in the sandbox and reaches outside systems only through hosted connections",
+        "This version runs in a process of its own outside the sandbox: it opens its own connections with the bound logins in its process, and it can reach the network and every file the Runner's account can. Its runs are labelled Unsandboxed (allowed) and audited.");
+
     /// <summary>Every setting that can be loosened.</summary>
     public static IReadOnlyList<PostureSetting> All { get; } =
-        [RunInProcess, LongerLimits, PrivilegedAccount, RecompileOnInstance, PerPackageAccount, ProductionBindingOnNonProduction];
+        [RunInProcess, LongerLimits, PrivilegedAccount, RecompileOnInstance, PerPackageAccount, ProductionBindingOnNonProduction, Unsandboxed];
+
+    /// <summary>The scope of a choice of <see cref="Unsandboxed"/>: one version of one package, <c>orders@4</c>.</summary>
+    public static string VersionScope(string package, string version) => package + "@" + version;
 
     public static PostureSetting? Find(string name) => All.FirstOrDefault(s => s.Name == name);
 
