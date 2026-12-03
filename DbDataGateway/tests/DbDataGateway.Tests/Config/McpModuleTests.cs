@@ -128,10 +128,10 @@ public sealed class McpModuleTests : IAsyncLifetime
     {
         var (http, _, ada, bob, _, _, _) = await StartAsync();
 
-        var models = await CallAsync(http, ada, "list_semantic_models");
-        var asAda = await CallAsync(http, ada, "query_semantic", new() { ["model"] = "sales_catalog", ["request"] = JsonNode.Parse(Request) });
-        var bobsModels = await CallAsync(http, bob, "list_semantic_models");
-        var asBob = await CallAsync(http, bob, "query_semantic", new() { ["model"] = "sales_catalog", ["request"] = JsonNode.Parse(Request) });
+        var models = await CallAsync(http, ada, "semantic_model_list");
+        var asAda = await CallAsync(http, ada, "semantic_model_query", new() { ["model"] = "sales_catalog", ["request"] = JsonNode.Parse(Request) });
+        var bobsModels = await CallAsync(http, bob, "semantic_model_list");
+        var asBob = await CallAsync(http, bob, "semantic_model_query", new() { ["model"] = "sales_catalog", ["request"] = JsonNode.Parse(Request) });
 
         Assert.False((bool)models["isError"]!);
         Assert.Contains("sales_catalog", Text(models));
@@ -144,12 +144,27 @@ public sealed class McpModuleTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_tool_is_called_by_its_operations_name_and_an_earlier_name_is_no_tool()
+    {
+        var (http, _, ada, _, _, _, _) = await StartAsync();
+
+        var byName = await CallAsync(http, ada, "semantic_model_query", new() { ["model"] = "sales_catalog", ["request"] = JsonNode.Parse(Request) });
+        var earlier = await CallAsync(http, ada, "query_semantic", new() { ["model"] = "sales_catalog", ["request"] = JsonNode.Parse(Request) });
+        var rows = await CallAsync(http, ada, "read_entity_rows", new() { ["model"] = "sales", ["entity"] = "territory" });
+
+        Assert.False((bool)byName["isError"]!, Text(byName));
+        Assert.True((bool)earlier["isError"]!);
+        Assert.Equal("There is no tool 'query_semantic'.", Text(earlier));
+        Assert.Equal("There is no tool 'read_entity_rows'.", Text(rows));
+    }
+
+    [Fact]
     public async Task An_agents_write_waits_a_person_approves_it_once_and_the_one_who_asked_cannot()
     {
         var (http, state, ada, _, agent, bea, linus) = await StartAsync();
         var write = new JsonObject { ["model"] = "nowhere", ["changes"] = new JsonArray(new JsonObject { ["action"] = "insert", ["entity"] = "territory", ["values"] = new JsonObject { ["code"] = "NO" } }), ["description"] = "add north" };
 
-        var asked = await CallAsync(http, ada, "write_entity_changes", write);
+        var asked = await CallAsync(http, ada, "entity_row_write", write);
         Assert.StartsWith("pending approval ", Text(asked));
         var id = Text(asked)["pending approval ".Length..];
         var audit = new AgentStore(state);
@@ -182,8 +197,8 @@ public sealed class McpModuleTests : IAsyncLifetime
         var (http, state, ada, _, _, bea, linus) = await StartAsync();
         var write = new JsonObject { ["model"] = "nowhere", ["changes"] = new JsonArray(new JsonObject { ["action"] = "insert", ["entity"] = "t", ["values"] = new JsonObject() }) };
 
-        var id = Text(await CallAsync(http, ada, "write_entity_changes", write))["pending approval ".Length..];
-        var viewers = await CallAsync(http, linus, "write_entity_changes", write);
+        var id = Text(await CallAsync(http, ada, "entity_row_write", write))["pending approval ".Length..];
+        var viewers = await CallAsync(http, linus, "entity_row_write", write);
 
         Assert.DoesNotContain(new AgentStore(state).Audit(origin: "mcp"), a => a.Kind is "tool-called" or "tool-failed");
         Assert.True((bool)viewers["isError"]!);
@@ -201,10 +216,10 @@ public sealed class McpModuleTests : IAsyncLifetime
     {
         var (http, state, ada, bob, _, _, linus) = await StartAsync();
 
-        // views_validate reads, at once, with the models the caller may read: Ada's field is in the model, a field the model lacks is refused with the engine's code, a model Bob may not read is "not bound"
-        var good = await CallAsync(http, ada, "views_validate", new() { ["document"] = SalesDashboard() });
-        var unknown = await CallAsync(http, ada, "views_validate", new() { ["document"] = SalesDashboard("customers.country") });
-        var notHis = await CallAsync(http, bob, "views_validate", new() { ["document"] = SalesDashboard() });
+        // view_validate reads, at once, with the models the caller may read: Ada's field is in the model, a field the model lacks is refused with the engine's code, a model Bob may not read is "not bound"
+        var good = await CallAsync(http, ada, "view_validate", new() { ["document"] = SalesDashboard() });
+        var unknown = await CallAsync(http, ada, "view_validate", new() { ["document"] = SalesDashboard("customers.country") });
+        var notHis = await CallAsync(http, bob, "view_validate", new() { ["document"] = SalesDashboard() });
         Assert.False((bool)good["isError"]!, Text(good));
         Assert.Contains("is valid", Text(good));
         Assert.True((bool)unknown["isError"]!);
