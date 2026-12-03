@@ -20,6 +20,14 @@ A Store model's tables deployed as a manual Runner task (plan 33 SC24, the Store
   `files/seeds/` (`ModelSeeds.FilesOf`). When it does, `deploy` loads them after it creates or expands the tables, through the loader the
   runtime sets (`ModelSeeds.Loader`), and the report's `seeds` says what each seed inserted, updated and deleted (or would, on a dry run).
   This library runs no seed query: `dbdatastore` sets the loader, which runs them in DuckDB with `DbDataKit.SampleData`.
+  A seed is `seeds/<model>/<entity>.yaml` or `.sql`: the folder is the model's name, which does not change with where the model is deployed, so a
+  deploy to another schema loads the same seeds there (a seed query that reads another seed's table as `ref.<entity>` then reads the model's
+  name, not the schema's). The seeds load in their own transaction after the tables are created or expanded: a seed row that breaks a
+  constraint fails the run and leaves the tables as the deploy made them, and a deploy that is blocked loads no seed. The rows go in by key as
+  the project has them, with no `_audit` row and none of the write path's checks (ranges, patterns, approval); the project's history is the
+  record of a seed's change. The version column is kept: an inserted row gets `_version = 1`, an updated row its version plus one, and an
+  unchanged row keeps its version. Seeds of an effective-dated entity (a key with several rows) and of a model whose instances share tables
+  (`instances: column`) are refused, naming the file.
 
 `dbdatastore --runner` is the runtime's entry: it runs the task the runner names (`DBDATAKIT_TASK_NAME`).
 
