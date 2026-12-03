@@ -45,7 +45,7 @@ sync definition. The same sample data stands in for real data where an agent or 
 
 ## Proposed decisions
 
-### SAMPLEDATA-P1: whether the console's audit records a Sample tab's run (awaiting the owner)
+### SAMPLEDATA-P16: whether the console's audit records a Sample tab's run (awaiting the owner)
 
 **Context.** The console records every write a person relays to a server as `relay.write`, except a POST whose last segment says it only checks or
 previews (`check`, `preview`, `sample` and the like, `ConsoleAuditTrail`). The Sample tab of a store project calls `POST .../store-sample`, which
