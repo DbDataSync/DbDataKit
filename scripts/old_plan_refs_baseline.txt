@@ -770,7 +770,6 @@ DbDataSync/scripts/runtime-manifest.sh: 2
 DbDataSync/src/DbDataSync.Cli/DbDataSync.Cli.csproj: 9
 DbDataSync/src/DbDataSync.Cli/DbDataSyncRoot.cs: 2
 DbDataSync/src/DbDataSync.Cli/GitOwnershipValidation.cs: 1
-DbDataSync/src/DbDataSync.Cli/LibraryValidationRunner.cs: 1
 DbDataSync/src/DbDataSync.Cli/LineageCommand.cs: 1
 DbDataSync/src/DbDataSync.Cli/PackageCommand.cs: 1
 DbDataSync/src/DbDataSync.Cli/ProvisioningCommand.cs: 1
@@ -2666,7 +2665,7 @@ docs/suite-listeners-and-auth.md: 6
 docs/suite-single-server-install.md: 1
 docs/testing-environment.md: 3
 docs/ui-coverage.md: 139
-docs/ui-editors.md: 319
+docs/ui-editors.md: 318
 docs/views-testing.md: 11
 docs/views.md: 72
 duckdb.pin: 1
