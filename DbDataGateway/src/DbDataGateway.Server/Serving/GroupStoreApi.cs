@@ -350,6 +350,65 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
         return requests.Find(name, id) is { } request ? StoreAnswer.Ok(request.ToJson()) : StoreAnswer.Error(404, "There is no such change request.");
     }
 
+    /// <summary>
+    /// One change request as <paramref name="caller"/>'s row and column rules leave it: the values of each change through the column rules of its entity, and a change of an entity with row rules only when the caller
+    /// can read the row it changes now (an insert has no row yet, so it is left out). <c>withheld</c> says how many changes were left out, so a reader knows the request holds more than they see.
+    /// </summary>
+    public async Task<StoreAnswer> ReadRequestAsync(StoreCaller caller, string name, string id, CancellationToken cancellationToken)
+    {
+        var (served, missing) = Served(name);
+        if (missing is not null) return missing;
+        if (requests.Find(name, id) is not { } request) return StoreAnswer.Error(404, "There is no such change request.");
+        var json = request.ToJson();
+        if (json["changes"] is not JsonArray proposed) return StoreAnswer.Ok(json);
+        var (changes, bad) = RowJson.Changes(proposed);
+        if (bad is not null) return StoreAnswer.Error(500, $"The change request {id} holds a change that cannot be read: {bad}");
+        return await WithWriter(served!, async writer =>
+        {
+            var (kept, withheld) = await AsReaderAsync(served!, caller, writer, changes!, cancellationToken);
+            json["changes"] = kept;
+            json["withheld"] = withheld;
+            return StoreAnswer.Ok(json);
+        }, cancellationToken, readAs: caller);
+    }
+
+    /// <summary>One draft as <see cref="ReadDraftAsync"/> gives it, with the changes of each write as <paramref name="caller"/>'s row and column rules leave them (<see cref="ReadRequestAsync"/>).</summary>
+    public async Task<StoreAnswer> ReadDraftAsync(StoreCaller caller, string name, string id, CancellationToken cancellationToken)
+    {
+        var draft = await ReadDraftAsync(name, id, cancellationToken);
+        if (draft.Status != 200 || draft.Body["writes"] is not JsonArray writes) return draft;
+        var (served, _) = Served(name);
+        return await WithWriter(served!, async writer =>
+        {
+            foreach (var write in writes.OfType<JsonObject>())
+            {
+                if (write["changes"] is not JsonArray written || RowJson.Changes(written) is not ({ } changes, null)) continue;
+                var (kept, withheld) = await AsReaderAsync(served!, caller, writer, changes, cancellationToken);
+                write["changes"] = kept;
+                write["withheld"] = withheld;
+            }
+            return draft;
+        }, cancellationToken, readAs: caller);
+    }
+
+    /// <summary>The changes a reader may see, each shaped by their column rules, and how many were left out by their row rules. <paramref name="writer"/> reads the data (not a draft) as the reader.</summary>
+    private async Task<(JsonArray Kept, int Withheld)> AsReaderAsync(ServedEntityModel served, StoreCaller caller, ModelWriter writer, IEnumerable<RowChange> changes, CancellationToken cancellationToken)
+    {
+        var treatments = access?.TreatmentsFor(served, caller) ?? ColumnTreatments.None;
+        var kept = new JsonArray();
+        var withheld = 0;
+        foreach (var change in changes)
+        {
+            if (StoreEntityAccess.Limits(served, change.Entity) && (change.Action == RowAction.Insert || await writer.GetAsync(change.Entity, change.Key, cancellationToken) is null))
+            {
+                withheld++;
+                continue;
+            }
+            kept.Add(Shaped(RowJson.Change(change), served, change.Entity, treatments));
+        }
+        return (kept, withheld);
+    }
+
     /// <summary>Approves (the proposed changes are applied unchanged) or rejects a pending change request, with an optional <c>{"note": "..."}</c>; who may decide is the model's approval.</summary>
     public async Task<StoreAnswer> DecideAsync(StoreCaller caller, string name, string id, byte[] body, bool approve, CancellationToken cancellationToken)
     {

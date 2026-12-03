@@ -205,7 +205,7 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
         {"type":"object","additionalProperties":false,"required":["id","writes"],"properties":{"id":{"type":"string"},"writes":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["seq","changes"],"properties":{
           "seq":{"type":["integer","number"]},"at":{"type":["string","null"]},"actor":{"type":["string","null"]},"actor_name":{"type":["string","null"]},"applies":{"type":"boolean"},"problem":{"type":["string","null"]},
           "changes":{"type":"array","items":
-        """ + ChangeSchema + "}}}}}}";
+        """ + ChangeSchema + "}," + Withheld + "}}}}}";
 
     private const string RequestProperties = """
         "id":{"type":"string"},"model":{"type":"string"},"instance":{"type":["string","null"]},"state":{"type":"string","description":"pending, approved or rejected."},
@@ -218,7 +218,12 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
         + RequestProperties
         + """}}},"decision_needs":{"type":"string","description":"Who may approve or reject them: an administrator, or an author or an administrator. An agent never may."}}}""";
 
-    private const string RequestSchema = """{"type":"object","additionalProperties":false,"required":["id","state"],"properties":{""" + RequestProperties + ""","changes":{"type":"array","items":""" + ChangeSchema + "}}}";
+    private const string RequestSchema = """{"type":"object","additionalProperties":false,"required":["id","state"],"properties":{""" + RequestProperties + ""","changes":{"type":"array","items":""" + ChangeSchema + "}," + Withheld + "}}";
+
+    /// <summary>The version of the semantic request a call is sent as: the one the requests in the inputs' examples state.</summary>
+    private const string SemanticSpecVersion = "0.3";
+
+    private const string Withheld = "\"withheld\":{\"type\":\"integer\",\"description\":\"How many changes your row rules leave out: a change of a row you cannot read, or an insert into an entity with row rules.\"}";
 
     private const string ModelSchema = """
         {"type":"object","additionalProperties":false,"required":["name","entities"],"properties":{
@@ -350,8 +355,8 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
         DataSchema = DraftsSchema,
     };
 
-    public Operation<EntityDraftInput, JsonObject> EntityDraftShow => new("entity-draft", "show", "Shows one draft of a master data model: each write with its changes, and whether it still applies on top of the data",
-        EffectClass.TargetReadOnly, async (_, input, cancellation) => Body(await store.ReadDraftAsync(input.Model, input.Draft, cancellation).ConfigureAwait(false)))
+    public Operation<EntityDraftInput, JsonObject> EntityDraftShow => new("entity-draft", "show", "Shows one draft of a master data model: each write with its changes through your row and column rules, and whether it still applies on top of the data",
+        EffectClass.TargetReadOnly, async (caller, input, cancellation) => Body(await store.ReadDraftAsync(StoreOf(caller), input.Model, input.Draft, cancellation).ConfigureAwait(false)))
     {
         Needs = [Need.OnServer(OperationRoles.Viewer)],
         TargetInput = ["model", "draft"],
@@ -387,15 +392,8 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
         DataSchema = RequestsSchema,
     };
 
-    public Operation<ChangeRequestInput, JsonObject> ChangeRequestShow => new("change-request", "show", "Shows one change request of a master data model with the changes it proposes",
-        EffectClass.TargetReadOnly, (_, input, _) =>
-        {
-            var request = Body(store.ReadRequest(input.Model, input.Id));
-            // the changes are kept as they were proposed: they are given in the one form a change has, so the output stays inside its schema
-            if (request["changes"] is JsonArray proposed && RowJson.Changes(proposed) is ({ } changes, null))
-                request["changes"] = new JsonArray([.. changes.Select(c => (JsonNode)RowJson.Change(c))]);
-            return Task.FromResult(request);
-        })
+    public Operation<ChangeRequestInput, JsonObject> ChangeRequestShow => new("change-request", "show", "Shows one change request of a master data model with the changes it proposes, through your row and column rules",
+        EffectClass.TargetReadOnly, async (caller, input, cancellation) => Body(await store.ReadRequestAsync(StoreOf(caller), input.Model, input.Id, cancellation).ConfigureAwait(false)))
     {
         Needs = [Need.OnServer(OperationRoles.Viewer)],
         TargetInput = ["model", "id"],
@@ -406,7 +404,7 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
         EffectClass.OfflineOnly, async (caller, input, cancellation) =>
         {
             var reader = MustRead(caller, input.Model);
-            var request = new JsonObject { ["kind"] = "explain", ["query"] = input.Query.DeepClone() };
+            var request = new JsonObject { ["spec_version"] = SemanticSpecVersion, ["kind"] = "explain", ["query"] = input.Query.DeepClone() };
             return Remaining(await Serve(() => SemanticRest.RunAsync(serving, new ServingContext(reader), input.Model, request.ToJsonString(), SemanticRest.MaxRows, cancellation)).ConfigureAwait(false));
         })
     {
@@ -419,7 +417,7 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
         {
             var reader = MustRead(caller, input.Model);
             var limit = Math.Clamp(input.Limit ?? 100, 1, SemanticRest.MaxRows);
-            var request = new JsonObject { ["kind"] = "members", ["attribute"] = input.Attribute, ["limit"] = limit };
+            var request = new JsonObject { ["spec_version"] = SemanticSpecVersion, ["kind"] = "members", ["attribute"] = input.Attribute, ["limit"] = limit };
             if (input.Search is { Length: > 0 } search) request["search"] = search;
             return Remaining(await Serve(() => SemanticRest.RunAsync(serving, new ServingContext(reader), input.Model, request.ToJsonString(), limit, cancellation)).ConfigureAwait(false));
         })

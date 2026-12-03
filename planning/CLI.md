@@ -126,7 +126,7 @@ Operation:
 - `apps instance-save|instance-list|instance-remove|nav-save|nav-list|nav-remove|list|rollback|remove|approve|approval-list|approval-revoke`
   (12) [person, tests]: AGENTTOOLS-9, apps.
 - `views publish|list` [person, tests]: AGENTTOOLS-9 (the console's dashboards page publishes today).
-- `semantic describe|query|explain|members` [person, tests]: the Gateway's operations `semantic-model describe|query` (its `mcp` module and the console's `/mcp`; `explain` and `members` with AGENTTOOLS-10) and the console's query screens (answer from the owner, 2026-11-29: "P3, yes, remove those verbs").
+- `semantic describe|query|explain|members` [person, tests]: the Gateway's operations `semantic-model describe|query|explain|members` (its `mcp` module and the console's `/mcp`) and the console's query screens (answer from the owner, 2026-11-29: "P3, yes, remove those verbs").
 - `lineage graph|impact|provenance` [person, tests]: AGENTTOOLS-9, with the console's lineage graph.
 
 Remove:
@@ -216,7 +216,7 @@ By how many verbs an area takes off the programs, and whether it lets a whole pr
 3. AGENTTOOLS-9, the Gateway: apps, views, access, lineage, and the deploys of apps and Store models: 24 verbs.
 4. AGENTTOOLS-7, the console: servers, users and the identity homes, releases, knowledge: 30 verbs.
 
-The Gateway's `semantic` verbs (4) go with AGENTTOOLS-10.
+The Gateway's `semantic` verbs (4) have their operations: `semantic-model describe|query|explain|members`.
 
 ## Tasks
 

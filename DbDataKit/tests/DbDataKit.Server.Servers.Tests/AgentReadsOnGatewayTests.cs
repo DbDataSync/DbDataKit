@@ -123,7 +123,7 @@ public sealed class AgentReadsOnGatewayTests : IAsyncLifetime
         Assert.Contains("Edge gateway: No entity model 'nowhere' is published to this group.", Text(row));
         var request = await Call("change_request_show_on_edge_gateway", new JsonObject { ["model"] = "nowhere", ["id"] = "0b7c" });
         Assert.True((bool)request["isError"]!);
-        Assert.Contains("Edge gateway: There is no such change request.", Text(request));
+        Assert.Contains("Edge gateway: No entity model 'nowhere' is published to this group.", Text(request));
 
         // a change waits in Ana's inbox on the console; once she approves it, the Gateway runs it as her and answers in its own words
         var asked = await Call("entity_row_write_on_edge_gateway", new JsonObject

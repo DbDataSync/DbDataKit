@@ -90,12 +90,13 @@ keep that model from being a rework (R1 to R8).
   a token of the person's client of that name; its Basic sign-in (`AgentTokenCredentials`) is what a local `ui mcp --report-to` uses to record what
   it asked and ran.
 - **The Gateway's operations** (`GatewayOperations` in `DbDataGateway.Server`, `docs/agent-tools.md`, "The Gateway's tools"): `semantic-model
-  list|describe|query`, `view list|validate`, `dashboard draft`, `report draft`, `layout add`, `view pin`, `entity-model list|describe`, `entity-row
-  list|write`, over the serving services and the group's store as the person (`GroupStoreApi`'s role-free paths; its routes keep their own role
+  list|describe|query|explain|members`, `view list|validate`, `dashboard draft`, `report draft`, `layout add`, `view pin`, `entity-model
+  list|describe`, `entity-row list|show|history|write`, `entity-draft list|show|discard|submit`, `change-request list|show`, over the serving services and the group's store as the person (`GroupStoreApi`'s role-free paths; its routes keep their own role
   checks), so their home groups decide the data sources, row rules and column masks. The management API maps them with `MapServerOperations` and
-  records each call in the state's audit (`ServerOperationAudit`, an agent's MCP client in the details); the Gateway's golden lists them after the commands. `AgentReadsOnGatewayTests`
+  records each call in the state's audit (`ServerOperationAudit`, an agent's MCP client in the details); the Gateway's golden lists them. A change request and a draft are shown through the reader's rules (AGENTTOOLS-P93). `AgentReadsOnGatewayTests`
   (the console's servers suite): through `/mcp` an agent reads and writes on a Gateway as the person, the write waiting in the console's inbox, and a
-  rule that refuses data stops its query on the console, naming the rule.
+  rule that refuses data stops its query on the console, naming the rule. `StoreAccessConformanceTests` reads one row and a change request through
+  the module as each person of the home, through their row and column rules, on SQL Server and PostgreSQL (AGENTTOOLS-P94).
 - **The Gateway's `mcp` module** (`POST /mcp`, `docs/serving-layer.md`, "The mcp module"): as the signed-in person by an identity-home token; each
   tool runs one of the Gateway's operations under the operation's own tool name (`semantic_model_query` runs `semantic-model query`) through the Gateway's
   pipeline, as an agent's call through the module (`McpTools.Via`); changes wait in the module's own inbox (`McpApprovals`), a draft is checked
@@ -121,7 +122,6 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-7 | Console operations, area by area (one task branch each; the console's own users and invitations and the identity home's administration are built: "What exists today"): servers (with the join tokens, whose role ceiling is stored, so their operations are marked as storing roles), connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input properties that identify what it acts on (its target, for example a note's id), and its audit entry records the first one the call gives, as the management API does; nothing else of the input is recorded; when an area calls operations, the console's audit trail stops recording its routes (`DbDataKit/README.md`, "The audit trail") | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; in each area, a test sees a person's click on its screen recorded as one entry written by the operation and none by the trail, and a person's `reads-definitions` call not recorded while an agent's same call is; an operation that stores roles passes `OperationSurface.Audit` with the mark and is listed by `OperationSurface.RoleStoring` |
 | AGENTTOOLS-8 | The rest of the Workspace's operations (the project's life from a draft to a build is built: "What exists today"): publishing a build of a project of every kind through the console's `/mcp` (the console's deploy, `POST /api/deploys`, becomes an operation of the delivery area of AGENTTOOLS-7, since the Workspace never calls a Runner or a Gateway; no Workspace action is written again as a console operation); preview (an app's built page, a Build draft's compile, lowered text, lineage and sample, a Sync draft's scripts, provisioning plan and Designer questions) and the other calls of the Workspace's screens as operations; the rest of the Workspace's screens calling the operations as they are built, with no role check of their own (the project list, a draft's changes, merge, history, move and push, builds, and the Build and Sync previews; "The first version of permissions"), the console's relay then forwarding each unchecked; the command line's `project create`, `project list` and `workspace list` calling them (planning/CLI.md: they become the operations' verbs, run on the server's directory as the machine's operator holding `admin`, so `project create <id>` becomes `project create --project <id>`, named in the release notes); the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay, its tools the Workspace's operations on one draft; the relay to the deleted Build server goes) | AGENTTOOLS-7 | L | `AgentAuthorsOnWorkspaceTests` also publishes the build of a build, a sync and a store project through `/mcp` as the person, the deploy waiting in the console's inbox; the Workspace's screens' tests pass unchanged on the operations; `WorkspaceServerTests` pass with the command line on the operations; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
 | AGENTTOOLS-9 | The Runner's and the Gateway's own operations (`DbDataKit.Operations`, used by their screens and command lines), offered on the console's `/mcp` by mapping them with `MapServerOperations`: packages, channels, runs; data sources, apps, semantic models. No server action is written again as a console operation; each server checks the person's roles | none | L | an MCP test through the console's `/mcp` publishes a package to `dev` and runs it, and adds a data source, each as the person, each change waiting in the console's inbox; the Runner's and the Gateway's `golden/mcp-tools.txt` list their operations |
-| AGENTTOOLS-10 | The rest of the calls an end user's app makes on the Gateway, as the Gateway's operations offered as tools by its `mcp` module and the console (the module's tools are built as operations: "What exists today"): one row of an entity, its history and an as-of read, a model's drafts and change requests (the store module's routes, `GroupAppData`), and the semantic `explain` and `members` requests (`GroupAppSemantic`) | none | M | each is a line of the Gateway's `mcp-tools.txt`; `AgentReadsOnGatewayTests` reads one row and a change request through the console's `/mcp` as the person, through their row and column rules |
 | AGENTTOOLS-11 | Screens: the agent data rule of a channel, a model provider and an MCP client; MCP client registration and tokens over `/api/agents/clients` (`docs/ui-editors.md` rows); the page asks for the external model connection a client is registered through, and from then on `POST /api/agents/clients` requires `connection`: the rule that uses an install's only connection when none is named is removed, with no fallback left | none | M | Playwright: register a client, set its rule to refuse, see the refusal in its record; a registration that names no connection is refused naming the field, with one connection or several |
 | AGENTTOOLS-13 | Remove `ui mcp` from every product (Build's own MCP server included) once the console's and the Gateway's MCP endpoints serve operations; with it `--ask`, `--report-to` and the console's `/api/agents/outside/` and the adapter of AGENTTOOLS-4 for the old token. `ui mcp` is simply removed: it is an unknown command, as any other, with no message naming a replacement, and its removal is noted in `docs/release-notes-pending.md` when it lands; voids `docs/agent-tools.md` ("Model Context Protocol: `ui mcp`", "Recording and asking in the console"), `DbDataBuild/docs/agents.md` (its MCP server), `McpServerTests`, `McpApprovalTests`, `McpReportTests` and Build's `McpServerTests`, each updated or deleted in the same pull request | none | M | `ui mcp` in each product is refused as an unknown command, as any other, and no test looks for a sentence naming a replacement; `docs/release-notes-pending.md` notes the removal; no code path starts a stdio MCP server; the goldens are of operations |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | none | S | `check_doc_inputs.py` passes |
@@ -708,3 +708,124 @@ budget. The command line runs without the console's services, so it knows no ope
 2. The command line counts the console's own operations (they need no running service to be described) and says that a server's are left out.
 
 **Recommendation.** Option 2: the console's own operations are known without a running console.
+
+### AGENTTOOLS-P88: an agent never decides a change request (default, awaiting the owner)
+
+**Context.** The Gateway's operations read change requests (`change-request list`, `change-request show`) but have none that approves or rejects
+one. The Store's own code also refuses an agent's decision ("An agent cannot decide a change request."). A person decides on the console's
+Approvals page.
+
+**Scenario.** Ana asks her agent to approve the pending change request of `territories`. The agent lists it with
+`change_request_list_on_edge_gateway`, has no tool that decides it, and tells Ana to open Approvals.
+
+**Options.**
+
+1. As built (the default): deciding is not an operation.
+2. An operation `change-request decide` (approve or reject, with a note) that the pipeline refuses for every agent's call, so the console's
+   Approvals page can move onto it later and the refusal is said in one place.
+
+**Recommendation.** Option 2 when the Approvals page moves onto operations; option 1 until then.
+
+### AGENTTOOLS-P89: `change-request list` does not say whether the caller may decide (default, awaiting the owner)
+
+**Context.** The store module's route answers `can_decide` beside each list of change requests. The operation leaves it out: working it out
+is a role check in the handler, which the audit of operations refuses. It gives `decision_needs` instead ("an administrator", "an author or an
+administrator").
+
+**Scenario.** Bo, an author, lists the change requests of `territories` through his agent. The answer says `decision_needs: an administrator`,
+and nothing says that Bo himself may not decide.
+
+**Options.**
+
+1. As built (the default): `decision_needs` only.
+2. A result stage that adds `can_decide` from the caller's roles, outside the handler.
+3. Wait for roles to become permissions, and add a need of the kind "may decide".
+
+**Recommendation.** Option 2: the screens need the answer, and a result stage keeps the handler free of role checks.
+
+### AGENTTOOLS-P90: the traits of the Gateway's new reading operations (default, awaiting the owner)
+
+**Context.** The agent data rules act on the trait `reads-data`. Each of the new operations had to be given its traits.
+
+**Scenario.** An administrator sets `match: { model-provider: outside-agents }`, `actions: { reads-data: refuse }`. Ana's agent calls
+`change_request_list_on_edge_gateway`, which runs, then `change_request_show_on_edge_gateway`, which is refused naming the rule.
+
+**Options.**
+
+1. As built (the default): `semantic-model explain` reads definitions only (it plans and runs nothing); `semantic-model members` reads data (the
+   values of an attribute); `entity-draft show` and `change-request show` read data (they carry row values); `entity-draft list` and
+   `change-request list` read definitions only.
+2. `semantic-model explain` reads data too, since a plan's statement shows the filters made from the person's rules.
+
+**Recommendation.** Option 1: the plan shows the rules' tables and columns, not their rows.
+
+### AGENTTOOLS-P91: removing a draft counts as a delete (default, awaiting the owner)
+
+**Context.** `entity-draft discard` removes a draft's writes. It carries `deletes` besides `writes-data`, so an agent's call asks every time, as
+every delete does.
+
+**Scenario.** In one conversation with the built-in agent, Ana approves the discard of draft `d1`, then the agent discards draft `d2`. She is
+asked again for `d2`.
+
+**Options.**
+
+1. As built (the default): `deletes`, asked every time.
+2. `writes-data` only, asked as the policy's minimum for writes says (once per conversation for the built-in agent).
+
+**Recommendation.** Option 1: a discarded draft cannot be brought back.
+
+### AGENTTOOLS-P92: how many values `semantic-model members` lists when no limit is given (default, awaiting the owner)
+
+**Context.** `semantic-model members` lists the values of an attribute. Its `limit` is optional.
+
+**Scenario.** An agent asks for the values of `customers.customer` without a limit. It gets the first 100; with `limit: 5000` it gets up to
+5,000; the engine's cap is 10,000.
+
+**Options.**
+
+1. As built (the default): 100 when no limit is given, up to 10,000.
+2. The engine's cap, 10,000, when no limit is given.
+
+**Recommendation.** Option 1: a model's context window is the scarcer resource, and the agent can ask for more.
+
+### AGENTTOOLS-P93: what a reader with row rules sees of a change request or a draft (default, awaiting the owner)
+
+**Context.** A change request and a draft hold proposed changes with their values. `change-request show` and `entity-draft show` give them
+through the reader's rules: each change's values through the column rules of its entity, and a change of an entity with row rules only when
+the reader can read the row it changes now. An insert into such an entity has no row yet, so it is left out. `withheld` says how many were left
+out. The store module's route for one change request (`GET /api/v1/models/{name}/requests/{id}`, and the management API's, which the console's Approvals page reads) still gives every
+change as proposed.
+
+**Scenario.** Ada reads East only, and her region column is masked. A request changes E1 (East) and W1 (West) and adds Z1 (East). She sees the
+change of E1 with its region as `********` and `withheld: 2`. Bea, who reads both regions and has no column rule, sees both changes and
+`withheld: 1`: no one with row rules sees Z1.
+
+**Options.**
+
+1. As built (the default): as above; the route that approvers use is unchanged.
+2. An insert is shown when its values would pass the reader's row rules (the rules evaluated on the proposed values, not on a stored row).
+3. The route gives the same answer as the operation, so an approver also sees only what their rules let them read, and a request with withheld
+   changes cannot be approved by that person.
+
+**Recommendation.** Option 2 for inserts, and option 3 once the Approvals page moves onto the operation: an approver should not approve
+values they may not read.
+
+### AGENTTOOLS-P94: testing the row and column rules through the console's `/mcp` (awaiting the owner)
+
+**Context.** The task that brought the Gateway's rows and change requests to agents asked for `AgentReadsOnGatewayTests` to read a row and a change request through the console's `/mcp`
+as the person, through their row and column rules. The console relays a call by its own account id. A Gateway refuses master data to anyone who
+is not a person of its identity home ("Master data is for the people and service accounts of the identity home."), and nothing links a console
+account to a home person yet (Open designs, "A console account and the identity home's person").
+
+**Scenario.** Ana, a console administrator, reads `territories` row E1 through her agent. The console relays the call; the Gateway does not know
+Ana as a home person and gives her no rows, whatever the rules say.
+
+**Options.**
+
+1. Accept the test as split: the Gateway's `StoreAccessConformanceTests` reads one row and a change request through the `mcp` module as each
+   person of the home, on SQL Server and PostgreSQL, through their row and column rules; `AgentReadsOnGatewayTests` shows the console offers the
+   same operations and relays them as the person.
+2. A new task links a console account to the home's person by the account's verified address, as the open design says, and then extends
+   `AgentReadsOnGatewayTests` through the rules.
+
+**Recommendation.** Option 2 as its own task, after the owner settles the open design; option 1 meanwhile.
