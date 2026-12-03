@@ -35,7 +35,7 @@ public sealed class ConsoleHostTests : IAsyncLifetime
         http.Dispose();
         await app.StopAsync();
         await app.DisposeAsync();
-        foreach (var d in new[] { directory, webRoot }) try { Directory.Delete(d, true); } catch (IOException) { }
+        foreach (var d in new[] { directory, webRoot }) TestFolders.Delete(d);
     }
 
     private HttpRequestMessage Request(HttpMethod method, string path, string? session = null)
@@ -274,7 +274,7 @@ public sealed class ConsolePublicAddressTests
                 await app.StopAsync();
             }
         }
-        finally { try { Directory.Delete(directory, true); } catch (IOException) { } }
+        finally { TestFolders.Delete(directory); }
     }
 }
 
@@ -293,7 +293,7 @@ public sealed class ConsoleWithoutWebAppTests : IAsyncLifetime
     {
         await app.StopAsync();
         await app.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     [Fact]

@@ -75,7 +75,7 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
         http.Dispose();
         await app.StopAsync();
         await app.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private string SignIn(string name, UserRole role) =>
@@ -349,7 +349,7 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
         var accounts = app.Services.GetRequiredService<IUserAccounts>();
         var person = accounts.CreateUser("Tess", null, UserRole.Viewer);
         var session = app.Services.GetRequiredService<ISessionStore>().Create(person.Id).Id;
-        var (_, made) = await Call(HttpMethod.Post, "/api/agents/tokens", session, new TokenBody("ui mcp"));
+        var (_, made) = await Call(HttpMethod.Post, "/api/agents/tokens", session, new TokenBody("ui mcp", Connection: "outside-agents"));
         var token = (string)made!["token"]!;
         Assert.Equal(person.Id, (string)made["user"]!);
         Assert.StartsWith("ddka_", token);

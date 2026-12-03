@@ -29,7 +29,7 @@
              merged, as for a marker), or scripts/adapter_rows_baseline.txt lists it (the rows that were there when this check was added; the
              list only shrinks, and a line whose row is gone or now passes is a warning to delete it)
 
-Work-in-progress notes under planning/wip/ are not read here; scripts/check_no_wip.py refuses them on main.
+Work-in-progress notes under planning/wip/ are not read here; scripts/premerge_no_wip.py refuses them on main.
 
 Run from anywhere: python3 -I scripts/check_plans.py [root] [--history-optional]
 

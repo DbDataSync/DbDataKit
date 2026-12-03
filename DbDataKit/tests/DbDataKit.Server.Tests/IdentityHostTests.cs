@@ -106,7 +106,7 @@ public sealed class IdentityHostTests : IAsyncLifetime
         if (home is not null) await home.DisposeAsync();
         await server.DisposeAsync();
         browser.Dispose(); console.Dispose();
-        try { Directory.Delete(root, true); } catch (IOException) { }
+        TestFolders.Delete(root);
     }
 
     /// <summary>The person has a session at the home (a passkey sign-in makes one; the test makes the row the sign-in would).</summary>

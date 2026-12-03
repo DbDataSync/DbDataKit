@@ -3,7 +3,7 @@
     <RootNamespace>DbDataKit.SampleData</RootNamespace>
     <NoWarn>$(NoWarn);CS1573</NoWarn>
     <PackageId>DbDataKit.SampleData</PackageId>
-    <Description>Sample data for a project's tables: one deterministic DuckDB query per table (the variables seed and scale, the folder's macros.sql), run in the order of what reads what into a DuckDB database, a generator that fills a table from its declared columns alone, and the loader of a project's seeds, which makes a target's tables match them by key.</Description>
+    <Description>Sample data for a project's tables: one deterministic DuckDB query per table (the variables seed and scale, the folder's macros.sql), run in the order of what reads what into a DuckDB database, a generator that fills a table from its declared columns alone, the loader of a project's seeds, which makes a target's tables match them by key, and the sample rows of a folder of Store models.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
   <ItemGroup>
@@ -13,5 +13,6 @@
     <ProjectReference Include="..\DbDataKit.SampleData.Format\DbDataKit.SampleData.Format.csproj" />
     <ProjectReference Include="..\DbDataKit.Connections.DuckDb\DbDataKit.Connections.DuckDb.csproj" />
     <ProjectReference Include="..\DbDataKit.Transfer\DbDataKit.Transfer.csproj" />
+    <ProjectReference Include="..\DbDataKit.DataModel\DbDataKit.DataModel.csproj" />   <!-- a Store model's entities as the tables of its sample rows -->
   </ItemGroup>
 </Project>

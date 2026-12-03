@@ -27,7 +27,7 @@ public sealed class ConsoleSetupItemsTests : IAsyncLifetime
         http.Dispose();
         await app.StopAsync();
         await app.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private string SessionFor(UserRole role) =>

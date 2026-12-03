@@ -88,6 +88,9 @@ public sealed partial class ConsoleConnections
 
     public string Folder => Path.Combine(_directory, "connections");
 
+    /// <summary>The git repository each change of a connection file is committed to, naming who made it; none in a test that keeps no history.</summary>
+    public ConsoleConfigRepository? Config { get; init; }
+
     /// <summary>Raised after a file is saved or removed and after a secret is kept: what caches the providers (<see cref="ConsoleModels"/>) starts again.</summary>
     public event Action? Changed;
 
@@ -194,7 +197,9 @@ public sealed partial class ConsoleConnections
         var diagnostics = result.Diagnostics.Select(DiagnosticView.Of).ToList();
         if (result.Diagnostics.HasErrors()) return (false, diagnostics);
         Directory.CreateDirectory(Folder);
+        var existed = File.Exists(FileOf(name));
         File.WriteAllText(FileOf(name), ConnectionDefinitionLoader.WithCurrentVersion(yaml));
+        Config?.Commit([FileOf(name)], existed ? $"Change the connection '{name}'" : $"Add the connection '{name}'");
         Changed?.Invoke();
         return (true, diagnostics);
     }
@@ -204,6 +209,7 @@ public sealed partial class ConsoleConnections
         var file = FileOf(name);
         if (!IsName(name) || !File.Exists(file)) return false;
         File.Delete(file);
+        Config?.Commit([file], $"Remove the connection '{name}'");
         Changed?.Invoke();
         return true;
     }

@@ -86,8 +86,7 @@ public sealed class SyncScriptTestOnRunnerTests : IAsyncLifetime
         if (console is not null) { await console.StopAsync(); await console.DisposeAsync(); }
         http?.Dispose();
         foreach (var process in started) await process.DisposeAsync();
-        try { if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* a process may still hold a file a moment */ }
+        TestFolders.Delete(root);
     }
 
     /// <summary>A runtime version in the line of dbdatasync as built, so a set the Workspace builds with dbdatasync's own range runs on it.</summary>

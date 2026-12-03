@@ -8,7 +8,7 @@ and deletes the file. This check fails while any file exists
 under planning/wip/ and lists each file with its open items (its headings and list lines). It ignores nothing: the folder normally does not exist.
 CI runs it on pull requests into next, in every promotion run (before `main` moves to a commit of next) and on pushes to next or main only, so a
 branch may carry wip files.
-Run from anywhere: python3 -I scripts/check_no_wip.py [root]
+Run from anywhere: python3 -I scripts/premerge_no_wip.py [root]
 """
 import os
 import re

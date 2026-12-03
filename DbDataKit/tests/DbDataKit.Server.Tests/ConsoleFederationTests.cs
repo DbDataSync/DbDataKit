@@ -124,7 +124,7 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
         await serverA.DisposeAsync();
         await serverB.DisposeAsync();
         consoleA.Dispose(); consoleB.Dispose(); home.Dispose();
-        try { Directory.Delete(root, true); } catch (IOException) { }
+        TestFolders.Delete(root);
     }
 
     /// <summary>The browser's journey: console to home to console, the person being signed in at the home. Returns the console's session cookie, or the refusal.</summary>

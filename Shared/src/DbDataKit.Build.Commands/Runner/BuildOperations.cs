@@ -8,7 +8,7 @@ namespace DbDataBuild.Cli.Runner;
 
 /// <summary>
 /// The person-driven writes of Build as manual-only runner tasks (no write login on a server: every person-driven write is a manual runner task). What each task runs is the command
-/// of the same name through <c>CliApp</c> in the task process, so the statements, the gate, the tracking rows and the refusals are exactly what the command line gives; what is new is who the run is for (the person the
+/// of the same name through <c>CliApp</c> in the task process (the seed load, which has no command, calls the library instead), so the statements, the gate, the tracking rows and the refusals are exactly what the command line gives; what is new is who the run is for (the person the
 /// Build server signed in, <see cref="Actor.Variable"/> from the run's record) and where the login comes from (the runner's binding of the slot, never a server's store). Task names have no hyphen, which every refresh task's name has
 /// (`connection-plan`), so a plan can never be mistaken for one of these.
 /// </summary>
@@ -17,8 +17,9 @@ public static class BuildOperations
     public const string ApplyPlan = "apply_plan";
     public const string Ack = "ack";
     public const string SampleData = "sample_data";
+    public const string Seeds = "seeds";
 
-    public static IReadOnlyList<string> All { get; } = [ApplyPlan, Ack, SampleData];
+    public static IReadOnlyList<string> All { get; } = [ApplyPlan, Ack, SampleData, Seeds];
 
     /// <summary>The package of a project's operations on a runner: its refresh package's name with `-ops` (the project folder's name, as `project publish --operations` names it when `--package` is not given).</summary>
     public static string PackageOf(string projectId) => Cap(RunnerProject.NameOf(projectId), 64 - 4) + "-ops";
@@ -58,6 +59,10 @@ public static class BuildOperations
             new("scale", ProgressType.Text, Default: "", Description: "The variable `scale` the sample queries read (blank: the project's own)"),
             new("replace", ProgressType.Bool, Default: "false", Description: "Drop and recreate a sample table that exists"),
         ],
+        Seeds =>
+        [
+            new("connection", ProgressType.Text, Required: true, Description: "The connection whose seed tables are made to hold the project's seeds"),
+        ],
         _ => [],
     };
 
@@ -84,14 +89,16 @@ public static class BuildOperations
                 if (Get("seed").Length > 0 && !int.TryParse(Get("seed"), out _)) return "`seed` is a whole number.";
                 if (Get("scale").Length > 0 && !int.TryParse(Get("scale"), out _)) return "`scale` is a whole number.";
                 return null;
+            case Seeds:
+                return null;
             default:
-                return $"`{task}` is not an operation (apply_plan, ack, sample_data).";
+                return $"`{task}` is not an operation (apply_plan, ack, sample_data, seeds).";
         }
     }
 
     private static IEnumerable<string> Split(string text, char separator) => text.Split(separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-    /// <summary>The command line of the task: `connection deploy --apply-plan`, `connection deploy --ack`, `connection sample-data`. A dry run is the command's own (`--dry-run`, and sample data without `--apply`).</summary>
+    /// <summary>The command line of the task: `connection deploy --apply-plan`, `connection deploy --ack`, `connection sample-data`. A dry run is the command's own (`--dry-run`, and sample data without `--apply`). The task `seeds` runs no command: its job calls the seed load as a library.</summary>
     public static string[] Arguments(string task, IReadOnlyDictionary<string, string> inputs, string project, string? planFile, bool dryRun)
     {
         string Get(string name) => inputs.TryGetValue(name, out var v) ? v : "";

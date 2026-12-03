@@ -4,6 +4,7 @@
     <ProjectReference Include="..\DbDataKit.Build.Core\DbDataKit.Build.Core.csproj" />
     <ProjectReference Include="..\DbDataKit.Build.Models\DbDataKit.Build.Models.csproj" />
     <ProjectReference Include="..\DbDataKit.Build.Targets.DuckDb\DbDataKit.Build.Targets.DuckDb.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Targets\DbDataKit.Build.Targets.csproj" />   <!-- the DDL that creates a seed table the connection lacks -->
   </ItemGroup>
 
   <ItemGroup>

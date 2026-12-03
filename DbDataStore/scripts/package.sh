@@ -10,12 +10,16 @@ OUT="$(mkdir -p "${3:-artifacts/dist}" && cd "${3:-artifacts/dist}" && pwd)"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 
+# The DuckDB engine of the pin (duckdb.pin at the repository root): a model's seeds run in DuckDB, so the package carries the engine.
+../scripts/fetch-duckdb.sh "$RID"
 dotnet publish src/DbDataStore.Server -c Release -r "$RID" --self-contained false \
   -p:Version="${VERSION%%-*}" -p:InformationalVersion="$VERSION" \
   -p:DebugType=none -p:DebugSymbols=false -o "$STAGE"
 case "$RID" in
-  win-*) [ -f "$STAGE/dbdatastore.exe" ] || { echo "the package has no dbdatastore.exe" >&2; exit 1; } ;;
-  *)     [ -f "$STAGE/dbdatastore" ] || { echo "the package has no dbdatastore" >&2; exit 1; } ;;
+  win-*) [ -f "$STAGE/dbdatastore.exe" ] || { echo "the package has no dbdatastore.exe" >&2; exit 1; }
+         [ -f "$STAGE/duckdb.dll" ] || { echo "duckdb.dll is not in the published folder: the DuckDB engine would be missing from the package" >&2; exit 1; } ;;
+  *)     [ -f "$STAGE/dbdatastore" ] || { echo "the package has no dbdatastore" >&2; exit 1; }
+         [ -f "$STAGE/libduckdb.so" ] || { echo "libduckdb.so is not in the published folder: the DuckDB engine would be missing from the package" >&2; exit 1; } ;;
 esac
 rm -f "$STAGE/web.config"
 cp ../LICENSE README.md "$STAGE/"

@@ -409,7 +409,7 @@ public static class RunnerApi
             }
 
             // a dry run is only for a task that declares it honours one: any other would ignore the word and run for real
-            // Design: docs/integrations.md#8-dry-run-and-sandbox-rules
+            // Design: docs/integrations.md#8-dry-run-and-trial-runs
             if (dryRun && engine().Control is { } dryGuard && await dryGuard.SupportsDryRunAsync(reference!, version, context.RequestAborted) == false)
             {
                 dryGuard.Refused(RunnerControl.RunVerb, reference!, caller(context).Actor, "a dry run of a task that does not declare one would run for real");
@@ -671,6 +671,10 @@ public static class RunnerApi
             ["rows"] = run.Run.Rows,
             ["failed_item"] = run.Run.FailedItem,
             ["failure"] = run.Run.Failure is null ? null : new JsonObject { ["kind"] = run.Run.Failure.Kind, ["message"] = run.Run.Failure.Message },
+            // how the run ran (suite, sandboxed, unsandboxed) with the label people read and who allowed it or why; null for a run recorded before runs were labelled
+            ["isolation"] = run.Isolation,
+            ["isolation_label"] = run.Isolation is null ? null : RunIsolation.Label(run.Isolation),
+            ["isolation_note"] = run.IsolationNote,
         };
     }
 

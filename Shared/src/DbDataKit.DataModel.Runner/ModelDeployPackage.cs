@@ -5,8 +5,11 @@ using DbDataKit.Scheduling;
 
 namespace DbDataKit.DataModel.Runner;
 
-/// <summary>A model's definition package: its manifest (and the text of it) and the model's text, which goes under <see cref="ModelDeployPackage.ModelFile"/>.</summary>
-public sealed record BuiltModelPackage(string Name, PackageManifest Manifest, string ManifestText, string Model, string ModelText);
+/// <summary>
+/// A model's definition package: its manifest (and the text of it), the model's text, which goes under <see cref="ModelDeployPackage.ModelFile"/>, and the model's seed files (<see cref="ModelSeeds.FilesOf"/>: the path under the
+/// project, which is the path under the package's files, and where the file is now).
+/// </summary>
+public sealed record BuiltModelPackage(string Name, PackageManifest Manifest, string ManifestText, string Model, string ModelText, IReadOnlyList<(string Path, string Source)>? Seeds = null);
 
 /// <summary>
 /// The definition package of a Store model on the Runner (plan 33 SC24): three manual-only tasks, <c>deploy</c> (<see cref="ModelDeployJob"/>), <c>contract</c> (<see cref="ModelContractJob"/>) and the read-only <c>preflight</c>
@@ -63,13 +66,19 @@ public static class ModelDeployPackage
         return new BuiltModelPackage(name, manifest, text, model.Name, DataModelLoader.WithCurrentVersion(modelText.ReplaceLineEndings("\n")));
     }
 
-    /// <summary>Writes the package into <paramref name="directory"/>: <c>package.yaml</c> and <c>files/model/model.yaml</c>, LF line endings.</summary>
+    /// <summary>Writes the package into <paramref name="directory"/>: <c>package.yaml</c>, <c>files/model/model.yaml</c> and the seeds under <c>files/seeds/</c>, LF line endings for the text the package makes.</summary>
     public static void Write(BuiltModelPackage package, string directory)
     {
         var encoding = new UTF8Encoding(false);
         Directory.CreateDirectory(Path.Combine(directory, "files", "model"));
         File.WriteAllText(Path.Combine(directory, "package.yaml"), package.ManifestText, encoding);
         File.WriteAllText(Path.Combine(directory, "files", "model", "model.yaml"), package.ModelText, encoding);
+        foreach (var (path, source) in package.Seeds ?? [])
+        {
+            var target = Path.Combine(directory, "files", path.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(source, target, overwrite: true);
+        }
     }
 
     private static string TargetDotnet()

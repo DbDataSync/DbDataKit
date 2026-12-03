@@ -350,6 +350,16 @@
       "note": "read by DbDataKit.SampleData.Format (TableFile) and loaded by DbDataKit.SampleData: `columns` once (names typed by the table's model, or {name, type, key, nullable} for a table with no model), `rows` as lists in that order, `hints` for generated rows (values, weights, references, per_parent); a plain null, ~ or empty value is NULL and the quoted text \"null\" is the string; no version key in the file. Used by samples/ and seeds/; Build's model tests take the same block, and the semantic ad hoc table document (a request of the semantic spec, spec_version 0.3, with no entry here) carries it as JSON with a descriptor type on every column (docs/semantic/combine.md, Registering ad hoc tables). Shared/src/DbDataKit.SampleData/README.md, table files",
       "version_source": { "file": "Shared/src/DbDataKit.SampleData.Format/TableFile.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.SampleData.Format/TableFile.cs", "sha256": null } ]
+    },
+    {
+      "id": "seed-delete-guards",
+      "title": "The delete guards of a project's seeds (seeds/delete-guards.yaml: a seed's table to its guard)",
+      "current": 1,
+      "previous": 1,
+      "status": "open",
+      "note": "read by DbDataKit.SampleData (SeedGuards): a mapping of a seed's table (schema.table) to its guard, `mode: none` or `mode: ratio` with `maxRatio` (0 to 1, 0.5 when left out), the YAML shape of Sync's reconcile guard; a seed not listed has the default guard (half of its table's rows); no version key in the file. Shared/src/DbDataKit.SampleData/README.md, Seeds",
+      "version_source": { "file": "Shared/src/DbDataKit.SampleData/SeedGuards.cs", "pattern": "public const int Version = (\\d+);" },
+      "files": [ { "path": "Shared/src/DbDataKit.SampleData/SeedGuards.cs", "sha256": null } ]
     }
   ]
 }

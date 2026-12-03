@@ -27,5 +27,6 @@
     <Compile Include="..\..\..\DbDataWorkspace\tests\DbDataWorkspace.Tests\FakeBuild.cs" Link="Support\FakeBuild.cs" />
     <Compile Include="..\..\..\DbDataWorkspace\tests\DbDataWorkspace.Tests\ScriptBuildEngine.cs" Link="Support\ScriptBuildEngine.cs" />
     <Compile Include="..\..\..\DbDataWorkspace\tests\DbDataWorkspace.Tests\FakeSync.cs" Link="Support\FakeSync.cs" />
+    <Compile Include="..\DbDataKit.Server.Tests\TestFolders.cs" Link="Support\TestFolders.cs" />
   </ItemGroup>
 </Project>

@@ -67,6 +67,7 @@ jobs:
         with:
           product: DbDataWorkspace
           global-json: DbDataWorkspace/global.json
+          duckdb: 'true'   # the server makes a store draft's sample rows in DuckDB and runs Build's engine, both in its own process
       # The build, preview and publish tests (plan 22a GP35b) build the app template with the pinned Bun from the vendored package store, in a network namespace: Node, `npm ci`,
       # Bun and user namespaces are needed, and the tests fail rather than skip without them (Linux only; the Windows job skips them).
       - uses: actions/setup-node@v7

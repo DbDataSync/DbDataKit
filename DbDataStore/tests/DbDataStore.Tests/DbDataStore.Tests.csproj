@@ -9,5 +9,6 @@
     <PackageReference Include="Microsoft.Testing.Extensions.Retry" />
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\DbDataStore.Server\DbDataStore.Server.csproj" />
+    <DbDataKitReference Include="Jobs.Testing" />   <!-- the run simulator: the model's deploy task run in process against a real engine -->
   </ItemGroup>
 </Project>

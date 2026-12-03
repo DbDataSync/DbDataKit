@@ -34,7 +34,7 @@ public sealed class ConsoleUpgradesTests : IAsyncLifetime
         await app.StopAsync();
         await app.DisposeAsync();
         await server.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private string Admin() => app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser("An admin", null, UserRole.Admin).Id).Id;

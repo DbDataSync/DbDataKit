@@ -62,6 +62,25 @@ public sealed record TaskRunRequest
 
     /// <summary>How long a task has to stop after a cancel before its process tree is killed. Default 30 seconds.</summary>
     public TimeSpan CancellationGrace { get; init; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Whether the run is author code (an integration's task) or code the suite ships (an engine run by a runtime package, a built-in package, a program of the suite). The executor runs author code under its
+    /// <see cref="TaskExecutorOptions.AuthorCode"/> policy; suite code runs in a process of its own as it always has. Default <see cref="RunCode.Suite"/>, so a caller that does not say runs as before.
+    /// </summary>
+    public RunCode Code { get; init; } = RunCode.Suite;
+
+    /// <summary>The task declares the capability <c>hosted-connections</c>: it is written to reach outside systems only through hosted connections, and runs in the sandbox.</summary>
+    public bool Hosted { get; init; }
+}
+
+/// <summary>Whose code a run runs: see <see cref="TaskRunRequest.Code"/>.</summary>
+public enum RunCode
+{
+    /// <summary>Code the suite ships.</summary>
+    Suite,
+
+    /// <summary>Code a person or agent wrote: an integration's task.</summary>
+    Author,
 }
 
 /// <summary>What happened to one run: how it ended, how its process ended, and what the executor watched on the way.</summary>

@@ -59,7 +59,7 @@ public sealed class ConsoleRunnerBindingsTests : IAsyncLifetime
         try { await _app.StopAsync(); } catch (ObjectDisposedException) { }
         await _app.DisposeAsync();
         if (_stopRunner) await _runner.DisposeAsync();
-        try { Directory.Delete(_directory, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        TestFolders.Delete(_directory);
     }
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Call(HttpMethod method, string path, string? session, object? body = null)

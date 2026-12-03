@@ -103,7 +103,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         await workspace.DisposeAsync();
         await runner.DisposeAsync();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        try { Directory.Delete(directory, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        TestFolders.Delete(directory);
     }
 
     private const string HomeApp = "console";

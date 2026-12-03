@@ -41,7 +41,7 @@ public sealed class OAuthConsentTests : IAsyncLifetime
         await app.StopAsync();
         await app.DisposeAsync();
         await oauth.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private string SignIn(string name, UserRole role) =>

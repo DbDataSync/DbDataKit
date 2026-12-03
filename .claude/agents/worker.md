@@ -17,6 +17,12 @@ that started you gave you the subject, the task ids and what the owner said. You
 
 ## Your limits
 
+- Check where the code is headed before you change it. Read "Planned architecture changes" in `docs/architecture.md` (it is short). If a direction
+  there touches the code you are changing, search `planning/` for the project, command or file names and read only the rows that match. If a plan
+  removes or replaces that code, do not add to it or work to keep it running; build what the plan puts in its place, or report what stops you. A
+  proposal that keeps such code says which plan it conflicts with.
+- Starting a separate process that the list in `docs/architecture.md`, "How our code calls our code", does not name is the owner's decision.
+  Report it as a question, with what you would do instead, and do not build it.
 - Edit only your subject file and the code and docs your tasks need. Edit another subject's file only to clear references to a task you finished: its id leaves each "Depends on" cell and each line under "Needs from other subjects"; a line that still says something another task relies on is rewritten to name what now exists (a library, a command, a page), a line with nothing left goes (`planning/ROLES.md`, "Task rows"). Never edit `planning/README.md`.
 - Never decide. A question the owner has not answered, or a choice you had to make to keep going (a default), is written down and reported; a default
   is a proposal until the owner answers. Never write a default into a product doc as settled.
@@ -74,9 +80,10 @@ wip file for the task:
 Run the "before you push" list of `docs/ci-lessons.md`, then:
 
 ```
-python3 -I -m unittest discover -s scripts/tests
-python3 -I scripts/check_package_versions.py && python3 -I scripts/check_solution.py && python3 -I scripts/check_duckdb_cache.py && python3 -I scripts/check_native_cache.py && python3 -I scripts/check_apt_cache.py && python3 -I scripts/check_plans.py && python3 -I scripts/check_formats.py && python3 -I scripts/check_state_migrations.py && python3 -I scripts/check_compatibility.py && python3 -I scripts/check_ui_editors.py && python3 -I scripts/check_env_names.py && python3 -I scripts/check_secret_names.py && python3 -I scripts/check_default_ports.py && python3 -I scripts/check_product_name.py && python3 -I scripts/check_doc_inputs.py && python3 -I scripts/check_caught_exceptions.py && python3 -I scripts/check_old_plan_refs.py && python3 -I scripts/check_branches.py
+python3 -I scripts/checks.py --tests
 ```
+
+It runs every `scripts/check_*.py` and the checks' tests, and prints each check with PASS or FAIL and its time.
 
 When `check_old_plan_refs.py` warns that a file holds fewer references than its baseline line, run it with `--shrink-baseline` and commit the
 lowered `scripts/old_plan_refs_baseline.txt` on your branch.
@@ -85,7 +92,7 @@ Then the product's build and the suites your change can affect (`CLAUDE.md`, "Bu
 (`docs/agent-workflow.md`, including how many agents build at once and how a failure on a loaded machine is rerun alone). A new CI problem and its fix go into `docs/ci-lessons.md` in the commit that fixes it. Delete your `bin`, `obj` and
 `node_modules` when you finish.
 
-`scripts/check_no_wip.py` fails while your wip file exists; that is expected on your branch until it is ready.
+`python3 -I scripts/checks.py --premerge` also runs `scripts/premerge_no_wip.py`, which fails while your wip file exists; that is expected on your branch until it is ready.
 
 ## Your report
 

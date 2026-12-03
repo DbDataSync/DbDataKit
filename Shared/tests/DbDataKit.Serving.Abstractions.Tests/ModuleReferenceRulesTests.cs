@@ -6,6 +6,7 @@ namespace DbDataKit.Serving.Tests;
 /// <summary>
 /// Plan 22a GP14, the reference test: no module project references a connection provider or the semantic engine's executors, and none names a type through which a statement runs, so the only way to rows is <see cref="IServingQueries"/>
 /// and <see cref="IServingEntities"/>. Every project that references a serving library is either a module that is checked or the core, by name, so a new module is not forgotten. The negative modules at the end are known to fail the check.
+/// <c>scripts/check_module_references.py</c> reads <c>Modules</c>, <c>Core</c> and <c>servingLibraries</c> from this file by their names and runs the same checks before a build, so a renamed list is renamed there too.
 /// </summary>
 public sealed class ModuleReferenceRulesTests : IDisposable
 {

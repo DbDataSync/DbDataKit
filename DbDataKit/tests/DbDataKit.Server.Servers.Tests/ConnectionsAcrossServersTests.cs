@@ -68,7 +68,7 @@ public sealed class ConnectionsAcrossServersTests : IAsyncLifetime
         http?.Dispose();
         if (console is not null) { await console.StopAsync(); await console.DisposeAsync(); }
         foreach (var program in started) await program.DisposeAsync();
-        try { Directory.Delete(root, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        TestFolders.Delete(root);
     }
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> AsPerson(HttpMethod method, string path, object? body = null)

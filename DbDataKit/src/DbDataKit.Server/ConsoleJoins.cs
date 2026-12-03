@@ -27,9 +27,6 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
 
     public const string InviteVerb = "server.invite";
 
-    /// <summary>The audit verb of a token a person cancelled before it was used.</summary>
-    public const string CancelVerb = "server.invite.cancel";
-
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
     public IJoinTokenStore Tokens { get; } = new StateJoinTokenStore(state);
@@ -39,12 +36,16 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
 
     private ConsoleKeyStore Keys => keys ?? throw new InvalidOperationException("This console's joins were opened to make tokens only.");
 
-    /// <summary>Makes a token and audits it (who made it, for what, until when; never its value).</summary>
-    public MintedJoinToken Mint(JoinScope scope, string madeBy, string? madeByName, TimeSpan? lifetime = null, string actorKind = "person")
+    /// <summary>
+    /// Makes a token and, when <paramref name="audited"/>, audits it as <see cref="InviteVerb"/> (who made it, for what, until when; never its value). The
+    /// command line audits its tokens here; the operation <c>join-token create</c> records its own entry, so it makes its tokens unaudited.
+    /// </summary>
+    public MintedJoinToken Mint(JoinScope scope, string madeBy, string? madeByName, TimeSpan? lifetime = null, string actorKind = "person", bool audited = true)
     {
         var minted = JoinTokens.Mint(scope, madeBy, madeByName, lifetime, _clock);
         Tokens.Add(minted.Record);
-        new AuditLog(state, ConsoleState.ServiceId).Record(new AuditEvent(actorKind, madeBy, InviteVerb, AuditEvent.Ok, TargetKind: "join-token", TargetId: minted.Record.Id,
+        if (audited)
+            new AuditLog(state, ConsoleState.ServiceId).Record(new AuditEvent(actorKind, madeBy, InviteVerb, AuditEvent.Ok, TargetKind: "join-token", TargetId: minted.Record.Id,
             Detail: JsonSerializer.Serialize(new Dictionary<string, object?>
             {
                 ["product"] = scope.Product, ["ceiling"] = ServerRoles.Names(scope.Ceiling), ["group"] = scope.Group, ["expires"] = minted.Record.ExpiresAt.UtcDateTime.ToString("O"),
@@ -54,12 +55,12 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
 
     /// <summary>
     /// Makes a token and the command that spends it, for a server that reaches the console at <paramref name="address"/>: what the Add a server screen
-    /// shows once. The token is audited as <see cref="Mint"/> does; the command is not kept anywhere.
+    /// shows once. The token is not audited here: the operation that calls this records the call. The command is not kept anywhere.
     /// </summary>
     public (MintedJoinToken Minted, string Command) Invite(JoinScope scope, Uri address, string madeBy, string? madeByName, TimeSpan? lifetime = null)
     {
         var fingerprint = certificateFingerprint ?? throw new InvalidOperationException("This console's joins were opened without its certificate.");
-        var minted = Mint(scope, madeBy, madeByName, lifetime);
+        var minted = Mint(scope, madeBy, madeByName, lifetime, audited: false);
         return (minted, Command(scope.Product, address, minted.Token, fingerprint));
     }
 
@@ -68,22 +69,13 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
         [.. Tokens.All().Where(t => t.StateAt(_clock.GetUtcNow()) == JoinTokenState.Waiting)];
 
     /// <summary>
-    /// Ends a waiting token, so the command made with it no longer joins anything, and audits who cancelled it. Returns the token as it is now, or null
-    /// when there is no token with this id; a token that is no longer waiting (spent, expired, cancelled) is returned unchanged and nothing is audited.
+    /// Ends a waiting token, so the command made with it no longer joins anything. Returns the token as it is now, or null when there is no token with
+    /// this id; a token that is no longer waiting (spent, expired, cancelled) is returned unchanged. The operation that calls this records the call.
     /// </summary>
-    public JoinTokenRecord? Cancel(string id, string cancelledBy, string actorKind = "person")
+    public JoinTokenRecord? Cancel(string id)
     {
         var now = _clock.GetUtcNow();
-        var cancelled = false;
-        var kept = Tokens.Update(id, current =>
-        {
-            cancelled = current.StateAt(now) == JoinTokenState.Waiting;
-            return cancelled ? current with { CancelledAt = now } : current;
-        });
-        if (kept is not null && cancelled)
-            new AuditLog(state, ConsoleState.ServiceId).Record(new AuditEvent(actorKind, cancelledBy, CancelVerb, AuditEvent.Ok, TargetKind: "join-token", TargetId: id,
-                Detail: JsonSerializer.Serialize(new Dictionary<string, object?> { ["product"] = kept.Product, ["made_by"] = kept.MadeByName ?? kept.MadeBy })));
-        return kept;
+        return Tokens.Update(id, current => current.StateAt(now) == JoinTokenState.Waiting ? current with { CancelledAt = now } : current);
     }
 
     /// <summary>The command a person runs on the server's machine: <c>dbdatarunner pair --host https://console:7800 --token ... --console-thumbprint sha256:...</c>.</summary>

@@ -61,8 +61,7 @@ public sealed class AgentReadsOnGatewayTests : IAsyncLifetime
         http?.Dispose();
         if (console is not null) { await console.StopAsync(); await console.DisposeAsync(); }
         foreach (var program in started) await program.DisposeAsync();
-        try { Directory.Delete(root, true); }
-        catch (IOException ex) { Console.Error.WriteLine($"The test folder {root} was not removed: {ex.Message}"); }
+        TestFolders.Delete(root);
     }
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Send(HttpMethod method, string path, object? body = null, string? bearer = null)

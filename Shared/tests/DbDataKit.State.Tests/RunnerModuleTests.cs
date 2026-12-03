@@ -310,11 +310,12 @@ public sealed class RunnerModuleTests : IDisposable
         var kept = store.Get(id)!;
         Assert.Equal(("orders-sync", RunOutcome.Succeeded, 12L), (kept.Run.JobId, kept.Run.Outcome, kept.Run.Rows));
         Assert.Equal((null, null, null, null), (kept.Package, kept.PackageVersion, kept.Channel, kept.Attempt));
+        Assert.Equal((null, null), (kept.Isolation, kept.IsolationNote));
         Assert.Equal(["written before"], store.Logs(id).Select(l => l.Message));
 
         var next = store.Start("orders-sync", package: "orders", packageVersion: "1.0.0", channel: "prod", attempt: 1);
         Assert.Equal("orders", store.Get(next)!.Package);
-        Assert.Equal(3, RunsModule.Module.Version);
+        Assert.Equal(4, RunsModule.Module.Version);
     }
 
     /// <summary>Plan 28c, E14: a log line replayed from a journal carries its source key and is written once; a live line has none and is always written.</summary>
