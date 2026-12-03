@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Build.Core\DbDataKit.Build.Core.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Models\DbDataKit.Build.Models.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Sql\DbDataKit.Build.Sql.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Define\DbDataKit.Build.Define.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.State\DbDataKit.Build.State.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>DbDataBuild.Targets</RootNamespace>
+    <Version>0.4.0</Version>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="DbDataKit.Schema" />   <!-- the structure model moved to the shared library; the types keep their names -->
+    <Using Include="DbDataKit.Schema.Ddl" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="DbDataKit.Tracking.Build" />   <!-- the tracking definition, streams, module and store moved to the shared library; the types keep their names -->
+  </ItemGroup>
+
+</Project>

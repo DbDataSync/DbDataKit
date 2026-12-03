@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Build.Core\DbDataKit.Build.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" />
+    <ProjectReference Include="..\DbDataKit.Scheduling\DbDataKit.Scheduling.csproj" />   <!-- the cron and time zone check for a plan's schedule -->
+    <ProjectReference Include="..\DbDataKit.Connections.Descriptor\DbDataKit.Connections.Descriptor.csproj" />   <!-- the engine registry: which engines Build builds on or reads, and what it says of the others -->
+    <ProjectReference Include="..\DbDataKit.Connections.Abstractions\DbDataKit.Connections.Abstractions.csproj" />   <!-- the connection/1 loader for the project's connection files -->
+    <ProjectReference Include="..\DbDataKit.Quality\DbDataKit.Quality.csproj" />   <!-- the check model (check/1): the checks a model file carries -->
+    <ProjectReference Include="..\DbDataKit.Dialect\DbDataKit.Dialect.csproj" />   <!-- identifier quoting for the targets and built-in profiles -->
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>DbDataBuild.Models</RootNamespace>
+    <Version>0.4.0</Version>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="DbDataKit.Schema.Questions" />
+  </ItemGroup>
+
+</Project>

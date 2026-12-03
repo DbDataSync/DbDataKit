@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Build.Core\DbDataKit.Build.Core.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Models\DbDataKit.Build.Models.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Sql\DbDataKit.Build.Sql.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Targets.DuckDb\DbDataKit.Build.Targets.DuckDb.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>DbDataBuild.Define</RootNamespace>
+    <Version>0.4.0</Version>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="DbDataKit.Schema.Questions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="DbDataKit.Schema.Ddl" />
+  </ItemGroup>
+
+</Project>

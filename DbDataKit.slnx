@@ -3,20 +3,7 @@
     <Project Path="DbDataBuild/spike/DbDataBuild.Spike/DbDataBuild.Spike.csproj" />
   </Folder>
   <Folder Name="/DbDataBuild/src/">
-    <Project Path="DbDataBuild/src/DbDataBuild.Apply/DbDataBuild.Apply.csproj" />
     <Project Path="DbDataBuild/src/DbDataBuild.Cli/DbDataBuild.Cli.csproj" />
-    <Project Path="DbDataBuild/src/DbDataBuild.Core/DbDataBuild.Core.csproj" />
-    <Project Path="DbDataBuild/src/DbDataBuild.Define/DbDataBuild.Define.csproj" />
-    <Project Path="DbDataBuild/src/DbDataBuild.Execution/DbDataBuild.Execution.csproj" />
-    <Project Path="DbDataBuild/src/DbDataBuild.Lowering/DbDataBuild.Lowering.csproj" />
-    <Project Path="DbDataBuild/src/DbDataBuild.Models/DbDataBuild.Models.csproj" />
-    <Project Path="DbDataBuild/src/DbDataBuild.Planning/DbDataBuild.Planning.csproj" />
-    <Project Path="DbDataBuild/src/DbDataBuild.Sample/DbDataBuild.Sample.csproj" />
-    <Project Path="DbDataBuild/src/DbDataBuild.Semantic/DbDataBuild.Semantic.csproj" />
-    <Project Path="DbDataBuild/src/DbDataBuild.Sql/DbDataBuild.Sql.csproj" />
-    <Project Path="DbDataBuild/src/DbDataBuild.State/DbDataBuild.State.csproj" />
-    <Project Path="DbDataBuild/src/DbDataBuild.Targets.DuckDb/DbDataBuild.Targets.DuckDb.csproj" />
-    <Project Path="DbDataBuild/src/DbDataBuild.Targets/DbDataBuild.Targets.csproj" />
     <Project Path="DbDataBuild/src/DbDataBuild.Tui/DbDataBuild.Tui.csproj" />
   </Folder>
   <Folder Name="/DbDataBuild/tests/">
@@ -110,6 +97,20 @@
     <Project Path="Shared/src/DbDataKit.Access/DbDataKit.Access.csproj" />
     <Project Path="Shared/src/DbDataKit.Agents/DbDataKit.Agents.csproj" />
     <Project Path="Shared/src/DbDataKit.Agents.Providers/DbDataKit.Agents.Providers.csproj" />
+    <Project Path="Shared/src/DbDataKit.Build.Apply/DbDataKit.Build.Apply.csproj" />
+    <Project Path="Shared/src/DbDataKit.Build.Commands/DbDataKit.Build.Commands.csproj" />
+    <Project Path="Shared/src/DbDataKit.Build.Core/DbDataKit.Build.Core.csproj" />
+    <Project Path="Shared/src/DbDataKit.Build.Define/DbDataKit.Build.Define.csproj" />
+    <Project Path="Shared/src/DbDataKit.Build.Execution/DbDataKit.Build.Execution.csproj" />
+    <Project Path="Shared/src/DbDataKit.Build.Lowering/DbDataKit.Build.Lowering.csproj" />
+    <Project Path="Shared/src/DbDataKit.Build.Models/DbDataKit.Build.Models.csproj" />
+    <Project Path="Shared/src/DbDataKit.Build.Planning/DbDataKit.Build.Planning.csproj" />
+    <Project Path="Shared/src/DbDataKit.Build.Sample/DbDataKit.Build.Sample.csproj" />
+    <Project Path="Shared/src/DbDataKit.Build.Semantic/DbDataKit.Build.Semantic.csproj" />
+    <Project Path="Shared/src/DbDataKit.Build.Sql/DbDataKit.Build.Sql.csproj" />
+    <Project Path="Shared/src/DbDataKit.Build.State/DbDataKit.Build.State.csproj" />
+    <Project Path="Shared/src/DbDataKit.Build.Targets.DuckDb/DbDataKit.Build.Targets.DuckDb.csproj" />
+    <Project Path="Shared/src/DbDataKit.Build.Targets/DbDataKit.Build.Targets.csproj" />
     <Project Path="Shared/src/DbDataKit.Lineage/DbDataKit.Lineage.csproj" />
     <Project Path="Shared/src/DbDataKit.Lineage.Cli/DbDataKit.Lineage.Cli.csproj" />
     <Project Path="Shared/src/DbDataKit.Tracking.Build/DbDataKit.Tracking.Build.csproj" />
