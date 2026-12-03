@@ -59,7 +59,8 @@ keep that model from being a rework (R1 to R8).
   list|create`, `workspace list|create|abandon|changes|commit|merge|check`, `file list|read|write|delete`, `build start|show`, over the same code as
   the management routes (a draft's events recorded by `WorkspaceManagement.Recorder` for both), every input naming its project first
   (`WorkspaceOperations.ProjectInput`). The Workspace maps them with `MapServerOperations` and records each call in `management-audit.log` as the
-  person's (`ServerOperationAudit` in `DbDataKit.Web`); its golden lists them after the commands. `AgentAuthorsOnWorkspaceTests` (the console's
+  person's (`ServerOperationAudit` in `DbDataKit.Web`), with the MCP client of a call the console relays for an outside agent in the entry's details
+  (`ServerOperations.ClientHeader`); its golden lists them after the commands. `AgentAuthorsOnWorkspaceTests` (the console's
   servers suite): through `/mcp` an agent makes a build, a sync and a store project, a draft, writes, commits, checks and builds each as the person,
   each change waiting in the console's inbox, and a denied step changes nothing. The Workspace's screens still call the management routes, and its
   command line's `project create|list` and `workspace list` are still commands on the server's directory.
@@ -76,7 +77,7 @@ keep that model from being a rework (R1 to R8).
   list|describe|query`, `view list|validate`, `dashboard draft`, `report draft`, `layout add`, `view pin`, `entity-model list|describe`, `entity-row
   list|write`, over the serving services and the group's store as the person (`GroupStoreApi`'s role-free paths; its routes keep their own role
   checks), so their home groups decide the data sources, row rules and column masks. The management API maps them with `MapServerOperations` and
-  records each call in the state's audit (`ServerOperationAudit`); the Gateway's golden lists them after the commands. `AgentReadsOnGatewayTests`
+  records each call in the state's audit (`ServerOperationAudit`, an agent's MCP client in the details); the Gateway's golden lists them after the commands. `AgentReadsOnGatewayTests`
   (the console's servers suite): through `/mcp` an agent reads and writes on a Gateway as the person, the write waiting in the console's inbox, and a
   rule that refuses data stops its query on the console, naming the rule.
 - **The Gateway's `mcp` module** (`POST /mcp`, `docs/serving-layer.md`, "The mcp module"): as the signed-in person by an identity-home token; each
@@ -111,7 +112,6 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
 | AGENTTOOLS-17 | The first version of permissions ("The first version of permissions"): one function gives a caller's roles for a call (their roles on the server and on the object the operation names), used by the pipeline's decision point on the console and on every server; an operation lists its needs (`Needs`: a role, and an object's kind, the input property named by a lambda and, on the console, its server), every one checked, the catalog refusing a need whose property the schema lacks; `admin` includes every other role on its scope; the console's role check of a relayed operation reads the object from the input as the server does; the Workspace's operations that act in a project name it, and the Workspace's screens' routes that have operations call them, with no role check of their own; the Gateway's `entity-row write` needs `author`, which an administrator now holds | none | M | `DbDataKit.Operations.Tests`: a caller who is a viewer on the server and an author in project `sales` may run an operation scoped to `sales` and is refused one scoped to `orders`, by the same sentence on the pipeline and through the console's relay; an operation of two needs runs only when both hold and its refusal names each failed one; a need naming a property the input lacks stops the catalog; an admin runs an `author` operation; `WorkspaceServerTests`: Bo's save on the Files screen and his agent's `file_write_on_workspace` in `sales` both run, and both are refused in `orders` |
 | AGENTTOOLS-19 | The Gateway's `mcp` module offers the operations' own tool names (`semantic_model_query`, `entity_row_read`, ...) in place of its earlier names (`query_semantic`, `read_entity_rows`, ...), so one operation has one name on the module and (with `_on_<server>`) on the console; the release notes name each old and new name | none | S | the Gateway's MCP tests call the operations' names; a call of an old name is answered `There is no tool 'query_semantic'.`; the module's `golden/mcp-tools.txt` lists the new names |
-| AGENTTOOLS-20 | The client's name on the server's record: the console sends the MCP client's name with a call it relays for an agent, and the server adds it to the details of its audit entry; the server's pipeline still decides the call as the person's own | none | S | `AgentAuthorsOnWorkspaceTests` and `AgentReadsOnGatewayTests`: the Workspace's and the Gateway's audit entries of an agent's relayed call name the client; a person's own relayed call names none |
 
 ## Needs from other subjects
 
@@ -245,6 +245,40 @@ through it.
    and the agent reads no sentence of ours.
 
 **Recommendation.** Option 1: the fault is in our code, so it is named first and in its own kind, and the agent and the audit still read why.
+
+### AGENTTOOLS-P56: how the console tells a server the MCP client of a relayed call (default, awaiting the owner)
+
+**Context.** The console sends the name of an outside agent's MCP client with each call it relays to a server, and the server adds
+`MCP client '<name>'` to the details of its audit entry. The server reads the name for its record only.
+
+**Scenario.** Ana's agent, through her client `Cursor – laptop`, writes a file on the Workspace. Another day a console of an older version, or a
+bug, sends a name the server cannot read: blank, or with a line break, or 300 characters long.
+
+**Options.**
+
+1. A header beside the console's token, `X-DbData-Mcp-Client`, with the name escaped as a URI component (built as the default). The Workspace's
+   entry says `MCP client 'Cursor – laptop'`. A blank name or one with a control character is recorded as `MCP client '(unreadable)'`; a longer
+   name is cut at 100 characters, the longest name a console registers. Anyone who holds the person's token for the call could send another name
+   with it, and could already make any call the token allows.
+2. A claim in the signed token the console issues for the call: only the console can set it, but the token's format changes and every server reads
+   the new claim.
+
+**Recommendation.** Option 1: the name only describes the call, the token already carries the trust, and the token's format stays as it is.
+
+### AGENTTOOLS-P57: what a server records of a call the built-in agent relays (default, awaiting the owner)
+
+**Context.** Only an outside agent's calls reach a server's operations today. When the console's built-in agent calls them (AGENTTOOLS-6), the
+console sends no client's name: the call goes through a model provider, not an MCP client.
+
+**Scenario.** Ana asks the console's chat, running on the model provider `claude-prod`, to write a file on the Workspace, and approves it.
+
+**Options.**
+
+1. The Workspace records Ana's own call, with nothing in its details about the agent (built as the default). The console's audit names the
+   built-in agent and its model provider.
+2. The console sends the model provider too, and the details say `built-in agent on 'claude-prod'`.
+
+**Recommendation.** Option 2 when AGENTTOOLS-6 lands, so an auditor of the server sees every agent's call the same way.
 
 ## The first version of permissions
 
