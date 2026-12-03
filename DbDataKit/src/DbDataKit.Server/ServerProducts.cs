@@ -204,6 +204,7 @@ public static class ServerProducts
         ("POST", "api/v1/projects/{p}/workspaces/{id}/sample", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/import-preview", ServerRole.Viewer),   // plan 33 SC20k: the mapped models the catalog cache would make, on a copy
         ("POST", "api/v1/projects/{p}/workspaces/{id}/lineage", ServerRole.Viewer),   // plan 33 SC20h: the column lineage of a Build draft, read only
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/seeds", ServerRole.Viewer),   // a build or store draft's seeds run as a deploy would run them, read only, no target opened
         // plan 33 SC22k: a Sync draft's scripts (read); the route that tested one answers that a script is tested on a Runner (the set's task script-test, through the console's deploy)
         ("GET", "api/v1/projects/{p}/workspaces/{id}/scripts", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/script-test", ServerRole.Author),

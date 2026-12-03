@@ -20,6 +20,14 @@ namespace DbDataKit.Authoring.Server;
 public delegate JsonObject StoreSampleRunner(string root, int seed, int scale, int limit);
 
 /// <summary>
+/// Runs the seeds of a build or store draft (<paramref name="kind"/>) in the host's process, writing nothing: <c>{kind, ok, errors, warnings, tables, seeds}</c>, the tables of the draft's model a seed can
+/// fill and, for each seed that ran, its table, file, row count, columns, key, delete guard and first <paramref name="limit"/> rows as text. The host gives it to <see cref="WorkspaceManagement.Map"/>; this library does not run
+/// DuckDB, because serving modules reference it.
+/// Design: DbDataWorkspace/README.md#a-projects-seeds
+/// </summary>
+public delegate JsonObject SeedPreviewRunner(string root, string kind, int limit);
+
+/// <summary>
 /// The management API of the Workspace server (plan 22a GP31). Every call needs a token a paired console issued, and the role the call says:
 /// <list type="bullet">
 /// <item><c>GET /api/v1/info</c>: who the server is (any role).</item>
@@ -99,7 +107,7 @@ public static class WorkspaceManagement
     /// <paramref name="pipeline"/>, the server's pipeline.
     /// </summary>
     public static void Map(IEndpointRouteBuilder app, string instanceId, string product, string version, WorkspaceStore store, WorkspaceProjects projects, IAuditLog audit, Action<string> log, Workspaces workspaces, WorkspaceBuilds builds,
-        WorkspaceOperations operations, DbDataKit.Operations.OperationPipeline pipeline, DbDataKit.Outbound.OutboundGate? outbound = null, StoreSampleRunner? storeSample = null)
+        WorkspaceOperations operations, DbDataKit.Operations.OperationPipeline pipeline, DbDataKit.Outbound.OutboundGate? outbound = null, StoreSampleRunner? storeSample = null, SeedPreviewRunner? seedPreview = null)
     {
         app.MapGet("/api/v1/info", () => Results.Json(new JsonObject
         {
@@ -342,6 +350,24 @@ public static class WorkspaceManagement
             if (scale is < 1 or > 10000 || limit is < 1 or > 500) return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest);
             var root = workspaces.RootOf(workspace);
             return Results.Json(await Task.Run(() => storeSample(root, seed, scale, limit), context.RequestAborted));
+        });
+
+        // a build or store draft's seeds run as a deploy would run them, in process by the host's SeedPreviewRunner (DuckDB runs in the host, never in this library), the draft untouched and no target opened
+        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/seeds", async (string project, string id, HttpContext context) =>
+        {
+            if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
+            if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
+            var kind = store.FindProject(hosted.Id)!.Kind;
+            if (kind is not ("build" or "store")) return Results.Json(new { error = "Seeds are for a build or store project." }, statusCode: StatusCodes.Status409Conflict);
+            if (seedPreview is null) return Results.Json(new { error = "This server does not run the seeds of a draft." }, statusCode: StatusCodes.Status409Conflict);
+            var body = await Body(context);
+            const string Shape = "The body is a JSON object with an optional \"limit\" (1 to 500, default 50): the rows shown of each seed.";
+            int limit;
+            try { limit = body?["limit"]?.GetValue<int>() ?? 50; }
+            catch (Exception ex) when (ex is InvalidOperationException or FormatException) { return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest); }
+            if (limit is < 1 or > 500) return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest);
+            var root = workspaces.RootOf(workspace);
+            return Results.Json(await Task.Run(() => seedPreview(root, kind, limit), context.RequestAborted));
         });
 
         app.MapPost("/api/v1/projects/{project}/workspaces/{id}/sample", async (string project, string id, HttpContext context) =>
