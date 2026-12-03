@@ -124,24 +124,61 @@ jobs:
         with:
           name: msi
           path: msi
-      # Below the job's timeout, so a wait that outlasts the script's own bounds fails this step and the logs are still uploaded.
-      - name: Install, upgrade and remove ${{ matrix.display }}
+      # One step per phase of dist/tests/msi-e2e.ps1 (its parameters are in E2E_ARGS): a machine that stops answering leaves no log, and the job
+      # then still shows which step had started. Each step's timeout is below the job's, so a wait that outlasts the script's own bounds fails the
+      # step and the logs are still uploaded.
+      - name: The install test's parameters
         shell: pwsh
-        timeout-minutes: 15
         run: |
-          $args = @{
+          $a = @{
             Msi1 = "$PWD\msi\${{ matrix.product }}\v1.msi"
             Msi2 = "$PWD\msi\${{ matrix.product }}\v2.msi"
             DisplayName = '${{ matrix.display }}'
             Exe = '${{ matrix.exe }}'
             LogDir = $env:RUNNER_TEMP
           }
-          if ('${{ matrix.service }}') { $args.ServiceName = '${{ matrix.service }}' }
-          if ('${{ matrix.runs }}' -eq 'true') { $args.ServiceRuns = $true }
-          if ('${{ matrix.path }}' -eq 'true') { $args.OnPath = $true }
-          if ('${{ inputs.msi_timeout_seconds }}') { $args.MsiTimeoutSeconds = [int]'${{ inputs.msi_timeout_seconds }}' }
-          ./dist/tests/msi-e2e.ps1 @args
-      # The installer's logs and the script's own (<display>-e2e.log), also when the job was cancelled: its own log is then lost.
+          if ('${{ matrix.service }}') { $a.ServiceName = '${{ matrix.service }}' }
+          if ('${{ matrix.runs }}' -eq 'true') { $a.ServiceRuns = $true }
+          if ('${{ matrix.path }}' -eq 'true') { $a.OnPath = $true }
+          if ('${{ inputs.msi_timeout_seconds }}') { $a.MsiTimeoutSeconds = [int]'${{ inputs.msi_timeout_seconds }}' }
+          "E2E_ARGS=$($a | ConvertTo-Json -Compress)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Install and remove ${{ matrix.display }} with no service
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $a = @{}; ($env:E2E_ARGS | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $a[$_.Name] = $_.Value }
+          ./dist/tests/msi-e2e.ps1 @a -Phase no-service
+      - name: Install ${{ matrix.display }}
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $a = @{}; ($env:E2E_ARGS | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $a[$_.Name] = $_.Value }
+          ./dist/tests/msi-e2e.ps1 @a -Phase install
+      - name: Start ${{ matrix.display }}'s service with no configuration
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $a = @{}; ($env:E2E_ARGS | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $a[$_.Name] = $_.Value }
+          ./dist/tests/msi-e2e.ps1 @a -Phase start
+      - name: Upgrade ${{ matrix.display }} over the running install
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $a = @{}; ($env:E2E_ARGS | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $a[$_.Name] = $_.Value }
+          ./dist/tests/msi-e2e.ps1 @a -Phase upgrade
+      - name: A downgrade of ${{ matrix.display }} is refused
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $a = @{}; ($env:E2E_ARGS | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $a[$_.Name] = $_.Value }
+          ./dist/tests/msi-e2e.ps1 @a -Phase downgrade
+      - name: Remove ${{ matrix.display }}
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $a = @{}; ($env:E2E_ARGS | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $a[$_.Name] = $_.Value }
+          ./dist/tests/msi-e2e.ps1 @a -Phase removal
+      # The installer's logs and the script's own (<display>-e2e-<phase>.log), also when the job was cancelled.
       - uses: actions/upload-artifact@v7
         if: failure() || cancelled()
         with:

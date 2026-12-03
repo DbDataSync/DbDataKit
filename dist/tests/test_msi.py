@@ -351,17 +351,26 @@ class EndToEndScriptTests(unittest.TestCase):
         self.assertIn("TIMED OUT: msiexec $arguments has not ended", code)
         self.assertIn("Start-Transcript", code)
 
-    def test_the_step_ends_before_the_job_and_its_logs_are_uploaded_when_it_fails_or_is_cancelled(self):
+    def test_each_phase_is_a_step_that_ends_before_the_job_and_the_logs_are_uploaded_when_one_fails_or_is_cancelled(self):
         text = self.WORKFLOW.read_text(encoding="utf-8")
         job = text[text.index("\n  windows:"):text.index("\n  pairing:")]
         job_minutes = int(job.split("timeout-minutes:")[1].split()[0])
-        step = job[job.index("- name: Install, upgrade and remove"):]
-        step_minutes = int(step.split("timeout-minutes:")[1].split()[0])
-        self.assertLess(step_minutes + 5, job_minutes)        # checkout and the download of the MSIs take a few minutes
-        upload = step[step.index("actions/upload-artifact"):]
+        script = self.SCRIPT.read_text(encoding="utf-8")
+        phases = script.split("[ValidateSet('all', ")[1].split(")]")[0].replace("'", "").split(", ")
+        self.assertEqual(["no-service", "install", "start", "upgrade", "downgrade", "removal"], phases)
+        positions = []
+        for phase in phases:
+            call = f"./dist/tests/msi-e2e.ps1 @a -Phase {phase}\n"
+            self.assertEqual(1, job.count(call), phase)
+            positions.append(job.index(call))
+            step = job[job.rindex("- name:", 0, job.index(call)):job.index(call)]
+            self.assertLess(int(step.split("timeout-minutes:")[1].split()[0]) + 5, job_minutes, phase)   # checkout and the download take minutes
+        self.assertEqual(sorted(positions), positions, "the phases run in the script's order")
+        upload = job[job.index("actions/upload-artifact"):]
+        self.assertGreater(job.index("actions/upload-artifact"), positions[-1])
         self.assertIn("if: failure() || cancelled()", upload)
-        self.assertIn("${{ runner.temp }}/*.log", upload)       # the installer's logs and the script's transcript (<display>-e2e.log)
-        self.assertIn("$args.MsiTimeoutSeconds", step)
+        self.assertIn("${{ runner.temp }}/*.log", upload)       # the installer's logs and the script's transcripts (<display>-e2e-<phase>.log)
+        self.assertIn("$a.MsiTimeoutSeconds", job)
 
 
 if __name__ == "__main__":

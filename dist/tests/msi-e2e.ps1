@@ -14,13 +14,19 @@ param(
   # Every wait has a bound of its own, so a hang fails with a line naming what it waited for, long before the job's timeout cancels the job and its
   # log is lost. A passing msiexec call takes under 20 s and a passing service start under 30 s.
   [int]$MsiTimeoutSeconds = 300,
-  [int]$ServiceTimeoutSeconds = 120
+  [int]$ServiceTimeoutSeconds = 120,
+  # One phase per run, so the workflow runs each as a step of its own: when the machine stops answering (the runner then never ends the step, and
+  # the job's log is lost), the job still shows which step had started. 'all' runs every phase in one go.
+  [ValidateSet('all', 'no-service', 'install', 'start', 'upgrade', 'downgrade', 'removal')][string]$Phase = 'all'
 )
 $ErrorActionPreference = 'Stop'
 $dir = Join-Path $env:ProgramFiles $DisplayName
 $step = 0
 # The same lines go to a file in $LogDir, which the workflow uploads when the step fails or is cancelled: a cancelled job's own log cannot be read.
-Start-Transcript -Path (Join-Path $LogDir "$DisplayName-e2e.log") -Force | Out-Null
+Start-Transcript -Path (Join-Path $LogDir "$DisplayName-e2e-$Phase.log") -Force | Out-Null
+# What the earlier phases measured, for the later ones.
+$stateFile = Join-Path $LogDir "$DisplayName-e2e-state.json"
+function Runs([string]$name) { $Phase -eq 'all' -or $Phase -eq $name }
 
 function Say([string]$text) { Write-Host ("{0:HH:mm:ss} {1}" -f (Get-Date), $text) }
 # What a hang leaves behind: the installer's processes and their command lines (a custom action that waits is a powershell.exe child of msiexec),
@@ -43,7 +49,7 @@ function ShowWhatIsRunning([string]$log) {
 # Runs msiexec and returns its exit code and log; fails, saying what it ran and what was still running, when it has not ended after $MsiTimeoutSeconds.
 function RunMsiexec([string]$arguments) {
   $script:step++
-  $log = Join-Path $LogDir ("{0}-step{1}.log" -f $DisplayName, $script:step)
+  $log = Join-Path $LogDir ("{0}-{1}-step{2}.log" -f $DisplayName, $Phase, $script:step)
   # /l*v! writes each line of the log as it happens, so the log of a call that hangs ends where it hangs.
   $all = "$arguments /qn /norestart /l*v! `"$log`""
   $p = Start-Process msiexec.exe -ArgumentList $all -PassThru
@@ -115,15 +121,30 @@ function AssertRunning([string]$why) {
   }
   Assert ((Get-Service $ServiceName).Status -eq 'Running') $why
 }
+# The machine at the end of a phase: memory, the busiest processes and the product's own, so a run whose machine stopped answering in a later
+# phase shows how the earlier phases left it.
+function ShowMachine {
+  $os = Get-CimInstance Win32_OperatingSystem
+  Say ("--- the machine: {0:N0} MB of {1:N0} MB memory free" -f ($os.FreePhysicalMemory / 1KB), ($os.TotalVisibleMemorySize / 1KB))
+  Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 8 | ForEach-Object {
+    Write-Host ("{0} (pid {1}): {2:N0} MB, {3:N0} s of CPU, {4} handles" -f $_.ProcessName, $_.Id, ($_.WorkingSet64 / 1MB), $_.CPU, $_.HandleCount)
+  }
+  Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue | ForEach-Object {
+    Write-Host ("{0} (pid {1}): {2:N0} MB, {3:N0} s of CPU, {4} threads" -f $_.ProcessName, $_.Id, ($_.WorkingSet64 / 1MB), $_.CPU, $_.Threads.Count)
+  }
+}
 function ServicePath { (Get-CimInstance Win32_Service -Filter "Name='$ServiceName'").PathName }
 
+if (Runs 'no-service') {
 Say "=== INSTALLSERVICE=0 installs the files and no service"
 Msi "/i `"$Msi1`" INSTALLSERVICE=0"
 Assert (Test-Path (Join-Path $dir $Exe)) "$Exe is in $dir"
 if ($ServiceName) { Assert (-not (ServiceExists)) "no service was registered" }
 Msi "/x `"$Msi1`""
 Assert (-not (Test-Path $dir)) "the folder is gone after removal"
+}
 
+if (Runs 'install') {
 Say "=== fresh install"
 Msi "/i `"$Msi1`""
 Assert (Test-Path (Join-Path $dir $Exe)) "$Exe is in $dir"
@@ -136,16 +157,24 @@ if ($ServiceName) {
   Assert ($svc.Status -eq 'Stopped') "it is left stopped so it can be configured first"
   Assert ((ServicePath) -like "*$Exe*") "it runs $Exe"
 }
+}
 
+if (Runs 'start') {
 if ($ServiceName -and $ServiceRuns) {
   Say "=== the service starts with no configuration"
   StartServiceBounded
   AssertRunning "it is running"
 }
-$wasRunning = $ServiceName -and ((Svc).Status -eq 'Running')
-$pathBefore = if ($ServiceName) { ServicePath } else { '' }
-$filesBefore = FileCount
+@{
+  WasRunning = [bool]($ServiceName -and ((Svc).Status -eq 'Running'))
+  PathBefore = if ($ServiceName) { ServicePath } else { '' }
+  FilesBefore = FileCount
+} | ConvertTo-Json | Set-Content -Path $stateFile -Encoding utf8
+}
 
+if (Runs 'upgrade') {
+$before = Get-Content -Raw -Path $stateFile | ConvertFrom-Json
+$wasRunning = $before.WasRunning; $pathBefore = $before.PathBefore; $filesBefore = [int]$before.FilesBefore
 Say "=== upgrade over the running install"
 Msi "/i `"$Msi2`""
 Assert (Test-Path (Join-Path $dir 'UPGRADED.txt')) "the newer package's files are in place"
@@ -158,12 +187,16 @@ if ($ServiceName) {
   Assert ((ServicePath) -eq $pathBefore) "with the same command line (an upgrade keeps the registration)"
   if ($wasRunning) { AssertRunning "it was running before, so it is running again" }
 }
+}
 
+if (Runs 'downgrade') {
 Say "=== a downgrade is refused"
 $downgrade = RunMsiexec "/i `"$Msi1`""
 Assert ($downgrade.Code -ne 0) "installing the older version over the newer one fails (exit $($downgrade.Code))"
 Assert (Test-Path (Join-Path $dir 'UPGRADED.txt')) "and the newer files stay"
+}
 
+if (Runs 'removal') {
 Say "=== removal"
 Msi "/x `"$Msi2`""
 Assert (-not (Test-Path $dir)) "the program folder is gone"
@@ -171,6 +204,8 @@ Assert ((ArpEntries).Count -eq 0) "no Add/Remove Programs entry"
 if ($ServiceName) { Assert (-not (ServiceExists)) "the service is unregistered" }
 if ($OnPath) { Assert (-not (OnMachinePath)) "the folder is off the machine PATH" }
 Say "All checks passed for $DisplayName."
+}
+ShowMachine
 Stop-Transcript | Out-Null
 # sc.exe query exits 1060 for the service this run has just removed; that must not become the step's exit code.
 $global:LASTEXITCODE = 0
