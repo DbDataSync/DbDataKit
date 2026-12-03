@@ -147,7 +147,7 @@ public sealed class ConsoleJoinsRunnerGroupTests
             if (console is not null) { await console.StopAsync(); await console.DisposeAsync(); }
             foreach (var process in started) await process.DisposeAsync();
             await drop();
-            try { Directory.Delete(root, recursive: true); } catch (IOException) { }
+            TestFolders.Delete(root);
         }
     }
 }

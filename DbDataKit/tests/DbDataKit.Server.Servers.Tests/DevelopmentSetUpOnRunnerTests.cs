@@ -149,7 +149,7 @@ public sealed class DevelopmentSetUpOnRunnerTests
             if (console is not null) { await console.StopAsync(); await console.DisposeAsync(); }
             if (workspace is not null) { await workspace.StopAsync(); await workspace.DisposeAsync(); }
             if (runnerProcess is not null) await runnerProcess.DisposeAsync();
-            try { Directory.Delete(root, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            TestFolders.Delete(root);
         }
     }
 }

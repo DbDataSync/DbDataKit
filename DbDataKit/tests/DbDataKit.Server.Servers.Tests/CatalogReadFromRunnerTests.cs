@@ -153,7 +153,7 @@ public sealed class CatalogReadFromRunnerTests
             if (workspace is not null) { await workspace.StopAsync(); await workspace.DisposeAsync(); }
             if (runnerProcess is not null) await runnerProcess.DisposeAsync();
             await drop();
-            try { Directory.Delete(root, recursive: true); } catch (IOException) { }
+            TestFolders.Delete(root);
         }
     }
 }

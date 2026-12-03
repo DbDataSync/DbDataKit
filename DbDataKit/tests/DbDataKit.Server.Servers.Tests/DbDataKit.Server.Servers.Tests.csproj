@@ -26,5 +26,6 @@
     <!-- the stand-in dbdatabuild and dbdatasync the Workspace's tests run, for an agent authoring Build and Sync projects through the console -->
     <Compile Include="..\..\..\DbDataWorkspace\tests\DbDataWorkspace.Tests\FakeBuild.cs" Link="Support\FakeBuild.cs" />
     <Compile Include="..\..\..\DbDataWorkspace\tests\DbDataWorkspace.Tests\FakeSync.cs" Link="Support\FakeSync.cs" />
+    <Compile Include="..\DbDataKit.Server.Tests\TestFolders.cs" Link="Support\TestFolders.cs" />
   </ItemGroup>
 </Project>

@@ -80,7 +80,7 @@ public sealed class ConsoleKnowledgeIndexTests : IAsyncLifetime
         http?.Dispose();
         if (app is not null) { await app.StopAsync(); await app.DisposeAsync(); }
         scratch?.Dispose();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private string SignIn(string name, UserRole role) =>

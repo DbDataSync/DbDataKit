@@ -69,7 +69,7 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
         Npgsql.NpgsqlConnection.ClearAllPools();
         Microsoft.Data.SqlClient.SqlConnection.ClearAllPools();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private string Session(UserRole role) =>

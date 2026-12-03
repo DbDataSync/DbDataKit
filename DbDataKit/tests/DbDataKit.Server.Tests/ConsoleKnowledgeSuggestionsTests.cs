@@ -39,7 +39,7 @@ public sealed class ConsoleKnowledgeSuggestionsTests : IAsyncLifetime
     {
         http?.Dispose();
         if (app is not null) { await app.StopAsync(); await app.DisposeAsync(); }
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private string SignIn(string name, UserRole role) =>

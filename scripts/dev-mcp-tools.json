@@ -1,7 +1,7 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "53a1c798515844d15d847b1ed7d2a680ad1758a79c3a29ca6684397d259e7f6a",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "02c13c7c5bcae78c56a762a058a7fbe3a9c296400f904f483e513b54ef051db7",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "e7e26ca147a28ca5ed2ebbba37e224df06f308ef5c1d6c237b4c379cdfdb3b84",
     "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "148d60820bc5067115b802faa39a5acca8e2742598e8798e9c2a984bc2a6d7da",
     "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "6482e251fe6d749f49826417411c843d09287608bd58673e6790fc311d977625"
@@ -414,6 +414,867 @@
           "readOnlyHint": true,
           "traits": [
             "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "server_list",
+      "tool": {
+        "name": "server_list",
+        "description": "Lists the servers this console manages, with how each is: reachable, ready, its version and any problem [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "servers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "product": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "version": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "api_version": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "reachable": {
+                    "type": "boolean"
+                  },
+                  "ready": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "problem": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "paired_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "generation": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "default": null
+                  },
+                  "outside_support": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  },
+                  "group_join": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "url",
+                  "product",
+                  "version",
+                  "api_version",
+                  "reachable",
+                  "ready",
+                  "problem",
+                  "paired_at"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "servers"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "server_pending_list",
+      "tool": {
+        "name": "server_pending_list",
+        "description": "Lists the servers that announced themselves and wait to be confirmed (never their codes) [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "servers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "product": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "last_seen": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "product",
+                  "url",
+                  "last_seen"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "servers"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "server_confirm",
+      "tool": {
+        "name": "server_confirm",
+        "description": "Pairs with a server that announced itself and waits, giving it the console's signing key [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The server's instance id or name, as server list gives it."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "product": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "api_version": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "reachable": {
+              "type": "boolean"
+            },
+            "ready": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "paired_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "generation": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            },
+            "outside_support": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "group_join": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "url",
+            "product",
+            "version",
+            "api_version",
+            "reachable",
+            "ready",
+            "problem",
+            "paired_at"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "outward"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "server_reject",
+      "tool": {
+        "name": "server_reject",
+        "description": "Forgets a server that waits without pairing; it is listed again while it keeps announcing [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The server's instance id or name, as server list gives it."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "server_pair",
+      "tool": {
+        "name": "server_pair",
+        "description": "Pairs with a server by its address and a pairing code made on it, giving it the console's signing key [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "url": {
+              "type": "string",
+              "description": "The server's https address, such as https://runner.example:7840."
+            },
+            "code": {
+              "type": "string",
+              "description": "A pairing code made on that server."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "What the console calls the server; the server's own name when left out."
+            }
+          },
+          "required": [
+            "url",
+            "code"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "product": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "api_version": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "reachable": {
+              "type": "boolean"
+            },
+            "ready": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "problem": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "paired_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date-time"
+            },
+            "generation": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null
+            },
+            "outside_support": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            },
+            "group_join": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "url",
+            "product",
+            "version",
+            "api_version",
+            "reachable",
+            "ready",
+            "problem",
+            "paired_at"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "outward"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "server_link",
+      "tool": {
+        "name": "server_link",
+        "description": "Pairs a Runner with a Gateway this console manages, so the Runner tells the Gateway's cache when it wrote data [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "description": "The server that tells the other (a Runner): its id or name."
+            },
+            "to": {
+              "type": "string",
+              "description": "The server it pairs with (a Gateway): its id or name."
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "What the first server calls the second; the second's name, made into an id, when left out."
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "from",
+            "to",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "server_join",
+      "tool": {
+        "name": "server_join",
+        "description": "Hands an instance the key of its server's group (a Runner's), pairing it first when its address and a code are given [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The server whose group the instance joins: its id or name."
+            },
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The address of another instance of the group; left out to hand the key to the registered instance again."
+            },
+            "code": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A pairing code made on that instance."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "server": {
+              "type": "string"
+            },
+            "instance": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "already": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "server",
+            "instance",
+            "already"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "outward"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "server_forget",
+      "tool": {
+        "name": "server_forget",
+        "description": "Forgets a server this console manages: its screens and its calls through the console end [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The server's instance id or name, as server list gives it."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "join_token_list",
+      "tool": {
+        "name": "join_token_list",
+        "description": "Lists the join tokens still waiting to be used, never their values [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "tokens": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "product": {
+                    "type": "string"
+                  },
+                  "roles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "group": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "made_by": {
+                    "type": "string"
+                  },
+                  "made_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "expires": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "tries": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "product",
+                  "roles",
+                  "group",
+                  "made_by",
+                  "made_at",
+                  "expires",
+                  "tries"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "tokens"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "join_token_create",
+      "tool": {
+        "name": "join_token_create",
+        "description": "Makes a join token and the command that spends it on the server's machine; the command is shown once [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "product": {
+              "type": "string",
+              "description": "The server the token is for: gateway, runner or workspace."
+            },
+            "roles": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null,
+              "description": "The role ceiling the console is paired with on that server: viewer, operator, author, approver, admin or publisher; admin when left out."
+            },
+            "group": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The group the server joins; none when left out."
+            },
+            "minutes": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How long the token works, 1 to 1440 minutes; 15 when left out."
+            },
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The address the server's machine reaches the console at; the console's own public address when left out."
+            }
+          },
+          "required": [
+            "product"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "command": {
+              "type": "string"
+            },
+            "token_id": {
+              "type": "string"
+            },
+            "product": {
+              "type": "string"
+            },
+            "roles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "group": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "expires": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "loopback": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "command",
+            "token_id",
+            "product",
+            "roles",
+            "group",
+            "expires",
+            "loopback"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "outward"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "join_token_cancel",
+      "tool": {
+        "name": "join_token_cancel",
+        "description": "Cancels a join token that waits, so the command made with it joins nothing [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The token's id, as join-token list gives it."
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
           ]
         }
       }

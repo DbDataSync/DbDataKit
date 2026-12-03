@@ -37,7 +37,7 @@ public sealed class ConsoleKnowledgeCheckTests : IAsyncLifetime
         http.Dispose();
         await app.StopAsync();
         await app.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private void Write(string relative, string text)

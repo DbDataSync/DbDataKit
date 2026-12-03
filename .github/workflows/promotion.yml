@@ -2,7 +2,7 @@ name: Promotion
 
 # Tier 3 and the promotion of `next` to `main` (docs/ci-lessons.md, "The promotion run").
 #
-#   tier 3    every suite with every leg, on Linux and Windows: the repository checks, the planning check (scripts/check_no_wip.py), Shared CI with the
+#   tier 3    every suite with every leg, on Linux and Windows: the repository checks, the planning check (scripts/premerge_no_wip.py), Shared CI with the
 #             previous state engines, every product's CI with its engines, Windows legs, web tests and browser stories, Build's slow engines and its
 #             full conformance run, the installers (Distribution files, Distribution MSI) and the Sandbox wslc check. Each suite is its own workflow,
 #             called with no selection, so it runs everything, as a push does.

@@ -62,7 +62,7 @@ test.describe.serial('adding a server by the command the console makes', () => {
     await waitingRows.first().getByTestId('waiting-token-cancel-button').click()
     await expect(waitingRows).toHaveCount(0)
     await expect(page.getByTestId('add-server-waiting-empty')).toBeVisible()
-    const audit = await (await context.request.get('/api/audit?verb=server.invite.cancel')).json()
+    const audit = await (await context.request.get('/api/audit?verb=join_token.cancel')).json()
     expect(audit.entries.length).toBeGreaterThanOrEqual(1)
     expect(JSON.stringify(audit)).not.toContain(gatewayCommand.split(' ')[5])
 

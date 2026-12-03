@@ -120,7 +120,7 @@ public sealed class ConsoleBindingCompareTests : IAsyncLifetime
         await _gatewayServer.DisposeAsync();
         await _runnerServer.DisposeAsync();
         await _runner.DisposeAsync();
-        try { Directory.Delete(_directory, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        TestFolders.Delete(_directory);
     }
 
     private string _adminId = "";

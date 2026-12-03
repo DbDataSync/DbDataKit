@@ -16,7 +16,7 @@ describe('the console navigation', () => {
       ['Operate', ['Monitoring', 'Runs', 'Approvals', 'Delivery', 'Tracking']],
       ['Agents and knowledge', ['Agents', 'Knowledge']],
       ['Servers', ['All servers', 'Add a server']],
-      ['Settings', ['Connections', 'Bindings', 'Secrets', 'Users', 'Audit', 'Setup']],
+      ['Settings', ['Connections', 'Bindings', 'Secrets', 'Users', 'Audit', 'History', 'Setup']],
       ['', ['Docs']],
     ])
     expect(consoleNav.map(groupTestId)).toEqual([undefined, 'nav-group-explore', 'nav-group-build-and-release', 'nav-group-operate', 'nav-group-agents-and-knowledge', 'nav-group-servers', 'nav-group-settings', undefined])

@@ -31,7 +31,7 @@ public sealed class ConsoleInstancesTests : IAsyncLifetime
         await app.StopAsync();
         await app.DisposeAsync();
         await server.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     [Fact]
