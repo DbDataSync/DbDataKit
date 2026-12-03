@@ -224,7 +224,9 @@ A server lists its operations to the console that manages it, and the console of
   and their roles on its projects, as that person's own call (`OperationConnection.Web`), so the server checks the needs and does not ask for an
   approval again.
   `ServerOperationAudit` (`DbDataKit.Web`) writes the calls the server's pipeline records into its management audit, in the shape of the management
-  API's other entries: the person and the console the token names, the operation as `file.write`, its target, its details, and `ok` or the refusal. Two
+  API's other entries: the person and the console the token names, the operation as `file.write`, its target, its details, and `ok` or the refusal. When the
+  console relays an outside agent's call, it sends the MCP client's name in the header `X-DbData-Mcp-Client` (`ServerOperations.ClientHeader`),
+  and the entry's details name it last (`path 'models/orders.sql'; MCP client 'claude-desktop'`); the pipeline still decides the call as the person's own. Two
   servers list operations: the Workspace (`WorkspaceOperations` in `DbDataKit.Authoring.Server`) and the Gateway (`GatewayOperations` in
   `DbDataGateway.Server`). The Gateway's `mcp` module offers the same operations to its own end users' agents, each under the operation's own tool name
   (`semantic_model_query` runs `semantic-model query`), through the Gateway's pipeline with its own approval inbox.

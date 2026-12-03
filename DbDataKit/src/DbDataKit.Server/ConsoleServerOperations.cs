@@ -87,8 +87,8 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
     }
 
     /// <summary>
-    /// Sends one call that the console's pipeline let through to the server, as the person the caller names, as that person is now. The server's refusal or failure comes back as a failure of the
-    /// operation, in the server's words.
+    /// Sends one call that the console's pipeline let through to the server, as the person the caller names, as that person is now, with the name of the MCP client an outside agent's call came
+    /// through. The server's refusal or failure comes back as a failure of the operation, in the server's words.
     /// </summary>
     private async Task<JsonObject> SendAsync(string instanceId, string noun, string verb, OperationCaller caller, JsonObject input, CancellationToken cancellation)
     {
@@ -96,7 +96,9 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
             throw new OperationFailedException($"The server that offered '{noun} {verb}' is no longer paired with this console. Nothing ran.") { Reason = OperationFailures.NotFound };
         if (users.Get(caller.Person) is not { Enabled: true } user)
             throw new OperationFailedException($"{caller.Person} cannot sign in to this console any more. Nothing ran.");
-        var (status, body) = await relay.CallOperationAsync(instance, user.Id, user.DisplayName, user.Role, noun, verb, input, cancellation);
+        // an outside agent's call names its MCP client to the server, for its record only
+        var client = caller.Connection == OperationConnection.McpClient ? caller.Via : null;
+        var (status, body) = await relay.CallOperationAsync(instance, user.Id, user.DisplayName, user.Role, noun, verb, input, cancellation, client);
         if (status == 200 && body is JsonObject output) return output;
         var error = body?["error"] is JsonValue value && value.TryGetValue<string>(out var text) ? text : $"{instance.Name} answered {status}.";
         throw new OperationFailedException(status == 502 ? error : $"{instance.Name}: {error}")

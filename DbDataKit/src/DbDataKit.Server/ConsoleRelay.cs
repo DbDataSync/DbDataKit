@@ -132,10 +132,13 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// <summary>
     /// Runs one of a paired server's operations as a named person, with the token a relayed call of theirs carries: the server checks the role the operation names against what the person holds
     /// there. The console calls it only once its own pipeline let the call through (the agent data rules, the person's approval, the audit). The answer is the server's status and body.
+    /// <paramref name="client"/> is the MCP client an outside agent made the call through, or null for a person's own call: it goes with the call (<see cref="ServerOperations.ClientHeader"/>), so the
+    /// server's record of the call names it; the server still decides the call as the person's own.
     /// </summary>
     public Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> CallOperationAsync(RegisteredInstance instance, string userId, string? userName, UserRole role, string noun, string verb,
-        System.Text.Json.Nodes.JsonObject input, CancellationToken ct) =>
-        CallAsAsync(instance, userId, userName, role, HttpMethod.Post, ServerOperations.RouteOf(noun, verb), input, ct);
+        System.Text.Json.Nodes.JsonObject input, CancellationToken ct, string? client = null) =>
+        CallAsAsync(instance, userId, userName, role, HttpMethod.Post, ServerOperations.RouteOf(noun, verb), input, ct,
+            client is null ? null : new Dictionary<string, string> { [ServerOperations.ClientHeader] = ServerOperations.ClientHeaderValue(client) });
 
     private async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> SendAsync(RegisteredInstance instance, string token, HttpMethod method, string path, object? body, IReadOnlyDictionary<string, string>? headers, CancellationToken ct)
     {

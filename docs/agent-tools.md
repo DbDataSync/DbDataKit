@@ -197,12 +197,20 @@ have operations yet.
   that server and on its projects, or your role in the console, each limited by what the server lets the console grant. Then the agent data rules apply, and a change waits in your inbox on the console, as for the console's own tools. When the call may run, the console sends it to the server as you, and the server
   checks the needs again with its own copy of the operation. A refusal or failure from the server is the tool's error, starting with the server's
   name. The install's audit has one entry for the call, with the server in the operation's name (`package.publish.on.runner_east`).
+- **What the server records**: the server records the call as yours, as it records a call you make on its screens. The console sends the name of
+  the MCP client the agent called through with the call, and the server adds it to the details of its entry (`MCP client 'claude-desktop'`). The name travels in the header `X-DbData-Mcp-Client`. The
+  server reads the client's name for its record only: it decides the call as yours. A call you make yourself, through the console's screens, names
+  no client.
 - **On the server**, `MapServerOperations` (`DbDataKit.Web`) serves the list at `GET /api/v1/operations` and runs one operation at
   `POST /api/v1/operations/<noun>/<verb>`, behind the management API's token check. A call there runs as the person the token names. The console's
   own token, which names no person, can read the list and cannot run an operation.
 
 Example: Ana's agent calls `package_publish_on_runner_east` to publish a package to `dev`. The call waits in Ana's inbox on the console. When Ana
 approves it, the console sends it to the Runner as Ana, and the Runner publishes the package if Ana holds the role the operation needs there.
+
+Example: Ana's agent, connected through her MCP client `claude-desktop`, writes `models/regions.yaml` with `file_write_on_workspace`, and Ana
+approves it. The Workspace's `management-audit.log` then has an entry `file.write` by Ana, with `MCP client 'claude-desktop'` in its details.
+When Ana saves the same file on the Workspace's Files screen, its entry names no client.
 
 ### The Workspace's tools
 
@@ -227,7 +235,7 @@ with the name the Workspace was paired under.
 
 Every tool that acts in a project takes the project's id as `project`, and a draft's id as `workspace`. A draft is its owner's: a write, a
 commit or an abandon of someone else's draft is refused with "A workspace is its owner's." A change waits in your inbox like any other agent's
-change, and the Workspace runs it as you once you approve it. The Workspace records each change it runs in its management audit as yours.
+change, and the Workspace runs it as you once you approve it. The Workspace records each change it runs in its management audit as yours, with the agent's MCP client in the entry's details.
 
 A role in the project is a role you hold on the whole Workspace or in that project. Example: Bo is a viewer on the Workspace and an author in
 the project `sales`. Bo's agent may call `file_write_on_workspace` in `sales` and is refused it in `orders`, as Bo is on the Files screen
@@ -268,6 +276,8 @@ The agent data rules apply to the tools that read data: `semantic_model_query`, 
 `match: { model-provider: outside-agents }`, `actions: { reads-data: refuse }`, Ana's agent through a client registered on `outside-agents` is
 refused `semantic_model_query_on_edge_gateway` on the console, and the Gateway never sees the call. The same agent still lists the dashboards with
 `view_list_on_edge_gateway`.
+
+The Gateway records the calls of these tools in the audit of its state, as yours, with the agent's MCP client in the entry's details.
 
 A change waits in your inbox on the console, as any other agent's change. The Gateway's `mcp` module has an inbox of its own for its end users'
 agents, and a change made through the console never waits there.
