@@ -20,7 +20,10 @@ sync definition. The same sample data stands in for real data where an agent or 
   own (columns, types, NOT NULL, key). DbDataBuild calls it directly; its `SampleShapes` maps a mapped model to the shape (the grain as the key) and words Build's
   two refusals (a sample query or table file for a table that is no mapped model; a type with no generator, with the way out `--data`).
 - **Build's model tests** run in DuckDB on given rows.
-- Nothing for Store models, sync definitions or agents.
+- **Store models** (`Shared/src/DbDataKit.SampleData/README.md`, "Store models"): each entity of a store project is the table
+  `<model>.<entity>`, filled from `samples/<model>/<entity>.sql` or `.yaml` or by the generator (`ModelSamples`). The Workspace's Sample
+  tab of a store project runs them in the Workspace server's own process (`DbDataWorkspace/README.md`, "A store project's sample rows").
+- Nothing for sync definitions or agents.
 - **Table files and data files** (`Shared/src/DbDataKit.SampleData/README.md`, "Table files" and "Data files"): a table's rows in
   `<folder>/<schema>/<table>.yaml` (`columns`, `rows`, `hints`; the format `table-file` in `docs/formats.json`), typed by the model or by typed
   `columns`; with `hints`, the generator adds rows up to `scale` with keys unique. The hints built are `values` (with `weights`) and `references`
@@ -29,16 +32,124 @@ sync definition. The same sample data stands in for real data where an agent or 
 - **The grid editor** (`Shared/web/data-grid/README.md`, `@dbdatakit/data-grid`): a grid that takes a paste from a spreadsheet and checks each
   cell against its column's type, and the table file's reader, writer and editor. The Workspace opens `samples/` and `seeds/` table files in it
   (`DbDataWorkspace/README.md`, "A table's rows in the grid"), typed by a build project's model; Store's entity grid draws with it and takes pasted
-  rows. Consumers to come: the Seeds tab (SEEDS-4) and the sample views of SAMPLEDATA-3.
+  rows, and the Sample tab of a store project shows each entity's sample rows in its `GridView`. Consumer to come: the Seeds tab (SEEDS-4).
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SAMPLEDATA-3 | A store project has sample data per entity, from its queries in `samples/` or from the generator: a Sample command and a Sample button in the store project's Designer that shows the rows (in `@dbdatakit/data-grid`'s `GridView` or `EditGrid`). | none | M | A browser story runs Sample on a two-entity model and sees the same rows on two runs with the same seed, in CI |
-| SAMPLEDATA-4 | A sync project has sample data per source table, and a replication runs on it with no live system: sample source tables in, target rows out. | none | M | A test runs a replication on sample data and checks the target rows, in CI |
-| SAMPLEDATA-5 | Sample deployments: deploying a version can choose "with sample data", a seed number and a scale; it loads the version's `samples/` into the source tables and the seeds as usual, and when the tables already hold rows it warns plainly and asks for a second confirmation, in every channel. | SEEDS-2 | M | a test deploys a demo build project with sample data, and a browser story sees the warning and the second confirmation, in CI |
-| SAMPLEDATA-9 | Pasted Store rows that match existing rows update them: a pasted row whose key already exists in the entity updates that row (with the row's version, so a row changed since it was read is refused naming it) instead of being refused, and the grid says before sending how many rows are new and how many update | none | M | a Store UI test pastes rows of which some keys exist: those rows are updated, the others inserted, in one write; a row changed meanwhile is refused naming its key |
+| SAMPLEDATA-4 | A sync project has sample data per source table, and a replication runs on it with no live system: sample source tables in, target rows out. The source tables of a replication's mappings are typed by the draft's `catalog-cache.yaml` (each native type read by the source engine's reader, the cache's key columns as the key) and filled from `samples/<schema>/<table>.sql` or `.yaml` or by the generator into a DuckDB file; the replication then runs with its source connection replaced by a `duckdb` connection on that file and its target by a second DuckDB file, the engine's `RunExecutor` with a SQLite state in a temporary folder (as `DbDataSync/tests/DbDataSync.TaskRunner.Tests/RunExecutorTests.cs` builds one), and the target's rows are read back. The Workspace runs it in process by the same route as a store draft's sample rows: `DbDataKit.Authoring.Server` maps the route and the Workspace server's own project hands it the runner, so no DuckDB runs in `DbDataKit.Authoring.Server`. A first draft of the source half (`SyncSamples`) is in this subject's history at commit `91ea836c6`; it ran DuckDB in `DbDataKit.Authoring.Server` and was removed. A mapping's `filter` and a query-only or multi-source mapping are not sampled by that draft. | none | M | A test runs a replication on sample data and checks the target rows, in CI |
+| SAMPLEDATA-5 | Sample deployments: deploying a version can choose "with sample data", a seed number and a scale; it loads the version's `samples/` into the source tables and the seeds as usual, and when the tables already hold rows it warns plainly and asks for a second confirmation, in every channel. | none | M | a test deploys a demo build project with sample data, and a browser story sees the warning and the second confirmation, in CI |
+
+## Proposed decisions
+
+### SAMPLEDATA-P8: an empty pasted cell clears the value of a row that is updated (default, awaiting the owner)
+
+**Context.** Rows pasted into a Store entity's grid update the rows whose key exists (`Shared/web/store-ui/README.md`, "The grid and pasted rows").
+An update sends every shown attribute whose pasted value differs from the stored one, and an empty cell reads as no value.
+
+**Scenario.** The entity `territory` holds `EU | Europe | gold | TRUE`. Ana copies `EU | Europe | (empty) | TRUE` from a spreadsheet and pastes it.
+
+**Options.**
+
+1. As built (the default): the update sets `tier` to null, as clearing the field in the row's form does. A value can be cleared by paste; a person
+   who pastes a few filled columns over many rows clears the empty ones.
+2. An empty cell leaves the stored value: pasting a few columns is safe, and a value cannot be cleared by paste (the row's form clears it).
+3. As option 1, and the button says how many values the paste clears ("Update 3 rows, clearing 2 values") before anything is sent.
+
+**Recommendation.** Option 3: a paste is the same edit as the form, and the person sees the cleared values before sending. Columns the grid does not
+show are never touched in any option.
+
+### SAMPLEDATA-P9: a pasted row equal to the stored row is skipped (default, awaiting the owner)
+
+**Context.** Each pasted row whose key exists is compared with the stored row, attribute by attribute, before the write is made.
+
+**Scenario.** Ana pastes ten rows; four of them hold exactly what the entity already holds for their keys.
+
+**Options.**
+
+1. As built (the default): those four write nothing. They are counted beside the button ("4 rows are the same as stored"), and the button counts
+   only the rows that change. A paste where every row is the same sends nothing.
+2. Each of them is sent as an update with no changed values, so it gets a new version and a history entry, and a row changed meanwhile is refused
+   for it too.
+
+**Recommendation.** Option 1: an update that changes nothing would add history entries that say nothing.
+
+### SAMPLEDATA-P10: a pasted row with no key is added (default, awaiting the owner)
+
+**Context.** A pasted row's key is looked up only when the grid shows every key attribute and none of them is empty.
+
+**Scenario.** Ana pastes rows into a grid that shows `name` and `tier` but not the key `code`, or a row whose `code` cell is empty.
+
+**Options.**
+
+1. As built (the default): the row is an insert; the Store refuses it when the key is required and has no default, naming the row, and nothing of
+   the write is applied.
+2. The grid refuses such a row before sending (the cell is marked "the key is needed to add or update a row").
+
+**Recommendation.** Option 1 for a key the Store fills (a default or a generated key); option 2 when the key has no default, so the person sees
+the problem on the cell instead of after sending.
+
+### SAMPLEDATA-P11: an entity's sample table is `<model>.<entity>` (default, awaiting the owner)
+
+**Context.** A store project's sample files sit in `samples/<schema>/<table>.*`, the layout every project kind shares, and an entity has no schema of
+its own.
+
+**Scenario.** The model `mdm` (in `models/mdm.yaml`) has the entity `territory`. Ana wants its sample rows in a table file.
+
+**Options.**
+
+1. As built (the default): the model's name is the schema and the entity's name the table: `samples/mdm/territory.yaml`. The grid types the file
+   from `models/mdm.yaml`; a model kept in a file of another name types its table files by their own `columns` in the grid (the Sample run still
+   finds the model, because it reads every model file).
+2. The folder is the model's file name (`models/master.yaml` gives `samples/master/territory.yaml`) rather than its `name`, so the grid always finds
+   the model, and two files that hold one model name are kept apart.
+3. The entity's name alone, `samples/territory.yaml`, which breaks when two models have an entity of the same name.
+
+**Recommendation.** Option 1: it names the schema and table the Runner's `deploy` creates when it keeps its default schema (the model's name).
+
+### SAMPLEDATA-P12: the Sample tab's defaults (default, awaiting the owner)
+
+**Context.** The Sample tab takes a seed, a scale and how many rows to show.
+
+**Scenario.** Ana opens the Sample tab and clicks **Sample** without changing anything.
+
+**Options.**
+
+1. As built (the default): seed 1, scale 100 (1 to 10,000 allowed), the first 50 rows of each entity shown with no paging, ordered by the key and
+   then every column. The count says how many rows the entity has.
+2. The same, with paging through every row of an entity, which keeps the run's rows on the server between pages.
+
+**Recommendation.** Option 1: a sample is read to check its shape, and a later task can add paging if authors ask for it.
+
+### SAMPLEDATA-P13: Sample is a tab of the store draft (default, awaiting the owner)
+
+**Context.** The task asked for "a Sample button in the store project's Designer".
+
+**Scenario.** Ana edits `models/mdm.yaml` and wants to see its sample rows.
+
+**Options.**
+
+1. As built (the default): a **Sample** tab beside **Rows** and **Deploy** shows every entity of every model of the draft.
+2. A **Sample** button in the model editor that shows the rows of that model's entities only.
+
+**Recommendation.** Option 1, with option 2 added when the store project has a model form of its own.
+
+### SAMPLEDATA-P15: a sync replication's sample source tables are typed by the catalog cache (default, awaiting the owner)
+
+**Context.** SAMPLEDATA-4 makes a replication's source tables from the draft, offline.
+
+**Scenario.** The replication copies `sales.orders` from SQL Server; the draft's `catalog-cache.yaml` says `order_id int NOT NULL key,
+status nvarchar(20)`.
+
+**Options.**
+
+1. The draft's first approach (the default): the sample table is `sales.orders (order_id INTEGER NOT NULL, status VARCHAR)`, from the cache. A
+   draft with no cache gets "refresh the catalog" and no sample. Two mappings that read one table share one sample of it, and the sample file is
+   `samples/sales/orders.yaml`, the source schema as the cache spells it.
+2. The types come from a live read of the source on a Runner each time.
+
+**Recommendation.** Option 1: it runs offline, like every other check of a sync draft.
 
 ## Open designs
 

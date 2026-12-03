@@ -7,6 +7,7 @@
   <ItemGroup>
     <DbDataKitReference Include="Cli" />   <!-- the command line on a folder of models (the shared router) -->
     <DbDataKitReference Include="DataModel.Runner" />   <!-- the deploy and contract tasks, run by this program as the runtime dbdatastore-runtime (dbdatastore with the runner flag); plan 33 SC24 -->
+    <DbDataKitReference Include="SampleData" />   <!-- the seed loader: a model's seeds run in DuckDB and loaded into its tables by its deploy task -->
     <DbDataKitReference Include="Connections" />   <!-- the connection a model's tables live on -->
     <DbDataKitReference Include="Connections.SqlServer" />
     <DbDataKitReference Include="Connections.Postgres" />
@@ -18,4 +19,6 @@
     <DbDataKitReference Include="Secrets.Windows" />   <!-- the folder's key store protected with DPAPI on Windows -->
     <DbDataKitReference Include="Web" />   <!-- pairing with a Gateway as a publishing client -->
   </ItemGroup>
+  <!-- the seeds of a model run in DuckDB, so the runtime carries the engine -->
+  <Import Project="$(DbDataKitRoot)build/DuckDb.Native.targets" />
 </Project>
