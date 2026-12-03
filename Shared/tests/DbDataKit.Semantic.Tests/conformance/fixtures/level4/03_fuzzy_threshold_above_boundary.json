@@ -7,21 +7,27 @@
       "spec_version": "0.3",
       "kind": "table",
       "name": "adhoc.user_territories",
-      "columns": [
-        {
-          "name": "territory",
-          "type": "string"
-        },
-        {
-          "name": "region_label",
-          "type": "string"
+      "descriptor": {
+        "descriptor_version": "1.0",
+        "name": "user_territories",
+        "schema": {
+          "fields": [
+            {
+              "name": "territory",
+              "type": "string"
+            },
+            {
+              "name": "region_label",
+              "type": "string"
+            }
+          ]
         }
-      ],
+      },
       "rows": [
-        [
-          "Pacific",
-          "Wesst"
-        ]
+        {
+          "territory": "Pacific",
+          "region_label": "Wesst"
+        }
       ]
     }
   ],

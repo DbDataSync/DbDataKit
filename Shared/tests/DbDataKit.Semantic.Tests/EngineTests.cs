@@ -160,9 +160,12 @@ public class EngineTests
         Assert.Equal(["East", "South", "West"], table.MemberList);
         var set = engine.Run(new JsonObject
         {
-            ["spec_version"] = "0.3", ["kind"] = "table", ["name"] = "adhoc.more",
-            ["columns"] = new JsonArray(new JsonObject { ["name"] = "label", ["type"] = "string" }),
-            ["rows"] = new JsonArray(new JsonArray("south")),
+            ["spec_version"] = "0.3", ["kind"] = "table", ["name"] = "adhoc.more", ["descriptor"] = new JsonObject
+            {
+                ["descriptor_version"] = "1.0", ["name"] = "more",
+                ["schema"] = new JsonObject { ["fields"] = new JsonArray(new JsonObject { ["name"] = "label", ["type"] = "string" }) },
+            },
+            ["rows"] = new JsonArray(new JsonObject { ["label"] = "south" }),
         });
         Assert.Equal("complete", set.Status);
         request["table"] = "adhoc.more@v1"; request["field"] = "label"; request["id"] = "more_map";

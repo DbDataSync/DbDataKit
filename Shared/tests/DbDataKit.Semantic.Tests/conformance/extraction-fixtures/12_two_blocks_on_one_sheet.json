@@ -74,31 +74,31 @@
       {
         "name": "adhoc.sales",
         "rows": [
-          [
-            "West",
-            10
-          ],
-          [
-            "East",
-            20
-          ]
+          {
+            "region": "West",
+            "sales": 10
+          },
+          {
+            "region": "East",
+            "sales": 20
+          }
         ]
       },
       {
         "name": "adhoc.units",
         "rows": [
-          [
-            "A",
-            5
-          ],
-          [
-            "B",
-            6
-          ],
-          [
-            "C",
-            7
-          ]
+          {
+            "product": "A",
+            "units": 5
+          },
+          {
+            "product": "B",
+            "units": 6
+          },
+          {
+            "product": "C",
+            "units": 7
+          }
         ]
       }
     ]

@@ -7,37 +7,43 @@
       "spec_version": "0.3",
       "kind": "table",
       "name": "adhoc.user_territories",
-      "columns": [
+      "descriptor": {
+        "descriptor_version": "1.0",
+        "name": "user_territories",
+        "schema": {
+          "fields": [
+            {
+              "name": "territory",
+              "type": "string"
+            },
+            {
+              "name": "region_label",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "rows": [
         {
-          "name": "territory",
-          "type": "string"
+          "territory": "Pacific",
+          "region_label": "west"
         },
         {
-          "name": "region_label",
-          "type": "string"
+          "territory": "Atlantic",
+          "region_label": "  EAST "
+        },
+        {
+          "territory": "Pacific2",
+          "region_label": "Wesst"
+        },
+        {
+          "territory": "Atlantic2",
+          "region_label": "Eastt"
+        },
+        {
+          "territory": "North",
+          "region_label": "Qqqq"
         }
-      ],
-      "rows": [
-        [
-          "Pacific",
-          "west"
-        ],
-        [
-          "Atlantic",
-          "  EAST "
-        ],
-        [
-          "Pacific2",
-          "Wesst"
-        ],
-        [
-          "Atlantic2",
-          "Eastt"
-        ],
-        [
-          "North",
-          "Qqqq"
-        ]
       ]
     }
   ],

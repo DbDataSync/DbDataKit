@@ -67,8 +67,7 @@ public sealed partial class QisEngine
     {
         var h = QisJson.RequestHash(doc);
         var kind = doc["kind"]!.GetValue<string>();
-        var errors = kind == "table" ? AdHocTableDocument.OldShape(doc) : [];
-        if (errors.Count == 0) errors = validator.SchemaErrors(doc, kind, "mapping");
+        var errors = validator.SchemaErrors(doc, kind, "mapping");
         if (errors.Count > 0) return Result.Failed(level, h, errors);
 
         string id;

@@ -102,18 +102,35 @@ public sealed class TableRegistry(Catalog cat, Func<string, List<string>> member
         var name = doc["name"]!.GetValue<string>();
         if (cat.Exists(name))
             return [Err("name_collision", "$.name", $"{name} is already a catalog member.")];
-        var errors = AdHocTableDocument.Read(doc, out var descriptor, out var rows);
-        if (errors.Count > 0) return errors;
+        var descriptor = doc["descriptor"]!.AsObject();
+        var fields = descriptor["schema"]!["fields"]!.AsArray().Select(f => f!["name"]!.GetValue<string>()).ToList();
+        var rows = new List<Dictionary<string, object?>>();
+        foreach (var r in doc["rows"]!.AsArray())
+        {
+            var row = new Dictionary<string, object?>();
+            foreach (var f in fields)
+                row[f] = r![f] is JsonValue v ? Plain(v) : null;
+            rows.Add(row);
+        }
         var version = _tables.TryGetValue(name, out var existing) ? existing.Count + 1 : 1;
         registered = new RegisteredTable
         {
             Name = name, Version = version, Scope = doc["scope"]?.GetValue<string>() ?? "session",
-            Descriptor = descriptor!, Rows = rows,
+            Descriptor = descriptor.DeepClone().AsObject(), Rows = rows,
         };
         if (!_tables.TryGetValue(name, out var list)) _tables[name] = list = [];
         list.Add(registered);
         return [];
     }
+
+    private static object? Plain(JsonValue v) => v.GetValueKind() switch
+    {
+        System.Text.Json.JsonValueKind.String => v.GetValue<string>(),
+        System.Text.Json.JsonValueKind.Number => v.TryGetValue<long>(out var l) ? l : v.GetValue<decimal>(),
+        System.Text.Json.JsonValueKind.True => true,
+        System.Text.Json.JsonValueKind.False => false,
+        _ => null,
+    };
 
     public RegisteredTable? Find(string reference)
     {

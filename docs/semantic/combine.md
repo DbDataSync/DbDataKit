@@ -8,7 +8,7 @@ The sources are of two kinds:
 
 - **Enterprise sources**: governed fact-to-dimension models (SQL Server star schemas, SSAS models) described in the
   catalog. Each is queried in its own dialect.
-- **Ad hoc tables**: typed columns and rows, such as an uploaded territory list. They have no governed meaning
+- **Ad hoc tables**: rows with a descriptor, such as an uploaded territory list. They have no governed meaning
   until their columns are bound to catalog attributes.
 
 Everything crosses sources only as descriptors and rows in DuckDB. No fact-table row is ever joined to a row of another fact table.
@@ -28,55 +28,30 @@ Everything crosses sources only as descriptors and rows in DuckDB. No fact-table
 
 ## Registering ad hoc tables
 
-**Implemented.** An ad hoc table is typed columns and rows, registered under a name and version with a scope
+**Implemented.** An ad hoc table is rows plus a core descriptor, registered under a name and version with a scope
 (`session` by default; see [core.md](core.md#scopes)). The engine takes rows that are already extracted; getting
 rows out of a spreadsheet is the extraction spec's job and is independent of this one. Schema:
-`Shared/src/DbDataKit.Semantic/schemas/table.schema.json`. The scope is stored but not yet enforced, and the registry belongs to one engine
+`../spec/schemas/table.schema.json`. The scope is stored but not yet enforced, and the registry belongs to one engine
 (one session): registered attributes are added to that session's copy of the catalog (`Catalog.Clone`).
-
-The document's `columns` and `rows` are the block of a table file (`Shared/src/DbDataKit.SampleData/README.md`, "Table files"): `columns`
-names each column once with its type, and each row is a list of values in that order.
 
 ```json
 {
   "kind": "table",
-  "name": "adhoc.user_territories",
+  "name": "adhoc.user_territories@v3",
   "scope": "session",
-  "columns": [{"name": "territory", "type": "string", "key": true},
-              {"name": "region_label", "type": "string"},
-              {"name": "notes", "type": "string"}],
-  "rows": [["Pacific", "WST-01", ""],
-           ["Atlantic", "EST-01", null]]
+  "descriptor": {"descriptor_version": "1.0", "name": "user_territories",
+                 "schema": {"fields": [{"name": "territory", "type": "string"},
+                                       {"name": "region_label", "type": "string"},
+                                       {"name": "notes", "type": "string"}]},
+                 "x_grain": null},
+  "rows": [{"territory": "Pacific", "region_label": "WST-01", "notes": ""}]
 }
 ```
 
-A column's `type` is one of the descriptor's types: `string`, `integer`, `number`, `boolean`, `date` or `datetime`. `key: true` marks the key
-columns, and `nullable: false` refuses NULL in a column. An optional `provenance` object says where the rows came from; an extraction fills it
-with its spec and file.
-
-How the values are read:
-
-- Each value is read as text and cast to its column's type, by the same loader as a project's sample and seed rows.
-- A JSON `null` is NULL. The string `"null"` and the empty string `""` are text.
-- `integer` values come back as whole numbers, `number` values as decimals, and `date` and `datetime` values as ISO text such as `2025-07-01`.
-
-The registration answers with the table's descriptor, built from the columns: each field with its type, `x_kind: column` and a profile
-(`x_profile`: the count of NULLs, the count of distinct values and up to five samples), the key columns as `primaryKey`, `x_row_count`, and
-`provenance` as `x_provenance`.
-
-A document that does not fit is refused, and nothing is registered:
-
-- A row with more or fewer values than `columns`, a value that does not cast, a NULL in a `nullable: false` column, and two rows with the same
-  key are `table_rows_invalid` at the row (`$.rows[1]`), such as ``Row 1: `many` is not a value of `reps` (BIGINT).``
-- A type that is not one of the six is `schema_invalid`.
-- A document with a `descriptor` and `schema.fields`, or with rows written as objects of column to value, is `table_old_shape`. The message names
-  the table and shows the shape to write. A run record replayed with such a document fails the same way, and the message starts with the record's
-  file.
-
 Rules:
 
-- Fields start as `x_kind: column`. Bindings give them their roles.
-- A change creates a new version (`@v2`); old versions stay readable, and a result's provenance names the exact
+- Fields start as `x_kind: attribute`. An attribute can be displayed but not joined or grouped on.
+- A change creates a new version (`@v4`); old versions stay readable, and a result's provenance names the exact
   version it used.
 - Row caps apply to registered tables as to any step; a registered table is never truncated silently.
 
@@ -511,7 +486,7 @@ A second scenario, actuals vs budget by an uploaded territory list, uses a value
 
 **Specified** or **Proposed** unless marked.
 
-**Implemented** for ad hoc tables and maps: `table_rows_invalid`, `table_old_shape`, `unconfirmed_binding`, `grain_unverified`, `unknown_target`, `unknown_table`,
+**Implemented** for ad hoc tables and maps: `unconfirmed_binding`, `grain_unverified`, `unknown_target`, `unknown_table`,
 `unknown_field`, `unknown_map`, `name_collision`, `adhoc_attribute_unrelated`, `multiple_keys_unsupported`,
 `target_value_invalid`, `duplicate_from`, `catalog_map_scope_invalid`, `bridge_not_many_to_one`, `unmapped_values`,
 `non_additive_rollup` (the design document's `non_additive_regroup`), `adhoc_filter_unsupported`, `allocation_weights_invalid`,

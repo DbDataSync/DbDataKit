@@ -88,10 +88,6 @@ Build's model tests write each `given` table and `expect` as the same block insi
 (`DbDataBuild/DESIGN.md`, 9.8). Build turns each block into a `TableFile` and loads it with `TableRows.InsertFixed`, so its values follow the rules
 above and a value that does not cast names its block and line.
 
-The semantic layer's ad hoc table document carries the same block as JSON: `columns` with a descriptor type each, and `rows` as lists
-(`docs/semantic/combine.md`, "Registering ad hoc tables"). The engine reads the block with `TableFile.Read` and casts its values with
-`TableRows.InsertFixed` in an in-memory DuckDB under `TableQueryRunner.LockedSettings`, so a value, a NULL and a key follow the rules above.
-
 ## Data files
 
 A query can read a data file of any format DuckDB reads (CSV, JSON, Parquet and the rest) kept under `samples/files/`, by a path relative to the
