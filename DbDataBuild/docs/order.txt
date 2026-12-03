@@ -12,7 +12,6 @@ commands: Command reference
 operations: Operations guide
 agents: AI agents
 native-library: The native SQL library
-review: Detailed review
 reference/diagnostics: Diagnostic codes
 reference/matrix: Support matrix
 reference/dialects: Dialects

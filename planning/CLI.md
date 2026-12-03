@@ -617,19 +617,6 @@ findings stay as they were in the first tab.
 
 **Recommendation.** Option 1: the author reads the fix beside the file they are fixing.
 
-### CLI-P34: `review.md` is served as a page of Build's docs (awaiting the owner)
-
-**Scenario.** The console serves every page at the top of `DbDataBuild/docs`, so `review.md` ("DbDataBuild: detailed review", a review of the
-repository written for its developers, with paths such as `C:\Projects\DbDataKit\DbDataBuild`) is listed under Docs, DbDataBuild, as "Detailed
-review", beside the getting-started guide.
-
-**Options.**
-
-1. Keep it as a page (what is built now: every page of the folder is listed).
-2. Move it out of `docs/` (to `docs/research/`, which the console does not serve, or into planning), so readers see only product docs.
-
-**Recommendation.** Option 2; moving it needs the owner's word, since it takes a page out of Build's docs.
-
 ## Open designs
 
 ### Framework-dependent or self-contained programs
