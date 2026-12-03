@@ -640,3 +640,10 @@ example the variable names of plan 33 SC31a).
   console relays it. What to do: nothing.
 - **New: a store model's dry run shows its seeds.** The Deploy tab and the Seeds tab list, after **Dry run**, the rows each seed would insert,
   update and delete in the channel, and **Deploy** is offered when only a seed would change rows. What to do: nothing.
+
+## The MCP clients tab is the one place to connect an outside agent
+
+- **Removed: the form "Connect an outside agent" on the Approvals tab of the Agents page.** A person registers an MCP client on the tab **MCP
+  clients**, issues it a token there, and copies the two lines the tab shows under the new token: the console's endpoint `https://<console>/mcp`
+  and `Authorization: Bearer <token>`. Tokens made with the old form keep working, and they are listed on the MCP clients tab under the client of
+  the token's name. What to do: nothing; to make a token, open the tab MCP clients.
