@@ -4,6 +4,7 @@
     <ProjectReference Include="..\DbDataBuild.Core\DbDataBuild.Core.csproj" />
     <ProjectReference Include="..\DbDataBuild.Models\DbDataBuild.Models.csproj" />
     <ProjectReference Include="..\DbDataBuild.Targets.DuckDb\DbDataBuild.Targets.DuckDb.csproj" />
+    <ProjectReference Include="..\DbDataBuild.Targets\DbDataBuild.Targets.csproj" />   <!-- the DDL that creates a seed table the connection lacks -->
   </ItemGroup>
 
   <ItemGroup>

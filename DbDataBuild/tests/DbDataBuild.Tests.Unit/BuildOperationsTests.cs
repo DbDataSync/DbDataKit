@@ -35,10 +35,10 @@ public sealed class BuildOperationsTests : IDisposable
     }
 
     [Fact]
-    public void The_operations_package_has_three_manual_only_tasks_the_used_connections_as_slots_and_the_sources_but_no_plan_and_no_compiled_file()
+    public void The_operations_package_has_four_manual_only_tasks_the_used_connections_as_slots_and_the_sources_but_no_plan_and_no_compiled_file()
     {
         var built = Built();
-        Assert.Equal(["apply_plan", "ack", "sample_data"], built.Manifest.Tasks.Select(t => t.Name));
+        Assert.Equal(["apply_plan", "ack", "sample_data", "seeds"], built.Manifest.Tasks.Select(t => t.Name));
         Assert.All(built.Manifest.Tasks, t =>
         {
             Assert.False(t.Schedule.HasSchedule);                                    // nothing starts it but a person

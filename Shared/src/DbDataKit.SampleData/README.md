@@ -146,12 +146,14 @@ are loaded. A seed owns its whole table: after a load, the table holds exactly t
   `seeds/`. It fails with a `SampleDataException` that names the file when a seed reads the variable `seed` or `scale` (a seed's rows are the same
   on every deploy), when a seed's table file has `hints:` (a seed is its rows only), when a seed's table is not in the model or has no key there, when a query returns other columns than its table, and when two
   rows have one key or a row has no key.
+- `SeedData.Only(keep)` is a view of the same rows with only the tables `keep` takes, for a load into one target of a project whose seed tables
+  are in several. The seeds still run and are checked together, so a seed may read the table of another.
 - `SeedTarget.PlanAsync(gate, dialect, data)` counts, per table, the rows a load would insert, update and delete, and leaves the target as it was.
 - `SeedTarget.ApplyAsync(gate, dialect, data)` makes each table match its seed by key. A row whose key the table lacks is inserted. A row whose key
   the table holds with other values is updated. A row of the table whose key the seed does not have is deleted. All tables change in one
   transaction, so a load that fails changes nothing. `PlanAsync`'s counts are how a deploy shows that before it loads.
-- Each seed has a delete guard, so a seed emptied by mistake does not empty its table. By default one load may delete at most half of a table's
-  rows; a seed that would delete more is refused with a `SeedDeleteGuardException` naming its file, its table and the counts, before anything
+- Each seed has a delete guard, so a seed emptied by mistake does not empty its table. Every load checks it, a call without `SeedLoadOptions`
+  included. By default one load may delete at most half of a table's rows; a seed that would delete more is refused with a `SeedDeleteGuardException` naming its file, its table and the counts, before anything
   changes. `SeedLoadOptions.Confirmed` names the seeds a person confirmed, which load past their guard. `PlanAsync` with options marks such a
   seed (`GuardRefuses`), so a deploy can ask for the confirmation first. A project sets a seed's guard in `seeds/delete-guards.yaml`, in the shape
   of Sync's reconcile guard (`SeedGuards.Load`):
@@ -160,6 +162,10 @@ are loaded. A seed owns its whole table: after a load, the table holds exactly t
   ref.country: {mode: ratio, maxRatio: 0.2}   # at most a fifth of its rows
   ref.status: {mode: none}                    # no check
   ```
+
+Both take `SeedLoadOptions` for a target whose tables keep a version column beside the model's columns: with `VersionColumn` set, an inserted row
+gets 1 in that column and an updated row its version plus one, and an unchanged row keeps its version. A seed that supplies that column itself is
+refused, naming its file.
 
 Both run every statement through the caller's `WriteGate` from `DbDataKit.Transfer`, on DuckDB, SQL Server or PostgreSQL. For example, a target
 whose `ref.country` holds `US`, `CA` and `XX`, loaded from a seed with `US` (a new population), `CA` (unchanged) and `MX`:
@@ -174,6 +180,9 @@ NULL equals NULL), and Transfer's set-based statements delete, update and insert
 every engine: on SQL Server text columns are compared under `Latin1_General_100_BIN2` and by their byte length (`DATALENGTH`), so `Canada` to
 `CANADA` and `Canada` to `"Canada "` are both updates, as on PostgreSQL, whatever the database's collation. The key is matched as the target's
 collation matches it.
+On SQL Server the staging table is made in `tempdb`, under its default collation. Before the rows are loaded, each text column of the staging
+table takes the collation of the target's column, so a target whose columns name another collation than the database's loads the same way. For
+example, Build creates text columns as `Latin1_General_100_CI_AS` unless the project sets another collation.
 
 A load fails, naming the seed's file and its table, when the target has no table for a seed or the target refuses a row (a constraint the model
 does not know, for example).

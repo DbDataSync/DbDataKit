@@ -13,10 +13,12 @@ namespace DbDataKit.SampleData;
 public sealed record SeedChanges(string Table, string File, long Rows, long Inserted, long Updated, long Deleted, long TargetRows = 0, bool GuardRefuses = false);
 
 /// <summary>
-/// How a load treats deletes: the delete guard of each seed by its table (<c>schema.table</c>; a seed with none gets the default, at most half of its
-/// table's rows), and the seeds a person confirmed, whose guard is not checked on this load.
+/// How a load treats deletes and the target's bookkeeping. <see cref="Guards"/> is the delete guard of each seed by its table (<c>schema.table</c>; a
+/// seed with none gets the default, at most half of its table's rows), and <see cref="Confirmed"/> the seeds a person confirmed, whose guard is not
+/// checked on this load. <see cref="VersionColumn"/> names a whole-number column every table of the load has and the seed does not supply: an inserted
+/// row gets 1 and an updated row its version plus one, as a write of the target's own would, and an unchanged row keeps its version.
 /// </summary>
-public sealed record SeedLoadOptions(IReadOnlyDictionary<string, DeleteGuard>? Guards = null, IReadOnlySet<string>? Confirmed = null)
+public sealed record SeedLoadOptions(IReadOnlyDictionary<string, DeleteGuard>? Guards = null, IReadOnlySet<string>? Confirmed = null, string? VersionColumn = null)
 {
     public static readonly SeedLoadOptions Default = new();
 
@@ -75,7 +77,9 @@ public static class SeedTarget
     public static Task<IReadOnlyList<SeedChanges>> ApplyAsync(WriteGate gate, ISqlDialect dialect, SeedData seeds, SeedLoadOptions options, CancellationToken ct = default) =>
         RunAsync(gate, dialect, seeds, options, apply: true, ct);
 
-    private sealed record StagedSeed(SeedTable Seed, TableName Target, TransferSchema Schema, StagingTable Stage, ScopedApplySpec Spec)
+    /// <param name="Spec">The staged update: the seed's columns.</param>
+    /// <param name="InsertSpec">The staged insert: the seed's columns and the version column, when the load keeps one.</param>
+    private sealed record StagedSeed(SeedTable Seed, TableName Target, TransferSchema Schema, StagingTable Stage, ScopedApplySpec Spec, ScopedApplySpec InsertSpec, string? VersionColumn)
     {
         public long Inserted { get; set; }
         public long Updated { get; set; }
@@ -94,7 +98,7 @@ public static class SeedTarget
         {
             var staged = new List<StagedSeed>();
             foreach (var (seed, schema) in schemas)
-                staged.Add(await Step(seed, () => StageAsync(gate, d, staging, seeds, seed, schema, ct)));
+                staged.Add(await Step(seed, () => StageAsync(gate, d, staging, seeds, seed, schema, options.VersionColumn, ct)));
             foreach (var s in staged)
             {
                 var guard = options.GuardOf(s.Seed.Name);
@@ -162,13 +166,18 @@ public static class SeedTarget
     }
 
     /// <summary>Stages the seed's rows, marks the ones the target holds unchanged and counts what the apply would do.</summary>
-    private static async Task<StagedSeed> StageAsync(WriteGate gate, ISqlDialect d, GenericStagingProvider staging, SeedData seeds, SeedTable seed, TransferSchema schema, CancellationToken ct)
+    private static async Task<StagedSeed> StageAsync(WriteGate gate, ISqlDialect d, GenericStagingProvider staging, SeedData seeds, SeedTable seed, TransferSchema schema, string? versionColumn, CancellationToken ct)
     {
         var target = TargetOf(seed);
         await RequireTableAsync(gate, d, seed, target, ct);
-        var stageSchema = new TransferSchema([.. schema.Columns, new TransferColumn(MarkerColumn, CanonicalType.String(8, unicode: false))]);
+        if (versionColumn is not null && schema.Columns.Any(c => string.Equals(c.Name, versionColumn, StringComparison.OrdinalIgnoreCase)))
+            throw new SampleDataException($"{seed.File}: `{seed.Name}` has a column `{versionColumn}`, which the target keeps itself; a seed supplies the model's columns only.");
+        // the version an inserted row starts at is staged with the rows, so the staged insert takes it as it takes the seed's columns
+        TransferColumn[] version = versionColumn is null ? [] : [new TransferColumn(versionColumn, CanonicalType.Of(CanonicalKind.Int64), Nullable: false)];
+        var stageSchema = new TransferSchema([.. schema.Columns, .. version, new TransferColumn(MarkerColumn, CanonicalType.String(8, unicode: false))]);
         var stage = await staging.CreateAsync(new StagingRequest(target, stageSchema, gate.RunId.ToString("N"), PreferTemporary: true, Lifecycle: StagingLifecycle.DropAlways), ct);
-        await staging.LoadAsync(stage, Rows(seeds, seed, stageSchema), ct);
+        if (d.Id == EngineId.SqlServer) await gate.ExecuteAsync(AlignCollations(d, seed, target, stage), ct);
+        await staging.LoadAsync(stage, Rows(seeds, seed, stageSchema, versionColumn is not null), ct);
 
         var spec = new ScopedApplySpec
         {
@@ -178,7 +187,8 @@ public static class SeedTarget
             KeyColumns = [.. schema.Keys.Select(k => k.Name)],
             Marker = new OperationMarker(MarkerColumn, Unchanged),
         };
-        var s = new StagedSeed(seed, target, schema, stage, spec);
+        var insertSpec = versionColumn is null ? spec : spec with { Columns = [.. spec.Columns, versionColumn] };
+        var s = new StagedSeed(seed, target, schema, stage, spec, insertSpec, versionColumn);
         await gate.ExecuteAsync(MarkUnchanged(d, s), ct);
 
         var tgt = d.QuoteQualified(target.Parts);
@@ -208,10 +218,10 @@ public static class SeedTarget
             throw new SampleDataException($"{seed.File}: the target has no table `{seed.Name}`; the model's tables are created before their seeds are loaded. Nothing was changed.");
     }
 
-    private static async IAsyncEnumerable<DataBatch> Rows(SeedData seeds, SeedTable seed, TransferSchema stageSchema)
+    private static async IAsyncEnumerable<DataBatch> Rows(SeedData seeds, SeedTable seed, TransferSchema stageSchema, bool version)
     {
         foreach (var batch in seeds.Batches(seed, 1000))
-            yield return new RowDataBatch(stageSchema, batch.Select(r => (object?[])[.. r, Staged]).ToList());
+            yield return new RowDataBatch(stageSchema, batch.Select(r => version ? (object?[])[.. r, 1L, Staged] : [.. r, Staged]).ToList());
         await Task.CompletedTask;
     }
 
@@ -246,6 +256,29 @@ public static class SeedTarget
         return new SqlStatement($"seed:{s.Seed.Name}:mark", text, [], new WriteIntent($"seed:{s.Seed.Name}:mark", WriteKind.Update, s.Stage.Name.ToString()));
     }
 
+    /// <summary>
+    /// Gives each text column of the stage the collation of the target's column of the same name, on SQL Server. A temporary stage is made in
+    /// <c>tempdb</c> with its default collation, and a target column may have another one (Build's tables name theirs); comparing the two in the
+    /// key match then fails with a collation conflict. The stage is empty when this runs, so the change costs nothing.
+    /// </summary>
+    private static SqlStatement AlignCollations(ISqlDialect d, SeedTable seed, TableName target, StagingTable stage)
+    {
+        static string Literal(string text) => "N'" + text.Replace("'", "''") + "'";
+        var stg = d.QuoteQualified(stage.Name.Parts);
+        var catalog = stage.IsTemporary ? "tempdb.sys.columns" : "sys.columns";
+        var stageId = stage.IsTemporary ? $"OBJECT_ID({Literal("tempdb.." + stage.Name.Table)})" : $"OBJECT_ID({Literal(stg)})";
+        var text = $"""
+            DECLARE @sql nvarchar(max) = N'';
+            SELECT @sql = @sql + N'ALTER TABLE ' + {Literal(stg)} + N' ALTER COLUMN ' + QUOTENAME(s.name) + N' ' + TYPE_NAME(s.user_type_id)
+                + N'(' + CASE WHEN s.max_length = -1 THEN N'max' WHEN TYPE_NAME(s.user_type_id) IN (N'nvarchar', N'nchar') THEN CAST(s.max_length / 2 AS nvarchar(10)) ELSE CAST(s.max_length AS nvarchar(10)) END + N')'
+                + N' COLLATE ' + t.collation_name + CASE WHEN s.is_nullable = 1 THEN N' NULL;' ELSE N' NOT NULL;' END
+            FROM {catalog} s JOIN sys.columns t ON t.name = s.name COLLATE DATABASE_DEFAULT AND t.object_id = OBJECT_ID({Literal(d.QuoteQualified(target.Parts))})
+            WHERE s.object_id = {stageId} AND s.collation_name IS NOT NULL AND t.collation_name IS NOT NULL AND s.collation_name <> t.collation_name COLLATE DATABASE_DEFAULT;
+            IF @sql <> N'' EXEC sp_executesql @sql;
+            """;
+        return new SqlStatement($"seed:{seed.Name}:collations", text, [], new WriteIntent($"seed:{seed.Name}:collations", WriteKind.Ddl, stage.Name.ToString()));
+    }
+
     private static string KeyMatch(ISqlDialect d, StagedSeed s, string left, string right) =>
         string.Join(" AND ", s.Schema.Keys.Select(k => $"{left}.{d.Quote(k.Name)} = {right}.{d.Quote(k.Name)}"));
 
@@ -269,10 +302,25 @@ public static class SeedTarget
     {
         var syntax = StatementSyntax.From(d);
         long updated = 0;
+        // the version of a changed row is raised before its values change, while the staged rows still say which rows those are
+        if (s.VersionColumn is not null) await gate.ExecuteAsync(RaiseVersion(d, s), ct);
         if (ScopedStatements.StagedUpdate(syntax, s.Spec) is { } update)
             updated = await gate.ExecuteAsync(Statement(update, $"seed:{s.Seed.Name}:update", WriteKind.Update, s), ct);
-        var inserted = await gate.ExecuteAsync(Statement(ScopedStatements.StagedInsert(syntax, s.Spec), $"seed:{s.Seed.Name}:insert", WriteKind.Insert, s), ct);
+        var inserted = await gate.ExecuteAsync(Statement(ScopedStatements.StagedInsert(syntax, s.InsertSpec), $"seed:{s.Seed.Name}:insert", WriteKind.Insert, s), ct);
         return (updated, inserted);
+    }
+
+    /// <summary>Raises by one the version of each target row that a staged row changes (its key is staged and the row is not marked unchanged).</summary>
+    private static SqlStatement RaiseVersion(ISqlDialect d, StagedSeed s)
+    {
+        var stg = d.QuoteQualified(s.Stage.Name.Parts);
+        var tgt = d.QuoteQualified(s.Target.Parts);
+        var v = d.Quote(s.VersionColumn!);
+        var where = $"WHERE EXISTS (SELECT 1 FROM {stg} src WHERE {KeyMatch(d, s, "tgt", "src")} AND src.{d.Quote(MarkerColumn)} <> '{Unchanged}')";
+        var text = d.Id == EngineId.SqlServer || d.Id == EngineId.Fabric
+            ? $"UPDATE tgt SET {v} = tgt.{v} + 1 FROM {tgt} tgt {where}"
+            : $"UPDATE {tgt} AS tgt SET {v} = tgt.{v} + 1 {where}";
+        return new SqlStatement($"seed:{s.Seed.Name}:version", text, [], new WriteIntent($"seed:{s.Seed.Name}:version", WriteKind.Update, s.Target.ToString()));
     }
 
     /// <summary>A statement of the staged apply; it has no parameters (no scope and no ordinal slice).</summary>

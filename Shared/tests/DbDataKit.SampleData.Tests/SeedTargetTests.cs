@@ -107,6 +107,51 @@ public sealed class SeedTargetTests
 
     [Theory]
     [MemberData(nameof(TargetDatabase.Engines), MemberType = typeof(TargetDatabase))]
+    public async Task A_target_whose_text_columns_name_another_collation_than_the_database_s_loads_and_matches_by_key(string engine)
+    {
+        await using var db = await TargetDatabase.OpenAsync(engine);
+        // on SQL Server the stage is made in tempdb with its default collation; a key compared across two collations is a conflict unless the stage takes the target's
+        var collate = engine == TargetDatabase.SqlServer ? " COLLATE Latin1_General_100_CI_AS" : "";
+        var unicode = engine == TargetDatabase.SqlServer ? "nvarchar" : "varchar";
+        await db.ExecAsync("CREATE SCHEMA ref");
+        await db.ExecAsync($"CREATE TABLE ref.country (code varchar(100){collate} NOT NULL PRIMARY KEY, name {unicode}(100){collate}, population BIGINT, joined DATE)");
+        await db.ExecAsync($"CREATE TABLE ref.unit (code varchar(100){collate} NOT NULL PRIMARY KEY, label varchar(100){collate})");
+        using var p = Project("US,United States,335,2000-01-01\nCA,Canada,38,2001-07-01\n");
+        Assert.Equal(["ref.country: 2 rows, +2 ~0 -0", "ref.unit: 2 rows, +2 ~0 -0"], (await Apply(db, p)).Select(Count).Order());
+
+        using var q = Project("US,United States,336,2000-01-01\nMX,Mexico,128,2002-03-15\n");
+        Assert.Equal(["ref.country: 2 rows, +1 ~1 -1", "ref.unit: 2 rows, +0 ~0 -0"], (await Apply(db, q)).Select(Count).Order());
+        Assert.Equal(["MX|Mexico|128|2002-03-15", "US|United States|336|2000-01-01"], await db.RowsAsync("ref.country", CountryColumns));
+    }
+
+    [Theory]
+    [MemberData(nameof(TargetDatabase.Engines), MemberType = typeof(TargetDatabase))]
+    public async Task With_a_version_column_an_inserted_row_starts_at_one_and_only_a_changed_row_s_version_goes_up(string engine)
+    {
+        await using var db = await TargetDatabase.OpenAsync(engine);
+        await db.ExecAsync("CREATE SCHEMA ref");
+        await db.ExecAsync("CREATE TABLE ref.country (code varchar(100) NOT NULL PRIMARY KEY, name varchar(100), population BIGINT, joined DATE, row_version BIGINT NOT NULL)");
+        await db.ExecAsync("CREATE TABLE ref.unit (code varchar(100) NOT NULL PRIMARY KEY, label varchar(100), row_version BIGINT NOT NULL)");
+        var options = new SeedLoadOptions(VersionColumn: "row_version");
+        async Task<IReadOnlyList<SeedChanges>> Load(TempProject p)
+        {
+            using var data = Seeds.Run(Seeds.Load(p.Root), Model);
+            await using var gate = db.Gate();
+            return await SeedTarget.ApplyAsync(gate, db.Dialect, data, options);
+        }
+
+        using var p = Project("US,United States,335,2000-01-01\nCA,Canada,38,2001-07-01\n");
+        await Load(p);
+        Assert.Equal(["CA|1", "US|1"], await db.RowsAsync("ref.country", "code, row_version"));
+
+        using var q = Project("US,United States,336,2000-01-01\nCA,Canada,38,2001-07-01\nMX,Mexico,128,2002-03-15\n");
+        Assert.Equal(["ref.country: 3 rows, +1 ~1 -0", "ref.unit: 2 rows, +0 ~0 -0"], (await Load(q)).Select(Count).Order());
+        Assert.Equal(["CA|1", "MX|1", "US|2"], await db.RowsAsync("ref.country", "code, row_version"));
+        Assert.Equal(["kg|1", "m|1"], await db.RowsAsync("ref.unit", "code, row_version"));
+    }
+
+    [Theory]
+    [MemberData(nameof(TargetDatabase.Engines), MemberType = typeof(TargetDatabase))]
     public async Task A_seed_whose_table_the_target_lacks_is_refused_and_nothing_changes(string engine)
     {
         await using var db = await TargetDatabase.OpenAsync(engine);
@@ -179,7 +224,7 @@ public sealed class SeedTargetTests
         using var q = Project("US,United States,335,2000-01-01\n");
         q.Put("seeds/ref/unit.yaml", "columns: [code, label]\nrows: []\n");
         q.Put("seeds/delete-guards.yaml", "ref.unit: {mode: none}\n");
-        await Apply(db, q, new SeedLoadOptions(SeedGuards.Load(q.Root)));
+        await Apply(db, q, new SeedLoadOptions(Guards: SeedGuards.Load(q.Root)));
         Assert.Empty(await db.RowsAsync("ref.unit", "code, label"));
     }
 }
