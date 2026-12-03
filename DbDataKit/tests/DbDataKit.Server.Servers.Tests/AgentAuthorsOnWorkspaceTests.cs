@@ -150,7 +150,31 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
         var mine = Assert.Single(drafts["workspaces"]!.AsArray())!;
         Assert.Equal(("Ana", true), ((string)mine["owner"]!, (bool)mine["mine"]!));
         var audited = console.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: "file.write.on.workspace")).Select(r => r.Entry).ToList();
-        Assert.Contains(audited, e => (e.Outcome, e.ViaKind, e.ViaId, e.TargetId) == (AuditEvent.Ok, "mcp_client", "claude-code", path));
+        // the project is the call's target, and the file's path is in its details
+        Assert.Contains(audited, e => (e.Outcome, e.ViaKind, e.ViaId, e.TargetKind, e.TargetId) == (AuditEvent.Ok, "mcp_client", "claude-code", "project", project)
+            && e.Detail is { } detail && JsonNode.Parse(detail)!["details"]!.AsArray().Any(d => (string?)d == $"path '{path}'"));
+    }
+
+    [Fact]
+    public async Task The_workspaces_record_of_an_agents_call_names_its_client_and_a_persons_own_call_names_none()
+    {
+        await Change("project_create_on_workspace", new JsonObject { ["project"] = "regions", ["kind"] = "store" });
+        var draft = (string)(await Change("workspace_create_on_workspace", new JsonObject { ["project"] = "regions", ["name"] = "agent" }))!["id"]!;
+        await Change("file_write_on_workspace", new JsonObject { ["project"] = "regions", ["workspace"] = draft, ["path"] = "models/by-agent.md", ["content"] = "# the agent's\n" });
+
+        // Ana's own call of the same operation, relayed by the console with no agent behind it
+        var ana = console.Services.GetRequiredService<IUserAccounts>().FindByEmail("ana@example.com")!;
+        var instance = Assert.Single(console.Services.GetRequiredService<ConsoleInstances>().Registry.All());
+        var (status, body) = await console.Services.GetRequiredService<ConsoleRelay>().CallOperationAsync(instance, ana.Id, ana.DisplayName, ana.Role, "file", "write",
+            new JsonObject { ["project"] = "regions", ["workspace"] = draft, ["path"] = "models/by-ana.md", ["content"] = "# Ana's\n" }, default);
+        Assert.True(status == 200, body?.ToJsonString());
+
+        // the Workspace recorded both as Ana's; only the agent's names the client it came through
+        var writes = new FileAuditLog(Path.Combine(root, "workspace", "management-audit.log")).Read(1000).Where(e => e.Command == "file.write" && e.Outcome == "ok").ToList();
+        Assert.Equal(2, writes.Count);
+        Assert.All(writes, e => Assert.Equal(ana.Id, e.UserId));
+        Assert.Contains("MCP client 'claude-code'", writes[0].Detail);
+        Assert.DoesNotContain("MCP client", writes[1].Detail ?? "");
     }
 
     [Fact]

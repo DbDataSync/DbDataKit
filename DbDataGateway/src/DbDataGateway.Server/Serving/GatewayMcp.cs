@@ -164,7 +164,7 @@ public sealed class McpApprovals(StateDatabase state, Func<StoreCallers> callers
 }
 
 /// <summary>
-/// The tools of the <c>mcp</c> module: the Gateway's operations (<see cref="GatewayOperations"/>) under the module's own tool names, each run through the Gateway's <see cref="OperationPipeline"/> as the
+/// The tools of the <c>mcp</c> module: the Gateway's operations (<see cref="GatewayOperations"/>) under their own tool names, each run through the Gateway's <see cref="OperationPipeline"/> as the
 /// agent's call for the person the token names. A tool whose operation changes something waits in the module's own inbox (<see cref="McpApprovals"/>): before it is put to a person the pipeline checks the
 /// role and the input, and a draft is checked as it would be saved, so a request that could never run is refused at once; once a person approves it, the operation runs through the pipeline again.
 /// Design: docs/serving-layer.md#the-mcp-module
@@ -174,23 +174,26 @@ public static class McpTools
     /// <summary>What the module's agents are told they run through, as the pipeline's caller names it: the module itself, since its tokens name no MCP client.</summary>
     public const string Via = "mcp";
 
-    /// <summary>The module's tool names, the operation each one runs and, for a change, the sentence a person reads in the inbox.</summary>
-    private static readonly (string Tool, string Operation, Func<JsonObject, string>? Summary)[] Names =
+    /// <summary>
+    /// The operations the module offers, in the order of its tool list, each under the operation's own tool name (<see cref="Operation.ToolName"/>, <c>semantic_model_query</c>), the name the console
+    /// offers it under with <c>_on_&lt;server&gt;</c> after it; for a change, the sentence a person reads in the inbox.
+    /// </summary>
+    private static readonly (string Operation, Func<JsonObject, string>? Summary)[] Offered =
     [
-        ("list_semantic_models", "semantic-model list", null),
-        ("describe_semantic_model", "semantic-model describe", null),
-        ("query_semantic", "semantic-model query", null),
-        ("list_views", "view list", null),
-        ("list_entity_models", "entity-model list", null),
-        ("describe_entity_model", "entity-model describe", null),
-        ("read_entity_rows", "entity-row list", null),
-        ("write_entity_changes", "entity-row write",
+        ("semantic-model list", null),
+        ("semantic-model describe", null),
+        ("semantic-model query", null),
+        ("view list", null),
+        ("entity-model list", null),
+        ("entity-model describe", null),
+        ("entity-row list", null),
+        ("entity-row write",
             arguments => $"Write {(arguments["changes"] as JsonArray)?.Count ?? 0} change(s) to the master data model '{arguments["model"]}'{(arguments["description"] is { } why ? ": " + why : "")}."),
-        ("views_validate", "view validate", null),
-        ("dashboard_draft", "dashboard draft", arguments => $"Save a dashboard '{arguments["name"]}' ('{arguments["document"]?["title"]}') as a draft of the one who asked."),
-        ("report_draft", "report draft", arguments => $"Save a report '{arguments["name"]}' ('{arguments["document"]?["title"]}') as a draft of the one who asked."),
-        ("layout_add", "layout add", arguments => $"Add the layout '{arguments["layout"]?["name"]}' to the {arguments["kind"]} '{arguments["name"]}'."),
-        ("view_pin", "view pin", arguments => $"Pin the widget '{arguments["widget_id"]}' to the dashboard '{arguments["dashboard"]}'."),
+        ("view validate", null),
+        ("dashboard draft", arguments => $"Save a dashboard '{arguments["name"]}' ('{arguments["document"]?["title"]}') as a draft of the one who asked."),
+        ("report draft", arguments => $"Save a report '{arguments["name"]}' ('{arguments["document"]?["title"]}') as a draft of the one who asked."),
+        ("layout add", arguments => $"Add the layout '{arguments["layout"]?["name"]}' to the {arguments["kind"]} '{arguments["name"]}'."),
+        ("view pin", arguments => $"Pin the widget '{arguments["widget_id"]}' to the dashboard '{arguments["dashboard"]}'."),
     ];
 
     /// <summary>The module's pipeline: no agent data rules yet, and every operation that changes something asks, so it waits in the module's inbox.</summary>
@@ -212,16 +215,16 @@ public static class McpTools
         ArgumentNullException.ThrowIfNull(operations);
         ArgumentNullException.ThrowIfNull(pipeline);
         var byName = operations.All.ToDictionary(o => o.Name, StringComparer.Ordinal);
-        return [.. Names.Select(n => Tool(n.Tool, byName[n.Operation], n.Summary, operations, pipeline))];
+        return [.. Offered.Select(o => Tool(byName[o.Operation], o.Summary, operations, pipeline))];
     }
 
-    private static McpTool Tool(string name, Operation operation, Func<JsonObject, string>? summary, GatewayOperations operations, OperationPipeline pipeline)
+    private static McpTool Tool(Operation operation, Func<JsonObject, string>? summary, GatewayOperations operations, OperationPipeline pipeline)
     {
         var effect = operation.Traits.Changes();
         var description = effect
             ? $"{operation.Summary}. It does NOT run now: it asks a person, who sees it and answers; use approval_status with the id you get."
             : $"{operation.Summary}.";
-        return new McpTool(name, description, operation.InputSchema, effect,
+        return new McpTool(operation.ToolName, description, operation.InputSchema, effect,
             async call =>
             {
                 var result = await pipeline.InvokeAsync(operation, CallerOf(call.Caller), call.Arguments, Approved.Instance, null, call.CancellationToken).ConfigureAwait(false);

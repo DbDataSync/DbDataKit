@@ -2664,9 +2664,9 @@
     },
     {
       "route": "gateway",
-      "remote": "list_semantic_models",
+      "remote": "semantic_model_list",
       "tool": {
-        "name": "gateway_list_semantic_models",
+        "name": "gateway_semantic_model_list",
         "description": "Lists the semantic models you may query: those whose data sources your home groups reach.",
         "inputSchema": {
           "type": "object",
@@ -2681,9 +2681,9 @@
     },
     {
       "route": "gateway",
-      "remote": "describe_semantic_model",
+      "remote": "semantic_model_describe",
       "tool": {
-        "name": "gateway_describe_semantic_model",
+        "name": "gateway_semantic_model_describe",
         "description": "Shows the measures and attributes of a semantic model, as you may see them.",
         "inputSchema": {
           "type": "object",
@@ -2707,9 +2707,9 @@
     },
     {
       "route": "gateway",
-      "remote": "query_semantic",
+      "remote": "semantic_model_query",
       "tool": {
-        "name": "gateway_query_semantic",
+        "name": "gateway_semantic_model_query",
         "description": "Runs a read-only semantic query (measures, attributes, filters, limit) with your own access rules.",
         "inputSchema": {
           "type": "object",
@@ -2738,9 +2738,9 @@
     },
     {
       "route": "gateway",
-      "remote": "list_views",
+      "remote": "view_list",
       "tool": {
-        "name": "gateway_list_views",
+        "name": "gateway_view_list",
         "description": "Lists the dashboards and reports published to this group, with the version served.",
         "inputSchema": {
           "type": "object",
@@ -2755,9 +2755,9 @@
     },
     {
       "route": "gateway",
-      "remote": "list_entity_models",
+      "remote": "entity_model_list",
       "tool": {
-        "name": "gateway_list_entity_models",
+        "name": "gateway_entity_model_list",
         "description": "Lists the master data models published to this group, with their entities.",
         "inputSchema": {
           "type": "object",
@@ -2772,9 +2772,9 @@
     },
     {
       "route": "gateway",
-      "remote": "describe_entity_model",
+      "remote": "entity_model_describe",
       "tool": {
-        "name": "gateway_describe_entity_model",
+        "name": "gateway_entity_model_describe",
         "description": "Shows the entities of a published master data model (attributes, keys, rules), as your column rules leave them.",
         "inputSchema": {
           "type": "object",
@@ -2798,9 +2798,9 @@
     },
     {
       "route": "gateway",
-      "remote": "read_entity_rows",
+      "remote": "entity_row_list",
       "tool": {
-        "name": "gateway_read_entity_rows",
+        "name": "gateway_entity_row_list",
         "description": "Reads a page of rows of an entity of a published master data model, through your row and column rules.",
         "inputSchema": {
           "type": "object",
@@ -2837,9 +2837,9 @@
     },
     {
       "route": "gateway",
-      "remote": "write_entity_changes",
+      "remote": "entity_row_write",
       "tool": {
-        "name": "gateway_write_entity_changes",
+        "name": "gateway_entity_row_write",
         "description": "Writes a batch of inserts, updates and deletes to a published master data model; the model's own approval still applies. It does NOT run now: it asks a person, who sees it and answers; use approval_status with the id you get.",
         "inputSchema": {
           "type": "object",
@@ -2876,9 +2876,9 @@
     },
     {
       "route": "gateway",
-      "remote": "views_validate",
+      "remote": "view_validate",
       "tool": {
-        "name": "gateway_views_validate",
+        "name": "gateway_view_validate",
         "description": "Checks a dashboard or report document you wrote, without saving it, against the semantic models you may read.",
         "inputSchema": {
           "type": "object",

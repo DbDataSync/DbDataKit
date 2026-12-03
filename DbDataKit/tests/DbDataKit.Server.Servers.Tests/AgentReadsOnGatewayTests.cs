@@ -19,6 +19,7 @@ public sealed class AgentReadsOnGatewayTests : IAsyncLifetime
     private readonly string root = Path.Combine(Path.GetTempPath(), "ddk-agent-gateway-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly List<IAsyncDisposable> started = [];
     private string consoleDirectory = null!;
+    private string gatewayDirectory = null!;
     private WebApplication console = null!;
     private HttpClient http = null!;
     private string session = null!;
@@ -28,7 +29,7 @@ public sealed class AgentReadsOnGatewayTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         // the Gateway, with its management listener, paired with the console only
-        var gatewayDirectory = Path.Combine(root, "gateway");
+        gatewayDirectory = Path.Combine(root, "gateway");
         Directory.CreateDirectory(Path.Combine(gatewayDirectory, "config"));
         File.WriteAllText(Path.Combine(gatewayDirectory, "config", "server.yaml"), "schemaVersion: 2\ntls: { mode: selfSigned }\n");
         var management = Programs.FreePort();
@@ -87,6 +88,17 @@ public sealed class AgentReadsOnGatewayTests : IAsyncLifetime
 
     private static string Text(JsonNode result) => (string)result["content"]![0]!["text"]!;
 
+    /// <summary>The Gateway's record of an operation's calls, oldest first, read from its state as the management audit wrote it.</summary>
+    private List<AuditEntry> GatewayRecord(string command)
+    {
+        var state = StateDatabase.OpenModules(Path.Combine(gatewayDirectory, "state.db"), [AuditModule.Module], new StateScope(Group: "main", Service: "dbdatagateway"));
+        var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        var entries = new AuditLog(state, "dbdatagateway").Read(new AuditQuery(ServiceId: "dbdatagateway", VerbPrefix: "management.", Limit: 1000))
+            .Select(r => System.Text.Json.JsonSerializer.Deserialize<AuditEntry>(r.Entry.Detail!, json)!).Where(e => e.Command == command).ToList();
+        entries.Reverse();
+        return entries;
+    }
+
     [Fact]
     public async Task An_agent_reads_and_writes_on_the_gateway_as_the_person_and_a_rule_that_refuses_data_stops_its_read_on_the_console()
     {
@@ -117,6 +129,20 @@ public sealed class AgentReadsOnGatewayTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, answered);
         Assert.False((bool)answer!["ran"]!, answer.ToJsonString());
         Assert.Contains("Edge gateway: No entity model 'nowhere' is published to this group.", System.Text.RegularExpressions.Regex.Unescape(answer.ToJsonString()));
+
+        // Ana's own call of the same operation, relayed by the console with no agent behind it; the Gateway records both as Ana's, and only the agent's names the client it came through
+        var ana = console.Services.GetRequiredService<IUserAccounts>().FindByEmail("ana@example.com")!;
+        var instance = Assert.Single(console.Services.GetRequiredService<ConsoleInstances>().Registry.All());
+        var (own, _) = await console.Services.GetRequiredService<ConsoleRelay>().CallOperationAsync(instance, ana.Id, ana.DisplayName, ana.Role, "entity-row", "write", new JsonObject
+        {
+            ["model"] = "nowhere", ["changes"] = new JsonArray(new JsonObject { ["action"] = "insert", ["entity"] = "territory", ["values"] = new JsonObject { ["code"] = "NO" } }),
+        }, default);
+        Assert.NotEqual(200, own);
+        var writes = GatewayRecord("entity-row.write");
+        Assert.Equal(2, writes.Count);
+        Assert.All(writes, e => Assert.Equal(ana.Id, e.UserId));
+        Assert.Contains("MCP client 'claude-code'", writes[0].Detail);
+        Assert.DoesNotContain("MCP client", writes[1].Detail ?? "");
 
         // a rule that refuses reads of data through the client's connection: the query is refused on the console, naming the rule, and never sent to the Gateway
         File.WriteAllText(Path.Combine(consoleDirectory, "agent-policy.yml"), "agent-policy: 1\ndata-rules:\n  - match: { model-provider: outside-agents }\n    actions: { reads-data: refuse }\n");

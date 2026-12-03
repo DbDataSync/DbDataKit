@@ -86,7 +86,7 @@ public static class GitWorkspaceOperations
         using var repo = new Repository(worktree);
         var found = new List<CommitInfo>();
         if (repo.Head.Tip is null) return found;
-        foreach (var commit in repo.Commits.QueryBy(new CommitFilter { IncludeReachableFrom = repo.Head.Tip, SortBy = CommitSortStrategies.Time }))
+        foreach (var commit in repo.Commits.QueryBy(new CommitFilter { IncludeReachableFrom = repo.Head.Tip, SortBy = CommitSortStrategies.Topological | CommitSortStrategies.Time }))   // a child before its parent, even when both have the same second
         {
             var now = commit[path]?.Target.Sha;
             var before = commit.Parents.FirstOrDefault()?[path]?.Target.Sha;

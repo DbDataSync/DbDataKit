@@ -31,7 +31,9 @@ public interface IAuthoringProjects
 /// <param name="Ending">Told before a workspace's folder goes (abandoned or merged): a process that has it open (a warm session) lets go first.</param>
 /// <param name="Changed">Told after something happened to a workspace (see <see cref="WorkspaceChange"/>): a server that keeps a record of them writes it here. What it throws is the host's to catch; the git work is done by then.</param>
 /// <param name="Outbound">The server's outbound list: a push goes only to a remote on it (operation <c>git.push</c>), and a refusal is logged and audited by the gate; null: no check.</param>
-public sealed record WorkspaceApiOptions(string MailDomain, Action<string>? Ending = null, Action<WorkspaceChange>? Changed = null, OutboundGate? Outbound = null);
+/// <param name="HostRunsOperations">True when the host answers the calls it has operations for itself, through its operations (the list of a project's workspaces, making and abandoning one, a draft's
+/// files: list, read, write and delete, and the commit): those routes are then not mapped here.</param>
+public sealed record WorkspaceApiOptions(string MailDomain, Action<string>? Ending = null, Action<WorkspaceChange>? Changed = null, OutboundGate? Outbound = null, bool HostRunsOperations = false);
 
 /// <summary>Something that happened to a workspace, as a host that keeps a history is told.</summary>
 /// <param name="Kind"><c>created</c>, <c>committed</c>, <c>pushed</c>, <c>merged</c>, <c>abandoned</c>, or for a file command (GP35a) <c>file-written</c>, <c>file-moved</c> or <c>file-deleted</c> (the detail is the path, <c>from -&gt; to</c> for a move).</param>
@@ -76,48 +78,51 @@ public static class WorkspaceApi
 
         static IResult Failed(GitOperationException ex) => Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status409Conflict);
 
-        app.MapGet("/api/v1/projects/{project}/workspaces", (string project, HttpContext context) =>
-        {
-            if (projects.Find(project) is not { } hosted) return Results.NotFound();
-            var token = context.ManagementToken();
-            var decision = ManagementAuthorization.Authorize(token, ServerRole.Viewer, hosted.Id);
-            return decision.Allowed ? Results.Json(new { workspaces = workspaces.List(hosted.Id).Select(w => Describe(w, token.SubjectId)) }) : Refused(decision);
-        });
-
-        app.MapPost("/api/v1/projects/{project}/workspaces", async (string project, HttpContext context) =>
-        {
-            if (projects.Find(project) is not { } hosted) return Results.NotFound();
-            var token = context.ManagementToken();
-            var decision = ManagementAuthorization.Authorize(token, ServerRole.Author, hosted.Id);
-            if (!decision.Allowed) return Refused(decision);
-            string? name;
-            try { name = (await JsonSerializer.DeserializeAsync<JsonObject>(context.Request.Body, cancellationToken: context.RequestAborted))?["name"]?.GetValue<string>(); }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException) { name = null; }
-            if (name is null) return Results.Json(new { error = "The body is a JSON object with a \"name\"." }, statusCode: StatusCodes.Status400BadRequest);
-            try
+        if (!options.HostRunsOperations)
+            app.MapGet("/api/v1/projects/{project}/workspaces", (string project, HttpContext context) =>
             {
-                var made = workspaces.Create(hosted.Id, hosted.Root, token.SubjectId, token.SubjectName ?? token.SubjectId, name);
-                options.Changed?.Invoke(new WorkspaceChange("created", made, token.SubjectId, token.SubjectName ?? token.SubjectId, made.Branch));
-                return Results.Json(Describe(made, token.SubjectId), statusCode: StatusCodes.Status201Created);
-            }
-            catch (ArgumentException ex) { return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status400BadRequest); }
-            catch (GitWorktreeException ex) { return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status409Conflict); }
-        });
+                if (projects.Find(project) is not { } hosted) return Results.NotFound();
+                var token = context.ManagementToken();
+                var decision = ManagementAuthorization.Authorize(token, ServerRole.Viewer, hosted.Id);
+                return decision.Allowed ? Results.Json(new { workspaces = workspaces.List(hosted.Id).Select(w => Describe(w, token.SubjectId)) }) : Refused(decision);
+            });
 
-        app.MapDelete("/api/v1/projects/{project}/workspaces/{id}", (string project, string id, HttpContext context) =>
-        {
-            if (projects.Find(project) is not { } hosted) return Results.NotFound();
-            var token = context.ManagementToken();
-            var decision = ManagementAuthorization.Authorize(token, ServerRole.Author, hosted.Id);
-            if (!decision.Allowed) return Refused(decision);
-            if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
-            if (workspace.Owner != token.SubjectId) return Results.Json(new { error = "A workspace is abandoned by its owner." }, statusCode: StatusCodes.Status403Forbidden);
-            options.Ending?.Invoke(workspaces.RootOf(workspace));    // its process has the folder open
-            try { workspaces.Abandon(workspace, hosted.Root); }
-            catch (GitWorktreeException ex) { return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status409Conflict); }
-            options.Changed?.Invoke(new WorkspaceChange("abandoned", workspace, token.SubjectId, token.SubjectName ?? token.SubjectId, workspace.Branch));
-            return Results.NoContent();
-        });
+        if (!options.HostRunsOperations)
+            app.MapPost("/api/v1/projects/{project}/workspaces", async (string project, HttpContext context) =>
+            {
+                if (projects.Find(project) is not { } hosted) return Results.NotFound();
+                var token = context.ManagementToken();
+                var decision = ManagementAuthorization.Authorize(token, ServerRole.Author, hosted.Id);
+                if (!decision.Allowed) return Refused(decision);
+                string? name;
+                try { name = (await JsonSerializer.DeserializeAsync<JsonObject>(context.Request.Body, cancellationToken: context.RequestAborted))?["name"]?.GetValue<string>(); }
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException) { name = null; }
+                if (name is null) return Results.Json(new { error = "The body is a JSON object with a \"name\"." }, statusCode: StatusCodes.Status400BadRequest);
+                try
+                {
+                    var made = workspaces.Create(hosted.Id, hosted.Root, token.SubjectId, token.SubjectName ?? token.SubjectId, name);
+                    options.Changed?.Invoke(new WorkspaceChange("created", made, token.SubjectId, token.SubjectName ?? token.SubjectId, made.Branch));
+                    return Results.Json(Describe(made, token.SubjectId), statusCode: StatusCodes.Status201Created);
+                }
+                catch (ArgumentException ex) { return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status400BadRequest); }
+                catch (GitWorktreeException ex) { return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status409Conflict); }
+            });
+
+        if (!options.HostRunsOperations)
+            app.MapDelete("/api/v1/projects/{project}/workspaces/{id}", (string project, string id, HttpContext context) =>
+            {
+                if (projects.Find(project) is not { } hosted) return Results.NotFound();
+                var token = context.ManagementToken();
+                var decision = ManagementAuthorization.Authorize(token, ServerRole.Author, hosted.Id);
+                if (!decision.Allowed) return Refused(decision);
+                if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
+                if (workspace.Owner != token.SubjectId) return Results.Json(new { error = "A workspace is abandoned by its owner." }, statusCode: StatusCodes.Status403Forbidden);
+                options.Ending?.Invoke(workspaces.RootOf(workspace));    // its process has the folder open
+                try { workspaces.Abandon(workspace, hosted.Root); }
+                catch (GitWorktreeException ex) { return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status409Conflict); }
+                options.Changed?.Invoke(new WorkspaceChange("abandoned", workspace, token.SubjectId, token.SubjectName ?? token.SubjectId, workspace.Branch));
+                return Results.NoContent();
+            });
 
         static IResult FileFailed(WorkspaceFileException ex) => Results.Json(new { error = ex.Message }, statusCode: ex.Status);
         static async Task<JsonObject?> BodyOf(HttpContext context)
@@ -136,47 +141,51 @@ public static class WorkspaceApi
             options.Changed?.Invoke(new WorkspaceChange(kind, workspace, who.SubjectId, who.SubjectName ?? who.SubjectId, detail));
         }
 
-        app.MapGet("/api/v1/projects/{project}/workspaces/{id}/files", (string project, string id, HttpContext context) =>
-        {
-            if (Resolve(project, id, context, ServerRole.Viewer, false, out _, out var workspace) is { } refused) return refused;
-            var files = WorkspaceFiles.List(workspaces.RootOf(workspace));
-            return Results.Json(new { files = files.Select(f => new { path = f.Path, size = f.Size }), truncated = files.Count >= WorkspaceFiles.MaxFiles, max_file_bytes = WorkspaceFiles.MaxFileBytes });
-        });
-
-        app.MapGet("/api/v1/projects/{project}/workspaces/{id}/files/{**path}", (string project, string id, string path, HttpContext context) =>
-        {
-            if (Resolve(project, id, context, ServerRole.Viewer, false, out _, out var workspace) is { } refused) return refused;
-            try { return Results.Json(new { path = WorkspaceFiles.Normalize(path), content = WorkspaceFiles.Read(workspaces.RootOf(workspace), path) }); }
-            catch (WorkspaceFileException ex) { return FileFailed(ex); }
-        });
-
-        app.MapPut("/api/v1/projects/{project}/workspaces/{id}/files/{**path}", async (string project, string id, string path, HttpContext context) =>
-        {
-            if (Resolve(project, id, context, ServerRole.Author, true, out _, out var workspace) is { } refused) return refused;
-            // a body past the limit is refused before it is read whole
-            if (context.Request.ContentLength > WorkspaceFiles.MaxFileBytes * 4L) return Results.Json(new { error = $"A file is at most {WorkspaceFiles.MaxFileBytes} bytes." }, statusCode: StatusCodes.Status413PayloadTooLarge);
-            var content = Text(await BodyOf(context), "content");
-            if (content is null) return Results.Json(new { error = "The body is a JSON object with the file's \"content\" (text)." }, statusCode: StatusCodes.Status400BadRequest);
-            try
+        if (!options.HostRunsOperations)
+            app.MapGet("/api/v1/projects/{project}/workspaces/{id}/files", (string project, string id, HttpContext context) =>
             {
-                var made = WorkspaceFiles.Write(workspaces.RootOf(workspace), path, content);
-                Told(context, workspace, "file-written", WorkspaceFiles.Normalize(path));
-                return Results.Json(new { path = WorkspaceFiles.Normalize(path), created = made, size = System.Text.Encoding.UTF8.GetByteCount(content) }, statusCode: made ? StatusCodes.Status201Created : StatusCodes.Status200OK);
-            }
-            catch (WorkspaceFileException ex) { return FileFailed(ex); }
-        });
+                if (Resolve(project, id, context, ServerRole.Viewer, false, out _, out var workspace) is { } refused) return refused;
+                var files = WorkspaceFiles.List(workspaces.RootOf(workspace));
+                return Results.Json(new { files = files.Select(f => new { path = f.Path, size = f.Size }), truncated = files.Count >= WorkspaceFiles.MaxFiles, max_file_bytes = WorkspaceFiles.MaxFileBytes });
+            });
 
-        app.MapDelete("/api/v1/projects/{project}/workspaces/{id}/files/{**path}", (string project, string id, string path, HttpContext context) =>
-        {
-            if (Resolve(project, id, context, ServerRole.Author, true, out _, out var workspace) is { } refused) return refused;
-            try
+        if (!options.HostRunsOperations)
+            app.MapGet("/api/v1/projects/{project}/workspaces/{id}/files/{**path}", (string project, string id, string path, HttpContext context) =>
             {
-                WorkspaceFiles.Delete(workspaces.RootOf(workspace), path);
-                Told(context, workspace, "file-deleted", WorkspaceFiles.Normalize(path));
-                return Results.NoContent();
-            }
-            catch (WorkspaceFileException ex) { return FileFailed(ex); }
-        });
+                if (Resolve(project, id, context, ServerRole.Viewer, false, out _, out var workspace) is { } refused) return refused;
+                try { return Results.Json(new { path = WorkspaceFiles.Normalize(path), content = WorkspaceFiles.Read(workspaces.RootOf(workspace), path) }); }
+                catch (WorkspaceFileException ex) { return FileFailed(ex); }
+            });
+
+        if (!options.HostRunsOperations)
+            app.MapPut("/api/v1/projects/{project}/workspaces/{id}/files/{**path}", async (string project, string id, string path, HttpContext context) =>
+            {
+                if (Resolve(project, id, context, ServerRole.Author, true, out _, out var workspace) is { } refused) return refused;
+                // a body past the limit is refused before it is read whole
+                if (context.Request.ContentLength > WorkspaceFiles.MaxFileBytes * 4L) return Results.Json(new { error = $"A file is at most {WorkspaceFiles.MaxFileBytes} bytes." }, statusCode: StatusCodes.Status413PayloadTooLarge);
+                var content = Text(await BodyOf(context), "content");
+                if (content is null) return Results.Json(new { error = "The body is a JSON object with the file's \"content\" (text)." }, statusCode: StatusCodes.Status400BadRequest);
+                try
+                {
+                    var made = WorkspaceFiles.Write(workspaces.RootOf(workspace), path, content);
+                    Told(context, workspace, "file-written", WorkspaceFiles.Normalize(path));
+                    return Results.Json(new { path = WorkspaceFiles.Normalize(path), created = made, size = System.Text.Encoding.UTF8.GetByteCount(content) }, statusCode: made ? StatusCodes.Status201Created : StatusCodes.Status200OK);
+                }
+                catch (WorkspaceFileException ex) { return FileFailed(ex); }
+            });
+
+        if (!options.HostRunsOperations)
+            app.MapDelete("/api/v1/projects/{project}/workspaces/{id}/files/{**path}", (string project, string id, string path, HttpContext context) =>
+            {
+                if (Resolve(project, id, context, ServerRole.Author, true, out _, out var workspace) is { } refused) return refused;
+                try
+                {
+                    WorkspaceFiles.Delete(workspaces.RootOf(workspace), path);
+                    Told(context, workspace, "file-deleted", WorkspaceFiles.Normalize(path));
+                    return Results.NoContent();
+                }
+                catch (WorkspaceFileException ex) { return FileFailed(ex); }
+            });
 
         app.MapPost("/api/v1/projects/{project}/workspaces/{id}/move", async (string project, string id, HttpContext context) =>
         {
@@ -238,22 +247,23 @@ public static class WorkspaceApi
             catch (GitOperationException ex) { return Failed(ex); }
         });
 
-        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/commit", async (string project, string id, HttpContext context) =>
-        {
-            if (Resolve(project, id, context, ServerRole.Author, true, out _, out var workspace) is { } refused) return refused;
-            string? message;
-            try { message = (await JsonSerializer.DeserializeAsync<JsonObject>(context.Request.Body, cancellationToken: context.RequestAborted))?["message"]?.GetValue<string>(); }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException) { message = null; }
-            if (string.IsNullOrWhiteSpace(message)) return Results.Json(new { error = "The body is a JSON object with a \"message\"." }, statusCode: StatusCodes.Status400BadRequest);
-            try
+        if (!options.HostRunsOperations)
+            app.MapPost("/api/v1/projects/{project}/workspaces/{id}/commit", async (string project, string id, HttpContext context) =>
             {
-                var token = context.ManagementToken();
-                var sha = GitWorkspaceOperations.Commit(workspaces.RootOf(workspace), message, AuthorOf(token, options.MailDomain));
-                if (sha is not null) options.Changed?.Invoke(new WorkspaceChange("committed", workspace, token.SubjectId, token.SubjectName ?? token.SubjectId, message));
-                return Results.Json(new { committed = sha is not null, sha });
-            }
-            catch (GitOperationException ex) { return Failed(ex); }
-        });
+                if (Resolve(project, id, context, ServerRole.Author, true, out _, out var workspace) is { } refused) return refused;
+                string? message;
+                try { message = (await JsonSerializer.DeserializeAsync<JsonObject>(context.Request.Body, cancellationToken: context.RequestAborted))?["message"]?.GetValue<string>(); }
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException) { message = null; }
+                if (string.IsNullOrWhiteSpace(message)) return Results.Json(new { error = "The body is a JSON object with a \"message\"." }, statusCode: StatusCodes.Status400BadRequest);
+                try
+                {
+                    var token = context.ManagementToken();
+                    var sha = GitWorkspaceOperations.Commit(workspaces.RootOf(workspace), message, AuthorOf(token, options.MailDomain));
+                    if (sha is not null) options.Changed?.Invoke(new WorkspaceChange("committed", workspace, token.SubjectId, token.SubjectName ?? token.SubjectId, message));
+                    return Results.Json(new { committed = sha is not null, sha });
+                }
+                catch (GitOperationException ex) { return Failed(ex); }
+            });
 
         app.MapPost("/api/v1/projects/{project}/workspaces/{id}/push", (string project, string id, HttpContext context) =>
         {

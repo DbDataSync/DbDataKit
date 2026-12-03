@@ -148,8 +148,9 @@ public sealed record BuildSummary(string Project, string Workspace, string Id, s
 /// The Workspace's own operations: the life of a project from a draft to a build, as a person does it on the Workspace's screens and as an agent does it for them on the console's MCP endpoint
 /// (<c>project list|create</c>; <c>workspace list|create|abandon|changes|commit|merge|check</c>; <c>file list|read|write|delete</c>; <c>build start|show</c>). They call the same code as the management
 /// API's routes (<see cref="Workspaces"/>, <see cref="WorkspaceFiles"/>, <see cref="GitWorkspaceOperations"/>, <see cref="WorkspaceProjects"/>, <see cref="WorkspaceBuilds"/>) and tell the host what
-/// happened to a draft the same way, so the state module records it. The pipeline checks each operation's role; nothing here does. A draft is its owner's: changing its files, committing it and
-/// abandoning it are refused to anyone else, as on the screens.
+/// happened to a draft the same way, so the state module records it. The pipeline checks each operation's needs; nothing here does. An operation that acts in a project needs its role on that
+/// project (the person's roles on the server and in the project, <see cref="OperationRoles.Held"/>), and making a project needs <c>admin</c> on the server. A draft is its owner's: changing its
+/// files, committing it and abandoning it are refused to anyone else, as on the screens.
 /// Every input that acts in a project names it in the property <see cref="ProjectInput"/>, first.
 /// Design: docs/agent-tools.md#the-consoles-mcp-endpoint
 /// </summary>
@@ -191,7 +192,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             catch (WorkspaceProjectException ex) { throw Failed(ex.Message, ex.Status, ex); }
         })
     {
-        Role = OperationRoles.Admin,
+        Needs = [Need.OnServer(OperationRoles.Admin)],
         TargetInput = [ProjectInput],
         Text = made => $"Made the {made.Kind} project {made.Id}.",
     };
@@ -203,6 +204,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             return Task.FromResult(new WorkspaceList([.. workspaces.List(hosted.Id).Select(w => Summary(w, caller))]));
         })
     {
+        Needs = [Need.On("project", (ProjectInput i) => i.Project, role: OperationRoles.Viewer)],
         TargetInput = [ProjectInput],
     };
 
@@ -218,6 +220,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             return Task.FromResult(Summary(made, caller));
         })
     {
+        Needs = [Need.On("project", (WorkspaceCreateInput i) => i.Project, role: OperationRoles.Author)],
         TargetInput = [ProjectInput],
         Text = made => $"Made the draft {made.Id} of {made.Project} on the branch {made.Branch}.",
     };
@@ -233,6 +236,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             return Task.FromResult(new WorkspaceAbandoned(hosted.Id, workspace.Id));
         })
     {
+        Needs = [Need.On("project", (WorkspaceInput i) => i.Project, role: OperationRoles.Author)],
         Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes,
         TargetInput = ["workspace"],
     };
@@ -250,6 +254,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             catch (GitOperationException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
         })
     {
+        Needs = [Need.On("project", (WorkspaceInput i) => i.Project, role: OperationRoles.Viewer)],
         TargetInput = ["workspace"],
     };
 
@@ -267,6 +272,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             catch (GitOperationException ex) { throw new OperationFailedException(ex.Message, ex) { Reason = OperationFailures.Conflict }; }
         })
     {
+        Needs = [Need.On("project", (WorkspaceCommitInput i) => i.Project, role: OperationRoles.Author)],
         TargetInput = ["workspace"],
         Text = done => done.Committed ? $"Committed {done.Sha}." : "There was nothing to commit.",
     };
@@ -292,7 +298,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
         })
     {
         // merging changes what the scheduler and the deploys read, so it is an approver's, as on the screens
-        Role = OperationRoles.Approver,
+        Needs = [Need.On("project", (WorkspaceInput i) => i.Project, role: OperationRoles.Approver)],
         TargetInput = ["workspace"],
         Text = done => $"Merged: the project is at {done.Sha}.",
     };
@@ -308,6 +314,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             return new WorkspaceCheck(kind.Name, !found.Any(d => d.IsError), [.. found.Select(d => new WorkspaceDiagnostic(d.Severity, d.Code, d.Message, d.File, d.Line))]);
         })
     {
+        Needs = [Need.On("project", (WorkspaceInput i) => i.Project, role: OperationRoles.Viewer)],
         TargetInput = ["workspace"],
         Text = check => check.Ok ? $"The {check.Kind} draft checks with {check.Diagnostics.Count} finding(s), none an error." : string.Join('\n', check.Diagnostics.Select(d => $"{d.File}:{d.Line}: {d.Severity} {d.Code} {d.Message}")),
     };
@@ -320,6 +327,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             return Task.FromResult(new WorkspaceFileList([.. files.Select(f => new WorkspaceFileLine(f.Path, f.Size))], files.Count >= WorkspaceFiles.MaxFiles));
         })
     {
+        Needs = [Need.On("project", (WorkspaceInput i) => i.Project, role: OperationRoles.Viewer)],
         TargetInput = ["workspace"],
     };
 
@@ -331,6 +339,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             catch (WorkspaceFileException ex) { throw Failed(ex.Message, ex.Status, ex); }
         })
     {
+        Needs = [Need.On("project", (FileInput i) => i.Project, role: OperationRoles.Viewer)],
         TargetInput = ["path"],
     };
 
@@ -348,6 +357,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             catch (WorkspaceFileException ex) { throw Failed(ex.Message, ex.Status, ex); }
         })
     {
+        Needs = [Need.On("project", (FileWriteInput i) => i.Project, role: OperationRoles.Author)],
         TargetInput = ["path"],
         Text = written => $"{(written.Created ? "Made" : "Saved")} {written.Path} ({written.Size} bytes).",
     };
@@ -366,6 +376,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             catch (WorkspaceFileException ex) { throw Failed(ex.Message, ex.Status, ex); }
         })
     {
+        Needs = [Need.On("project", (FileInput i) => i.Project, role: OperationRoles.Author)],
         // a change that was not committed is lost with the file
         Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes,
         TargetInput = ["path"],
@@ -379,6 +390,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             catch (WorkspaceBuildException ex) { throw Failed(ex.Message, ex.Status, ex); }
         })
     {
+        Needs = [Need.On("project", (WorkspaceInput i) => i.Project, role: OperationRoles.Author)],
         TargetInput = ["workspace"],
         Text = build => $"Build {build.Id} of {build.Project}/{build.Workspace} is {build.Status}.",
     };
@@ -392,6 +404,7 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
             return Task.FromResult(Summary(found.Row, found.Result));
         })
     {
+        Needs = [Need.On("project", (BuildInput i) => i.Project, role: OperationRoles.Viewer)],
         TargetInput = ["build"],
         Text = build => $"Build {build.Id} is {build.Status}{(build.Message is { Length: > 0 } m ? ": " + m : ".")}",
     };
@@ -419,12 +432,12 @@ public sealed class WorkspaceOperations(WorkspaceStore store, WorkspaceProjects 
     private (AuthoringProject Project, Workspace Workspace) Owned(string project, string id, OperationCaller caller, string refusal)
     {
         var (hosted, workspace) = Draft(project, id);
-        return workspace.Owner == caller.Person ? (hosted, workspace) : throw new OperationFailedException(refusal);
+        return workspace.Owner == caller.Person ? (hosted, workspace) : throw new OperationFailedException(refusal) { Reason = OperationFailures.Forbidden };
     }
 
     private static OperationFailedException Failed(string message, int status, Exception inner) => new(message, inner)
     {
-        Reason = status switch { 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, _ => null },
+        Reason = status switch { 403 => OperationFailures.Forbidden, 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, _ => null },
     };
 
     private static ProjectSummary Summary(WorkspaceProjectRow p, int drafts) => new(p.Id, p.Kind, p.Title, drafts, p.CreatedAt);

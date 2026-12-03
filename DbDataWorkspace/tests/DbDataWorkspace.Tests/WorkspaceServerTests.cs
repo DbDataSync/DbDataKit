@@ -169,4 +169,44 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
         Assert.Contains("not the folder of a git repository", Fails("project", "add", "plain", "--path", server.Directory));
         Assert.Contains("not a kind", Fails("project", "create", "x", "--kind", "agent"));
     }
+
+    /// <summary>
+    /// Bo is a viewer on the Workspace and an author in the project sales. His save on the Files screen and his agent's file_write_on_workspace (the console sends it as his call of the operation)
+    /// both run in sales; in orders both reach the operation, which refuses them with one sentence and records each refusal.
+    /// </summary>
+    [Fact]
+    public async Task Bos_save_on_the_files_screen_and_his_agents_file_write_run_in_sales_and_are_refused_in_orders_the_same_way()
+    {
+        var bo = new Dictionary<string, ServerRole> { ["sales"] = ServerRole.Author };
+        foreach (var project in new[] { "sales", "orders" })
+            Assert.Equal(HttpStatusCode.OK, (await server.AsAdmin(HttpMethod.Post, ServerOperations.RouteOf("project", "create"), $$"""{"project":"{{project}}","kind":"store"}""")).Response.StatusCode);
+        var (made, sales) = await server.Send("bo", ServerRole.Viewer, HttpMethod.Post, "/api/v1/projects/sales/workspaces", """{"name":"bo-draft"}""", bo);
+        Assert.True(made.StatusCode == HttpStatusCode.Created, sales?.ToJsonString());
+        var (_, orders) = await server.AsAda(HttpMethod.Post, "/api/v1/projects/orders/workspaces", """{"name":"ada-draft"}""");
+        string Draft(JsonNode? made) => (string)made!["id"]!;
+        Task<(HttpResponseMessage Response, JsonNode? Body)> Save(string project, string draft) =>
+            server.Send("bo", ServerRole.Viewer, HttpMethod.Put, $"/api/v1/projects/{project}/workspaces/{draft}/files/models/orders.sql", """{"content":"select 1 as id\n"}""", bo);
+        Task<(HttpResponseMessage Response, JsonNode? Body)> AgentWrite(string project, string draft) =>
+            server.Send("bo", ServerRole.Viewer, HttpMethod.Post, ServerOperations.RouteOf("file", "write"),
+                new JsonObject { ["project"] = project, ["workspace"] = draft, ["path"] = "models/customers.sql", ["content"] = "select 2 as id\n" }.ToJsonString(), bo);
+
+        var (saved, savedBody) = await Save("sales", Draft(sales));
+        Assert.True(saved.StatusCode == HttpStatusCode.Created, savedBody?.ToJsonString());
+        var (written, writtenBody) = await AgentWrite("sales", Draft(sales));
+        Assert.True(written.StatusCode == HttpStatusCode.OK, writtenBody?.ToJsonString());
+
+        const string Refusal = "'file write' needs 'author' on project 'orders', and bo holds viewer there. Nothing ran.";
+        var (screen, screenBody) = await Save("orders", Draft(orders));
+        var (agent, agentBody) = await AgentWrite("orders", Draft(orders));
+        Assert.Equal((HttpStatusCode.Forbidden, Refusal), (screen.StatusCode, (string?)screenBody?["error"]));
+        Assert.Equal((HttpStatusCode.Forbidden, Refusal), (agent.StatusCode, (string?)agentBody?["error"]));
+
+        // each call is recorded by the operation as Bo's, with its project as the target and the file in the details; nothing was written in orders
+        var writes = server.Audit().Where(a => a.Command == "file.write" && a.UserId == "bo").ToList();
+        Assert.Equal(["ok", "ok", "role: " + Refusal, "role: " + Refusal], writes.Select(a => a.Outcome));
+        Assert.Equal(["sales", "sales", "orders", "orders"], writes.Select(a => a.Target));
+        Assert.Equal("path 'models/orders.sql'", writes[0].Detail);
+        var (_, files) = await server.AsAda(HttpMethod.Get, $"/api/v1/projects/orders/workspaces/{Draft(orders)}/files");
+        Assert.DoesNotContain(files!["files"]!.AsArray(), f => (string)f!["path"]! is "models/orders.sql" or "models/customers.sql");
+    }
 }

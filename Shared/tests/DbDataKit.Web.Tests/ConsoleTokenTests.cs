@@ -392,10 +392,12 @@ public class ConsoleTokenTests
     [Fact]
     public void Roles_imply_what_the_table_of_the_plan_says()
     {
-        Assert.Equal(ServerRole.Admin | ServerRole.Operator | ServerRole.Viewer, ServerRoles.Close(ServerRole.Admin));
+        Assert.Equal(ServerRole.Admin | ServerRole.Operator | ServerRole.Author | ServerRole.Approver | ServerRole.Viewer, ServerRoles.Close(ServerRole.Admin));
         Assert.Equal(ServerRole.Author | ServerRole.Viewer, ServerRoles.Close(ServerRole.Author));
         Assert.Equal(ServerRole.Approver | ServerRole.Viewer, ServerRoles.Close(ServerRole.Approver));
-        Assert.False(ServerRoles.Allows(ServerRole.Admin, ServerRole.Approver));                  // an administrator does not approve plans
+        Assert.True(ServerRoles.Allows(ServerRole.Admin, ServerRole.Approver));                   // an administrator holds every other role
+        Assert.True(ServerRoles.Allows(ServerRole.Admin, ServerRole.Author));
+        Assert.False(ServerRoles.Allows(ServerRole.Admin, ServerRole.Publisher));                 // a server client's role stands alone
         Assert.False(ServerRoles.Allows(ServerRole.Author, ServerRole.Approver));
         Assert.True(ServerRoles.Allows(ServerRole.Admin, ServerRole.Viewer));
         Assert.False(ServerRoles.Allows(ServerRole.None, ServerRole.Viewer));
@@ -408,7 +410,7 @@ public class ConsoleTokenTests
         Assert.Equal(ServerRole.Operator | ServerRole.Viewer, ServerRoles.Lower(ServerRole.Admin, ServerRole.Operator));
         Assert.Equal(ServerRole.Viewer, ServerRoles.Lower(ServerRole.Author, ServerRole.Approver));
         Assert.Equal(ServerRole.None, ServerRoles.Lower(ServerRole.Viewer, ServerRole.None));
-        Assert.Equal(ServerRole.Admin, ServerRoles.Above(ServerRole.Admin, ServerRole.Operator));
+        Assert.Equal(ServerRole.Admin | ServerRole.Author | ServerRole.Approver, ServerRoles.Above(ServerRole.Admin, ServerRole.Operator));
     }
 
     [Fact]

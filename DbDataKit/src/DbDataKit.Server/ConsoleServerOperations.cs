@@ -10,8 +10,8 @@ namespace DbDataKit.Server;
 /// <summary>
 /// The operations of the servers this console manages, as the console offers them to agents beside its own: each paired server lists its operations through the relay
 /// (<see cref="ConsoleRelay.OperationsOfAsync"/>), and each one becomes a <see cref="RelayedOperation"/> named after its server (<c>package_publish_on_runner_east</c>). An agent's call of one runs
-/// through the console's <see cref="OperationPipeline"/> (the agent data rules, the approval in the person's inbox, the audit) and is then sent to the server as the person, where the server checks
-/// their roles. A server's list is kept for a few minutes; a server that does not answer offers what it listed last, or nothing, and a description this console cannot read is left out and logged.
+/// through the console's <see cref="OperationPipeline"/> (its needs, the agent data rules, the approval in the person's inbox, the audit) and is then sent to the server as the person, where the
+/// server checks its needs again with the same code. A server's list is kept for a few minutes; a server that does not answer offers what it listed last, or nothing, and a description this console cannot read is left out and logged.
 /// Design: docs/agent-tools.md#the-consoles-mcp-endpoint
 /// </summary>
 public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleRelay relay, IUserAccounts users, ILogger<ConsoleServerOperations> logger, TimeProvider? clock = null)
@@ -47,8 +47,8 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
     }
 
     /// <summary>
-    /// The caller of one operation: for a server's operation, the person with the roles they hold on that server (the ones the relay's token gives them there), so the console's role check and the
-    /// server's agree; for the console's own, the caller as it is.
+    /// The caller of one operation: for a server's operation, the person with the roles they hold on that server and in each of its projects (the ones the relay's token gives them there), so the
+    /// console's check of the operation's needs reads the project from the input as the server does, and the two agree; for the console's own, the caller as it is.
     /// </summary>
     public OperationCaller CallerOn(Operation operation, OperationCaller caller)
     {
@@ -56,8 +56,12 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
         ArgumentNullException.ThrowIfNull(caller);
         if (operation is not RelayedOperation { Server: { } server }) return caller;
         if (!_instances.TryGetValue(server, out var instanceId) || instances.Registry.Find(instanceId) is not { } instance || users.Get(caller.Person) is not { } user)
-            return caller with { Roles = new HashSet<string>(StringComparer.OrdinalIgnoreCase) };
-        return caller with { Roles = OperationEndpoints.RoleNames(relay.RolesHeldOn(instance, user.Id, user.Role)) };
+            return caller with { Roles = new HashSet<string>(StringComparer.OrdinalIgnoreCase), Grants = [] };
+        return caller with
+        {
+            Roles = OperationEndpoints.RoleNames(relay.RolesHeldOn(instance, user.Id, user.Role)),
+            Grants = OperationEndpoints.ProjectGrants(relay.ProjectRolesHeldOn(instance, user.Id, user.Role)),
+        };
     }
 
     private async Task<IReadOnlyList<JsonObject>> DescriptionsOfAsync(RegisteredInstance instance, CancellationToken cancellation)
@@ -83,8 +87,8 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
     }
 
     /// <summary>
-    /// Sends one call that the console's pipeline let through to the server, as the person the caller names, as that person is now. The server's refusal or failure comes back as a failure of the
-    /// operation, in the server's words.
+    /// Sends one call that the console's pipeline let through to the server, as the person the caller names, as that person is now, with the name of the MCP client an outside agent's call came
+    /// through. The server's refusal or failure comes back as a failure of the operation, in the server's words.
     /// </summary>
     private async Task<JsonObject> SendAsync(string instanceId, string noun, string verb, OperationCaller caller, JsonObject input, CancellationToken cancellation)
     {
@@ -92,7 +96,9 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
             throw new OperationFailedException($"The server that offered '{noun} {verb}' is no longer paired with this console. Nothing ran.") { Reason = OperationFailures.NotFound };
         if (users.Get(caller.Person) is not { Enabled: true } user)
             throw new OperationFailedException($"{caller.Person} cannot sign in to this console any more. Nothing ran.");
-        var (status, body) = await relay.CallOperationAsync(instance, user.Id, user.DisplayName, user.Role, noun, verb, input, cancellation);
+        // an outside agent's call names its MCP client to the server, for its record only
+        var client = caller.Connection == OperationConnection.McpClient ? caller.Via : null;
+        var (status, body) = await relay.CallOperationAsync(instance, user.Id, user.DisplayName, user.Role, noun, verb, input, cancellation, client);
         if (status == 200 && body is JsonObject output) return output;
         var error = body?["error"] is JsonValue value && value.TryGetValue<string>(out var text) ? text : $"{instance.Name} answered {status}.";
         throw new OperationFailedException(status == 502 ? error : $"{instance.Name}: {error}")
