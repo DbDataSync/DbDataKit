@@ -1,7 +1,7 @@
 export { createStoreClient, type Fetcher, type StoreClient } from './client'
 export { StoreClientProvider, useLoad, useStoreClient } from './context'
 export { DraftBanner, DraftScope, EntityEditor, EntityGrid, InstancePicker, InstanceScope, RowForm, RowHistory, entityOf, useSchema, type EntityEditorProps, type EntityGridProps, type RowFormProps } from './controls'
-export { columnOf, draftChange, editable, gridRowsOf, keyOf, pastedInserts, rowIdOf, shownAttributes, titleOf, toInput } from './fields'
+export { columnOf, draftChange, editable, gridRowsOf, keyOf, pastedInserts, pastedKeys, pastedRows, pastePlan, type PastedRow, type PastePlan, rowIdOf, shownAttributes, titleOf, toInput } from './fields'
 export { DraftBannerView, type DraftBannerProps, ErrorNote, FieldView, FormView, HistoryView, InstancePickerView, ViolationList, sameKey } from './views'
 export { StoreError } from './types'
 export type { ApplyResult, DraftInfo, DraftWrite, InstanceInfo, InstanceList, InstanceMode, AttributeKind, AttributeSchema, EntitySchema, ModelSchema, RowChange, RowPage, RowValues, StoredRow, Violation } from './types'

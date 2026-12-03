@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { StoreClientProvider, useLoad, useStoreClient } from './context'
 import { EditGrid, GridView, emptyRow, gridProblems, pasteInto, type CellText } from '@dbdatakit/data-grid'
-import { columnOf, draftChange, gridRowsOf, keyOf, pastedInserts, rowIdOf, shownAttributes, toInput } from './fields'
+import { columnOf, draftChange, gridRowsOf, keyOf, pastedKeys, pastedRows, pastePlan, rowIdOf, shownAttributes, toInput } from './fields'
 import { DraftBannerView, ErrorNote, FormView, HistoryView, InstancePickerView, ViolationList } from './views'
 import { StoreError, type ApplyResult, type AttributeSchema, type EntitySchema, type ModelSchema, type RowValues, type StoredRow, type Violation } from './types'
 
@@ -80,7 +80,6 @@ export function RowForm({ model, entity: entityName, row, readOnly, onSaved, onC
     if (entity) setText(initialText(entity, row))
     setProblems({}); setViolations([]); setError(null)
     // the form starts again when the row (or its version) changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entity, rowId])
 
   if (schema.error) return <ErrorNote error={schema.error} />
@@ -243,8 +242,10 @@ function EditorBody({ model, entity: entityName, canWrite, pageSize, columns, wa
 }
 
 /**
- * Rows pasted from a spreadsheet, before they are added: the cells in the shared grid, each checked against its attribute's type, editable, and sent as
- * one write of inserts (one change request when the model asks for approval). The Store's rules still decide; a refusal is shown under the grid.
+ * Rows pasted from a spreadsheet, before they are sent: the cells in the shared grid, each checked against its attribute's type, editable. Each row's key
+ * is looked up: a row whose key exists updates that row on the version read here (a row changed since is refused by the Store, naming its key), the
+ * others are inserts, and the button says how many of each before anything is sent. All of it goes as one write (one change request when the model asks
+ * for approval). The Store's rules still decide; a refusal is shown under the grid.
  */
 function PasteRows({ model, entity, attributes, rows, onRows, onSaved, onCancel }: { model: string; entity: EntitySchema; attributes: AttributeSchema[]; rows: CellText[][]; onRows: (rows: CellText[][]) => void; onSaved: (result?: ApplyResult) => void; onCancel: () => void }) {
   const client = useStoreClient()
@@ -252,11 +253,27 @@ function PasteRows({ model, entity, attributes, rows, onRows, onSaved, onCancel 
   const [error, setError] = useState<Error | null>(null)
   const [violations, setViolations] = useState<Violation[]>([])
   const columns = attributes.map(columnOf)
-  const changes = gridProblems(columns, rows).size === 0 ? pastedInserts(entity, attributes, rows) : null
+  const read = gridProblems(columns, rows).size === 0 ? pastedRows(attributes, rows) : null
+  const keys = read ? pastedKeys(entity, read) : []
+  const keysId = keys.map((k) => rowIdOf(entity, k)).join('\u0002')
+  // the stored rows under the pasted keys, looked up again when the keys change; null while a lookup runs
+  const [stored, setStored] = useState<{ id: string; rows: Map<string, StoredRow> } | null>(null)
+  const [lookupError, setLookupError] = useState<Error | null>(null)
+  useEffect(() => {
+    let live = true
+    setLookupError(null)
+    const timer = setTimeout(() => {
+      void lookUp(client, model, entity, keys).then(
+        (found) => { if (live) setStored({ id: keysId, rows: found }) },
+        (e: unknown) => { if (live) setLookupError(e instanceof Error ? e : new Error(String(e))) })
+    }, 250)
+    return () => { live = false; clearTimeout(timer) }
+  }, [client, model, entity, keysId])
+  const plan = read && stored && stored.id === keysId ? pastePlan(entity, read, stored.rows) : null
   const add = async () => {
-    if (!changes || changes.length === 0) return
+    if (!plan || plan.changes.length === 0) return
     setBusy(true); setError(null); setViolations([])
-    try { onSaved(await client.apply(model, changes)) }
+    try { onSaved(await client.apply(model, plan.changes)) }
     catch (e) {
       const failure = e instanceof Error ? e : new Error(String(e))
       setError(failure)
@@ -267,13 +284,34 @@ function PasteRows({ model, entity, attributes, rows, onRows, onSaved, onCancel 
     <div className="sui-paste" data-testid="sui-paste">
       <EditGrid columns={columns} rows={rows} onRows={onRows} />
       <ViolationList violations={violations} />
-      <ErrorNote error={violations.length > 0 ? null : error} />
+      <ErrorNote error={violations.length > 0 ? null : error ?? lookupError} />
       <div className="sui-actions">
-        <button type="button" data-testid="sui-paste-add" disabled={busy || !changes || changes.length === 0} onClick={() => void add()}>
-          {changes ? `Add ${changes.length} row${changes.length === 1 ? '' : 's'}` : 'Add rows'}
+        <button type="button" data-testid="sui-paste-add" disabled={busy || !plan || plan.changes.length === 0} onClick={() => void add()}>
+          {plan ? pasteLabel(plan.inserts, plan.updates) : read ? 'Checking keys…' : 'Add rows'}
         </button>
+        {plan && plan.unchanged > 0 && <span className="sui-note" data-testid="sui-paste-unchanged">{plural(plan.unchanged, 'row is', 'rows are')} the same as stored</span>}
         <button type="button" data-testid="sui-paste-cancel" disabled={busy} onClick={onCancel}>Cancel</button>
       </div>
     </div>
   )
+}
+
+function plural(n: number, one: string, many: string) { return `${n} ${n === 1 ? one : many}` }
+
+/** The paste button's words: what it adds and what it updates. */
+export function pasteLabel(inserts: number, updates: number): string {
+  if (inserts === 0 && updates === 0) return 'Nothing to change'
+  const parts = [inserts > 0 ? `add ${plural(inserts, 'row', 'rows')}` : null, updates > 0 ? `update ${plural(updates, 'row', 'rows')}` : null].filter(Boolean).join(', ')
+  return parts.charAt(0).toUpperCase() + parts.slice(1)
+}
+
+/** The rows stored under the given keys, by `rowIdOf`, a few lookups at a time. */
+async function lookUp(client: ReturnType<typeof useStoreClient>, model: string, entity: EntitySchema, keys: readonly RowValues[]): Promise<Map<string, StoredRow>> {
+  const found = new Map<string, StoredRow>()
+  for (let i = 0; i < keys.length; i += 8) {
+    const batch = keys.slice(i, i + 8)
+    const rows = await Promise.all(batch.map((key) => client.row(model, entity.name, key)))
+    rows.forEach((row, j) => { if (row) found.set(rowIdOf(entity, batch[j]!), row) })
+  }
+  return found
 }
