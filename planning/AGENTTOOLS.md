@@ -191,21 +191,6 @@ bug, sends a name the server cannot read: blank, or with a line break, or 300 ch
 
 **Recommendation.** Option 1: the name only describes the call, the token already carries the trust, and the token's format stays as it is.
 
-### AGENTTOOLS-P57: what a server records of a call the built-in agent relays (default, awaiting the owner)
-
-**Context.** An outside agent's calls and the console's built-in agent's reach a server's operations. For the built-in agent's calls the
-console sends no client's name: the call goes through a model provider, not an MCP client.
-
-**Scenario.** Ana asks the console's chat, running on the model provider `claude-prod`, to write a file on the Workspace, and approves it.
-
-**Options.**
-
-1. The Workspace records Ana's own call, with nothing in its details about the agent (built as the default). The console's audit names the
-   built-in agent and its model provider.
-2. The console sends the model provider too, and the details say `built-in agent on 'claude-prod'`.
-
-**Recommendation.** Option 2, so an auditor of the server sees every agent's call the same way.
-
 ### AGENTTOOLS-P59: the names of the identity home's operations and what each records as its target (default, awaiting the owner)
 
 **Context.** The identity home's administration is a set of operations, offered on the console's `/mcp` as `<noun>_<verb>_on_<home>`. planning/CLI.md

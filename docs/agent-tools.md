@@ -188,8 +188,9 @@ tools](#the-gateways-tools), [The identity home's tools](#the-identity-homes-too
   name. The install's audit has one entry for the call, with the server in the operation's name (`package.publish.on.runner_east`).
 - **What the server records**: the server records the call as yours, as it records a call you make on its screens. The console sends the name of
   the MCP client the agent called through with the call, and the server adds it to the details of its entry (`MCP client 'claude-desktop'`). The name travels in the header `X-DbData-Mcp-Client`. The
-  server reads the client's name for its record only: it decides the call as yours. A call you make yourself, through the console's screens, names
-  no client.
+  server reads the client's name for its record only: it decides the call as yours. A call the console's built-in agent makes names the model
+  provider that answered the turn that asked for it instead, in the header `X-DbData-Model-Provider`, and the server's entry says
+  `built-in agent on 'claude-prod'`. A call you make yourself, through the console's screens, names neither.
 - **On the server**, `MapServerOperations` (`DbDataKit.Web`) serves the list at `GET /api/v1/operations` and runs one operation at
   `POST /api/v1/operations/<noun>/<verb>`, behind the management API's token check. A call there runs as the person the token names. The console's
   own token, which names no person, can read the list and cannot run an operation.
@@ -199,7 +200,8 @@ approves it, the console sends it to the Runner as Ana, and the Runner publishes
 
 Example: Ana's agent, connected through her MCP client `claude-desktop`, writes `models/regions.yaml` with `file_write_on_workspace`, and Ana
 approves it. The Workspace's `management-audit.log` then has an entry `file.write` by Ana, with `MCP client 'claude-desktop'` in its details.
-When Ana saves the same file on the Workspace's Files screen, its entry names no client.
+When Ana asks the console's chat, answered by the model provider `claude-prod`, to write the same file and approves it, the entry has
+`built-in agent on 'claude-prod'` in its details. When Ana saves the file on the Workspace's Files screen, its entry names neither.
 
 ### The Workspace's tools
 

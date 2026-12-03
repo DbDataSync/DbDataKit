@@ -19,10 +19,11 @@ public sealed class ServerOperationAuditTests
         public IReadOnlyList<AuditEntry> Read(int limit = 100) => All;
     }
 
-    private static AuditEntry Recorded(string? header)
+    private static AuditEntry Recorded(string? header, string? provider = null)
     {
         var context = new DefaultHttpContext();
         if (header is not null) context.Request.Headers[ServerOperations.ClientHeader] = header;
+        if (provider is not null) context.Request.Headers[ServerOperations.ProviderHeader] = provider;
         var log = new Entries();
         new ServerOperationAudit(log, new HttpContextAccessor { HttpContext = context }).Record(
             new OperationAuditEntry(DateTimeOffset.UnixEpoch, "file write", OperationCaller.Of("user-7", ["author"], OperationConnection.Web), OperationAuditOutcomes.Ran, null, null, null)
@@ -57,5 +58,12 @@ public sealed class ServerOperationAuditTests
     {
         Assert.Equal("MCP client '(unreadable)'", Recorded(ServerOperations.ClientHeaderValue("line\nbreak")).Detail);
         Assert.Equal($"MCP client '{new string('c', ServerOperations.ClientNameLength)}'", Recorded(new string('c', 300)).Detail);
+    }
+
+    [Fact]
+    public void A_call_the_built_in_agent_relays_names_the_model_provider_that_answered_its_turn()
+    {
+        Assert.Equal("built-in agent on 'claude-prod'", Recorded(null, ServerOperations.ProviderHeaderValue("claude-prod")).Detail);
+        Assert.Equal("built-in agent on '(unreadable)'", Recorded(null, ServerOperations.ProviderHeaderValue("line\nbreak")).Detail);
     }
 }
