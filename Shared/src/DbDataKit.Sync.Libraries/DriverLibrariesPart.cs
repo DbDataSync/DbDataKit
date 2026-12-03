@@ -5,7 +5,7 @@ using DbDataKit.Scripting;
 
 namespace DbDataSync.Libraries;
 
-/// <summary>What <see cref="DriverLibrariesPart.BuildAsync"/> wrote for one library or compiled driver.</summary>
+/// <summary>What <c>DriverLibrariesPart.BuildAsync</c> wrote for one library or compiled driver.</summary>
 /// <param name="Kind"><c>library</c> (<c>libraries/&lt;id&gt;</c>) or <c>driver</c> (<c>drivers/&lt;id&gt;</c>, a <c>driver.csx</c>).</param>
 /// <param name="Packages">The packages of the closure, <c>Id version</c>, in the order of the lock file.</param>
 /// <param name="Files">How many files the folder holds (the store and its pins).</param>
@@ -19,7 +19,7 @@ public sealed record DriverLibrariesPartIndex(string Format, string Platform, st
 /// authors a repository, restored at publish time for the platform being published, so a runner that has no feed and no .NET SDK finds every closure in the read-only view.
 /// <para>
 /// The part has the layout of the repository it belongs to (<c>libraries/&lt;id&gt;/{library.csx, library.lock, lib/}</c>, <c>drivers/&lt;id&gt;/{driver.csx, driver.lock, lib/}</c>), so the publishing action overlays it on the snapshot of
-/// <c>config/</c> and <see cref="LibraryRegistry"/> and <see cref="DbDataSync.Drivers.Descriptor.DriverLoader"/> read it unchanged. Hashes already pinned in the repository's lock files are kept: a package whose bytes differ from
+/// <c>config/</c> and <see cref="LibraryRegistry"/> and <c>DriverLoader</c> read it unchanged. Hashes already pinned in the repository's lock files are kept: a package whose bytes differ from
 /// its pin is refused naming the package, as an install on a developer's machine does. A package that the platform needs natives for (<c>runtimes/&lt;rid&gt;/native</c>) is resolved for that platform, not the publisher's; the DuckDB
 /// engine is the pinned one for the platform (<c>duckdb.pin</c>, hash-checked) and is refused for a platform the pin does not name.
 /// </para>

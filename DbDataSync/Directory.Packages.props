@@ -39,5 +39,6 @@
     <PackageVersion Include="DbDataKit.Sync.Drivers.Generic" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Sync.Provisioning" Version="$(DbDataKitVersion)" />
     <PackageVersion Include="DbDataKit.Sync.Drivers.Descriptor" Version="$(DbDataKitVersion)" />
+    <PackageVersion Include="DbDataKit.Sync.Libraries" Version="$(DbDataKitVersion)" />
   </ItemGroup>
 </Project>

@@ -94,7 +94,7 @@ public static class PublishedDefinition
 
     public static string PathOf(string repoRoot) => Path.Combine(repoRoot, "state", "runner-published.json");
 
-    /// <summary>Records that <paramref name="digest"/> (taken before the package was built, so an edit made while it was sent counts as unpublished) was published as <paramref name="version"/>.</summary>
+    /// <summary>Records that the marker's digest (taken before the package was built, so an edit made while it was sent counts as unpublished) was published as its version.</summary>
     public static void Record(string repoRoot, PublishedMarker marker)
     {
         var path = PathOf(repoRoot);
