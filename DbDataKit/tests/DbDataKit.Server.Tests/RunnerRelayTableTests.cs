@@ -36,6 +36,9 @@ public sealed class RunnerRelayTableTests : IAsyncLifetime
         [("POST", "/api/v1/metadata/{channel}/{task}")] = "the console starts the built-in task itself, as the person, when it reads a database's shape for a Workspace draft (ConsoleCatalogRead)",
     };
 
+    /// <summary>The Runner's operations: the console lists and runs them itself, for its agents, as the person a call names (ConsoleServerOperations), never through the relay.</summary>
+    private static bool IsOperation(string route) => route.StartsWith("/api/v1/operations", StringComparison.Ordinal);
+
     public ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(directory);
@@ -93,13 +96,17 @@ public sealed class RunnerRelayTableTests : IAsyncLifetime
         var mapped = Mapped();
         Assert.NotEmpty(mapped);
         var missing = mapped
-            .Where(r => !NotRelayed.ContainsKey(r))
+            .Where(r => !NotRelayed.ContainsKey(r) && !IsOperation(r.Route))
             .Where(r => !Relayed(r))
             .Select(r => $"{r.Method} {r.Route}").ToList();
         Assert.True(missing.Count == 0, "The console's relay does not pass these routes of the Runner; add each to ServerProducts.RunnerRoutes with the role the runner asks, or name it in NotRelayed with why: " + string.Join(", ", missing));
         // the routes named as not relayed are refused at the relay and are routes the runner maps
         Assert.All(NotRelayed.Keys, r => Assert.True(Refused(r), $"{r.Method} {r.Route} is named as not relayed, and the table passes it"));
         Assert.All(NotRelayed.Keys, r => Assert.Contains(r, mapped));
+        // the operations are refused at the relay, whoever signed in
+        var operations = mapped.Where(r => IsOperation(r.Route)).ToList();
+        Assert.NotEmpty(operations);
+        Assert.All(operations, r => Assert.True(Refused(r) && Samples(r.Route).All(p => !ServerProducts.Relayable(ServerProducts.Runner, r.Method, p)), $"{r.Method} {r.Route} is an operation, and the relay passes it"));
     }
 
     [Fact]
