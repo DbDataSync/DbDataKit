@@ -62,39 +62,8 @@ public sealed class PayloadRef
     public override string ToString() => $"payload {Id} ({Size} bytes)";
 }
 
-/// <summary>The few things of a run not typed by the job (plan 28b section 2).</summary>
-public interface IRun
-{
-    Guid Id { get; }
-
-    /// <summary>The attempt number, 1 for the first run of an attempt chain.</summary>
-    int Attempt { get; }
-
-    string Channel { get; }
-
-    string Package { get; }
-
-    /// <summary>The task's name.</summary>
-    string Task { get; }
-
-    /// <summary>The run's log: lines go to the run's log in the state database.</summary>
-    ILogger Log { get; }
-
-    /// <summary>What this job reads and writes, for lineage (plan 28b section 3). Sent to the runner (one-way); recorded nowhere durable yet (the lineage slice gives it a place).</summary>
-    void Lineage(IEnumerable<string> reads, IEnumerable<string> writes);
-
-    /// <summary>
-    /// True when this run is a dry run (plan 27a IX16, <c>tasks run --dry-run</c>): it reads the outside system and writes nothing. The DbDataKit.Jobs library's own parts already behave (progress is not saved, the file ledger and the inbox are not
-    /// changed, a refused record is listed instead of kept); a job gives its clients the same word: <c>OutsideHttpOptions.DryRun</c>, a <c>WriteGate</c> with <c>DryRun</c>. A job that writes through code of its own is not guarded.
-    /// </summary>
-    bool DryRun { get; }
-
-    /// <summary>Says in the run's log what a dry run would have sent or written (nothing is written by this call but the log line); a job calls it where it skips a write because <see cref="DryRun"/> is true.</summary>
-    void WouldDo(string what);
-}
-
 /// <summary>The inbox of a job (plan 28b section 7): what the serving layer received for the task, handed out exactly once.</summary>
-public sealed class Inbox<T>
+public sealed class Inbox<T> : IInbox<T>
 {
     private readonly RunContext _run;
 
@@ -137,10 +106,12 @@ public sealed class Inbox<T>
             return new InboxItem<T>(_run, taken.Id, taken.Source, value, body);
         }
     }
+
+    async Task<IInboxItem<T>?> IInbox<T>.TakeAsync(CancellationToken ct) => await TakeAsync(ct).ConfigureAwait(false);
 }
 
 /// <summary>One item of the inbox. Complete it or reject it; one that is neither when the run ends is released and taken again.</summary>
-public sealed class InboxItem<T>
+public sealed class InboxItem<T> : IInboxItem<T>
 {
     private readonly RunContext _run;
     private readonly byte[] _body;
@@ -175,7 +146,7 @@ public sealed class InboxItem<T>
 }
 
 /// <summary>The file ledger of a job (plan 28b section 7, plan 29 section 4.2): a file that arrives twice runs once.</summary>
-public sealed class Files
+public sealed class Files : IFileLedger
 {
     private readonly RunContext _run;
 
@@ -191,10 +162,13 @@ public sealed class Files
         var seen = await _run.Backend.ClaimFileAsync(connection, path, size, modified, hash, ct).ConfigureAwait(false);
         return seen ? null : new FileClaim(_run, connection, path, hash);
     }
+
+    async Task<IFileClaim?> IFileLedger.ClaimAsync(string connection, string path, long size, DateTimeOffset modified, string hash, CancellationToken ct) =>
+        await ClaimAsync(connection, path, size, modified, hash, ct).ConfigureAwait(false);
 }
 
 /// <summary>A file the job is processing.</summary>
-public sealed class FileClaim
+public sealed class FileClaim : IFileClaim
 {
     private readonly RunContext _run;
 
