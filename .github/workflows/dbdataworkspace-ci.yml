@@ -89,10 +89,17 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       # The Build project kind runs Build's engine in the server's process: the polyglot library goes beside it, and the DuckDB engine (setup-product fetches it)
       - uses: ./.github/actions/native-cache
+      # bash on every runner: under Windows' default pwsh a .sh step hands the file to Windows and fetches nothing (docs/ci-lessons.md)
       - name: Fetch the polyglot library Build's engine loads
         working-directory: DbDataBuild
+        shell: bash
         run: scripts/fetch-native.sh
       - run: dotnet build DbDataWorkspace.slnf -c Release
+      - name: The test program carries the polyglot library
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in Windows) f=win-x64/native/polyglot_sql_ffi.dll ;; *) f=linux-x64/native/libpolyglot_sql_ffi.so ;; esac
+          test -f "tests/DbDataWorkspace.Tests/bin/Release/net10.0/runtimes/$f" || { echo "the polyglot library is missing from the test program's runtimes/$f" >&2; exit 1; }
       - run: dotnet test --project tests/DbDataWorkspace.Tests -c Release --no-build --minimum-expected-tests 12 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
@@ -140,6 +147,7 @@ jobs:
       - uses: ./.github/actions/native-cache
       - name: Fetch the polyglot library Build's engine loads
         working-directory: DbDataBuild
+        shell: bash
         run: scripts/fetch-native.sh
       - run: dotnet build DbDataWorkspace.slnf -c Release
       - run: dotnet test --project tests/DbDataWorkspace.Tests -c Release --no-build --minimum-expected-tests 17 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"

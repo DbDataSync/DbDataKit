@@ -214,6 +214,7 @@ jobs:
           [ "$("$RUNNER_TEMP/zip-smoke/bun/bun" --version)" = "$(grep -E '^VERSION=' ../bun.pin | cut -d= -f2)" ]
           cmp ../bun.pin "$RUNNER_TEMP/zip-smoke/bun/bun.pin"
           unzip -l "artifacts/release/dbdataworkspace-v$VERSION-win-x64.zip" | grep -q ' bun/bun.exe$'
+          unzip -l "artifacts/release/dbdataworkspace-v$VERSION-win-x64.zip" | grep -q ' runtimes/win-x64/native/polyglot_sql_ffi.dll$'
 
       - uses: actions/upload-artifact@v7
         with:
