@@ -22,7 +22,7 @@
 .github/workflows/shared-ci.yml: 3
 .github/workflows/suite-release.yml: 9
 CLAUDE.md: 10
-DbDataBuild/DESIGN.md: 38
+DbDataBuild/DESIGN.md: 37
 DbDataBuild/README.md: 2
 DbDataBuild/dist.json: 1
 DbDataBuild/docs/commands.md: 14
