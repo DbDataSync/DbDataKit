@@ -5,15 +5,15 @@ import { CodeEditor, ErrorBanner, useIsAdmin } from '@dbdatakit/shell'
 import { ConsoleShell } from '../ConsoleShell'
 import {
   agentsApi, buildTarget, targetLine, connectLines, keyReferenceFor, providerTemplate, cost, eventWord, percent, promptingMeaning, promptingName, sessions, statusWord, tokenState, waitingOn,
-  type AgentDetail, type Approval, type AuditRow, type ConversationView, type Diagnostic, type MadeToken, type PolicyChange, type ProviderTest, type ProviderView, type MemoryItem, againstLimit } from '../agents'
+  type AgentDetail, type Approval, type McpClient, type AuditRow, type ConversationView, type Diagnostic, type MadeToken, type PolicyChange, type ProviderTest, type ProviderView, type MemoryItem, againstLimit } from '../agents'
 import { outsideApi } from '../outsideConnections'
 import { BindingsPanel } from './BindingsPage'
 import { EvaluationPanel } from './EvaluationPanel'
-import { SETTINGS, TRAITS, emptyPolicy, policyFromYaml, policyToYaml, settingLabel, settingMeaning, type PolicyForm, type Setting } from '../policyForm'
+import { RULE_MATCH_KEYS, SETTINGS, TRAITS, emptyPolicy, isClientRule, newRule, policyFromYaml, policyToYaml, ruleMatch, ruleReadsData, settingLabel, settingMeaning, withClientRule, withRuleMatch, withRuleReadsData, type DataRule, type PolicyForm, type Setting } from '../policyForm'
 
-type Tab = 'chat' | 'inbox' | 'record' | 'agents' | 'models' | 'policy'
+type Tab = 'chat' | 'inbox' | 'record' | 'agents' | 'clients' | 'models' | 'policy'
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'chat', label: 'Chat' }, { id: 'inbox', label: 'Approvals' }, { id: 'record', label: 'Record' }, { id: 'agents', label: 'Agents' }, { id: 'models', label: 'Models' }, { id: 'policy', label: 'Install policy' },
+  { id: 'chat', label: 'Chat' }, { id: 'inbox', label: 'Approvals' }, { id: 'record', label: 'Record' }, { id: 'agents', label: 'Agents' }, { id: 'clients', label: 'MCP clients' }, { id: 'models', label: 'Models' }, { id: 'policy', label: 'Install policy' },
 ]
 
 /**
@@ -44,6 +44,7 @@ export function AgentsPage() {
         {tab === 'inbox' && <InboxTab />}
         {tab === 'record' && <RecordTab />}
         {tab === 'agents' && <AgentsTab />}
+        {tab === 'clients' && <ClientsTab />}
         {tab === 'models' && <ModelsTab />}
         {tab === 'policy' && <PolicyTab />}
       </div>
@@ -252,8 +253,10 @@ function OutsideAgents() {
   const client = useQueryClient()
   const [name, setName] = useState('')
   const [made, setMade] = useState<MadeToken | null>(null)
+  const [connection, setConnection] = useState('')
   const tokens = useQuery({ queryKey: ['agents', 'tokens'], queryFn: agentsApi.tokens })
-  const make = useMutation({ mutationFn: () => agentsApi.makeToken(name.trim()), onSuccess: (m) => { setMade(m); setName(''); client.invalidateQueries({ queryKey: ['agents', 'tokens'] }) } })
+  const connections = useQuery({ queryKey: ['agents', 'clients', 'connections'], queryFn: agentsApi.clientConnections })
+  const make = useMutation({ mutationFn: () => agentsApi.makeToken(name.trim(), connection), onSuccess: (m) => { setMade(m); setName(''); client.invalidateQueries({ queryKey: ['agents', 'tokens'] }) } })
   const revoke = useMutation({ mutationFn: (id: string) => agentsApi.revokeToken(id), onSuccess: () => client.invalidateQueries({ queryKey: ['agents', 'tokens'] }) })
   const connect = connectLines(window.location.origin, made?.token ?? null)
   return (
@@ -263,6 +266,7 @@ function OutsideAgents() {
       <ErrorBanner error={tokens.error ?? make.error ?? revoke.error} />
       <form onSubmit={(e) => { e.preventDefault(); if (name.trim()) make.mutate() }} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="A name, such as my laptop" maxLength={100} data-testid="token-name" />
+        <ConnectionPicker value={connection} onChange={setConnection} options={connections.data?.map((c) => c.name) ?? []} testId="token-connection" />
         <button type="submit" className="btn btn-sm btn-primary" disabled={!name.trim() || make.isPending} data-testid="token-make">Make a token</button>
       </form>
       {made && (
@@ -730,6 +734,7 @@ function PolicyTab() {
         <label style={{ display: 'block' }}><input type="checkbox" checked={form.memoryWork} disabled={!isAdmin} onChange={(e) => set({ memoryWork: e.target.checked })} data-testid="policy-memory-work" /> Agents may remember things about the work in a workspace</label>
         <div className="hint">Off means nothing of that kind is written or given to a model; an agent&apos;s own file can turn a kind off too. Shared learning goes through suggestions to the knowledge owner, never memory.</div>
       </div></div>
+      <DataRulesCard form={form} isAdmin={isAdmin} onChange={(agentDataRules) => set({ agentDataRules })} />
       {isAdmin && <button type="button" className="btn btn-sm btn-primary" disabled={preview.isPending} onClick={() => preview.mutate()} data-testid="policy-review">Review the change</button>}
       {problems.map((d, i) => <div key={i} className="banner error" data-testid="policy-diagnostic">line {d.line}: {d.message}</div>)}
       {changes && (
@@ -748,6 +753,164 @@ function PolicyTab() {
         </div>
       )}
       {saved && <div className="hint" data-testid="policy-saved">Saved. The change is in the record.</div>}
+    </div>
+  )
+}
+
+// ---- agent data rules: the items of `data-rules:` other than the cloud setting ----
+
+const MATCH_HINTS: Record<string, string> = { channel: 'prod', agent: 'outside', 'model-provider': 'a connection', 'model-location': 'cloud or local' }
+
+/** The agent data rules of the install policy as rows: a `match` per key and what a call that reads data gets. A `data-rules:` that is not a list is shown as the server's refusal will name it. */
+function DataRulesCard({ form, isAdmin, onChange }: { form: PolicyForm; isAdmin: boolean; onChange: (rules: unknown[]) => void }) {
+  if (!Array.isArray(form.agentDataRules))
+    return <div className="banner error" data-testid="policy-rules-old">The data rules in <span className="mono">agent-policy.yml</span> are in the earlier form; write each rule as an item of a list to change them here.</div>
+  const rules = form.agentDataRules
+  const put = (i: number, rule: unknown) => onChange(rules.map((r, j) => (j === i ? rule : r)))
+  return (
+    <div className="card" style={{ marginBottom: 12 }} data-testid="policy-rules"><div className="card-body">
+      <strong>Agent data rules</strong>
+      <div className="hint">Each rule says which agents&apos; calls it is about (a key left empty matches every value) and what a call that reads data gets. The strictest rule that matches wins, and none gives an agent more than its person has.</div>
+      <table className="table">
+        <thead><tr>{RULE_MATCH_KEYS.map((k) => <th key={k} className="mono">{k}</th>)}<th>Reads data</th><th /></tr></thead>
+        <tbody>
+          {rules.map((rule, i) => (
+            <tr key={i} data-testid={`policy-rule-${i}`}>
+              {RULE_MATCH_KEYS.map((k) => (
+                <td key={k}><input value={ruleMatch(rule, k)} disabled={!isAdmin} placeholder={MATCH_HINTS[k]} onChange={(e) => put(i, withRuleMatch(rule, k, e.target.value))} data-testid={`policy-rule-${i}-${k}`} aria-label={`${k} of rule ${i + 1}`} style={{ width: 120 }} /></td>
+              ))}
+              <td>
+                <select value={ruleReadsData(rule)} disabled={!isAdmin} onChange={(e) => put(i, withRuleReadsData(rule, e.target.value as DataRule))} data-testid={`policy-rule-${i}-reads-data`} aria-label={`What rule ${i + 1} does with a call that reads data`}>
+                  {ruleReadsData(rule) === '' && <option value="">(not set)</option>}
+                  <option value="allow">allow</option><option value="ask">ask</option><option value="refuse">refuse</option>
+                </select>
+              </td>
+              <td>{isAdmin && <button type="button" className="btn btn-sm" onClick={() => onChange(rules.filter((_, j) => j !== i))} data-testid={`policy-rule-remove-${i}`}>Remove</button>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {isAdmin && <button type="button" className="btn btn-sm" onClick={() => onChange([...rules, newRule()])} data-testid="policy-rule-add">Add a rule</button>}
+    </div></div>
+  )
+}
+
+/** A choice of the external model connections a client is registered through; nothing is chosen until the person picks one. */
+function ConnectionPicker({ value, onChange, options, testId }: { value: string; onChange: (v: string) => void; options: string[]; testId: string }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} data-testid={testId} aria-label="External model connection">
+      <option value="">Connects through…</option>
+      {options.map((o) => <option key={o} value={o}>{o}</option>)}
+    </select>
+  )
+}
+
+// ---- MCP clients: register through a connection, tokens, the rules that hold, removal ----
+
+function ClientsTab() {
+  const client = useQueryClient()
+  const isAdmin = useIsAdmin()
+  const [all, setAll] = useState(false)
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [connection, setConnection] = useState('')
+  const [made, setMade] = useState<MadeToken | null>(null)
+  const refresh = () => client.invalidateQueries({ queryKey: ['agents', 'clients'] })
+  const clients = useQuery({ queryKey: ['agents', 'clients', all], queryFn: () => agentsApi.clients(all) })
+  const connections = useQuery({ queryKey: ['agents', 'clients', 'connections'], queryFn: agentsApi.clientConnections })
+  const register = useMutation({ mutationFn: () => agentsApi.registerClient(name.trim(), connection, description.trim() || undefined), onSuccess: () => { setName(''); setDescription(''); refresh() } })
+  const issue = useMutation({ mutationFn: (id: string) => agentsApi.issueClientToken(id), onSuccess: (m) => { setMade(m); refresh() } })
+  const remove = useMutation({ mutationFn: (id: string) => agentsApi.removeClient(id), onSuccess: refresh })
+  const revoke = useMutation({ mutationFn: (id: string) => agentsApi.revokeToken(id), onSuccess: refresh })
+  const none = connections.data?.length === 0
+  return (
+    <div data-testid="agents-clients">
+      <p className="hint">An outside agent (Claude Desktop, an IDE) connects to this console&apos;s MCP endpoint through an MCP client you register here. A client is registered through an external model connection, which says where its model runs; the agent data rules on that connection hold for its calls. A token issued for a client signs in as you, through that client, and is shown once.</p>
+      <ErrorBanner error={clients.error ?? connections.error ?? register.error ?? issue.error ?? remove.error ?? revoke.error} />
+      {none && <div className="banner" data-testid="clients-no-connection">There is no external model connection to register a client through. An administrator adds one on the Models tab, of kind <span className="mono">external</span>.</div>}
+      <form onSubmit={(e) => { e.preventDefault(); if (name.trim() && connection) register.mutate() }} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="A name, such as claude-desktop" maxLength={100} data-testid="client-new-name" />
+        <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What it is (optional)" maxLength={200} data-testid="client-new-description" />
+        <ConnectionPicker value={connection} onChange={setConnection} options={connections.data?.map((c) => c.name) ?? []} testId="client-new-connection" />
+        <button type="submit" className="btn btn-sm btn-primary" disabled={!name.trim() || !connection || register.isPending} data-testid="client-register">Register</button>
+      </form>
+      {isAdmin && <label><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} data-testid="clients-all" /> Show everyone&apos;s</label>}
+      {made && (
+        <div className="banner" data-testid="client-token-made" style={{ margin: '8px 0' }}>
+          <div><strong>The token of {made.client} is shown once.</strong> Copy it now; the console keeps only a fingerprint.</div>
+          <pre className="mono" data-testid="client-token-secret">{made.token}</pre>
+        </div>
+      )}
+      {clients.data?.length === 0 && <div className="empty" data-testid="clients-empty">You have registered no MCP client.</div>}
+      {clients.data?.map((c) => <ClientCard key={c.id} client={c} isAdmin={isAdmin} busy={issue.isPending || remove.isPending} onIssue={() => issue.mutate(c.id)} onRemove={() => remove.mutate(c.id)} onRevoke={(id) => revoke.mutate(id)} />)}
+    </div>
+  )
+}
+
+function ClientCard({ client: c, isAdmin, busy, onIssue, onRemove, onRevoke }: { client: McpClient; isAdmin: boolean; busy: boolean; onIssue: () => void; onRemove: () => void; onRevoke: (id: string) => void }) {
+  return (
+    <div className="card" style={{ margin: '8px 0' }} data-testid={`client-${c.name}`} data-client={c.id}><div className="card-body">
+      <div><strong>{c.name}</strong> <span className="hint">{c.description ?? ''}</span></div>
+      <div className="hint">Through <span className="mono" data-testid="client-connection">{c.connection}</span> · owner {c.ownerName} · registered {c.createdAt.slice(0, 10)}</div>
+      <div style={{ marginTop: 8 }}>
+        <strong>Data rules that hold for its calls</strong>
+        {c.rules.length === 0 && <div className="hint" data-testid="client-rules-none">None: its calls read data as its person may.</div>}
+        <ul data-testid="client-rules">{c.rules.map((r, i) => <li key={i} data-setting={r.setting}><span className="mono">{r.match}</span>: {r.item} <strong>{r.setting}</strong> <span className="hint">({r.where})</span></li>)}</ul>
+        {isAdmin && <ClientRuleControl connection={c.connection} />}
+      </div>
+      <table className="table" data-testid="client-tokens">
+        <thead><tr><th>Token</th><th>Made</th><th>Expires</th><th>Last used</th><th>State</th><th /></tr></thead>
+        <tbody>
+          {c.tokens.map((t) => (
+            <tr key={t.id} data-state={t.revokedAt ? 'revoked' : t.active ? 'active' : 'expired'}>
+              <td className="mono">{t.id}</td><td>{t.createdAt.slice(0, 10)}</td><td>{t.expiresAt?.slice(0, 10) ?? ''}</td><td>{t.lastUsedAt?.replace('T', ' ').slice(0, 16) ?? 'never'}</td><td>{t.revokedAt ? 'revoked' : t.active ? 'active' : 'expired'}</td>
+              <td>{t.active && <button type="button" className="btn btn-sm" onClick={() => onRevoke(t.id)} data-testid={`client-token-revoke-${t.id}`}>Revoke</button>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={onIssue} data-testid="client-token-issue">Issue a token</button>{' '}
+      <button type="button" className="btn btn-sm" disabled={busy} onClick={onRemove} data-testid="client-remove">Remove the client</button>
+    </div></div>
+  )
+}
+
+/**
+ * Sets the rule for every outside agent through one connection (`match: { agent: outside, model-provider: <connection> }`) in the install policy. The server says
+ * whether the change makes the install less strict; such a change is saved only once the administrator confirms it.
+ */
+function ClientRuleControl({ connection }: { connection: string }) {
+  const client = useQueryClient()
+  const policy = useQuery({ queryKey: ['agents', 'policy'], queryFn: agentsApi.policy })
+  const [pending, setPending] = useState<string | null>(null)
+  const form = policy.data ? policyFromYaml(policy.data.yaml).form : null
+  const current = form && Array.isArray(form.agentDataRules) ? ruleReadsData(form.agentDataRules.find((r) => isClientRule(r, connection))) : ''
+  const save = useMutation({
+    mutationFn: async ({ yaml, confirmed }: { yaml: string; confirmed: boolean }) => {
+      try { await agentsApi.savePolicy(yaml, confirmed); setPending(null) }
+      catch (e) {
+        if ((e as { body?: { needsConfirmation?: boolean } } | null)?.body?.needsConfirmation) { setPending(yaml); return }
+        throw e
+      }
+    },
+    onSuccess: () => client.invalidateQueries({ queryKey: ['agents'] }),
+  })
+  if (!form) return <ErrorBanner error={policy.error} />
+  return (
+    <div data-testid="client-rule">
+      <label>Every outside agent through <span className="mono">{connection}</span>, on a call that reads data:{' '}
+        <select value={current} onChange={(e) => save.mutate({ yaml: policyToYaml(withClientRule(form, connection, e.target.value as DataRule)), confirmed: false })} data-testid="client-rule-reads-data">
+          {current === '' && <option value="">(no rule of its own)</option>}
+          <option value="allow">allow</option><option value="ask">ask</option><option value="refuse">refuse</option>
+        </select>
+      </label>
+      <ErrorBanner error={save.error} />
+      {pending && (
+        <div className="banner error" role="alertdialog" data-testid="client-rule-confirm">
+          <strong>This makes the install less strict.</strong> Who confirms it and what changed are recorded.{' '}
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => save.mutate({ yaml: pending, confirmed: true })} data-testid="client-rule-confirm-save">I understand: save it</button>
+        </div>
+      )}
     </div>
   )
 }

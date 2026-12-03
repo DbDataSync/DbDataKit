@@ -51,7 +51,7 @@ public sealed class ConsolePromotionTests : IAsyncLifetime
         await app.DisposeAsync();
         await testServer.DisposeAsync();
         await prodServer.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        TestFolders.Delete(directory);
     }
 
     private string Session(UserRole role) =>

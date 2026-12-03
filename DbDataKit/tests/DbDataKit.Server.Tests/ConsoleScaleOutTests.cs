@@ -18,7 +18,7 @@ public sealed class ConsoleScaleOutTests : IDisposable
     {
         databases.Dispose();
         SqliteConnection.ClearAllPools();
-        try { Directory.Delete(root, true); } catch (IOException) { }
+        TestFolders.Delete(root);
     }
 
     private static async Task<(int Exit, string Out, string Err)> Run(Func<string, string?>? environment, params string[] args)

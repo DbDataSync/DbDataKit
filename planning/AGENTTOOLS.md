@@ -93,10 +93,10 @@ keep that model from being a rework (R1 to R8).
   list|describe|query|explain|members`, `view list|validate`, `dashboard draft`, `report draft`, `layout add`, `view pin`, `entity-model
   list|describe`, `entity-row list|show|history|write`, `entity-draft list|show|discard|submit`, `change-request list|show`, over the serving services and the group's store as the person (`GroupStoreApi`'s role-free paths; its routes keep their own role
   checks), so their home groups decide the data sources, row rules and column masks. The management API maps them with `MapServerOperations` and
-  records each call in the state's audit (`ServerOperationAudit`, an agent's MCP client in the details); the Gateway's golden lists them. A change request and a draft are shown through the reader's rules (AGENTTOOLS-P93). `AgentReadsOnGatewayTests`
+  records each call in the state's audit (`ServerOperationAudit`, an agent's MCP client in the details); the Gateway's golden lists them. A change request and a draft are shown through the reader's rules (AGENTTOOLS-P94). `AgentReadsOnGatewayTests`
   (the console's servers suite): through `/mcp` an agent reads and writes on a Gateway as the person, the write waiting in the console's inbox, and a
   rule that refuses data stops its query on the console, naming the rule. `StoreAccessConformanceTests` reads one row and a change request through
-  the module as each person of the home, through their row and column rules, on SQL Server and PostgreSQL (AGENTTOOLS-P94).
+  the module as each person of the home, through their row and column rules, on SQL Server and PostgreSQL (AGENTTOOLS-P95).
 - **The Gateway's `mcp` module** (`POST /mcp`, `docs/serving-layer.md`, "The mcp module"): as the signed-in person by an identity-home token; each
   tool runs one of the Gateway's operations under the operation's own tool name (`semantic_model_query` runs `semantic-model query`) through the Gateway's
   pipeline, as an agent's call through the module (`McpTools.Via`); changes wait in the module's own inbox (`McpApprovals`), a draft is checked
@@ -119,13 +119,12 @@ keep that model from being a rework (R1 to R8).
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| AGENTTOOLS-7 | Console operations, area by area (one task branch each; the console's own users and invitations and the identity home's administration are built: "What exists today"): servers (with the join tokens, whose role ceiling is stored, so their operations are marked as storing roles), connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input properties that identify what it acts on (its target, for example a note's id), and its audit entry records the first one the call gives, as the management API does; nothing else of the input is recorded; when an area calls operations, the console's audit trail stops recording its routes (`DbDataKit/README.md`, "The audit trail") | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; in each area, a test sees a person's click on its screen recorded as one entry written by the operation and none by the trail, and a person's `reads-definitions` call not recorded while an agent's same call is; an operation that stores roles passes `OperationSurface.Audit` with the mark and is listed by `OperationSurface.RoleStoring` |
+| AGENTTOOLS-7 | Console operations, area by area (one task branch each; the console's own users and invitations, the identity home's administration and the console's servers with their join tokens are built: "What exists today"): connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input properties that identify what it acts on (its target, for example a note's id), and its audit entry records the first one the call gives, as the management API does; nothing else of the input is recorded; when an area calls operations, the console's audit trail stops recording its routes (`DbDataKit/README.md`, "The audit trail") | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; in each area, a test sees a person's click on its screen recorded as one entry written by the operation and none by the trail, and a person's `reads-definitions` call not recorded while an agent's same call is; an operation that stores roles passes `OperationSurface.Audit` with the mark and is listed by `OperationSurface.RoleStoring` |
 | AGENTTOOLS-8 | The rest of the Workspace's operations (the project's life from a draft to a build is built: "What exists today"): publishing a build of a project of every kind through the console's `/mcp` (the console's deploy, `POST /api/deploys`, becomes an operation of the delivery area of AGENTTOOLS-7, since the Workspace never calls a Runner or a Gateway; no Workspace action is written again as a console operation); preview (an app's built page, a Build draft's compile, lowered text, lineage and sample, a Sync draft's scripts, provisioning plan and Designer questions) and the other calls of the Workspace's screens as operations; the rest of the Workspace's screens calling the operations as they are built, with no role check of their own (the project list, a draft's changes, merge, history, move and push, builds, and the Build and Sync previews; "The first version of permissions"), the console's relay then forwarding each unchecked; the command line's `project create`, `project list` and `workspace list` calling them (planning/CLI.md: they become the operations' verbs, run on the server's directory as the machine's operator holding `admin`, so `project create <id>` becomes `project create --project <id>`, named in the release notes); the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay, its tools the Workspace's operations on one draft; the relay to the deleted Build server goes) | AGENTTOOLS-7 | L | `AgentAuthorsOnWorkspaceTests` also publishes the build of a build, a sync and a store project through `/mcp` as the person, the deploy waiting in the console's inbox; the Workspace's screens' tests pass unchanged on the operations; `WorkspaceServerTests` pass with the command line on the operations; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
 | AGENTTOOLS-9 | The Runner's and the Gateway's own operations (`DbDataKit.Operations`, used by their screens and command lines), offered on the console's `/mcp` by mapping them with `MapServerOperations`: packages, channels, runs; data sources, apps, semantic models. No server action is written again as a console operation; each server checks the person's roles | none | L | an MCP test through the console's `/mcp` publishes a package to `dev` and runs it, and adds a data source, each as the person, each change waiting in the console's inbox; the Runner's and the Gateway's `golden/mcp-tools.txt` list their operations |
-| AGENTTOOLS-11 | Screens: the agent data rule of a channel, a model provider and an MCP client; MCP client registration and tokens over `/api/agents/clients` (`docs/ui-editors.md` rows); the page asks for the external model connection a client is registered through, and from then on `POST /api/agents/clients` requires `connection`: the rule that uses an install's only connection when none is named is removed, with no fallback left | none | M | Playwright: register a client, set its rule to refuse, see the refusal in its record; a registration that names no connection is refused naming the field, with one connection or several |
 | AGENTTOOLS-13 | Remove `ui mcp` from every product (Build's own MCP server included) once the console's and the Gateway's MCP endpoints serve operations; with it `--ask`, `--report-to` and the console's `/api/agents/outside/` and the adapter of AGENTTOOLS-4 for the old token. `ui mcp` is simply removed: it is an unknown command, as any other, with no message naming a replacement, and its removal is noted in `docs/release-notes-pending.md` when it lands; voids `docs/agent-tools.md` ("Model Context Protocol: `ui mcp`", "Recording and asking in the console"), `DbDataBuild/docs/agents.md` (its MCP server), `McpServerTests`, `McpApprovalTests`, `McpReportTests` and Build's `McpServerTests`, each updated or deleted in the same pull request | none | M | `ui mcp` in each product is refused as an unknown command, as any other, and no test looks for a sentence naming a replacement; `docs/release-notes-pending.md` notes the removal; no code path starts a stdio MCP server; the goldens are of operations |
-| AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | none | S | `check_doc_inputs.py` passes |
-| AGENTTOOLS-23 | The console's configuration files are kept in git: the console's directory (connections, `agent-policy.yml`, `bindings.yml`, agent definitions and the other configuration it keeps as files, never `state.db`, the certificate or secrets) is a git repository, and every change the console makes to them, by a screen, an API call or on its own (such as removing a deleted connection's clients), is a commit naming who or what made it, so nothing is lost silently and an administrator can see and undo it; a change made by hand on the machine is shown as uncommitted until it is committed or reverted. Other services' configuration files follow later | none | M | a test changes a connection through the API and through the automatic removal, and each is a commit with its author; a hand edit shows as uncommitted; reverting a commit restores the file |
+| AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-23 | The other services' configuration files kept in git as the console's are (the console's are built: `DbDataKit/README.md`, "Configuration history"): which services' files, and on which screen their history is, are still to be planned | none | M | a test on each service changes a file through its API and sees a commit with its author; a hand edit shows as uncommitted; reverting a commit restores the file |
+| AGENTTOOLS-23 | The other services' configuration files kept in git as the console's are (the console's are built: `DbDataKit/README.md`, "Configuration history"): which services' files, and on which screen their history is, are still to be planned | none | M | a test on each service changes a file through its API and sees a commit with its author; a hand edit shows as uncommitted; reverting a commit restores the file |
 
 ## Needs from other subjects
 
@@ -279,6 +278,183 @@ them as names, through `ServerRoles.TryParse` and `ServerRoles.Names`.
 2. The Gateway's golden lists them too, after its own, so its file says everything a Gateway may offer.
 
 **Recommendation.** Option 1: one implementation has one line in one file.
+
+### AGENTTOOLS-P71: what the rule set on an MCP client's card applies to (default, awaiting the owner)
+
+**Context.** The agent data rules match a call by its model provider (the external model connection an outside agent comes through), by `agent:
+outside` and by channel; no rule names a client. The tab MCP clients of the Agents page lets an administrator set, on a client's card, what a call
+that reads data gets. The card writes the rule `match: { agent: outside, model-provider: <the client's connection> }` in `agent-policy.yml`.
+
+**Scenario.** Ana registers `claude-desktop` and Bo registers `cursor`, both through the connection `outside-agents`. An administrator opens
+Ana's card and sets its rule to refuse.
+
+**Options.**
+
+1. As built (the default): the rule is the connection's, so Bo's `cursor` is refused data too; the card says "Every outside agent through
+   `outside-agents`", and only administrators see the control, since the policy is theirs to save.
+2. A rule names a client (a new `match` key, `mcp-client: <id>`), so only `claude-desktop` is refused. The policy then holds per-person rows, and
+   a removed client leaves a rule behind.
+3. No rule on the card: the card only lists the rules that hold, and the rule is set on the policy tab.
+
+**Recommendation.** Option 1: a connection is what an administrator publishes for a group of agents, and a rule per client would undo the
+change that made rules match the connection.
+
+### AGENTTOOLS-P72: where the MCP clients screen is (default, awaiting the owner)
+
+**Context.** A person registers clients, issues and revokes their tokens and removes them on a screen of the console.
+
+**Scenario.** Ana wants to connect Claude Desktop to the console. She opens the Agents page.
+
+**Options.**
+
+1. As built (the default): a tab **MCP clients** of the Agents page, beside Approvals, Record and Models; the token form "Connect an outside
+   agent" on the Approvals tab stays and also asks for the connection.
+2. A page of its own under the person's account menu, since a client and its tokens are the person's, like their passkeys.
+3. The tab, and the token form on the Approvals tab removed, so there is one place to make a token.
+
+**Recommendation.** Option 3: one place to register a client and make its token, on the page where the outside agents' approvals and record
+already are.
+
+### AGENTTOOLS-P73: what the servers' operations record as their target (default, awaiting the owner)
+
+**Context.** An operation's audit entry records the value of the first input that names its target, and nothing else of the input. Two
+operations of the servers area are given no id: `server pair` gets an address and a pairing code, and `join-token create` gets a product, a
+role ceiling and a group. The id (the server's, the token's) exists only once the call has run.
+
+**Scenario.** Ana pairs `https://runner.example:7840` on the Servers screen; the Runner's id is `runner-1`. She then makes a join token for a
+Gateway on the Add a server screen; its id is `jt-0f3a9c...`.
+
+**Options.**
+
+1. As built (the default): the target is the input. The audit holds `server.pair` with `https://runner.example:7840` and `join_token.create`
+   with `gateway`. A report that follows one server reads its pairing by address and its later entries by id.
+2. The target is taken from the result when the call ran: `runner-1` and `jt-0f3a9c...`; a call that failed or was refused keeps the input's
+   value. The pipeline then reads the output for the audit, which it does for no other operation.
+
+**Recommendation.** Option 2 for these two: the id is what every later entry about the same server or token names.
+
+### AGENTTOOLS-P74: whether a refused call's audit entry names its target (default, awaiting the owner)
+
+**Context.** The decision point refuses a call that lacks a role before the input is read. The users' operations record such a refusal with
+no target, and the servers' do the same.
+
+**Scenario.** Vic, a viewer, presses Forget on the server `runner-1`. The audit holds `server.forget`, refused, by Vic.
+
+**Options.**
+
+1. As built (the default): the entry has no target. The auditor sees that Vic tried to forget a server, not which one.
+2. The pipeline reads the target input for the record before it decides, and the entry names `runner-1`. A refused call's input is then read
+   by code that runs before the decision, and only the one value named as the target is kept.
+
+**Recommendation.** Option 2: an auditor asks which server Vic tried to forget, and the value is the one the entry would record anyway.
+
+### AGENTTOOLS-P75: how a server's failure is answered when the console relays `server link` or `server join` (default, awaiting the owner)
+
+**Context.** Linking a Runner with a Gateway and joining an instance to a group are calls the console makes to the servers. Before they were
+operations, a server's refusal or a server that did not answer was answered 502. An operation's failure has a reason (not found, conflict,
+forbidden) and no status of its own, so it is answered 400.
+
+**Scenario.** Ana links `runner-1` with `gateway-1` while `gateway-1` is stopped. The screen shows "runner-1 could not pair with gateway-1:
+no answer".
+
+**Options.**
+
+1. As built (the default): 400 with that sentence, as any other failure of an operation.
+2. A failure reason for "another server failed" (`OperationFailures.Upstream`), answered 502 on the web and recorded as `failed`, for every
+   operation that calls another server.
+
+**Recommendation.** Option 2: a script that retries on 502 keeps working, and an agent reads the same sentence either way.
+
+### AGENTTOOLS-P76: which of an agent's server operations ask every time, and which count as deletes (default, awaiting the owner)
+
+**Context.** An agent's change asks its person according to the operation's traits and the policy's minimums; an operation can also ask every
+time whatever the policy says. Pairing hands the console's signing key to another machine.
+
+**Scenario.** Ana's agent, through her client, calls `server_forget` on `runner-1`, then `join_token_create` for a Runner.
+
+**Options.**
+
+1. As built (the default): `server confirm`, `server pair`, `server join`, `server forget` and `join-token create` ask every time, whatever
+   the policy; `server forget` and `server reject` count as deletes (the trait `deletes`), and `join-token cancel` as a delete too; `server
+   link` asks as the policy says for a change.
+2. As option 1, with `server forget` asking as the policy says for a delete instead of every time.
+
+**Recommendation.** Option 1: forgetting a server ends its screens and calls through the console for everyone, which is the kind of change a
+person should see each time.
+
+### AGENTTOOLS-P77: what the console commits when it acts on a connection file deleted by hand (default, awaiting the owner)
+
+**Context.** An MCP client is a row of the console's state, not a file. When a connection's file is deleted on the machine, the console removes
+the clients registered through it at the next call of one of them. The file's deletion is a change made by hand, which waits as uncommitted.
+
+**Scenario.** An operator deletes `connections/outside-agents.yml` on the machine. The next call of Ana's client `claude-desktop`, which was
+registered through it, is refused, and the client is removed.
+
+**Options.**
+
+1. As built (the default): the console commits the deletion in its own name, "Remove the connection 'outside-agents': its file was deleted on
+   the machine, and its MCP clients with it", so the history shows when and why the clients went.
+2. The console commits nothing; the deletion stays uncommitted until an administrator commits it, and the history does not say when the
+   clients were removed (the agents' record does).
+
+**Recommendation.** Option 1: the task asks that a change the console makes on its own be a commit, and the removal follows from the deletion.
+
+### AGENTTOOLS-P78: the address a configuration commit names its author by (default, awaiting the owner)
+
+**Context.** A git commit has an author's name and address. The console's people have an id and a display name; some have no email address.
+
+**Scenario.** Two people named Ana Silva change connections. A git client shows the console's history.
+
+**Options.**
+
+1. As built (the default): the name is the display name and the address `<person id>@dbdatakit.console`, so two people of one name are told
+   apart and the history screen shows the name; the console's own commits are `the console <console@dbdatakit.console>`.
+2. The person's email address when they have one, the id form otherwise.
+
+**Recommendation.** Option 1: the id never changes, and an email address in the repository would be copied wherever the repository goes.
+
+### AGENTTOOLS-P79: which files of the console's directory are kept in git (default, awaiting the owner)
+
+**Context.** The console's directory holds its configuration files, its state, its certificate, its secret store and the knowledge projects
+(`knowledge/`, `install-knowledge/`), which may be git repositories of their own.
+
+**Scenario.** An administrator looks for a change to the install's knowledge in the configuration history.
+
+**Options.**
+
+1. As built (the default): the repository keeps `connections/`, `agents/`, `skills/`, `agent-policy.yml` and `bindings.yml`; the console's
+   `.gitignore` leaves everything else out, the knowledge projects included. Their history is their own.
+2. The knowledge projects are kept too, as files of this repository; one that is a repository of its own would then have to stop being one.
+
+**Recommendation.** Option 1.
+
+### AGENTTOOLS-P80: undoing a commit while files changed on the machine wait (default, awaiting the owner)
+
+**Context.** Undoing a commit makes a new commit that reverts it and writes the files back. Files changed by hand are not yet in any commit.
+
+**Scenario.** Ana edited `bindings.yml` on the machine. On the History screen, Bo asks to undo yesterday's change to `connections/crm.yml`.
+
+**Options.**
+
+1. As built (the default): the undo is refused, "Commit or undo the changes made on the machine first", and the button is greyed with that
+   reason, until someone commits or reverts the hand edit.
+2. The undo goes ahead when the hand edits touch other files than the commit, and is refused only when they touch the same files.
+
+**Recommendation.** Option 2: Bo's undo has nothing to do with Ana's file, and the refusal stays for the case where both touch one file.
+
+### AGENTTOOLS-P81: where the configuration history screen is (default, awaiting the owner)
+
+**Context.** The history lists the commits of the console's configuration, opens one, undoes one and commits the files changed by hand.
+
+**Scenario.** Ana wants to see who changed the connection `crm` last week.
+
+**Options.**
+
+1. As built (the default): a page **History** under Settings, beside Audit (`/config-history`), for administrators; a path narrows it to one
+   file.
+2. As option 1, and each editor (Connections, Bindings, the agent policy) also shows its file's own history with a link to the page.
+
+**Recommendation.** Option 2, the per-file history added when each editor is next changed.
 
 ## The first version of permissions
 
@@ -472,7 +648,7 @@ way an agent that cannot open a browser gets in; personal access tokens may late
 
 **The `ask_<agent>` review step** runs on the agent's own model slot.
 
-**Screens.** Administrators build and publish connections on admin screens (with AGENTTOOLS-11's screens of the rules and clients); what an end user
+**Screens.** Administrators build and publish connections on admin screens (with the Agents page's tab MCP clients and its card Agent data rules); what an end user
 sees of an agent is a component an app renders (its assistant panel), not a screen of its own.
 
 **The connection's format** is today's external model connection's (`connections/<name>.yml`, `provider: external`), extended with the keys a
@@ -596,7 +772,7 @@ console stops at start with the message above, and the Agents page never opens.
 **Recommendation.** Option 1: the refusal names the module and the cause, no release is affected, and the owner's answer to P38 holds for every
 release's database.
 
-### AGENTTOOLS-P82: the console's read-only commands are no longer the built-in agent's tools (default, awaiting the owner)
+### AGENTTOOLS-P83: the console's read-only commands are no longer the built-in agent's tools (default, awaiting the owner)
 
 **Context.** The console's built-in agent called operations as the person. Before, its tools were seven console commands that only read, run with
 the console's own authority: `bundle show`, `knowledge check`, `knowledge orphans`, `knowledge context`, `service status`, `service check` and
@@ -614,7 +790,7 @@ the console's own authority: `bundle show`, `knowledge check`, `knowledge orphan
 
 **Recommendation.** Option 2: the knowledge verbs are what a documentation agent needs, and as operations they meet the data rules and the audit.
 
-### AGENTTOOLS-P83: whom an evaluation run acts as (default, awaiting the owner)
+### AGENTTOOLS-P84: whom an evaluation run acts as (default, awaiting the owner)
 
 **Context.** An evaluation run of an agent (`ConsoleEvaluation`) starts its conversations as the person `evaluation`, who is no user. Now that the
 agent's tools are operations called as the person, every operation with a need is refused by role in an evaluation.
@@ -630,7 +806,7 @@ agent's tools are operations called as the person, every operation with a need i
 
 **Recommendation.** Option 3: a test of an agent should not change the console or depend on who ran it.
 
-### AGENTTOOLS-P84: who may talk to the built-in agent (default, awaiting the owner)
+### AGENTTOOLS-P85: who may talk to the built-in agent (default, awaiting the owner)
 
 **Context.** Starting a conversation, sending a message and cancelling one needed `admin`, because the agent's tools held the console's authority.
 They now need `viewer` (any signed-in person), since the agent reaches only what its person may. The Agents page's Chat tab follows: every person
@@ -647,7 +823,7 @@ which is refused with "'user update' needs the role 'admin'", and the agent tell
 
 **Recommendation.** Option 1: the agent can do nothing the person cannot do in the console's screens.
 
-### AGENTTOOLS-P85: which model provider the agent data rules match for a built-in agent's call (default, awaiting the owner)
+### AGENTTOOLS-P86: which model provider the agent data rules match for a built-in agent's call (default, awaiting the owner)
 
 **Context.** The agent data rules match a call by the model provider it goes to (`model-provider`, `model-location`). A model slot can list
 providers in order, falling to the next when one fails.
@@ -663,7 +839,7 @@ providers in order, falling to the next when one fails.
 
 **Recommendation.** Option 1: the data goes to the provider that answered, and option 2 would refuse calls for providers that never see them.
 
-### AGENTTOOLS-P86: when the console knows a server's operations for `agent check` (default, awaiting the owner)
+### AGENTTOOLS-P87: when the console knows a server's operations for `agent check` (default, awaiting the owner)
 
 **Context.** `agent check` and the Agents page's reports know the operations of a paired server from the list the console kept the last time it
 asked that server (`ConsoleServerOperations.Known()`). The console asks when a conversation starts or an MCP client lists its tools.
@@ -679,7 +855,7 @@ asked that server (`ConsoleServerOperations.Known()`). The console asks when a c
 
 **Recommendation.** Option 2: the check gives the same answer whatever was done before it.
 
-### AGENTTOOLS-P87: what the console's command line counts in an agent's budget (default, awaiting the owner)
+### AGENTTOOLS-P88: what the console's command line counts in an agent's budget (default, awaiting the owner)
 
 **Context.** `dbdatakit knowledge check` reports each agent's fixed part (instructions, skills and the description of its tools) against its
 budget. The command line runs without the console's services, so it knows no operation and counts no operation tool.
@@ -694,7 +870,7 @@ budget. The command line runs without the console's services, so it knows no ope
 
 **Recommendation.** Option 2: the console's own operations are known without a running console.
 
-### AGENTTOOLS-P88: an agent never decides a change request (default, awaiting the owner)
+### AGENTTOOLS-P89: an agent never decides a change request (default, awaiting the owner)
 
 **Context.** The Gateway's operations read change requests (`change-request list`, `change-request show`) but have none that approves or rejects
 one. The Store's own code also refuses an agent's decision ("An agent cannot decide a change request."). A person decides on the console's
@@ -711,7 +887,7 @@ Approvals page.
 
 **Recommendation.** Option 2 when the Approvals page moves onto operations; option 1 until then.
 
-### AGENTTOOLS-P89: `change-request list` does not say whether the caller may decide (default, awaiting the owner)
+### AGENTTOOLS-P90: `change-request list` does not say whether the caller may decide (default, awaiting the owner)
 
 **Context.** The store module's route answers `can_decide` beside each list of change requests. The operation leaves it out: working it out
 is a role check in the handler, which the audit of operations refuses. It gives `decision_needs` instead ("an administrator", "an author or an
@@ -728,7 +904,7 @@ and nothing says that Bo himself may not decide.
 
 **Recommendation.** Option 2: the screens need the answer, and a result stage keeps the handler free of role checks.
 
-### AGENTTOOLS-P90: the traits of the Gateway's new reading operations (default, awaiting the owner)
+### AGENTTOOLS-P91: the traits of the Gateway's new reading operations (default, awaiting the owner)
 
 **Context.** The agent data rules act on the trait `reads-data`. Each of the new operations had to be given its traits.
 
@@ -744,7 +920,7 @@ and nothing says that Bo himself may not decide.
 
 **Recommendation.** Option 1: the plan shows the rules' tables and columns, not their rows.
 
-### AGENTTOOLS-P91: removing a draft counts as a delete (default, awaiting the owner)
+### AGENTTOOLS-P92: removing a draft counts as a delete (default, awaiting the owner)
 
 **Context.** `entity-draft discard` removes a draft's writes. It carries `deletes` besides `writes-data`, so an agent's call asks every time, as
 every delete does.
@@ -759,7 +935,7 @@ asked again for `d2`.
 
 **Recommendation.** Option 1: a discarded draft cannot be brought back.
 
-### AGENTTOOLS-P92: how many values `semantic-model members` lists when no limit is given (default, awaiting the owner)
+### AGENTTOOLS-P93: how many values `semantic-model members` lists when no limit is given (default, awaiting the owner)
 
 **Context.** `semantic-model members` lists the values of an attribute. Its `limit` is optional.
 
@@ -773,7 +949,7 @@ asked again for `d2`.
 
 **Recommendation.** Option 1: a model's context window is the scarcer resource, and the agent can ask for more.
 
-### AGENTTOOLS-P93: what a reader with row rules sees of a change request or a draft (default, awaiting the owner)
+### AGENTTOOLS-P94: what a reader with row rules sees of a change request or a draft (default, awaiting the owner)
 
 **Context.** A change request and a draft hold proposed changes with their values. `change-request show` and `entity-draft show` give them
 through the reader's rules: each change's values through the column rules of its entity, and a change of an entity with row rules only when
@@ -795,7 +971,7 @@ change of E1 with its region as `********` and `withheld: 2`. Bea, who reads bot
 **Recommendation.** Option 2 for inserts, and option 3 once the Approvals page moves onto the operation: an approver should not approve
 values they may not read.
 
-### AGENTTOOLS-P94: testing the row and column rules through the console's `/mcp` (awaiting the owner)
+### AGENTTOOLS-P95: testing the row and column rules through the console's `/mcp` (awaiting the owner)
 
 **Context.** The task that brought the Gateway's rows and change requests to agents asked for `AgentReadsOnGatewayTests` to read a row and a change request through the console's `/mcp`
 as the person, through their row and column rules. The console relays a call by its own account id. A Gateway refuses master data to anyone who

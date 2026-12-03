@@ -31,7 +31,7 @@ public sealed record AnswerBody(bool Approve, string? Note = null);
 /// </summary>
 [ApiController]
 [Route("api/agents")]
-public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models, IUserAccounts users, ConsoleInstances instances, McpClientConnections external, IBuildRelay? relay = null) : ControllerBase
+public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models, IUserAccounts users, ConsoleInstances instances, McpClientConnections external, IBuildRelay? relay = null, ConsoleConfigRepository? config = null) : ControllerBase
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
@@ -82,7 +82,11 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     {
         if (!AgentDefinitionLoader.IsName(name)) return BadRequest(new { error = "An agent's name is lower case letters, digits and hyphens." });
         var (saved, detail) = agents.Save(name, body.Yaml);
-        if (saved) agents.Store.RecordAudit(null, null, "agent-saved", PersonId, name, "1", "console", null, null, "the definition was saved");
+        if (saved)
+        {
+            agents.Store.RecordAudit(null, null, "agent-saved", PersonId, name, "1", "console", null, null, "the definition was saved");
+            config?.Commit([Path.Combine(agents.AgentsFolder, name)], $"Save the agent '{name}'");
+        }
         return saved ? Ok(detail) : UnprocessableEntity(detail);
     }
 
@@ -109,6 +113,7 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     public IActionResult SavePolicy([FromBody] YamlBody body)
     {
         var (saved, diagnostics, changes, needsConfirmation) = agents.SavePolicy(body.Yaml, body.Confirmed, PersonName);
+        if (saved) config?.Commit([agents.PolicyFile], body.Confirmed ? "Change the install agent policy (a loosening, confirmed)" : "Change the install agent policy");
         if (needsConfirmation) return Conflict(new { error = "This change makes the install less strict. Confirm it to save it; who confirmed and what changed is recorded.", needsConfirmation = true, diagnostics, changes });
         return saved ? Ok(new { saved, diagnostics, changes }) : UnprocessableEntity(new { saved, diagnostics, changes });
     }
@@ -153,6 +158,7 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     public async Task<IActionResult> InstallBuildHelper([FromBody] InstallBuildHelperBody body, CancellationToken cancellation)
     {
         var (done, problem) = await agents.InstallBuildHelperAsync(new BuildTarget(body.Server, body.Project, null), PersonId, cancellation);
+        if (done) config?.Commit([Path.Combine(agents.AgentsFolder, BuildAgentTools.HelperName), agents.SkillsFolder], "Install the build helper agent");
         return done ? Ok(agents.Read(BuildAgentTools.HelperName)) : Conflict(new { error = problem });
     }
 
@@ -272,16 +278,16 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     {
         try
         {
-            // a token of the person's client of that name, or of a new client registered through the external model connection named, or through the only one there is
+            // a token of the person's client of that name, or of a new client registered through the external model connection named
             string? connection = null;
             if (agents.Store.ClientNamed(PersonId, body.Name ?? "") is null)
             {
                 var available = external.Available();
                 if (available.Count == 0) return BadRequest(new { error = McpClientsController.NoConnection });
                 var named = body.Connection?.Trim();
-                connection = string.IsNullOrEmpty(named) ? (available.Count == 1 ? available[0].Name : null) : available.FirstOrDefault(c => c.Name == named)?.Name;
+                connection = string.IsNullOrEmpty(named) ? null : available.FirstOrDefault(c => c.Name == named)?.Name;
                 if (connection is null)
-                    return BadRequest(new { error = $"Name the external model connection the client '{body.Name?.Trim()}' connects through: you may use {string.Join(", ", available.Select(c => $"'{c.Name}'"))}." });
+                    return BadRequest(new { error = $"'connection' is required: name the external model connection the client '{body.Name?.Trim()}' connects through; you may use {string.Join(", ", available.Select(c => $"'{c.Name}'"))}." });
             }
             var (row, secret) = agents.Store.CreateToken(PersonId, body.Name ?? "", connection, body.Days is { } d ? TimeSpan.FromDays(d) : null);
             agents.Store.RecordAudit(null, null, "token-made", PersonId, "console", "1", "console", null, null, $"a token named '{row.Name}' was made for an outside agent");

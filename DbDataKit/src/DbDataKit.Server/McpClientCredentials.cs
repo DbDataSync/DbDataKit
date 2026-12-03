@@ -28,7 +28,7 @@ public sealed class McpClientCredentials(AgentStore store, IUserAccounts users, 
         switch (external.StateOf(signIn.Connection))
         {
             case ExternalConnectionState.Removed:
-                external.RemoveClientsOf(signIn.Connection, "its file was gone at the next call");
+                external.RemoveDeletedByHand(signIn.Connection);
                 return null;
             case ExternalConnectionState.NotUsable:
                 return null;

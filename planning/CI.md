@@ -46,7 +46,7 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
 
 **Tier 1: every pull request, always.** Fast checks that need no build of the products:
 
-- the repository checks (`scripts/check_*.py` and their tests) and the planning checks (`check_plans`, `check_no_wip`);
+- the repository checks (`scripts/check_*.py` and their tests) and the planning checks (`check_plans`, `premerge_no_wip`);
 - formatting and lint of what changed.
 
 These run in a few minutes. A pull request that changes only docs or planning runs this tier and nothing else.
@@ -129,6 +129,7 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-27 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-27" (first seen 2026-12-02, on the pull request of `work/runner`, #543, which does not change the Gateway): Gateway `ViewsModuleTests.A_gateway_with_no_delivery_channels_enqueues_by_the_kind_the_console_stored_and_sends_nothing_itself` (Windows) creates two subscriptions already due, calls `RunPassAsync` and finds the first one's `LastOutcome` still null where `sent` is expected. Cause not known; one guess to check first is that the gateway's own scheduled pass claimed the subscription in the same moment, so the test's pass saw nothing due and the other pass had not recorded its outcome yet. Find where the outcome goes (the log, the subscription's row, the delivery store) and make the test wait on the outcome it means rather than on one pass; a worker with high reasoning effort does it | none | S | the cause is named in the fix's commit; the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the fix is explained from the log; its entry says "fix merged" |
 | CI-28 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-28" (first seen 2026-12-02, on the pull request of `work/sandbox`, #552): in the job `sandbox-wslc`, the wslc probe run as the service `WslcProbe` under a local account with its session storage in the account's profile stopped writing after its container timings, so `session.Terminate()` of the wslc SDK (`Program.cs` of `DbDataKit.Sandbox.WslcProbe`) is the first step to suspect; the service ran until `Wait-Service` gave up at 600 s. Windows servicing (Windows Modules Installer) ran on the runner at the same time. Find whether `Terminate` hangs, give the step a timeout of its own that writes what it was waiting on into the report, and make the check fail with that line rather than after 600 s | none | S | the cause is named in the fix's commit, or the probe reports the step that hung; its entry says "fix merged" |
 | CI-29 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-29" (first seen 2026-12-02, on the pull request of `work/sandbox`, #552): the `dist-msi` job `windows (dbdatagateway)` hung in "Install, upgrade and remove DbDataGateway" until the job's timeout cancelled it, and a cancelled job leaves no log, so the step that hung is not known. Give every wait in `dist/tests/msi-e2e.ps1` (msiexec, the service starting and stopping, the port answering) a bound of its own that fails with a line naming what it waited for, and give the step a `timeout-minutes` below the job's, so a hang fails the step with its log kept | none | S | a test of the script, or a run with a wait made to hang, shows the step failing with the line naming the wait before the job's timeout; its entry says "fix merged" |
+| CI-32 | GitHub has started none of this repository's scheduled workflows since 2026-12-02 04:23 UTC (Promotion, Status page, Backup branch cleanup, the Build conformance run), and turning each workflow off and on again did not help. Until it is fixed, a Claude scheduled task ("DbDataKit: start promotion, status and branch cleanup", 03:41 and 15:41 UTC) starts Promotion with the same check as its `start` job, and dispatches Status page and Backup branch cleanup. Find why the schedules stopped (the default branch's workflow files, the repository's Actions settings, GitHub's own notices on inactive or throttled schedules) and fix it; then remove the scheduled task, and say in `docs/ci-lessons.md` what stopped the schedules | none | S | each scheduled workflow has started on its own schedule for two days in a row (the runs' `event` is `schedule`), and the Claude scheduled task is deleted |
 
 ## Proposed decisions
 
@@ -363,6 +364,45 @@ Promotion run; now the table is at most a day old.
 
 **Recommendation.** 2: planning pushes to `main` are the most frequent change to what the page shows, and the two extra triggers cost about a
 minute of a small runner a day.
+
+### CI-P28: the shallow checkout of Repository checks keeps `--history-optional` through the runner (default, awaiting the owner)
+
+**Scenario.** Repository checks checks out one commit (`fetch-depth: 1`). `check_plans.py` cannot find a merged task in a history it does not have,
+so the job used to run it with `--history-optional`, which makes that a warning. The job now runs `python3 -I scripts/checks.py --tests`, which runs
+each check with no arguments.
+
+**Options.**
+1. (Built) `checks.py --history-optional` passes the flag to the checks that read the git history (`HISTORY_CHECKS`, today `check_plans` alone); a
+   test checks that each of them still accepts it. The job runs `checks.py --tests --history-optional`.
+2. Check out the whole history in that job (`fetch-depth: 0`) and run `checks.py --tests` with no flag: the job then fails on what a full clone fails
+   on, and the checkout takes longer.
+
+**Recommendation.** 1: the job keeps what it did before, and a person on a full clone runs the same command without the flag.
+
+### CI-P29: the job "No work in progress" runs only the premerge check (default, awaiting the owner)
+
+**Scenario.** **Pull request** and **Promotion** call Planning work in progress, whose job "No work in progress" ran `check_no_wip.py`. It now runs
+`python3 -I scripts/checks.py --premerge --only no_wip`. Repository checks runs `checks.py --tests` without `--premerge`, so a pull request runs each
+check once.
+
+**Options.**
+1. (Built) The wip job runs the premerge check alone, through the runner; a new `premerge_*.py` needs its own `--only` line there.
+2. The wip job runs `checks.py --premerge`: every check and every premerge check, so a new premerge check runs with no workflow change, and the
+   other checks run twice on each pull request (about 6 seconds).
+
+**Recommendation.** 1 while `premerge_no_wip` is the only premerge check; 2 once there is a second.
+
+### CI-P30: the runner shows a passing check's output only when it warns (default, awaiting the owner)
+
+**Scenario.** `check_old_plan_refs.py` passes and prints a warning when a baseline line can shrink, which the reviewer acts on. `checks.py` prints
+one line per check and hides a passing check's output.
+
+**Options.**
+1. (Built) The output of a check is shown under its line when it fails or when it holds the word "warn" in any case.
+2. Always show every check's output: the warnings stay, and the list of checks is lost among the lines.
+3. Never show a passing check's output: a warning is seen only by running the check alone.
+
+**Recommendation.** 1.
 
 ## Open designs
 

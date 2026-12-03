@@ -58,8 +58,7 @@ public sealed class AgentAuthorsOnWorkspaceTests : IAsyncLifetime
         http?.Dispose();
         if (console is not null) { await console.StopAsync(); await console.DisposeAsync(); }
         if (workspace is not null) { await workspace.StopAsync(); await workspace.DisposeAsync(); }
-        try { Directory.Delete(root, true); }
-        catch (IOException ex) { Console.Error.WriteLine($"The test folder {root} was not removed: {ex.Message}"); }
+        TestFolders.Delete(root);
     }
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Send(HttpMethod method, string path, object? body = null, string? bearer = null)

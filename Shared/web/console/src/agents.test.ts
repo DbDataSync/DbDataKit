@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildTarget, targetLine, connectLines, providerTemplate, cost, eventWord, percent, promptingMeaning, promptingName, sessions, statusWord, tokenState, waitingOn, type AgentToken, type Approval, type AuditRow } from './agents'
 import { againstLimit } from './agents'
-import { emptyPolicy, policyFromYaml, policyToYaml, settingMeaning } from './policyForm'
+import { emptyPolicy, isClientRule, policyFromYaml, policyToYaml, ruleMatch, ruleReadsData, settingMeaning, withClientRule, withRuleMatch, withRuleReadsData } from './policyForm'
 import { contextLine, isPolicyItem, parseInPlay, policyItemId, policyItemText, workActions, workWord, type WorkItem } from './knowledge'
 
 const row = (over: Partial<AuditRow> = {}): AuditRow => ({
@@ -201,5 +201,25 @@ describe('AG18 to AG21: the usage line and the policy switches', () => {
     expect(back.tenantOnly).toBe(true)
     expect(back.memoryPerson).toBe(false)
     expect(back.memoryWork).toBe(true)
+  })
+})
+
+describe('agent data rules on the form', () => {
+  it("sets a key of a rule and drops it when emptied, keeping the rule's actions", () => {
+    const rule = withRuleMatch({ match: { channel: 'prod' }, actions: { 'reads-data': 'refuse', 'other': 'x' } }, 'model-provider', 'local-model')
+    expect(rule).toEqual({ match: { channel: 'prod', 'model-provider': 'local-model' }, actions: { 'reads-data': 'refuse', other: 'x' } })
+    expect(ruleMatch(withRuleMatch(rule, 'channel', ''), 'channel')).toBe('')
+    expect(ruleReadsData(withRuleReadsData(rule, 'ask'))).toBe('ask')
+  })
+
+  it('the rule of a client is the one on its connection for every outside agent, changed in place or added', () => {
+    const form = { ...emptyPolicy(), agentDataRules: [{ match: { channel: 'prod' }, actions: { 'reads-data': 'refuse' } }] }
+    const added = withClientRule(form, 'outside-agents', 'refuse')
+    expect(added.agentDataRules).toHaveLength(2)
+    expect(isClientRule((added.agentDataRules as unknown[])[1], 'outside-agents')).toBe(true)
+    const changed = withClientRule(added, 'outside-agents', 'allow')
+    expect(changed.agentDataRules).toHaveLength(2)
+    expect(ruleReadsData((changed.agentDataRules as unknown[])[1])).toBe('allow')
+    expect(policyToYaml(changed)).toContain('outside-agents')
   })
 })

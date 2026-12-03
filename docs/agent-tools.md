@@ -148,8 +148,21 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
   data rules, the approvals and the audit. Example: an agent with Tess's client token calls `GET /api/agents/definitions` and gets 403 ("A token
   made for an outside agent reaches only what an outside agent needs"); the same call in Tess's browser works.
 
-There is no screen for clients yet: use the API with your signed-in session. The token that "Connect an outside agent" on the Agents page makes
-is a token of your client with the token's name: naming it `claude-desktop` registers the client `claude-desktop` if you have none, through an external connection like any client. The page shows the endpoint (`https://<console>/mcp`) and the `Authorization: Bearer` line to put in the agent's configuration.
+The tab **MCP clients** of the Agents page lists your clients with their connection, the rules that hold for them and their tokens. You register
+a client there by picking its connection, issue it a token, revoke a token and remove the client. An administrator also sets there the rule for
+every outside agent through the client's connection (`match: { agent: outside, model-provider: <connection> }`). A change that makes the install
+less strict is saved only after a confirmation, as on the policy tab.
+
+The token that "Connect an outside agent" on the Agents page makes is a token of your client with the token's name: naming it `claude-desktop`
+registers the client `claude-desktop` if you have none, through the external connection you pick beside the name. The page shows the endpoint
+(`https://<console>/mcp`) and the `Authorization: Bearer` line to put in the agent's configuration.
+
+A registration always names its connection, even when only one exists. One that names none is refused, naming the field and the connections you
+may use:
+
+```
+The client was not registered: 'connection' is required, the external model connection it connects through ('outside-agents').
+```
 
 ## The console's MCP endpoint
 
@@ -162,7 +175,8 @@ claude mcp add --transport http dbdatakit https://console.example.com/mcp --head
 ```
 
 The tools are the console's operations: the same lines as the second part of the console's file of tools (`golden/mcp-tools.txt`, below), today
-`user_list`, `user_update`, `user_credential_remove`, `invite_create`, `invite_list` and `approval_status`. Every tool runs as you, with your role
+`user_list`, `user_update`, `user_credential_remove`, `invite_create`, `invite_list`, the servers' tools ([The console's servers](#the-consoles-servers))
+and `approval_status`. Every tool runs as you, with your role
 in the console. An agent of a viewer that calls `user_list` reads:
 
 ```
@@ -202,6 +216,26 @@ Example: Ana's agent, connected through her MCP client `claude-desktop`, writes 
 approves it. The Workspace's `management-audit.log` then has an entry `file.write` by Ana, with `MCP client 'claude-desktop'` in its details.
 When Ana asks the console's chat, answered by the model provider `claude-prod`, to write the same file and approves it, the entry has
 `built-in agent on 'claude-prod'` in its details. When Ana saves the file on the Workspace's Files screen, its entry names neither.
+
+### The console's servers
+
+The servers the console manages and the join tokens they join with are operations of the console. The Servers screens call them as the signed-in
+person, and an agent calls the same tools through `/mcp`. Every one needs `admin` on the console, because pairing gives the console's signing key to
+another machine.
+
+| Tool | What it does |
+| --- | --- |
+| `server_list`, `server_pending_list` | the servers the console manages, with how each is; the servers that announced themselves and wait |
+| `server_confirm`, `server_reject` | pair with a server that waits, or forget it without pairing |
+| `server_pair` | pair with a server by its address and a pairing code made on it |
+| `server_link` | pair a Runner with a Gateway, so the Runner tells the Gateway's cache when it wrote data |
+| `server_join` | hand an instance the key of its Runner group |
+| `server_forget` | forget a server: its screens and its calls through the console end |
+| `join_token_list`, `join_token_create`, `join_token_cancel` | the join tokens that wait, make one with the command that spends it, cancel one |
+
+An agent's `server_confirm`, `server_pair`, `server_join`, `server_forget` and `join_token_create` ask you every time. `join_token_create` keeps a
+role ceiling, the most the console may do on the server that joins, so it is marked as storing roles. The install's audit has one entry for each
+call, written by the operation, with the server's id, the address given to `server_pair` or the token's product as its target.
 
 ### The Workspace's tools
 
@@ -505,8 +539,9 @@ is refused, naming `agent-policy.yml`; write each rule as an item of the list. F
 matched by the connection it comes through (`model-provider`), or every outside agent by `agent: outside`.
 
 Changing a rule is a change of the install policy: removing a `refuse` or changing it to `allow` is listed as making the install less strict, and is
-saved only after a confirmation. The policy form of the Agents page keeps the rules when it saves; change them in `agent-policy.yml` in the
-console's directory.
+saved only after a confirmation. The card **Agent data rules** on the policy tab of the Agents page shows each rule as a row: a field for each key
+of its `match` (left empty, it matches every value) and what a call that reads data gets. An administrator adds, changes and removes rules there,
+then reviews and saves the policy as any other change of it.
 
 ## Where agents run
 

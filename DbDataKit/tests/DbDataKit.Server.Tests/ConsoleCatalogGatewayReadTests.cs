@@ -65,7 +65,7 @@ public sealed class ConsoleCatalogGatewayReadTests : IAsyncLifetime
         await workspace.DisposeAsync();
         await gateway.DisposeAsync();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        try { Directory.Delete(directory, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        TestFolders.Delete(directory);
     }
 
     /// <summary>
