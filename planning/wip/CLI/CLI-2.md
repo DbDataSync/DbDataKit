@@ -45,6 +45,9 @@ Test runs:
 - `ChildProgram.cs` is unchanged; only `BuildTool.cs` was deleted.
 - `DbDataWorkspace.Server`: `WorkspaceSettings.cs`, `WorkspaceServer.cs` (the `StandardProjectKinds.Create` line), `WorkspaceOutbound.cs`.
 - `.github/workflows/dbdataworkspace-ci.yml`.
+- `DbDataWorkspace/tests/DbDataWorkspace.Tests/WorkspaceHarness.cs`: one line, `BuildEngine = ScriptBuildEngine.Of(buildExecutable)`.
+- The Sync drafter changes `ChildProgram.cs` (summary only), `StandardProjectKinds.cs`, `WorkspaceServer.cs`, `WorkspaceSettings.cs`, `WorkspaceHarness.cs` and `FakeSync.cs`. Build's changes in those files are each one parameter, line or property, so the branches should merge with small conflicts at most.
+- The adapter's removal is CLI-10, which already exists. No new task was added; the Sync drafter's CLI-16 is Sync's.
 
 ## Left
 
