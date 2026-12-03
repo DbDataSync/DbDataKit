@@ -95,16 +95,31 @@ A subagent (`.claude/agents/worker.md`) limited to one subject, often one task. 
 - starts each commit message with the task id (`<SLUG>-<n>: ...`), reads `docs/ci-lessons.md` before it pushes and runs the repository checks;
 - merges `next` into its branch whenever `next` moves (`next` always contains `main`); it never rewrites a pushed branch (no amend, squash, rebase or reset of pushed commits).
 
+### A drafting worker
+
+A worker the owner asks for by name, to get several tasks partly built quickly (`.claude/agents/drafter.md`). It writes as much of each task's code as
+it can and checks only that it compiles. Beyond that, it runs at most a few test classes and `python3 -I scripts/checks.py`, never a full suite. It uses
+one branch for the whole batch, `backup/draft-<area>` (`backup/draft-console`), keeps a wip file for each task saying what is built, what is left and
+the defaults it took, and opens no pull request. A session starts a drafting worker only when the owner asks for one. A worker then finishes the batch
+on the same branch, one task at a time: it runs the tests each task needs and resolves its wip file. When no wip file is left, the branch goes to the
+reviewer whole, as one ready branch for the next batch.
+
 ### The reviewer
 
 A subagent (`.claude/agents/reviewer.md`) that combines and merges. It builds no features. It works in two steps:
 
-1. **Combines** the ready task branches of a subject into `work/<slug>`, one at a time, building and running the affected tests after each merge.
-2. **Prepares the merge** of the pull request from `work/<slug>` into its target (`next`; a pull request opened into `main` before `next` existed
-   finishes into `main`; it opens or updates it; the title starts with the slug), one pull request at a time: it merges the target in and waits for CI to be green. A move of the target
+1. **Combines** the ready task branches into one batch branch, `work/batch-<n>`, made from `next`. It takes every ready branch across subjects, in
+   priority order (`planning/README.md`), one at a time, building and running the affected tests after each merge. A branch that conflicts with another
+   subject's design, or that breaks a test, is left out and reported. The others go on.
+2. **Prepares the merge** of the batch's pull request into `next`. The title lists the slugs (`SEMANTICS, CI, AGENTTOOLS: ...`), and the description
+   lists each subject's tasks. It merges `next` in and waits for CI to be green. Only one batch is open at a time. Branches that become ready meanwhile
+   wait for the next batch, unless the session asks to add them before CI starts. A move of `next`
    only in `planning/`, `docs/` or `*.md` files with no conflict does not need a new run. A test failure in code the pull request does not change gets a
    flake entry and a fix task and is reported; it is not rerun, because CI already retried it once in the job. An infrastructure failure gets one
    rerun. When CI is green it reports "ready", and the session makes the merge call.
+
+**A failure on `next` after a merge.** It is fixed forward: the session starts a worker on the cause, and the fix goes in the next batch, first. A merged
+pull request is reverted only when no fix is ready and `next` blocks a batch that cannot wait, and then only with the owner's word.
 
 Besides, it:
 
@@ -123,8 +138,8 @@ Besides, it:
 ## Branches
 
 The branches, what each holds and who writes it are in `CLAUDE.md`, "Branches"; every agent and session uses those names. A task branch is
-`backup/<slug>-<n>`, the slug in lower case, then the task number (`backup/installer-3`). A subject's combined branch is `work/<slug>`
-(`work/installer`); its pull request goes into `next`, and its title starts with the slug. How `main` reaches `next` and what runs on each is in
+`backup/<slug>-<n>`, the slug in lower case, then the task number (`backup/installer-3`). The reviewer's combined branch is `work/batch-<n>`
+(`work/batch-12`): the ready branches of one or more subjects, for one pull request into `next` whose title lists the slugs. How `main` reaches `next` and what runs on each is in
 `docs/ci-lessons.md`, "The next branch".
 
 **Few branches.** Tasks done one after another by the same worker share one branch: the first task's `backup/<slug>-<n>`, with each later task's commits on top of it, each commit still starting with its own task id. A new branch is made only when workers run at the same time, one branch per worker. When such a worker finishes, the session merges its branch into the run's branch locally, pushes the result, and lists the finished branch in `scripts/branches-to-delete.txt` in the same change. A session never leaves a finished branch behind.
@@ -132,10 +147,9 @@ The branches, what each holds and who writes it are in `CLAUDE.md`, "Branches"; 
 **Pushing.** Nothing stays only on one machine. Every commit is pushed to its own branch as soon as it is made, and before any wait, report or stop; a commit meant for `main` that has to wait (for CI to go idle, for a review) is first pushed to a `backup/<topic>` branch. Every report to a session names the branch and commit where its work is pushed, so the owner never has to ask whether something is stored.
 
 A cloud session or worker whose harness started it on a branch of another name switches to the standard name before its first push and keeps pushing there.
-One worker on a subject takes the same path: its ready branch is merged into `work/<slug>` once, and that is the pull request.
 
-A task branch is **ready** when its head has no wip file for that task. When the pull request of `work/<slug>` merges, the `backup/<slug>-<n>` branches of
-the tasks its commits name are deleted (`docs/branch-cleanup.md`); `work/<slug>` itself goes with the pull request.
+A task branch is **ready** when its head has no wip file for that task. When the pull request of a batch merges, the `backup/<slug>-<n>` branches of
+the tasks its commits name are deleted (`docs/branch-cleanup.md`); the batch branch itself goes with the pull request.
 
 ## The wip file
 
@@ -190,12 +204,11 @@ change an environment are used the same way: after the plan names the change and
 
 **One worker on a subject.** The session starts a worker on a task. The worker creates `backup/<slug>-<n>` from `next`, builds, commits with the task id,
 pushes at every stopping point, keeps the wip file, and reports defaults and questions to the session, which takes them to the owner. When the task is
-done, the worker resolves the wip file and reports the branch ready. When the owner says so, a reviewer merges the branch into `work/<slug>`, builds and
-tests, opens the pull request into `next` and merges it.
+done, the worker resolves the wip file and reports the branch ready. When the owner says so, the reviewer takes the branch into the next batch.
 
 **Several workers on one subject.** The session starts one worker per task, on separate tasks that do not change the same code (otherwise the second waits
-for the first to be ready, or one worker takes both). Each has its own `backup/<slug>-<n>`. As branches become ready, the reviewer merges them into
-`work/<slug>` one at a time, building and testing after each; it may merge the pull request with the ready tasks so far and open the next one for the rest.
+for the first to be ready, or one worker takes both). Each has its own `backup/<slug>-<n>`. As branches become ready, the reviewer takes them into
+the next batch; the ready tasks so far can merge while the rest are still being built.
 
 **Two subjects changing the same shared code.** The second pull request to merge merges `main` and adapts. A conflict between the two designs goes to the
 owner as a proposed decision in the subject that came second.
@@ -269,7 +282,7 @@ or the reviewer) does so only on the owner's word.
 Before it merges a pull request into `next` (or into `main`, for one opened before `next` existed), the reviewer checks:
 
 - no file under `planning/wip/` (`python3 -I scripts/check_no_wip.py`);
-- CI green on the combined result (`main` merged into `work/<slug>`, or the merge queue);
+- CI green on the combined result (`next` merged into the batch branch);
 - consistency across subjects and product docs: shared files, cross references, a change that contradicts another subject's design or what a product doc
   says the product does;
 - every proposal removed from a subject file is backed by a recorded owner answer (`Answer from the owner, ...` in the subject file or what the owner said
