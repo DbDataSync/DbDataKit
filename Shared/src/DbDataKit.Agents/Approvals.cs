@@ -107,6 +107,7 @@ public sealed class ApprovalGate(IApprover? approver, PromptingPolicy policy, IR
 
     public async Task<GateDecision> BeforeCallAsync(ToolCall call, AgentTool tool, AgentRunContext context, int turn, CancellationToken cancellation)
     {
+        if (tool.AsksItself) return GateDecision.Allow;   // the tool asks the person itself, through the same layers
         var setting = SettingFor(tool);
         if (setting == Prompting.DoNotAsk) return GateDecision.Allow;
         var key = $"{context.ConversationId}\n{tool.Name}";

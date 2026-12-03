@@ -26,20 +26,34 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
     /// <summary>Every paired server's operations, server by server in the order they were paired, each server's in the order it listed them.</summary>
     public async Task<IReadOnlyList<Operation>> AllAsync(CancellationToken cancellation)
     {
+        var listed = new List<(RegisteredInstance Instance, IReadOnlyList<JsonObject> Descriptions)>();
+        foreach (var instance in instances.Registry.All()) listed.Add((instance, await DescriptionsOfAsync(instance, cancellation)));
+        return Build(listed, log: true);
+    }
+
+    /// <summary>
+    /// The operations each paired server listed last, without asking any server: what an agent's definition is checked against and its screens describe. A server not asked yet in this process offers
+    /// nothing here.
+    /// </summary>
+    public IReadOnlyList<Operation> Known() =>
+        Build([.. instances.Registry.All().Select(i => (i, _listed.TryGetValue(i.InstanceId, out var known) ? known.Descriptions : (IReadOnlyList<JsonObject>)[]))], log: false);
+
+    private List<Operation> Build(IEnumerable<(RegisteredInstance Instance, IReadOnlyList<JsonObject> Descriptions)> listed, bool log)
+    {
         var all = new List<Operation>();
         var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var instance in instances.Registry.All())
+        foreach (var (instance, descriptions) in listed)
         {
             // two servers whose names read the same as words are told apart by their ids
             var server = RelayedOperation.ServerName(instance.Name);
             if (!names.Add(server)) names.Add(server = RelayedOperation.ServerName(instance.InstanceId));
             _instances[server] = instance.InstanceId;
-            foreach (var description in await DescriptionsOfAsync(instance, cancellation))
+            foreach (var description in descriptions)
             {
                 var instanceId = instance.InstanceId;
                 var (operation, problem) = RelayedOperation.From(description, server, (caller, input, ct) => SendAsync(instanceId, (string)description["noun"]!, (string)description["verb"]!, caller, input, ct));
-                if (operation is null) logger.LogWarning("The console does not offer an operation of {Server}: {Problem}", instance.Name, problem);
-                else if (all.Any(o => o.ToolName == operation.ToolName)) logger.LogWarning("{Server} lists '{Operation}' twice; the console offers the first", instance.Name, operation.Name);
+                if (operation is null) { if (log) logger.LogWarning("The console does not offer an operation of {Server}: {Problem}", instance.Name, problem); }
+                else if (all.Any(o => o.ToolName == operation.ToolName)) { if (log) logger.LogWarning("{Server} lists '{Operation}' twice; the console offers the first", instance.Name, operation.Name); }
                 else all.Add(operation);
             }
         }

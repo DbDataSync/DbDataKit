@@ -24,9 +24,8 @@ of their command line (a summary, a usage line, a schema and a trait) and compar
 its traits. A change that offers a new command to an agent, or changes what one may touch, therefore changes that file, and the reviewer sees the line.
 The file lists every tool an agent can reach, writes included: an agent may do whatever the person may, and approval and the agent data rules work
 from each tool's traits, so a write is listed rather than left out. The Runner's and the Workspace's files list every verb of their command lines,
-although they serve no MCP yet, so a new verb is reviewed from the start. The console's file has two parts. First come the commands its built-in
-agent runs today, which only read and run with the console's own authority. Then come the console's operations, writes included, which an agent
-calls as its person on the console's [MCP endpoint](#the-consoles-mcp-endpoint). The operations of the Users screen are there today: `user list`,
+although they serve no MCP yet, so a new verb is reviewed from the start. The console's file lists the console's operations, writes included, which an agent calls as its person, in a conversation with the console's
+built-in agent and on the console's [MCP endpoint](#the-consoles-mcp-endpoint) alike. The operations of the Users screen are there today: `user list`,
 `user update`, `user credential-remove`, `invite create` and `invite list`, and `approval status`, which tells an agent where a step that waits for
 its person stands. The console's other screens follow.
 
@@ -80,7 +79,7 @@ The console runs `DbDataKit.Agents` for back-end agents (`ConsoleAgents`, `Agent
   ```
 
   Example: Ana's install must never send a conversation to a cloud model. She ticks Tenant only and saves; when her local model is down, an agent whose slot lists a cloud model second ends the conversation with a message, and the cloud model is not called.
-- **Talk to an agent** (an administrator): the conversation, the step that waits for you with the command's own preview and traits, what each turn was given and what it used. The tools are the console's own commands **that only read**, run in this process, so they hold the console's authority and not the person's: writes are not offered, and `user`, `identity`, `instance`, `server`, `state`, `runner`, `secret` and `health` are left out. A step is answered only by the person it is for.
+- **Talk to an agent** (any signed-in person): the conversation, the step that waits for you with the operation's preview and traits, what each turn was given and what it used. The tools are the operations the [console's MCP endpoint](#the-consoles-mcp-endpoint) offers: the console's own and those of the servers it manages. The agent calls them **as you**, with your roles on the console and on each server, so it reaches what you may and nothing more. An agent definition names the ones it is given, as `command: user update` in its `tools:`. Each call meets the agent data rules of the model provider that answered the turn that asked for it, asks you as the install policy and the definition say, and is recorded in the install's audit as the built-in agent's. A step is answered only by the person it is for. Example: Vic, a viewer, asks an agent that names `user update` to make Olga a viewer. The agent's call is refused with `'user update' needs the role 'admin', and <account id> holds viewer here. Nothing ran.`, Vic is not asked anything, and Olga stays an administrator.
 - **The build helper** (`build-helper`, AG14): made on the Agents tab from what a Build server offered an agent. The Build server was deleted (plan 33 SC23), so it is not made and cannot run today: the console refuses its calls, until AG14 points it at a build project of the Workspace. It works on one Build project as **you**: its tools are Build's commands run on that server through the console's relay with a token that names you and the roles you hold there, never the console's own authority. It is offered only what you may run and only commands that read or change the project's own files; a command that touches a database (deploy, refresh, init, seeds, publish of metadata) and `project publish` are never offered, whatever your role. It changes files only in a workspace you name when you start the conversation (a branch of the project that is yours), and each such step waits for you (asked once per conversation by default); a denied step is not sent, so the workspace is unchanged. The skill it is given is the one of the Build server's own version.
 - **See the record**: per session who (the person), which agent and version, and each step asked, approved, denied, refused or run; usage per person, agent and install. The words of a conversation are kept 30 days; the audit rows stay (the `agents` state module).
 - **Approvals of outside agents**: `POST /api/agents/outside/ask` puts a step an outside client could not ask its own person about in the inbox, `GET /api/agents/outside/ask/{id}` is polled for the answer, and `POST /api/agents/outside/events` adds what ran to the record.
@@ -418,8 +417,9 @@ A rule can refuse a call that the person's roles allow, and never allows a call 
 the model's `access:` rules and the person's approval.
 
 The rules hold for operations (`Shared/src/DbDataKit.Operations`), through `AgentDataRuleStage` in `DbDataKit.Agents`, so they hold on the
-console's MCP endpoint. The console reads `agent-policy.yml` again on every call. The console's built-in agent and `ui mcp` call commands, which do
-not read these rules: `ui mcp --refuse-data` leaves out the commands that read data.
+console's MCP endpoint. The console reads `agent-policy.yml` again on every call. The console's built-in agent calls operations too, so the rules hold for it, matched through the
+model provider that answered the turn. `ui mcp` calls commands, which do not read these rules: `ui mcp --refuse-data` leaves out the commands that
+read data.
 
 When `agent-policy.yml` has an error, the console does not start: it names the file and the error, and starts once the file is fixed. When the file
 stops reading while the console runs, every agent's call of an operation is refused, through an MCP client or a model provider, whether it reads

@@ -33,7 +33,7 @@ public sealed record OutsideEventsBody(IReadOnlyList<OutsideEvent> Events);
 
 /// <summary>
 /// The console's agents (plan 27a AG14 to AG17, AG29 to AG32): the definitions and what each tool will ask, the model's space and the skills; the install policy; conversations with an agent; the approval inbox; the record of what agents did; and the console's half of an outside
-/// agent's approvals. <b>An administrator talks to an agent</b> (its tools run with the console's authority, so only reads are offered); a person sees their own conversations, steps and record, an administrator all. A step is answered only by the person it is for.
+/// agent's approvals. <b>Any signed-in person talks to an agent</b>, which calls operations as that person; a person sees their own conversations, steps and record, an administrator all. A step is answered only by the person it is for.
 /// </summary>
 [ApiController]
 [Route("api/agents")]
@@ -126,7 +126,7 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     public IActionResult Conversations([FromQuery] bool all = false) => Named(agents.Store.Conversations(person: all && IsAdmin ? null : PersonId));
 
     [HttpPost("conversations")]
-    [Authorize(Policies.Admin)]
+    [Authorize(Policies.Viewer)]
     public async Task<IActionResult> Start([FromBody] StartConversationBody body, CancellationToken cancellation)
     {
         var target = body.Server is { Length: > 0 } && body.Project is { Length: > 0 } ? new BuildTarget(body.Server, body.Project, body.Workspace is { Length: > 0 } w ? w : null) : null;
@@ -168,7 +168,7 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
         agents.View(id) is { } view && (view.Conversation.Person == PersonId || IsAdmin) ? Named(view) : NotFound(new { error = "There is no such conversation." });
 
     [HttpPost("conversations/{id}/messages")]
-    [Authorize(Policies.Admin)]
+    [Authorize(Policies.Viewer)]
     public IActionResult Send(string id, [FromBody] SendMessageBody body)
     {
         if (string.IsNullOrWhiteSpace(body.Text)) return BadRequest(new { error = "Say something." });
@@ -177,7 +177,7 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     }
 
     [HttpPost("conversations/{id}/cancel")]
-    [Authorize(Policies.Admin)]
+    [Authorize(Policies.Viewer)]
     public IActionResult Cancel(string id) => agents.Cancel(id, PersonId) ? Accepted() : NotFound();
 
     // ---- the inbox (AG15, AG29) ----

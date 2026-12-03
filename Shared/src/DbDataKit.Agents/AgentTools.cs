@@ -45,6 +45,12 @@ public sealed class AgentTool(string name, string description, Traits traits, Js
     /// </summary>
     public Func<JsonObject, ToolOutcome?>? Precheck { get; init; }
 
+    /// <summary>
+    /// True when the tool asks the person itself before it runs (an operation asks through its <c>OperationPipeline</c>, with the same three layers of prompting), so <see cref="ApprovalGate"/> lets it through
+    /// and the person is not asked twice about one step.
+    /// </summary>
+    public bool AsksItself { get; init; }
+
     /// <summary>What kind of text the tool returns: data from outside (the default) or a skill's body, which is the agent's own instructions.</summary>
     public ToolResultKind ResultKind { get; init; } = ToolResultKind.Data;
 

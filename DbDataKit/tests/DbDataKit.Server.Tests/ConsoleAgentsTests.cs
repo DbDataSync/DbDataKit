@@ -31,26 +31,17 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
     {
         public ScriptedChatClient? Client { get; set; }
 
-        public BoundModel? For(string slot, string? channel) => Client is { } c ? new BoundModel(c, "scripted", new ModelPrice(1m, 2m), 10_000) : null;
+        public BoundModel? For(string slot, string? channel) => Client is { } c ? new BoundModel(c, "local/scripted", new ModelPrice(1m, 2m), 10_000) : null;
     }
 
-    private sealed class DemoTools : IAgentToolSource
-    {
-        public NounRouter Router() => new("demo",
-        [
-            new Noun("thing", "Things",
-            [
-                new Verb("show", "Show a thing", EffectClass.OfflineOnly, "<name>", async (a, c) => { c.Data["name"] = a.FirstOrDefault(); await c.Out.WriteLineAsync("a widget"); return 0; }, DataSchemas.Object([("name", DataSchemas.String)])),
-            ]),
-        ], "1");
-
-        public McpOptions Options { get; } = new(new HashSet<string>());
-    }
 
     public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(Path.Combine(directory, "connections"));
         File.WriteAllText(Path.Combine(directory, "connections", "outside-agents.yml"), McpClientsTests.OutsideAgents);   // what an outside agent's client is registered through
+        Directory.CreateDirectory(Path.Combine(directory, "connections"));
+        // the model provider the scripted model stands for: the agent data rules read its location for each call of an operation
+        File.WriteAllText(Path.Combine(directory, "connections", "local.yml"), "schema: connection/2\nkind: model-provider\nname: local\nmodel_provider:\n  provider: ollama\n  models:\n    - { id: scripted, window: 10000 }\n");
         var agent = Path.Combine(directory, "agents", "helper");
         Directory.CreateDirectory(Path.Combine(agent, "instructions"));
         File.WriteAllText(Path.Combine(agent, "agent.yml"), "agent: 1\nname: helper\ntitle: Helper\naudience: back-end\nmodel: { slot: default }\ninstructions: [instructions/role.md]\nskills: [demo-skill]\ntools:\n  - command: thing show\n    prompting: ask\n");
@@ -61,7 +52,7 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
         app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services =>
         {
             services.AddSingleton<IAgentModels>(models);
-            services.AddSingleton<IAgentToolSource, DemoTools>();
+            services.AddSingleton<IAgentOperations, DemoAgentOperations>();
         });
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
@@ -265,16 +256,61 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task A_viewer_cannot_start_a_conversation_and_a_message_to_someone_elses_is_refused()
+    public async Task A_message_to_someone_elses_conversation_is_refused()
     {
         models.Client = new ScriptedChatClient(ScriptStep.Say("hi"));
-        Assert.Equal(HttpStatusCode.Forbidden, (await Call(HttpMethod.Post, "/api/agents/conversations", viewer, new StartConversationBody("helper"))).Status);
         var (_, conversation) = await Call(HttpMethod.Post, "/api/agents/conversations", admin, new StartConversationBody("helper"));
 
         var (status, body) = await Call(HttpMethod.Post, $"/api/agents/conversations/{(string)conversation!["id"]!}/messages", other, new SendMessageBody("hello"));
 
         Assert.Equal(HttpStatusCode.Conflict, status);
         Assert.Contains("no such conversation of yours", (string)body!["error"]!);
+    }
+
+    // ---- the agent on operations, as the person ----
+
+    [Fact]
+    public async Task The_chat_offers_the_tools_the_consoles_mcp_endpoint_offers_the_same_person()
+    {
+        var (_, made) = await Call(HttpMethod.Post, "/api/agents/clients", admin, new McpClientBody("claude-desktop", Connection: "outside-agents"));
+        var (_, issued) = await Call(HttpMethod.Post, $"/api/agents/clients/{(string)made!["id"]!}/tokens", admin, new McpClientTokenBody());
+        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = JsonContent.Create(new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/list" }) };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", (string)issued!["token"]!);
+        var listed = JsonNode.Parse(await (await http.SendAsync(request)).Content.ReadAsStringAsync())!["result"]!["tools"]!.AsArray().Select(t => (string)t!["name"]!).ToList();
+
+        var chat = await app.Services.GetRequiredService<ConsoleAgents>().OfferedToolsAsync(CancellationToken.None);
+
+        Assert.Contains("user_update", listed);
+        Assert.Equal(listed, chat.Where(t => t != "thing_show"));   // the test's own tool aside, the same tools in the same order
+    }
+
+    [Fact]
+    public async Task A_viewers_agent_cannot_change_anything_and_is_told_the_role_it_needs()
+    {
+        var folder = Path.Combine(directory, "agents", "people");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "agent.yml"), "agent: 1\nname: people\naudience: back-end\nmodel: { slot: default }\ntools:\n  - command: user update\n  - command: invite create\n");
+        var accounts = app.Services.GetRequiredService<IUserAccounts>();
+        var olga = accounts.CreateUser("Pat", null, UserRole.Admin);
+        var script = new ScriptedChatClient(
+            ScriptStep.Call("user_update", new { id = olga.Id, role = "Viewer" }),
+            ScriptStep.Call("invite_create", new { email = "eve@example.com", role = "Admin" }),
+            ScriptStep.Say("I could not."));
+        models.Client = script;
+        var (started, conversation) = await Call(HttpMethod.Post, "/api/agents/conversations", viewer, new StartConversationBody("people"));
+        Assert.Equal(HttpStatusCode.OK, started);
+        var id = (string)conversation!["id"]!;
+
+        await Call(HttpMethod.Post, $"/api/agents/conversations/{id}/messages", viewer, new SendMessageBody("make Olga a viewer and invite Eve"));
+        await app.Services.GetRequiredService<ConsoleAgents>().WhenIdle(id);
+
+        Assert.Equal(UserRole.Admin, accounts.Get(olga.Id)!.Role);                     // nothing changed
+        Assert.Empty((await Get("/api/agents/approvals", viewer)).Body!.AsArray());      // and the viewer was never asked
+        var (_, view) = await Get($"/api/agents/conversations/{id}", viewer);
+        Assert.Equal(["tool-failed", "tool-failed"], view!["audit"]!.AsArray().Where(a => ((string)a!["kind"]!).StartsWith("tool-", StringComparison.Ordinal)).Select(a => (string)a!["kind"]!));
+        var told = string.Join("\n", script.Requests[^1].SelectMany(m => m.Contents).OfType<FunctionResultContent>().Select(c => c.Result?.ToString()));
+        Assert.Contains("'user update' needs the role 'admin'", told);   // the model is told why, in the sentence every adapter gives
+        Assert.Contains("'invite create' needs the role 'admin'", told);
     }
 
     [Fact]

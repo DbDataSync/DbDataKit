@@ -92,13 +92,14 @@ public static class ConsoleHost
         // where the console's operations record a call an agent or a command made (a person's web call is the audit trail's)
         builder.Services.AddSingleton<DbDataKit.Operations.IOperationAudit, ConsoleOperationAudit>();
         // the console's one path for its operations: an agent's call meets the install policy's agent data rules and its prompting, read again on every call; registered before the sign-in's default
-        builder.Services.AddSingleton(sp => new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions
+        builder.Services.AddSingleton(sp => new DbDataKit.Operations.OperationPipelineOptions
         {
             Audit = sp.GetRequiredService<DbDataKit.Operations.IOperationAudit>(),
             Rules = [new DbDataKit.Agents.AgentDataRuleStage(() => DbDataKit.Agents.AgentDataRules.From(sp.GetRequiredService<ConsoleAgents>().ReadPolicy(), "agent-policy.yml",
                 sp.GetRequiredService<ConsoleModels>().ReadProviders().Where(p => p.Result.Ok).Select(p => p.Result.Definition!)))],
             Prompting = (operation, caller) => DbDataKit.Agents.OperationPrompting.From(sp.GetRequiredService<ConsoleAgents>().Policy(out _).Prompting)(operation, caller),
-        }));
+        });
+        builder.Services.AddSingleton(sp => new DbDataKit.Operations.OperationPipeline(sp.GetRequiredService<DbDataKit.Operations.OperationPipelineOptions>()));
         // the operations of the servers the console manages, offered on its MCP endpoint beside its own and relayed to each server as the person
         builder.Services.AddSingleton<ConsoleServerOperations>();
         builder.Services.AddSingleton<ConsoleMcp>();
@@ -154,7 +155,8 @@ public static class ConsoleHost
         builder.Services.AddSingleton<ConsoleReleases>();   // plan 21 CH02: releases, one approval, run as the person who starts them
         builder.Services.AddSingleton<ConsoleModels>(sp => new ConsoleModels(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<ConsoleBindings>(), sp.GetRequiredService<ModelHttp>()));
         builder.Services.TryAddSingleton<IAgentModels>(sp => sp.GetRequiredService<ConsoleModels>());
-        builder.Services.TryAddSingleton<IAgentToolSource, ConsoleToolSource>();
+        // the console's agents call the operations its MCP endpoint offers, as their person; a test gives its own
+        builder.Services.TryAddSingleton<IAgentOperations, ConsoleAgentOperations>();
         builder.Services.AddSingleton<ConsoleKnowledge>();
         builder.Services.AddSingleton(sp => new ConsoleKnowledgeIndex(settings, sp.GetRequiredService<ConsoleKnowledge>(), sp.GetRequiredService<ConsoleModels>(), log: sp.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataKit.Server.KnowledgeIndex")));
         builder.Services.AddSingleton<ConsoleAgents>();

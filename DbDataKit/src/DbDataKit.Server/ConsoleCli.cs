@@ -423,7 +423,7 @@ public static class ConsoleCli
         var directory = new AsyncLocal<string?>();
         string Directory_() => directory.Value ?? ConsoleSettings.DefaultDirectory(environment);
         ConsoleKnowledge Knowledge() => new(ConsoleDirectory(Directory_()));
-        ConsoleAgents Agents(ConsoleKnowledge knowledge) => new(ConsoleDirectory(Directory_()), null!, new NoAgentModels(), new ConsoleToolSource(), knowledge);
+        ConsoleAgents Agents(ConsoleKnowledge knowledge) => new(ConsoleDirectory(Directory_()), null!, new NoAgentModels(), new NoAgentOperations(), knowledge);
         var host = new DbDataKit.Knowledge.Cli.KnowledgeHost
         {
             Projects = () => [.. new[] { "install", "project" }.Select(n => Knowledge().Folder(n)!).Where(f => Directory.Exists(f.Path)).Select(f => new DbDataKit.Knowledge.Cli.CheckTarget(f.Project, f.Name))],
