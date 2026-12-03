@@ -165,7 +165,7 @@ export function withRuleReadsData(item: unknown, value: DataRule): Dict {
   return rule
 }
 
-/** A new rule for the screen: every agent in every channel may read data until a match and an action are chosen. */
+/** A new rule for the screen: it matches every agent until keys of its match are filled in, and refuses a call that reads data until another action is chosen. */
 export const newRule = (): Dict => ({ match: {}, actions: { 'reads-data': 'refuse' } })
 
 /** Whether a rule is exactly the one an MCP client's screen sets: `match: { agent: outside, model-provider: <connection> }`. */

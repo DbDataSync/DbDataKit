@@ -111,7 +111,6 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-8 | The rest of the Workspace's operations (the project's life from a draft to a build is built: "What exists today"): publishing a build of a project of every kind through the console's `/mcp` (the console's deploy, `POST /api/deploys`, becomes an operation of the delivery area of AGENTTOOLS-7, since the Workspace never calls a Runner or a Gateway; no Workspace action is written again as a console operation); preview (an app's built page, a Build draft's compile, lowered text, lineage and sample, a Sync draft's scripts, provisioning plan and Designer questions) and the other calls of the Workspace's screens as operations; the rest of the Workspace's screens calling the operations as they are built, with no role check of their own (the project list, a draft's changes, merge, history, move and push, builds, and the Build and Sync previews; "The first version of permissions"), the console's relay then forwarding each unchecked; the command line's `project create`, `project list` and `workspace list` calling them (planning/CLI.md: they become the operations' verbs, run on the server's directory as the machine's operator holding `admin`, so `project create <id>` becomes `project create --project <id>`, named in the release notes); the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay, its tools the Workspace's operations on one draft; the relay to the deleted Build server goes) | AGENTTOOLS-7 | L | `AgentAuthorsOnWorkspaceTests` also publishes the build of a build, a sync and a store project through `/mcp` as the person, the deploy waiting in the console's inbox; the Workspace's screens' tests pass unchanged on the operations; `WorkspaceServerTests` pass with the command line on the operations; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
 | AGENTTOOLS-9 | The Runner's and the Gateway's own operations (`DbDataKit.Operations`, used by their screens and command lines), offered on the console's `/mcp` by mapping them with `MapServerOperations`: packages, channels, runs; data sources, apps, semantic models. No server action is written again as a console operation; each server checks the person's roles | none | L | an MCP test through the console's `/mcp` publishes a package to `dev` and runs it, and adds a data source, each as the person, each change waiting in the console's inbox; the Runner's and the Gateway's `golden/mcp-tools.txt` list their operations |
 | AGENTTOOLS-10 | The rest of the calls an end user's app makes on the Gateway, as the Gateway's operations offered as tools by its `mcp` module and the console (the module's tools are built as operations: "What exists today"): one row of an entity, its history and an as-of read, a model's drafts and change requests (the store module's routes, `GroupAppData`), and the semantic `explain` and `members` requests (`GroupAppSemantic`) | none | M | each is a line of the Gateway's `mcp-tools.txt`; `AgentReadsOnGatewayTests` reads one row and a change request through the console's `/mcp` as the person, through their row and column rules |
-| AGENTTOOLS-11 | Screens: the agent data rule of a channel, a model provider and an MCP client; MCP client registration and tokens over `/api/agents/clients` (`docs/ui-editors.md` rows); the page asks for the external model connection a client is registered through, and from then on `POST /api/agents/clients` requires `connection`: the rule that uses an install's only connection when none is named is removed, with no fallback left | none | M | Playwright: register a client, set its rule to refuse, see the refusal in its record; a registration that names no connection is refused naming the field, with one connection or several |
 | AGENTTOOLS-13 | Remove `ui mcp` from every product (Build's own MCP server included) once the console's and the Gateway's MCP endpoints serve operations; with it `--ask`, `--report-to` and the console's `/api/agents/outside/` and the adapter of AGENTTOOLS-4 for the old token. `ui mcp` is simply removed: it is an unknown command, as any other, with no message naming a replacement, and its removal is noted in `docs/release-notes-pending.md` when it lands; voids `docs/agent-tools.md` ("Model Context Protocol: `ui mcp`", "Recording and asking in the console"), `DbDataBuild/docs/agents.md` (its MCP server), `McpServerTests`, `McpApprovalTests`, `McpReportTests` and Build's `McpServerTests`, each updated or deleted in the same pull request | none | M | `ui mcp` in each product is refused as an unknown command, as any other, and no test looks for a sentence naming a replacement; `docs/release-notes-pending.md` notes the removal; no code path starts a stdio MCP server; the goldens are of operations |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
 | AGENTTOOLS-21 | Clients registered before connections are left alone: the `agents` state module's migration that added `connection_name` no longer deletes `mcp_client` rows and their tokens (the two `DELETE` lines go, changed in place before the first release); a client with no connection is refused like an unknown token (401, the same sentence), and no code looks for such clients or removes them (the removal at a call whose connection file was deleted by hand does not apply to a client that names none) | none | S | a state test: a client row with no connection and its token survive the migrations, and its call is answered 401 as an unknown token; no code path deletes it |
@@ -196,6 +195,42 @@ console sends no client's name: the call goes through a model provider, not an M
 2. The console sends the model provider too, and the details say `built-in agent on 'claude-prod'`.
 
 **Recommendation.** Option 2 when AGENTTOOLS-6 lands, so an auditor of the server sees every agent's call the same way.
+
+### AGENTTOOLS-P71: what the rule set on an MCP client's card applies to (default, awaiting the owner)
+
+**Context.** The agent data rules match a call by its model provider (the external model connection an outside agent comes through), by `agent:
+outside` and by channel; no rule names a client. The tab MCP clients of the Agents page lets an administrator set, on a client's card, what a call
+that reads data gets. The card writes the rule `match: { agent: outside, model-provider: <the client's connection> }` in `agent-policy.yml`.
+
+**Scenario.** Ana registers `claude-desktop` and Bo registers `cursor`, both through the connection `outside-agents`. An administrator opens
+Ana's card and sets its rule to refuse.
+
+**Options.**
+
+1. As built (the default): the rule is the connection's, so Bo's `cursor` is refused data too; the card says "Every outside agent through
+   `outside-agents`", and only administrators see the control, since the policy is theirs to save.
+2. A rule names a client (a new `match` key, `mcp-client: <id>`), so only `claude-desktop` is refused. The policy then holds per-person rows, and
+   a removed client leaves a rule behind.
+3. No rule on the card: the card only lists the rules that hold, and the rule is set on the policy tab.
+
+**Recommendation.** Option 1: a connection is what an administrator publishes for a group of agents, and a rule per client would undo the
+change that made rules match the connection.
+
+### AGENTTOOLS-P72: where the MCP clients screen is (default, awaiting the owner)
+
+**Context.** A person registers clients, issues and revokes their tokens and removes them on a screen of the console.
+
+**Scenario.** Ana wants to connect Claude Desktop to the console. She opens the Agents page.
+
+**Options.**
+
+1. As built (the default): a tab **MCP clients** of the Agents page, beside Approvals, Record and Models; the token form "Connect an outside
+   agent" on the Approvals tab stays and also asks for the connection.
+2. A page of its own under the person's account menu, since a client and its tokens are the person's, like their passkeys.
+3. The tab, and the token form on the Approvals tab removed, so there is one place to make a token.
+
+**Recommendation.** Option 3: one place to register a client and make its token, on the page where the outside agents' approvals and record
+already are.
 
 ## The first version of permissions
 
@@ -389,7 +424,7 @@ way an agent that cannot open a browser gets in; personal access tokens may late
 
 **The `ask_<agent>` review step** runs on the agent's own model slot.
 
-**Screens.** Administrators build and publish connections on admin screens (with AGENTTOOLS-11's screens of the rules and clients); what an end user
+**Screens.** Administrators build and publish connections on admin screens (with the Agents page's tab MCP clients and its card Agent data rules); what an end user
 sees of an agent is a component an app renders (its assistant panel), not a screen of its own.
 
 **The connection's format** is today's external model connection's (`connections/<name>.yml`, `provider: external`), extended with the keys a
