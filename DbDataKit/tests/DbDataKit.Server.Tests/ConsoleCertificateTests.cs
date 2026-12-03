@@ -26,7 +26,7 @@ public sealed class ConsoleCertificateTests : IAsyncLifetime
         http.Dispose();
         await app.StopAsync();
         await app.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     [Fact]

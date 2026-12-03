@@ -69,7 +69,7 @@ public sealed class ConsoleGatewayLineageTests : IAsyncLifetime
         await app.StopAsync();
         await app.DisposeAsync();
         foreach (var s in new[] { sync, build, gateway }) await s.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private async Task<JsonNode> Get(string path)

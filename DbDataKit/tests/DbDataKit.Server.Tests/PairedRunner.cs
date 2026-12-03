@@ -74,7 +74,7 @@ internal sealed class PairedRunner : IAsyncDisposable
         await Host.DisposeAsync();
         await Server.DisposeAsync();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        try { Directory.Delete(_directory, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // the artifact store's files are read-only on Windows
+        TestFolders.Delete(_directory);
     }
 }
 

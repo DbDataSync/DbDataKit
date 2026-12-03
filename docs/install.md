@@ -441,8 +441,8 @@ The console's **Add a server** screen (in the Servers group of the navigation, f
   shows the command once, with a Copy button: the console keeps no copy of the token, and a command that names a loopback address carries a note
   that only a server on the console's machine reaches it.
 - **Waiting to be used.** Every token made on the screen or with `setup invite` is listed until a server spends it or it ends: the server, the
-  ceiling, the group, who made it and when it ends. Cancel ends a token, so its command joins nothing; the console's audit records who cancelled it
-  (`server.invite.cancel`), as it records who made it (`server.invite`).
+  ceiling, the group, who made it and when it ends. Cancel ends a token, so its command joins nothing. The console's audit records who made a token
+  on the screen (`join_token.create`) and who cancelled one (`join_token.cancel`); a token made with `setup invite` is recorded as `server.invite`.
 - **Joined.** Once the server has joined, its token leaves the list and the server is listed under All servers.
 
 Example: Ana opens Add a server, chooses Runner, keeps admin and presses Make the command. She copies `dbdatarunner pair --host

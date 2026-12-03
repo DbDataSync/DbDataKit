@@ -38,6 +38,9 @@ public sealed class ConsoleBindings
     private readonly AuditLog _audit;
     private readonly PostureChoices _choices;
 
+    /// <summary>The git repository each change of <c>bindings.yml</c> is committed to, naming who made it; none in a test that keeps no history.</summary>
+    public ConsoleConfigRepository? Config { get; init; }
+
     public ConsoleBindings(ConsoleSettings settings, ConsoleConnections connections, AuditLog audit, StateDatabase state)
     {
         _directory = settings.Directory;
@@ -179,6 +182,7 @@ public sealed class ConsoleBindings
 
             Directory.CreateDirectory(_directory);
             System.IO.File.WriteAllText(File, text);
+            Config?.Commit([File], string.IsNullOrWhiteSpace(note) ? "Change the bindings" : $"Change the bindings: {note.Trim()}");
             _stamp = "\0";
             var now = Unconfirmed(set);
             foreach (var u in now.Where(u => !Confirmed(u.Scope)))

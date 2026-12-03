@@ -57,7 +57,7 @@ public sealed class ConsoleLinkTests : IAsyncLifetime
         await app.StopAsync();
         await app.DisposeAsync();
         foreach (var s in new[] { gateway, runner, workspace }) await s.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private Task<HttpResponseMessage> Link(UserRole role, object body)

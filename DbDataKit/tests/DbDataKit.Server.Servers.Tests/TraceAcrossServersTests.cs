@@ -55,7 +55,7 @@ public sealed class TraceAcrossServersTests : IAsyncLifetime
         await store.StopAsync();
         await store.DisposeAsync();
         capture.Dispose();
-        try { Directory.Delete(root, true); } catch (IOException) { }
+        TestFolders.Delete(root);
     }
 
     private static string Product(Activity span) => (string?)span.GetTagItem(HostTelemetry.ProductTag) ?? "";

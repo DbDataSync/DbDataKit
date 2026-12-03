@@ -14,7 +14,7 @@ export interface AuditEntry {
   targetId: string | null
   /** The name of the person the entry is about (a user's roles changed, a person who redeemed an invitation). */
   targetName: string | null
-  detail: { method?: string; path?: string; status?: number; serverName?: string; name?: string } | null
+  detail: { method?: string; path?: string; status?: number; serverName?: string; name?: string; product?: string } | null
 }
 
 export interface AuditList { entries: AuditEntry[]; next: number | null }
@@ -40,6 +40,7 @@ export const groups: { prefix: string; label: string }[] = [
   { prefix: 'invite.', label: 'Invitations' },
   { prefix: 'user.', label: 'People' },
   { prefix: 'server.', label: 'Servers paired and removed' },
+  { prefix: 'join_token.', label: 'Join tokens' },
   { prefix: 'relay.', label: 'Writes made on a server' },
   { prefix: 'console.', label: 'Other changes in the console' },
 ]
@@ -91,7 +92,14 @@ export function what(e: AuditEntry): string {
     case 'server.confirm': return `confirmed the waiting server ${server}`
     case 'server.reject': return `rejected the waiting server ${server}`
     case 'server.forget': return `removed the server ${server}`
-    case 'server.link': return 'paired a server with a Gateway'
+    case 'server.link': return `paired the Runner ${server} with a Gateway`
+    case 'server.join': return `handed an instance the key of the group of ${server}`
+    case 'server.list': return 'listed the servers'
+    case 'server.pending_list': return 'listed the servers that wait'
+    case 'server.invite': return `made a join token for a ${d.product ?? 'server'} on the command line`
+    case 'join_token.create': return `made a join token for a ${e.targetId ?? 'server'}`
+    case 'join_token.cancel': return `cancelled the join token ${e.targetId ?? ''}`.trim()
+    case 'join_token.list': return 'listed the join tokens that wait'
     case 'state.connection.save': return `saved the state database ${e.targetId ?? ''}`.trim()
     case 'state.connection.remove': return `removed the state database ${e.targetId ?? ''}`.trim()
     case 'state.move.check': return 'checked a state move before starting it'

@@ -25,7 +25,7 @@ public sealed class ConsoleStateApiTests : IDisposable
         Npgsql.NpgsqlConnection.ClearAllPools();
         Microsoft.Data.SqlClient.SqlConnection.ClearAllPools();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private async Task Start(string engine)

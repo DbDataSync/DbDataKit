@@ -82,6 +82,7 @@ const ReleasesIcon = () => icon(<><path d="M3 12V4h8l10 10-8 8z" /><circle cx="7
 const DeliveryIcon = () => icon(<><path d="M3 11l18-8-8 18-2-8z" /><path d="M11 13l10-10" /></>)
 const BindingsIcon = () => icon(<><path d="M9 15l6-6" /><path d="M11 6l1.5-1.5a4 4 0 015.7 5.7L16.5 12" /><path d="M13 18l-1.5 1.5a4 4 0 01-5.7-5.7L7.5 12" /></>)
 const AuditIcon = () => icon(<><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /><path d="M8.5 11h5M11 8.5v5" /></>)
+const HistoryIcon = () => icon(<><path d="M4 12a8 8 0 108-8 8 8 0 00-6 2.7" /><path d="M4 4v4h4" /><path d="M12 8v4l3 2" /></>)
 const SecretsIcon = () => icon(<><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 018 0v3" /><path d="M12 15v2" /></>)
 
 const ProjectsIcon = () => icon(<><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" /></>)
@@ -152,6 +153,7 @@ export const consoleNav: NavGroup[] = [
       { to: '/secrets', title: 'Secrets', icon: <SecretsIcon />, testId: 'rail-secrets', adminOnly: true },
       { to: '/users', title: 'Users', icon: <UsersIcon />, testId: 'rail-users', adminOnly: true },
       { to: '/audit', title: 'Audit', icon: <AuditIcon />, testId: 'rail-audit', adminOnly: true },
+      { to: '/config-history', title: 'History', icon: <HistoryIcon />, testId: 'rail-config-history', adminOnly: true },
       { to: '/setup', title: 'Setup', icon: <SetupIcon />, testId: 'rail-setup', adminOnly: true },
     ],
   },

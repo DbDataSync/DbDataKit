@@ -13,6 +13,7 @@ import { ApprovalsPage } from './pages/ApprovalsPage'
 import { RunsPage } from './pages/RunsPage'
 import { TrackingPage } from './pages/TrackingPage'
 import { AuditPage } from './pages/AuditPage'
+import { ConfigHistoryPage } from './pages/ConfigHistoryPage'
 import { SecretsPage } from './pages/SecretsPage'
 import { ServerModule } from './pages/ServerModule'
 import { ServerStatePage } from './pages/ServerStatePage'
@@ -73,6 +74,7 @@ export default function App() {
       <Route path="/runs" element={<RunsPage />} />
       <Route path="/tracking" element={<TrackingPage />} />
       <Route path="/audit" element={<AuditPage />} />
+      <Route path="/config-history" element={<ConfigHistoryPage />} />
       <Route path="/secrets" element={<SecretsPage />} />
       <Route path="/users" element={<UsersPage />} />
       <Route path="*" element={<HomePage />} />

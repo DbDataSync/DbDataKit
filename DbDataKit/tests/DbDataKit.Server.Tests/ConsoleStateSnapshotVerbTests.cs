@@ -20,7 +20,7 @@ public sealed class ConsoleStateSnapshotVerbTests : IDisposable
     {
         databases.Dispose();
         SqliteConnection.ClearAllPools();
-        try { Directory.Delete(root, true); } catch (IOException) { }
+        TestFolders.Delete(root);
     }
 
     private string Dir(string name) => Path.Combine(root, name);

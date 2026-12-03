@@ -79,7 +79,7 @@ public sealed class ConsoleOneAccountTests : IAsyncLifetime
         foreach (var s in Enumerable.Reverse(started)) await s.DisposeAsync();
         await server.DisposeAsync();
         console.Dispose(); home.Dispose();
-        try { Directory.Delete(root, true); } catch (IOException) { }
+        TestFolders.Delete(root);
     }
 
     /// <summary>What the managed server receives for a session: the token's subject and name, which is what its audit records.</summary>

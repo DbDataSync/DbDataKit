@@ -122,7 +122,7 @@ public sealed class ChannelConnectionOnRunnerTests
         {
             if (console is not null) { await console.StopAsync(); await console.DisposeAsync(); }
             if (runnerProcess is not null) await runnerProcess.DisposeAsync();
-            try { Directory.Delete(root, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            TestFolders.Delete(root);
         }
     }
 }

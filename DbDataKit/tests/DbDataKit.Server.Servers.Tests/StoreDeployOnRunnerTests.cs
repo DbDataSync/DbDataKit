@@ -215,7 +215,7 @@ public sealed class StoreDeployOnRunnerTests
         {
             if (server is not null) await server.DisposeAsync();
             await drop();
-            try { Directory.Delete(root, recursive: true); } catch (IOException) { }
+            TestFolders.Delete(root);
         }
     }
 }
