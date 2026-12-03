@@ -159,8 +159,20 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
   data rules, the approvals and the audit. Example: an agent with Tess's client token calls `GET /api/agents/definitions` and gets 403 ("A token
   made for an outside agent reaches only what an outside agent needs"); the same call in Tess's browser works.
 
-There is no screen for clients yet: use the API with your signed-in session. The token that "Connect an outside agent" on the Agents page makes
-is a token of your client with the token's name: naming it `ui mcp` registers the client `ui mcp` if you have none, through an external connection like any client.
+The tab **MCP clients** of the Agents page lists your clients with their connection, the rules that hold for them and their tokens. You register
+a client there by picking its connection, issue it a token, revoke a token and remove the client. An administrator also sets there the rule for
+every outside agent through the client's connection (`match: { agent: outside, model-provider: <connection> }`). A change that makes the install
+less strict is saved only after a confirmation, as on the policy tab.
+
+The token that "Connect an outside agent" on the Agents page makes is a token of your client with the token's name: naming it `ui mcp` registers
+the client `ui mcp` if you have none, through the external connection you pick beside the name.
+
+A registration always names its connection, even when only one exists. One that names none is refused, naming the field and the connections you
+may use:
+
+```
+The client was not registered: 'connection' is required, the external model connection it connects through ('outside-agents').
+```
 
 ## The console's MCP endpoint
 
@@ -459,8 +471,9 @@ is refused, naming `agent-policy.yml`; write each rule as an item of the list. F
 matched by the connection it comes through (`model-provider`), or every outside agent by `agent: outside`.
 
 Changing a rule is a change of the install policy: removing a `refuse` or changing it to `allow` is listed as making the install less strict, and is
-saved only after a confirmation. The policy form of the Agents page keeps the rules when it saves; change them in `agent-policy.yml` in the
-console's directory.
+saved only after a confirmation. The card **Agent data rules** on the policy tab of the Agents page shows each rule as a row: a field for each key
+of its `match` (left empty, it matches every value) and what a call that reads data gets. An administrator adds, changes and removes rules there,
+then reviews and saves the policy as any other change of it.
 
 ## Where agents run
 

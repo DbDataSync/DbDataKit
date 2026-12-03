@@ -16,9 +16,9 @@ Branch: `backup/draft-console` (one branch for AGENTTOOLS-11, -23 and -7 servers
 
 ## Left
 
+- Docs written (agent-tools.md, ui-editors.md rows, release notes) but not checked with the product-docs list in full.
+
 - Playwright story (register a client, set its rule to refuse, see the refusal in its record; registration with no connection refused).
-- `docs/ui-editors.md` rows 94 and 96, `docs/agent-tools.md` ("Agent data rules": the screen; MCP clients: the screen), release notes
-  (connection now required).
 - Run `McpClientsTests`, `ConsoleAgentsTests`, the console's vitest.
 
 ## Defaults taken

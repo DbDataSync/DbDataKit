@@ -527,3 +527,8 @@ example the variable names of plan 33 SC31a).
 ## A server's record of an agent's call names its MCP client
 
 - **New: the Workspace's and the Gateway's audit entries of a call the console relays for an outside agent name the agent's MCP client.** The console sends the client's name with the call (the header `X-DbData-Mcp-Client`), and the server adds `MCP client '<name>'` to the details of its entry; the call is still recorded and decided as the person's own. A person's own call names no client. What to do: nothing; a report that reads the servers' audit can find an agent's calls by the client in `detail`.
+
+## An MCP client names its connection
+
+- **Changed: `POST /api/agents/clients` and `POST /api/agents/tokens` require `connection`.** A registration that names no external model connection is refused with 400 naming the field, even when the install has only one; before, the only one was used. What to do: send `"connection": "<name>"` in a script that registers clients or makes tokens.
+- **New: the Agents page has a tab MCP clients and a card Agent data rules.** People register clients through a connection they pick, issue and revoke tokens and remove clients there; administrators edit the agent data rules on the policy tab and the rule of a client's connection on its card.
