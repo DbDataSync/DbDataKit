@@ -163,7 +163,7 @@ jobs:
         with:
           product: DbDataKit
           global-json: DbDataKit/global.json
-          # the dbdatabuild a Workspace runs for a build project links the pinned DuckDB engine
+          # Build's engine, which the Workspace server runs in its own process for a build project, links the pinned DuckDB engine
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -220,13 +220,11 @@ jobs:
         working-directory: Shared/web
         run: npm run build:fixture-app -w @dbdatakit/visuals
       - run: dotnet build DbDataKit.slnf -c Debug
-      # dbdatabuild, which a Workspace server runs as a child process for a build project (the Build server itself was deleted, plan 33 SC23).
+      # The Workspace server runs Build's engine in its own process for a build project: the polyglot library goes beside it when it is built below.
       - uses: ./.github/actions/native-cache
-      - name: Build dbdatabuild
+      - name: Fetch the polyglot library Build's engine loads
         working-directory: DbDataBuild
-        run: |
-          scripts/fetch-native.sh
-          dotnet build src/DbDataBuild.Cli -c Debug
+        run: scripts/fetch-native.sh
       # dbdatasync, which a Workspace server runs as a child process for a sync project (the Sync server itself was deleted, plan 33 SC23).
       - name: Build dbdatasync
         working-directory: DbDataSync

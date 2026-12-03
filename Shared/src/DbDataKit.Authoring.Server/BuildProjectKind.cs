@@ -10,13 +10,41 @@ namespace DbDataKit.Authoring.Server;
 /// checked by Build's own check (<c>project show metadata</c>), which loads and validates the whole project offline and writes nothing; its diagnostics (<c>DDB-</c> codes with file and line) are the ones Build's own screens show.
 /// It is checked, not built: what it produces is published (SC20d, SC20e). Build's engine runs in this process (<see cref="IBuildEngine"/>); a host without it answers that it cannot work on a Build project.
 /// </summary>
-public sealed partial class BuildProjectKind(IBuildEngine? engine) : IProjectKind, IDraftCompiler
+public sealed partial class BuildProjectKind(IBuildEngine? engine, TimeSpan? timeLimit = null) : IProjectKind, IDraftCompiler
 {
     public const string Missing = "This server cannot work on a Build project: it was started without Build's engine.";
 
-    /// <summary>Runs one call of the engine off the request's thread; a host without the engine is refused with <see cref="Missing"/>.</summary>
-    private Task<BuildAnswer> RunAsync(Func<IBuildEngine, BuildAnswer> call, CancellationToken cancellationToken) =>
-        engine is null ? throw new ProjectKindUnavailableException(Missing) : Task.Run(() => call(engine), cancellationToken);
+    /// <summary>How long one call of the engine may run when the host sets no limit of its own.</summary>
+    public static readonly TimeSpan DefaultTimeLimit = TimeSpan.FromSeconds(120);
+
+    /// <summary>The exit code of a call that ran past the time limit, the one a shell gives a command <c>timeout</c> stopped.</summary>
+    public const int TookTooLong = 124;
+
+    private readonly TimeSpan callLimit = timeLimit ?? DefaultTimeLimit;
+
+    /// <summary>
+    /// Runs one call of the engine off the request's thread; a host without the engine is refused with <see cref="Missing"/>. The call gets a token that is cancelled at the time limit, and the engine checks it between its steps.
+    /// At the limit the request is answered at once, with exit <see cref="TookTooLong"/> and a sentence that says so, whether or not the engine has reached its next step yet; a call the request itself cancels (the person
+    /// went away, the server is stopping) is cancelled as any other request.
+    /// </summary>
+    private async Task<BuildAnswer> RunAsync(Func<IBuildEngine, CancellationToken, BuildAnswer> call, CancellationToken cancellationToken)
+    {
+        if (engine is null) throw new ProjectKindUnavailableException(Missing);
+        using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timer.CancelAfter(callLimit);
+        var running = Task.Run(() => call(engine, timer.Token), timer.Token);
+        try { return await running.WaitAsync(timer.Token); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // the engine's thread ends at its next step; what it throws then is observed here, so it is never an unobserved task exception
+            _ = running.ContinueWith(t => t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            return TimedOut(callLimit);
+        }
+    }
+
+    /// <summary>The answer of a call that ran past <paramref name="limit"/>: what <see cref="BuildAnswers.Said"/> reads, in the document every call answers with.</summary>
+    internal static BuildAnswer TimedOut(TimeSpan limit) =>
+        new(TookTooLong, JsonSerializer.Serialize(new { errors = new[] { $"Build took too long: the call ran past this server's limit of {limit.TotalSeconds:0} seconds and was stopped." } }));
 
     public string Name => "build";
     public string Title => "Build project";
@@ -55,7 +83,7 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine) : IProjectKin
     private async Task<ProjectArtifact> ProduceModelsAsync(string root, string folder, CancellationToken cancellationToken)
     {
         BuildAnswer result;
-        try { result = await RunAsync(e => e.ModelsForGateway(root, folder), cancellationToken); }
+        try { result = await RunAsync((e, stop) => e.ModelsForGateway(root, folder, stop), cancellationToken); }
         catch (ProjectKindUnavailableException ex) { return new(false, ex.Message, [new("error", "DBD-WS-BUILD-MISSING", ex.Message)]); }
         if (result.Exit != 0)
         {
@@ -108,7 +136,7 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine) : IProjectKin
     {
         var package = PackageArtifacts.NameOf(projectId);
         BuildAnswer result;
-        try { result = await RunAsync(e => e.PackageForRunner(root, outputFolder, package), cancellationToken); }
+        try { result = await RunAsync((e, stop) => e.PackageForRunner(root, outputFolder, package, stop), cancellationToken); }
         catch (ProjectKindUnavailableException ex) { return new(false, ex.Message, [new("error", "DBD-WS-BUILD-MISSING", ex.Message)]); }
         if (result.Exit != 0)
         {
@@ -126,7 +154,12 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine) : IProjectKin
         try
         {
             if (engine is null) throw new ProjectKindUnavailableException(Missing);
-            var made = engine.Create("starter", folder);
+            BuildAnswer made;
+            using (var timer = new CancellationTokenSource(callLimit))
+            {
+                try { made = engine.Create("starter", folder, timer.Token); }
+                catch (OperationCanceledException ex) { throw new ProjectKindUnavailableException(BuildAnswers.Said(TimedOut(callLimit)), ex); }
+            }
             if (made.Exit != 0 || !Directory.Exists(folder)) throw new ProjectKindUnavailableException($"Build could not make the starter project (exit {made.Exit}): {BuildAnswers.Said(made)}");
             var files = new List<ProjectKindFile>();
             foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
@@ -149,7 +182,7 @@ public sealed partial class BuildProjectKind(IBuildEngine? engine) : IProjectKin
     {
         if (engine is null) return [new("error", "DBD-WS-BUILD-MISSING", Missing)];
         BuildAnswer result;
-        try { result = await RunAsync(e => e.Check(root), cancellationToken); }
+        try { result = await RunAsync((e, stop) => e.Check(root, stop), cancellationToken); }
         catch (ProjectKindUnavailableException ex) { return [new("error", "DBD-WS-BUILD-MISSING", ex.Message)]; }
         try
         {

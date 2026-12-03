@@ -70,7 +70,7 @@ public sealed partial class BuildProjectKind
         }
     }
 
-    private async Task<(JsonDocument? Document, int Exit, string Error)> RunToolAsync(Func<IBuildEngine, BuildAnswer> call, CancellationToken cancellationToken)
+    private async Task<(JsonDocument? Document, int Exit, string Error)> RunToolAsync(Func<IBuildEngine, CancellationToken, BuildAnswer> call, CancellationToken cancellationToken)
     {
         var result = await RunAsync(call, cancellationToken);
         try { return (JsonDocument.Parse(result.Document), result.Exit, BuildAnswers.Said(result)); }
@@ -96,7 +96,7 @@ public sealed partial class BuildProjectKind
         {
             CopyDraft(root, copy);
             var before = RenderedFiles(Path.Combine(root, "rendered"));
-            var (document, exit, error) = await RunToolAsync(e => e.Compile(copy), cancellationToken);
+            var (document, exit, error) = await RunToolAsync((e, stop) => e.Compile(copy, stop), cancellationToken);
             using (document)
             {
                 if (document is null) return new(false, $"Build did not answer with a document (exit code {exit}): {error.Trim()}", [Failed(exit, error)], []);
@@ -136,7 +136,7 @@ public sealed partial class BuildProjectKind
     public async Task<DraftLoweredResult> LowerAsync(string root, string modelPath, CancellationToken cancellationToken)
     {
         if (engine is null) throw new ProjectKindUnavailableException(Missing);
-        var (document, exit, error) = await RunToolAsync(e => e.Lower(root, modelPath), cancellationToken);
+        var (document, exit, error) = await RunToolAsync((e, stop) => e.Lower(root, modelPath, stop), cancellationToken);
         using (document)
         {
             if (document is null) return new(false, [Failed(exit, error)], []);
@@ -152,7 +152,7 @@ public sealed partial class BuildProjectKind
     public async Task<DraftSampleResult> SampleAsync(string root, IReadOnlyList<string> modelPaths, int rows, int seed, int limit, CancellationToken cancellationToken)
     {
         if (engine is null) throw new ProjectKindUnavailableException(Missing);
-        var (document, exit, error) = await RunToolAsync(e => e.Sample(root, modelPaths, rows, seed, limit), cancellationToken);
+        var (document, exit, error) = await RunToolAsync((e, stop) => e.Sample(root, modelPaths, rows, seed, limit, stop), cancellationToken);
         using (document)
         {
             if (document is null) return new(false, [Failed(exit, error)], null);
@@ -170,7 +170,7 @@ public sealed partial class BuildProjectKind
     public async Task<DraftToolResult> LineageAsync(string root, string? column, CancellationToken cancellationToken)
     {
         if (engine is null) throw new ProjectKindUnavailableException(Missing);
-        var (document, exit, error) = await RunToolAsync(e => e.Lineage(root, column), cancellationToken);
+        var (document, exit, error) = await RunToolAsync((e, stop) => e.Lineage(root, column, stop), cancellationToken);
         using (document)
         {
             if (document is null) return new(false, [Failed(exit, error)], null);
@@ -202,7 +202,7 @@ public sealed partial class BuildProjectKind
         try
         {
             CopyDraft(root, copy);
-            var (document, exit, error) = await RunToolAsync(e => e.Import(copy, connection, tables, Path.Combine(copy, "catalog-cache.yaml")), cancellationToken);
+            var (document, exit, error) = await RunToolAsync((e, stop) => e.Import(copy, connection, tables, Path.Combine(copy, "catalog-cache.yaml"), stop), cancellationToken);
             using (document)
             {
                 if (document is null) return new(false, [Failed(exit, error.Replace(copy, ".", StringComparison.Ordinal))], null);

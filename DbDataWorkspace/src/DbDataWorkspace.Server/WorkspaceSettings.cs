@@ -37,6 +37,9 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
     /// <summary>Build's engine for the build projects; null: the one this server carries, run in its process. A test gives a stand-in.</summary>
     public DbDataKit.Authoring.Server.IBuildEngine? BuildEngine { get; init; }
 
+    /// <summary>How long one call of Build's engine may run, when something other than the file says (tests); null: <c>build_time_limit_seconds</c> of <c>server.yaml</c>, else 120 seconds (<see cref="InProcessBuildEngine.ReadTimeLimit"/>).</summary>
+    public TimeSpan? BuildTimeLimit { get; init; }
+
     /// <summary>The path of <c>dbdatasync</c> when it is not beside the server or on PATH (a test, or a machine with Sync installed elsewhere); a Sync project is checked and published with it.</summary>
     public string? SyncExecutable { get; init; }
 

@@ -8,72 +8,73 @@ public sealed record BuildAnswer(int Exit, string Document);
 /// <summary>
 /// Build's engine as the <c>build</c> kind uses it: the offline commands on a project folder, run in the Workspace's own process. The host that has the engine gives an implementation (the Workspace server does); this library
 /// does not reference it, because the engine opens databases and this library is reached by the serving modules. Each call reads no variable of the host's environment, so no login is at hand and nothing reaches a database.
-/// A call that writes (create, compile, import, package) writes only into the folders it is given.
+/// A call that writes (create, compile, import, package) writes only into the folders it is given. Each call checks <c>cancellationToken</c> between its steps and ends with <see cref="OperationCanceledException"/> once it is cancelled:
+/// the <c>build</c> kind cancels it when the call runs past the host's time limit (<see cref="BuildProjectKind.DefaultTimeLimit"/>).
 /// </summary>
 public interface IBuildEngine
 {
     /// <summary>Writes the files of the template <paramref name="template"/> (<c>starter</c>) into <paramref name="folder"/>.</summary>
-    BuildAnswer Create(string template, string folder);
+    BuildAnswer Create(string template, string folder, CancellationToken cancellationToken);
 
     /// <summary>Loads and validates the whole project and writes nothing (<c>project show metadata</c>).</summary>
-    BuildAnswer Check(string root);
+    BuildAnswer Check(string root, CancellationToken cancellationToken);
 
     /// <summary>Validates the project and writes what is compiled from it under <c>rendered/</c> of <paramref name="root"/>.</summary>
-    BuildAnswer Compile(string root);
+    BuildAnswer Compile(string root, CancellationToken cancellationToken);
 
     /// <summary>The text of each file compiled from one model (a path under <c>models/</c>), written nowhere.</summary>
-    BuildAnswer Lower(string root, string model);
+    BuildAnswer Lower(string root, string model, CancellationToken cancellationToken);
 
     /// <summary>Runs <paramref name="models"/> (paths under <c>models/</c>; none for every model) on generated rows.</summary>
-    BuildAnswer Sample(string root, IReadOnlyList<string> models, int rows, int seed, int limit);
+    BuildAnswer Sample(string root, IReadOnlyList<string> models, int rows, int seed, int limit, CancellationToken cancellationToken);
 
     /// <summary>The models, their edges and the lineage of each column; with <paramref name="column"/> (<c>model.column</c>) also that column's, step by step.</summary>
-    BuildAnswer Lineage(string root, string? column);
+    BuildAnswer Lineage(string root, string? column, CancellationToken cancellationToken);
 
     /// <summary>Writes into <paramref name="root"/> the mapped models the catalog cache <paramref name="cache"/> describes for <paramref name="connection"/> (<paramref name="tables"/> are <c>schema.table</c> patterns; none refreshes the ones the project has).</summary>
-    BuildAnswer Import(string root, string connection, IReadOnlyList<string> tables, string cache);
+    BuildAnswer Import(string root, string connection, IReadOnlyList<string> tables, string cache, CancellationToken cancellationToken);
 
     /// <summary>The committed files of the project as the definition package <paramref name="package"/> in <paramref name="folder"/> (<c>package.yaml</c> and <c>files/</c>).</summary>
-    BuildAnswer PackageForRunner(string root, string folder, string package);
+    BuildAnswer PackageForRunner(string root, string folder, string package, CancellationToken cancellationToken);
 
     /// <summary>The compiled semantic models and the data sources they name, in <paramref name="folder"/> with its <c>gateway.json</c>.</summary>
-    BuildAnswer ModelsForGateway(string root, string folder);
+    BuildAnswer ModelsForGateway(string root, string folder, CancellationToken cancellationToken);
     /// <summary>A new model <paramref name="name"/> (<c>schema.object</c>) of <paramref name="kind"/> (<c>view</c>, <c>full</c>, ...), its query and its definition, built on <paramref name="connections"/> (none: the project's default ones).</summary>
-    BuildAnswer CreateModel(string root, string name, string kind, IReadOnlyList<string> connections);
+    BuildAnswer CreateModel(string root, string name, string kind, IReadOnlyList<string> connections, CancellationToken cancellationToken);
 
     /// <summary>The definitions of the models (<paramref name="paths"/> under <c>models/</c>; none for every model) brought in line with their queries, reading no connection and asking nothing: an open question needs
     /// <paramref name="answers"/> (an answers file) or <paramref name="acceptInferred"/>. With <paramref name="check"/> nothing is written and a difference is a finding.</summary>
-    BuildAnswer UpdateModels(string root, IReadOnlyList<string> paths, string? answers, bool acceptInferred, bool check);
+    BuildAnswer UpdateModels(string root, IReadOnlyList<string> paths, string? answers, bool acceptInferred, bool check, CancellationToken cancellationToken);
 
     /// <summary>What <see cref="UpdateModels"/> does, for the models <paramref name="selectors"/> select (names, patterns, <c>tag:</c>, ...; none for all), offline.</summary>
-    BuildAnswer UpdateProject(string root, IReadOnlyList<string> selectors, string? answers, bool acceptInferred, bool check);
+    BuildAnswer UpdateProject(string root, IReadOnlyList<string> selectors, string? answers, bool acceptInferred, bool check, CancellationToken cancellationToken);
 
     /// <summary>The project's tests, of <paramref name="kind"/> (<c>metadata</c>, <c>model</c>, <c>semantic</c>; null for all) and with any of <paramref name="tags"/>.</summary>
-    BuildAnswer ListTests(string root, string? kind, IReadOnlyList<string> tags);
+    BuildAnswer ListTests(string root, string? kind, IReadOnlyList<string> tags, CancellationToken cancellationToken);
 
     /// <summary>Runs the metadata and model tests offline (<paramref name="names"/>; none for all); a failing test is a finding with up to <paramref name="limit"/> violating rows, a warning one too with <paramref name="strict"/>.</summary>
-    BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int limit, bool strict);
+    BuildAnswer RunTests(string root, IReadOnlyList<string> names, IReadOnlyList<string> tags, string? kind, int limit, bool strict, CancellationToken cancellationToken);
 
     /// <summary>How each model is loaded into each connection it is built on.</summary>
-    BuildAnswer ShowLoads(string root);
+    BuildAnswer ShowLoads(string root, CancellationToken cancellationToken);
 
     /// <summary>The semantic models (<paramref name="names"/>; none for every file in <c>semantic/</c>) as they compile.</summary>
-    BuildAnswer ShowSemantic(string root, IReadOnlyList<string> names);
+    BuildAnswer ShowSemantic(string root, IReadOnlyList<string> names, CancellationToken cancellationToken);
 
     /// <summary>The refresh plans, or the plan <paramref name="plan"/>; <paramref name="resolve"/> evaluates its <c>expression</c> resolvers now (one that reads a database is not run).</summary>
-    BuildAnswer ShowRefresh(string root, string? plan, string? connection, bool resolve);
+    BuildAnswer ShowRefresh(string root, string? plan, string? connection, bool resolve, CancellationToken cancellationToken);
 
     /// <summary>The plan files of the project, or the steps of <paramref name="plan"/> (<c>plans/&lt;connection&gt;/&lt;id&gt;.plan.yml</c>).</summary>
-    BuildAnswer ShowPlan(string root, string? plan, string? connection);
+    BuildAnswer ShowPlan(string root, string? plan, string? connection, CancellationToken cancellationToken);
 
     /// <summary>A starting document <paramref name="name"/> in <c>dashboards/</c> (<paramref name="view"/> <c>dashboard</c>) or <c>reports/</c> (<c>report</c>).</summary>
-    BuildAnswer NewView(string view, string root, string name, string? title);
+    BuildAnswer NewView(string view, string root, string name, string? title, CancellationToken cancellationToken);
 
     /// <summary>The documents of <c>dashboards/</c> or <c>reports/</c> (<paramref name="files"/>; none for all) checked against the project's catalog.</summary>
-    BuildAnswer ValidateViews(string view, string root, IReadOnlyList<string> files);
+    BuildAnswer ValidateViews(string view, string root, IReadOnlyList<string> files, CancellationToken cancellationToken);
 
     /// <summary>The project's sample queries run into a DuckDB file (<paramref name="file"/>, default <c>.dbdatabuild/sample-data.duckdb</c> under the root); no connection is opened.</summary>
-    BuildAnswer Seed(string root, int seed, int? scale, string? file);
+    BuildAnswer Seed(string root, int seed, int? scale, string? file, CancellationToken cancellationToken);
 }
 
 /// <summary>Reading a <see cref="BuildAnswer"/>.</summary>

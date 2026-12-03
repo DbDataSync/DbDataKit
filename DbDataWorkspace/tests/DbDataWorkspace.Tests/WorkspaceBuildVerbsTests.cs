@@ -17,7 +17,7 @@ public sealed class WorkspaceBuildVerbsTests : IDisposable
     public WorkspaceBuildVerbsTests()
     {
         root = Path.Combine(folder, "orders");
-        var created = engine.Create("starter", root);
+        var created = engine.Create("starter", root, CancellationToken.None);
         Assert.True(created.Exit == 0, created.Document);
     }
 
@@ -32,37 +32,37 @@ public sealed class WorkspaceBuildVerbsTests : IDisposable
     [Fact]
     public void A_new_model_is_written_and_its_definition_updated_offline()
     {
-        Read(engine.CreateModel(root, "marts.revenue", "view", []));
+        Read(engine.CreateModel(root, "marts.revenue", "view", [], CancellationToken.None));
         Assert.True(File.Exists(Path.Combine(root, "models", "marts", "revenue.sql")));
 
-        Read(engine.UpdateModels(root, ["models/marts/revenue.sql"], answers: null, acceptInferred: true, check: false));
-        Read(engine.UpdateModels(root, [], answers: null, acceptInferred: false, check: true));
+        Read(engine.UpdateModels(root, ["models/marts/revenue.sql"], answers: null, acceptInferred: true, check: false, CancellationToken.None));
+        Read(engine.UpdateModels(root, [], answers: null, acceptInferred: false, check: true, CancellationToken.None));
     }
 
     [Fact]
     public void The_project_updates_offline_and_a_check_after_it_finds_nothing()
     {
-        Read(engine.UpdateProject(root, [], answers: null, acceptInferred: true, check: false));
-        var check = Read(engine.UpdateProject(root, [], answers: null, acceptInferred: false, check: true));
+        Read(engine.UpdateProject(root, [], answers: null, acceptInferred: true, check: false, CancellationToken.None));
+        var check = Read(engine.UpdateProject(root, [], answers: null, acceptInferred: false, check: true, CancellationToken.None));
         Assert.Equal("check", (string)check["data"]!["mode"]!);
     }
 
     [Fact]
     public void The_tests_are_listed_and_run_offline()
     {
-        var listed = Read(engine.ListTests(root, kind: null, tags: []));
+        var listed = Read(engine.ListTests(root, kind: null, tags: [], CancellationToken.None));
         Assert.Contains("marts_do_not_read_mapped_models", listed.ToJsonString(), StringComparison.Ordinal);
-        Read(engine.RunTests(root, [], [], kind: "metadata", limit: 5, strict: false));
+        Read(engine.RunTests(root, [], [], kind: "metadata", limit: 5, strict: false, CancellationToken.None));
     }
 
     [Fact]
     public void After_a_compile_the_loads_the_semantic_models_the_refresh_plans_and_the_plans_are_shown()
     {
-        Read(engine.Compile(root));
-        Assert.Contains("marts.customers", Read(engine.ShowLoads(root)).ToJsonString(), StringComparison.Ordinal);
-        Read(engine.ShowSemantic(root, []));
-        Read(engine.ShowRefresh(root, plan: null, connection: null, resolve: false));
-        Read(engine.ShowPlan(root, plan: null, connection: null));
+        Read(engine.Compile(root, CancellationToken.None));
+        Assert.Contains("marts.customers", Read(engine.ShowLoads(root, CancellationToken.None)).ToJsonString(), StringComparison.Ordinal);
+        Read(engine.ShowSemantic(root, [], CancellationToken.None));
+        Read(engine.ShowRefresh(root, plan: null, connection: null, resolve: false, CancellationToken.None));
+        Read(engine.ShowPlan(root, plan: null, connection: null, CancellationToken.None));
     }
 
     [Theory]
@@ -70,15 +70,15 @@ public sealed class WorkspaceBuildVerbsTests : IDisposable
     [InlineData("report", "reports")]
     public void A_view_is_started_and_validated(string view, string directory)
     {
-        Read(engine.NewView(view, root, "sales-today", "Sales today"));
+        Read(engine.NewView(view, root, "sales-today", "Sales today", CancellationToken.None));
         Assert.NotEmpty(Directory.EnumerateFiles(Path.Combine(root, directory), "sales-today.*"));
-        Read(engine.ValidateViews(view, root, []));
+        Read(engine.ValidateViews(view, root, [], CancellationToken.None));
     }
 
     [Fact]
     public void The_sample_data_is_written_into_a_duckdb_file_of_the_project()
     {
-        var seeded = Read(engine.Seed(root, seed: 7, scale: 20, file: null));
+        var seeded = Read(engine.Seed(root, seed: 7, scale: 20, file: null, CancellationToken.None));
         Assert.Equal(".dbdatabuild/sample-data.duckdb", (string)seeded["data"]!["file"]!);
         Assert.True(File.Exists(Path.Combine(root, ".dbdatabuild", "sample-data.duckdb")));
     }

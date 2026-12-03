@@ -34,13 +34,19 @@ internal sealed class CommandReport
     public TextWriter Output { get; }
     public TextWriter Error { get; }
 
-    private CommandReport(bool json, string command, TextWriter output, TextWriter error)
+    /// <summary>
+    /// What stops the command at its next step: each line, finding or part of the document it reports is a step, and a stop requested before one throws <see cref="OperationCanceledException"/> there.
+    /// A host that runs a command in its own process gives it a time limit this way (<see cref="ProjectCommands"/>); the command line gives none.
+    /// </summary>
+    internal CancellationToken Stop { get; }
+
+    private CommandReport(bool json, string command, TextWriter output, TextWriter error, CancellationToken stop)
     {
-        IsJson = json; this.command = command; realOutput = output;
+        IsJson = json; this.command = command; realOutput = output; Stop = stop;
         (Output, Error) = json ? (new CapturingWriter(this), new CapturingWriter(this)) : (output, error);
     }
 
-    public static CommandReport Create(bool json, string command, TextWriter output, TextWriter error) => new(json, command, output, error);
+    public static CommandReport Create(bool json, string command, TextWriter output, TextWriter error, CancellationToken stop = default) => new(json, command, output, error, stop);
 
     /// <summary>For a command that runs another and reports its result as part of its own (`project update` runs the model update): what the run put in `data`, its diagnostics and its text. Meaningful for a report made in JSON mode.</summary>
     internal IReadOnlyDictionary<string, object?> Data => data;
@@ -51,11 +57,12 @@ internal sealed class CommandReport
     /// <summary>Adds to a list a command has already put in `data` (or starts it): the files two steps of one command wrote.</summary>
     internal void Append(string key, IEnumerable<string> items)
     {
+        Stop.ThrowIfCancellationRequested();
         if (data.TryGetValue(key, out var existing) && existing is List<string> list) list.AddRange(items); else data[key] = items.ToList();
     }
 
-    internal void AddDiagnostic(Diagnostic d) => diagnostics.Add(d);
-    internal void Set(string key, object? value) => data[key] = value;
+    internal void AddDiagnostic(Diagnostic d) { Stop.ThrowIfCancellationRequested(); diagnostics.Add(d); }
+    internal void Set(string key, object? value) { Stop.ThrowIfCancellationRequested(); data[key] = value; }
     internal void AddNext(IEnumerable<string> commands) => next.AddRange(commands);
 
     /// <summary>Writes the document in JSON mode (and returns the exit code unchanged in both modes).</summary>
@@ -118,7 +125,7 @@ internal sealed class CommandReport
 
         public override void Write(char value)
         {
-            if (value == '\n') { Lines.Add(current.ToString().TrimEnd('\r')); current.Clear(); }
+            if (value == '\n') { owner.Stop.ThrowIfCancellationRequested(); Lines.Add(current.ToString().TrimEnd('\r')); current.Clear(); }
             else current.Append(value);
         }
 
