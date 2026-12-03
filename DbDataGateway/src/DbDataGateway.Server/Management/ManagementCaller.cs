@@ -36,6 +36,14 @@ public sealed class ManagementCaller
     /// <summary>The same caller for the shared state endpoints (<c>DbDataKit.State.Api</c>): its token, or the local channel's operating-system user.</summary>
     public DbDataKit.State.Api.StateCaller ToStateCaller() => _token is not null ? DbDataKit.State.Api.StateCaller.FromToken(_token) : DbDataKit.State.Api.StateCaller.Local(_localUser);
 
+    /// <summary>
+    /// The same caller for an operation: the person the token names with their roles here (null for the console's own token, which names no person), or the local channel's operating-system user
+    /// holding every role, as at the command line.
+    /// </summary>
+    public DbDataKit.Operations.OperationCaller? OperationCaller() => _token is not null
+        ? ServerOperations.CallerOf(_token)
+        : new DbDataKit.Operations.OperationCaller("local:" + Author.Name, DbDataKit.Web.Trust.OperationEndpoints.RoleNames(ServerRole.Admin), DbDataKit.Operations.OperationConnection.CommandLine);
+
     public AuditEntry Audit(string command, string? target, string outcome, DateTimeOffset at) =>
         _token is not null
             ? ManagementIdentity.Entry(_token, command, target, outcome, at)
