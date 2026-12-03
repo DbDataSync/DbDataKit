@@ -114,7 +114,6 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-11 | Screens: the agent data rule of a channel, a model provider and an MCP client; MCP client registration and tokens over `/api/agents/clients` (`docs/ui-editors.md` rows) | none | M | Playwright: register a client, set its rule to refuse, see the refusal in its record |
 | AGENTTOOLS-13 | Remove `ui mcp` from every product (Build's own MCP server included) once the console's and the Gateway's MCP endpoints serve operations; with it `--ask`, `--report-to` and the console's `/api/agents/outside/` and the adapter of AGENTTOOLS-4 for the old token. `ui mcp` is simply removed: it is an unknown command, as any other, with no message naming a replacement, and its removal is noted in `docs/release-notes-pending.md` when it lands; voids `docs/agent-tools.md` ("Model Context Protocol: `ui mcp`", "Recording and asking in the console"), `DbDataBuild/docs/agents.md` (its MCP server), `McpServerTests`, `McpApprovalTests`, `McpReportTests` and Build's `McpServerTests`, each updated or deleted in the same pull request | none | M | `ui mcp` in each product is refused as an unknown command, as any other, and no test looks for a sentence naming a replacement; `docs/release-notes-pending.md` notes the removal; no code path starts a stdio MCP server; the goldens are of operations |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-6 | S | `check_doc_inputs.py` passes |
-| AGENTTOOLS-18 | Remove the adapter of AGENTTOOLS-17: `Operation.Role` (the first need's role, kept so `OperationTests` reads it unchanged) and the routes of `WorkspaceApi` (`DbDataKit.Authoring`) that the Workspace answers with its operations, kept behind `WorkspaceApiOptions.HostRunsOperations` for `WorkspaceApiTests`; those tests read `Needs` and run on `WorkspaceScreenRoutes` | none | S | no code reads `Operation.Role` or names `HostRunsOperations`; `OperationTests` and `WorkspaceApiTests` pass on the needs and the operations |
 
 ## Needs from other subjects
 
@@ -319,6 +318,23 @@ console sends no client's name: the call goes through a model provider, not an M
 2. The console sends the model provider too, and the details say `built-in agent on 'claude-prod'`.
 
 **Recommendation.** Option 2 when AGENTTOOLS-6 lands, so an auditor of the server sees every agent's call the same way.
+
+### AGENTTOOLS-P58: the status a Workspace screen gets for a file or a draft name an operation refuses (default, awaiting the owner)
+
+**Context.** The Workspace's screens make a draft, read and save its files through its operations. An operation's failure is answered 404, 409
+or 403 when it names that reason, and 422 otherwise. The earlier routes answered 400 for a draft name that is not valid or is taken, 413 for a
+file that is too large and 415 for a file that is not UTF-8 text. The screens show the sentence and do not read these statuses.
+
+**Scenario.** Ada saves a 2 MiB file in the Files screen. The Workspace answers 422 with "A file is at most 1048576 bytes." and saves nothing.
+Before, it answered 413 with the same sentence.
+
+**Options.**
+
+1. Every failure an operation does not classify is 422, with its sentence (built as the default; `WorkspaceApiTests` read 422 and the sentence).
+2. `OperationFailures` gains reasons for "too large" and "not text", answered 413 and 415 on the web, and the Workspace's file operations use
+   them. An agent's call gets the same sentence either way.
+
+**Recommendation.** Option 1: no client reads these statuses, and every operation's failures stay three reasons and one default.
 
 ## The first version of permissions
 
