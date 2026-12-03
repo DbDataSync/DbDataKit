@@ -795,9 +795,6 @@ DbDataSync/src/DbDataSync.Drivers.Oracle/OracleDriver.cs: 1
 DbDataSync/src/DbDataSync.Drivers.Postgres/DbDataSync.Drivers.Postgres.csproj: 2
 DbDataSync/src/DbDataSync.Drivers.Postgres/PostgresCatalog.cs: 1
 DbDataSync/src/DbDataSync.Drivers.Postgres/PostgresDriver.cs: 1
-DbDataSync/src/DbDataSync.Libraries/DriverLibrariesPart.cs: 3
-DbDataSync/src/DbDataSync.Libraries/KnownLibraries.cs: 1
-DbDataSync/src/DbDataSync.Libraries/PublishedDefinition.cs: 2
 DbDataSync/src/DbDataSync.Planning/ChangePollingGate.cs: 1
 DbDataSync/src/DbDataSync.Planning/DbDataSync.Planning.csproj: 2
 DbDataSync/src/DbDataSync.Planning/IPlannerState.cs: 1
@@ -813,7 +810,7 @@ DbDataSync/src/DbDataSync.Scripting/SegmentExpander.cs: 1
 DbDataSync/src/DbDataSync.State/BuiltInDriverLibraries.cs: 1
 DbDataSync/src/DbDataSync.State/ChangeWatermarkStore.cs: 1
 DbDataSync/src/DbDataSync.State/DbDataSync.State.csproj: 2
-DbDataSync/src/DbDataSync.State/DrainRequests.cs: 4
+DbDataSync/src/DbDataSync.State/DrainRequests.cs: 3
 DbDataSync/src/DbDataSync.State/IInitialLoadEnqueuer.cs: 1
 DbDataSync/src/DbDataSync.State/Models.cs: 1
 DbDataSync/src/DbDataSync.State/RunLockStore.cs: 1
@@ -844,7 +841,6 @@ DbDataSync/src/DbDataSync.TaskRunner/Runner/ProtocolPlannerState.cs: 1
 DbDataSync/src/DbDataSync.TaskRunner/Runner/ProtocolRunnerState.cs: 3
 DbDataSync/src/DbDataSync.TaskRunner/Runner/ProvisionJob.cs: 3
 DbDataSync/src/DbDataSync.TaskRunner/Runner/ProvisionOutputs.cs: 4
-DbDataSync/src/DbDataSync.TaskRunner/Runner/ReplicationSetPackage.cs: 12
 DbDataSync/src/DbDataSync.TaskRunner/Runner/RunnerEntry.cs: 4
 DbDataSync/src/DbDataSync.Tracking/DbDataSync.Tracking.csproj: 2
 DbDataSync/src/DbDataSync.Tracking/SyncPositionLogFollower.cs: 2
@@ -932,7 +928,6 @@ DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceState.cs: 3
 DbDataWorkspace/tests/DbDataWorkspace.Tests/DbDataWorkspace.Tests.csproj: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/FakeBuild.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/FakeIntegrationTools.cs: 1
-DbDataWorkspace/tests/DbDataWorkspace.Tests/FakeSync.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/IntegrationTemplatesTests.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/SuiteEnvironmentRefusalTests.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/WorkspaceAnnouncementTests.cs: 2
@@ -1062,7 +1057,7 @@ Shared/src/DbDataKit.Apps.Manifest/schemas/view-spec.schema.json: 1
 Shared/src/DbDataKit.Authoring.Server/AppProjectKind.cs: 1
 Shared/src/DbDataKit.Authoring.Server/BuildDraftCompiler.cs: 3
 Shared/src/DbDataKit.Authoring.Server/BuildProjectKind.cs: 9
-Shared/src/DbDataKit.Authoring.Server/ChildProgram.cs: 2
+Shared/src/DbDataKit.Authoring.Server/ChildProgram.cs: 1
 Shared/src/DbDataKit.Authoring.Server/DbDataKit.Authoring.Server.csproj: 3
 Shared/src/DbDataKit.Authoring.Server/IntegrationProjectKind.cs: 2
 Shared/src/DbDataKit.Authoring.Server/IntegrationTemplates.cs: 1
@@ -1070,8 +1065,7 @@ Shared/src/DbDataKit.Authoring.Server/IntegrationTemplates/csv-files-from-share/
 Shared/src/DbDataKit.Authoring.Server/PackageArtifacts.cs: 2
 Shared/src/DbDataKit.Authoring.Server/StandardProjectKinds.cs: 1
 Shared/src/DbDataKit.Authoring.Server/StoreProjectKind.cs: 3
-Shared/src/DbDataKit.Authoring.Server/SyncDraftTools.cs: 3
-Shared/src/DbDataKit.Authoring.Server/SyncProjectKind.cs: 2
+Shared/src/DbDataKit.Authoring.Server/SyncProjectKind.cs: 1
 Shared/src/DbDataKit.Authoring.Server/WorkspaceAppSettings.cs: 3
 Shared/src/DbDataKit.Authoring.Server/WorkspaceBuilds.cs: 5
 Shared/src/DbDataKit.Authoring.Server/WorkspaceManagement.cs: 7

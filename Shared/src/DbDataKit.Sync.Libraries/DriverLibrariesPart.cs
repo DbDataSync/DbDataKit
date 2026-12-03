@@ -15,7 +15,7 @@ public sealed record DriverLibrariesPartEntry(string Kind, string Id, IReadOnlyL
 public sealed record DriverLibrariesPartIndex(string Format, string Platform, string DuckDb, IReadOnlyList<DriverLibrariesPartEntry> Entries);
 
 /// <summary>
-/// The <c>driver-libraries</c> part of a definition package (plan 28c E06c): what <c>library install</c> and <c>driver install</c> leave under <c>libraries/&lt;id&gt;/lib/</c> and <c>drivers/&lt;id&gt;/lib/</c> on the machine that
+/// The <c>driver-libraries</c> part of a definition package: what <c>library install</c> and <c>driver install</c> leave under <c>libraries/&lt;id&gt;/lib/</c> and <c>drivers/&lt;id&gt;/lib/</c> on the machine that
 /// authors a repository, restored at publish time for the platform being published, so a runner that has no feed and no .NET SDK finds every closure in the read-only view.
 /// <para>
 /// The part has the layout of the repository it belongs to (<c>libraries/&lt;id&gt;/{library.csx, library.lock, lib/}</c>, <c>drivers/&lt;id&gt;/{driver.csx, driver.lock, lib/}</c>), so the publishing action overlays it on the snapshot of
@@ -29,7 +29,7 @@ public static class DriverLibrariesPart
     public const string IndexFileName = "driver-libraries.json";
     public const string IndexFormat = "driver-libraries/1";
 
-    /// <summary>The platforms a definition can be published for (plan 28c QE8): the runner's own, <c>linux-x64</c> and <c>win-x64</c>.</summary>
+    /// <summary>The platforms a definition can be published for: the runner's own, <c>linux-x64</c> and <c>win-x64</c>.</summary>
     public static readonly IReadOnlyList<string> Platforms = ["linux-x64", "win-x64"];
 
     /// <summary>The runtime identifiers to look under, most specific first, for a platform.</summary>
@@ -51,7 +51,7 @@ public static class DriverLibrariesPart
 
     /// <summary>
     /// As <see cref="BuildAsync(string, string, string, string?, CancellationToken)"/>, and each of <paramref name="builtIns"/> (the catalog library of a built-in driver the published set uses) the repository does not hold under
-    /// <c>libraries/</c> is restored into the part too, from its manifest alone (plan 33 SC23d2: the Sync server seeded a built-in driver's library into the repository when it first opened a connection; with no server, the publish
+    /// <c>libraries/</c> is restored into the part too, from its manifest alone (the Sync server seeded a built-in driver's library into the repository when it first opened a connection; with no server, the publish
     /// is what puts it where a runner's read-only view finds it, and the repository is not written).
     /// </summary>
     public static async Task<DriverLibrariesPartIndex> BuildAsync(

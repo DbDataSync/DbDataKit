@@ -8,7 +8,7 @@ namespace DbDataSync.Libraries;
 public sealed record DefinitionFile(string Path, string Source);
 
 /// <summary>
-/// The files a replication set publishes (plan 28c E08, E12g): everything of <c>config/</c>, <c>libraries/</c> (their scripts and pins), <c>drivers/</c> and <c>files/</c> except what is local to a machine (<c>secrets/</c>, <c>.git</c>, the
+/// The files a replication set publishes: everything of <c>config/</c>, <c>libraries/</c> (their scripts and pins), <c>drivers/</c> and <c>files/</c> except what is local to a machine (<c>secrets/</c>, <c>.git</c>, the
 /// state, the script cache) and a library's or driver's own <c>lib/</c>, which is rebuilt for the platform, under <see cref="RepoDir"/> in the package. One list for the package builder and for the "unpublished changes" check, so the two cannot
 /// disagree about what a publish holds.
 /// </summary>
@@ -80,7 +80,7 @@ public sealed record DefinitionDigest(string Shared, IReadOnlyDictionary<string,
 /// <summary>What a replication set looked like when it was last published to a runner: written by <c>package publish</c> (the command line and the Sync API's publish action run the same verb).</summary>
 public sealed record PublishedMarker(string Package, string Channel, string Server, int? Version, string Mode, DateTimeOffset PublishedAtUtc, DefinitionDigest Digest);
 
-/// <summary>Where a replication set stands against what was last published (plan 28c E12g, E22 precondition P9): a publish is explicit, so an edited replication runs its old definition on the runner until somebody publishes; this says so.</summary>
+/// <summary>Where a replication set stands against what was last published: a publish is explicit, so an edited replication runs its old definition on the runner until somebody publishes; this says so.</summary>
 /// <param name="EverPublished">A publish of this package and channel was made from this repository.</param>
 /// <param name="Unpublished">Something changed since: <see cref="Replications"/> and <see cref="SharedChanged"/> say what.</param>
 /// <param name="Replications">The replications whose own files changed, were added or were removed since the last publish (a replication added or removed is in the list too).</param>

@@ -96,7 +96,7 @@ export interface ProvisioningStep { title: string; command_text: string; rationa
 export interface ProvisioningSide { action: string; state: 'satisfied' | 'missing' | 'unsupported' | 'unknown'; steps: ProvisioningStep[]; warnings: string[] }
 export interface ProvisioningEndpoint { connection: string; table: string }
 export interface ProvisioningMapping { mapping: string; source: ProvisioningEndpoint | null; target: ProvisioningEndpoint | null; source_plan: ProvisioningSide | null; target_plan: ProvisioningSide | null; excluded: string | null }
-/** What `dbdatasync provisioning plan --from-cache --json` printed: the plan of each mapping of a replication, made from the draft's catalog cache (no connection was opened). */
+/** The plan of each mapping of a replication, made from the draft's catalog cache (no connection was opened). */
 export interface ProvisioningPlan { replication: string; cache_generated_at: string | null; cache_server: string | null; mappings: ProvisioningMapping[] }
 export interface SampleOptions { models?: string[]; rows?: number; seed?: number; limit?: number }
 
@@ -123,7 +123,7 @@ export const workspaceApi = {
   lowered: (project: string, id: string, path: string) => request<LoweredResult>(`${ws(project, id)}/lowered`, json({ path })),
   /** Models run on generated rows, offline: the same seed gives the same rows. */
   sample: (project: string, id: string, options: SampleOptions = {}) => request<SampleResult>(`${ws(project, id)}/sample`, json(options)),
-  /** The scripts of a Sync draft with the slot each fills (`dbdatasync script list`, on a copy). */
+  /** The scripts of a Sync draft with the slot each fills (read with Sync's own reader on the server). */
   scripts: (project: string, id: string) => request<ToolAnswer<{ scripts: ScriptEntry[] }>>(`${ws(project, id)}/scripts`),
   /** The column lineage of a Build draft as `project show graph --columns` computes it, read only (plan 33 SC20h); with `column` (`model.column`) also what that column comes from and what is built from it. `data` is the tool's own document. */
   lineage: (project: string, id: string, column?: string) => request<ToolAnswer<unknown>>(`${ws(project, id)}/lineage`, json(column ? { column } : {})),

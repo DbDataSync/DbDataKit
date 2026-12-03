@@ -18,16 +18,16 @@ public sealed record SetPackageFile(string Path, string Source);
 public sealed record PublishedReplication(string Replication, string Task, string Mode, string? Cron, int? FrequencySeconds, IReadOnlyList<string> Slots, int Mappings, IReadOnlyDictionary<string, string>? SlotConnections = null);
 
 /// <summary>A replication set made into a `package/1` definition package: the manifest (text and model), the files of the definition and what each replication became.</summary>
-/// <param name="Lineage">The design lineage the package carries (plan 18 G18, <see cref="DbDataKit.Lineage.PackageLineage"/>): the replications' tables and columns, by the identity of the repository's connections, as the drain reports what it wrote.</param>
+/// <param name="Lineage">The design lineage the package carries (<see cref="DbDataKit.Lineage.PackageLineage"/>): the replications' tables and columns, by the identity of the repository's connections, as the drain reports what it wrote.</param>
 public sealed record BuiltReplicationSet(string Name, PackageManifest Manifest, string ManifestText, IReadOnlyList<SetPackageFile> Files, IReadOnlyList<PublishedReplication> Replications, string? Lineage = null);
 
 /// <summary>
-/// Makes a Sync repository (the folder that holds <c>config/</c>, <c>libraries/</c>, <c>drivers/</c> and <c>files/</c>) into a definition package for a runner (plan 28c E08, section 4.3): one task per enabled replication on the
+/// Makes a Sync repository (the folder that holds <c>config/</c>, <c>libraries/</c>, <c>drivers/</c> and <c>files/</c>) into a definition package for a runner: one task per enabled replication on the
 /// engine's runtime (`dbdatasync-runtime`), the definition under <c>repo/</c> in the package (the <c>repo_dir</c> a drain reads), the schedule from <see cref="SchedulingConfig"/>, a connection slot for every connection the replication reads or writes,
 /// and the checkpoint of the drain declared as the manifest's progress. It compiles and contacts nothing: the problems a replication would meet at its first run are found here and named, so nothing is sent that cannot run.
 /// <list type="bullet">
 /// <item>a mapping whose source column cache is missing is refused with the text of <see cref="MetadataNotCachedException"/> (the engine reads the cache and nothing else, so a published mapping without one fails at its first pass);
-/// one without a target cache is accepted: its table may not exist yet, the drain refuses until it does and the set's <c>provision</c> creates it (plan 28c E21, owner 2026-11-15);</item>
+/// one without a target cache is accepted: its table may not exist yet, the drain refuses until it does and the set's <c>provision</c> creates it;</item>
 /// <item>a schedule that does not validate (<see cref="Schedule.Validate"/>, <see cref="ConfigValidation.ValidateScheduling"/>) is refused naming the replication and the key;</item>
 /// <item>a replication or connection file that does not read is refused naming the file, by the strict readers the engine itself uses;</item>
 /// <item><c>secrets/</c>, the git history, the state and the script cache never go in: the package holds no secret (a connection's login is a slot, bound on the runner).</item>
@@ -35,11 +35,11 @@ public sealed record BuiltReplicationSet(string Name, PackageManifest Manifest, 
 /// </summary>
 public static class ReplicationSetPackage
 {
-    /// <summary>The runtime package that runs a Sync definition (plan 28c E06): <c>scripts/publish-runtime.sh</c>'s package name.</summary>
+    /// <summary>The runtime package that runs a Sync definition: <c>scripts/publish-runtime.sh</c>'s package name.</summary>
     public const string RuntimeName = "dbdatasync-runtime";
 
     /// <summary>
-    /// How often a drain is run again when its process is killed or its host goes away (plan 28c E12g, owner decision 2026-11-12): the first run and two more. The retry chain of the runner restarts the same item with the same inputs after
+    /// How often a drain is run again when its process is killed or its host goes away: the first run and two more. The retry chain of the runner restarts the same item with the same inputs after
     /// <see cref="DrainBackoff"/> (doubling up to <see cref="DrainMaxBackoff"/>), so a periodic drain, and the bulk load it carries as its <c>requests</c> input (a request applies once by its id), goes on at once and not at the next cron time.
     /// Only a temporary failure or a gone process is retried; a drain that ended with failed mappings, or a permanent failure, is not.
     /// </summary>
@@ -191,7 +191,7 @@ public static class ReplicationSetPackage
                 }
                 catch (InvalidOperationException ex) { problems.Add($"{Paths.TableMappingFile(configRoot, task.Name, mappingName)}: {ex.Message}"); continue; }
 
-                // only the source's cache: a target without one is a table that may not exist yet (plan 28c E21, owner 2026-11-15), which the set's `provision` creates when a person applies the setup;
+                // only the source's cache: a target without one is a table that may not exist yet, which the set's `provision` creates when a person applies the setup;
                 // until then its drain refuses, naming the table (TargetTableMissingException), and once the table is there the first pass reads its shape
                 if (mapping.SourceColumns.Count == 0)
                     problems.Add($"{Paths.TableMappingFile(configRoot, task.Name, mappingName)}: {new MetadataNotCachedException(mapping.Name, "source").Message}");
@@ -252,7 +252,7 @@ public static class ReplicationSetPackage
             return null;
         }
 
-        // the replications' design lineage (plan 18 G18): what the deleted Sync server's lineage served, carried by the package for the Runner's; a replication that does not read is already a problem above
+        // the replications' design lineage: what the deleted Sync server's lineage served, carried by the package for the Runner's; a replication that does not read is already a problem above
         var lineageProblems = new List<string>();
         var (replications, lineageConnections) = SyncLineage.Load(config, lineageProblems);
         var lineage = DbDataKit.Lineage.PackageLineage.Write(SyncLineage.Design([.. replications.Where(r => r.Task.Enabled)], lineageConnections));
@@ -260,7 +260,7 @@ public static class ReplicationSetPackage
         return new BuiltReplicationSet(package, manifest, text, Files(repoRoot), published, lineage);
     }
 
-    /// <summary>The schedule a replication has on the runner: a periodic one its cron expression (UTC, as the Sync scheduler reads it: its drain plans once, runs what is queued and ends), a continuous one its frequency as the schedule that starts the drain again when it has ended (a continuous drain stays up and plans between passes itself, with the planner of the API, until its idle timeout; plan 28c E11, E12). Who schedules the replication is its owner (`old`, `observe`, `runner`), which a publish does not change.</summary>
+    /// <summary>The schedule a replication has on the runner: a periodic one its cron expression (UTC, as the Sync scheduler reads it: its drain plans once, runs what is queued and ends), a continuous one its frequency as the schedule that starts the drain again when it has ended (a continuous drain stays up and plans between passes itself, with the planner of the API, until its idle timeout). Who schedules the replication is its owner (`old`, `observe`, `runner`), which a publish does not change.</summary>
     public static Schedule ScheduleOf(SchedulingConfig scheduling, string replication) => scheduling.Mode switch
     {
         ScheduleMode.Periodic when string.IsNullOrWhiteSpace(scheduling.CronExpression) => throw new InvalidOperationException($"Replication '{replication}' is periodic and has no cron expression."),
@@ -276,7 +276,7 @@ public static class ReplicationSetPackage
     /// </summary>
     public static async Task<BuiltReplicationSet> AddLibrariesAsync(BuiltReplicationSet built, string repoRoot, string partDirectory, string platform, string? nugetSource = null, CancellationToken cancellationToken = default)
     {
-        // the built-in drivers' libraries the set's connections need travel too, when the repository does not hold them (the deleted Sync server seeded them into it at a connection's first open; plan 33 SC23d2)
+        // the built-in drivers' libraries the set's connections need travel too, when the repository does not hold them (the deleted Sync server seeded them into it at a connection's first open)
         var config = ConfigRepository.ReadOnly(Path.Combine(repoRoot, "config"), SecretStore.ForProviders());
         var driverTypes = new List<string>();
         foreach (var name in config.ListConnections())
@@ -304,7 +304,7 @@ public static class ReplicationSetPackage
             var bytes = File.ReadAllBytes(file.Source);
             if (textExtensions.Contains(Path.GetExtension(file.Path), StringComparer.OrdinalIgnoreCase) && !bytes.Contains((byte)0) && bytes.Contains((byte)'\r'))
                 bytes = new UTF8Encoding(false).GetBytes(new UTF8Encoding(false).GetString(bytes).Replace("\r\n", "\n"));
-            // a configuration file of a versioned kind leaves in the current format, whatever its own number says (plan 33 6d, rule 5); the file in the repository is left as written
+            // a configuration file of a versioned kind leaves in the current format, whatever its own number says; the file in the repository is left as written
             if (file.Path.StartsWith(RepoDir + "/", StringComparison.Ordinal) && Path.GetExtension(file.Path) == ".yaml" && !bytes.Contains((byte)0))
             {
                 var text = new UTF8Encoding(false).GetString(bytes);
