@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.SampleData</RootNamespace>
+    <NoWarn>$(NoWarn);CS1573</NoWarn>
+    <PackageId>DbDataKit.SampleData.Format</PackageId>
+    <Description>The table file of sample data and seeds, read with no engine: its reader (columns, rows as lists, hints, each problem at its line), the table shape it fills and the errors of sample data. DbDataKit.SampleData loads it into DuckDB; a library that must not open a data source reads it here.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <ProjectReference Include="..\DbDataKit.Config.Yaml\DbDataKit.Config.Yaml.csproj" />
+  </ItemGroup>
+</Project>
