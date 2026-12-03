@@ -1378,7 +1378,7 @@ Shared/src/DbDataKit.Jobs/DbDataKit.Jobs.csproj: 1
 Shared/src/DbDataKit.Jobs/Definitions.cs: 3
 Shared/src/DbDataKit.Jobs/EngineQuality.cs: 1
 Shared/src/DbDataKit.Jobs/EngineTracking.cs: 1
-Shared/src/DbDataKit.Jobs/EngineWork.cs: 2
+Shared/src/DbDataKit.Jobs/EngineWork.cs: 1
 Shared/src/DbDataKit.Jobs/JobRunner.cs: 3
 Shared/src/DbDataKit.Jobs/ManifestGenerator.cs: 1
 Shared/src/DbDataKit.Jobs/Progress/ProgressBinder.cs: 1
@@ -1389,7 +1389,7 @@ Shared/src/DbDataKit.Jobs/RemoteJobHost.cs: 2
 Shared/src/DbDataKit.Jobs/RunnerEnvironment.cs: 2
 Shared/src/DbDataKit.Jobs/RunnerJob.cs: 5
 Shared/src/DbDataKit.Jobs/StepEngine.cs: 4
-Shared/src/DbDataKit.Jobs/Surface.cs: 9
+Shared/src/DbDataKit.Jobs/Surface.cs: 6
 Shared/src/DbDataKit.Jobs/UnitEngine.cs: 2
 Shared/src/DbDataKit.Runner.Limits/DbDataKit.Runner.Limits.csproj: 1
 Shared/src/DbDataKit.Runner.Limits/LimitCapabilities.cs: 2

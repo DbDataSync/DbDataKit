@@ -117,7 +117,7 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 | SANDBOX-19 | The in-process backing: an Unsandboxed (allowed) job's connection-API slots are filled with the connectors directly (`DbDataKit.Connectors`), with the binding's login in the job's process and the outbound list checked when each connection opens; today they are filled only with hosted handles | SANDBOX-18 | M | the same job passes sandboxed (hosted) and unsandboxed (in process) with no change to its code; an address off the list is refused in process too |
 | SANDBOX-20 | The older direct clients (`ConnectionGrant`, `OutsideHttp`, the file clients) are marked unsupported for new jobs in their docs and by the code analyzers, as a warning; they keep working | SANDBOX-19 | S | an analyzer test: a job that uses one gets the warning naming the supported interface to use instead; existing jobs build unchanged |
 | SANDBOX-22 | A versioning strategy for the job contract (the connection APIs and the run's services, their interfaces and the records they pass), brought to the owner as a design first: how a version is numbered and frozen (like `docs/formats.json`), what change is allowed within a version (adding a member with a default, adding a record field) and what needs a new version, how two versions co-exist in one Runner and in one job (side-by-side interface packages, or an old version served through the new one), how a package says which versions it was built against, and how the Runner refuses one it cannot serve. The design weighs at least (a) one package per API, with side-by-side packages for each major version and shims from an old version to the new, and (b) one package holding every version in V1/V2 namespaces or suffixes, where a new version may extend the old interface, a SemVer major release drops versions no longer supported, and separate shim packages keep the old ones working for a short migration; each with its cost to the suite's maintainers and to package authors. Goal: once an interface is stable and supported, moving to a new version is simple and safe. Left for later and blocks no other task (owner, 2026-12-03): until it is designed, the job contract stays interfaces and plain record classes in standalone projects (`.csproj`) with minimal dependencies, apart from the implementations, so the design costs at most minor rework | none | S | the owner has approved the design; it is written into the APIs' docs and `docs/formats.json` lists the stable interfaces |
-| SANDBOX-24 | The run's own services (log, folders, progress and the other calls a job makes to the Runner) move out of `DbDataKit.Jobs` into a standalone project `Shared/src/DbDataKit.Jobs.Api` with minimal dependencies: interfaces and plain record classes only, referencing no implementation (not `DbDataKit.State`, not `DbDataKit.Runner.Protocol`), the same shape the `DbDataKit.Connections.Api*` projects already have. `DbDataKit.Jobs` keeps the code behind them and references the new project; jobs, the samples and the task host compile against the interfaces. This keeps the job contract apart from its implementations until SANDBOX-22 designs its versions (owner, 2026-12-03) | none | S | a test reads the new project's references and fails on any project or package beyond the connection API projects and the base library; the existing `DbDataKit.Jobs` and Runner suites pass unchanged |
+| SANDBOX-24 | The rest of the run's own services move to `DbDataKit.Jobs.Api`, which today holds `IRun` (the run's log), the file ledger, the inbox and the work queue (`Shared/src/DbDataKit.Jobs.Api/README.md`): saving progress inside a run, the status line, counts, the answer, refused records, steps and units, the payload of a streaming step, and Build's tracking copy and the quality results, whose records are in `DbDataKit.State` today. Each moves as an interface or a plain record, and `DbDataKit.Jobs` keeps the code behind it. SANDBOX-P68 asks whether this part belongs to SANDBOX-18 instead | none | M | the tests of `DbDataKit.Jobs.Api.Tests` pass with the moved types in the package; the existing `DbDataKit.Jobs` and Runner suites pass unchanged |
 
 ## What exists today
 
@@ -148,6 +148,9 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 - **Sync's drivers and scripts:** YAML and compiled drivers, `driver.csx` and metadata scripts load from NuGet packages and run inside the Sync
   engine's process, which holds the source's and target's logins.
 - **Test doubles:** `RecordedHttp` (format `http-recording/1`) and `FakeFileShare` in `DbDataKit.Jobs.Testing`.
+- **The run's services as a contract package:** `DbDataKit.Jobs.Api` holds `IRun`, `IFileLedger`, `IInbox<T>` and `IWorkQueue` with their
+  records, and references only the framework and `Microsoft.Extensions.Logging.Abstractions`; `DbDataKit.Jobs` implements them. Progress, steps,
+  units, counters, payloads, tracking and quality are still types of `DbDataKit.Jobs` and `DbDataKit.State`.
 - **Connection APIs, version 1:** `files/1`, `database/1` and `http/1` are contract packages (`DbDataKit.Connections.Api` and its `.Files`,
   `.Database` and `.Http` packages) that reference nothing else of the suite. The shipped connectors in `DbDataKit.Connectors` implement them over
   the clients above: the file stores of `Connections.Files`, the database providers with Transfer's write gate and bulk writers, and the `DbDataKit.Jobs` library's HTTP
@@ -1142,6 +1145,33 @@ renamed outright: `PUT /api/v1/settings/require_trial_run`, and `require_sandbox
 still applies. Example: a script that called `PUT .../require_sandbox_run` now fails until it is changed; the release notes say so. Options:
 (a) as built; (b) keep the old route as well, answering with a warning header, for one release. Recommendation: (a): the suite is before its
 first stable release and the console, the one caller, moved with it.
+
+### SANDBOX-P68: where the rest of the run's services move
+
+Default, awaiting the owner. `DbDataKit.Jobs.Api` holds the services a job reaches as an object: `IRun` (with the log), the file ledger, the
+inbox and the work queue. The rest of what the row named stayed in `DbDataKit.Jobs`: saving progress, the status line, counts, the answer and
+refused records are protected members of `RunnerJob` with no object behind them; steps and units are type-state call classes; Build's tracking copy
+and the quality results pass records of `DbDataKit.State`. The exceptions a job sees (`TaskFailureException`, `ProgressConflictException`,
+`WorkNotOwnedException`) also stayed, since the package holds only interfaces, records and enums. Example: a helper library that claims files
+takes `IFileLedger` and builds against `DbDataKit.Jobs.Api` alone; a helper that saves progress still references `DbDataKit.Jobs`. Options: (a)
+SANDBOX-24 stays open for the rest (its row says what is left); (b) the rest is SANDBOX-18's, which already plans interface packages for progress,
+steps and tracking, and SANDBOX-24 leaves the subject; (c) exceptions may also go in the package as plain classes. Recommendation: (b), with (c)
+decided in SANDBOX-22's design, because the rest needs new interfaces and records rather than a move.
+
+### SANDBOX-P69: the logging abstractions in the contract package
+
+Default, awaiting the owner. `IRun.Log` is an `ILogger`, so `DbDataKit.Jobs.Api` references the package `Microsoft.Extensions.Logging.Abstractions`
+(interfaces only), and the test that reads the project's references allows it beside the framework and the connection APIs. Example: Sync's
+drain job passes `Run.Log` to its planner and loop, which take an `ILogger`, unchanged. Options: (a) as built; (b) the package declares its own
+log interface (`IRunLog`), and `IRun.Log` changes type, so every job that hands `Run.Log` to library code adapts it. Recommendation: (a): the
+package holds only interfaces, and every job and engine in the repository already logs through `ILogger`.
+
+### SANDBOX-P70: the namespace of the contract package
+
+Default, awaiting the owner. The moved types keep the namespace `DbDataKit.Jobs`, and `DbDataKit.Jobs` forwards them to the new assembly, so no
+job's source changes and a package built against the previous `DbDataKit.Jobs` still loads. Example: `using DbDataKit.Jobs;` still finds `IRun`
+and `WorkSnapshot`. Options: (a) as built; (b) the namespace `DbDataKit.Jobs.Api`, as the connection APIs name theirs, with a `using` added to each
+job and engine that names the types. Recommendation: (a) until SANDBOX-22 designs versions, which may put a version in the namespace anyway.
 
 ## Needs from other subjects
 

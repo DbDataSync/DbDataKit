@@ -493,6 +493,11 @@ example the variable names of plan 33 SC31a).
   csx integration whose source still names the old namespace fails `dbdatarunner package build` with the finding `DBD-INT-RENAMED`, naming the file,
   the line and the new name. What to do: replace `DbDataKit.Runner.Kit` with `DbDataKit.Jobs` in `using` lines, qualified names and package
   references, then build and publish the package again. The manifest key `built_against.kit` of `package/1` keeps its name.
+- **New: the package `DbDataKit.Jobs.Api` holds the services a running job calls on the Runner, as interfaces and records.** It has `IRun`
+  (the run's id, log, lineage and dry run), `IFileLedger` and `IFileClaim`, `IInbox<T>` and `IInboxItem<T>`, and `IWorkQueue` with its records
+  `RunnerWorkItem`, `WorkSnapshot`, `WorkSubject` and `WorkFinish`. The types keep the namespace `DbDataKit.Jobs`. `DbDataKit.Jobs` references the
+  package, and its `Files`, `FileClaim`, `Inbox<T>`, `InboxItem<T>` and `EngineWork` implement the interfaces. What to do: nothing; a job builds and
+  runs unchanged, and a package built against the previous `DbDataKit.Jobs` finds the moved types through type forwards.
 
 ## The sandbox launcher on Windows
 
