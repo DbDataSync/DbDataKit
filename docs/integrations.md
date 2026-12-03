@@ -319,7 +319,9 @@ When the sandbox launcher or its container platform does not answer, the setting
 - `refuse`, or no line: the run fails with "This Runner has no container platform for its sandbox (neither Docker nor Podman answers). To run
   author code without a sandbox, set `sandbox.missing: allow`."
 - `allow`: the task runs in a process of its own, labelled Unsandboxed (allowed) with the reason, and the run is written to the audit. It still
-  reaches its slots only through hosted connections.
+  reaches its slots only through hosted connections, and the Runner still gives it no login: `ResolveConnection` is refused, and no slot's login
+  is put in its environment. Example: Ben's `supplier-orders` 6, written for hosted connections, runs on a laptop Runner with no Docker and
+  reaches its slots as handles, as it would in the sandbox.
 
 A sandboxed task runs with the limits of its manifest. A limit over the launcher's ceiling (`limits:` in the launcher's settings file) is lowered
 to the ceiling, and the run's log says so. With the launcher's defaults, a task runs at most 600 seconds: an administrator who runs longer tasks
