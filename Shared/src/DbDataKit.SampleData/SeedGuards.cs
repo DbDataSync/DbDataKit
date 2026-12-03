@@ -19,6 +19,9 @@ public static class SeedGuards
 {
     public const string File = "seeds/delete-guards.yaml";
 
+    /// <summary>The version of the file's shape (the file carries none).</summary>
+    public const int Version = 1;
+
     /// <summary>Reads the project's guards; none when the file is not there. A problem names the file and its line.</summary>
     public static IReadOnlyDictionary<string, DeleteGuard> Load(string projectRoot)
     {
