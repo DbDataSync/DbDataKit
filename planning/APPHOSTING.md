@@ -43,7 +43,6 @@ on real hosts.
 | default portal | How the app frame draws its header and home when the portal an instance belongs to cannot be used, for example when it is not approved: plain suite styling instead of the portal's. |
 | console shell | The console's own web interface. It has nothing to do with apps. |
 | reserved names | Names and paths an app, mount path or binding may not take: the `/-/` prefix, where the modules live. |
-| ownership check | Proof that the organisation controls a host name before a binding takes it. |
 | trusted proxy | A proxy or load balancer in front of the Gateway whose forwarded headers are believed. |
 | sign-in return address | The address the identity home sends a person back to after sign-in. |
 
@@ -92,8 +91,8 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
 
 - **One list of host names for the group.** It replaces `tls.hostnames`. The Gateway answers each name on the list, and every name serves the modules.
   Each name has its certificate: the self-signed certificate covers every name on the list by default, or an administrator gives one per name. A host
-  binding adds something to a name on the list: an app instance at its root, or the Flight SQL listener. `apps.domain` stays as the pattern for app
-  subdomains. `identity.publicUrl` and `apps.publicUrl` become a choice of a name from the list. Every bound name is on the list, so a name cannot be
+  binding adds something to a name on the list: an app instance at its root, or the Flight SQL listener. An entry may be a wildcard
+  (`*.apps.example.com`, with its certificate), which covers any name one label under it; it replaces `apps.domain`. `identity.publicUrl` and `apps.publicUrl` become a choice of a name from the list. Every bound name is on the list, so a name cannot be
   taken by an app without the administrator adding it there.
 - **Two marks on the list.** The sign-in host is the identity home's address: the issuer apps check and the name passkeys are tied to, so moving it
   makes every person register their passkeys again. The default app host is where links to apps point when no request gives a name. They may be the
@@ -110,6 +109,9 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
   paths, such as the app frame's script and the sign-in return address, are under `/-/apps/-/`.
 - **A name with nothing bound.** Its root `/` redirects to the root of the default app host; with no default app host, and for every other path outside
   `/-/`, it answers 404 (an HTML page for a browser, JSON otherwise).
+- **No ownership check.** Only an administrator adds a name to the list, and the list is the control. When a name is added, the Gateway says whether it
+  resolves to this Gateway and whether the certificate covers it, as a warning, so a name can be added before its DNS record exists. The DNS-TXT
+  check of `custom` app addresses goes.
 
 ## What exists today
 
