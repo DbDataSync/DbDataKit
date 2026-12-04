@@ -757,7 +757,7 @@ public sealed class AppsModuleTests : IAsyncLifetime
         }
 
         Assert.Contains(Load("tls: { mode: none }\nmodules: [apps]\n"), d => d.KeyPath == "Modules");
-        Assert.Contains(Load("listen: https://127.0.0.1:8818\nmodules: [flightsql, apps]\napps: { listen: https://127.0.0.1:8818 }\n"), d => d.KeyPath == "Apps.Listen");
+        Assert.Contains(Load("flightsql: { listen: https://127.0.0.1:8818 }\nmodules: [flightsql, apps]\napps: { listen: https://127.0.0.1:8818 }\n"), d => d.KeyPath == "Apps.Listen");
         Assert.Contains(Load("management: { enabled: true, listen: https://127.0.0.1:8818 }\nmodules: [apps]\napps: { listen: https://127.0.0.1:8818 }\n"), d => d.KeyPath == "Apps.Listen");
         Assert.Contains(Load("identity: { enabled: true, listen: https://127.0.0.1:8818 }\nmodules: [apps]\napps: { listen: https://127.0.0.1:8818 }\n"), d => d.KeyPath == "Apps.Listen");
         Assert.Contains(Load("modules: [apps]\napps: { address: nowhere }\n"), d => d.KeyPath == "Apps.Address");

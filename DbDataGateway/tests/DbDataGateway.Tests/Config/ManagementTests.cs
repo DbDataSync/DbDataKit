@@ -51,7 +51,7 @@ public sealed partial class ManagementTests : IAsyncLifetime
         Write("connections/erp.yaml", Conn.Yaml("erp", connectionString: "Server=s;Encrypt=True", auth: "auth: { mode: sql, user: u, password_secret: 'env:ERP_DB_PASSWORD' }"));
         var args = new List<string>
         {
-            $"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Listen=https://127.0.0.1:0",
+            $"--Gateway:DataDirectory={dataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0",
             $"--Gateway:Management:Enabled={management}", "--Gateway:Management:Listen=https://127.0.0.1:0",
             $"--Gateway:Management:LocalChannel={localChannel}",
         };
@@ -247,12 +247,12 @@ public sealed partial class ManagementTests : IAsyncLifetime
     [Fact]
     public void The_options_refuse_a_management_api_without_tls_or_on_the_flight_port()
     {
-        using var file = TempConfig.Create(("server.yaml", "tls: { mode: none }\nlisten: http://127.0.0.1:9000\nmanagement: { enabled: true }\n"));
+        using var file = TempConfig.Create(("server.yaml", "tls: { mode: none }\nflightsql: { listen: http://127.0.0.1:9000 }\nmanagement: { enabled: true }\n"));
         var load = ConfigTestSupport.LoadDirectory(file.Directory);
         Assert.False(load.Ok);
         Assert.Contains(load.Diagnostics, d => d.KeyPath == "Management.Enabled");
 
-        using var same = TempConfig.Create(("server.yaml", "listen: http://127.0.0.1:8816\ntls: { mode: none }\nmanagement: { enabled: true, listen: https://127.0.0.1:8816 }\n"));
+        using var same = TempConfig.Create(("server.yaml", "flightsql: { listen: http://127.0.0.1:8816 }\ntls: { mode: none }\nmanagement: { enabled: true, listen: https://127.0.0.1:8816 }\n"));
         var clash = ConfigTestSupport.LoadDirectory(same.Directory);
         Assert.Contains(clash.Diagnostics, d => d.KeyPath == "Management.Listen");
     }

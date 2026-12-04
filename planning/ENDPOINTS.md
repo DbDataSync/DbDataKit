@@ -12,6 +12,8 @@ listens on the same ports (`docs/install.md`, "Ports"). A client set to an old p
 - One public HTTPS listener (`PublicListener`, `public.listen` in `server.yaml`) serves the identity home, apps, store, views, feeds and MCP
   modules, each under a path set by its `path` setting (`/identity`, `/apps`, `/store`, `/views`, `/feeds`, `/mcp` by default; `docs/serving-layer.md`, "The public listener"); `/` answers 404; a module with a `listen` set listens there instead and has no path.
 - Every listener of the Gateway has one `listen` setting; the public listener, Flight SQL and management take free ports of the block 7820 to 7839 at the first start and pin them (`GatewayListeners`); `scripts/check_default_ports.py` checks the block and that no listener has a fixed default again.
+- Flight SQL's listener is `flightsql.listen` like every other listener's; a top-level `listen` in `server.yaml`, the environment or the command line stops the start naming `flightsql.listen` (`docs/install.md`, "Ports").
+- `pgwire` is a reserved module: `modules: [pgwire]` stops the start with a configuration error saying the protocol is not built, and `pgwire.listen` has no fixed port (`docs/serving-layer.md`).
 - The apps host routes by path and host name for app instances (`AppAddress`, `docs/apps.md`); on the public listener it also answers every path of a bound name.
 - The identity home is hosted by the Gateway by default; `dbdatakit identity run` hosts it on its own (port 7819, no path), and nothing forwards a Gateway's public
   identity paths to a home elsewhere.
@@ -22,13 +24,36 @@ listens on the same ports (`docs/install.md`, "Ports"). A client set to an old p
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| ENDPOINTS-6 | Reserve the PostgreSQL wire listener: a `pgwire` module entry whose listener takes a free value of the Gateway's block like the others (no fixed port, 5432 included), and refuses to start while the protocol is not built (the protocol itself is parked) | none | S | a test: with `pgwire` enabled the Gateway refuses to start naming the setting and that the protocol is not built |
 | ENDPOINTS-8 | The root app: a third address kind for the Gateway's own host names (the names its certificate serves), next to `subdomain` and `custom`, with no certificate of its own; the save check says which names the server offers. The root app is an instance address of that kind with path `/` (`AppAddress`, one instance per host and path pair); the instance's pages are `/`, `/_app/...` and `/_token` and it keeps working at `/apps/<instance>/`. Module prefixes answer before the root app, an instance whose name equals a module prefix is refused when it is saved, and the apps module's plain-text hint is answered only under the module's prefix. No `apps.root` setting and no `root: true` flag on the instance. The kind needs its entry in `docs/apps.md`, the Gateway's Apps screen and the `app-instance` row of `docs/ui-editors.md` | none | M | a test: an instance with an address of the new kind on a Gateway host name with path `/` answers its page at `/` and at `/apps/<instance>/`, `/store/api/v1/models` stays the store's, a name that is not one of the server's host names is refused when saved, and an instance named like a module prefix is refused |
-| ENDPOINTS-9 | Flight SQL's listener is `flightsql: { listen: ... }`, like every other listener of the Gateway; the top-level `listen` of the Gateway is refused with a message naming `flightsql.listen`; the example file and the docs follow | none | S | a Gateway with `flightsql.listen` listens there; one with a top-level `listen` refuses to start naming `flightsql.listen` |
 
 ## Needs from other subjects
 
-- The join hands a group's pinned ports to a further Gateway instance by the settings' names in `server.yaml` (`GatewayListeners.Reported` and `TakeGroup`: `public.listen`, `listen`, `management.listen`).
+- The join hands a group's pinned ports to a further Gateway instance by the settings' names in `server.yaml` (`GatewayListeners.Reported` and `TakeGroup`: `public.listen`, `flightsql.listen`, `management.listen`).
+- ERRORDETAILS-11: every configuration error of the Gateway starts with the location the shared binder gives, the absolute path of `server.yaml` (`error DBP-140 Gateway:Modules (/var/lib/.../config/server.yaml:1:1)`). The refusals of a top-level `listen` and of `pgwire` name the file as `server.yaml` in their own text, but the prefix before them still holds the absolute path; it changes with every other message of the suite.
+
+## Proposed decisions
+
+### ENDPOINTS-P7: the management overview names every listener, not only Flight SQL's (awaiting the owner)
+
+**Context.** The management API's overview (`GET /api/v1/overview`) gives Flight SQL's addresses as `flightsql: { listen: [...] }`, and the console's
+Gateway overview shows them under the title. A Gateway has more listeners: the public listener (`public.listen`), where the identity home, apps,
+store, views, feeds and MCP answer under their paths; the management API (`management.listen`); and a module that has a `listen` of its own
+(`rest.listen`, `apps.listen`). The overview names none of them.
+
+**Scenario.** An administrator opens a Gateway in the console to send a colleague the address of an app. The overview says "serving Flight SQL on
+https://0.0.0.0:7821". The public listener's 7820, where the app is at `/apps/sales/`, is not on the screen; the administrator opens Settings, or
+`config/server.yaml` on the Gateway's machine, to find it.
+
+**Options.**
+
+1. Keep the overview to Flight SQL's addresses, as built.
+2. Add each listener under the name of its setting, in the shape Flight SQL has now: `public: { listen }`, `management: { listen }` and, for a module
+   with a listener of its own, `<module>: { listen }` (`rest` for feeds). The console's overview lists each listener with its addresses, and for the
+   public listener the path of each module.
+3. One list, `listeners: [{ name, listen, paths }]`, which a new kind of listener (`pgwire`) joins without a new field.
+
+**Recommendation.** Option 2: each field is named like the setting an administrator edits, so the screen and `config/server.yaml` use the same
+words, and the overview's reader already reads `flightsql.listen` that way.
 
 ## Open designs
 

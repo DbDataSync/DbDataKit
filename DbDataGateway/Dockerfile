@@ -62,7 +62,7 @@ COPY --from=build /app .
 # token that `dbdatagateway server pair` issued, but the port itself is a listener of the admin API: keep it off public interfaces.
 # `DBDATAKIT_Gateway__Management__Enabled=false` turns it off. dist/tests checks this block and that no compose file publishes 7822 beyond loopback.
 ENV DBDATAKIT_DATA_GATEWAY=/data \
-    DBDATAKIT_Gateway__Listen=https://0.0.0.0:7821 \
+    DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821 \
     DBDATAKIT_Gateway__Management__Listen=https://127.0.0.1:7822
 VOLUME /data
 EXPOSE 7821

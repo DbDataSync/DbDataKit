@@ -53,7 +53,7 @@ public sealed class DevelopmentModeTests : IAsyncLifetime
 
     private Dictionary<string, string?> Settings(bool development, int port, string flight = "https://127.0.0.1:0") => new()
     {
-        ["Gateway:DataDirectory"] = dataDirectory, ["Gateway:Management:Enabled"] = "false", ["Gateway:Modules:0"] = "mcp", ["Gateway:Listen"] = flight,
+        ["Gateway:DataDirectory"] = dataDirectory, ["Gateway:Management:Enabled"] = "false", ["Gateway:Modules:0"] = "mcp", ["Gateway:FlightSql:Listen"] = flight,
         ["Gateway:Mcp:Listen"] = $"https://127.0.0.1:{port}", ["Gateway:Development"] = development ? "true" : "false",
     };
 

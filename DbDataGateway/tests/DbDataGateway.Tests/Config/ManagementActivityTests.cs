@@ -321,6 +321,9 @@ public sealed partial class ManagementTests
         Assert.Equal(0, (int)overview["sessions"]!);
         Assert.Equal(0, (int)overview["running_queries"]!);
         Assert.True((long)overview["uptime_seconds"]! >= 0);
+        Assert.NotEmpty(Options.CurrentValue.FlightSql.Listen);
+        Assert.Equal(Options.CurrentValue.FlightSql.Listen, overview["flightsql"]!["listen"]!.AsArray().Select(a => (string)a!));   // Flight SQL's addresses, nested under its listener's name
+        Assert.Null(overview["listen"]);
         Assert.DoesNotContain(Sentinel, overview.ToJsonString());
 
         app.Services.GetRequiredService<SessionStore>().Issue(new GatewayPrincipal("alice", "password", ["*"]));
