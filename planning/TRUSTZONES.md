@@ -14,11 +14,12 @@ reads through it as a person (path 2). Structural tasks run only when Control st
   "Where the Runner connects"; `DbDataWorkspace/README.md`, "Where the Workspace connects"). The console and the Gateway have none yet.
 - The console makes every Gateway and Runner group's key and hands it in the join's answer (`ConsoleJoinGroups`); the answer has a place for the group's link (`JoinAnswer.Link`), empty for now.
 - No link between a Gateway group and a Runner group. The Runner tells Gateways that data changed through its own code pairing
-  (`dbdatarunner gateway add --code`, `gateways.json`, `GatewayNoun` and `GatewayPairings` in `DbDataKit.Serving.Notify`, `RunnerDataChanges.cs`).
+  (`dbdatarunner gateway add --code`, `gateways.json`, `GatewayNoun` and `GatewayPairings` in `DbDataKit.Serving.Notify`, `RunnerDataChanges.cs`); the
+  console's `server link` operation (`ServerAreaOperations.cs`) makes that pairing for a Runner and a Gateway it manages.
 - A view's `task` action (`DbDataKit.Views`) answers "not connected": the Gateway cannot start a Runner task.
 - The Runner's webhook end exists (`POST /api/v1/webhooks/...`, the inbox, replay refusal); the Gateway does not receive webhooks.
-- The contract guard (`ContractGuard`, `DbDataKit.Lineage`): the Workspace asks the paired Gateways for their lineage before it runs a Store model's
-  contract (`WorkspaceManagement.cs`, the `.../contract` route). Build's `apply_plan` on the Runner asks nobody.
+- The contract guard (`ContractGuard`, `DbDataKit.Lineage`): the console asks the Gateways for their lineage before it runs a Store model's
+  contract (`POST /api/deploys/{id}/contract`, `DeploysController.cs`); the Workspace's old route answers 410. Build's `apply_plan` on the Runner asks nobody.
 - The console has no identity of its own toward a Runner: its quality alert watcher reads as the signed-in person and a background pass asks nobody.
 - Each service and group can have a state login of its own on the shared database server, with its own schemas and registry (`docs/state-logins.md`); an install that shares one login still works.
 - The report-catalog snapshot sink over plan 30's route is built as a library only (`DefinitionsClientSnapshotSink`).

@@ -124,6 +124,7 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 | SANDBOX-29 | gVisor and the Runner's socket: `install-gvisor.sh` registers `runsc` with `--host-uds=open`, so a sandboxed task under `runtime: runsc` can connect to the Runner's socket in its run folder (the only host socket it can see). gVisor stays optional. `docs/sandbox.md` says what the flag allows | none | S | a test in the gVisor CI leg (`gvisor` in `.github/workflows/_shared.yml`) runs a hosted task under `runsc`, and it reaches its slots and ends with its end message |
 | SANDBOX-30 | The time limit of a sandboxed task: the launcher's default ceiling `limits.timeout_seconds` becomes 3600 seconds, the Runner's default time limit of a task. A task whose limit is over the ceiling is refused before it starts, in place of being lowered. The message names the service, the server it runs on and the setting with a path relative to that service's folders, never an absolute path, since a container's mounts make an absolute path misleading. Example: "Task `orders/prod/nightly-load` was not started: it allows itself 2 hours (`timeout: 2h`), but the sandbox launcher (`dbdatakit-sandbox`) on `runner-01` stops any run after 1 hour. Lower the task's `timeout`, or raise `limits.timeout_seconds` to at least 7200 in `sandbox.yaml` in the launcher's settings folder." `docs/sandbox.md` and `docs/integrations.md` ("How a package runs") change with it | none | S | tests: with the defaults, a task with `timeout: 2h` is refused with that message and never starts; a task with `timeout: 45m` runs; the launcher's default ceiling is 3600 |
 | SANDBOX-31 | An HTTP connection's host lists become address patterns, and redirects are checked (owner, 2026-12-04; not urgent, for a clear and consistent rule). Every entry of `hosts.extra` is a full address pattern with a scheme, a host that may hold a wildcard, an optional port and an optional path, for example `https://files.vendor-cdn.net/exports/*` or `https://*.blob.core.windows.net/*`; `deny` and `sign_in` take the same form, so one entry reads the same in each list. A bare host name is refused when the file is loaded, naming the entry and the form to write. The rule that another host must use `https` unless the endpoint is plain `http` goes, as each entry says its own scheme. Every redirect an API answers with is checked against the lists before it is followed, the same as a request the job sends; a redirect off the lists is refused with the code the request would get, and the sign-in is never carried to a host that does not get it. Needs SANDBOX-12 (the host lists) | SANDBOX-12 | S | tests: an entry with a scheme, a wildcard host, a port and a path allows only matching addresses; a bare host name fails to load naming the entry; a redirect from the endpoint to an unlisted host is refused before it is followed and one to a listed host is followed with the sign-in only where the lists give it; the console's connection screen shows the patterns |
+| SANDBOX-32 | Bun's licence in every package that carries Bun (the Workspace's today): the release job takes Bun's licence file from the pinned release's tag, checks it against a hash recorded beside `bun.pin` as it checks the archive, and puts it in `bun/` beside the program; the package's third-party notices gain a line naming Bun (MIT) and the JavaScriptCore it includes (LGPL 2), with where its source is published. What the LGPL asks of a redistributed program that includes it is checked when the task is built, and anything more it asks is added (owner, 2026-12-04) | none | S | a test of the release job's output finds Bun's licence file in `bun/` with the recorded hash and the notices line in the Workspace's package |
 
 ## What exists today
 
@@ -963,75 +964,12 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
 
 ## Proposed decisions
 
-### SANDBOX-P28: a Runner whose polyglot-sql library does not load
+### SANDBOX-P51: the old word in the index of subjects
 
-Default, awaiting the owner. Ana builds the Runner from source without running `DbDataBuild/scripts/fetch-native.sh`, or installs it on a
-Windows Server with no Visual C++ Redistributable, so `polyglot_sql_ffi` does not load. Built: the Runner starts, writes a warning to its log
-naming the script, and checks statements on read-only bindings by their words only; `install.ps1` warns about the missing Redistributable, as
-it does for Build (`requiresVcRuntime` in `DbDataRunner/dist.json`). Options: (a) as built; (b) a query on a read-only hosted database
-connection is refused while the library is missing, naming it; (c) the Runner does not start without it. Recommendation: (a), since the
-connector's read-only login and the write gate still stand behind the lexical check, and a release always carries the library.
-
-### SANDBOX-P42: where an ODBC connection reads its catalog
-
-Default, awaiting the owner. Ben's job calls `ReadCatalogAsync` on an ODBC connection. Built: the connector reads the catalog with the
-driver's catalog functions (`OdbcCatalogReader`) on a second connection, which it opens with the same connection string and closes when the
-catalog has been read; so that it can, it keeps the composed connection string, login included, in memory (a `SecretValue`) until the
-connection is closed. Options: (a) as built; (b) read the catalog on the open connection through `System.Data.Odbc`'s `GetSchema`, which
-needs no second connection and no kept string, but reports less (no primary keys on most drivers). Recommendation: (a): the primary key is
-part of the API's catalog entry, and the Gateway reads ODBC catalogs the same way.
-
-### SANDBOX-P34: the Windows launcher's defaults
-
-Default, awaiting the owner. Example: Ana installs the Workspace on her Windows 11 laptop with `install.ps1 -InstallService`. Without editing
-anything she gets:
-
-- the wslc session `dbdatakit-sandbox` with 4096 MB and 2 CPUs, its disk in `%ProgramData%\DbDataKit\sandbox\session` (wslc's own default is
-  2000 MB and 2 CPUs; a run may ask for up to 2048 MB, so the session is sized for one such run and the session's own needs);
-- the pipe `\\.\pipe\dbdatakit-sandbox`, the folder `%ProgramData%\DbDataKit\sandbox`, the program in `%ProgramFiles%\DbDataKit\sandbox`;
-- the service `DbDataSandbox`, started automatically with a delay after boot;
-- a Runner or Workspace that waits 10 seconds for the pipe before it treats the launcher as missing (`sandbox.missing` then decides);
-- each run's container named `dbdatakit-run-<run id>`, because wslc cannot list containers by label: the launcher's next start finds a container
-  a crash left by the run folder it left.
-
-Options: keep these; or size the session from the machine (for example half its memory). Recommendation: keep them; every value is a setting.
-
-### SANDBOX-P49: Bun's licence in the Workspace's package
-
-Awaiting the owner. The Workspace's package now redistributes Bun's program. Bun is MIT licensed, and its program links JavaScriptCore (WebKit),
-which is under the LGPL 2. Built: the package carries the program and a copy of `bun.pin`, with no licence text of Bun's. Options: (a) add Bun's
-licence file (from the pinned release's tag, hash-checked like the archive) to `bun/`, and a line to the package's notices; (b) leave it as built;
-(c) drop Bun from the package and go back to an install-time download. Recommendation: (a), after a check of what the LGPL asks of
-a redistributed program that links it.
-
-### SANDBOX-P52: the other things called kit
-
-Default, awaiting the owner. Only the job library was renamed. These still say kit, with another meaning: Build's agent kit
-(`dbdatabuild project agent-kit`, "the agent kit"), the console's old id `kit` (the CI suite `kit`, the secret service `kit` in
-`scripts/rename_secret_names.py`, `StateLogins` reading `kit` as `console`), the folders `Kit\console` and `Kit\runner` in the Windows install
-test, and Slack's Block Kit. `check_kit_name.py` refuses only the old library name and the two words of the old phrase, so "the agent kit" passes. Options: (a) as
-built; (b) rename the agent kit too (for example "agent files"), and the console's `kit` id where it is still read. Recommendation: (a) for the
-agent kit, whose name says what it is; (b) for the console's `kit` id as a task of the subject that owns it.
-
-### SANDBOX-P55: where a manifest says a task is written for hosted connections
-
-Default, awaiting the owner. `package/1` is frozen, so the marker is a capability, a free label the frozen reader already takes: a task
-declares `capabilities: [hosted-connections]`, and a .NET job class marked `[HostedConnections]` gets it in its generated manifest. The rule is
-per task: in a version where one task declares it and another does not, the first runs sandboxed and the second waits for the version's
-allowance. Example: `supplier-orders` 5 has `pull` (hosted) and `push` (opens its own SFTP connection); `pull` runs sandboxed at once, `push`
-is refused until Ana allows version 5, and then `pull` still runs sandboxed. Options: (a) as built; (b) a package-level key in a `package/2`
-(`hosted: true`), the reader taking both; (c) the same key added to `package/1` in place, as the owner allowed for `access:` on 2026-11-12,
-re-recording its hash. Recommendation: (a): no format changes, and a task is the unit that runs.
-
-### SANDBOX-P60: which code is the suite's
-
-Default, awaiting the owner. Suite code runs as before, labelled Provided by the suite: a package run by a runtime package, the built-in
-`dbdatakit-metadata`, and an executable whose command is one of the suite's programs (`dbdatakit`, `dbdatagateway`, `dbdatarunner`,
-`dbdatasync`, `dbdatabuild`, `dbdatastore`, `dbdataworkspace`) and not a file of the package. Every other package is author code, including an
-executable that runs another program on the Runner. Example: a package launched as `python {package}/load.py` waits for an allowance; the
-`views-export` package launched as `dbdatakit` runs as before. Options: (a) as built; (b) a runtime package an administrator trusts (any
-`runtime: true` package) also counts as the suite's; (c) a published package signed by the suite's own key counts as the suite's.
-Recommendation: (a) now, (c) once PUBLISHING signs the suite's packages.
+Default, awaiting the owner. `planning/README.md` describes INTEGRATIONS by the old word for the job library (line 44, "features: the ...,
+its sources and targets, triggers and screens"); a worker does not edit the index, so the line is in `scripts/kit_name_baseline.txt` and `check_kit_name.py`
+passes over it. Options: (a) a session changes it to "`DbDataKit.Jobs`, its sources and targets, triggers and screens" and deletes the baseline
+line (the check then fails until the line goes, as the baseline only shrinks); (b) leave it. Recommendation: (a).
 
 ### SANDBOX-P71: the run's calls on `IRun`
 

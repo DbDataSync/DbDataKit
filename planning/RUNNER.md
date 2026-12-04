@@ -40,54 +40,16 @@ a Store `deploy` or `contract` and an executable that does not speak the protoco
 only where it writes through `DbDataKit.Jobs`. Build refresh (`connection refresh --dry-run`) and Store `deploy` (its own input `dry_run`) have preview modes of
 their own that a dry run could map onto.
 
+An author's own package may declare `dry-run` on its tasks (owner, 2026-12-04): the declaration is the author's statement, and a job that writes
+for real in a dry run has a bug in its own code, not in the suite's. The rule that a dry run must never do the wrong thing holds for the suite's
+own code. To be weighed in this design: whether an administrator approves a version's dry run before the Runner takes `--dry-run` for it, the
+way an unsandboxed version is allowed, labelled and audited.
+
 ## Needs from other subjects
 
 - INSTALLER-22: a Runner under the real Windows service in CI.
 
 ## Proposed decisions
-
-### RUNNER-P1: how a task declares that it takes a dry run (default, awaiting the owner)
-
-**Context.** The Runner now refuses a dry run of a task that does not declare one (`DbDataRunner/README.md`, "Dry runs"). The manifest format
-`package/1` is frozen (`docs/formats.json`). The declaration is a value in the task's existing `capabilities:` list, `dry-run`, the way `ddl` is: the
-strict reader already accepts any label there, so the reader file and its recorded hash are unchanged and a manifest written before still reads.
-
-**Scenario.** Ana publishes a Build project. Its `package.yaml` lists the task `preflight` with `capabilities: [dry-run]`. She runs
-`dbdatarunner tasks run orders/dev/preflight --dry-run` and the run is queued; `dbdatarunner tasks run orders/dev/prod-hourly --dry-run` exits 1
-naming the task and saying it would run for real (the API answers 400 with the same text, and the refusal is audited).
-
-**Options.**
-
-1. A capability label `dry-run` in `capabilities:` (built as the default). No format change; a Runner older than this release reads the label and
-   ignores it, as it ignores `ddl`.
-2. A key of its own on the task, such as `dry_run: supported`. Clearer to read, but it changes the frozen `package/1` reader: a `package/2`, or a
-   second in-place change the owner allows.
-3. A list of modes, such as `dry_run: [preview, plan]`, ready for the later design of what a dry run means per kind of work. The same format change
-   as option 2, and the modes are not designed yet.
-
-**Recommendation.** Option 1: it fits the frozen format, follows `ddl`, and the open design "What a dry run means, per kind of work" can still move
-to option 3 with `package/2` when the modes are known. The status of the refusal (400) is part of the default too; 409 or 422 are the others.
-
-### RUNNER-P2: whether an author's own package may declare a dry run (default, awaiting the owner)
-
-**Context.** The generated manifest of a .NET integration job does not declare `dry-run`, because `DbDataKit.Jobs` guards only the writes that go through its
-own parts. Nothing stops an author from writing `capabilities: [dry-run]` by hand in an integration's or an executable's `package.yaml`; the
-Runner then accepts the dry run, and the job writes for real wherever its own code does not check `Run.DryRun`.
-
-**Scenario.** Ben's integration `crm-sync` posts to a CRM through its own `HttpClient`. He adds `capabilities: [dry-run]` to the task and runs it
-with `--dry-run` to see what it would send. The Runner queues it, and the posts reach the CRM.
-
-**Options.**
-
-1. Allow it (built as the default): the declaration is the author's statement, and the docs and the release note say to add it only when every
-   write of the run honours `Run.DryRun`.
-2. The manifest validator refuses `dry-run` on a task of an integration or an executable until the open design says what their dry run is; only
-   the built-in packages may declare it.
-3. Allow it with a warning when the version is published: the publish answer and the Packages page say the task's dry run is the author's own.
-
-**Recommendation.** Option 1 for now, with option 3 added by the open design: a refusal would also stop an author whose job honours the flag
-everywhere.
-
 
 ## Shared areas touched
 
