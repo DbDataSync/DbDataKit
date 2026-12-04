@@ -692,3 +692,7 @@ example the variable names of plan 33 SC31a).
 ## The PostgreSQL wire listener is reserved
 
 - **`pgwire` is a reserved module of the Gateway: a `server.yaml` whose `modules` lists it stops the Gateway at start, and the message names `modules` and says the protocol is not built.** Before, the name was refused as not a module of the server. Its listener, `pgwire.listen`, has no fixed port (5432 included): once the protocol is built it takes a free port of the Gateway's block, 7820 to 7839, like the other listeners. What to do: nothing; leave `pgwire` out of `modules`.
+
+## A refused call's audit entry names what it was about
+
+- **Changed: an operation's audit entry names its target when the call was refused.** The console, the Workspace, the Runner, the Gateway and the identity home read the value of the input that names what a call acts on before they decide, and record that value and nothing else of the input, so a refusal for a role, an input that does not fit, an agent data rule or the person's answer is recorded with the same target as a call that ran. Example: Vic, a viewer, presses Forget on `runner-1`; the console's audit holds `server.forget`, refused, naming `runner-1`, where it named nothing before. What to do: nothing; a search of the audit by target now finds refusals too.

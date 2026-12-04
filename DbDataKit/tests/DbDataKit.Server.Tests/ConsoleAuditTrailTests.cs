@@ -134,7 +134,7 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
         var entries = await Audit(admin, "?verb=server.");
         Assert.Equal(["server.forget", "server.forget"], entries.Select(e => (string)e!["verb"]!));
         Assert.Equal([("ok", adminId), ("refused", viewerId)], entries.Select(e => ((string)e!["outcome"]!, (string)e["actor"]!)));
-        Assert.Equal([paired.InstanceId, null], entries.Select(e => (string?)e!["targetId"]));   // a refusal is decided before the target is read, as for the users' operations
+        Assert.Equal([paired.InstanceId, paired.InstanceId], entries.Select(e => (string?)e!["targetId"]));   // the refusal names the server Vic tried to forget, as the change does
 
         var refused = await Audit(admin, "?outcome=refused");
         Assert.Equal(viewerId, (string)Assert.Single(refused)!["actor"]!);
@@ -186,10 +186,10 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Put, $"/api/users/{bo.Id}", viewer, """{"enabled":false}""")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Put, "/api/users/nobody", admin, """{"enabled":false}""")).StatusCode);
 
-        // the list reads definitions: not recorded; the change, the refusal and the failure are one entry each, in the operation's shape (a refusal of the role comes before the input is read, so it names no target)
+        // the list reads definitions: not recorded; the change, the refusal and the failure are one entry each, in the operation's shape, each naming the account it was about
         var entries = await Audit(admin, "?verb=user.");
         Assert.Equal(
-            [("user.update", "failed", adminId, "nobody"), ("user.update", "refused", viewerId, null), ("user.update", "ok", adminId, bo.Id)],
+            [("user.update", "failed", adminId, "nobody"), ("user.update", "refused", viewerId, bo.Id), ("user.update", "ok", adminId, bo.Id)],
             entries.Select(e => ((string)e!["verb"]!, (string)e["outcome"]!, (string)e["actor"]!, (string?)e["targetId"])));
         Assert.All(entries, e =>
         {

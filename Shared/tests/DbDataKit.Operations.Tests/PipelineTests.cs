@@ -340,9 +340,32 @@ public sealed class PipelineTests
         await pipeline.InvokeAsync(notes.Remove, ana, new JsonObject { ["id"] = "n9" });
         await pipeline.InvokeAsync(notes.Remove, OperationCaller.Of("bo", ["viewer"], OperationConnection.Web), new JsonObject { ["id"] = "n1" });
 
-        // the add names no target, so its entry holds none of its input (the title); a remove holds the id it acted on, run or failed; a call refused before its input was read holds none
-        Assert.Equal([null, "n1", "n9", null], audit.Entries.Select(e => e.Target));
+        // the add names no target, so its entry holds none of its input (the title); a remove holds the id it acted on, run, failed or refused
+        Assert.Equal([null, "n1", "n9", "n1"], audit.Entries.Select(e => e.Target));
         Assert.DoesNotContain(audit.Entries, e => e.ToString().Contains("secret plan", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_refused_call_records_the_target_input_and_nothing_else_of_the_input()
+    {
+        var audit = new OperationAuditLog();
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Audit = audit, Rules = [new Always(OperationRuleDecision.Refuse("the rule 'refuse' of a test"))] });
+        var tag = new Operation<NoteAddInput, Note>("note", "tag", "Tags a note", EffectClass.RepoFilesOnly, (_, _, _) => Task.FromResult(new Note("n1", "t", 0, [], false, "ana")))
+        {
+            TargetInput = ["title"],
+        };
+        var vic = OperationCaller.Of("vic", ["viewer"], OperationConnection.Web);
+        var ana = OperationCaller.Of("ana", ["author"], OperationConnection.Web);
+        var agent = OperationCaller.Of("ana", ["author"], OperationConnection.McpClient, "claude-desktop");
+
+        // Vic holds no role that lets him tag; Ana's input does not fit; her agent's call is refused by a rule
+        await pipeline.InvokeAsync(tag, vic, new JsonObject { ["title"] = "Q3", ["tags"] = new JsonArray("secret-tag"), ["priority"] = 41 });
+        await pipeline.InvokeAsync(tag, ana, new JsonObject { ["title"] = "Q4", ["priority"] = "secret-priority" });
+        await pipeline.InvokeAsync(tag, agent, new JsonObject { ["title"] = "Q5", ["tags"] = new JsonArray("secret-tag") });
+
+        Assert.Equal([(OperationErrorKinds.Role, "Q3"), (OperationErrorKinds.Input, "Q4"), (OperationErrorKinds.Rule, "Q5")], audit.Entries.Select(e => (e.Outcome, e.Target)));
+        Assert.All(audit.Entries, e => Assert.Empty(e.Details));
+        Assert.DoesNotContain(audit.Entries, e => e.ToString().Contains("secret", StringComparison.Ordinal));
     }
 
     [Fact]

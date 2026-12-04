@@ -190,8 +190,9 @@ first property the call gives is the target. `invite create` names `email`, then
 its address and an invitation of an existing account with the account's id. The catalog refuses an operation whose `TargetInput` names a property
 the input does not have, or one that is not text or a number. The entry holds nothing
 else of the input and never the output, so a secret or a row of data is never written to the audit. An operation that acts on no one thing (a list)
-names no target, and its entries have none. A call refused for its needs keeps the objects its input names, and has no details, since its input
-was not read. A host writes the entries to its own audit store;
+names no target, and its entries have none. The pipeline reads the target's value before it decides anything, so an entry names its target
+whether the call ran, failed or was refused, for a role, its input, a rule or the person's answer. Example: Vic, a viewer, presses Forget on
+`runner-1`; the entry `server.forget`, refused, names `runner-1`. A host writes the entries to its own audit store;
 `OperationAuditLog` keeps them in memory.
 
 When the handler or a result stage throws anything other than `OperationFailedException`, the call is recorded as a `fault` with the exception's
