@@ -122,6 +122,12 @@ public sealed class RelayChannel : IAsyncDisposable
         {
             // the connection or the channel closed; the other side hears of it below, or the channel is ending
         }
+        catch (Exception e)
+        {
+            // a stream that fails with another error (a COM error of a Windows stream) breaks the channel; the error is kept as its reason
+            Broken ??= $"The relay's channel broke ({e.GetType().Name}): {e.Message}";
+            await StopAsync().ConfigureAwait(false);
+        }
         await EndAsync(id, tell: true).ConfigureAwait(false);
     }
 
@@ -217,6 +223,11 @@ public sealed class RelayChannel : IAsyncDisposable
         catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException)
         {
             if (!stop.IsCancellationRequested) Broken = "The relay's channel broke: " + e.Message;
+        }
+        catch (Exception e)
+        {
+            // a stream that fails with another error (a COM error of a Windows stream) ends the channel too, with the error as its reason
+            Broken = $"The relay's channel broke ({e.GetType().Name}): {e.Message}";
         }
         ready.TrySetException(new IOException(Broken ?? "The relay's channel ended before the relay was ready."));
         await StopAsync().ConfigureAwait(false);

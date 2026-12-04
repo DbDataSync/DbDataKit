@@ -252,7 +252,15 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
     public async Task RemoveAsync(string id, CancellationToken cancel)
     {
         if (!runs.TryRemove(id, out var run)) return;
-        await run.CloseRelayAsync();
+        try
+        {
+            await run.CloseRelayAsync();
+        }
+        catch (Exception e)
+        {
+            // the container is removed all the same, and with it the relay
+            log.LogError(e, "The relay of the container {Id} did not close cleanly.", id);
+        }
         run.Delete(log);
     }
 
@@ -428,8 +436,8 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
         /// <summary>Ends the relay's channel and every connection on it.</summary>
         public async Task CloseRelayAsync()
         {
-            if (channel is { } open) await open.DisposeAsync();
-            // closing the relay's standard input ends it, if the container still runs
+            // closing the relay's standard input ends it, if the container still runs; the streams close first, because a read of a Windows
+            // stream may not end when it is cancelled, and the channel waits for its read
             foreach (var stream in new[] { relayInput, relayOutput }.OfType<Stream>())
             {
                 try
@@ -441,6 +449,7 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
                     // the relay ended with its container already
                 }
             }
+            if (channel is { } open) await open.DisposeAsync();
         }
 
         public TaskCompletionSource<int> Exited { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

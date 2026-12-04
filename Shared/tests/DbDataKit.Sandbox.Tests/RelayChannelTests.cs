@@ -203,4 +203,33 @@ public sealed class RelayChannelTests : IDisposable
 
         Assert.Equal("The relay's channel sent an Open frame to the side that accepts connections.", inside.Broken);
     }
+
+    [Fact]
+    public async Task A_stream_that_fails_with_another_error_ends_the_channel_naming_the_error_and_closes_cleanly()
+    {
+        await using var launcher = new RelayChannel(new FailingStream(), Stream.Null, _ => throw new InvalidOperationException("no connection is opened"));
+
+        await launcher.Start().WaitAsync(TimeSpan.FromSeconds(10), Cancel);
+
+        Assert.Equal("The relay's channel broke (COMException): the projection failed", launcher.Broken);
+        await Assert.ThrowsAsync<IOException>(() => launcher.Ready);
+        await launcher.DisposeAsync();
+    }
+
+    // a read stream that fails the way a Windows stream of the WinRT projection does
+    private sealed class FailingStream : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new System.Runtime.InteropServices.COMException("the projection failed", unchecked((int)0x80004005));
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            ValueTask.FromException<int>(new System.Runtime.InteropServices.COMException("the projection failed", unchecked((int)0x80004005)));
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
 }
