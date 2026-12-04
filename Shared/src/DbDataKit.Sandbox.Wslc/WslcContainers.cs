@@ -352,11 +352,20 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
         public async Task StartCommandAsync(TimeSpan wait, ILogger log, CancellationToken cancel)
         {
             var relay = Container.InitProcess;
-            var output = relayOutput = relay.GetOutputStream(ProcessOutputHandle.StandardOutput).AsStreamForRead(0);
-            var input = relayInput = relay.GetInputStream().AsStreamForWrite(0);
-            _ = CopyErrorsAsync(relay.GetOutputStream(ProcessOutputHandle.StandardError).AsStreamForRead(0));
-            channel = new RelayChannel(output, input, ConnectAsync);
-            _ = channel.Start();
+            try
+            {
+                var output = relayOutput = relay.GetOutputStream(ProcessOutputHandle.StandardOutput).AsStreamForRead(0);
+                var input = relayInput = relay.GetInputStream().AsStreamForWrite(0);
+                _ = CopyErrorsAsync(relay.GetOutputStream(ProcessOutputHandle.StandardError).AsStreamForRead(0));
+                channel = new RelayChannel(output, input, ConnectAsync);
+                _ = channel.Start();
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // any failure here (a COM error of the projection, a cast the projection refuses) fails the run with its text, not the caller's session
+                throw new InvalidOperationException(
+                    $"wslc did not give the relay's standard input and output in the container {Container.Id} ({e.GetType().Name}, 0x{e.HResult:X8}): {e.Message}", e);
+            }
             try
             {
                 await channel.Ready.WaitAsync(wait, cancel);
@@ -375,9 +384,9 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
                 Watch(started);
                 started.Start();
             }
-            catch (Exception e) when (IsWslc(e))
+            catch (Exception e) when (e is not OperationCanceledException)
             {
-                throw new InvalidOperationException($"wslc could not start the run's command beside its relay in the container {Container.Id} (0x{e.HResult:X8}): {e.Message}", e);
+                throw new InvalidOperationException($"wslc could not start the run's command beside its relay in the container {Container.Id} ({e.GetType().Name}, 0x{e.HResult:X8}): {e.Message}", e);
             }
             log.LogDebug("The run's command started beside its relay in the container {Id}.", Container.Id);
         }

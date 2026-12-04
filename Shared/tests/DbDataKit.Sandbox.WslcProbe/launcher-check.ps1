@@ -69,7 +69,7 @@ try {
         $failures.Add('the launcher as the Windows service under NT SERVICE\DbDataSandbox')
         "--- application events since $since"
         Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $since } -ErrorAction SilentlyContinue |
-            Select-Object -First 30 | ForEach-Object { "$($_.TimeCreated) $($_.ProviderName) $($_.Id) $($_.Message)" }
+            Select-Object -First 30 | ForEach-Object { "$($_.TimeCreated) $($_.ProviderName) $($_.Id) $(if ($_.Message) { $_.Message } else { ($_.Properties | ForEach-Object { $_.Value }) -join ' | ' })" }
     }
 
     if ($RunnerTests) {
@@ -82,7 +82,7 @@ try {
             $failures.Add("a Runner's hosted task in the service's wslc container (exit $LASTEXITCODE)")
             "--- application events since $since"
             Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $since } -ErrorAction SilentlyContinue |
-                Select-Object -First 30 | ForEach-Object { "$($_.TimeCreated) $($_.ProviderName) $($_.Id) $($_.Message)" }
+                Select-Object -First 30 | ForEach-Object { "$($_.TimeCreated) $($_.ProviderName) $($_.Id) $(if ($_.Message) { $_.Message } else { ($_.Properties | ForEach-Object { $_.Value }) -join ' | ' })" }
         }
     }
 }
