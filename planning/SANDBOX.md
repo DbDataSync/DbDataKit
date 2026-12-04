@@ -964,13 +964,6 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
 
 ## Proposed decisions
 
-### SANDBOX-P65: the hosts the sign-in goes to
-
-Default, awaiting the owner. The endpoint's host always gets the sign-in, and `hosts.sign_in` adds hosts to it; each entry must be a
-host the connection reaches. Example: `endpoint: https://api.vendor.com`, `extra: [api2.vendor.com]`, `sign_in: [api2.vendor.com]`
-sends the key to both API hosts and to no other. Options: (a) as built, additive; (b) `sign_in`, when written, is the whole list, so an
-author can also take the sign-in away from the endpoint's host. Recommendation: (a): an API that signs nothing in has `method: none`.
-
 ### SANDBOX-P66: the scheme and the path of a full address
 
 Default, awaiting the owner. A request to another host than the endpoint's must use `https`, or the endpoint's own scheme (`host-scheme`
