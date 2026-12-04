@@ -125,6 +125,9 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
 - **No host names in an app's manifest, no `primary`.** Only administrators put names on the list and bind them. A portal manifest's `addresses`
   field goes: loading a manifest that still has it fails with a message naming the field and saying host names are set by the administrator. The
   `primary` mark on an app address goes; the sign-in host and default app host marks replace it.
+- **A path says when it is an API.** Under a module path, an HTTP API is at `<module path>/api/v<n>/...`. A protocol endpoint whose shape a standard
+  sets keeps that shape: OpenID Connect's endpoints under `/-/identity`, and the MCP endpoint `/-/mcp`. Everything else under a module path is a page.
+  Store, views and feeds already follow it; the identity home's API becomes `/-/identity/api/v1/...`.
 
 ## What exists today
 
