@@ -119,6 +119,18 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
 - **Trusted proxies are the public listener's.** `public.trustedProxies` lists the proxies whose forwarded headers (`X-Forwarded-Host`, `-Proto`,
   `-For`) are believed. The listener applies them once, before it routes by host name, so every module sees the real host name, scheme and client
   address. `apps.trustedProxies` goes.
+- **Sign-in return addresses.** Each bound name's return address is `https://<name>/-/apps/-/callback`. With the identity home on this Gateway, the
+  Gateway registers them whenever bindings change. With the identity home on another server, the console lists each address to add there and warns
+  while any is missing; the Gateway never writes to another server's identity home.
+- **No host names in an app's manifest, no `primary`.** Only administrators put names on the list and bind them. A portal manifest's `addresses`
+  field goes: loading a manifest that still has it fails with a message naming the field and saying host names are set by the administrator. The
+  `primary` mark on an app address goes; the sign-in host and default app host marks replace it.
+- **A path says when it is an API.** Under a module path, an HTTP API is at `<module path>/api/v<n>/...`. A protocol endpoint whose shape a standard
+  sets keeps that shape: OpenID Connect's endpoints under `/-/identity`, and the MCP endpoint `/-/mcp`. Everything else under a module path is a page.
+  Store, views and feeds already follow it; the identity home's API becomes `/-/identity/api/v1/...`.
+- **The app frame's calls are per instance under `/-/`.** The token, data, storage and about calls are at `/-/apps/<instance>/api/v1/token`,
+  `/data/...`, `/storage` and `/about` on every name, so each instance's session cookie stays limited to its own path and a bound name's root is
+  entirely the app's.
 
 ## What exists today
 
