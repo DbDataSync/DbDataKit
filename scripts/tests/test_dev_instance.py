@@ -271,10 +271,10 @@ case "$1 $2" in
     # in development mode the Gateway writes the development administrator's personal access token to its data folder
     if [ "$program" = dbdatagateway ] && [ "${*: -1}" = --development ]; then printf 'ddk_fake_%s' "$RANDOM" > "$repo/development-token"; fi
     # the address a first start pins, written as each server writes it
-    if ! grep -q '^listen:' "$settings" 2>/dev/null; then
+    if ! grep -qE '^(listen|public):' "$settings" 2>/dev/null; then
       case "$program" in
         dbdatakit) echo "listen: [https://localhost:$port]" >> "$settings" ;;
-        dbdatagateway) printf 'public:\n  listen: "https://0.0.0.0:7820"\nlisten: "https://0.0.0.0:%s"\nmanagement:\n  listen: "https://127.0.0.1:7822"\n' "$port" >> "$settings" ;;
+        dbdatagateway) printf 'public:\n  listen: "https://0.0.0.0:7820"\nflightsql:\n  listen: "https://0.0.0.0:%s"\nmanagement:\n  listen: "https://127.0.0.1:7822"\n' "$port" >> "$settings" ;;
         *) echo "listen: https://127.0.0.1:$port" >> "$settings" ;;
       esac
     fi
@@ -288,7 +288,7 @@ case "$1 $2" in
     while :; do sleep 0.1; done
     ;;
   "health check")
-    grep -q '^listen:' "$settings"
+    grep -qE '^(listen|flightsql):' "$settings"
     ;;
   "setup invite")
     echo "invite $3" >> "$FAKE_LOG"

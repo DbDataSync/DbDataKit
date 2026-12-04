@@ -74,7 +74,7 @@ test.beforeAll(async () => {
   fs.writeFileSync(path.join(gatewayDirectory, 'config', 'server.yaml'), [
     'schemaVersion: 2',
     'tls: { mode: selfSigned, hostnames: [localhost] }',
-    `listen: https://127.0.0.1:${flightPort}`,
+    `flightsql: { listen: https://127.0.0.1:${flightPort} }`,
     `identity: { enabled: true, listen: https://127.0.0.1:${homePort}, publicUrl: '${homeUrl}' }`,
     '',
   ].join('\n'))
