@@ -11,7 +11,7 @@ proxy rule is needed per thing.
   writes server code to host it.
 - **Host names.** A host name is a name the Gateway answers for, with the certificate it serves for that name. A host binding links a host name to the app
   instance (portals included) at its root on the public listener. A module is never the target of a host binding. Host names are one concept, shared
-  by every listener, even though each listener stays separate: every listener serves every name with that name's certificate.
+  by the public and Flight SQL listeners, even though each listener stays separate: each serves every name with that name's certificate.
 - **The default app host.** One host binding may be marked as the default app host. That mark is the only thing that makes it different from other
   bindings; there is no "root" or "primary" kind.
 - **Certificates.** This subject covers which certificate goes with a host name and serving it when a client asks for that name. Importing, renewing and
@@ -91,8 +91,8 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
 ## Design
 
 - **One list of host names for the group.** It replaces `tls.hostnames`. The Gateway answers each name on the list, and every name serves the modules.
-  Each name has its certificate: the self-signed certificate covers every name on the list by default, or an administrator gives one per name. Every listener
-  serves every name on the list with that name's certificate. A host binding adds an app instance at the root of a name on the list. An entry may be a wildcard
+  Each name has its certificate: the self-signed certificate covers every name on the list by default, or an administrator gives one per name. The public and
+  Flight SQL listeners serve every name on the list with that name's certificate. A host binding adds an app instance at the root of a name on the list. An entry may be a wildcard
   (`*.apps.example.com`, with its certificate), which covers any name one label under it; it replaces `apps.domain`.
   `identity.publicUrl` and `apps.publicUrl` become a choice of a name from the list. Every bound name is on the list or covered by a wildcard on it,
   so a name cannot be taken by an app without the administrator adding it there.
@@ -114,6 +114,8 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
 - **No ownership check.** Only an administrator adds a name to the list, and the list is the control. When a name is added, the Gateway says whether it
   resolves to this Gateway and whether the certificate covers it, as a warning, so a name can be added before its DNS record exists. The DNS-TXT
   check of `custom` app addresses goes.
+- **The management listener is outside the list.** It keeps its own self-signed certificate, which the console pins when the Gateway joins, so
+  replacing a public certificate never changes what the console trusts.
 
 ## What exists today
 
