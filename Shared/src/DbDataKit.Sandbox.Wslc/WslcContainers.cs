@@ -362,9 +362,10 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
             var relay = Container.InitProcess;
             try
             {
-                var output = relayOutput = relay.GetOutputStream(ProcessOutputHandle.StandardOutput).AsStreamForRead(0);
+                // the frames are read at their exact sizes, at most a frame's payload at a time; the error text a byte at a time
+                var output = relayOutput = new WslcReadStream(relay.GetOutputStream(ProcessOutputHandle.StandardOutput), RelayChannel.MaxPayload);
                 var input = relayInput = relay.GetInputStream().AsStreamForWrite(0);
-                _ = CopyErrorsAsync(relay.GetOutputStream(ProcessOutputHandle.StandardError).AsStreamForRead(0));
+                _ = CopyErrorsAsync(new WslcReadStream(relay.GetOutputStream(ProcessOutputHandle.StandardError), 1));
                 channel = new RelayChannel(output, input, ConnectAsync);
                 _ = channel.Start();
             }
@@ -382,9 +383,10 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
             {
                 string said;
                 lock (this) said = Encoding.UTF8.GetString(relayErrors.ToArray()).Trim();
-                throw new InvalidOperationException(
-                    $"The relay in the container of the image {image} did not listen within {wait.TotalSeconds:0} seconds ({e.Message}), so the run's command did not start. " +
-                    $"The image needs dotnet to run the relay{(said.Length > 0 ? "; the relay wrote: " + said : ".")}", e);
+                var why = channel.Broken is { } broken
+                    ? $"{broken}, so the run's command did not start"
+                    : $"The relay in the container of the image {image} did not listen within {wait.TotalSeconds:0} seconds ({e.Message}), so the run's command did not start. The image needs dotnet to run the relay";
+                throw new InvalidOperationException(why + (said.Length > 0 ? "; the relay wrote: " + said : "."), e);
             }
             try
             {
