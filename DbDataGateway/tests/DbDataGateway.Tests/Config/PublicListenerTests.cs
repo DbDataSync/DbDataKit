@@ -284,7 +284,7 @@ public sealed class PublicListenerTests : IAsyncLifetime
     [InlineData("store: { path: /same }\nmcp: { path: /same }\nmodules: [flightsql, store, mcp]\n", "Mcp.Path")]
     public void A_path_that_is_not_one_or_that_another_module_has_is_an_error_on_the_setting(string yaml, string key)
     {
-        Assert.Contains(Load("listen: https://127.0.0.1:9000\n" + yaml), d => d.KeyPath == key);
+        Assert.Contains(Load("flightsql: { listen: https://127.0.0.1:9000 }\n" + yaml), d => d.KeyPath == key);
     }
 
     [Fact]
@@ -340,10 +340,10 @@ public sealed class PublicListenerTests : IAsyncLifetime
     public void Port_clashes_are_named_on_the_later_setting_and_a_module_without_a_port_never_clashes()
     {
         // the public listener against the Flight port, and a module's own port against the public listener's
-        Assert.Contains(Load("listen: https://127.0.0.1:9000\npublic: { listen: https://127.0.0.1:9000 }\nmodules: [flightsql, store]\n"), d => d.KeyPath == "Public.Listen");
+        Assert.Contains(Load("flightsql: { listen: https://127.0.0.1:9000 }\npublic: { listen: https://127.0.0.1:9000 }\nmodules: [flightsql, store]\n"), d => d.KeyPath == "Public.Listen");
         Assert.Contains(Load("public: { listen: https://127.0.0.1:9000 }\nstore: { listen: https://127.0.0.1:9000 }\nfeeds: { }\nmodules: [flightsql, store, feeds]\n"), d => d.KeyPath == "Store.Listen" || d.KeyPath == "Public.Listen");
         // with every module on a port of its own the public listener is not used, so its port clashes with nothing
-        Assert.DoesNotContain(Load("listen: https://127.0.0.1:9000\npublic: { listen: https://127.0.0.1:9002 }\nstore: { listen: https://127.0.0.1:9001 }\nmodules: [flightsql, store]\n"), d => d.KeyPath == "Public.Listen");
+        Assert.DoesNotContain(Load("flightsql: { listen: https://127.0.0.1:9000 }\npublic: { listen: https://127.0.0.1:9002 }\nstore: { listen: https://127.0.0.1:9001 }\nmodules: [flightsql, store]\n"), d => d.KeyPath == "Public.Listen");
         Assert.DoesNotContain(Load("modules: [flightsql, store, feeds]\n"), d => d.KeyPath?.EndsWith(".Port", StringComparison.Ordinal) == true);
     }
 }

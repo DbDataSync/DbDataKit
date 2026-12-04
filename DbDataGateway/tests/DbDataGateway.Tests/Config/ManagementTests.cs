@@ -252,7 +252,7 @@ public sealed partial class ManagementTests : IAsyncLifetime
         Assert.False(load.Ok);
         Assert.Contains(load.Diagnostics, d => d.KeyPath == "Management.Enabled");
 
-        using var same = TempConfig.Create(("server.yaml", "listen: http://127.0.0.1:8816\ntls: { mode: none }\nmanagement: { enabled: true, listen: https://127.0.0.1:8816 }\n"));
+        using var same = TempConfig.Create(("server.yaml", "flightsql: { listen: http://127.0.0.1:8816 }\ntls: { mode: none }\nmanagement: { enabled: true, listen: https://127.0.0.1:8816 }\n"));
         var clash = ConfigTestSupport.LoadDirectory(same.Directory);
         Assert.Contains(clash.Diagnostics, d => d.KeyPath == "Management.Listen");
     }

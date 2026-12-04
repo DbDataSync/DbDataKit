@@ -567,7 +567,7 @@ public sealed class ConfigCommandTests
     public void Show_without_origin_prints_env_style_keys()
     {
         using var c = TempConfig.Create(
-            ("server.yaml", "listen: http://127.0.0.1:9000\ntls: { mode: none }\nmanagement: { enabled: false }\n"),
+            ("server.yaml", "flightsql: { listen: http://127.0.0.1:9000 }\ntls: { mode: none }\nmanagement: { enabled: false }\n"),
             ("connections/erp.yaml", Conn.Yaml("erp", connectionString: "Server=x;Database=y", auth: "auth: { mode: sql, user: u, password_secret: 'env:ERP_PW' }", gateway: ["groups: [finance]"])));
         var r = Run("show", "--file", c.Directory);
         Assert.Equal(0, r.Code);

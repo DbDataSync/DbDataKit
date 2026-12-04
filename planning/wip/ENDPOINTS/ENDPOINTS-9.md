@@ -18,9 +18,11 @@
 
 ## Left
 
-- Compile checked only (see the report); the "Done when" tests and the Gateway suite are not run. Run `ListenerPinningTests`, `ConfigHostTests`,
-  `GatewayConfigTests`, `GroupListenersTests`, `ManagementDefaultTests`, the golden tests, then the whole Gateway suite and the console's
-  `DbDataKit.Server.Servers.Tests` (they start Gateways with `--Gateway:FlightSql:Listen=`), and `python3 -I -m unittest discover -s dist/tests`.
+- Run so far: `ListenerPinningTests` (with the three new tests), `GroupListenersTests`, `GatewayConfigTests`, `ManagementDefaultTests`,
+  `PublicListenerTests`, `ConfigWatchTests`: 43 passed. Not run: the rest of the Gateway suite (`ConfigHostTests`, `ManagementTests`,
+  `AppsModuleTests`, `IdentityModuleTests`, `HostingEndpointTests` and the golden tests had their text moved and are not run), the console's
+  `DbDataKit.Server.Servers.Tests` and the Playwright config (they start Gateways with `--Gateway:FlightSql:Listen=`; not compiled here),
+  `python3 -I -m unittest discover -s dist/tests`, the interop scripts.
 - `GatewayConfigTests.Existing_pascal_case_files_without_a_version_keep_working_unchanged` was moved to `FlightSql.Listen`; its name no longer
   says what it proves (an earlier file with a top-level `Listen` is now refused). Rename or reword it.
 - `docs/ci-lessons.md` line "a job that starts a real Gateway ... DBP-106" gives `--Gateway:Listen=https://127.0.0.1:<port>` as the fix; it is a

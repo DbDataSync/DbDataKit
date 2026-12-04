@@ -174,7 +174,7 @@ public sealed class CaseInsensitiveBindingTests
         }).Build();
         var load = GatewayConfig.Load(root);
         Assert.True(load.Ok, ConfigTestSupport.Format(load));
-        Assert.Equal(9100, DbDataGateway.Server.Hosting.GatewayListeners.Parsed(load.Value!.Listen).First().Port);
+        Assert.Equal(9100, DbDataGateway.Server.Hosting.GatewayListeners.Parsed(load.Value!.FlightSql.Listen).First().Port);
         Assert.False(load.Value.Auth.AllowPassThrough);
         Assert.True(load.Value.LogSql);
         Assert.True(load.Value.DataSources.ContainsKey("erp"));   // lookups stay case-insensitive
@@ -190,8 +190,8 @@ public sealed class CaseInsensitiveBindingTests
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Gateway:FlightSql:Listen:0"] = "https://127.0.0.1:9002" })
             .Build();
         var load = GatewayConfig.Load(root);
-        Assert.Equal(9002, DbDataGateway.Server.Hosting.GatewayListeners.Parsed(load.Value!.Listen).First().Port);
-        Assert.Equal("127.0.0.1", DbDataGateway.Server.Hosting.GatewayListeners.Parsed(load.Value.Listen).First().Address.ToString());
+        Assert.Equal(9002, DbDataGateway.Server.Hosting.GatewayListeners.Parsed(load.Value!.FlightSql.Listen).First().Port);
+        Assert.Equal("127.0.0.1", DbDataGateway.Server.Hosting.GatewayListeners.Parsed(load.Value!.FlightSql.Listen).First().Address.ToString());
         var origins = GatewayConfig.Show(load).ToDictionary(e => e.Path);
         Assert.Equal("memory", origins["Listen[0]"].Source);
     }

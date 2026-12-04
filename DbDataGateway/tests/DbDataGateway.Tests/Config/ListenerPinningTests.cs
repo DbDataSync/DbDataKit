@@ -233,12 +233,12 @@ public sealed class ListenerPinningTests : IDisposable
     }
 
     [Theory]
-    [InlineData("https://0.0.0.0", "Listen[0]")]
-    [InlineData("0.0.0.0:7821", "Listen[0]")]
-    [InlineData("http://127.0.0.1:7821", "Listen[0]")]   // Flight takes http only without TLS
+    [InlineData("https://0.0.0.0", "FlightSql.Listen[0]")]
+    [InlineData("0.0.0.0:7821", "FlightSql.Listen[0]")]
+    [InlineData("http://127.0.0.1:7821", "FlightSql.Listen[0]")]   // Flight takes http only without TLS
     public void A_listen_address_that_is_not_one_is_an_error_on_the_setting(string address, string key)
     {
-        using var file = TempConfig.Create(("server.yaml", $"listen: {address}\nmanagement: {{ enabled: false }}\n"));
+        using var file = TempConfig.Create(("server.yaml", $"flightsql: {{ listen: {address} }}\nmanagement: {{ enabled: false }}\n"));
         var load = GatewayConfig.Load(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Add(new GatewayConfigDirectorySource(file.Directory)).Build());
         Assert.Contains(load.Diagnostics, d => d.KeyPath == key && d.Severity == ConfigSeverity.Error);
     }
@@ -246,7 +246,7 @@ public sealed class ListenerPinningTests : IDisposable
     [Fact]
     public void Two_listeners_on_one_port_are_refused_naming_the_later_setting()
     {
-        using var file = TempConfig.Create(("server.yaml", "listen: https://127.0.0.1:9200\npublic: { listen: [https://127.0.0.1:9201, https://127.0.0.1:9200] }\nmanagement: { enabled: false }\n"));
+        using var file = TempConfig.Create(("server.yaml", "flightsql: { listen: https://127.0.0.1:9200 }\npublic: { listen: [https://127.0.0.1:9201, https://127.0.0.1:9200] }\nmanagement: { enabled: false }\n"));
         var load = GatewayConfig.Load(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Add(new GatewayConfigDirectorySource(file.Directory)).Build());
         Assert.Contains(load.Diagnostics, d => d.KeyPath == "Public.Listen" && d.Message.Contains("9200", StringComparison.Ordinal) || d.KeyPath == "Public.Listen" && d.Fix!.Contains("9200", StringComparison.Ordinal));
     }
