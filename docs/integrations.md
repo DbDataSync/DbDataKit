@@ -301,6 +301,9 @@ Runner's server.yaml`, or the connection lists the hosts it reaches instead." Li
 data to any address.
 
 A task that runs Unsandboxed (allowed) and opens the connection with `OutsideHttp.Open` follows the same list and the same sign-in rule.
+The Runner's `allow_any_host` applies only to the connections the Runner opens itself: such a task opens an open connection in its own process
+whatever the setting, since it has the network anyway. Example: Ben's allowed `scraper@3` opens its `web` slot (`extra: ["*"]`) with
+`OutsideHttp.Open` on a Runner without `allow_any_host` and reaches any host.
 
 In a dry run (`tasks run <task> --dry-run`), a hosted connection refuses every call that changes a system: a file write, move or delete, a
 statement, a table write, and an HTTP request other than `GET`, `HEAD` or `OPTIONS`. Reads go through as usual. The refused call fails in the
