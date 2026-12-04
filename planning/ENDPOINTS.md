@@ -2,7 +2,7 @@
 
 ## Goal
 
-A Gateway answers end users on one public HTTPS listener that routes by path (identity, apps, store, views, REST feeds, MCP, each under a path the administrator sets), Flight SQL on a port of its
+A Gateway answers end users on one public HTTPS listener that routes by path (identity, apps, store, views, REST feeds, MCP, each under `/-/<module>`, as APPHOSTING's design says), Flight SQL on a port of its
 own, and its management API on a port of its own, on the loopback address by default. A module may still be given a listener of its own by its `listen` setting. A
 PostgreSQL wire listener can be added later. Every listener takes a free value of the Gateway's sub-block, pinned, and every instance of a group
 listens on the same ports (`docs/install.md`, "Ports"). A client set to an old port finds nothing and is set again.
@@ -24,7 +24,6 @@ listens on the same ports (`docs/install.md`, "Ports"). A client set to an old p
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| ENDPOINTS-8 | The root app: a third address kind for the Gateway's own host names (the names its certificate serves), next to `subdomain` and `custom`, with no certificate of its own; the save check says which names the server offers. The root app is an instance address of that kind with path `/` (`AppAddress`, one instance per host and path pair); the instance's pages are `/`, `/_app/...` and `/_token` and it keeps working at `/apps/<instance>/`. Module prefixes answer before the root app, an instance whose name equals a module prefix is refused when it is saved, and the apps module's plain-text hint is answered only under the module's prefix. No `apps.root` setting and no `root: true` flag on the instance. The kind needs its entry in `docs/apps.md`, the Gateway's Apps screen and the `app-instance` row of `docs/ui-editors.md` | none | M | a test: an instance with an address of the new kind on a Gateway host name with path `/` answers its page at `/` and at `/apps/<instance>/`, `/store/api/v1/models` stays the store's, a name that is not one of the server's host names is refused when saved, and an instance named like a module prefix is refused |
 
 ## Needs from other subjects
 
@@ -59,21 +58,17 @@ words, and the overview's reader already reads `flightsql.listen` that way.
 
 ### The layout and settings of the public listener
 
-Built: every module under a `path`, the identity home's pages, calls and issuer under `/identity`, the apps host's redirect URIs under the apps path. What is still open:
-
-- **Health and version.** Today the public listener answers `/health/live` only; `/health`, `/health/ready` and `/version` are on the management listener. Open: whether all four stay at the root of every listener, which a load balancer in front of the public listener would need.
-- **A path change and apps.** `apps: { path: /a }` gives `/a/<instance>/`, and the redirect URIs the host registers at its own home follow it (they are reconciled at each start and each instance save). A redirect URI already registered at a home elsewhere, for an instance or a bound name, is not changed: open, whether the answer of the save lists each `redirect_uri`, as it does for an address.
-- **A reverse proxy.** A request through a reverse proxy that sets `X-Forwarded-Host` to a bound name is not claimed by the apps host on the public listener (only the `Host` header is read). APPHOSTING-4 decides it.
+Decided in APPHOSTING's design (`planning/APPHOSTING.md`, "Design"): modules under `/-/` with fixed names, health under `/-/` on the public listener,
+one base path for the whole listener (APPHOSTING-2); return addresses at a home elsewhere listed with a warning (APPHOSTING-6); trusted proxies on the
+public listener (APPHOSTING-5). The root app is a host binding marked as the default app host (APPHOSTING-4), which replaces this subject's root-app task.
 
 ### Docs and code that disagree
 
 Found while writing `docs/hosted-pages.md`. Each is a question for a task, not a decision:
 
 - `docs/apps.md` said domain binding is not built, while the same file's section "Names bound to an instance" and the code build it. The three stale sentences were fixed in the docs; nothing else is open there.
-- `docs/formats.json` has no entry for `app-instance`, although the definition kind is stored with format 2 when the instance has addresses (format 1 otherwise; `AppInstanceStore.InstanceKind`). `scripts/check_formats.py` does not fail on it. Open: the entry (current 2, previous 1, open or frozen) and its row in `docs/ui-editors.md` (the Gateway's Apps screen edits it). Adding it is a shared-file change that touches a stored format, so it waits for the owner.
-- `primary` on an address is stored, shown and checked (at most one per instance), and no routing or redirect reads it. `docs/apps.md` says "the subpath is the primary address when none is". Open: what a primary address is for (the address the shell page redirects to, the one in the catalog's links, the one an app's `redirect_uri` lists first), or removing the field.
-- `apps instance-save` has `--name`, `--app`, `--pin`, `--title`, `--setting` and `--bind` and no address flag, so an address is set only through `PUT /api/v1/app-instances/{name}` or the Apps screen. Open: whether the command takes `--address host[,path]`.
-- The apps module answers every unmatched path with a plain-text hint ("An app is at /apps/<instance>/"). With a root app (ENDPOINTS-8) an instance address with path `/` makes `/` the app's, so the hint is answered only under the module's prefix, where a path that is no instance keeps it.
+- `docs/formats.json` has no entry for `app-instance`, although the definition kind is stored with format 2 when the instance has addresses (format 1 otherwise; `AppInstanceStore.InstanceKind`). APPHOSTING-4 adds the entry when it changes the format.
+- `apps instance-save` has `--name`, `--app`, `--pin`, `--title`, `--setting` and `--bind` and no flag for a host binding, so one is set only through `PUT /api/v1/app-instances/{name}` or the Apps screen. Open: whether the command takes the binding's name (APPHOSTING-4).
 
 ### Waiting for review: the clean break, the identity home and traces
 
