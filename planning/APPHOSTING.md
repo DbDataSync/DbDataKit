@@ -9,9 +9,9 @@ proxy rule is needed per thing.
   change. A module path or the part under it says when what it serves is an API.
 - **Apps.** An app is published as an app instance, which the Gateway serves with sign-in, data access as the signed-in person, and a sandbox. No one
   writes server code to host it.
-- **Host names.** A host name is a name the Gateway answers for, with the certificate it serves for that name. A host binding links a host name to what
-  answers on it: an app instance (portals included) on the public listener, or the Flight SQL listener. A module is never the target of a host binding.
-  Host names and their bindings are one concept, shared by every listener that uses names, even though each listener stays separate.
+- **Host names.** A host name is a name the Gateway answers for, with the certificate it serves for that name. A host binding links a host name to the app
+  instance (portals included) at its root on the public listener. A module is never the target of a host binding. Host names are one concept, shared
+  by the public and Flight SQL listeners, even though each listener stays separate: each serves every name with that name's certificate.
 - **The default app host.** One host binding may be marked as the default app host. That mark is the only thing that makes it different from other
   bindings; there is no "root" or "primary" kind.
 - **Certificates.** This subject covers which certificate goes with a host name and serving it when a client asks for that name. Importing, renewing and
@@ -28,7 +28,7 @@ on real hosts.
 | Term | Meaning |
 | --- | --- |
 | host name | A DNS name the Gateway answers for, with the certificate it serves for that name. Any listener that uses names uses the same host names. |
-| host binding | The link of a host name to what answers on it (an app instance, portals included, or the Flight SQL listener) and to its certificate. |
+| host binding | The link of a host name to the app instance (portals included) at its root on the public listener. |
 | default app host | The host binding marked as where apps are served by default. It is an ordinary binding with a mark. |
 | sign-in host | The host name marked as the identity home's address: the issuer apps check and the name passkeys are tied to. |
 | listener | A port the Gateway accepts connections on, with its own addresses (IP and port), protocol and rules. |
@@ -82,7 +82,8 @@ module path keeps answering on that name. Not built (ENDPOINTS-8).
 **Module paths changed** (`apps.path: /a`, `store.path: /data/store`). `/a/sales/` serves the sales app and `/data/store/api/v1/...` the store; the old
 paths answer 404.
 
-**`sql.example.com` bound to the Flight SQL listener.** BI tools connect to `sql.example.com:7821` and get the certificate for that name. Not built.
+**`sql.example.com` on the list.** BI tools connect to `sql.example.com:7821` and get the certificate for that name; nothing is bound for Flight SQL.
+Not built.
 
 Open, about path shape: store, views and feeds already put `/api/v1` under their module path; MCP has no API marker, identity mixes pages with
 `/identity/api/...`, and the apps module mixes the app frame with API calls such as `/_token` and `/_data` under each instance's path.
@@ -90,10 +91,11 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
 ## Design
 
 - **One list of host names for the group.** It replaces `tls.hostnames`. The Gateway answers each name on the list, and every name serves the modules.
-  Each name has its certificate: the self-signed certificate covers every name on the list by default, or an administrator gives one per name. A host
-  binding adds something to a name on the list: an app instance at its root, or the Flight SQL listener. An entry may be a wildcard
-  (`*.apps.example.com`, with its certificate), which covers any name one label under it; it replaces `apps.domain`. `identity.publicUrl` and `apps.publicUrl` become a choice of a name from the list. Every bound name is on the list, so a name cannot be
-  taken by an app without the administrator adding it there.
+  Each name has its certificate: the self-signed certificate covers every name on the list by default, or an administrator gives one per name. The public and
+  Flight SQL listeners serve every name on the list with that name's certificate. A host binding adds an app instance at the root of a name on the list. An entry may be a wildcard
+  (`*.apps.example.com`, with its certificate), which covers any name one label under it; it replaces `apps.domain`.
+  `identity.publicUrl` and `apps.publicUrl` become a choice of a name from the list. Every bound name is on the list or covered by a wildcard on it,
+  so a name cannot be taken by an app without the administrator adding it there.
 - **Two marks on the list.** The sign-in host is the identity home's address: the issuer apps check and the name passkeys are tied to, so moving it
   makes every person register their passkeys again. The default app host is where links to apps point when no request gives a name. They may be the
   same name. They replace `identity.publicUrl` and `apps.publicUrl`.
@@ -112,6 +114,11 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
 - **No ownership check.** Only an administrator adds a name to the list, and the list is the control. When a name is added, the Gateway says whether it
   resolves to this Gateway and whether the certificate covers it, as a warning, so a name can be added before its DNS record exists. The DNS-TXT
   check of `custom` app addresses goes.
+- **The management listener is outside the list.** It keeps its own self-signed certificate, which the console pins when the Gateway joins, so
+  replacing a public certificate never changes what the console trusts.
+- **Trusted proxies are the public listener's.** `public.trustedProxies` lists the proxies whose forwarded headers (`X-Forwarded-Host`, `-Proto`,
+  `-For`) are believed. The listener applies them once, before it routes by host name, so every module sees the real host name, scheme and client
+  address. `apps.trustedProxies` goes.
 
 ## What exists today
 
