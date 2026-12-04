@@ -961,74 +961,12 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
 
 ## Proposed decisions
 
-### SANDBOX-P28: a Runner whose polyglot-sql library does not load
-
-Default, awaiting the owner. Ana builds the Runner from source without running `DbDataBuild/scripts/fetch-native.sh`, or installs it on a
-Windows Server with no Visual C++ Redistributable, so `polyglot_sql_ffi` does not load. Built: the Runner starts, writes a warning to its log
-naming the script, and checks statements on read-only bindings by their words only; `install.ps1` warns about the missing Redistributable, as
-it does for Build (`requiresVcRuntime` in `DbDataRunner/dist.json`). Options: (a) as built; (b) a query on a read-only hosted database
-connection is refused while the library is missing, naming it; (c) the Runner does not start without it. Recommendation: (a), since the
-connector's read-only login and the write gate still stand behind the lexical check, and a release always carries the library.
-
-### SANDBOX-P42: where an ODBC connection reads its catalog
-
-Default, awaiting the owner. Ben's job calls `ReadCatalogAsync` on an ODBC connection. Built: the connector reads the catalog with the
-driver's catalog functions (`OdbcCatalogReader`) on a second connection, which it opens with the same connection string and closes when the
-catalog has been read; so that it can, it keeps the composed connection string, login included, in memory (a `SecretValue`) until the
-connection is closed. Options: (a) as built; (b) read the catalog on the open connection through `System.Data.Odbc`'s `GetSchema`, which
-needs no second connection and no kept string, but reports less (no primary keys on most drivers). Recommendation: (a): the primary key is
-part of the API's catalog entry, and the Gateway reads ODBC catalogs the same way.
-
-### SANDBOX-P34: the Windows launcher's defaults
-
-Default, awaiting the owner. Example: Ana installs the Workspace on her Windows 11 laptop with `install.ps1 -InstallService`. Without editing
-anything she gets:
-
-- the wslc session `dbdatakit-sandbox` with 4096 MB and 2 CPUs, its disk in `%ProgramData%\DbDataKit\sandbox\session` (wslc's own default is
-  2000 MB and 2 CPUs; a run may ask for up to 2048 MB, so the session is sized for one such run and the session's own needs);
-- the pipe `\\.\pipe\dbdatakit-sandbox`, the folder `%ProgramData%\DbDataKit\sandbox`, the program in `%ProgramFiles%\DbDataKit\sandbox`;
-- the service `DbDataSandbox`, started automatically with a delay after boot;
-- a Runner or Workspace that waits 10 seconds for the pipe before it treats the launcher as missing (`sandbox.missing` then decides);
-- each run's container named `dbdatakit-run-<run id>`, because wslc cannot list containers by label: the launcher's next start finds a container
-  a crash left by the run folder it left.
-
-Options: keep these; or size the session from the machine (for example half its memory). Recommendation: keep them; every value is a setting.
-
 ### SANDBOX-P51: the old word in the index of subjects
 
 Default, awaiting the owner. `planning/README.md` describes INTEGRATIONS by the old word for the job library (line 44, "features: the ...,
 its sources and targets, triggers and screens"); a worker does not edit the index, so the line is in `scripts/kit_name_baseline.txt` and `check_kit_name.py`
 passes over it. Options: (a) a session changes it to "`DbDataKit.Jobs`, its sources and targets, triggers and screens" and deletes the baseline
 line (the check then fails until the line goes, as the baseline only shrinks); (b) leave it. Recommendation: (a).
-
-### SANDBOX-P52: the other things called kit
-
-Default, awaiting the owner. Only the job library was renamed. These still say kit, with another meaning: Build's agent kit
-(`dbdatabuild project agent-kit`, "the agent kit"), the console's old id `kit` (the CI suite `kit`, the secret service `kit` in
-`scripts/rename_secret_names.py`, `StateLogins` reading `kit` as `console`), the folders `Kit\console` and `Kit\runner` in the Windows install
-test, and Slack's Block Kit. `check_kit_name.py` refuses only the old library name and the two words of the old phrase, so "the agent kit" passes. Options: (a) as
-built; (b) rename the agent kit too (for example "agent files"), and the console's `kit` id where it is still read. Recommendation: (a) for the
-agent kit, whose name says what it is; (b) for the console's `kit` id as a task of the subject that owns it.
-
-### SANDBOX-P55: where a manifest says a task is written for hosted connections
-
-Default, awaiting the owner. `package/1` is frozen, so the marker is a capability, a free label the frozen reader already takes: a task
-declares `capabilities: [hosted-connections]`, and a .NET job class marked `[HostedConnections]` gets it in its generated manifest. The rule is
-per task: in a version where one task declares it and another does not, the first runs sandboxed and the second waits for the version's
-allowance. Example: `supplier-orders` 5 has `pull` (hosted) and `push` (opens its own SFTP connection); `pull` runs sandboxed at once, `push`
-is refused until Ana allows version 5, and then `pull` still runs sandboxed. Options: (a) as built; (b) a package-level key in a `package/2`
-(`hosted: true`), the reader taking both; (c) the same key added to `package/1` in place, as the owner allowed for `access:` on 2026-11-12,
-re-recording its hash. Recommendation: (a): no format changes, and a task is the unit that runs.
-
-### SANDBOX-P60: which code is the suite's
-
-Default, awaiting the owner. Suite code runs as before, labelled Provided by the suite: a package run by a runtime package, the built-in
-`dbdatakit-metadata`, and an executable whose command is one of the suite's programs (`dbdatakit`, `dbdatagateway`, `dbdatarunner`,
-`dbdatasync`, `dbdatabuild`, `dbdatastore`, `dbdataworkspace`) and not a file of the package. Every other package is author code, including an
-executable that runs another program on the Runner. Example: a package launched as `python {package}/load.py` waits for an allowance; the
-`views-export` package launched as `dbdatakit` runs as before. Options: (a) as built; (b) a runtime package an administrator trusts (any
-`runtime: true` package) also counts as the suite's; (c) a published package signed by the suite's own key counts as the suite's.
-Recommendation: (a) now, (c) once PUBLISHING signs the suite's packages.
 
 ## Needs from other subjects
 

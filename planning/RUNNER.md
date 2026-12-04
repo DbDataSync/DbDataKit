@@ -51,28 +51,6 @@ way an unsandboxed version is allowed, labelled and audited.
 
 ## Proposed decisions
 
-### RUNNER-P1: how a task declares that it takes a dry run (default, awaiting the owner)
-
-**Context.** The Runner now refuses a dry run of a task that does not declare one (`DbDataRunner/README.md`, "Dry runs"). The manifest format
-`package/1` is frozen (`docs/formats.json`). The declaration is a value in the task's existing `capabilities:` list, `dry-run`, the way `ddl` is: the
-strict reader already accepts any label there, so the reader file and its recorded hash are unchanged and a manifest written before still reads.
-
-**Scenario.** Ana publishes a Build project. Its `package.yaml` lists the task `preflight` with `capabilities: [dry-run]`. She runs
-`dbdatarunner tasks run orders/dev/preflight --dry-run` and the run is queued; `dbdatarunner tasks run orders/dev/prod-hourly --dry-run` exits 1
-naming the task and saying it would run for real (the API answers 400 with the same text, and the refusal is audited).
-
-**Options.**
-
-1. A capability label `dry-run` in `capabilities:` (built as the default). No format change; a Runner older than this release reads the label and
-   ignores it, as it ignores `ddl`.
-2. A key of its own on the task, such as `dry_run: supported`. Clearer to read, but it changes the frozen `package/1` reader: a `package/2`, or a
-   second in-place change the owner allows.
-3. A list of modes, such as `dry_run: [preview, plan]`, ready for the later design of what a dry run means per kind of work. The same format change
-   as option 2, and the modes are not designed yet.
-
-**Recommendation.** Option 1: it fits the frozen format, follows `ddl`, and the open design "What a dry run means, per kind of work" can still move
-to option 3 with `package/2` when the modes are known. The status of the refusal (400) is part of the default too; 409 or 422 are the others.
-
 ## Shared areas touched
 
 - `DbDataKit.Runner*`, `DbDataKit.Scheduling` (work queue), `DbDataKit.Tracking`, `DbDataKit.Lineage`, `DbDataKit.Hosting.Children`.
