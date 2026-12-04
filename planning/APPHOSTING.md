@@ -50,43 +50,42 @@ Not used: "site", "root app", "primary", and "shell" on its own.
 
 ## URL examples
 
-Today's behaviour, with a note where the design changes something or a question is open. The default module paths are used throughout.
+As the design has it. `data.example.com` is a name on the host-name list; the public listener listens on an address and port (`public.listen`, for
+example `https://0.0.0.0:443`), and any name that reaches that address gets the same answers. A browser trusts the connection only for a name the
+name's certificate covers.
 
-**A Gateway with no host bindings, reached as `data.example.com`.** The listener listens on an address and port (`public.listen`, for example
-`https://0.0.0.0:443`). Any name that reaches that address gets the same answers: the machine's name, its full DNS name, an alias such as
-`data.example.com`, or the IP itself. The browser trusts the connection only for names on the Gateway's certificate: by default a self-signed one
-with the machine's name, its full DNS name, `localhost`, the loopback addresses and every name in `tls.hostnames`; otherwise the certificate the
-administrator configured.
+**`data.example.com` with nothing bound and no default app host.**
 
 | URL | What answers | What it serves |
 | --- | --- | --- |
-| `https://data.example.com/` | the public listener | a JSON 404 (changes once a default app host is set, below) |
-| `/health/live` | the public listener | "Healthy", for load balancers |
-| `/identity/...` | identity module | sign-in pages (HTML), the OpenID Connect endpoints, and `/identity/api/...` for the sign-in API and access tokens |
-| `/store/api/v1/models/<model>/entities/<entity>/rows` | store module, JSON | master data: read, write, drafts, approvals |
-| `/views/api/v1/dashboards/<name>` | views module, JSON (export returns a file, print an HTML page) | dashboards and reports |
-| `/feeds/api/v1/queries/<model>/<name>` | feeds module, JSON | saved and ad-hoc semantic queries |
-| `/mcp` | MCP module, one MCP endpoint | tools for AI agents |
-| `/apps/sales/` | apps module, the app frame (HTML) | the "sales" app instance |
-| `/apps/sales/_app/...`, `/_token`, `/_data/...` | apps module | the app's files, and its calls made as the signed-in person |
-| `/apps/hub/`, `/apps/hub/reports/` | apps module | the "hub" portal's home, and the instance at mount path `reports` in it |
-| `data.example.com:7821` | Flight SQL listener, gRPC | SQL for BI tools and drivers |
+| `https://data.example.com/` | the public listener | 404: an HTML page for a browser, JSON otherwise |
+| `/-/health/live`, `/-/health/ready` | the public listener | the health checks |
+| `/-/identity/...` | identity module | sign-in and account pages (HTML), the OpenID Connect endpoints, and `/-/identity/api/v1/...` for the sign-in API and access tokens |
+| `/-/store/api/v1/models/<model>/entities/<entity>/rows` | store module, JSON | master data: read, write, drafts, approvals |
+| `/-/views/api/v1/dashboards/<name>` | views module, JSON (export returns a file, print an HTML page) | dashboards and reports |
+| `/-/feeds/api/v1/queries/<model>/<name>` | feeds module, JSON | saved and ad-hoc semantic queries |
+| `/-/mcp` | MCP module, one MCP endpoint | tools for AI agents |
+| `/-/apps/sales/` | apps module, the app frame (HTML) | the "sales" app instance |
+| `/-/apps/sales/_app/...` | apps module, files | the app's own files, loaded in the frame's sandboxed frame |
+| `/-/apps/sales/api/v1/token`, `/data/...`, `/storage`, `/about` | apps module, JSON | the frame's calls, made as the signed-in person |
+| `/-/apps/hub/`, `/-/apps/hub/reports/` | apps module | the "hub" portal's home, and the instance at mount path `reports` in it |
+| `/-/apps/-/...` | apps module | the app frame's script and the sign-in return address |
+| `data.example.com:7821` | Flight SQL listener, gRPC | SQL for BI tools and drivers, with `data.example.com`'s certificate |
 
-**`sales.example.com` bound to the "sales" instance.** `https://sales.example.com/` serves the sales app at the name's root; `/apps/sales/` on
-`data.example.com` keeps working. Open: which module paths answer on a bound name. Today `/identity` does and the others do not, only because of the
-order the modules start in.
+**`portal.example.com` bound to the "hub" portal and marked as the default app host.** `https://portal.example.com/` is the hub portal's home and
+`/reports/` the instance at that mount path. `https://data.example.com/` now redirects to `https://portal.example.com/`. Every `/-/` path answers on
+both names.
 
-**`data.example.com` marked as the default app host, bound to the "hub" portal.** `https://data.example.com/` serves the hub portal's home, and every
-module path keeps answering on that name. Not built (ENDPOINTS-8).
+**`sales.example.com` bound to the "sales" instance.** `https://sales.example.com/` is the sales app; every other path outside `/-/` is the app's.
+`/-/apps/sales/` keeps working on every name.
 
-**Module paths changed** (`apps.path: /a`, `store.path: /data/store`). `/a/sales/` serves the sales app and `/data/store/api/v1/...` the store; the old
-paths answer 404.
+**`sales.apps.example.com`, covered by the wildcard entry `*.apps.example.com`.** Binding the "sales" instance to it needs no new entry on the list;
+the wildcard's certificate serves it.
 
-**`sql.example.com` on the list.** BI tools connect to `sql.example.com:7821` and get the certificate for that name; nothing is bound for Flight SQL.
-Not built.
+**A base path of `/data`, behind a proxy that serves the Gateway at `https://example.com/data/`.** The store is at `/data/-/store/api/v1/...`, the
+sales app at `/data/-/apps/sales/`, and a bound name's app at `/data/`.
 
-Open, about path shape: store, views and feeds already put `/api/v1` under their module path; MCP has no API marker, identity mixes pages with
-`/identity/api/...`, and the apps module mixes the app frame with API calls such as `/_token` and `/_data` under each instance's path.
+**`sql.example.com` on the list.** BI tools connect to `sql.example.com:7821` and get that name's certificate; nothing is bound for Flight SQL.
 
 ## Design
 
@@ -135,33 +134,34 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
 
 ## What exists today
 
-- App address bindings on the apps listener (`AppAddress`, `AppAddresses`: name, kind, path, certificate secrets, primary; `app-instance` format 2),
-  DNS-TXT verification, SNI certificates and redirect URIs for those bindings (`docs/apps.md`).
-- Not built: the home's side of redirect URIs when the host client is held by another identity home, certificate renewal of a bound name, bindings for
-  anything but the apps module, forwarded headers from listed proxies, cookie scope per site.
-- App code runs in the apps module's process; the semantic calls are not in process as the signed-in user.
-- Windows sign-in on a domain-joined host and Entra sign-in on a tenant run with fakes in CI only (`Shared/src/DbDataKit.Identity/README.md`,
-  "Not yet run on a real host"); Windows sign-in on Linux with a keytab is untested.
+Built, before the design: every module under a `path` setting (`/identity`, `/store`, `/views`, `/feeds`, `/mcp`, `/apps`) on the public listener;
+health at `/health/live`; app instances at `/apps/<instance>/` with the frame's calls at `/_token`, `/_data`, `/_storage` and `/_about` under it;
+app addresses of kind `subdomain` (under `apps.domain`) and `custom` (with its own certificate secret and a DNS-TXT check), with `primary`, SNI
+certificates and redirect URIs for them (`docs/apps.md`, `docs/serving-layer.md`, "The public listener"); `tls.hostnames`, `identity.publicUrl`,
+`apps.publicUrl` and `apps.trustedProxies`. Cookies are already host-only per name and there is one issuer. On a bound name, which module paths
+answer depends on the order the modules start in. App code runs in the apps module's process. Windows sign-in on a domain-joined host and Entra
+sign-in on a tenant run with fakes in CI only (`Shared/src/DbDataKit.Identity/README.md`, "Not yet run on a real host"); Windows sign-in on Linux
+with a keytab is untested.
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| APPHOSTING-1 | The host binding table on the public listener: a host name maps to a site (an app instance, a portal, the views or the store under a path); at a host name bound to an app instance, `/apps/...` is refused when the apps path is another (a test) | none | M | two host names on one listener reach two portals; an unbound name answers 404 |
-| APPHOSTING-2 | SNI certificates and DNS-TXT verification for every bound host name (generalised from app bindings) | APPHOSTING-1 | M | a TLS client sees each name's certificate; an unverified name is refused at bind time |
-| APPHOSTING-3 | Redirect URIs per site, including the home's side when the host client is held by another identity home | APPHOSTING-1 | S | sign-in on two sites returns to each; removing a binding removes its redirect URI at the home |
-| APPHOSTING-4 | Forwarded headers accepted only from listed proxies | none | S | a request through a listed proxy keeps the client address and scheme; the same headers from another address are ignored |
-| APPHOSTING-5 | Certificate renewal for bound host names (`RenewBeforeDays`), with an alert before expiry | APPHOSTING-2 | S | a fake clock past the window renews and the listener serves the new certificate without a restart |
-| APPHOSTING-6 | Cookies scoped per site, and one sign-in issuer shared by every site, each site a client of it | none | M | sessions of site A are not sent to site B; a person signed in on one site is signed in on another through the shared issuer |
+| APPHOSTING-1 | The host-name list: one list for the group replacing `tls.hostnames`, `apps.domain`, `identity.publicUrl` and `apps.publicUrl`; wildcard entries; a certificate per name, the self-signed certificate covering every name by default; the sign-in host and default app host marks; a warning when an added name does not resolve to this Gateway or its certificate does not cover it; the public and Flight SQL listeners choose each name's certificate, the management listener keeps its own; the console's Gateway settings edit the list (`docs/ui-editors.md` row) | none | M | a TLS client sees each name's certificate on the public and Flight SQL listeners and the management certificate on the management listener; a name and a wildcard each get theirs; the old settings are refused at start naming the list; the editor's test |
+| APPHOSTING-2 | Modules under `/-/`: every module at `/-/<module>` with a fixed name; health at `/-/health/live` and `/-/health/ready` on the public listener; one base path for the whole listener; the identity home's API at `/-/identity/api/v1/...`; the per-module `path` settings go; every caller moves (the console's relay, the `health check` commands, install scripts, Compose files, docs) | none | L | each module answers under `/-/` on every name and under a base path; an old `path` setting is refused at start naming it; the console reaches every module; in CI |
+| APPHOSTING-3 | Apps under `/-/apps/`: instances at `/-/apps/<instance>/`, the frame's calls at `/-/apps/<instance>/api/v1/token`, `/data/...`, `/storage`, `/about`, the app's files at `/-/apps/<instance>/_app/...`, the module's own paths at `/-/apps/-/`; the session cookie limited to the instance's path | APPHOSTING-2 | M | an app and a portal with a mounted instance work end to end at the new paths (the apps browser stories); the old paths answer 404 |
+| APPHOSTING-4 | Host bindings: an instance bound to a name on the list, or one a wildcard covers, answers at that name's root, and only `/-/` stays the Gateway's there; an unbound name's root redirects to the default app host, otherwise 404 (HTML or JSON); the address kinds `subdomain` and `custom`, the DNS-TXT check and `primary` go; a portal manifest with `addresses` is refused naming the field; `app-instance` gets its `docs/formats.json` entry | APPHOSTING-1, APPHOSTING-3 | M | two names reach two instances, every `/-/` path answers on both, an unbound name redirects or answers 404 as configured, a name not on the list is refused when bound, an old manifest is refused; a person signed in on one name is not asked again on another; in CI |
+| APPHOSTING-5 | Trusted proxies on the public listener: `public.trustedProxies`, applied once before routing by host name, so every module sees the real host name, scheme and client address; `apps.trustedProxies` goes | none | S | a request through a listed proxy is routed by its forwarded host and keeps the client address and scheme; the same headers from another address are ignored |
+| APPHOSTING-6 | Sign-in return addresses: each bound name's `https://<name>/-/apps/-/callback`, registered at this Gateway's identity home whenever bindings change; with the identity home on another server, the console lists each address to add there and warns while any is missing | APPHOSTING-4 | S | binding and unbinding a name adds and removes its return address at this home; with a home elsewhere the console shows the missing address until it is registered |
 | APPHOSTING-7 | App code in child processes, and the apps module's calls to `semantic` in process as the signed-in user | none | L | a crash of one app's process does not stop another app; a semantic call from an app runs as the person |
 | APPHOSTING-8 | Sign-in on real hosts: Windows sign-in on a domain-joined host, Entra on a tenant, Windows on Linux with a keytab; Entra group overage handled as `Shared/src/DbDataKit.Identity/README.md` says; `dbdatakit identity run` offers the upstream sign-ins (Entra, Windows) as the Gateway's identity module does; a group of identity homes protects its signing keys with the group's key instead of a data-protection folder copied between them | none | M | checked by hand (no domain, KDC or tenant in CI): the steps and results in the Identity README; in CI: `identity run` signs a person in through a stand-in Entra tenant, and two homes of one group read each other's signing keys with no folder copied |
 
 ## Needs from other subjects
 
 - SANDBOX: the child processes of APPHOSTING-7 run app code, which is author code; SANDBOX's open design "Later" runs them in a process sandbox.
-- The public listener exists (`docs/serving-layer.md`, "The public listener"): a module mounts on it by a path prefix, or by a claim on the request, as the apps host claims the names bound to an instance. Binding a host name to a portal, the views or the store is APPHOSTING-1.
+- CERTIFICATES: renewing the certificate of a name on the list is CERTIFICATES-8; importing one uses CERTIFICATES-3's importer.
 
 ## Shared areas touched
 
 - `DbDataKit.Apps.*`, `DbDataKit.Identity`, `DbDataKit.Hosting.Certificates`, `DbDataGateway.Server` hosting.
-- `docs/apps.md`, `docs/formats.json` (`app-instance` bindings if widened), `docs/ui-editors.md`.
+- `docs/apps.md`, `docs/serving-layer.md`, `docs/install.md`, `docs/formats.json` (`app-instance`, the Gateway's settings), `docs/ui-editors.md`.
