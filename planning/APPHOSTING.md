@@ -108,6 +108,8 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
 - **Every app instance is at `/-/apps/<instance>/` on every name.** That address is stable and nothing can take it. Shorter addresses come from a host
   binding (the instance at the root of a name) or a portal (the instance at its mount path inside a portal bound to a name). The apps module's own
   paths, such as the app frame's script and the sign-in return address, are under `/-/apps/-/`.
+- **A name with nothing bound.** Its root `/` redirects to the root of the default app host; with no default app host, and for every other path outside
+  `/-/`, it answers 404 (an HTML page for a browser, JSON otherwise).
 
 ## What exists today
 
