@@ -597,8 +597,8 @@ each suite, whether it runs, which of its legs run, and why. The workflow then c
 
 - **Tier 1, always:** Repository checks (`checks`), and Planning work in progress (`wip`) on a pull request into `next`. A pull request into
   `main` skips `wip`: the promotion run checks for work in progress on every commit it moves `main` to.
-- **Tier 2, what the change affects:** the product workflows (Build, Gateway, Kit, Runner, Store, Sync, Workspace), Shared CI, Distribution files,
-  Distribution MSI and the Sandbox wslc check, each with the legs the answer names. A suite that is not needed shows as skipped.
+- **Tier 2, what the change affects:** the product workflows (Build, Gateway, Kit, Runner, Store, Sync, Workspace), Shared CI, Distribution files
+  and the Sandbox wslc check, each with the legs the answer names. A suite that is not needed shows as skipped.
 - **Pull request passed:** one check that is green when every job above passed or was skipped as not needed.
 
 Tier 2 starts with tier 1, not after it: a pull request whose planning check fails still runs its suites, so the author sees both results in one run.
@@ -640,7 +640,7 @@ what their pull request ran, and every leg then runs only in the promotion run:
 - It is `true`: the first job of each suite (`_changes.yml`) runs `scripts/affected.py` on the pushed range (`before..after`) and runs the legs
   it answers for that suite, with Build's slow engines off, as on the pull request. Set it with
   `gh variable set DBDATAKIT_CI_PUSH_AFFECTED --body true`, or in Settings, Secrets and variables, Actions, Variables. Delete it to go back.
-  Distribution files, Distribution MSI and the Sandbox wslc check keep their own path lists either way.
+  Distribution files and the Sandbox wslc check keep their own path lists either way.
 
 A push starts the product workflows as before: a push that changes **only** planning, documentation or Markdown starts no
 product suite. The list is `PRODUCT_IGNORE` in `scripts/ci_paths.py`, written as the `paths-ignore` of the `push` trigger of every product CI
@@ -905,10 +905,10 @@ The workflow **Promotion** (`.github/workflows/promotion.yml`) runs tier 3 on on
 
 What tier 3 runs: Repository checks, Planning work in progress, Shared CI (with the State and Scheduling suites on the previous engines), the
 CI of every product (Build, Gateway, the console, Runner, Store, Sync, Workspace) with its engines, Windows legs, web tests and browser stories,
-Build's slow engines and its full conformance run (`dbdatabuild-conformance-full.yml`, which has no schedule of its own), Distribution files,
-Distribution MSI and the Sandbox wslc check. Each is its own workflow, called with no selection, so it runs what a push runs when everything
-changed. Tier 3 leaves out the jobs that run only by hand or on their own files: Shared CI's Analysis Services job, Sync's staging benchmarks and
-the release workflows' packaging. A change to the DAX emitter that does not touch the files that start the Analysis Services job is therefore never
+Build's slow engines and its full conformance run (`dbdatabuild-conformance-full.yml`, which has no schedule of its own), Distribution files
+and the Sandbox wslc check. Each is its own workflow, called with no selection, so it runs what a push runs when everything changed. Tier 3
+leaves out the jobs that run only by hand or on their own files: Shared CI's Analysis Services job, Sync's staging benchmarks, the MSI install
+tests (`dist-msi-ci.yml`, "Workflow files") and the release workflows' packaging. A change to the DAX emitter that does not touch the files that start the Analysis Services job is therefore never
 tested against a real Analysis Services by tier 3; start that job by hand when it matters.
 
 When it runs:
@@ -1061,6 +1061,7 @@ python3 -I scripts/status_page.py --no-retried > /tmp/STATUS.md
 | Shared CI's job `DbDataKit (...)` passes in seconds on a push or in the promotion run, its steps Restore, Build and Test skipped, and on Windows fails at `Post Run actions/setup-dotnet` with `Cache folder path is retrieved for .NET CLI but doesn't exist on disk` | the steps ran only `if: steps.pick.outputs.count != '0'`; the step `pick` runs only on a pull request, so elsewhere its output is null, and GitHub compares null and `'0'` as the number 0, which makes them equal | test the input first: `if: ${{ !inputs.affected-only || steps.pick.outputs.count != '0' }}`. A step's output that may be missing is never compared with `'0'` or `''` alone |
 | a run is named after the workflow's path (`.github/workflows/x.yml`), fails at once and has no jobs; the API gives no reason | the file is not valid YAML, or not a valid workflow. A colon followed by a space inside a value that is not quoted is the usual cause: `run-name: ${{ ... 'Promotion: start' ... }}` | quote the value. To find the line before pushing, run `actionlint` (`pip install actionlint-py` in a virtual environment): it names the file, the line and the column |
 | a new `scripts/check_*.py` passes on your machine and never runs in CI, or a check fails in Repository checks and its step does not say which | the job listed its checks one step each, so a new check needed its own line in the workflow | Repository checks runs `python3 -I scripts/checks.py --tests --history-optional`, which finds every `scripts/check_*.py` in the folder and prints each with PASS or FAIL, its time and, under a failure or an output that holds the word "warn" (in any case), its output; a check that must pass only before a merge into `next` or `main` is a `scripts/premerge_*.py`, which `checks.py --premerge` adds (the job "No work in progress" runs `checks.py --premerge --only no_wip`) |
+| a pull request or promotion run that changes `dist/msi.py`, `dist/tests/msi-e2e.ps1` or a product's `dist.json` shows no job `dist-msi`, and the MSIs it builds were never installed on Windows | the MSI install tests (`dist-msi-ci.yml`: each product's MSI installed, upgraded, refused as a downgrade and removed on a Windows runner, and the console paired with a Runner) are off in Pull request and Promotion, since their Windows jobs hung until the job's timeout with no log too often to gate a run (`docs/ci-flakes.md`, the `dist-msi / windows (dbdatagateway)` row). Distribution files still builds the MSIs with wixl on Linux and runs `dist/tests` (`test_msi.py` checks what `msi.py` writes), and the release workflows still build and publish them | after a change to how an MSI is made or installed, run the install tests by hand on your branch: `gh workflow run dist-msi-ci.yml --ref <branch>` (or Run workflow on the workflow's page in Actions; `msi_timeout_seconds` sets the bound on each msiexec call), and name the run in the pull request. A pull request does not wait for it, so read its result before asking for a merge |
 
 ### Telemetry tests (plan 22a GP28, GP29)
 
