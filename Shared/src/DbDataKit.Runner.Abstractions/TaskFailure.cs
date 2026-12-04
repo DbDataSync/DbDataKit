@@ -1,26 +1,8 @@
 using DbDataKit.Connections;
+using DbDataKit.Jobs.Api;
 using DbDataKit.Monitoring;
 
 namespace DbDataKit.Runner;
-
-/// <summary>How a task failed (plan 28a R02, DR8).</summary>
-public enum TaskFailureKind
-{
-    /// <summary>Worth trying again: a connection that could not be reached, a timeout against a database.</summary>
-    Temporary,
-    /// <summary>Trying again changes nothing: a rejected login, a statement the server refuses, a task that reported its own failure as final.</summary>
-    Permanent,
-    /// <summary>Stopped because it was asked to (an operator, a failure policy).</summary>
-    Cancelled,
-    /// <summary>Ran past the task's time limit and was stopped.</summary>
-    TimedOut,
-    /// <summary>The process ended without the end message (a crash, a kill, a non-zero exit code).</summary>
-    ProcessExited,
-    /// <summary>The task broke the protocol (spoke another version, ended twice, sent something the runner cannot read).</summary>
-    ProtocolViolation,
-    /// <summary>Went over a memory or other resource limit and was stopped.</summary>
-    LimitExceeded,
-}
 
 /// <summary>
 /// A classified failure. <see cref="Retryable"/> comes from <see cref="Kind"/> alone. <see cref="Code"/> is the name of the

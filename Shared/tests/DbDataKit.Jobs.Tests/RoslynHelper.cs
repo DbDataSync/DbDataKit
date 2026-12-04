@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Reflection;
 using DbDataKit.Jobs.Analyzers;
+using DbDataKit.Jobs.Api;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -22,6 +23,7 @@ internal static class RoslynHelper
         using System.Threading;
         using System.Threading.Tasks;
         using DbDataKit.Jobs;
+        using DbDataKit.Jobs.Api;
 
         public sealed class P : Progress { [Checkpoint] public DateTimeOffset At { get; set; } [State] public string? Cursor { get; set; } }
         public static class S

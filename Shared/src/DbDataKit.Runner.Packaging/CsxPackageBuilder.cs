@@ -50,7 +50,7 @@ public static class CsxPackageBuilder
 {
     private static readonly string[] GlobalUsings =
     [
-        "System", "System.Collections.Generic", "System.IO", "System.Linq", "System.Net.Http", "System.Text", "System.Threading", "System.Threading.Tasks", "DbDataKit.Runner", "DbDataKit.Jobs",
+        "System", "System.Collections.Generic", "System.IO", "System.Linq", "System.Net.Http", "System.Text", "System.Threading", "System.Threading.Tasks", "DbDataKit.Runner", "DbDataKit.Jobs", "DbDataKit.Jobs.Api",
     ];
 
     public static async Task<PackageBuildResult> BuildAsync(string root, string outputFolder, PackageBuildOptions options, CancellationToken cancellationToken = default)

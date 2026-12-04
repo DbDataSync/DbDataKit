@@ -3,6 +3,7 @@ using DbDataKit.Hosting.Cli;
 using DbDataKit.Hosting.Startup;
 using DbDataKit.Hosting.Systemd;
 using DbDataKit.Hosting.WindowsService;
+using DbDataKit.Jobs.Api;
 using DbDataKit.Security.Acl;
 
 namespace DbDataKit.Server;

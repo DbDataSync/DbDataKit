@@ -4,6 +4,7 @@ using DbDataBuild.Execution;
 using DbDataBuild.Models;
 using DbDataBuild.Planning;
 using DbDataBuild.State;
+using DbDataKit.Jobs.Api;
 
 namespace DbDataBuild.Apply;
 

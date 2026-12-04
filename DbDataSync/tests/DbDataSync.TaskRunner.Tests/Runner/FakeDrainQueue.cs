@@ -1,4 +1,5 @@
 using DbDataKit.Jobs;
+using DbDataKit.Jobs.Api;
 using DbDataSync.TaskRunner.Runner;
 
 namespace DbDataSync.TaskRunner.Tests.Runner;

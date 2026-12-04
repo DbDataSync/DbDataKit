@@ -6,6 +6,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <ProjectReference Include="..\DbDataKit.Monitoring\DbDataKit.Monitoring.csproj" />
+    <!-- the tracking copy and the quality results a job reaches through the Runner are the jobs contract's records -->
+    <ProjectReference Include="..\DbDataKit.Jobs.Api\DbDataKit.Jobs.Api.csproj" />
     <InternalsVisibleTo Include="DbDataKit.State.Tests" />
     <InternalsVisibleTo Include="DbDataKit.State.Engines.Tests" />
     <InternalsVisibleTo Include="DbDataKit.Scheduling.Tests" />

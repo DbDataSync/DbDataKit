@@ -110,6 +110,7 @@
     <Project Path="src/DbDataKit.Runner.Limits/DbDataKit.Runner.Limits.csproj" />
     <Project Path="src/DbDataKit.Runner.Metadata/DbDataKit.Runner.Metadata.csproj" />
     <Project Path="src/DbDataKit.Jobs/DbDataKit.Jobs.csproj" />
+    <Project Path="src/DbDataKit.Jobs.Api/DbDataKit.Jobs.Api.csproj" />
     <Project Path="src/DbDataKit.Jobs.Analyzers/DbDataKit.Jobs.Analyzers.csproj" />
     <Project Path="src/DbDataKit.Runner.Protocol/DbDataKit.Runner.Protocol.csproj" />
     <Project Path="src/DbDataKit.Runner.Protocol.Server/DbDataKit.Runner.Protocol.Server.csproj" />
@@ -254,6 +255,7 @@
     <Project Path="tests/DbDataKit.Runner.Limits.TestChild/DbDataKit.Runner.Limits.TestChild.csproj" />
     <Project Path="tests/DbDataKit.Runner.Limits.Tests/DbDataKit.Runner.Limits.Tests.csproj" />
     <Project Path="tests/DbDataKit.Jobs.Tests/DbDataKit.Jobs.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Jobs.Api.Tests/DbDataKit.Jobs.Api.Tests.csproj" />
     <Project Path="tests/DbDataKit.Jobs.Changes.Tests/DbDataKit.Jobs.Changes.Tests.csproj" />
     <Project Path="tests/DbDataKit.Jobs.Formats.Tests/DbDataKit.Jobs.Formats.Tests.csproj" />
     <Project Path="tests/DbDataKit.Jobs.Http.Tests/DbDataKit.Jobs.Http.Tests.csproj" />

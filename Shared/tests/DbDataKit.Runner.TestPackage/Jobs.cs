@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using DbDataKit.Jobs;
+using DbDataKit.Jobs.Api;
 
 namespace DbDataKit.Runner.TestPackage;
 

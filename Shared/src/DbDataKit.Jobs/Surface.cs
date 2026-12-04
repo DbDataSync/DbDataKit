@@ -1,23 +1,7 @@
-using DbDataKit.State;
+using DbDataKit.Jobs.Api;
 using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Jobs;
-
-/// <summary>
-/// A job's own verdict on its failure: retryable or not, by <see cref="Kind"/> (plan 28b section 8). <see cref="Item"/> names the record it failed on, when there is one. Anything else a job throws is classified by
-/// its type (<see cref="JobRunner"/>).
-/// </summary>
-public class TaskFailureException(TaskFailureKind kind, string message, string? item = null, Exception? inner = null) : Exception(message, inner)
-{
-    public TaskFailureKind Kind { get; } = kind;
-
-    public string? Item { get; } = item;
-
-    public TaskFailure ToFailure() => new(Kind, Message, Item);
-}
-
-/// <summary>A checkpoint moved since the run read it (another run got there first, or an administrator rewound it): the job should stop, and the run is recorded <c>Stopped</c> (plan 28b section 5).</summary>
-public sealed class ProgressConflictException(string message) : Exception(message);
 
 /// <summary>
 /// A stand-in for the process ending at this point (a kill, a power loss): nothing is recorded, no step is failed, the run stays <c>Running</c>. For tests and the simulator (slice R03c); a job never throws it.
@@ -25,7 +9,7 @@ public sealed class ProgressConflictException(string message) : Exception(messag
 public sealed class SimulatedCrashException(string message) : Exception(message);
 
 /// <summary>A payload in the state database: a streamed step's result, a rejected record, a file a job named. <see cref="OpenRead"/> streams it back one chunk at a time and checks its hash at the end.</summary>
-public sealed class PayloadRef
+internal sealed class PayloadRef : IPayload
 {
     private readonly Func<Guid, Stream> _open;
 
@@ -62,46 +46,15 @@ public sealed class PayloadRef
     public override string ToString() => $"payload {Id} ({Size} bytes)";
 }
 
-/// <summary>The few things of a run not typed by the job (plan 28b section 2).</summary>
-public interface IRun
-{
-    Guid Id { get; }
-
-    /// <summary>The attempt number, 1 for the first run of an attempt chain.</summary>
-    int Attempt { get; }
-
-    string Channel { get; }
-
-    string Package { get; }
-
-    /// <summary>The task's name.</summary>
-    string Task { get; }
-
-    /// <summary>The run's log: lines go to the run's log in the state database.</summary>
-    ILogger Log { get; }
-
-    /// <summary>What this job reads and writes, for lineage (plan 28b section 3). Sent to the runner (one-way); recorded nowhere durable yet (the lineage slice gives it a place).</summary>
-    void Lineage(IEnumerable<string> reads, IEnumerable<string> writes);
-
-    /// <summary>
-    /// True when this run is a dry run (plan 27a IX16, <c>tasks run --dry-run</c>): it reads the outside system and writes nothing. The DbDataKit.Jobs library's own parts already behave (progress is not saved, the file ledger and the inbox are not
-    /// changed, a refused record is listed instead of kept); a job gives its clients the same word: <c>OutsideHttpOptions.DryRun</c>, a <c>WriteGate</c> with <c>DryRun</c>. A job that writes through code of its own is not guarded.
-    /// </summary>
-    bool DryRun { get; }
-
-    /// <summary>Says in the run's log what a dry run would have sent or written (nothing is written by this call but the log line); a job calls it where it skips a write because <see cref="DryRun"/> is true.</summary>
-    void WouldDo(string what);
-}
-
 /// <summary>The inbox of a job (plan 28b section 7): what the serving layer received for the task, handed out exactly once.</summary>
-public sealed class Inbox<T>
+internal sealed class Inbox<T> : IInbox<T>
 {
     private readonly RunContext _run;
 
     internal Inbox(RunContext run) => _run = run;
 
     /// <summary>The next received item, parsed as <typeparamref name="T"/>, or null when none waits. A body that does not parse becomes a dead letter and the next item is taken.</summary>
-    public async Task<InboxItem<T>?> TakeAsync(CancellationToken ct)
+    public async Task<IInboxItem<T>?> TakeAsync(CancellationToken ct)
     {
         if (_run.Settings.DryRun)
         {
@@ -140,7 +93,7 @@ public sealed class Inbox<T>
 }
 
 /// <summary>One item of the inbox. Complete it or reject it; one that is neither when the run ends is released and taken again.</summary>
-public sealed class InboxItem<T>
+internal sealed class InboxItem<T> : IInboxItem<T>
 {
     private readonly RunContext _run;
     private readonly byte[] _body;
@@ -175,14 +128,14 @@ public sealed class InboxItem<T>
 }
 
 /// <summary>The file ledger of a job (plan 28b section 7, plan 29 section 4.2): a file that arrives twice runs once.</summary>
-public sealed class Files
+internal sealed class Files : IFileLedger
 {
     private readonly RunContext _run;
 
     internal Files(RunContext run) => _run = run;
 
     /// <summary>A handle for the file, or null when a file with this content hash was already processed on this connection (whatever it was called).</summary>
-    public async Task<FileClaim?> ClaimAsync(string connection, string path, long size, DateTimeOffset modified, string hash, CancellationToken ct)
+    public async Task<IFileClaim?> ClaimAsync(string connection, string path, long size, DateTimeOffset modified, string hash, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connection);
         ArgumentException.ThrowIfNullOrWhiteSpace(hash);
@@ -194,7 +147,7 @@ public sealed class Files
 }
 
 /// <summary>A file the job is processing.</summary>
-public sealed class FileClaim
+internal sealed class FileClaim : IFileClaim
 {
     private readonly RunContext _run;
 
@@ -221,7 +174,7 @@ public sealed class FileClaim
     }
 }
 
-/// <summary>How a step ended, as the run reports it (the stored state is <see cref="StepState"/>).</summary>
+/// <summary>How a step ended, as the run reports it (the stored state is <c>StepState</c> of DbDataKit.State).</summary>
 public enum StepStatus
 {
     Ran,

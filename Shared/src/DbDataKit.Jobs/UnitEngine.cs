@@ -1,12 +1,9 @@
 using System.Diagnostics;
 using System.Threading.Channels;
+using DbDataKit.Jobs.Api;
 using DbDataKit.State;
 
 namespace DbDataKit.Jobs;
-
-/// <summary>A unit failed and the options said to stop at the first (plan 28b section 6): the run fails with that unit's error, its key as the failed item.</summary>
-public sealed class UnitFailedException(TaskFailureKind kind, string unit, string key, Exception inner)
-    : TaskFailureException(kind, $"The unit '{unit}' with key '{key}' failed and the run stops at the first failure: {inner.Message}", key, inner);
 
 /// <summary>Runs units (plan 28b section 6): each item is begun in the store (skipped when it completed in this attempt chain), run with its own counts, and recorded done or failed.</summary>
 internal sealed class UnitEngine(RunContext run, StepEngine steps)
@@ -92,7 +89,7 @@ internal sealed class UnitEngine(RunContext run, StepEngine steps)
 
         if (state.Fatal is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(state.Fatal).Throw();
         ct.ThrowIfCancellationRequested();
-        if (state.First is { } first) throw new UnitFailedException(ExceptionClassifier.KindOf(first.Error), unit.Name, first.Key, first.Error);
+        if (state.First is { } first) throw new UnitFailedException(ExceptionClassifier.KindOf(first.Error), $"The unit '{unit.Name}' with key '{first.Key}' failed and the run stops at the first failure: {first.Error.Message}", unit.Name, first.Key, first.Error);
         if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
     }
 

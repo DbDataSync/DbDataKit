@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\DbDataKit.Jobs.Api\DbDataKit.Jobs.Api.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Jobs\DbDataKit.Jobs.csproj" />
+  </ItemGroup>
+</Project>

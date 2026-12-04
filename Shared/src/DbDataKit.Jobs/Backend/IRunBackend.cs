@@ -1,3 +1,4 @@
+using DbDataKit.Jobs.Api;
 using DbDataKit.State;
 using DbDataKit.State.Tracking;
 
@@ -80,7 +81,7 @@ internal interface IRunBackend
     Task AddDeadLetterAsync(string source, string error, byte[] body, Guid id, CancellationToken ct);
 
     // ---- payloads, log
-    PayloadRef GetPayload(Guid id);
+    IPayload GetPayload(Guid id);
 
     void Log(string level, string message, string? item = null);
 

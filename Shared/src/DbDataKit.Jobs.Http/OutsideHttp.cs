@@ -6,6 +6,7 @@ using DbDataKit.Connections;
 using DbDataKit.Connections.Http;
 using DbDataKit.Dialect;
 using DbDataKit.Jobs;
+using DbDataKit.Jobs.Api;
 using DbDataKit.Secrets;
 
 namespace DbDataKit.Jobs.Http;
