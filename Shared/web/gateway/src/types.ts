@@ -5,7 +5,7 @@ export interface Overview {
   started: string
   uptime_seconds: number
   /** Flight SQL's listener: the addresses of `flightsql.listen`, as the running Gateway reads them. */
-  flightSql: { listen: string[] }
+  flightsql: { listen: string[] }
   data_sources: number
   users: number
   windows_accounts: number

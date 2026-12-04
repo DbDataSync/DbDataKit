@@ -35,7 +35,7 @@ listens on the same ports (`docs/install.md`, "Ports"). A client set to an old p
 
 ### ENDPOINTS-P7: the management overview names every listener, not only Flight SQL's (awaiting the owner)
 
-**Context.** The management API's overview (`GET /api/v1/overview`) gives Flight SQL's addresses as `flightSql: { listen: [...] }`, and the console's
+**Context.** The management API's overview (`GET /api/v1/overview`) gives Flight SQL's addresses as `flightsql: { listen: [...] }`, and the console's
 Gateway overview shows them under the title. A Gateway has more listeners: the public listener (`public.listen`), where the identity home, apps,
 store, views, feeds and MCP answer under their paths; the management API (`management.listen`); and a module that has a `listen` of its own
 (`rest.listen`, `apps.listen`). The overview names none of them.
@@ -53,7 +53,7 @@ https://0.0.0.0:7821". The public listener's 7820, where the app is at `/apps/sa
 3. One list, `listeners: [{ name, listen, paths }]`, which a new kind of listener (`pgwire`) joins without a new field.
 
 **Recommendation.** Option 2: each field is named like the setting an administrator edits, so the screen and `config/server.yaml` use the same
-words, and the overview's reader already reads `flightSql.listen` that way.
+words, and the overview's reader already reads `flightsql.listen` that way.
 
 ## Open designs
 

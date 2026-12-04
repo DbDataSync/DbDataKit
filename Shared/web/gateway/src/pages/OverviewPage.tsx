@@ -20,7 +20,7 @@ function duration(seconds: number) {
 
 /** The line under the title: the version, how long it has been up and the addresses Flight SQL listens on. */
 export function versionNote(o: Overview) {
-  return `Version ${o.version}, up ${duration(o.uptime_seconds)}, serving Flight SQL on ${o.flightSql.listen.join(', ')}.`
+  return `Version ${o.version}, up ${duration(o.uptime_seconds)}, serving Flight SQL on ${o.flightsql.listen.join(', ')}.`
 }
 
 /** What this gateway is, how long it has been up, how busy and how troubled it is, and what it last told the feed. */
