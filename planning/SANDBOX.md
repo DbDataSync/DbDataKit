@@ -1052,14 +1052,6 @@ SANDBOX-24 stays open for the rest (its row says what is left); (b) the rest is 
 steps and tracking, and SANDBOX-24 leaves the subject; (c) exceptions may also go in the package as plain classes. Recommendation: (b), with (c)
 decided in SANDBOX-22's design, because the rest needs new interfaces and records rather than a move.
 
-### SANDBOX-P69: the logging abstractions in the contract package
-
-Default, awaiting the owner. `IRun.Log` is an `ILogger`, so `DbDataKit.Jobs.Api` references the package `Microsoft.Extensions.Logging.Abstractions`
-(interfaces only), and the test that reads the project's references allows it beside the framework and the connection APIs. Example: Sync's
-drain job passes `Run.Log` to its planner and loop, which take an `ILogger`, unchanged. Options: (a) as built; (b) the package declares its own
-log interface (`IRunLog`), and `IRun.Log` changes type, so every job that hands `Run.Log` to library code adapts it. Recommendation: (a): the
-package holds only interfaces, and every job and engine in the repository already logs through `ILogger`.
-
 ## Needs from other subjects
 
 - CLI-8: the Workspace builds integrations in process, and starts the Runner test run that SANDBOX-6 replaces.
