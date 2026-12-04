@@ -29,8 +29,8 @@ Commands:
       once or a run was not retried (no file otherwise). Each such test is also printed as a warning (on GitHub, an annotation on the run) and added to the step summary.
 
   durations --results DIR [--top N]
-      Reads the first attempt's TRX files under DIR and prints each test assembly's total and the N slowest test classes (15 by default),
-      summed over their tests, to the log and the step summary, so a job's slowest classes are known before it nears its time limit. It
+      Reads the first attempt's TRX files under DIR and prints each test assembly's total, the N slowest test classes (15 by default,
+      summed over their tests) and the N slowest tests, to the log and the step summary, so a job's slowest classes are known before it nears its time limit. It
       never fails the job.
 
 Design: docs/ci-lessons.md#retries-and-the-retry-report
@@ -293,22 +293,23 @@ def command_report(args):
 # ---- Durations ----
 
 def class_durations(results_dir):
-    """({suite: seconds}, {(suite, class): (seconds, tests)}) summed over the first attempt of every run under the folder: what the job's
+    """({suite: seconds}, {(suite, class): (seconds, tests)}, {(suite, test): seconds}) summed over the first attempt of every run under the folder: what the job's
     test time went to before any retry. A TRX file outside the Retries layout counts as a first attempt."""
     paths = [paths for attempts in attempt_groups(results_dir).values() for number, paths in attempts if number == 1]
     paths = [p for group in paths for p in group]
     paths += [p for p in glob.glob(os.path.join(results_dir, "**", "*.trx"), recursive=True) if os.sep + "Retries" + os.sep not in p]
-    suites, classes = {}, {}
+    suites, classes, tests = {}, {}, {}
     for path in sorted(set(paths)):
         for result in read_trx(path):
             suite, name = result["suite"], result["class_name"] or result["test"].rsplit(".", 1)[0]
             suites[suite] = suites.get(suite, 0.0) + result["seconds"]
-            seconds, tests = classes.get((suite, name), (0.0, 0))
-            classes[(suite, name)] = (seconds + result["seconds"], tests + 1)
-    return suites, classes
+            seconds, count = classes.get((suite, name), (0.0, 0))
+            classes[(suite, name)] = (seconds + result["seconds"], count + 1)
+            tests[(suite, result["test"])] = tests.get((suite, result["test"]), 0.0) + result["seconds"]
+    return suites, classes, tests
 
 
-def duration_lines(job, suites, classes, top):
+def duration_lines(job, suites, classes, top, tests=None):
     if not suites:
         return []
     minutes = lambda seconds: f"{seconds / 60:.1f}"  # noqa: E731
@@ -317,13 +318,17 @@ def duration_lines(job, suites, classes, top):
     lines += [f"| {suite} | {minutes(seconds)} |" for suite, seconds in sorted(suites.items(), key=lambda kv: (-kv[1], kv[0]))]
     lines += ["", "| Slowest classes | Tests | Minutes |", "| --- | --- | --- |"]
     ranked = sorted(classes.items(), key=lambda kv: (-kv[1][0], kv[0]))[:top]
-    lines += [f"| {suite}: `{name}` | {tests} | {minutes(seconds)} |" for (suite, name), (seconds, tests) in ranked]
+    lines += [f"| {suite}: `{name}` | {count} | {minutes(seconds)} |" for (suite, name), (seconds, count) in ranked]
+    if tests:
+        lines += ["", "| Slowest tests | Minutes |", "| --- | --- |"]
+        ranked_tests = sorted(tests.items(), key=lambda kv: (-kv[1], kv[0]))[:top]
+        lines += [f"| {suite}: `{name}` | {minutes(seconds)} |" for (suite, name), seconds in ranked_tests]
     return lines
 
 
 def command_durations(args):
-    suites, classes = class_durations(args.results) if args.results and os.path.isdir(args.results) else ({}, {})
-    lines = duration_lines(args.job, suites, classes, args.top)
+    suites, classes, tests = class_durations(args.results) if args.results and os.path.isdir(args.results) else ({}, {}, {})
+    lines = duration_lines(args.job, suites, classes, args.top, tests)
     if not lines:
         print(f"{args.job}: no test results under {args.results}")
         return 0

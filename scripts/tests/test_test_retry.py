@@ -320,11 +320,12 @@ class Durations(Temp):
         write(os.path.join(self.dir, "Retries", "r1", "1", "a.trx"), trx(first, durations=["00:02:00.0000000", "00:01:00.5000000", "00:00:01.0000000"]))
         # the retry of the failed test is not counted again
         write(os.path.join(self.dir, "Retries", "r1", "2", "a.trx"), trx([first[1]], durations=["00:05:00.0000000"]))
-        suites, classes = test_retry.class_durations(self.dir)
+        suites, classes, tests = test_retry.class_durations(self.dir)
         self.assertAlmostEqual(suites["Suite.Tests"], 181.5)
         self.assertEqual(classes[("Suite.Tests", "N.Slow")], (180.5, 2))
-        lines = test_retry.duration_lines("job", suites, classes, top=1)
+        lines = test_retry.duration_lines("job", suites, classes, 1, tests)
         self.assertIn("| Suite.Tests: `N.Slow` | 2 | 3.0 |", lines)
+        self.assertIn("| Suite.Tests: `N.Slow.A` | 2.0 |", lines)
         self.assertNotIn("N.Fast", "\n".join(lines))
 
     def test_no_results_prints_a_line_and_succeeds(self):
