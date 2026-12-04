@@ -278,26 +278,6 @@ tested commit and `main`.
 
 **Recommendation.** Option 1: the summary says which way it went, and the old name finds every row that helps.
 
-### CI-P35: what still runs after a change to the MSI files, now that the install tests are off (default, awaiting the owner)
-
-**Context.** Pull request and Promotion no longer call `dist-msi-ci.yml`. As built, the workflow keeps only its `workflow_dispatch` trigger
-(its `workflow_call` trigger and `selection` input are gone, since nothing calls it), and `scripts/affected.py` has no rule for the files only the
-install tests used: `dist/msi.py` and `dist/tests/**` now select Distribution files (with its Windows leg), and `DbDataKit/scripts/**` and
-`DbDataRunner/scripts/**` select the console's and the Runner's suites, as any other file in those folders does.
-
-**Scenario.** Ana changes `dist/msi.py` so the MSI writes a new registry value. Her pull request runs Distribution files (`test_msi.py` on Linux
-and Windows checks what `msi.py` writes) and passes; no MSI is installed. Nothing reminds her or the reviewer to run
-`gh workflow run dist-msi-ci.yml --ref <branch>`, so the first install on Windows may be a user's.
-
-**Options.**
-
-1. As built: nothing starts the install tests; `docs/ci-lessons.md` ("Workflow files") tells an author to start them by hand.
-2. As 1, and the pull request's summary (`scripts/affected.py`) prints a line when an MSI file changed: "the MSI install tests are off; start
-   `dist-msi-ci.yml` on this branch by hand".
-3. Run the install tests in the release workflows' dry run only, so a release is the one place they gate.
-
-**Recommendation.** Option 2: it costs nothing on a run and puts the reminder where the reviewer reads.
-
 ## Shared areas touched
 
 - `.github/workflows/` (every CI workflow's triggers), `scripts/` (the affected-project script and its tests), `docs/ci-lessons.md`,
