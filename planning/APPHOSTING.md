@@ -116,6 +116,9 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
   check of `custom` app addresses goes.
 - **The management listener is outside the list.** It keeps its own self-signed certificate, which the console pins when the Gateway joins, so
   replacing a public certificate never changes what the console trusts.
+- **Trusted proxies are the public listener's.** `public.trustedProxies` lists the proxies whose forwarded headers (`X-Forwarded-Host`, `-Proto`,
+  `-For`) are believed. The listener applies them once, before it routes by host name, so every module sees the real host name, scheme and client
+  address. `apps.trustedProxies` goes.
 
 ## What exists today
 
