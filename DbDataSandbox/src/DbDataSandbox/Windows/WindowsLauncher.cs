@@ -19,6 +19,9 @@ internal static class WindowsLauncher
     /// <summary>The Windows service's name; its account is the virtual account <c>NT SERVICE\DbDataSandbox</c>.</summary>
     public const string ServiceName = "DbDataSandbox";
 
+    /// <summary>The Application event-log source the service writes under; <c>install</c> registers it, since the service's account cannot.</summary>
+    public const string EventLogSource = "dbdatakit-sandbox";
+
     /// <summary>Where <c>install</c> puts the program unless told otherwise: <c>%ProgramFiles%\DbDataKit\sandbox</c>.</summary>
     public static string DefaultProgramFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "DbDataKit", "sandbox");
 
@@ -70,8 +73,8 @@ internal static class WindowsLauncher
     /// <summary>
     /// <c>install --serve &lt;account&gt;</c>, as an administrator: copies the program to <paramref name="to"/>, adds the account to the settings
     /// file (made when missing) with the release's wslc runtimes, makes the launcher's folder for the service's account alone and registers the
-    /// service under its virtual account. It sets no machine-wide wslc policy, which would hold for every user of wslc on the machine, and it does
-    /// not start the service.
+    /// service under its virtual account with its event-log source. It sets no machine-wide wslc policy, which would hold for every user of wslc
+    /// on the machine, and it does not start the service.
     /// </summary>
     public static async Task<int> InstallAsync(string path, string serve, string to, TextWriter output, TextWriter error)
     {
@@ -119,16 +122,15 @@ internal static class WindowsLauncher
                 Arguments = underDotnet ? [Path.Combine(target, "dbdatakit-sandbox.dll"), .. serveArguments] : serveArguments,
                 Account = ServiceAccount.Virtual(ServiceName),
                 StartMode = ServiceStartMode.AutomaticDelayed,
+                EventLogSource = EventLogSource,
             };
-            var manager = new WindowsServiceControlManager();
-            if (manager.GetConfig(ServiceName) is null) manager.Create(spec, password: null);
-            else manager.Reconfigure(spec, password: null);
-            await output.WriteLineAsync($@"Registered the service {ServiceName} under NT SERVICE\{ServiceName}. Start it with: sc.exe start {ServiceName}");
+            new ServiceProvisioner(new WindowsServiceControlManager()).Install(spec);
+            await output.WriteLineAsync($@"Registered the service {ServiceName} under NT SERVICE\{ServiceName}, writing to the Application event log as {EventLogSource}. Start it with: sc.exe start {ServiceName}");
 
             await output.WriteLineAsync(DevelopmentOnly);
             return 0;
         }
-        catch (Exception e) when (e is SandboxSettingsException or IOException or UnauthorizedAccessException or ServiceControlException)
+        catch (Exception e) when (e is SandboxSettingsException or IOException or UnauthorizedAccessException or ServiceControlException or ServiceInstallException)
         {
             await error.WriteLineAsync($"dbdatakit-sandbox install: {e.Message}");
             return 1;

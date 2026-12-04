@@ -25,7 +25,7 @@ public class ServiceCheckTests
     private static readonly DirectoryLayout Layout = DirectoryLayout.ForProduct("P", @"C:\PF", @"C:\PD");
     private static readonly WellKnownPrincipalResolver Resolver = new(ServiceSid);
 
-    private static ServiceInstallSpec Spec() => new() { Name = "P", BinaryPath = @"C:\PF\P\current\P.exe", Version = "1" };
+    private static ServiceInstallSpec Spec() => new() { Name = "P", BinaryPath = @"C:\PF\P\current\P.exe", Version = "1", EventLogSource = "P" };
 
     /// <summary>Builds the ACL the layout intends, so tests start clean and then corrupt one thing.</summary>
     private static FakeFs Healthy()

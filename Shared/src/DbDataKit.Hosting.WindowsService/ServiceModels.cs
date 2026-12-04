@@ -125,8 +125,11 @@ public sealed record ServiceInstallSpec
     /// <summary>Trim the token to these privileges (e.g. <c>SeChangeNotifyPrivilege</c>). Null leaves the default set.</summary>
     public IReadOnlyList<string>? RequiredPrivileges { get; init; }
 
-    /// <summary>Event Log source to register (null = none).</summary>
-    public string? EventLogSource { get; init; }
+    /// <summary>
+    /// The Application event-log source the service writes under (its program's name, which the .NET host uses as the source). A service
+    /// account cannot create a source, so the install registers it and the uninstall removes it; without it the service's log is lost.
+    /// </summary>
+    public required string EventLogSource { get; init; }
 
     /// <summary>The version being installed; used to refuse silent downgrades.</summary>
     public string? Version { get; init; }
