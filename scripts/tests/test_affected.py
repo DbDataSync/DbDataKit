@@ -42,7 +42,8 @@ class TheRepositoryTests(unittest.TestCase):
             self.assertFalse(suites[suite]["own"], suite)
         self.assertFalse(suites["store"]["run"])
         self.assertFalse(any(legs["windows"] for legs in suites.values()))
-        self.assertFalse(suites["dist"]["run"] or suites["dist-msi"]["run"])
+        self.assertFalse(suites["dist"]["run"])
+        self.assertNotIn("dist-msi", suites)
 
     def test_documentation_and_planning_select_tier_1_only(self):
         result = affected.affected(REPO, ["docs/ci-lessons.md", "planning/CI.md", "DbDataKit/docs/order.txt", "Shared/README.md",
@@ -72,6 +73,14 @@ class TheRepositoryTests(unittest.TestCase):
         runner = result["suites"]["runner"]
         self.assertTrue(runner["dotnet"] and runner["engines"] and runner["own"])
         self.assertEqual({"repo", "runner"}, runs(result))
+
+    def test_the_msi_files_run_the_distribution_files_and_no_msi_install_test(self):
+        # the MSI install tests (dist-msi-ci.yml) run only when started by hand
+        self.assertNotIn("dist-msi", affected.SUITES)
+        result = affected.affected(REPO, ["dist/msi.py", "dist/tests/msi-e2e.ps1"])
+        self.assertEqual({"repo", "dist"}, runs(result))
+        self.assertTrue(result["suites"]["dist"]["windows"])
+        self.assertEqual({"repo"}, runs(affected.affected(REPO, [".github/workflows/dist-msi-ci.yml"])))
 
     def test_the_test_environment_starts_the_engines_and_no_windows_leg(self):
         result = affected.affected(REPO, ["testenv/docker-compose.yml"])

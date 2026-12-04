@@ -22,8 +22,8 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
 ## What exists today
 
 - **The workflows.** One CI workflow per product (Build, Gateway, the console, Runner, Store, Sync, Workspace), plus Shared, `dist` (installers),
-  `dist-msi`, the repository checks and the planning checks, each running on pushes to `main` or `next`. A pull request into either starts only the
-  workflow **Pull request** (tiers 1 and 2), which calls them. There are also release workflows, branch cleanup and **Merge main into next**.
+  the repository checks and the planning checks, each running on pushes to `main` or `next`. A pull request into either starts only the
+  workflow **Pull request** (tiers 1 and 2), which calls them. The MSI install tests (`dist-msi-ci.yml`) run only when started by hand. There are also release workflows, branch cleanup and **Merge main into next**.
 - **Tiers 1 and 2 on a pull request** (`docs/ci-lessons.md`, "Which changes start which workflow"): `scripts/affected.py` chooses the suites and their
   legs from the projects' references.
 - **Change detection by hand-kept path lists on a push.** `_changes.yml` skips a product's jobs when no path in its list changed. The lists are wide:
@@ -36,7 +36,7 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
   the tested commit when it is green. When sessions pushed only planning and docs to `main` during the run, it pushes a merge of the tested
   commit and `main` instead, and brings that merge into `next`; when `main` gained code, it refuses. A stable release refuses a commit without
   a green tier 3 run. A push to `main` or `next` still runs every leg; the repository variable `DBDATAKIT_CI_PUSH_AFFECTED` switches pushes to what their pull request ran.
-- **Windows legs** run on every push in seven workflows: the Gateway, Runner, Sync, Shared, `dist`, and two in `dist-msi`. On a pull request they
+- **Windows legs** run on every push in five workflows: the Gateway, Runner, Sync, Shared and `dist`. On a pull request they
   run only when a Windows-specific project or file changed.
 - **Flakes:** recorded in `docs/ci-lessons.md` and rerun by the reviewer; `docs/ci-flakes.md` starts the tracked list.
 - **The status page** (`docs/ci-lessons.md`, "The status page"): the workflow **Status page** writes `STATUS.md` to the branch `status` on each
@@ -130,8 +130,8 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-27 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-27" (first seen 2026-12-02, on the pull request of `work/runner`, #543, which does not change the Gateway): Gateway `ViewsModuleTests.A_gateway_with_no_delivery_channels_enqueues_by_the_kind_the_console_stored_and_sends_nothing_itself` (Windows) creates two subscriptions already due, calls `RunPassAsync` and finds the first one's `LastOutcome` still null where `sent` is expected. Cause not known; one guess to check first is that the gateway's own scheduled pass claimed the subscription in the same moment, so the test's pass saw nothing due and the other pass had not recorded its outcome yet. Find where the outcome goes (the log, the subscription's row, the delivery store) and make the test wait on the outcome it means rather than on one pass; a worker with high reasoning effort does it | none | S | the cause is named in the fix's commit; the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the fix is explained from the log; its entry says "fix merged" |
 | CI-28 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-28" (first seen 2026-12-02, on the pull request of `work/sandbox`, #552): in the job `sandbox-wslc`, the wslc probe run as the service `WslcProbe` under a local account with its session storage in the account's profile stopped writing after its container timings, so `session.Terminate()` of the wslc SDK (`Program.cs` of `DbDataKit.Sandbox.WslcProbe`) is the first step to suspect; the service ran until `Wait-Service` gave up at 600 s. Windows servicing (Windows Modules Installer) ran on the runner at the same time. Find whether `Terminate` hangs, give the step a timeout of its own that writes what it was waiting on into the report, and make the check fail with that line rather than after 600 s | none | S | the cause is named in the fix's commit, or the probe reports the step that hung; its entry says "fix merged" |
 | CI-32 | GitHub has started none of this repository's scheduled workflows since 2026-12-02 04:23 UTC (Promotion, Status page, Backup branch cleanup, the Build conformance run), and turning each workflow off and on again did not help. Until it is fixed, a Claude scheduled task ("DbDataKit: start promotion, status and branch cleanup", 03:41 and 15:41 UTC) starts Promotion with the same check as its `start` job, and dispatches Status page and Backup branch cleanup. Find why the schedules stopped (the default branch's workflow files, the repository's Actions settings, GitHub's own notices on inactive or throttled schedules) and fix it; then remove the scheduled task, and say in `docs/ci-lessons.md` what stopped the schedules | none | S | each scheduled workflow has started on its own schedule for two days in a row (the runs' `event` is `schedule`), and the Claude scheduled task is deleted |
-| CI-33 | **The Shared suite fits its Windows job.** `shared / dbdatakit / DbDataKit (windows-latest)` (`.github/workflows/_shared.yml`, `timeout-minutes: 25`; its comment still says Windows takes 6 minutes) was cancelled at its limit on the pull request of `work/batch-6`, #576, run 47173042682 attempt 1, after its tests had passed (`failed: 0`), in the post-step of `setup-dotnet` (`docs/ci-flakes.md`). Durations of that job on Windows on 2026-12-03 (job / Test step, minutes): run 47061366035 18/14, 47076128890 20/14, 47139739726 18/12, 47148100455 15/11, 47159076675 18/15, 47173042682 25/19.7 (Restore 1.5, Build 2.3); Linux in the same run 16.5. Measure which test projects take the time on Windows (the per-project times of the Test step), then split the suite into two or more Windows jobs by project, or raise the limit with the measured time and a margin written beside it; update the comment's observed times either way. The Linux leg `shared / dbdatakit / DbDataKit (ubuntu-latest)` was also cancelled at its 25-minute limit, in promotion run 47205978488 (job 144617223945: Build 3.1 min, then the Test step cancelled after 19.6 min while the Semantic tests were still running), so measure Linux too | none | S | the Windows Shared jobs of five pull request runs in a row end in at most two thirds of their limit, read from the runs' job times and named in the commit; the flake's entry says "fix merged" |
-| CI-36 | **The MSI install tests are off.** The workflows Pull request and Promotion no longer call `dist-msi-ci.yml` (it stays, started by hand with `workflow_dispatch`), `scripts/affected.py` no longer selects `dist-msi`, and its job leaves the summary jobs' `needs`; the release workflows still build their MSIs. `docs/ci-lessons.md` and `docs/ci-and-testing.md` say the install tests are off and how to run them by hand | none | S | a pull request and a promotion run on its branch show no MSI install job and pass; the script tests of `affected.py` and `test_promotion.py` pass |
+| CI-37 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-37" (first seen 2026-12-04): `kit / test (windows-latest)` (`.github/workflows/dbdatakit-ci.yml`, `timeout-minutes: 15`) is cancelled at its limit while `DbDataKit.Server.Tests` is still testing, on the push to `next` of `6bf61c25f` (run 47309642447, Test step 12.5 minutes) and on the pull request #586 (run 47377062048, Test step 10.7 minutes after a 3.5-minute build); the four green runs before took 9 to 11 minutes in all. Measure which test classes take the time on Windows, then make the job fit with room to spare, as the Shared suite was split into `state` and `rest` jobs (split it, or a limit the owner agrees to), and say in `docs/ci-lessons.md` what the job takes now | none | S | five runs of `kit / test (windows-latest)` pass inside the limit with at least a quarter of it to spare, named in the commit; the flake's entry says "fix merged" |
+| CI-38 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-38" (first seen 2026-12-04, on the pull request #586, which does not change the console): `ConsoleDeployTests.A_build_is_staged_in_prod_as_Build_and_stage_asks_like_in_any_channel_and_nothing_is_served_or_checked` (Windows) found version 1 active and nothing staged, `(1, null)`, where staging it in prod should leave `(null, 1)`. Find what activates a version staged in prod (a deploy pass or a second request racing the stage on a loaded runner is a guess to check first), fix it in the product or the test, and add a lesson to `docs/ci-lessons.md` | none | S | the test passes in five runs of `kit / test (windows-latest)`, named in the commit; the flake's entry says "fix merged" |
 
 ## Open designs
 
@@ -277,6 +277,26 @@ tested commit and `main`.
 2. Rename it "Move main to the tested commit", and change the rows of `docs/ci-lessons.md` that name it.
 
 **Recommendation.** Option 1: the summary says which way it went, and the old name finds every row that helps.
+
+### CI-P35: what still runs after a change to the MSI files, now that the install tests are off (default, awaiting the owner)
+
+**Context.** Pull request and Promotion no longer call `dist-msi-ci.yml`. As built, the workflow keeps only its `workflow_dispatch` trigger
+(its `workflow_call` trigger and `selection` input are gone, since nothing calls it), and `scripts/affected.py` has no rule for the files only the
+install tests used: `dist/msi.py` and `dist/tests/**` now select Distribution files (with its Windows leg), and `DbDataKit/scripts/**` and
+`DbDataRunner/scripts/**` select the console's and the Runner's suites, as any other file in those folders does.
+
+**Scenario.** Ana changes `dist/msi.py` so the MSI writes a new registry value. Her pull request runs Distribution files (`test_msi.py` on Linux
+and Windows checks what `msi.py` writes) and passes; no MSI is installed. Nothing reminds her or the reviewer to run
+`gh workflow run dist-msi-ci.yml --ref <branch>`, so the first install on Windows may be a user's.
+
+**Options.**
+
+1. As built: nothing starts the install tests; `docs/ci-lessons.md` ("Workflow files") tells an author to start them by hand.
+2. As 1, and the pull request's summary (`scripts/affected.py`) prints a line when an MSI file changed: "the MSI install tests are off; start
+   `dist-msi-ci.yml` on this branch by hand".
+3. Run the install tests in the release workflows' dry run only, so a release is the one place they gate.
+
+**Recommendation.** Option 2: it costs nothing on a run and puts the reminder where the reviewer reads.
 
 ## Shared areas touched
 

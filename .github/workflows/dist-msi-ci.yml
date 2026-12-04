@@ -3,19 +3,10 @@ name: Installer (MSI) CI
 # Builds each product's MSI with wixl from its newest published package, on Ubuntu, then installs, upgrades and removes it on a real Windows
 # machine (dist/tests/msi-e2e.ps1). Two MSIs are built per product, the second newer and carrying an extra file, to test the upgrade.
 
-# A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it when a file the MSIs are made from
-# changed (scripts/affected.py), and then runs all of it.
+# No workflow starts it: it runs only when started by hand (`gh workflow run dist-msi-ci.yml --ref <branch>`, or "Run workflow" on its
+# page in Actions). Pull request and Promotion do not call it, since its Windows install jobs hung until their timeout too often to gate a run
+# (docs/ci-lessons.md, "Workflow files").
 on:
-  workflow_call:
-    inputs:
-      selection:
-        description: "This suite's answer from scripts/affected.py (JSON), given by the workflow Pull request; empty runs everything a push runs."
-        type: string
-        default: ''
-      msi_timeout_seconds:
-        description: "The bound on each msiexec call of dist/tests/msi-e2e.ps1; empty: the script's own."
-        type: string
-        default: ''
   workflow_dispatch:
     inputs:
       msi_timeout_seconds:
@@ -27,10 +18,9 @@ permissions:
   contents: read
 
 concurrency:
-  # Pushes to a branch take turns; a run called by another workflow (Pull request, Promotion) is grouped by that run, so a push to `next`
-  # cannot leave the promotion run's call waiting or cancelled.
-  group: dist-msi-ci-${{ github.event_name == 'push' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Runs started on the same branch take turns.
+  group: dist-msi-ci-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:

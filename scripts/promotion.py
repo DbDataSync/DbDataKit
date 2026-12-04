@@ -60,7 +60,6 @@ SUITES = {
     "sync": "DbDataSync CI",
     "workspace": "DbDataWorkspace CI",
     "dist": "Distribution files",
-    "dist-msi": "Distribution MSI",
     "sandbox-wslc": "Sandbox wslc check",
 }
 NOT_GREEN = ("failure", "cancelled", "skipped")
