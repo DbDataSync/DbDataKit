@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The relay of a sandboxed run on wslc: connections carried over one pair of streams. It has no dependency, since the relay program that runs
+       it inside a run's container is shared into every such container. Design: docs/sandbox.md#the-runs-one-channel-on-windows -->
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.Sandbox.Relay</RootNamespace>
+    <Description>The sandbox launcher's relay on wslc: the connections of a run to a socket its caller listens on, carried in frames over the standard input and output of a relay program inside the run's container, which has no network.</Description>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="DbDataKit.Sandbox.Tests" />
+  </ItemGroup>
+</Project>

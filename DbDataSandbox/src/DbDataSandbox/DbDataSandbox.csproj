@@ -30,6 +30,23 @@
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
     <Compile Remove="Windows/**" />
   </ItemGroup>
+  <!-- the Windows build carries the relay program in relay\ beside it: the launcher shares that folder into a run whose connections it carries
+       (docs/sandbox.md, "The run's one channel on Windows"). The relay runs on Linux in the container, so it is the relay project's own net10.0
+       build, framework-dependent, whatever runtime the launcher is published for. The outer build of the two targets (no TargetFramework) copies
+       nothing. -->
+  <ItemGroup Condition="'$(TargetFramework)' != '' and '$(TargetFramework)' != 'net10.0'">
+    <ProjectReference Include="..\DbDataSandbox.Relay\DbDataSandbox.Relay.csproj" ReferenceOutputAssembly="false" Private="false" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
+  </ItemGroup>
+  <Target Name="CopyRelayProgram" AfterTargets="Build" Condition="'$(TargetFramework)' != '' and '$(TargetFramework)' != 'net10.0'">
+    <MSBuild Projects="..\DbDataSandbox.Relay\DbDataSandbox.Relay.csproj" Targets="Publish" RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained"
+             Properties="NoBuild=true;PublishDir=$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)', 'relay'));Configuration=$(Configuration)" />
+  </Target>
+  <Target Name="RelayProgramIntoPublish" AfterTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="CopyRelayProgram" Condition="'$(TargetFramework)' != '' and '$(TargetFramework)' != 'net10.0'">
+    <ItemGroup>
+      <_RelayFile Include="$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutDir)', 'relay'))**\*" />
+      <ResolvedFileToPublish Include="@(_RelayFile)" RelativePath="relay\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
   <ItemGroup>
     <!-- shipped beside the program: the runtimes' images (pinned by digest), gVisor's pinned release and its install; for Windows the runtimes
          of wslc, whose images set an unprivileged USER of their own -->

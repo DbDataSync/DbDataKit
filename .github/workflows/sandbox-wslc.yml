@@ -3,8 +3,9 @@
 # gives a run, as the job's account, as a Windows service under a local account with a profile and under a virtual service account, and with the
 # policy AllowWSLContainerPrivileged set to 0. wslc-check.ps1 prints what each run saw and fails when a required check did not pass.
 # Then the sandbox launcher itself on wslc (launcher-check.ps1): as the job's account on a pipe of its own, and installed as the Windows service
-# DbDataSandbox under NT SERVICE\DbDataSandbox, with our runtime image built by the wslc command; and the launcher's own suite
-# (DbDataKit.Sandbox.Tests: the request checks and the named pipe) on Windows Server 2025.
+# DbDataSandbox under NT SERVICE\DbDataSandbox, with our runtime image built by the wslc command; a Runner's task written for hosted connections
+# run by that service (the Runner's SandboxedTaskTests on Windows: its connections go out of the container only through the launcher's relay); and
+# the launcher's own suite (DbDataKit.Sandbox.Tests: the request checks, the relay and the named pipe) on Windows Server 2025.
 # Design: docs/sandbox.md. docs/ci-lessons.md, "Sandbox launcher (containers)".
 
 name: Sandbox wslc check (Windows Server 2025)
@@ -19,6 +20,10 @@ on:
       - "Shared/tests/DbDataKit.Sandbox.WslcProbe/**"
       - "Shared/src/DbDataKit.Sandbox/**"
       - "Shared/src/DbDataKit.Sandbox.Wslc/**"
+      - "Shared/src/DbDataKit.Sandbox.Relay/**"
+      - "Shared/src/DbDataKit.Runner/Execution/TaskExecutor.Sandbox.cs"
+      - "Shared/src/DbDataKit.Runner/Execution/SocketRelay.cs"
+      - "Shared/tests/DbDataKit.Runner.Execution.Tests/SandboxedTaskTests.cs"
       - "Shared/tests/DbDataKit.Sandbox.Tests/**"
       - "DbDataSandbox/**"
       - "Directory.Packages.props"
@@ -38,7 +43,8 @@ jobs:
   wslc:
     name: wslc on Windows Server 2025
     runs-on: windows-2025
-    timeout-minutes: 30
+    # about 6 minutes for the probes and the launcher, and about 6 more to build the Runner's execution tests and run the hosted task
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -77,9 +83,18 @@ jobs:
       - name: Publish the launcher's Windows build
         shell: pwsh
         run: dotnet publish DbDataSandbox/src/DbDataSandbox -f net10.0-windows10.0.26100.0 -c Release -r win-x64 --self-contained -o C:\wslcprobe\launcher
-      - name: Check the launcher on wslc, as the job's account and as the service DbDataSandbox
+      # the Runner's execution tests run a hosted task through the launcher's service in the next step; they carry the DuckDB engine
+      - uses: ./.github/actions/duckdb-cache
+      - name: Fetch the pinned DuckDB engine
         shell: pwsh
-        run: ./Shared/tests/DbDataKit.Sandbox.WslcProbe/launcher-check.ps1 -Probe C:\wslcprobe\bin\wslc-probe.exe -Launcher C:\wslcprobe\launcher\dbdatakit-sandbox.exe -ImageContext DbDataSandbox/runtime-image
+        run: ./scripts/fetch-duckdb.ps1
+      - name: Build the Runner's execution tests
+        shell: pwsh
+        working-directory: Shared
+        run: dotnet build tests/DbDataKit.Runner.Execution.Tests -c Release
+      - name: Check the launcher on wslc, as the job's account and as the service DbDataSandbox, and a Runner's hosted task in it
+        shell: pwsh
+        run: ./Shared/tests/DbDataKit.Sandbox.WslcProbe/launcher-check.ps1 -Probe C:\wslcprobe\bin\wslc-probe.exe -Launcher C:\wslcprobe\launcher\dbdatakit-sandbox.exe -ImageContext DbDataSandbox/runtime-image -RunnerTests Shared/tests/DbDataKit.Runner.Execution.Tests/bin/Release/net10.0/DbDataKit.Runner.Execution.Tests.exe -RunnerTestArguments "--retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory ${{ runner.temp }}/retry-results"
       - name: The launcher's suite on Windows (request checks, the named pipe)
         shell: pwsh
         working-directory: Shared
