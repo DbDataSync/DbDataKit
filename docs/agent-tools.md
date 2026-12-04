@@ -427,7 +427,7 @@ The home records each change and each refusal as yours: `dbdatakit identity run`
 audit of its state. The entry names the operation (`role-assignment.set`) and what it acted on as its target (the person or group, a group's
 name, an attribute, an id), with the agent's MCP client in its details, and nothing else of the input. Adding a person to a group or taking
 them out names the person as its target and the group in its details, so an auditor finds every entry about Bo by Bo's id: adding Bo to
-`Analysts` is `group.member-add` with Bo's id as its target and `group '<the group's id>'` in its details. A read on the screen is not recorded
+`Analysts` is `group.member-add` with Bo's id as its target and the group in its details. A read on the screen is not recorded
 there. The console records every call of an agent, reads included, in the install's audit.
 
 What happens to a call:

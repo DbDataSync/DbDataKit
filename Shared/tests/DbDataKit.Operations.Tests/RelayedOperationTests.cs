@@ -58,7 +58,8 @@ public sealed class RelayedOperationTests
 
         var relayed = RelayedOperation.From(description, "runner-east", (_, _, _) => Task.FromResult(new JsonObject())).Operation!;
 
-        Assert.Equal((["prefix"], ["channel"]), (relayed.TargetInput, relayed.DetailInput));
+        Assert.Equal(["prefix"], relayed.TargetInput);
+        Assert.Equal(["channel"], relayed.DetailInput);
         Assert.True(relayed.AsksEveryTime);
         description["detail_input"] = "channel";
         Assert.Contains("gives its detail input as other than a list of names", RelayedOperation.From(description, "runner-east", (_, _, _) => Task.FromResult(new JsonObject())).Problem);
