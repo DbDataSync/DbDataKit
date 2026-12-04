@@ -1,5 +1,6 @@
 using System.Text.Json;
 using DbDataKit.Catalog;
+using DbDataKit.Jobs.Api;
 using DbDataKit.Metadata;
 using DbDataKit.Jobs;
 using Microsoft.Extensions.Logging;

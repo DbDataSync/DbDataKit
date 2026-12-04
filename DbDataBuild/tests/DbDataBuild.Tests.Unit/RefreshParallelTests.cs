@@ -3,6 +3,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Execution;
 using DbDataBuild.Models;
 using DbDataBuild.Planning;
+using DbDataKit.Jobs.Api;
 
 namespace DbDataBuild.Tests.Unit;
 

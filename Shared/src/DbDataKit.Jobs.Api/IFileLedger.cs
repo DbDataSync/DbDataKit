@@ -1,4 +1,4 @@
-namespace DbDataKit.Jobs;
+namespace DbDataKit.Jobs.Api;
 
 /// <summary>The file ledger of a task: a file whose content arrives twice on one connection is processed once, whatever it is called the second time.</summary>
 public interface IFileLedger

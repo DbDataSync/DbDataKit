@@ -1,3 +1,4 @@
+using DbDataKit.Jobs.Api;
 using DbDataKit.Monitoring;
 using DbDataKit.State;
 
@@ -155,19 +156,19 @@ public sealed class RunSimulator<TJob> : IDisposable
     /// <param name="step">The step, as declared (<c>DailyDropSteps.Download</c>).</param>
     /// <param name="times">How many times in all, across attempts.</param>
     /// <param name="key">Only the step with this key (the key the step's key function makes); null: any.</param>
-    public RunSimulator<TJob> FailAfterBody(StepDefinition step, int times = 1, string? key = null) => Add(new Injection(Kind.CrashAfterBody, Name(step), key, times));
+    public RunSimulator<TJob> FailAfterBody(IStepDefinition step, int times = 1, string? key = null) => Add(new Injection(Kind.CrashAfterBody, Name(step), key, times));
 
     /// <summary>The process dies as the step is about to run its body (the step is recorded started, the body has not run): in doubt on the retry although the body did nothing.</summary>
-    public RunSimulator<TJob> FailBeforeBody(StepDefinition step, int times = 1, string? key = null) => Add(new Injection(Kind.CrashBeforeBody, Name(step), key, times));
+    public RunSimulator<TJob> FailBeforeBody(IStepDefinition step, int times = 1, string? key = null) => Add(new Injection(Kind.CrashBeforeBody, Name(step), key, times));
 
     /// <summary>The process dies at the very end of a streaming step's write, before its payload commits: an incomplete payload is left, nothing is adopted, and the step's recovery applies on the retry.</summary>
     public RunSimulator<TJob> FailMidStream<TIn>(StreamStep<TIn> step, int times = 1, string? key = null) => Add(new Injection(Kind.CrashMidStream, Name(step), key, times));
 
     /// <summary>The run is cancelled as the step is about to run its body: the run ends <see cref="RunOutcome.Stopped"/> and the step stays started (in doubt on the retry).</summary>
-    public RunSimulator<TJob> CancelAt(StepDefinition step, int times = 1, string? key = null) => Add(new Injection(Kind.CancelStep, Name(step), key, times));
+    public RunSimulator<TJob> CancelAt(IStepDefinition step, int times = 1, string? key = null) => Add(new Injection(Kind.CancelStep, Name(step), key, times));
 
     /// <summary>The run is cancelled as a unit is about to run its body (the unit with <paramref name="key"/>, or any): the run ends <see cref="RunOutcome.Stopped"/> and the unit stays started, so it runs again on the retry.</summary>
-    public RunSimulator<TJob> CancelAt(UnitDefinition unit, string? key = null, int times = 1) => Add(new Injection(Kind.CancelUnit, Name(unit), key, times));
+    public RunSimulator<TJob> CancelAt(IUnitDefinition unit, string? key = null, int times = 1) => Add(new Injection(Kind.CancelUnit, Name(unit), key, times));
 
     /// <summary>The <paramref name="n"/>th <c>SaveProgressAsync</c> of an attempt (1 for the first) finds that another run moved a checkpoint: nothing is written, and the run ends <see cref="RunOutcome.Stopped"/>.</summary>
     public RunSimulator<TJob> ConflictOnSave(int n, int times = 1)
@@ -178,19 +179,19 @@ public sealed class RunSimulator<TJob> : IDisposable
 
     /// <summary>The body of the unit with <paramref name="key"/> throws as it starts: the unit is recorded failed, the others go on, and the run ends <see cref="RunOutcome.CompletedWithFailures"/> (or fails, with <c>OnFailure.Stop</c>).</summary>
     /// <param name="failure">How the failure classifies (what a retry should do).</param>
-    public RunSimulator<TJob> FailUnit(UnitDefinition unit, string key, int times = 1, TaskFailureKind failure = TaskFailureKind.Permanent)
+    public RunSimulator<TJob> FailUnit(IUnitDefinition unit, string key, int times = 1, TaskFailureKind failure = TaskFailureKind.Permanent)
     {
         ArgumentNullException.ThrowIfNull(key);
         return Add(new Injection(Kind.FailUnit, Name(unit), key, times, failure: failure));
     }
 
-    /// <summary><see cref="FailUnit(UnitDefinition, string, int, TaskFailureKind)"/> for the item whose key the unit's key function makes.</summary>
+    /// <summary><see cref="FailUnit(IUnitDefinition, string, int, TaskFailureKind)"/> for the item whose key the unit's key function makes.</summary>
     public RunSimulator<TJob> FailUnit<T>(Unit<T> unit, T item, int times = 1, TaskFailureKind failure = TaskFailureKind.Permanent) =>
-        FailUnit(unit, (unit ?? throw new ArgumentNullException(nameof(unit))).KeyOf(item), times, failure);
+        FailUnit(unit, (unit ?? throw new ArgumentNullException(nameof(unit))).Key(item), times, failure);
 
-    private static string Name(StepDefinition step) => (step ?? throw new ArgumentNullException(nameof(step))).Name;
+    private static string Name(IStepDefinition step) => (step ?? throw new ArgumentNullException(nameof(step))).Name;
 
-    private static string Name(UnitDefinition unit) => (unit ?? throw new ArgumentNullException(nameof(unit))).Name;
+    private static string Name(IUnitDefinition unit) => (unit ?? throw new ArgumentNullException(nameof(unit))).Name;
 
     private RunSimulator<TJob> Add(Injection injection)
     {
@@ -297,7 +298,7 @@ public sealed class RunSimulator<TJob> : IDisposable
     public TaskFailure? Failure => Last.Result?.End.Failure;
 
     /// <summary>How many times the step's body started, across all attempts (a body that was crashed or cancelled after it started counts; one that was crashed before it started does not).</summary>
-    public int Executions(StepDefinition step)
+    public int Executions(IStepDefinition step)
     {
         lock (_gate) return _executions.GetValueOrDefault(Name(step));
     }
@@ -306,13 +307,13 @@ public sealed class RunSimulator<TJob> : IDisposable
     /// What the step did in the latest attempt: <see cref="StepStatus.Ran"/>, <see cref="StepStatus.Reused"/>, <see cref="StepStatus.Recovered"/> or <see cref="StepStatus.Failed"/>; the last report when it ran for several keys. Null when
     /// the attempt did not finish the step (it crashed or was cancelled in it, or never reached it).
     /// </summary>
-    public StepStatus? StatusOf(StepDefinition step) => StatusOf(step, Last.Number);
+    public StepStatus? StatusOf(IStepDefinition step) => StatusOf(step, Last.Number);
 
-    /// <summary><see cref="StatusOf(StepDefinition)"/> for attempt <paramref name="attempt"/> (1 for the first).</summary>
-    public StepStatus? StatusOf(StepDefinition step, int attempt) => Attempt(attempt).Steps.LastOrDefault(s => s.Name == Name(step))?.Status;
+    /// <summary><see cref="StatusOf(IStepDefinition)"/> for attempt <paramref name="attempt"/> (1 for the first).</summary>
+    public StepStatus? StatusOf(IStepDefinition step, int attempt) => Attempt(attempt).Steps.LastOrDefault(s => s.Name == Name(step))?.Status;
 
     /// <summary>The step's reports (one per key) in the latest attempt.</summary>
-    public IReadOnlyList<StepReport> StepReports(StepDefinition step) => [.. Last.Steps.Where(s => s.Name == Name(step))];
+    public IReadOnlyList<StepReport> StepReports(IStepDefinition step) => [.. Last.Steps.Where(s => s.Name == Name(step))];
 
     /// <summary>How much of the counter was counted, across all attempts (work that was done, including by an attempt that then crashed). <see cref="CountedIn"/> asks for one attempt.</summary>
     public long Counted(Counter counter)
@@ -339,14 +340,14 @@ public sealed class RunSimulator<TJob> : IDisposable
     public RefusedRecords Refused() => new(Database, new ProgressKey(_environment.Package, _environment.Channel, TaskName));
 
     /// <summary>The units of one kind in the chain as stored now: how many ran, failed, were skipped or are left started, and which keys.</summary>
-    public UnitsSummary Units(UnitDefinition unit)
+    public UnitsSummary Units(IUnitDefinition unit)
     {
         var name = Name(unit);
         return new UnitsSummary(name, [.. new UnitStore(Database, Key).List(_chain).Where(u => u.Name == name).OrderBy(u => u.Key, StringComparer.Ordinal)]);
     }
 
     /// <summary>The completed results of a streaming step, one per key, with their bytes readable.</summary>
-    public IReadOnlyList<StepPayload> Payloads(StepDefinition step)
+    public IReadOnlyList<StepPayload> Payloads(IStepDefinition step)
     {
         var name = Name(step);
         var payloads = new PayloadStore(Database);

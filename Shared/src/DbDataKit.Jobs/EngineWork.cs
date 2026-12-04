@@ -1,14 +1,13 @@
-namespace DbDataKit.Jobs;
+using DbDataKit.Jobs.Api;
 
-/// <summary>An item or a run an engine named is not one of the owner this run's token is bound to (the task named by its package, channel and task). The runner refuses it; nothing was changed.</summary>
-public sealed class WorkNotOwnedException(string message) : UnauthorizedAccessException(message);
+namespace DbDataKit.Jobs;
 
 /// <summary>
 /// The runner's durable queue of an engine's own items (plan 28c E11), bound to the run: every call is for the run's own owner (its package, channel and task, which the token names), so a task cannot claim,
 /// start, finish or release an item of another. A claim belongs to the run that took it and is renewed by the run's heartbeat; what the run still holds when it ends goes back to the queue. For work that
 /// outlives a process (a bulk load's segments, the queued passes of a replication); a job's ordinary steps and units are not queued here.
 /// </summary>
-public sealed class EngineWork : IWorkQueue
+internal sealed class EngineWork : IWorkQueue
 {
     private readonly RunContext _context;
 

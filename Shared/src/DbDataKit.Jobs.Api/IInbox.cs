@@ -1,4 +1,4 @@
-namespace DbDataKit.Jobs;
+namespace DbDataKit.Jobs.Api;
 
 /// <summary>The inbox of a task: what the Runner received for it (webhooks verified and stored), each item handed out once across runners.</summary>
 public interface IInbox<T>

@@ -5,6 +5,7 @@ using Apache.Arrow.Flight.Sql.Client;
 using DbDataGateway.Client;
 using DbDataGateway.Server.Auth;
 using DbDataGateway.Server.Hosting;
+using DbDataKit.Jobs.Api;
 using DuckDB.NET.Data;
 using Google.Protobuf;
 using Grpc.Core;

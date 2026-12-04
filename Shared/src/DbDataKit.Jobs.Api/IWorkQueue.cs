@@ -1,4 +1,4 @@
-namespace DbDataKit.Jobs;
+namespace DbDataKit.Jobs.Api;
 
 /// <summary>One item of a task's own queue, as a claim hands it out. What the item means is the task's: <see cref="Kind"/>, <see cref="Subject"/> and <see cref="Part"/> are its keys and <see cref="Payload"/> is opaque to the Runner.</summary>
 /// <param name="Id">The item; what <see cref="IWorkQueue.StartAsync"/>, <see cref="IWorkQueue.FinishAsync"/> and <see cref="IWorkQueue.ReleaseAsync"/> take.</param>

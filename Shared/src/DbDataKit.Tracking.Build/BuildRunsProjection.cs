@@ -20,7 +20,7 @@ public static class BuildRunsProjection
     public static bool Applies(StateDatabase database) => database.Layout is { } layout && layout.Has(RunsModule.Name) && layout.Has(BuildTrackingModule.Name);
 
     /// <summary>Projects the runs the written <paramref name="rows"/> (rows of <c>run_log</c> of <paramref name="identity"/>) belong to. Returns how many runs were written or finished.</summary>
-    public static int Project(StateDatabase database, string identity, IReadOnlyList<DbDataKit.State.Tracking.TrackingRow> rows)
+    public static int Project(StateDatabase database, string identity, IReadOnlyList<DbDataKit.Jobs.Api.TrackingRow> rows)
     {
         if (!Applies(database) || rows.Count == 0) return 0;
         var ids = new HashSet<Guid>();

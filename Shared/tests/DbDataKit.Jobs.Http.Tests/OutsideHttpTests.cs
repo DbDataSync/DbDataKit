@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using DbDataKit.Connections;
+using DbDataKit.Jobs.Api;
 using DbDataKit.Runner;
 using DbDataKit.Connections.Http;
 using DbDataKit.Jobs.Http;

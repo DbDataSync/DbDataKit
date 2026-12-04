@@ -77,7 +77,7 @@ public static class IntegrationTester
                 HostReferences = hostReferences,
                 BannedNamespaces = [],
                 GlobalsType = typeof(IntegrationTestGlobals),
-                Imports = ["System", "System.IO", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "DbDataKit.Runner", "DbDataKit.Jobs", "DbDataKit.Jobs.Testing", "DbDataKit.State"],
+                Imports = ["System", "System.IO", "System.Linq", "System.Collections.Generic", "System.Threading.Tasks", "DbDataKit.Runner", "DbDataKit.Jobs", "DbDataKit.Jobs.Api", "DbDataKit.Jobs.Testing", "DbDataKit.State"],
             });
 
             foreach (var file in tests)

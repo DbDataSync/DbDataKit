@@ -1,10 +1,11 @@
 using System.Reflection;
 using System.Xml.Linq;
+using DbDataKit.Jobs;
 
 namespace DbDataKit.Jobs.Api.Tests;
 
 /// <summary>
-/// DbDataKit.Jobs.Api is a contract package: it holds interfaces, plain records and enums, and references only the connection API packages, the logging abstractions (the run's log is an
+/// DbDataKit.Jobs.Api is a contract package: it holds interfaces, plain records, enums and plain exception classes, and references only the connection API packages, the logging abstractions (the run's log is an
 /// <c>ILogger</c>) and the framework, so a job can compile against it with no implementation of the suite. DbDataKit.Jobs implements it.
 /// </summary>
 public sealed class ContractTests
@@ -47,30 +48,63 @@ public sealed class ContractTests
     }
 
     [Fact]
-    public void Every_public_type_is_an_interface_a_record_or_an_enum()
+    public void Every_public_type_is_an_interface_a_record_an_enum_or_a_plain_exception()
     {
-        var others = Api.GetExportedTypes().Where(t => !(t.IsInterface || t.IsEnum || IsRecord(t))).Select(t => t.FullName).ToList();
-        Assert.True(others.Count == 0, $"DbDataKit.Jobs.Api exports {string.Join(", ", others)}, which is neither an interface, a record nor an enum");
+        var others = Api.GetExportedTypes().Where(t => !(t.IsInterface || t.IsEnum || IsRecord(t) || IsPlainException(t))).Select(t => t.FullName).ToList();
+        Assert.True(others.Count == 0, $"DbDataKit.Jobs.Api exports {string.Join(", ", others)}, which is neither an interface, a record, an enum nor a plain exception class");
+    }
+
+    [Fact]
+    public void Every_public_type_is_in_the_contract_namespace()
+    {
+        var others = Api.GetExportedTypes().Where(t => t.Namespace != "DbDataKit.Jobs.Api").Select(t => t.FullName).ToList();
+        Assert.True(others.Count == 0, $"DbDataKit.Jobs.Api exports {string.Join(", ", others)} outside the namespace DbDataKit.Jobs.Api");
+    }
+
+    [Fact]
+    public void An_exception_with_logic_is_not_a_plain_exception()
+    {
+        Assert.True(IsPlainException(typeof(TaskFailureException)));
+        Assert.True(IsPlainException(typeof(UnitFailedException)));
+        Assert.False(IsPlainException(typeof(ExceptionWithLogic)));
+        Assert.False(IsPlainException(typeof(string)));
     }
 
     [Theory]
-    [InlineData(typeof(Files), typeof(IFileLedger))]
-    [InlineData(typeof(FileClaim), typeof(IFileClaim))]
-    [InlineData(typeof(Inbox<object>), typeof(IInbox<object>))]
-    [InlineData(typeof(InboxItem<object>), typeof(IInboxItem<object>))]
-    [InlineData(typeof(EngineWork), typeof(IWorkQueue))]
-    public void The_job_library_implements_each_service(Type implementation, Type contract) =>
-        Assert.True(contract.IsAssignableFrom(implementation), $"{implementation.Name} does not implement {contract.Name}");
+    [InlineData("Run", typeof(IRun))]
+    [InlineData("Files", typeof(IFileLedger))]
+    [InlineData("Work", typeof(IWorkQueue))]
+    [InlineData("Tracking", typeof(IRemoteTrackingCopy))]
+    [InlineData("Quality", typeof(IQualityResults))]
+    public void A_job_reaches_each_service_as_a_contract_interface(string member, Type contract)
+    {
+        var property = typeof(RunnerJob<NoInput, NoProgress, NoSlots>).GetProperty(member, BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.NotNull(property);
+        Assert.Equal(contract, property.PropertyType);
+    }
 
     [Fact]
-    public void The_job_library_forwards_each_type_it_moved_to_the_contract()
+    public void The_job_s_calls_on_its_run_return_contract_types()
     {
-        var forwarded = typeof(Files).Assembly.GetForwardedTypes().ToHashSet();
-        foreach (var type in new[] { typeof(IRun), typeof(RunnerWorkItem), typeof(WorkFinish), typeof(WorkSubject), typeof(WorkSnapshot) })
-        {
-            Assert.Same(Api, type.Assembly);
-            Assert.Contains(type, forwarded);
-        }
+        var methods = typeof(RunnerJob<NoInput, NoProgress, NoSlots>).GetMethods(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+            .Where(m => m.IsFamily && m.Name is "Step" or "Inbox").ToList();
+        Assert.Equal(3, methods.Count);
+        foreach (var method in methods)
+            Assert.True(method.ReturnType.Assembly == Api, $"RunnerJob.{method.Name} returns {method.ReturnType.Name}, which is not a type of DbDataKit.Jobs.Api");
+    }
+
+    /// <summary>An exception class that declares nothing but constructors and read-only properties: what a job catches, with no behaviour of its own.</summary>
+    private static bool IsPlainException(Type type)
+    {
+        if (!type.IsClass || !typeof(Exception).IsAssignableFrom(type)) return false;
+        const BindingFlags declared = BindingFlags.DeclaredOnly | BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+        if (type.GetMethods(declared).Any(m => !(m.IsSpecialName && m.Name.StartsWith("get_", StringComparison.Ordinal)))) return false;
+        return type.GetProperties(declared).All(p => p.SetMethod is null);
+    }
+
+    private sealed class ExceptionWithLogic(string message) : Exception(message)
+    {
+        public string Shout() => Message.ToUpperInvariant();
     }
 
     /// <summary>The compiler gives a record class a <c>&lt;Clone&gt;$</c> method, which no other class can declare.</summary>

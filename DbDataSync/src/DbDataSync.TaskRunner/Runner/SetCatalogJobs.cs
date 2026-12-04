@@ -2,6 +2,7 @@ using System.Data.Common;
 using System.Text.Json;
 using DbDataKit.Catalog;
 using DbDataKit.Dialect;
+using DbDataKit.Jobs.Api;
 using DbDataKit.Metadata;
 using DbDataKit.Runner;
 using DbDataKit.Jobs;

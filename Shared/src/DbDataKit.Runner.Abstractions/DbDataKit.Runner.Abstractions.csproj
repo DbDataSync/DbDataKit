@@ -12,5 +12,7 @@
     <ProjectReference Include="..\DbDataKit.Monitoring\DbDataKit.Monitoring.csproj" />
     <ProjectReference Include="..\DbDataKit.Scheduling\DbDataKit.Scheduling.csproj" />
     <ProjectReference Include="..\DbDataKit.State\DbDataKit.State.csproj" />
+    <!-- TaskFailureKind is the jobs contract's: a job names it in its own failure -->
+    <ProjectReference Include="..\DbDataKit.Jobs.Api\DbDataKit.Jobs.Api.csproj" />
   </ItemGroup>
 </Project>

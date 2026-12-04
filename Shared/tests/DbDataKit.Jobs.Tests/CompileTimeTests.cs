@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using DbDataKit.Jobs.Api;
 
 namespace DbDataKit.Jobs.Tests;
 
@@ -15,7 +16,7 @@ public sealed class CompileTimeTests
         var source = RoslynHelper.Job("""
             Progress.At = DateTimeOffset.UtcNow;
             string packed = await Step(S.Pack, new DateOnly(2026, 11, 7)).Repeatable().RunAsync(ct => Task.FromResult("done"), ct);
-            PayloadRef file = await Step(S.Dump, 1).Ask().StreamAsync(async (sink, ct) => await sink.WriteAsync(new byte[1], ct), ct);
+            IPayload file = await Step(S.Dump, 1).Ask().StreamAsync(async (sink, ct) => await sink.WriteAsync(new byte[1], ct), ct);
             string? found = await Step(S.Pack, new DateOnly(2026, 11, 8)).Check(ct => Task.FromResult<string?>(null)).RunAsync(ct => Task.FromResult("x"), ct);
             await ForEachAsync(S.Item, new[] { 1, 2 }, 2, (n, ct) => Task.CompletedTask, ct);
             Count(S.Rows, 3);
