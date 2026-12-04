@@ -4,14 +4,22 @@
     file, and the program is published into sandbox/ beside the service on every build, and into the publish output with it. The install runs it
     as a service of its own (sandbox/dbdatakit-sandbox serve); the service never starts it.
     The program has a Linux build (net10.0) and a Windows build (wslc). A service built for Windows (a win-* runtime identifier, or a build on
-    Windows with none) carries the Windows build, which the reference does not build, so it is built here; the Linux build is the reference's.
+    Windows with none) carries the Windows build, the others the Linux build. The reference builds the one the service carries, and the copy below
+    only publishes it (NoBuild): a build started from that copy would carry the service's own PublishDir, so MSBuild would see one more build of the
+    program for each service, and two of them compiling one target framework at once write the same obj file (CS2012 on Windows). Built through the
+    reference, it is one build shared by every service and the solution, since their global properties are the same.
   -->
   <PropertyGroup>
     <_SandboxProject>$(MSBuildThisFileDirectory)src/DbDataSandbox/DbDataSandbox.csproj</_SandboxProject>
   </PropertyGroup>
-  <ItemGroup>
-    <!-- built first, for its files only: nothing of it is copied to the service's own output root -->
+  <!-- built first, for its files only: nothing of it is copied to the service's own output root. The conditions repeat _SandboxForWindows below:
+       an item's condition sees the project's final properties (a RuntimeIdentifier the SDK sets after this file included), a property here would not. -->
+  <ItemGroup Condition="!($(RuntimeIdentifier.StartsWith('win-')) or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows'))))">
     <ProjectReference Include="$(_SandboxProject)" ReferenceOutputAssembly="false" Private="false" />
+  </ItemGroup>
+  <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('win-')) or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows')))">
+    <ProjectReference Include="$(_SandboxProject)" ReferenceOutputAssembly="false" Private="false"
+                      SetTargetFramework="TargetFramework=net10.0-windows10.0.26100.0" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>
   <Target Name="CopySandboxLauncher" AfterTargets="Build">
     <PropertyGroup>
@@ -21,12 +29,13 @@
     <MSBuild Condition="'$(_SandboxForWindows)' != 'true'" Projects="$(_SandboxProject)" Targets="Publish"
              Properties="NoBuild=true;TargetFramework=net10.0;PublishDir=$(_SandboxDir);SelfContained=false;Configuration=$(Configuration)" />
     <MSBuild Condition="'$(_SandboxForWindows)' == 'true'" Projects="$(_SandboxProject)" Targets="Publish"
-             Properties="TargetFramework=net10.0-windows10.0.26100.0;PublishDir=$(_SandboxDir);SelfContained=false;Configuration=$(Configuration)" />
+             Properties="NoBuild=true;TargetFramework=net10.0-windows10.0.26100.0;PublishDir=$(_SandboxDir);SelfContained=false;Configuration=$(Configuration)" />
   </Target>
   <Target Name="SandboxLauncherIntoPublish" AfterTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="CopySandboxLauncher">
     <ItemGroup>
       <_SandboxFile Include="$(_SandboxDir)**\*" />
-      <ResolvedFileToPublish Include="@(_SandboxFile)" RelativePath="sandbox\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+      <!-- the launcher is a program of its own: a single-file publish of the service must not bundle its files into the service's -->
+      <ResolvedFileToPublish Include="@(_SandboxFile)" RelativePath="sandbox\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     </ItemGroup>
   </Target>
 </Project>

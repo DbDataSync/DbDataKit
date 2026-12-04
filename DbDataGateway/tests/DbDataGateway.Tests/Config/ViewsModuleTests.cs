@@ -74,7 +74,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
             viewsPort = FreePort();
             managementPort = FreePort();
             while (managementPort == viewsPort) managementPort = FreePort();
-            List<string> args = [$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Listen=https://127.0.0.1:0", "--Gateway:Modules:0=flightsql",
+            List<string> args = [$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", "--Gateway:Modules:0=flightsql",
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}", "--Gateway:DefinitionPollSeconds=1"];
             if (views) args.AddRange(["--Gateway:Modules:1=views", $"--Gateway:Views:Listen=https://127.0.0.1:{viewsPort}"]);
             args.AddRange(more);

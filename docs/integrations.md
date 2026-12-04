@@ -26,7 +26,7 @@ An **integration** is ordinary code that moves data between the suite and a syst
 | Refused-record listing and replay (the `DbDataKit.Jobs` library's surface over the dead letters; the runner's API and screens are plan 28a R25) | **built** in `DbDataKit.Jobs` (IX14; `RefusedRecords`) |
 | Outbound patterns: a table, view, query or DbDataStore entity sent to an API or a file, resumable, nothing sent when nothing changed, with idempotency keys | **built** (IX22; `DbDataKit.Jobs.Outbound`; no semantic-query source yet) |
 | Hosted connections: a slot typed as a connection API (`IFilesConnection`, `IDatabaseConnection`, `IHttpConnection`) opens as a handle the Runner serves, so the task never holds the login; every call is checked against the binding and the outbound list, traced and audited (section 5) | **built** (`DbDataKit.Runner.Connectors`) |
-| A task written for hosted connections runs in the sandbox launcher's container on the Runner, with no network, no login and only its own folders; any other version of author code runs only when an administrator allows it, labelled Unsandboxed (allowed) and audited ("How a package runs") | **built** on Linux; a Runner on Windows treats the sandbox as missing (`sandbox.missing`) |
+| A task written for hosted connections runs in the sandbox launcher's container on the Runner, with no network, no login and only its own folders; any other version of author code runs only when an administrator allows it, labelled Unsandboxed (allowed) and audited ("How a package runs") | **built** on Linux, and on Windows in the launcher's wslc container for development and test installs |
 | Lineage nodes for outside systems | **not built** (IX12) |
 | Recorded HTTP responses and a fake file share for tests | **built** (IX15; `RecordedHttp` and `FakeFileShare` in `DbDataKit.Jobs.Testing`; the recording format `http-recording/1` is in `docs/formats.json`) |
 | Dry run (`--dry-run`, `DbDataKit.Jobs` refuses writes) and the trial run before promotion | **built** (IX16; section 8) |
@@ -97,6 +97,13 @@ tasks:
 ## 4. `DbDataKit.Jobs`
 
 What the job writes against is `DbDataKit.Jobs` (**built**): one base class `RunnerJob<TInput, TProgress, TSlots>`, steps that the Runner remembers across retries (with a stated recovery), units for fan-out, typed checkpoints saved with the run's outcome, counters, the file ledger and inbox, dead letters, logs with secrets redacted. Test it with `RunSimulator<TJob>` (**built**), which runs a job over the real stores on SQLite and injects crashes, cancellations and failed units.
+
+A job uses two namespaces:
+
+- `DbDataKit.Jobs` holds what a job is written with: `RunnerJob`, the `Progress` and `Slots` classes, `Step.Value`, `Step.Stream` and `Unit.Of`, and the attributes such as `[RunnerTask]`.
+- `DbDataKit.Jobs.Api` holds the services the job calls on the Runner, as interfaces (`IRun`, the step calls, the file ledger, the inbox, the work queue, the tracking copy and the quality results), the records they pass (`ValueStep`, `StreamStep`, `Unit<T>`, `Counter`) and the exceptions a job sees (`TaskFailureException`). It is a package of its own, `DbDataKit.Jobs.Api`, that references only the .NET framework, the logging abstractions and the connection APIs, so a library a job calls can take its interfaces without referencing `DbDataKit.Jobs` ([its README](../Shared/src/DbDataKit.Jobs.Api/README.md)).
+
+A compiled job writes `using DbDataKit.Jobs;` and `using DbDataKit.Jobs.Api;`. A csx file and a test script have both namespaces without a `using`.
 
 What plan 27 section 4.3 adds for outside systems (clients and formats, landing, change detection, lineage, dry runs) is **not built** and is the work of IX08 to IX16. Until then an integration brings its own packages for HTTP and file formats through `#r "nuget:"` (any package the allow-list and the lock file admit).
 
@@ -244,12 +251,59 @@ The Runner checks each call before anything reaches the system:
   refused with `outbound-unknown`. An ODBC string that names a DSN (`DSN=warehouse`) is one, because its server is in the driver manager's
   settings: write `Driver={ODBC Driver 18 for SQL Server};Server=db.example,1433;...` instead. A file server and an HTTP API are checked against the list the same way, and every connection
   an HTTP client opens is checked too, so a redirect or a paging link to a host that is not listed is refused.
-- An HTTP request names a path under the connection's address. A full address such as `https://other.example/orders` is refused.
+- An HTTP request names a path under the connection's address, or a full address on a host the connection lists
+  ("Which hosts an HTTP connection may reach", below). A full address on any other host, such as `https://other.example/orders`, is refused.
 
 A refused call fails in the task with a `ConnectionApiException` of kind `Permission` and a code: `binding-read-only`,
-`address-outside-connection`, `outbound-refused`, `outbound-mismatch` or `outbound-unknown`. Example: a job that runs `delete from orders` on a read-only
+`address-outside-connection`, `path-outside-connection`, `host-denied`, `host-scheme`, `any-host-not-allowed`, `outbound-refused`, `outbound-mismatch` or `outbound-unknown`. Example: a job that runs `delete from orders` on a read-only
 `warehouse` slot gets "The slot 'warehouse' is bound to the connection 'warehouse_db' for reading only, so a statement that changes the database
 is refused before it reaches the system. [binding-read-only]".
+
+#### Which hosts an HTTP connection may reach
+
+An HTTP connection reaches the host of its `endpoint`. When the API sends the job to another host, such as a storage host that a download or
+paging link points to, the author lists that host in the connection's `hosts:` section:
+
+```yaml
+schema: connection/2
+kind: http
+name: vendor
+endpoint: https://api.vendor.com/v1
+sign_in: { method: api_key, key_secret: 'secret:dbdatakit:server:connection:vendor:key' }
+hosts:
+  extra: [files.vendor-cdn.net, "*.blob.core.windows.net"]
+  deny: [backup.blob.core.windows.net]
+  sign_in: []
+```
+
+- `extra` lists the hosts the connection reaches besides the endpoint's. An entry is a host, or a wildcard such as `*.blob.core.windows.net`,
+  which covers every name under `blob.core.windows.net` and not `blob.core.windows.net` itself. An entry has no scheme, port or path.
+- `deny` lists hosts the connection never reaches, even under a wildcard. With the file above, the job reaches every storage account but
+  `backup.blob.core.windows.net`.
+- `sign_in` lists the hosts that also get the connection's sign-in. The endpoint's host always gets it. A host of `extra` that is not listed here
+  gets the request with no API key, password, token or client certificate.
+- A request to another host than the endpoint's uses `https`, unless the endpoint itself uses `http`; otherwise it is refused with
+  `host-scheme`. The port is left to the Runner's outbound list.
+- A full address on the endpoint's own host stays under the endpoint's path, as a relative path does. With `endpoint: https://api.vendor.com/v1`,
+  `https://api.vendor.com/v1/orders` is sent and `https://api.vendor.com/admin` is refused with `path-outside-connection`.
+
+Example: Ana's integration calls `api.vendor.com`, which answers with download links on `files.vendor-cdn.net`. With the file above, the job sends
+`HttpApiRequest.Get("https://files.vendor-cdn.net/exports/orders.csv")` and the Runner sends it without the key. A page whose `Link` header points
+to `files.vendor-cdn.net` is followed the same way. A request or a link to any other host is refused before anything is sent, with the code
+`address-outside-connection`, and a denied host with `host-denied`. Each refusal is in the Runner's audit. The host must also be on the Runner's
+outbound list, when the Runner has one.
+
+`extra: ["*"]` makes an open connection, which reaches any host but the denied ones. The console saves it with a warning, and its Connections
+screen labels it "Reaches any host". A Runner opens it only when its administrator sets `allow_any_host: true` in the `connections:` section of
+its `server.yaml`. Any other Runner refuses to open it with the code `any-host-not-allowed`: "The connection 'vendor' reaches any host
+(`hosts.extra: ["*"]`), and open connections are not allowed here. An administrator allows them with `connections.allow_any_host: true in the
+Runner's server.yaml`, or the connection lists the hosts it reaches instead." List the hosts where you can: an open connection lets a job send
+data to any address.
+
+A task that runs Unsandboxed (allowed) and opens the connection with `OutsideHttp.Open` follows the same list and the same sign-in rule.
+The Runner's `allow_any_host` applies only to the connections the Runner opens itself: such a task opens an open connection in its own process
+whatever the setting, since it has the network anyway. Example: Ben's allowed `scraper@3` opens its `web` slot (`extra: ["*"]`) with
+`OutsideHttp.Open` on a Runner without `allow_any_host` and reaches any host.
 
 In a dry run (`tasks run <task> --dry-run`), a hosted connection refuses every call that changes a system: a file write, move or delete, a
 statement, a table write, and an HTTP request other than `GET`, `HEAD` or `OPTIONS`. Reads go through as usual. The refused call fails in the
@@ -286,7 +340,9 @@ The Runner labels every run of a package on the run's page, and every version on
 - **Sandboxed:** a task of author code that declares the capability `hosted-connections` runs in a container of the sandbox launcher
   ([sandbox.md](sandbox.md)). The container has no network, sees only its run folder and the package read only, and runs as the sandbox account.
   The task reaches its slots only as hosted connections. The Runner gives it no login: `ResolveConnection` is refused, and no slot's login is put
-  in its environment.
+  in its environment. A Runner on Windows runs the task the same way, in the same Linux container, in the launcher's wslc session; the launcher's
+  relay carries the task's connections to the Runner ([sandbox.md](sandbox.md#the-runs-one-channel-on-windows)). wslc is for development and test
+  installs, so run production Runners on Linux.
 - **Unsandboxed (allowed):** a version of author code that an administrator allowed runs in a process of its own, as tasks ran before the sandbox.
   It opens its own connections with the bound logins in its process. The label says who allowed it and when, and each run is written to the audit
   as `runner.run.unsandboxed`.
@@ -317,7 +373,8 @@ When the sandbox launcher or its container platform does not answer, the setting
 `server.yaml` decides what a task written for hosted connections does ([sandbox.md](sandbox.md#when-no-sandbox-answers)):
 
 - `refuse`, or no line: the run fails with "This Runner has no container platform for its sandbox (neither Docker nor Podman answers). To run
-  author code without a sandbox, set `sandbox.missing: allow`."
+  author code without a sandbox, set `sandbox.missing: allow`." On Windows the message says "the sandbox launcher's service DbDataSandbox on wslc
+  does not answer" in place of Docker and Podman.
 - `allow`: the task runs in a process of its own, labelled Unsandboxed (allowed) with the reason, and the run is written to the audit. It still
   reaches its slots only through hosted connections, and the Runner still gives it no login: `ResolveConnection` is refused, and no slot's login
   is put in its environment. Example: Ben's `supplier-orders` 6, written for hosted connections, runs on a laptop Runner with no Docker and

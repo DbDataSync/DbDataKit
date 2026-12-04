@@ -2,8 +2,8 @@
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
     "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "7d4dcbe6d330e26984b4d07b67036a9703e7511336fa7f64aea09a07c4bcea5a",
-    "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "92c7e9520f0a56ece4d9711c1a2573ec04ec56b0df631af960f619a920414751",
-    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "148d60820bc5067115b802faa39a5acca8e2742598e8798e9c2a984bc2a6d7da",
+    "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "a4580ebc08ac7f74965fca2ce1226354aaacdc7ba77bef2af84c0cce2732ee7f",
+    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "b0b6564d160774b43fb95dc68b1e45e1ab616907c4a768a2dcee399946ca3a31",
     "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "f43371348d301ea6638a973039bfd63a8aebc760e3970855ddbfd1c5513031bd"
   },
   "tools": [
@@ -3524,6 +3524,1446 @@
           "traits": [
             "reads-definitions",
             "reads-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "data_source_list",
+      "tool": {
+        "name": "data_source_list_on_gateway",
+        "description": "Lists this Gateway's data sources: the engine each reaches, whether its file loads, and its version, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "data_sources": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "valid": {
+                    "type": "boolean"
+                  },
+                  "engine": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "access": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "managed_by": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "version",
+                  "valid",
+                  "engine",
+                  "access",
+                  "managed_by"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "data_sources"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "data_source_show",
+      "tool": {
+        "name": "data_source_show_on_gateway",
+        "description": "Shows a data source's connection file, its version and the secrets it names, on the development gateway [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The data source's name, as data-source list gives it."
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "group": {
+              "type": "boolean"
+            },
+            "secret_slots": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "slot": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reference": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "bound_to": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "slot",
+                  "path",
+                  "reference",
+                  "bound_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "name",
+            "text",
+            "version",
+            "group",
+            "secret_slots"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "data_source_write",
+      "tool": {
+        "name": "data_source_write_on_gateway",
+        "description": "Adds or changes a data source from its whole connection file; a file that would make the configuration invalid is refused with the reasons, and nothing is written, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The data source's name: a letter followed by letters, digits, '.', '_' or '-' (up to 64)."
+            },
+            "text": {
+              "type": "string",
+              "description": "The whole connection file in YAML, e.g. \"engine: postgres\\nconnection_string: Host=db;Database=sales\\nauth:\\n  username: reader\\n  password_secret: secret://sales-reader\\n\". A secret is named by reference, never written in the file."
+            },
+            "expected_version": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The version data-source show gave, so a change made since is refused rather than overwritten; leave out to create a data source."
+            }
+          },
+          "required": [
+            "name",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "created": {
+              "type": "boolean"
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string"
+                  },
+                  "change": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "field",
+                  "change"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "diagnostics": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "severity": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "message": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "line": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "severity",
+                  "message",
+                  "line"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "name",
+            "version",
+            "created",
+            "changes",
+            "diagnostics"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "gateway",
+      "operation": "data_source_remove",
+      "tool": {
+        "name": "data_source_remove_on_gateway",
+        "description": "Removes a data source; what is served from it stops being served, on the development gateway [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The data source's name."
+            },
+            "expected_version": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The version data-source show gave, so a change made since is refused rather than removed."
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "removed": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "name",
+            "removed"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions",
+            "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "package_list",
+      "tool": {
+        "name": "package_list_on_runner",
+        "description": "Lists the packages this Runner holds, with the version each channel serves, on the development runner [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "packages": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "latest_version": {
+                    "type": "integer"
+                  },
+                  "owner": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "channels": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "channel": {
+                          "type": "string"
+                        },
+                        "active": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "previous": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        },
+                        "staged": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "channel",
+                        "active",
+                        "previous",
+                        "staged"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "waiting_versions": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "latest_version",
+                  "owner",
+                  "channels",
+                  "waiting_versions"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "packages"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "package_show",
+      "tool": {
+        "name": "package_show_on_runner",
+        "description": "Shows a package: its versions, what each channel serves and how its slots are bound, on the development runner [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "package": {
+              "type": "string",
+              "description": "The package's name, as package list gives it."
+            }
+          },
+          "required": [
+            "package"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "owner": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "latest_version": {
+              "type": "integer"
+            },
+            "versions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "published_by": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "published_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "note": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "files": {
+                    "type": "integer"
+                  },
+                  "runs_as": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "version",
+                  "published_by",
+                  "published_at",
+                  "note",
+                  "files",
+                  "runs_as"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "channels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "channel": {
+                    "type": "string"
+                  },
+                  "active": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "previous": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "staged": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "channel",
+                  "active",
+                  "previous",
+                  "staged"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "bindings": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "channel": {
+                    "type": "string"
+                  },
+                  "slot": {
+                    "type": "string"
+                  },
+                  "bound_to": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "channel",
+                  "slot",
+                  "bound_to"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "name",
+            "owner",
+            "latest_version",
+            "versions",
+            "channels",
+            "bindings"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "package_publish",
+      "tool": {
+        "name": "package_publish_on_runner",
+        "description": "Publishes a version of a package to a channel: its manifest and files, served at once or staged until every runner is ready, on the development runner [Repo files only (no target connection)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "package": {
+              "type": "string",
+              "description": "The package's name: the name its manifest gives."
+            },
+            "channel": {
+              "type": "string",
+              "description": "The channel it is published to (dev, prod or another the Runner serves)."
+            },
+            "manifest": {
+              "type": "string",
+              "description": "The package's manifest, the text of its package.yaml (package/1)."
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "The file's path in the package, with '/' (bin/Load.dll)."
+                  },
+                  "content_base64": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null,
+                    "description": "The file's bytes in base64, for a file the Runner does not hold yet (at most 4 MiB in all in one call)."
+                  },
+                  "sha256": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null,
+                    "description": "The SHA-256 of a file the Runner holds already, in hex; with size, in place of content_base64."
+                  },
+                  "size": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "default": null,
+                    "description": "The size in bytes of the file named by sha256."
+                  },
+                  "media_type": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "default": null,
+                    "description": "Its media type, when it matters to the package."
+                  }
+                },
+                "required": [
+                  "path"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Every file of the version, the files the manifest launches among them."
+            },
+            "mode": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "serve to serve it at once, stage (the default) to have every runner prepare it first."
+            },
+            "expected_version": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "The latest version you read; the publish is refused when another was published since. Leave out for the first."
+            },
+            "note": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A note kept with the version."
+            },
+            "depends_on": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null,
+              "description": "Runtime packages this one needs, as name@range."
+            }
+          },
+          "required": [
+            "package",
+            "channel",
+            "manifest",
+            "files"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "package": {
+              "type": "string"
+            },
+            "channel": {
+              "type": "string"
+            },
+            "version": {
+              "type": "integer"
+            },
+            "changed": {
+              "type": "boolean"
+            },
+            "mode": {
+              "type": "string"
+            },
+            "signature": {
+              "type": "string"
+            },
+            "uploaded": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "package",
+            "channel",
+            "version",
+            "changed",
+            "mode",
+            "signature",
+            "uploaded"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-definitions",
+            "writes-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "channel_list",
+      "tool": {
+        "name": "channel_list_on_runner",
+        "description": "Lists the channels this Runner serves, with the packages each serves and their versions, on the development runner [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "channels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "channel": {
+                    "type": "string"
+                  },
+                  "packages": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "channel",
+                  "packages"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "channels"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "task_list",
+      "tool": {
+        "name": "task_list_on_runner",
+        "description": "Lists the tasks this Runner schedules: when each runs next, its last run, and whether it is paused, on the development runner [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "package": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the tasks of this package."
+            },
+            "channel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the tasks of this channel."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "package": {
+                    "type": "string"
+                  },
+                  "channel": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "next_due": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "running": {
+                    "type": "integer"
+                  },
+                  "queued": {
+                    "type": "integer"
+                  },
+                  "paused": {
+                    "type": "boolean"
+                  },
+                  "last_run": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "last_outcome": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "problem": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ddl": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "package",
+                  "channel",
+                  "task",
+                  "version",
+                  "next_due",
+                  "running",
+                  "queued",
+                  "paused",
+                  "last_run",
+                  "last_outcome",
+                  "problem",
+                  "ddl"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "tasks"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "task_run",
+      "tool": {
+        "name": "task_run_on_runner",
+        "description": "Starts a run of a task now, apart from its schedule; run show tells how it went, on the development runner [Target writes (data only)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "package": {
+              "type": "string",
+              "description": "The task's package."
+            },
+            "channel": {
+              "type": "string",
+              "description": "The channel it runs in."
+            },
+            "task": {
+              "type": "string",
+              "description": "The task's name, as task list gives it."
+            },
+            "inputs": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": {
+                "type": "string"
+              },
+              "default": null,
+              "description": "The task's inputs by name, as text."
+            },
+            "dry_run": {
+              "type": "boolean",
+              "default": false,
+              "description": "A dry run: the task reads and changes nothing it keeps. Only a task that declares one takes it."
+            }
+          },
+          "required": [
+            "package",
+            "channel",
+            "task"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "task": {
+              "type": "string"
+            },
+            "run": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "task",
+            "run"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-data",
+            "writes-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "task_pause",
+      "tool": {
+        "name": "task_pause_on_runner",
+        "description": "Pauses a task's schedule: it is not started on its schedule until it is resumed, on the development runner [Target writes (data only)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "package": {
+              "type": "string",
+              "description": "The task's package."
+            },
+            "channel": {
+              "type": "string",
+              "description": "The channel it runs in."
+            },
+            "task": {
+              "type": "string",
+              "description": "The task's name, as task list gives it."
+            }
+          },
+          "required": [
+            "package",
+            "channel",
+            "task"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "task": {
+              "type": "string"
+            },
+            "paused": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "task",
+            "paused"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-data",
+            "writes-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "task_resume",
+      "tool": {
+        "name": "task_resume_on_runner",
+        "description": "Resumes a task's schedule after a pause, on the development runner [Target writes (data only)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "package": {
+              "type": "string",
+              "description": "The task's package."
+            },
+            "channel": {
+              "type": "string",
+              "description": "The channel it runs in."
+            },
+            "task": {
+              "type": "string",
+              "description": "The task's name, as task list gives it."
+            }
+          },
+          "required": [
+            "package",
+            "channel",
+            "task"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "task": {
+              "type": "string"
+            },
+            "paused": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "task",
+            "paused"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-data",
+            "writes-data"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "run_list",
+      "tool": {
+        "name": "run_list_on_runner",
+        "description": "Lists the runs of this Runner's tasks, newest first, on the development runner [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "package": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the runs of this package."
+            },
+            "channel": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the runs in this channel."
+            },
+            "task": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the runs of this task; it needs the package and the channel."
+            },
+            "outcome": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the runs that ended so: succeeded, failed, cancelled and the others the Runner records."
+            },
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How many, newest first: 1 to 500, 50 when left out."
+            }
+          },
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "runs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "package": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "package_version": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "channel": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "outcome": {
+                    "type": "string"
+                  },
+                  "started": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "finished": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date-time"
+                  },
+                  "failure": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "isolation": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "package",
+                  "package_version",
+                  "channel",
+                  "task",
+                  "outcome",
+                  "started",
+                  "finished",
+                  "failure",
+                  "isolation"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "runs"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "run_show",
+      "tool": {
+        "name": "run_show_on_runner",
+        "description": "Shows one run and its log: how it ended, or the lines it has written so far, on the development runner [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string",
+              "description": "The run's id."
+            },
+            "after": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "The id of the last log line read; the lines after it are given."
+            }
+          },
+          "required": [
+            "run"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "package": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "package_version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "channel": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "task": {
+                  "type": "string"
+                },
+                "outcome": {
+                  "type": "string"
+                },
+                "started": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "finished": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "failure": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "isolation": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "package",
+                "package_version",
+                "channel",
+                "task",
+                "outcome",
+                "started",
+                "finished",
+                "failure",
+                "isolation"
+              ],
+              "additionalProperties": false
+            },
+            "log": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer"
+                  },
+                  "at": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "at",
+                  "level",
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "run",
+            "log"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "service": "runner",
+      "operation": "run_cancel",
+      "tool": {
+        "name": "run_cancel_on_runner",
+        "description": "Stops a run: one not started is cancelled, one that runs is asked to stop; it is not retried, on the development runner [Target writes (data only)]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string",
+              "description": "The run's id."
+            }
+          },
+          "required": [
+            "run"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "run": {
+              "type": "string"
+            },
+            "task": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "state": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "run",
+            "task",
+            "state"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "traits": [
+            "reads-data",
+            "writes-data"
           ]
         }
       }

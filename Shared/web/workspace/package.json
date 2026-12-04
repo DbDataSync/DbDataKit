@@ -30,10 +30,17 @@
     "vitest": "^5.0.1"
   },
   "dbdatakit": {
-    "docs": {
-      "id": "sync",
-      "title": "DbDataSync",
-      "dir": "../../../DbDataSync/docs"
-    }
+    "docs": [
+      {
+        "id": "sync",
+        "title": "DbDataSync",
+        "dir": "../../../DbDataSync/docs"
+      },
+      {
+        "id": "build",
+        "title": "DbDataBuild",
+        "dir": "../../../DbDataBuild/docs"
+      }
+    ]
   }
 }

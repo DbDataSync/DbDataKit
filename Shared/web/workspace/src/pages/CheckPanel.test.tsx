@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { CheckResult } from '../api'
-import { checkLine, checkVerdict, publishesTo } from '../model'
+import { checkLine, checkVerdict, diagnosticDocs, publishesTo } from '../model'
 import { CheckResultView } from './CheckPanel'
 
 const broken: CheckResult = {
@@ -33,6 +33,18 @@ describe('a check of a draft', () => {
     expect(renderToStaticMarkup(<CheckResultView result={broken} />)).not.toContain('wsp-check-open')
     expect(checkLine(broken.diagnostics[0]!)).toBe('models/marts/orders.yml:29 DDB-101: YAML syntax error: <bad>')
     expect(checkLine(broken.diagnostics[1]!)).toBe('DDB-210: No description.')
+  })
+
+  it('links a code of Build\'s to its section of Build\'s diagnostic codes, in a new tab, and leaves any other code as text', () => {
+    const mixed: CheckResult = { kind: 'build', ok: false, diagnostics: [...broken.diagnostics, { severity: 'error', code: 'DBD-WS-SYNC-SECRET', message: 'Not a reference.', file: null, line: null }] }
+    for (const html of [renderToStaticMarkup(<CheckResultView result={mixed} onOpen={() => {}} />), renderToStaticMarkup(<CheckResultView result={mixed} />)]) {
+      expect(html).toMatch(/<a href="\/docs\/build\/reference\/diagnostics#ddb-101" target="_blank"[^>]*>DDB-101<\/a>/)
+      expect(html).toContain('href="/docs/build/reference/diagnostics#ddb-210"')
+      expect(html).not.toContain('#dbd-ws')
+      expect(html).toContain('DBD-WS-SYNC-SECRET: Not a reference.')
+    }
+    expect(diagnosticDocs('DDB-104')).toBe('/docs/build/reference/diagnostics#ddb-104')
+    expect(diagnosticDocs('DBD-INT-CS1002')).toBeNull()
   })
 
   it('a sound draft shows the verdict and no findings', () => {

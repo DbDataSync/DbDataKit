@@ -21,7 +21,7 @@ so a seed differs from a sample only in where it lives and that it is published 
   DuckDB under the sample run's settings (no extension, no file outside `seeds/`, a warning for a file over 10 MB) and refuse, naming the file, a
   seed that reads `seed` or `scale`, a table file with `hints:`, a seed whose table is not in the model or has no key there, a query whose columns
   differ from the model, and repeated or missing keys. `SeedTarget.PlanAsync` counts a load's inserts, updates and deletes per table without
-  changing the target (what SEEDS-4 shows); `SeedTarget.ApplyAsync` makes the target tables match by key in one transaction, through the caller's
+  changing the target (what a deploy's dry run shows); `SeedTarget.ApplyAsync` makes the target tables match by key in one transaction, through the caller's
   `WriteGate`, on DuckDB, SQL Server and PostgreSQL. A load that would delete more of a table's rows than the seed's delete guard allows (by default half;
   `seeds/delete-guards.yaml` sets a seed's guard in the shape of Sync's reconcile guard) is refused, naming the seed's file, its table and the counts,
   unless the caller names the seed as confirmed. The caller passes the model's tables as `TableShape`s, a gate over the target's connection and
@@ -41,8 +41,12 @@ so a seed differs from a sample only in where it lives and that it is published 
   (`ModelSeeds.FilesOf`, written by the Workspace's store kind). The model's `deploy` task loads them after it creates or expands the tables, through
   the loader the `dbdatastore` runtime sets (`StoreSeeds`, `DbDataStore/src/DbDataStore.Server`), and its report's `seeds` lists what each seed
   changed. The loader applies the project's delete guards and keeps the target's version column (`SeedLoadOptions`). The Store's runtime and zip carry the DuckDB engine.
-  `StoreSeedsDeployTests` loads two versions on SQL Server and PostgreSQL. The Workspace's Deploy tab of a store project shows nothing of
-  `deploy-report.seeds` yet (SEEDS-4).
+  `StoreSeedsDeployTests` loads two versions on SQL Server and PostgreSQL. `ModelSeedSet` (`DbDataKit.SampleData`) picks a model's own seeds and
+  their tables' shapes, for the deploy and for the Workspace.
+- **The Seeds tab** (`DbDataWorkspace/README.md`, "A project's seeds"): a build or store draft's tab lists each seed with its table, row count, key,
+  delete guard and first rows in the grid, run in the Workspace server as a deploy runs them (`WorkspaceSeeds`, route `POST .../{id}/seeds`, relayed
+  by the console), and adds a seed for a table of the model. A store project's model `deploy` dry run on a Runner's channel lists each seed's planned
+  inserts, updates and deletes there and on the Deploy tab. A build project's planned changes are not shown yet (SEEDS-4).
 - On SQL Server the staging table takes the target columns' collations, so a Build table (`Latin1_General_100_CI_AS`) loads without a collation
   conflict against `tempdb`'s default.
 
@@ -50,7 +54,7 @@ so a seed differs from a sample only in where it lives and that it is published 
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SEEDS-4 | An editor screen: a Seeds tab in the build and store project Designers lists each seed with its table and rows (in `@dbdatakit/data-grid`'s grid, a `.yaml` seed edited with its table-file editor, as the Workspace's Files opens it), runs a seed to preview what a deploy would load, and shows the deploy's planned inserts, updates and deletes against a channel. | none | M | a browser story adds a seed, previews it and sees the planned changes, in CI |
+| SEEDS-4 | The Seeds tab shows a build project's planned inserts, updates and deletes against a channel (a store project's are shown: the model's `deploy` dry run lists `deploy-report.seeds` on the Seeds and Deploy tabs). It needs the operations package built and deployed by the Workspace and the console (AUTHORING-1), a run of its task `seeds` as a dry run from the console (`/api/deploys/{id}/runs` passes no dry run to the Runner today), and a step from `SeedsJob` that records each seed's counts (it logs them only as lines today); the tab then starts that dry run on a channel and lists the counts as the store project's does | AUTHORING-1 | M | the browser story `workspace-seeds.spec.ts` gains a build project that previews a seed and sees its planned changes on a channel, in CI |
 | SEEDS-5 | **The seed delete guard on the deploy's screen and in the `seeds` task (low priority):** the deploy's review (SEEDS-4) highlights a seed whose load the guard refuses (`SeedChanges.GuardRefuses` from `SeedTarget.PlanAsync` with `SeedLoadOptions`) and asks for a confirmation of that seed, the same in every channel, and passes it as `SeedLoadOptions.Confirmed`; the operations package's task `seeds` (`SeedsJob`) takes the confirmation as an input naming the confirmed seeds' tables, and the Store model's `deploy` task the same. The guard itself is built: `SeedGuards` reads `seeds/delete-guards.yaml`, and a load past a guard throws `SeedDeleteGuardException` naming the file, the table and the counts (`Shared/src/DbDataKit.SampleData/README.md`, "Seeds") | SEEDS-4 | S | SEEDS-4's screen test shows the highlight and loads the seed once confirmed; a run of the task `seeds` with that input loads a seed its guard refuses, on SQL Server and PostgreSQL |
 | SEEDS-7 | One reader for a delete guard's YAML: the mapping of a guard (`{mode: ratio, maxRatio: 0.2}`, `{mode: none}`) moves next to `DeleteGuard` in `DbDataKit.Transfer`, read with `StrictYamlReader` (`DbDataKit.Config.Yaml`); `SeedGuards` (`DbDataKit.SampleData`) reads `seeds/delete-guards.yaml` with it, and Sync's reconcile guard uses it in place of its own `DeleteGuardYamlConverter` (`DbDataKit.Sync.Core`), so the two files read the same way with the same messages | none | S | the seed guard tests and Sync's configuration tests pass on the shared reader; `DeleteGuardYamlConverter` is removed; in CI |
 | SEEDS-8 | **Later:** the planner plans a seed's table like a built table: a mapped model that has a seed is created and expanded by the reviewed plan (`apply_plan`), and the `seeds` task only loads rows (today the seed load creates a missing table itself and never alters one: `DbDataBuild/docs/operations.md`, "The `seeds` task") | none | M | a plan of a project whose mapped model has a seed creates the table, and a model change expands it through the plan; `seeds` then loads rows only; in CI |
@@ -84,11 +88,32 @@ from `ref.country` and never fail a join on a code that does not exist.
 
 A store project's seeds of an effective-dated entity (a key with several rows) and of a model with `instances: column` are refused today, naming the file (`Shared/src/DbDataKit.DataModel.Runner/README.md`). The owner, 2026-12-03, kept this as built, "with an open design question (seeds for dated entities / shared-table instances)". Open: whether a dated entity's seed supplies every dated row of a key, and whether an instance's seeds load once per instance (and from which folder).
 
+## Proposed decisions
+
+### SEEDS-P19: the Seeds tab sits beside Files, because build and store projects have no Designer
+
+Default, awaiting the owner. The task asked for a Seeds tab "in the build and store project Designers", but only a sync project has a Designer; a
+build or store draft has Files with a row of tabs under it (Changes, History, Check, and its kind's tabs such as Models, Sample and Deploy). The tab
+was added to that row: Ana opens a store draft, clicks **Seeds** next to **Sample** and **Deploy**, and a seed's file opens in Files above the tab.
+
+- Keep it there (recommended): it is where a store project's Sample and Deploy tabs already are, and it needs no Designer.
+- Move it into a Designer once build and store projects have one (no subject plans one today).
+
+### SEEDS-P20: the Workspace runs a draft's seeds with no time limit
+
+Default, awaiting the owner. **Preview** runs the seeds in the Workspace server's own process, in an in-memory DuckDB reading only `seeds/` and
+`models/`, as the store Sample tab does, with no time limit. A seed query that reads a 50 MB CSV under `seeds/files/` keeps the call open until
+DuckDB finishes; Build's engine calls stop after 120 seconds (`build_time_limit_seconds`).
+
+- Leave it as the Sample tab is (recommended for now): a seed reads only its own files, and the server warns for a file over 10 MB.
+- Give both the seeds and the samples the Build engine's time limit, as one change to both routes.
+
 ## Needs from other subjects
 
 - SAMPLEDATA: the shared runner, format and layout in `Shared/` (its move of Build's seeds and generator).
 - AUTHORING-1: when the control service deploys a Build version to a channel, it runs the operations package's task `seeds` after `apply_plan` (also
   when nothing is planned), and the Runs tab offers `seeds` with its input `connection`. Today nothing runs the seed load when a version is deployed.
+- AUTHORING-1: the Workspace builds the operations package, so the Seeds tab can run its task `seeds` as a dry run on a channel (SEEDS-4).
 
 ## Shared areas touched
 

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ErrorBanner, useIsAdmin } from '@dbdatakit/shell'
 import { gatewayApi } from '../api'
 import { GatewayShell } from '../GatewayShell'
+import type { Overview } from '../types'
 
 function Figure({ label, value, testId, warn }: { label: string; value: string | number; testId: string; warn?: boolean }) {
   return (
@@ -17,6 +18,11 @@ function duration(seconds: number) {
   return seconds < 172800 ? `${Math.round(seconds / 3600)} h` : `${Math.round(seconds / 86400)} days`
 }
 
+/** The line under the title: the version, how long it has been up and the addresses Flight SQL listens on. */
+export function versionNote(o: Overview) {
+  return `Version ${o.version}, up ${duration(o.uptime_seconds)}, serving Flight SQL on ${o.flightsql.listen.join(', ')}.`
+}
+
 /** What this gateway is, how long it has been up, how busy and how troubled it is, and what it last told the feed. */
 export function OverviewPage() {
   const isAdmin = useIsAdmin()
@@ -28,7 +34,7 @@ export function OverviewPage() {
       <div className="pane" data-testid="gateway-overview">
         <div className="page-head">
           <h1 className="page-title">DbDataGateway</h1>
-          <span className="page-note" data-testid="gateway-version">{o ? `Version ${o.version}, up ${duration(o.uptime_seconds)}, serving Flight SQL on ${o.listen}.` : ''}</span>
+          <span className="page-note" data-testid="gateway-version">{o ? versionNote(o) : ''}</span>
         </div>
         <ErrorBanner error={overview.error} />
         {o && (

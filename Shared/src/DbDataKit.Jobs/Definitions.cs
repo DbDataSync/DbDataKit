@@ -1,4 +1,5 @@
 using System.Reflection;
+using DbDataKit.Jobs.Api;
 
 namespace DbDataKit.Jobs;
 
@@ -155,134 +156,58 @@ public sealed class Slot<TConnection> : SlotBase
     }
 }
 
-/// <summary>A counter a job declares once, as a static value; <see cref="DbDataKit.Jobs.RunnerJob{TInput,TProgress,TSlots}"/> counts against it.</summary>
-public sealed record Counter(string Name);
-
-/// <summary>What DbDataKit.Jobs does with a unit that throws.</summary>
-public enum OnFailure
-{
-    /// <summary>Record it failed, go on with the others; the run ends <c>CompletedWithFailures</c> (the default).</summary>
-    Continue,
-    /// <summary>Stop at the first failure: the rest are recorded skipped and the run fails with that unit's error.</summary>
-    Stop,
-}
-
-public sealed record UnitOptions(OnFailure OnFailure = OnFailure.Continue);
-
 /// <summary>Declares steps: <c>Step.Value&lt;TIn, TOut&gt;(name, key)</c> and <c>Step.Stream&lt;TIn&gt;(name, key)</c>, as static values next to the job.</summary>
 public static class Step
 {
     /// <summary>A step whose result is a small typed value, kept as JSON. <typeparamref name="TOut"/> has to round-trip through System.Text.Json.</summary>
-    public static ValueStep<TIn, TOut> Value<TIn, TOut>(string name, Func<TIn, string> key) => new(name, key);
-
-    /// <summary>A step whose result is a payload written in chunks, never held in memory (a <see cref="PayloadRef"/>).</summary>
-    public static StreamStep<TIn> Stream<TIn>(string name, Func<TIn, string> key, string? mediaType = null) => new(name, key, mediaType);
-}
-
-/// <summary>What DbDataKit.Jobs needs of a step definition without its types.</summary>
-public abstract class StepDefinition
-{
-    private protected StepDefinition(string name)
+    public static ValueStep<TIn, TOut> Value<TIn, TOut>(string name, Func<TIn, string> key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        Name = name;
+        ArgumentNullException.ThrowIfNull(key);
+        return new(name, key);
     }
 
-    public string Name { get; }
-
-    /// <summary>The input type, as the manifest lists it.</summary>
-    public abstract Type InputType { get; }
-
-    /// <summary>The result type: the value's type, or <see cref="PayloadRef"/> for a stream.</summary>
-    public abstract Type ResultType { get; }
-
-    public abstract bool IsStream { get; }
-}
-
-public sealed class ValueStep<TIn, TOut> : StepDefinition
-{
-    private readonly Func<TIn, string> _key;
-
-    internal ValueStep(string name, Func<TIn, string> key)
-        : base(name)
+    /// <summary>A step whose result is a payload written in chunks, never held in memory (an <see cref="IPayload"/>).</summary>
+    public static StreamStep<TIn> Stream<TIn>(string name, Func<TIn, string> key, string? mediaType = null)
     {
-        _key = key ?? throw new ArgumentNullException(nameof(key));
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        ArgumentNullException.ThrowIfNull(key);
+        return new(name, key, mediaType);
     }
-
-    public override Type InputType => typeof(TIn);
-
-    public override Type ResultType => typeof(TOut);
-
-    public override bool IsStream => false;
-
-    public string KeyOf(TIn input) => _key(input) ?? throw new InvalidOperationException($"The key function of the step '{Name}' returned null.");
-}
-
-public sealed class StreamStep<TIn> : StepDefinition
-{
-    private readonly Func<TIn, string> _key;
-
-    internal StreamStep(string name, Func<TIn, string> key, string? mediaType)
-        : base(name)
-    {
-        _key = key ?? throw new ArgumentNullException(nameof(key));
-        MediaType = mediaType;
-    }
-
-    public override Type InputType => typeof(TIn);
-
-    public override Type ResultType => typeof(PayloadRef);
-
-    public override bool IsStream => true;
-
-    public string? MediaType { get; }
-
-    public string KeyOf(TIn input) => _key(input) ?? throw new InvalidOperationException($"The key function of the step '{Name}' returned null.");
 }
 
 /// <summary>Declares units: <c>Unit.Of&lt;Customer&gt;("customer", c =&gt; c.Id)</c>.</summary>
 public static class Unit
 {
-    public static Unit<T> Of<T>(string name, Func<T, string> key) => new(name, key);
-}
-
-/// <summary>What DbDataKit.Jobs needs of a unit definition without its type.</summary>
-public abstract class UnitDefinition
-{
-    private protected UnitDefinition(string name)
+    public static Unit<T> Of<T>(string name, Func<T, string> key)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
-        Name = name;
+        ArgumentNullException.ThrowIfNull(key);
+        return new(name, key);
     }
-
-    public string Name { get; }
-
-    public abstract Type ItemType { get; }
 }
 
-public sealed class Unit<T> : UnitDefinition
+/// <summary>The key of one input or item, checked: a definition whose key function returns null fails naming it.</summary>
+internal static class DefinitionKeys
 {
-    private readonly Func<T, string> _key;
+    public static string KeyOf<TIn, TOut>(this ValueStep<TIn, TOut> step, TIn input) =>
+        step.Key(input) ?? throw new InvalidOperationException($"The key function of the step '{step.Name}' returned null.");
 
-    internal Unit(string name, Func<T, string> key)
-        : base(name)
-    {
-        _key = key ?? throw new ArgumentNullException(nameof(key));
-    }
+    public static string KeyOf<TIn>(this StreamStep<TIn> step, TIn input) =>
+        step.Key(input) ?? throw new InvalidOperationException($"The key function of the step '{step.Name}' returned null.");
 
-    public override Type ItemType => typeof(T);
-
-    public string KeyOf(T item) => _key(item) ?? throw new InvalidOperationException($"The key function of the unit '{Name}' returned null.");
+    public static string KeyOf<T>(this Unit<T> unit, T item) =>
+        unit.Key(item) ?? throw new InvalidOperationException($"The key function of the unit '{unit.Name}' returned null.");
 }
 
 /// <summary>Finds the steps, units and counters a job class declares, so the console and the manifest can list them without running anything.</summary>
 public static class JobDeclarations
 {
     /// <summary>The steps, units and counters declared as static fields next to the job (see <see cref="Holders"/>).</summary>
-    public static (IReadOnlyList<StepDefinition> Steps, IReadOnlyList<UnitDefinition> Units, IReadOnlyList<Counter> Counters) Find(Type job)
+    public static (IReadOnlyList<IStepDefinition> Steps, IReadOnlyList<IUnitDefinition> Units, IReadOnlyList<Counter> Counters) Find(Type job)
     {
-        var steps = new List<StepDefinition>();
-        var units = new List<UnitDefinition>();
+        var steps = new List<IStepDefinition>();
+        var units = new List<IUnitDefinition>();
         var counters = new List<Counter>();
         foreach (var holder in Holders(job))
             foreach (var field in holder.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly))
@@ -290,8 +215,8 @@ public static class JobDeclarations
                 var value = field.GetValue(null);
                 switch (value)
                 {
-                    case StepDefinition step when steps.All(s => s.Name != step.Name): steps.Add(step); break;
-                    case UnitDefinition unit when units.All(u => u.Name != unit.Name): units.Add(unit); break;
+                    case IStepDefinition step when steps.All(s => s.Name != step.Name): steps.Add(step); break;
+                    case IUnitDefinition unit when units.All(u => u.Name != unit.Name): units.Add(unit); break;
                     case Counter counter when counters.All(c => c.Name != counter.Name): counters.Add(counter); break;
                 }
             }

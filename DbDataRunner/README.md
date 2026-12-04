@@ -89,6 +89,7 @@ The runner serves the channels `prod` and `dev` by default (`--channels`, or `DB
 
 | Call | What |
 | --- | --- |
+| `GET /api/v1/operations`, `POST /api/v1/operations/<noun>/<verb>` | the Runner's operations, which the console offers to agents on its `/mcp` ([docs/agent-tools.md](../docs/agent-tools.md#the-runners-tools)): `package list`, `show` and `publish`, `channel list`, `task list`, `run`, `pause` and `resume`, `run list`, `show` and `cancel`. A call runs as the person the token names, with the role each operation needs (viewer to read, operator to start, pause and cancel, an administrator to publish), and is written to `management-audit.log` as theirs |
 | `GET /api/v1/status` | the state engine, the channels served, what this machine reports (`memory_limit`, `cpu_limit`, `os`, `network`), this process's instance id and every task's status: next due, last run, what is running or waiting, whether it is paused |
 | `GET /api/v1/instances[?all=true]` | the group's live instances (host, version, labels with their source, capabilities, items running); `all=true` adds the ones that are gone or silent past their lease, marked `live: false`, which is how the console shows a runner that left |
 | `GET /api/v1/instances/<id>/labels`, `PUT /api/v1/instances/<id>/labels` with `labels` | the labels of an instance with who set each (viewer); the second sets the administrator's labels of a running instance to exactly the list (an administrator; each change audited as `runner.label.add` or `remove`; a label that is not one, one the machine reports, more than 32 or a gone instance is refused) |
@@ -245,7 +246,10 @@ Each run records how it ran (`isolation` and `isolation_note` of `GET /api/v1/ru
 or `waiting`, and the package list names the waiting versions (`waiting_versions`).
 
 The `sandbox:` section of `server.yaml` says where the launcher is and what happens when it does not answer ([docs/sandbox.md](../docs/sandbox.md#the-services-settings)).
-A Runner on Windows runs no task in the sandbox: it treats the sandbox as missing, and `sandbox.missing` decides.
+A Runner on Windows runs the same task in the same Linux container, in the wslc session of the launcher's service `DbDataSandbox`. There the
+task's connections reach `runner.sock` through the launcher's relay in the container, since a socket in a folder shared from Windows does not
+reach Windows ([docs/sandbox.md](../docs/sandbox.md#the-runs-one-channel-on-windows)). wslc is for development and test installs; run production
+Runners on Linux.
 
 ## Where the Runner connects
 
@@ -317,6 +321,7 @@ connections:
   audit: all              # or refusals
   max_connections: 16
   max_data_handles: 64
+  allow_any_host: false
 ```
 
 - `audit: all`, the default: the audit has an entry for every call (`connection.open`, `connection.http.page`, `connection.files.write`, ...).
@@ -326,6 +331,9 @@ connections:
   the audit grows faster than you want to keep it.
 - `max_connections`, 16 by default: how many connections one run may hold open at once.
 - `max_data_handles`, 64 by default: how many files and query results one run may hold open at once.
+- `allow_any_host`, `false` by default: whether the Runner opens an HTTP connection whose `hosts.extra` is `["*"]`, which reaches any host.
+  Set it to `true` only when a job has to follow addresses no one can list in advance. With `false`, the Runner refuses to open such a connection
+  with the code `any-host-not-allowed` ([docs/integrations.md](../docs/integrations.md#which-hosts-an-http-connection-may-reach)).
 
 A call that would open one handle more than its limit is refused in the task with the code `handle-limit`. Each limit is a whole number from 1
 to 4096. A file without the section, or a key left out, takes the default. The Runner reads the section when it starts. A key the section does

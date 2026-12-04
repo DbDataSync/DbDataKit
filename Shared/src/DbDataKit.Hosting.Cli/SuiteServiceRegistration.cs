@@ -58,6 +58,8 @@ public static class SuiteServiceRegistration
             Description = service.Description,
             BinaryPath = binaryPath,
             Version = version,
+            // the .NET host writes to the Application log under its program's name, which the install registers as a source
+            EventLogSource = service.Program,
             // the service runs the server, with its folder named so it does not depend on the account's profile; the Gateway reads its folder from
             // the service's environment
             Arguments = isGateway

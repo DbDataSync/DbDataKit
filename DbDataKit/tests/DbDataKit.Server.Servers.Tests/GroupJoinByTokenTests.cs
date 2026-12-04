@@ -86,7 +86,7 @@ public sealed class GroupJoinByTokenTests
         Directory.CreateDirectory(Path.Combine(directory, "config", "gateway"));
         Directory.CreateDirectory(Path.Combine(directory, "config", "connections"));
         File.WriteAllText(Path.Combine(directory, "config", "server.yaml"),
-            $"schemaVersion: 2\ntls: {{ mode: selfSigned }}\npublic:\n  listen: https://{host}:{ports.Public}\nlisten: https://{host}:{ports.Flight}\nmanagement:\n  listen: https://{host}:{ports.Management}\n");
+            $"schemaVersion: 2\ntls: {{ mode: selfSigned }}\npublic:\n  listen: https://{host}:{ports.Public}\nflightsql:\n  listen: https://{host}:{ports.Flight}\nmanagement:\n  listen: https://{host}:{ports.Management}\n");
         File.WriteAllText(Path.Combine(directory, "config", "gateway", "auth.yaml"), "jwt:\n  signingKey: servers-e2e-signing-key-0123456789abcdef\n  audience: api://servers-e2e\n");
         // the server's address only: a pass-through session connects with the caller's login
         var source = engine == "mssql"

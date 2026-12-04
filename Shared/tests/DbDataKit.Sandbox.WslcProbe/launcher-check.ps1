@@ -2,13 +2,17 @@
 #   1. builds our runtime image (DbDataSandbox/runtime-image) with the wslc command and saves it to a file;
 #   2. runs the launcher as this account on a pipe of its own (wslc-probe launcher): isolation, the time limit, an image that runs as root refused;
 #   3. installs dbdatakit-sandbox as the Windows service DbDataSandbox under NT SERVICE\DbDataSandbox, gives it the image as a file in its images
-#      folder, starts it and sends it the same runs through its pipe (wslc-probe client).
+#      folder, starts it and sends it the same runs through its pipe (wslc-probe client);
+#   4. with -RunnerTests, runs the Runner's test of a task written for hosted connections in that service's wslc container: the task reaches its
+#      slot through the Runner over the launcher's relay, and has no network, no login and no file outside its folders (SandboxedTaskTests).
 # Each run writes <Root>\out\<mode>-<account>.txt; the script prints every file and fails when a check did not pass. It removes the service and
 # the launcher's folder when it ends.
 param(
     [Parameter(Mandatory)] [string] $Probe,       # the published wslc-probe.exe
     [Parameter(Mandatory)] [string] $Launcher,    # the published dbdatakit-sandbox.exe (Windows build)
     [Parameter(Mandatory)] [string] $ImageContext, # DbDataSandbox/runtime-image
+    [string] $RunnerTests,                          # the built DbDataKit.Runner.Execution.Tests.exe; step 4 runs only with it
+    [string] $RunnerTestArguments = '',             # the job's retry and report options, given to that suite
     [string] $Root = 'C:\wslcprobe'
 )
 $ErrorActionPreference = 'Stop'
@@ -65,7 +69,21 @@ try {
         $failures.Add('the launcher as the Windows service under NT SERVICE\DbDataSandbox')
         "--- application events since $since"
         Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $since } -ErrorAction SilentlyContinue |
-            Select-Object -First 30 | ForEach-Object { "$($_.TimeCreated) $($_.ProviderName) $($_.Id) $($_.Message)" }
+            Select-Object -First 30 | ForEach-Object { "$($_.TimeCreated) $($_.ProviderName) $($_.Id) $(if ($_.Message) { $_.Message } else { ($_.Properties | ForEach-Object { $_.Value }) -join ' | ' })" }
+    }
+
+    if ($RunnerTests) {
+        "== 4. A Runner's hosted task in the service's wslc container"
+        $env:DBDATAKIT_TEST_SANDBOX_PIPE = 'dbdatakit-sandbox'
+        $env:DBDATAKIT_TEST_SANDBOX_ROOT = $launcherRoot
+        $since = Get-Date
+        & $RunnerTests --filter-method '*In_the_launchers_container_a_hosted_task*' @($RunnerTestArguments -split ' ' | Where-Object { $_ })
+        if ($LASTEXITCODE) {
+            $failures.Add("a Runner's hosted task in the service's wslc container (exit $LASTEXITCODE)")
+            "--- application events since $since"
+            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = $since } -ErrorAction SilentlyContinue |
+                Select-Object -First 30 | ForEach-Object { "$($_.TimeCreated) $($_.ProviderName) $($_.Id) $(if ($_.Message) { $_.Message } else { ($_.Properties | ForEach-Object { $_.Value }) -join ' | ' })" }
+        }
     }
 }
 finally {

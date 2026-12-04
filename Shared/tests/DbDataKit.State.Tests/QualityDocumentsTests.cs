@@ -1,3 +1,5 @@
+using DbDataKit.Jobs.Api;
+
 namespace DbDataKit.State.Tests;
 
 /// <summary>Plan 23a FQ17: what a server sends a console about its checks (<see cref="QualityDocuments"/>) and the store's list of every status, on every state engine.</summary>

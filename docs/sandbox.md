@@ -98,6 +98,9 @@ A caller sends one JSON request per run:
 - `readOnly`: folders under the launcher's `shared` folder. Each is bound read-only at `/input/<path>`.
 - `variables`: the run's environment, name to value. Names are letters, digits and underscores, not starting with a digit.
 - `memoryMb`, `cpus`, `processes`, `timeoutSeconds`: the run's limits, each at most its ceiling under `limits`.
+- `relay`: on Windows only, the name of a Unix socket the caller listens on in the run's folder, such as `runner.sock`: 1 to 64 lower-case
+  letters, digits, `.`, `-` and `_`. The launcher carries the run's connections to it ("The run's one channel on Windows"). A launcher on
+  Linux refuses the field, since a run there reaches a socket in its folder at `/work/<name>` itself.
 
 The launcher refuses a request before it calls the container platform when it holds:
 
@@ -243,7 +246,8 @@ What the install does:
 - It copies the program to `%ProgramFiles%\DbDataKit\sandbox` (`--to` names another folder).
 - It writes `%ProgramData%\DbDataKit\sandbox\sandbox.yaml`, or adds the account to the file that is there.
 - It gives the folder `%ProgramData%\DbDataKit\sandbox` to SYSTEM, the Administrators and the service's account alone.
-- It registers the service `DbDataSandbox`. It does not start it.
+- It registers the service `DbDataSandbox`, and the source `dbdatakit-sandbox` in the Application event log, where the service writes what it
+  would print. It does not start the service.
 
 The install changes no machine-wide wslc setting. "Hardening a machine used only by the suite" lists the two an administrator may set.
 
@@ -262,11 +266,15 @@ session:                  # the one wslc session every run's container starts in
   storage: C:\ProgramData\DbDataKit\sandbox\session
   memory_mb: 4096
   cpus: 2
+relay:                    # the relay that carries a run's connections to its caller
+  program: C:\Program Files\DbDataKit\sandbox\relay   # the folder of dbdatakit-sandbox-relay.dll
+  start_seconds: 30       # how long a run's relay may take to listen
 limits:
   timeout_seconds: 600
 ```
 
-The values above, apart from `runtimes` and `serve`, are the defaults. `socket`, `socket_group`, `platform`, `runtime` and `sandbox_uid` are not
+The values above, apart from `runtimes` and `serve`, are the defaults. The default of `relay.program` is the folder `relay` beside the
+launcher's own program, where the install puts the relay. `socket`, `socket_group`, `platform`, `runtime` and `sandbox_uid` are not
 used on Windows.
 
 A Runner or a Workspace on Windows reaches the launcher at `\\.\pipe\dbdatakit-sandbox` and `%ProgramData%\DbDataKit\sandbox` unless its
@@ -285,7 +293,8 @@ machine. The launcher then reads each caller's account from its connection and r
 `The launcher does not serve the account S-1-5-21-…-1001; it serves S-1-5-80-….`
 
 A run's folder belongs to the launcher's account, SYSTEM and the Administrators, and the caller's account may change what is in it. No other
-account reaches it.
+account reaches it. The accounts under `serve` may read the `shared` folder, as every account may on Linux, so a caller can check a folder it
+shared against the files it made it from. Only the launcher writes there.
 
 ### The session and its containers
 
@@ -317,7 +326,38 @@ file instead: save it (`wslc save -o dotnet.tar <image>`) and put it in `images\
 into its session when it starts.
 
 When the launcher starts, it removes the containers and run folders an earlier launcher left behind, then runs a probe container. A probe that
-fails stops the start; the Application event log says why.
+fails stops the start; the Application event log says why, under the source `dbdatakit-sandbox`.
+
+### The run's one channel on Windows
+
+A task the Runner runs in the sandbox talks to the Runner over a Unix socket. On Linux the Runner listens on `runner.sock` in the run's folder,
+and the task connects to it at `/work/runner.sock`. A wslc container sees the run's folder through a file share from Windows, and a socket in a
+shared folder does not reach Windows. So on Windows the launcher carries the run's connections itself, through a relay inside the container:
+
+1. The Runner asks for the run with `"relay": "runner.sock"` and listens on `runner.sock` in the run's folder, as on Linux.
+2. The launcher starts the container with no network, as for any run. Its first process is the relay program,
+   `dotnet /sandbox/relay/dbdatakit-sandbox-relay.dll`, from the launcher's `relay` folder shared read-only. The relay gets none of the request's
+   variables. It listens on `/tmp/dbdatakit-relay/runner.sock` and tells the launcher it is ready.
+3. The launcher starts the request's command as a second process in the same container, with the request's variables. The Runner gives the task
+   the endpoint `unix:/tmp/dbdatakit-relay/runner.sock`. The run ends when this process ends, and the launcher then removes the container.
+4. Each connection the task makes to the relay goes out over the relay's standard input and output, in frames. The launcher connects it to
+   `runner.sock` in the run's folder. The Runner checks the run's token on every call, as on Linux.
+
+The container never gets a network interface beyond its loopback, and the relay leads only to the socket the Runner named in the run's own
+folder. The launcher could instead have mapped a port of the container to a listener on the machine's loopback, checked by the run's token, but a
+port mapping needs the container on a network: the container would then have an interface and a route to the machine's loopback, where every
+other local service listens.
+
+The relay needs `dotnet` in the runtime's image, as our runtime image has. When the relay does not listen within `relay.start_seconds`, the run
+fails before its command starts, with what the relay wrote:
+
+```
+The relay in the container of the image ghcr.io/… did not listen within 30 seconds (…), so the run's command did not start. The image needs dotnet
+to run the relay; the relay wrote: …
+```
+
+The launcher reads what comes from the container as untrusted: a frame it does not take ends the run's channel, and a run may have at most 64
+connections open at once.
 
 ### Hardening a machine used only by the suite
 
@@ -339,7 +379,7 @@ reg add HKLM\Software\Policies\WSL\WSLContainerRegistryAllowlist /v AllowedRegis
 
 - **In progress:** the Runner and the Workspace will run author code through the launcher. The Workspace runs its app builds through it
   ([apps.md](apps.md#offline-builds-the-package-store-and-the-allow-list)), and the Runner runs every task written for hosted connections
-  through it ([integrations.md](integrations.md#how-a-package-runs)); `sandbox.missing` applies to both. An integration's tests and a Sync
+  through it, on Linux and on Windows ([integrations.md](integrations.md#how-a-package-runs)); `sandbox.missing` applies to both. An integration's tests and a Sync
   script's Test on the Workspace still run as before, in the service's own process.
 - **Planned:** a request that removes a shared folder by its path, allowed only to the account that shared it. The Runner will send it when it
   prunes a package version that no run uses any more, so old versions no longer need removing by hand.

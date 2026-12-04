@@ -1,1 +1,1 @@
-{ "Gateway": { "Listen": "localhost" } }
+{ "Gateway": { "FlightSql": { "Listen": "localhost" } } }

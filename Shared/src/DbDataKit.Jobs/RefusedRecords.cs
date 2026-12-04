@@ -1,5 +1,6 @@
 using System.Text.Json;
 using DbDataKit.Connections;
+using DbDataKit.Jobs.Api;
 using DbDataKit.State;
 
 namespace DbDataKit.Jobs;

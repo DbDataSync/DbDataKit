@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>DbDataKit.Sync.Libraries</PackageId>
+    <Description>The libraries and compiled drivers of a Sync replication set: a library's manifest, lock and package store, their install, restore and checks, the driver-libraries part of a set's package for a Runner, and the files of a published definition. It loads no library into the process that builds a package.</Description>
+    <IsPackable>true</IsPackable>
+    <NoWarn>$(NoWarn);CS1573;CS1572;CS1587</NoWarn>   <!-- doc comments on positional record parameters, and param tags of only some parameters -->
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Reflection.MetadataLoadContext" />
+    <!-- reads a driver's own built DLL's IL metadata (which members it references into its required library) without executing anything -->
+    <PackageReference Include="Mono.Cecil" />
+    <ProjectReference Include="..\DbDataKit.Scripting\DbDataKit.Scripting.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sync.Drivers.Abstractions\DbDataKit.Sync.Drivers.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The DuckDB engine pin (the repository's duckdb.pin), which DuckDbEngine reads. -->
+    <EmbeddedResource Include="..\..\..\duckdb.pin" LogicalName="duckdb.pin" Link="duckdb.pin" />
+  </ItemGroup>
+</Project>

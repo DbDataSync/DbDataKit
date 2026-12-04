@@ -56,7 +56,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         {
             (flightPort, managementPort, identityPort) = (FreePort(), FreePort(), FreePort());
             app = GatewayHost.Build([
-                $"--Gateway:DataDirectory={dataDirectory}", $"--Gateway:Listen=https://127.0.0.1:{flightPort}",
+                $"--Gateway:DataDirectory={dataDirectory}", $"--Gateway:FlightSql:Listen=https://127.0.0.1:{flightPort}",
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}",
                 "--Gateway:Identity:Enabled=true", $"--Gateway:Identity:Listen=https://127.0.0.1:{identityPort}", .. more,
             ]);
@@ -97,8 +97,8 @@ public sealed class IdentityModuleTests : IAsyncLifetime
             return ConfigTestSupport.LoadDirectory(file.Directory).Diagnostics;
         }
 
-        Assert.Contains(Load("tls: { mode: none }\nlisten: http://127.0.0.1:9000\nidentity: { enabled: true }\n"), d => d.KeyPath == "Identity.Enabled");
-        Assert.Contains(Load("listen: https://127.0.0.1:8817\nidentity: { enabled: true, listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
+        Assert.Contains(Load("tls: { mode: none }\nflightsql: { listen: http://127.0.0.1:9000 }\nidentity: { enabled: true }\n"), d => d.KeyPath == "Identity.Enabled");
+        Assert.Contains(Load("flightsql: { listen: https://127.0.0.1:8817 }\nidentity: { enabled: true, listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
         Assert.Contains(Load("management: { enabled: true, listen: https://127.0.0.1:8817 }\nidentity: { enabled: true, listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
         Assert.Contains(Load("identity: { enabled: true, publicUrl: 'http://identity.example' }\n"), d => d.KeyPath == "Identity.PublicUrl");
         Assert.Contains(Load("identity: { enabled: true, publicUrl: 'https://identity.example/home' }\n"), d => d.KeyPath == "Identity.PublicUrl");

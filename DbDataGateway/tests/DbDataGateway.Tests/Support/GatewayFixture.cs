@@ -5,6 +5,7 @@ using Apache.Arrow.Flight.Sql.Client;
 using DbDataGateway.Client;
 using DbDataGateway.Server.Auth;
 using DbDataGateway.Server.Hosting;
+using DbDataKit.Jobs.Api;
 using DuckDB.NET.Data;
 using Google.Protobuf;
 using Grpc.Core;
@@ -47,7 +48,7 @@ public sealed class GatewayFixture : IAsyncLifetime
 
         var settings = new Dictionary<string, string?>
         {
-            ["Gateway:Listen"] = "http://127.0.0.1:0",
+            ["Gateway:FlightSql:Listen"] = "http://127.0.0.1:0",
             ["Gateway:Tls:Mode"] = "None",
             ["Gateway:Management:Enabled"] = "false",   // the management API is https only and on by default (plan 33 D15); not the subject here
             ["Gateway:DataDirectory"] = _dir,

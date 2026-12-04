@@ -104,6 +104,24 @@ public sealed class OutsideConnectionsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_api_connection_lists_the_hosts_it_reaches_and_an_open_one_is_saved_with_a_warning_and_marked_as_reaching_any_host()
+    {
+        var listed = Crm + "hosts:\n  extra: [files.vendor-cdn.net]\n";
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/outside-connections/crm", admin, new YamlBody(listed))).Status);
+        var open = Crm.Replace("name: crm", "name: anywhere").Replace("connection:crm:", "connection:anywhere:") + "hosts:\n  extra: [\"*\"]\n";
+        var (saved, answer) = await Call(HttpMethod.Put, "/api/outside-connections/anywhere", admin, new YamlBody(open));
+        Assert.Equal(HttpStatusCode.OK, saved);
+        Assert.Contains(answer!["diagnostics"]!.AsArray(), d => (string)d!["code"]! == "DBD-CONN-018" && ((string)d["message"]!).Contains("connections.allow_any_host: true", StringComparison.Ordinal));
+
+        var rows = (await Call(HttpMethod.Get, "/api/outside-connections", viewer)).Body!["connections"]!.AsArray();
+        var crm = rows.Single(r => (string)r!["name"]! == "crm")!;
+        Assert.False((bool)crm["reachesAnyHost"]!);
+        Assert.Equal("files.vendor-cdn.net", (string)crm["hosts"]!["extra"]![0]!);
+        var anywhere = rows.Single(r => (string)r!["name"]! == "anywhere")!;
+        Assert.True((bool)anywhere["reachesAnyHost"]!);
+    }
+
+    [Fact]
     public async Task A_file_of_an_unknown_kind_and_a_database_are_refused_naming_the_file_and_a_file_in_the_folder_that_does_not_read_is_listed_with_its_fault()
     {
         var (status, unknown) = await Call(HttpMethod.Put, "/api/outside-connections/odd", admin, new YamlBody("schema: connection/2\nkind: ftp\nname: odd\nendpoint: https://a.example.com\n"));

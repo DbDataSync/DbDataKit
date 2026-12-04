@@ -1,13 +1,13 @@
-using DbDataKit.State.Tracking;
+using DbDataKit.Jobs.Api;
 
 namespace DbDataKit.Jobs;
 
 /// <summary>
 /// The runner's copy of Build's tracking (plan 28c E16), bound to the run: the <c>build_tracking</c> module of the runner's state, written through the protocol because the task holds no connection to that state. Every
 /// call is for an identity that ends with <c>@&lt;connection&gt;</c>, a connection the run holds a handle for (its slot's name, or the connection the channel binds it to), and for one of Build's tracking tables; the runner
-/// refuses anything else. This is the copy side of a <see cref="TrackingFollower"/> in the task's process (<see cref="IRemoteTrackingCopy"/>): rows and checkpoint move in one transaction on the runner.
+/// refuses anything else. This is the copy side of a <c>TrackingFollower</c> in the task's process (<see cref="IRemoteTrackingCopy"/>): rows and checkpoint move in one transaction on the runner.
 /// </summary>
-public sealed class EngineTracking : IRemoteTrackingCopy
+internal sealed class EngineTracking : IRemoteTrackingCopy
 {
     private readonly RunContext _context;
 

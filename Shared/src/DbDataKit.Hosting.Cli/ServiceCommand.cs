@@ -27,7 +27,8 @@ public sealed class ServiceCommandContext
 
     public IReadOnlyList<string> Arguments { get; init; } = [];
 
-    public string? EventLogSource { get; init; }
+    /// <summary>The Application event-log source the service writes under; <c>service install</c> registers it (<see cref="ServiceInstallSpec.EventLogSource"/>).</summary>
+    public required string EventLogSource { get; init; }
 
     public string? Version { get; init; }
 

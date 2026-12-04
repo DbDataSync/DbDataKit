@@ -1,9 +1,10 @@
 using DbDataKit.Jobs;
+using DbDataKit.Jobs.Api;
 
 namespace DbDataSync.TaskRunner.Runner;
 
 /// <summary>
-/// The runner's queue of a drain's own owner, as the drain's parts use it (plan 28c E11): <see cref="EngineWork"/> of DbDataKit.Jobs in production, a fake in a test. Every call is for the replication this drain's token is
+/// The runner's queue of a drain's own owner, as the drain's parts use it (plan 28c E11): <see cref="IWorkQueue"/> of the run in production, a fake in a test. Every call is for the replication this drain's token is
 /// bound to; nothing here names another.
 /// </summary>
 internal interface IDrainQueue
@@ -23,8 +24,8 @@ internal interface IDrainQueue
     Task<WorkSnapshot> StateAsync(IReadOnlyList<string> kinds, CancellationToken ct);
 }
 
-/// <summary><see cref="IDrainQueue"/> over the DbDataKit.Jobs library's <see cref="EngineWork"/>, which is the protocol's <c>EnqueueWork</c>, <c>ClaimWork</c>, <c>StartWork</c>, <c>FinishWork</c>, <c>ReleaseWork</c>, <c>IsCancelRequested</c> and <c>WorkState</c>.</summary>
-internal sealed class JobsDrainQueue(EngineWork work) : IDrainQueue
+/// <summary><see cref="IDrainQueue"/> over the DbDataKit.Jobs library's <see cref="IWorkQueue"/>, which is the protocol's <c>EnqueueWork</c>, <c>ClaimWork</c>, <c>StartWork</c>, <c>FinishWork</c>, <c>ReleaseWork</c>, <c>IsCancelRequested</c> and <c>WorkState</c>.</summary>
+internal sealed class JobsDrainQueue(IWorkQueue work) : IDrainQueue
 {
     public Task<Guid> EnqueueAsync(string kind, string subject, string part, string resource, string lane, string? payload, CancellationToken ct) => work.EnqueueAsync(kind, subject, part, resource, lane, payload, ct);
 

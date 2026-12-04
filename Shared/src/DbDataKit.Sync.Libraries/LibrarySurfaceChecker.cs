@@ -27,7 +27,7 @@ public sealed record LibrarySurfaceCheckResult(bool Compatible, IReadOnlyList<st
 /// <para>
 /// The resolver setup — every DLL in the candidate library's own <c>lib/</c> directory, plus every DLL
 /// in the current runtime's shared framework directory — is the identical, already-proven pattern
-/// <see cref="FactoryTypeReflector.Discover"/> uses for the same reason: a candidate assembly's own
+/// <c>FactoryTypeReflector.Discover</c> uses for the same reason: a candidate assembly's own
 /// dependencies (its own multi-package closure) resolve from the first set, and the BCL types its
 /// public surface is built from (<c>System.Data.Common.DbConnection</c>, <c>System.String</c>, and so
 /// on — a member's *parameter* types are not resolved here at all, see <see cref="UsedMember"/>'s own

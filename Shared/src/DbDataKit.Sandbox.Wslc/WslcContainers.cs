@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using DbDataKit.Sandbox.Relay;
 using Microsoft.WSL.Containers;
 
 namespace DbDataKit.Sandbox.Wslc;
@@ -18,6 +19,10 @@ namespace DbDataKit.Sandbox.Wslc;
 /// <item>the run's folder at <c>/work</c> and each <c>readOnly</c> folder read-only at <c>/input/&lt;path&gt;</c>, and no other Windows folder;</item>
 /// <item>the request's command and variables, with <c>/work</c> as the working folder.</item>
 /// </list>
+/// A request that names a relay (<see cref="SandboxRequest.Relay"/>) gets the relay program as its container's first process, with the launcher's
+/// relay folder read-only at <see cref="SandboxRelay.ProgramInside"/> and no variable of the request; once the relay listens, the request's command
+/// starts as a second process in the same container, and its exit is the run's. The relay's standard input and output carry the run's connections,
+/// which the launcher connects to the socket the caller listens on in the run's folder (<see cref="RelayChannel"/>), so the container keeps no network.
 /// wslc's API has no account, read-only root, or memory, CPU or process limit per container. A container runs as its image's <c>USER</c>, so the
 /// launcher refuses an image that runs as root or that sets an entry point of its own (the request's command would only be its arguments); the
 /// session's memory and CPUs (<see cref="SandboxSessionSettings"/>) are what all the runs share; the launcher keeps each run's time limit itself.
@@ -133,19 +138,39 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
         var volumes = new List<ContainerVolume> { new(Path.GetFullPath(container.Folder), "/work", false) };
         foreach (var path in request.ReadOnly ?? [])
             volumes.Add(new ContainerVolume(Path.GetFullPath(Path.Combine(launcher.SharedFolder, path)), "/input/" + path, true));
+        var command = new ProcessSettings
+        {
+            CommandLine = request.Command.ToList(),
+            EnvironmentVariables = environment,
+            WorkingDirectory = "/work",
+            OutputMode = ProcessOutputMode.Event,
+        };
+        string? relaySocket = null;
+        var init = command;
+        if (request.Relay is { } relay)
+        {
+            var program = launcher.RelayProgram ?? throw new InvalidOperationException("The launcher has no relay program on this machine.");
+            if (!File.Exists(Path.Combine(program, SandboxRelay.ProgramFile)))
+                throw new InvalidOperationException($"The relay program {SandboxRelay.ProgramFile} is not in the launcher's relay folder ({program}); set `relay.program` in the launcher's settings file to the folder that holds it.");
+            volumes.Add(new ContainerVolume(Path.GetFullPath(program), SandboxRelay.ProgramInside, true));
+            relaySocket = Path.Combine(Path.GetFullPath(container.Folder), relay);
+            // the relay gets none of the request's variables: they belong to the command, which starts once the relay listens
+            init = new ProcessSettings
+            {
+                CommandLine = ["dotnet", SandboxRelay.ProgramInside + "/" + SandboxRelay.ProgramFile, SandboxRelay.InsidePath(relay)],
+                EnvironmentVariables = ProxyVariables.ToDictionary(v => v, _ => "", StringComparer.Ordinal),
+                WorkingDirectory = "/tmp",
+                OutputMode = ProcessOutputMode.Stream,
+                EnableStandardInput = true,
+            };
+        }
         var options = new ContainerSettings(container.Image)
         {
             Name = ContainerPrefix + container.RunId,
             NetworkingMode = ContainerNetworkingMode.None,
             CapabilityDrops = new List<string> { "ALL" },
             Volumes = volumes,
-            InitProcess = new ProcessSettings
-            {
-                CommandLine = request.Command.ToList(),
-                EnvironmentVariables = environment,
-                WorkingDirectory = "/work",
-                OutputMode = ProcessOutputMode.Event,
-            },
+            InitProcess = init,
         };
         Container created;
         try
@@ -156,7 +181,7 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
         {
             throw new InvalidOperationException($"wslc could not create the container of the run {container.RunId} (0x{e.HResult:X8}): {e.Message}", e);
         }
-        var run = new Run(created, launcher.MaxOutputBytes);
+        var run = relaySocket is null ? new Run(created, launcher.MaxOutputBytes) : new Run(created, launcher.MaxOutputBytes, command, relaySocket, container.Image);
         try
         {
             if (Refusal(created.Inspect(), container.Image) is { } refusal) throw new InvalidOperationException(refusal);
@@ -189,41 +214,54 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
         return null;
     }
 
-    public Task StartAsync(string id, CancellationToken cancel)
+    public async Task StartAsync(string id, CancellationToken cancel)
     {
+        var run = runs[id];
         try
         {
-            runs[id].Container.Start();
+            run.Container.Start();
         }
         catch (Exception e) when (IsWslc(e))
         {
             throw new InvalidOperationException($"wslc could not start the container {id} (0x{e.HResult:X8}): {e.Message}", e);
         }
-        return Task.CompletedTask;
+        if (run.Relayed) await run.StartCommandAsync(TimeSpan.FromSeconds(launcher.RelayStartSeconds), log, cancel);
     }
 
     public Task<int> WaitAsync(string id, CancellationToken cancel) => runs[id].Exited.Task.WaitAsync(cancel);
 
     public Task KillAsync(string id, CancellationToken cancel)
     {
+        var run = runs[id];
         try
         {
-            runs[id].Container.Stop(Signal.SIGKILL, TimeSpan.Zero);
+            run.Container.Stop(Signal.SIGKILL, TimeSpan.Zero);
         }
         catch (Exception e) when (IsWslc(e))
         {
             // a container that ended just before its time limit cannot be stopped; its exit is already on its way
             log.LogInformation(e, "wslc did not stop the container {Id}; it may have ended already.", id);
         }
+        // a command started beside the relay ends with its container, whether or not wslc tells of its exit
+        if (run.Relayed) run.Exited.TrySetResult(137);
         return Task.CompletedTask;
     }
 
     public Task<(string Stdout, string Stderr, bool Truncated)> LogsAsync(string id, int maxBytes, CancellationToken cancel) => Task.FromResult(runs[id].Output());
 
-    public Task RemoveAsync(string id, CancellationToken cancel)
+    public async Task RemoveAsync(string id, CancellationToken cancel)
     {
-        if (runs.TryRemove(id, out var run)) run.Delete(log);
-        return Task.CompletedTask;
+        if (!runs.TryRemove(id, out var run)) return;
+        try
+        {
+            await run.CloseRelayAsync();
+        }
+        catch (Exception e)
+        {
+            // the container is removed all the same, and with it the relay
+            log.LogError(e, "The relay of the container {Id} did not close cleanly.", id);
+        }
+        run.Delete(log);
     }
 
     public Task RemoveLeftoversAsync(IReadOnlyCollection<string> runIds, CancellationToken cancel)
@@ -267,24 +305,154 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
     private static bool IsWslc(Exception e) => e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or ArgumentException
         or InvalidOperationException or FileNotFoundException or System.Runtime.InteropServices.SEHException;
 
-    /// <summary>One run's container, its output as it arrives (each stream cut at the launcher's limit) and its exit.</summary>
+    /// <summary>
+    /// One run's container, its output as it arrives (each stream cut at the launcher's limit) and its exit. With a relay, the container's first
+    /// process is the relay and the run's command is a second process started by <see cref="StartCommandAsync"/>; the output and the exit are the
+    /// command's.
+    /// </summary>
     private sealed class Run
     {
         private readonly MemoryStream stdout = new();
         private readonly MemoryStream stderr = new();
+        private readonly MemoryStream relayErrors = new();
         private readonly int maxBytes;
+        private readonly ProcessSettings? command;
+        private readonly string? relaySocket;
+        private readonly string? image;
+        private RelayChannel? channel;
+        private Stream? relayInput;
+        private Stream? relayOutput;
+        private Process? started;
         private bool truncated;
 
         public Run(Container container, int maxBytes)
         {
             Container = container;
             this.maxBytes = maxBytes;
-            container.InitProcess.OutputReceived += data => Append(stdout, data);
-            container.InitProcess.ErrorReceived += data => Append(stderr, data);
-            container.InitProcess.Exited += code => Exited.TrySetResult(code);
+            Watch(container.InitProcess);
+        }
+
+        public Run(Container container, int maxBytes, ProcessSettings command, string relaySocket, string image)
+        {
+            Container = container;
+            this.maxBytes = maxBytes;
+            this.command = command;
+            this.relaySocket = relaySocket;
+            this.image = image;
         }
 
         public Container Container { get; }
+
+        /// <summary>True when the run's connections go through a relay in its container.</summary>
+        public bool Relayed => relaySocket is not null;
+
+        private void Watch(Process process)
+        {
+            process.OutputReceived += data => Append(stdout, data);
+            process.ErrorReceived += data => Append(stderr, data);
+            process.Exited += code => Exited.TrySetResult(code);
+        }
+
+        /// <summary>
+        /// Connects the relay's standard input and output to the caller's socket, waits for the relay to listen, then starts the run's command
+        /// beside it. A relay that does not listen in <paramref name="wait"/> fails the run, with what it wrote to its standard error.
+        /// </summary>
+        public async Task StartCommandAsync(TimeSpan wait, ILogger log, CancellationToken cancel)
+        {
+            var relay = Container.InitProcess;
+            try
+            {
+                // the frames are read at their exact sizes, at most a frame's payload at a time; the error text a byte at a time
+                var output = relayOutput = new WslcReadStream(relay.GetOutputStream(ProcessOutputHandle.StandardOutput), RelayChannel.MaxPayload);
+                var input = relayInput = relay.GetInputStream().AsStreamForWrite(0);
+                _ = CopyErrorsAsync(new WslcReadStream(relay.GetOutputStream(ProcessOutputHandle.StandardError), 1));
+                channel = new RelayChannel(output, input, ConnectAsync);
+                _ = channel.Start();
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                // any failure here (a COM error of the projection, a cast the projection refuses) fails the run with its text, not the caller's session
+                throw new InvalidOperationException(
+                    $"wslc did not give the relay's standard input and output in the container {Container.Id} ({e.GetType().Name}, 0x{e.HResult:X8}): {e.Message}", e);
+            }
+            try
+            {
+                await channel.Ready.WaitAsync(wait, cancel);
+            }
+            catch (Exception e) when (e is TimeoutException or IOException)
+            {
+                string said;
+                lock (this) said = Encoding.UTF8.GetString(relayErrors.ToArray()).Trim();
+                var why = channel.Broken is { } broken
+                    ? $"{broken}, so the run's command did not start"
+                    : $"The relay in the container of the image {image} did not listen within {wait.TotalSeconds:0} seconds ({e.Message}), so the run's command did not start. The image needs dotnet to run the relay";
+                throw new InvalidOperationException(why + (said.Length > 0 ? "; the relay wrote: " + said : "."), e);
+            }
+            try
+            {
+                started = Container.CreateProcess(command!);
+                Watch(started);
+                started.Start();
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                throw new InvalidOperationException($"wslc could not start the run's command beside its relay in the container {Container.Id} ({e.GetType().Name}, 0x{e.HResult:X8}): {e.Message}", e);
+            }
+            log.LogDebug("The run's command started beside its relay in the container {Id}.", Container.Id);
+        }
+
+        // what the relay writes to its standard error, kept to name why it did not start
+        private async Task CopyErrorsAsync(Stream errors)
+        {
+            var buffer = new byte[4096];
+            try
+            {
+                int n;
+                while ((n = await errors.ReadAsync(buffer)) > 0) Append(relayErrors, buffer.AsSpan(0, n).ToArray());
+            }
+            catch (Exception e) when (e is IOException or ObjectDisposedException or System.Runtime.InteropServices.COMException)
+            {
+                // the relay ended with its container
+            }
+        }
+
+        // one connection of the run, to the socket its caller listens on in the run's folder; a link put there in its place is not followed
+        private async Task<Stream> ConnectAsync(CancellationToken cancel)
+        {
+            var path = relaySocket!;
+            if (File.ResolveLinkTarget(path, returnFinalTarget: false) is not null)
+                throw new IOException($"The relay's socket {Path.GetFileName(path)} in the run's folder is a link; the launcher does not follow it.");
+            var socket = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.Unix, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Unspecified);
+            try
+            {
+                await socket.ConnectAsync(new System.Net.Sockets.UnixDomainSocketEndPoint(path), cancel);
+                return new System.Net.Sockets.NetworkStream(socket, ownsSocket: true);
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>Ends the relay's channel and every connection on it.</summary>
+        public async Task CloseRelayAsync()
+        {
+            // closing the relay's standard input ends it, if the container still runs; the streams close first, because a read of a Windows
+            // stream may not end when it is cancelled, and the channel waits for its read
+            foreach (var stream in new[] { relayInput, relayOutput }.OfType<Stream>())
+            {
+                try
+                {
+                    await stream.DisposeAsync();
+                }
+                catch (Exception e) when (e is IOException or System.Runtime.InteropServices.COMException or ObjectDisposedException)
+                {
+                    // the relay ended with its container already
+                }
+            }
+            if (channel is { } open) await open.DisposeAsync();
+        }
 
         public TaskCompletionSource<int> Exited { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -315,6 +483,7 @@ public sealed class WslcContainers : ISandboxContainers, IDisposable
                 log.LogError(e, "wslc could not remove the container {Id}.", Container.Id);
             }
             Exited.TrySetResult(137);
+            started?.Dispose();
             Container.Dispose();
         }
     }

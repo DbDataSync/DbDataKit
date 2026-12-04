@@ -1,2 +1,2 @@
-Gateway:Listen:0
+Gateway:FlightSql:Listen:0
 with a scheme and a port

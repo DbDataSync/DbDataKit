@@ -3,13 +3,19 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
+import tempfile
+import types
 import unittest
+import unittest.mock
 import zipfile
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
 import affected  # noqa: E402
 import promotion  # noqa: E402
+from gitenv import clean_env  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 WORKFLOWS = os.path.join(REPO, ".github", "workflows")
@@ -199,9 +205,16 @@ class WorkflowTests(unittest.TestCase):
     def test_the_fast_forward_is_a_plain_push_to_main_only_from_next(self):
         text = workflow("promotion.yml")
         self.assertIn("  TARGET: main\n", text)
-        self.assertIn('git push origin "$SHA:refs/heads/$TARGET"', text)
+        self.assertIn('git push origin "$commit:refs/heads/$TARGET"', text)
         self.assertIn('if [ "$GITHUB_REF" != "refs/heads/next" ] && [ "$TARGET" = "main" ]', text)
         self.assertNotIn("--force", text)
+
+    def test_the_promote_job_decides_with_the_script_and_brings_a_merge_into_next(self):
+        job = jobs_of(workflow("promotion.yml"))["promote"]
+        self.assertIn('python3 -I scripts/promotion.py promote --sha "$SHA" --target-ref "origin/$TARGET"', job)
+        self.assertIn('echo "pushed=$action" >> "$GITHUB_OUTPUT"', job)
+        self.assertIn("if: ${{ steps.move.outputs.pushed == 'merge' }}", job)
+        self.assertIn("run: python3 -I scripts/merge_main_into_next.py --apply", job)
 
     def test_the_shared_suite_builds_and_tests_when_it_is_not_narrowed_to_the_affected_projects(self):
         text = workflow("_shared.yml")
@@ -234,6 +247,143 @@ class WorkflowTests(unittest.TestCase):
             if "_changes.yml" in text:
                 with self.subTest(suite=key):
                     self.assertIn(f"      suite: {key}\n", text)
+
+IDENTITY = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+
+
+class PromoteTests(unittest.TestCase):
+    """How `main` takes the tested commit, in a repository of the test's own: `base` is where `next` and `main` part, `next` holds the tested
+    commit, and the script runs with the checkout at `next` and `main` as the target ref, as the workflow's job does."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = self.tmp.name
+        self.git("init", "-q", "-b", "main")
+        self.write("src/app.cs", "one\n")
+        self.write("planning/CI.md", "# CI\n\nline one\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "base")
+        self.git("checkout", "-q", "-b", "next")
+        self.write("src/app.cs", "two\n")
+        self.sha = self.commit("next: code")
+        self.env = unittest.mock.patch.dict(os.environ, clean_env(IDENTITY), clear=True)
+        self.env.start()
+        os.environ.pop("GITHUB_STEP_SUMMARY", None)
+        os.environ.pop("GITHUB_ACTIONS", None)
+        self.cwd0 = os.getcwd()
+        os.chdir(self.repo)
+
+    def tearDown(self):
+        os.chdir(self.cwd0)
+        self.env.stop()
+        self.tmp.cleanup()
+
+    def git(self, *args):
+        result = subprocess.run(["git", *args], cwd=self.repo, capture_output=True, text=True, env=clean_env(IDENTITY))
+        self.assertEqual(0, result.returncode, result.stderr)
+        return result.stdout.strip()
+
+    def write(self, name, text):
+        path = os.path.join(self.repo, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def commit(self, message):
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+        return self.git("rev-parse", "HEAD")
+
+    def on_main(self, name, text, message):
+        self.git("checkout", "-q", "main")
+        self.write(name, text)
+        sha = self.commit(message)
+        self.git("checkout", "-q", "next")
+        return sha
+
+    def plan(self):
+        return promotion.plan_promotion(self.sha, "main")
+
+    def test_main_behind_the_tested_commit_is_fast_forwarded(self):
+        action, commit, lines = self.plan()
+        self.assertEqual(("fast-forward", self.sha), (action, commit), lines)
+        self.assertIn("1 commits", lines[0])
+
+    def test_main_that_already_contains_the_tested_commit_takes_nothing(self):
+        self.git("branch", "-f", "main", self.sha)
+        action, commit, lines = self.plan()
+        self.assertEqual("current", action, lines)
+        self.assertIn("nothing to push", lines[0])
+
+    def test_planning_and_docs_pushed_to_main_during_the_run_are_merged_with_the_tested_commit(self):
+        planning = self.on_main("planning/CI.md", "# CI\n\nline one\nline two\n", "planning: a row")
+        docs = self.on_main("docs/ci-lessons.md", "lessons\n", "docs: a lesson")
+        readme = self.on_main("DbDataKit/README.md", "readme\n", "a README")
+        action, merge, lines = self.plan()
+        self.assertEqual("merge", action, lines)
+        self.assertEqual(f"{self.sha} {readme}", self.git("log", "-1", "--format=%P", merge), "the tested commit is the first parent, main the second")
+        self.assertEqual(["DbDataKit/README.md", "docs/ci-lessons.md", "planning/CI.md"],
+                         sorted(self.git("diff", "--name-only", self.sha, merge).splitlines()), "the merge adds only main's planning and docs")
+        self.assertEqual("two\n", self.git("show", f"{merge}:src/app.cs") + "\n", "the code is the tested code")
+        text = "\n".join(lines)
+        self.assertIn("3 commit(s) that the tested commit", text)
+        for sha, subject in ((planning, "planning: a row"), (docs, "docs: a lesson"), (readme, "a README")):
+            self.assertIn(f"  {sha[:12]} {subject}", text)
+
+    def test_a_code_commit_on_main_is_refused_and_named(self):
+        self.on_main("planning/CI.md", "# CI\n\nline one\nline two\n", "planning: a row")
+        code = self.on_main("src/other.cs", "x\n", "code straight to main")
+        before = self.git("rev-parse", "HEAD")
+        action, commit, lines = self.plan()
+        self.assertEqual(("refuse", None), (action, commit), lines)
+        text = "\n".join(lines)
+        self.assertIn("has commits that the tested commit", lines[0])
+        self.assertIn("1 of them change code", lines[0])
+        self.assertIn(f"  {code[:12]} code straight to main\n      changes code: src/other.cs", text)
+        self.assertEqual(before, self.git("rev-parse", "HEAD"), "a refusal makes no commit")
+
+    def test_planning_that_conflicts_with_the_tested_commit_is_refused_naming_the_file(self):
+        self.write("planning/CI.md", "# CI\n\nline one, as next has it\n")
+        self.sha = self.commit("next: planning")
+        self.on_main("planning/CI.md", "# CI\n\nline one, as main has it\n", "planning: the same line")
+        action, commit, lines = self.plan()
+        self.assertEqual(("refuse", None), (action, commit), lines)
+        self.assertIn("conflicts in 1 file(s)", lines[0])
+        self.assertIn("  conflict: planning/CI.md", lines)
+        self.assertEqual("", self.git("status", "--porcelain"), "the failed merge is aborted")
+
+    def test_a_merge_commit_on_main_that_changes_code_is_refused_by_the_tree_of_the_result(self):
+        self.on_main("planning/CI.md", "# CI\n\nline one\nline two\n", "planning: a row")
+        self.git("checkout", "-q", "-b", "side", "main~1")
+        self.write("docs/side.md", "side\n")
+        side = self.commit("docs: side")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "--no-commit", side)
+        self.write("src/evil.cs", "added in a merge\n")
+        self.commit("merge side, changing code on the way")
+        self.git("checkout", "-q", "next")
+        action, commit, lines = self.plan()
+        self.assertEqual(("refuse", None), (action, commit), lines)
+        self.assertIn("changes code the run did not test", lines[0])
+        self.assertIn("  changes code: src/evil.cs", lines)
+
+    def test_the_command_writes_the_action_and_commit_and_fails_only_on_a_refusal(self):
+        result = os.path.join(self.repo, ".git", "result.txt")
+        args = types.SimpleNamespace(sha=self.sha, target_ref="main", target="main", result=result)
+        self.on_main("docs/a.md", "a\n", "docs")
+        out = io.StringIO()
+        self.assertEqual(0, promotion.command_promote(args, out=out), out.getvalue())
+        with open(result, encoding="utf-8") as f:
+            action, commit = f.read().split()
+        self.assertEqual("merge", action)
+        self.assertEqual(self.git("rev-parse", "HEAD"), commit)
+        self.git("checkout", "-q", "next")
+        self.on_main("src/b.cs", "b\n", "code")
+        out = io.StringIO()
+        self.assertEqual(1, promotion.command_promote(args, out=out))
+        with open(result, encoding="utf-8") as f:
+            self.assertEqual("refuse -\n", f.read())
+        self.assertIn("change code", out.getvalue())
 
 
 if __name__ == "__main__":

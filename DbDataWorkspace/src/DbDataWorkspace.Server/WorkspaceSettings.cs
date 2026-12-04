@@ -40,10 +40,10 @@ public sealed record WorkspaceSettings(string Directory, Uri Listen)
     /// <summary>How long one call of Build's engine may run, when something other than the file says (tests); null: <c>build_time_limit_seconds</c> of <c>server.yaml</c>, else 120 seconds (<see cref="InProcessBuildEngine.ReadTimeLimit"/>).</summary>
     public TimeSpan? BuildTimeLimit { get; init; }
 
-    /// <summary>The path of <c>dbdatasync</c> when it is not beside the server or on PATH (a test, or a machine with Sync installed elsewhere); a Sync project is checked and published with it.</summary>
-    public string? SyncExecutable { get; init; }
+    /// <summary>The kind that checks and packages a Sync project, when something other than Sync's own packaging in this process says (tests of what the console does with a package); null: <see cref="DbDataKit.Authoring.Server.SyncProjectKind"/>.</summary>
+    public DbDataKit.Authoring.IProjectKind? SyncKind { get; init; }
 
-    /// <summary>The platform the runners run on (<c>linux-x64</c> or <c>win-x64</c>) when it is not the one of this machine: a Sync project's package is made with the driver libraries restored for it (<c>dbdatasync package publish --platform</c>); null: the machine's own.</summary>
+    /// <summary>The platform the runners run on (<c>linux-x64</c> or <c>win-x64</c>) when it is not the one of this machine: a Sync project's package is made with the driver libraries restored for it; null: the machine's own.</summary>
     public string? SyncPlatform { get; init; }
 
     /// <summary>The path of <c>dbdatarunner</c> when it is not beside the server or on PATH: an integration project (csx) is checked, tested and built with its <c>package build</c> and <c>package test</c>, which need only the .NET runtime.</summary>

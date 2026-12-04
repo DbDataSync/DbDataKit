@@ -128,6 +128,7 @@
     <Project Path="Shared/src/DbDataKit.Runner.Limits/DbDataKit.Runner.Limits.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.Metadata/DbDataKit.Runner.Metadata.csproj" />
     <Project Path="Shared/src/DbDataKit.Jobs/DbDataKit.Jobs.csproj" />
+    <Project Path="Shared/src/DbDataKit.Jobs.Api/DbDataKit.Jobs.Api.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.Protocol/DbDataKit.Runner.Protocol.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.Protocol.Server/DbDataKit.Runner.Protocol.Server.csproj" />
     <Project Path="Shared/src/DbDataKit.Runner.TaskHost/DbDataKit.Runner.TaskHost.csproj" />
@@ -156,6 +157,7 @@
     <Project Path="Shared/src/DbDataKit.Secrets.Windows/DbDataKit.Secrets.Windows.csproj" />
     <Project Path="Shared/src/DbDataKit.Sandbox/DbDataKit.Sandbox.csproj" />
     <Project Path="Shared/src/DbDataKit.Sandbox.Wslc/DbDataKit.Sandbox.Wslc.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sandbox.Relay/DbDataKit.Sandbox.Relay.csproj" />
     <Project Path="Shared/src/DbDataKit.Secrets/DbDataKit.Secrets.csproj" />
     <Project Path="Shared/src/DbDataKit.Security.Acl/DbDataKit.Security.Acl.csproj" />
     <Project Path="Shared/src/DbDataKit.Transfer.Abstractions/DbDataKit.Transfer.Abstractions.csproj" />
@@ -182,6 +184,8 @@
     <Project Path="Shared/src/DbDataKit.Sync.Drivers.Generic/DbDataKit.Sync.Drivers.Generic.csproj" />
     <Project Path="Shared/src/DbDataKit.Sync.Provisioning/DbDataKit.Sync.Provisioning.csproj" />
     <Project Path="Shared/src/DbDataKit.Sync.Drivers.Descriptor/DbDataKit.Sync.Drivers.Descriptor.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sync.Libraries/DbDataKit.Sync.Libraries.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sync.Packaging/DbDataKit.Sync.Packaging.csproj" />
   </Folder>
   <Folder Name="/Shared/tools/">
     <Project Path="Shared/tools/DbDataKit.Tools.XmlaForwarder/DbDataKit.Tools.XmlaForwarder.csproj" />
@@ -270,6 +274,7 @@
     <Project Path="Shared/tests/DbDataKit.Runner.Limits.TestChild/DbDataKit.Runner.Limits.TestChild.csproj" />
     <Project Path="Shared/tests/DbDataKit.Runner.Limits.Tests/DbDataKit.Runner.Limits.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Jobs.Tests/DbDataKit.Jobs.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Jobs.Api.Tests/DbDataKit.Jobs.Api.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Jobs.Changes.Tests/DbDataKit.Jobs.Changes.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Jobs.Formats.Tests/DbDataKit.Jobs.Formats.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Jobs.Http.Tests/DbDataKit.Jobs.Http.Tests.csproj" />
@@ -324,6 +329,7 @@
   </Folder>
   <Folder Name="/DbDataSandbox/src/">
     <Project Path="DbDataSandbox/src/DbDataSandbox/DbDataSandbox.csproj" />
+    <Project Path="DbDataSandbox/src/DbDataSandbox.Relay/DbDataSandbox.Relay.csproj" />
   </Folder>
   <Folder Name="/DbDataSandbox/tests/">
     <Project Path="DbDataSandbox/tests/DbDataSandbox.Tests/DbDataSandbox.Tests.csproj" />

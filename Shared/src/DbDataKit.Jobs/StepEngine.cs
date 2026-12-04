@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using DbDataKit.Jobs.Api;
 using DbDataKit.State;
 
 namespace DbDataKit.Jobs;
@@ -115,7 +116,7 @@ internal sealed class StepEngine(RunContext run)
 
     // ---- stream steps
 
-    public async Task<PayloadRef> RunStreamAsync<TIn>(StreamStep<TIn> step, TIn input, Recovery recovery, Func<CancellationToken, Task<PayloadRef?>>? check, Func<Stream, CancellationToken, Task> body, CancellationToken ct)
+    public async Task<IPayload> RunStreamAsync<TIn>(StreamStep<TIn> step, TIn input, Recovery recovery, Func<CancellationToken, Task<IPayload?>>? check, Func<Stream, CancellationToken, Task> body, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(body);
         Enter(step.Name);
@@ -214,94 +215,35 @@ internal sealed class StepEngine(RunContext run)
     }
 }
 
-/// <summary>The call of a value step before its recovery is chosen: only <see cref="Repeatable"/>, <see cref="Ask"/> and <see cref="Check"/> exist (plan 28b K11).</summary>
-public sealed class StepCall<TIn, TOut>
+/// <summary>The call of a value step before its recovery is chosen.</summary>
+internal sealed class StepCall<TIn, TOut>(StepEngine engine, ValueStep<TIn, TOut> step, TIn input) : IStepCall<TOut>
 {
-    private readonly StepEngine _engine;
-    private readonly ValueStep<TIn, TOut> _step;
-    private readonly TIn _input;
+    public IValueRunner<TOut> Repeatable() => new ValueRunner<TIn, TOut>(engine, step, input, Recovery.Repeatable, null);
 
-    internal StepCall(StepEngine engine, ValueStep<TIn, TOut> step, TIn input)
-    {
-        _engine = engine;
-        _step = step;
-        _input = input;
-    }
+    public IValueRunner<TOut> Ask() => new ValueRunner<TIn, TOut>(engine, step, input, Recovery.Ask, null);
 
-    /// <summary>A crash in the middle means: run the body again (it is harmless to repeat).</summary>
-    public ValueRunner<TIn, TOut> Repeatable() => new(_engine, _step, _input, Recovery.Repeatable, null);
-
-    /// <summary>A crash in the middle means: stop and ask an operator.</summary>
-    public ValueRunner<TIn, TOut> Ask() => new(_engine, _step, _input, Recovery.Ask, null);
-
-    /// <summary>A crash in the middle means: call <paramref name="check"/>; a non-null result is the step's result and the body does not run, null runs the body.</summary>
-    public ValueRunner<TIn, TOut> Check(Func<CancellationToken, Task<TOut?>> check) => new(_engine, _step, _input, Recovery.Check, check ?? throw new ArgumentNullException(nameof(check)));
+    public IValueRunner<TOut> Check(Func<CancellationToken, Task<TOut?>> check) =>
+        new ValueRunner<TIn, TOut>(engine, step, input, Recovery.Check, check ?? throw new ArgumentNullException(nameof(check)));
 }
 
 /// <summary>A value step with its recovery chosen: it can run.</summary>
-public sealed class ValueRunner<TIn, TOut>
+internal sealed class ValueRunner<TIn, TOut>(StepEngine engine, ValueStep<TIn, TOut> step, TIn input, Recovery recovery, Func<CancellationToken, Task<TOut?>>? check) : IValueRunner<TOut>
 {
-    private readonly StepEngine _engine;
-    private readonly ValueStep<TIn, TOut> _step;
-    private readonly TIn _input;
-    private readonly Recovery _recovery;
-    private readonly Func<CancellationToken, Task<TOut?>>? _check;
-
-    internal ValueRunner(StepEngine engine, ValueStep<TIn, TOut> step, TIn input, Recovery recovery, Func<CancellationToken, Task<TOut?>>? check)
-    {
-        _engine = engine;
-        _step = step;
-        _input = input;
-        _recovery = recovery;
-        _check = check;
-    }
-
-    /// <summary>Runs the body at most once per key in the attempt chain and returns its result, stored before this returns; a retry answers from memory.</summary>
-    public Task<TOut> RunAsync(Func<CancellationToken, Task<TOut>> body, CancellationToken ct) => _engine.RunValueAsync(_step, _input, _recovery, _check, body, ct);
+    public Task<TOut> RunAsync(Func<CancellationToken, Task<TOut>> body, CancellationToken ct) => engine.RunValueAsync(step, input, recovery, check, body, ct);
 }
 
 /// <summary>The call of a streaming step before its recovery is chosen.</summary>
-public sealed class StreamStepCall<TIn>
+internal sealed class StreamStepCall<TIn>(StepEngine engine, StreamStep<TIn> step, TIn input) : IStreamStepCall
 {
-    private readonly StepEngine _engine;
-    private readonly StreamStep<TIn> _step;
-    private readonly TIn _input;
+    public IStreamRunner Repeatable() => new StreamRunner<TIn>(engine, step, input, Recovery.Repeatable, null);
 
-    internal StreamStepCall(StepEngine engine, StreamStep<TIn> step, TIn input)
-    {
-        _engine = engine;
-        _step = step;
-        _input = input;
-    }
+    public IStreamRunner Ask() => new StreamRunner<TIn>(engine, step, input, Recovery.Ask, null);
 
-    public StreamRunner<TIn> Repeatable() => new(_engine, _step, _input, Recovery.Repeatable, null);
-
-    public StreamRunner<TIn> Ask() => new(_engine, _step, _input, Recovery.Ask, null);
-
-    public StreamRunner<TIn> Check(Func<CancellationToken, Task<PayloadRef?>> check) => new(_engine, _step, _input, Recovery.Check, check ?? throw new ArgumentNullException(nameof(check)));
+    public IStreamRunner Check(Func<CancellationToken, Task<IPayload?>> check) => new StreamRunner<TIn>(engine, step, input, Recovery.Check, check ?? throw new ArgumentNullException(nameof(check)));
 }
 
 /// <summary>A streaming step with its recovery chosen: it can stream.</summary>
-public sealed class StreamRunner<TIn>
+internal sealed class StreamRunner<TIn>(StepEngine engine, StreamStep<TIn> step, TIn input, Recovery recovery, Func<CancellationToken, Task<IPayload?>>? check) : IStreamRunner
 {
-    private readonly StepEngine _engine;
-    private readonly StreamStep<TIn> _step;
-    private readonly TIn _input;
-    private readonly Recovery _recovery;
-    private readonly Func<CancellationToken, Task<PayloadRef?>>? _check;
-
-    internal StreamRunner(StepEngine engine, StreamStep<TIn> step, TIn input, Recovery recovery, Func<CancellationToken, Task<PayloadRef?>>? check)
-    {
-        _engine = engine;
-        _step = step;
-        _input = input;
-        _recovery = recovery;
-        _check = check;
-    }
-
-    /// <summary>
-    /// Hands the body a write-only stream that is a payload writer (chunks of 1 MiB, SHA-256 as it goes, one chunk in memory). The payload is complete only when the body returns normally; the returned
-    /// <see cref="PayloadRef"/> reads it back.
-    /// </summary>
-    public Task<PayloadRef> StreamAsync(Func<Stream, CancellationToken, Task> body, CancellationToken ct) => _engine.RunStreamAsync(_step, _input, _recovery, _check, body, ct);
+    public Task<IPayload> StreamAsync(Func<Stream, CancellationToken, Task> body, CancellationToken ct) => engine.RunStreamAsync(step, input, recovery, check, body, ct);
 }

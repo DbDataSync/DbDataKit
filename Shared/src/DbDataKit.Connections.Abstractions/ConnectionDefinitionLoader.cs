@@ -39,6 +39,7 @@ public static class ConnectionDefinitionLoader
     public const string BadOutside = "DBD-CONN-015";
     public const string AddressHidden = "DBD-CONN-016";
     public const string WebhookFormatMismatch = "DBD-CONN-017";
+    public const string ReachesAnyHost = "DBD-CONN-018";
 
     /// <summary>JSON Schema for editor aids, generated from the type.</summary>
     public static string JsonSchema() => JsonSchemaGenerator.ToJson(typeof(ConnectionDefinition), "https://dbdata.dev/schema/connection/1.json");
@@ -162,7 +163,7 @@ public static class ConnectionDefinitionLoader
         }
         if (d.Engine.Length == 0) Err(SharedCodes.MissingKey, "engine", "Required key `engine` is missing: a database connection says which engine it is.", "Add `engine: postgres` (or sqlserver, mysql, oracle, duckdb, odbc, flightsql).");
         foreach (var (key, present) in new[] { ("endpoint", d.Endpoint is not null), ("sign_in", d.SignIn is not null), ("test_path", d.TestPath is not null), ("model_provider", d.ModelProvider is not null),
-            ("endpoint_secrets", d.EndpointSecrets.Count > 0), ("webhook", d.Webhook is not null), ("smtp", d.Smtp is not null), ("file_server", d.FileServer is not null), ("object_store", d.ObjectStore is not null), ("report_catalog", d.ReportCatalog is not null) })
+            ("endpoint_secrets", d.EndpointSecrets.Count > 0), ("webhook", d.Webhook is not null), ("smtp", d.Smtp is not null), ("file_server", d.FileServer is not null), ("object_store", d.ObjectStore is not null), ("report_catalog", d.ReportCatalog is not null), ("hosts", d.Hosts is not null) })
             if (present) Err(BadOutside, key, $"`{key}` belongs to an outside kind (`http`, `model-provider`, `smtp`), not to a database.", "Remove it, or say `kind: http` (and drop the database keys).");
 
         var logins = new (string Path, LoginSpec? Spec)[] { ("auth", d.Auth), ("read_login", d.ReadLogin), ("write_login", d.WriteLogin) };
@@ -330,7 +331,9 @@ public static class ConnectionDefinitionLoader
         {
             if (d.ModelProvider is not null) Err("model_provider", "`model_provider` belongs to the kind `model-provider`.", "Remove it.");
             CheckWebhook();
+            CheckHosts();
         }
+        else if (d.Hosts is not null) Err("hosts", "`hosts` belongs to the kind `http`: the other kinds reach the one server their file names.", "Remove it.");
         else if (d.KindName == ConnectionKinds.ModelProvider)
         {
             if (d.Webhook is not null) Err("webhook", "`webhook` belongs to the kind `http`.", "Remove it.");
@@ -478,6 +481,40 @@ public static class ConnectionDefinitionLoader
             var method = d.SignIn?.Method ?? "none";
             if (w.Format == "signed" && method != "signed_webhook") Err("sign_in.method", "A `signed` webhook is signed with the shared secret: `sign_in: { method: signed_webhook, key_secret: ... }`.", "Store the shared secret and write its reference.");
             if (w.Format is "slack" or "teams" && method != "none") Err("sign_in.method", $"A `{w.Format}` webhook takes no sign-in: the token is in its address (a placeholder of `endpoint`).", "Remove `sign_in`.");
+        }
+
+        // the hosts an API connection reaches besides its endpoint's (Design: docs/integrations.md#which-hosts-an-http-connection-may-reach)
+        void CheckHosts()
+        {
+            if (d.Hosts is not { } h) return;
+            if (d.Webhook is not null) { Err("hosts", "`hosts` belongs to an API connection; a webhook posts to its one address.", "Remove `hosts`."); return; }
+            string? endpointHost = d.Endpoint is { } e && !EndpointTemplate.IsHidden(e) && Uri.TryCreate(System.Text.RegularExpressions.Regex.Replace(e, @"\{[A-Za-z][A-Za-z0-9_]*\}", "x"), UriKind.Absolute, out var u) ? HttpHostList.Normal(u.Host) : null;
+            void Entries(string key, List<string> list, bool anyAllowed)
+            {
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                for (var i = 0; i < list.Count; i++)
+                {
+                    if (HttpHostList.Problem(list[i], anyAllowed) is { } problem) Err($"hosts.{key}[{i}]", problem);
+                    else if (!seen.Add(HttpHostList.Normal(list[i]))) Err($"hosts.{key}[{i}]", $"`{list[i]}` is listed twice in `hosts.{key}`.");
+                }
+            }
+            Entries("extra", h.Extra, anyAllowed: true);
+            Entries("deny", h.Deny, anyAllowed: false);
+            Entries("sign_in", h.SignIn, anyAllowed: false);
+            var extra = h.Extra.Select(HttpHostList.Normal).ToList();
+            for (var i = 0; i < h.Deny.Count; i++)
+                if (endpointHost is not null && HttpHostList.Covers(HttpHostList.Normal(h.Deny[i]), endpointHost))
+                    Err($"hosts.deny[{i}]", $"`{h.Deny[i]}` denies the endpoint's own host `{endpointHost}`, so the connection could reach nothing.", "Remove the entry, or narrow it.");
+            for (var i = 0; i < h.SignIn.Count; i++)
+            {
+                var entry = HttpHostList.Normal(h.SignIn[i]);
+                var reached = entry == endpointHost || extra.Contains(entry) || extra.Contains(HttpHostList.AnyHost)
+                    || (!entry.StartsWith("*.", StringComparison.Ordinal) && extra.Any(x => x.StartsWith("*.", StringComparison.Ordinal) && HttpHostList.Covers(x, entry)));
+                if (!reached) Err($"hosts.sign_in[{i}]", $"`{h.SignIn[i]}` gets the sign-in but is not a host the connection reaches.", $"Add `{h.SignIn[i]}` to `hosts.extra` too, or remove it from `hosts.sign_in`.");
+            }
+            if (HttpHostList.IsOpenSpec(h))
+                Warn("hosts.extra", "This connection reaches any host (`*`). It opens only where an administrator allows open connections: on a Runner, `connections.allow_any_host: true` in its `server.yaml`.",
+                    "List the hosts the API sends the job to instead, such as `extra: [files.vendor-cdn.net]`.", ReachesAnyHost);
         }
 
         void CheckReportCatalog()

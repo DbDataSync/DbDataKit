@@ -7,12 +7,14 @@ namespace DbDataGateway.Server.Configuration;
 /// <summary>
 /// Every listener takes one <c>listen</c> setting (an address, or a list of them), and the settings <c>port</c> and <c>address</c> of a listener are gone, with no alias: a configuration that still has one (<c>listen: { address, port }</c>,
 /// <c>management: { port }</c>, <c>apps: { port }</c>, <c>public: { port }</c>, <c>rest: { address }</c> ...) is refused naming the file and the setting, never read in part.
+/// Flight SQL's listener is <c>flightsql.listen</c> like every other listener's; the Gateway's top-level <c>listen</c> is gone and refused naming <c>flightsql.listen</c>.
 /// </summary>
 internal static class GatewayRetiredListeners
 {
     private static readonly (string Section, string Replacement)[] Sections =
     [
-        ("Listen", "listen: https://0.0.0.0:<port>"),
+        ("Listen", "flightsql: { listen: https://0.0.0.0:<port> }"),
+        ("FlightSql", "flightsql: { listen: https://0.0.0.0:<port> }"),
         ("Management", "management: { listen: https://127.0.0.1:<port> }"),
         ("Public", "public: { listen: https://0.0.0.0:<port> }"),
         ("Identity", "identity: { listen: https://0.0.0.0:<port> }"),
@@ -44,6 +46,33 @@ internal static class GatewayRetiredListeners
             }
         return null;
     }
+
+    /// <summary>The Gateway's top-level <c>listen</c> (Flight SQL's address before it moved under <c>flightsql:</c>), as a diagnostic naming <c>flightsql.listen</c>; null when the configuration has none.</summary>
+    public static ConfigDiagnostic? FindTopLevelListen(IConfigurationRoot configuration)
+    {
+        var key = $"{GatewayOptions.SectionName}:Listen";
+        static bool IsListen(string candidate, string key) =>
+            string.Equals(candidate, key, StringComparison.OrdinalIgnoreCase)
+            || (candidate.StartsWith(key + ":", StringComparison.OrdinalIgnoreCase) && int.TryParse(candidate.AsSpan(key.Length + 1), out _));
+        foreach (var provider in configuration.Providers.Reverse())
+        {
+            if (provider is GatewayConfigDirectoryProvider directory)
+            {
+                var hit = directory.Origins.Where(o => IsListen(o.Key, key)).Select(o => o.Value).FirstOrDefault();
+                if (hit is { } origin) return RefuseTopLevel(Path.GetFileName(origin.File), origin.KeyLine, origin.KeyColumn);
+                continue;
+            }
+            if ((provider.TryGet(key, out var one) && !string.IsNullOrEmpty(one)) || (provider.TryGet(key + ":0", out var first) && !string.IsNullOrEmpty(first)))
+                return RefuseTopLevel(WhereWritten(provider), 0, 0);
+        }
+        return null;
+    }
+
+    private static ConfigDiagnostic RefuseTopLevel(string file, int line, int column) =>
+        GatewayConfig.Catalog.Create(SharedCodes.InvalidValue, file, line, column,
+            "The Gateway's top-level `listen` is gone: Flight SQL's listener is set by `flightsql.listen`, like every other listener of the Gateway.",
+            "Move the address under `flightsql:` (`flightsql: { listen: https://0.0.0.0:<port> }`) and remove the top-level `listen`.",
+            keyPath: "flightsql.listen");
 
     private static string WhereWritten(IConfigurationProvider provider) =>
         provider is FileConfigurationProvider file && file.Source.Path is { Length: > 0 } path ? path

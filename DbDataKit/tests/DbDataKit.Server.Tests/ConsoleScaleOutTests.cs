@@ -1,4 +1,5 @@
 using DbDataKit.Cli;
+using DbDataKit.Jobs.Api;
 using DbDataKit.Server;
 using DbDataKit.State;
 using Microsoft.Data.Sqlite;

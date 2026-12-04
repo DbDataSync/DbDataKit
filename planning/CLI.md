@@ -15,9 +15,10 @@ Build was first written as a command line in a user's own git workspace; that ha
   `Shared/src/DbDataKit.Build.Commands`, with a time limit the Workspace sets): create, check, compile, lower, sample, lineage, import, package for a
   Runner or a Gateway, and the offline project verbs (model create and update, project update, tests, the `show` verbs, dashboards and reports,
   sample data). Build's engine lives in `Shared/src/DbDataKit.Build.*`; `dbdatabuild` still forwards its exit codes and its compile to it.
-- The Workspace still starts our own programs and parses their JSON output (`ChildProgram` in `DbDataKit.Authoring.Server`) for `SyncTool`
-  (`dbdatasync`) and the integration kind's `dbdatarunner`. `docs/architecture.md` ("How our code calls our code") already says new code does not
-  do this; these calls are older.
+- The Workspace still starts our own programs and parses their JSON output (`ChildProgram` in `DbDataKit.Authoring.Server`) for the
+  integration kind's `dbdatarunner`. `docs/architecture.md` ("How our code calls our code") already says new code does not do this; these calls
+  are older. A sync project is checked and packaged, its scripts listed and its provisioning planned with Sync's own code in the Workspace's
+  process (`DbDataKit.Sync.Packaging`, `DbDataKit.Sync.Libraries`).
 - A Runner runs Build, Sync and Store tasks from runtime packages (`dbdatabuild-runtime`, `dbdatastore-runtime`, ...) that contain the program and a
   manifest. Build's Runner jobs (`RefreshJob`, `OperationJobs`, `ProjectPublish`) live in the `DbDataBuild.Cli` project.
 - The three programs also have commands a person runs on a project folder (Build's `project sample`, `project seed`, `connection seed`, its tests and
@@ -38,7 +39,7 @@ today. Each is marked:
   replacement is named;
 - **remove:** nothing replaces it.
 
-Callers are in brackets: *person* (a doc tells a person to run it, or a screen prints it), *Workspace* (`SyncTool`, `RunnerTool`, or Build's engine in process),
+Callers are in brackets: *person* (a doc tells a person to run it, or a screen prints it), *Workspace* (`RunnerTool`, or the Workspace in process),
 *Runner* (a task of a runtime package runs it in process), *install* (install scripts, MSI, Dockerfiles), *CI*, *tests*. A verb marked
 operation leaves its program once its operation is built (CLI-5), and the program then knows it no more than any other unknown verb: no sentence
 naming where it went (answer from the owner, 2026-11-28: "Yes to P1, but I'd like to remove any specific compatibility messages. We're trying to
@@ -157,13 +158,13 @@ The engine a Runner starts is `DbDataSync.TaskRunner`, a program of its own; CLI
 
 Operation:
 
-- `script list`, `provisioning plan` [Workspace, tests]: CLI-3 calls them in process; AGENTTOOLS-8.
-- `package publish` [Workspace, CI `dbdatakit-ci.yml` (the Sync stories), person, tests]: CLI-3; AGENTTOOLS-8.
+- `script list`, `provisioning plan` [Workspace, tests]: the Workspace calls them in process; AGENTTOOLS-8.
+- `package publish` [Workspace, CI `dbdatakit-ci.yml` (the Sync stories), person, tests]: the Workspace's build of a sync project, in process; AGENTTOOLS-8.
 - `script test` [person, tests]: the set's Runner task `script-test`, started from the Workspace's Test.
-- `library install|sync|list|uninstall`, `driver install|list|uninstall` (7) [person, tests]: CLI-14 calls them in process;
-  AGENTTOOLS-8, the sync project.
-- `library validate` [person, tests]: it opens a connection with a login, so it becomes a task of the set on a Runner (CLI-14).
-- `lineage graph|impact|provenance` [person, tests]: CLI-14; AGENTTOOLS-8.
+- `library install|sync|list|uninstall`, `driver install|list|uninstall` (7) [person, tests]: the Workspace calls them in process (the Libraries
+  tab of a sync project); AGENTTOOLS-8, the sync project.
+- `library validate` [person, tests]: the set's Runner task `library-validate`, started from the Libraries tab's Validate.
+- `lineage graph|impact|provenance` [person, tests]: the Workspace answers them in process (`sync/lineage`); AGENTTOOLS-8.
 
 Remove:
 
@@ -210,7 +211,7 @@ Remove:
 
 By how many verbs an area takes off the programs, and whether it lets a whole program go:
 
-1. AGENTTOOLS-8, the Workspace's build, sync, store and app projects: 50 verbs, and with CLI-3, -12 and -14 it lets `dbdatabuild`,
+1. AGENTTOOLS-8, the Workspace's build, sync, store and app projects: 50 verbs, and with CLI-12 it lets `dbdatabuild`,
    `dbdatasync` and `dbdatastore` go (CLI-6).
 2. AGENTTOOLS-9, the Runner: runs and tasks, packages, settings, lineage: 18 verbs, and 15 more start a Runner task through it (Build's 12
    connection verbs, Sync's `script test` and `library validate`, the Store's `storage create`).
@@ -223,18 +224,16 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CLI-3 | The same for Sync: the Workspace calls Sync in process for everything it starts `dbdatasync` for today, check and package, and also the script list and the provisioning plan; `SyncTool` is replaced | none | M | the Workspace's sync-kind tests, including the script list and the provisioning plan, pass with no `dbdatasync` on the machine |
 | CLI-8 | Building and testing an integration project: the Workspace compiles a csx or compiled integration in process with the shared package build library, which runs none of the author's code; Test starts the project's test task as a run on a Runner in a non-production channel and shows its result in the Workspace, until SANDBOX-6 runs it in the Workspace's sandbox; `IntegrationProjectKind` starts no `dbdatarunner` and no `dotnet` that runs the author's code; the in-process NuGet restore takes the Workspace's outbound gate's handler (`OutboundGate.CreateHttpHandler("nuget.restore")`), so it follows the Workspace's outbound list | none | M | the Workspace's integration tests pass with no `dbdatarunner` on the machine; a test script that writes a file leaves no file on the Workspace and its run is in the Runner's record for the `dev` channel |
 | CLI-4 | The runtime packages carry a task host the Runner loads by its task protocol, not a command-line program; Build's Runner jobs leave `DbDataBuild.Cli` | none | L | a Runner runs a Build refresh, a Sync replication and a Store deploy from the new packages; a package with the old program is refused naming the new one |
 | CLI-5 | Each verb the list marks operation is removed from its program, with no message naming its replacement, once AGENTTOOLS-7, -8 or -9 has built that operation for its area; "The commands" gives AGENTTOOLS the order of the areas | AGENTTOOLS-7, AGENTTOOLS-8, AGENTTOOLS-9 | S | per area: the verb is answered as an unknown verb, its docs and tests are gone, and the operation's test passes |
-| CLI-6 | Remove `dbdatabuild`, `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove; their packaging in `dist/` (MSI, Scoop, install scripts), their docs and tests | CLI-3, CLI-4, CLI-5, CLI-12, CLI-13, CLI-14, CLI-15 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
+| CLI-6 | Remove `dbdatabuild`, `dbdatasync` and `dbdatastore` as programs, and the service programs' verbs "The commands" marks remove; their packaging in `dist/` (MSI, Scoop, install scripts), their docs and tests | CLI-4, CLI-5, CLI-12, CLI-13 | M | `dist/` builds no package for the three; the service programs' removed verbs are answered as unknown verbs, with no `RemovedCommands` sentence; CI green |
 | CLI-7 | Docs: the "Planned architecture changes" section of `docs/architecture.md` thinned as each task lands and what is built described in its place; the products' READMEs | each task | S | `check_doc_inputs.py` passes; the section lists only what is still to come |
 | CLI-9 | Retire the offline verb `project publish --to gateway --out` and the per-publish adopt confirmation (adapter first: the slot bindings' tests have run) | PUBLISHING-2 | S | the verb and `adopt` are answered as unknown verbs; `gateway-publish/1` leaves `docs/formats.json` and `docs/ui-editors.md`; the Workspace's publish tests pass unchanged |
 | CLI-10 | DbDataBuild calls the engine in `Shared/src/DbDataKit.Build.*` directly, and what forwards to it is deleted: `CliApp`'s exit constants that forward to `CommandExit`, and `CliApp`'s compile that calls `CompileCommand` | none | S | Build's tests pass with the forwarding gone, in CI |
 | CLI-12 | Build: `project model update` and `project update` from the catalog cache in the Workspace, the way `project import --from-cache` reads it: the mapped models are compared with the tables the cache describes, and no connection is opened. The Workspace calls both offline only today (`ProjectCommands.UpdateModels` and `UpdateProject`, through `IBuildEngine`); the other offline project verbs are called in process already, and AGENTTOOLS-8 offers them as operations | none | S | a Workspace test runs `project update` on a draft with a catalog cache and finds a mapped model that differs from its cached table, with no `dbdatabuild` on the machine and no connection opened |
 | CLI-13 | Build: a Runner task for each connection verb that has none: `connection inspect`, `monitor`, `check` and `key-map show` as view tasks of the build package (beside `status` and `compare`); `connection init` (with `--upgrade`), `connection publish` and `key-map repair` as tasks of the operations package (beside `apply_plan`, `ack` and `seed`), each started by a person and recorded under their name | none | M | Build's conformance tests run each task on a Runner in the `dev` channel and the run's result holds what the verb prints; the verbs' own tests pass unchanged |
-| CLI-14 | Sync: the Workspace calls in process the verbs of a sync project that CLI-3 does not move: `library install`, `sync`, `list` and `uninstall`, `driver install`, `list` and `uninstall`, and `lineage graph`, `impact` and `provenance`; `library validate`, which opens a connection with a login, becomes a task of the set on a Runner (as `script-test` is); the row "Sync connections, drivers, libraries" of `docs/ui-editors.md` names the screen | CLI-3 | M | the Workspace's sync-kind tests install a library and a driver and read the lineage with no `dbdatasync` on the machine; a test runs `library validate` as a task on a Runner in `dev` |
-| CLI-15 | Build's reference pages are served and linked: the pages exist (`DbDataBuild/docs/reference/` `diagnostics.md`, `matrix.md` and `dialects.md`, generated from the catalogs by `ReferencePages` and kept current by `ReferencePagesTests`), but nothing serves Build's docs to a browser (CLI-P20). Once they are served, the Workspace's check panels (`CheckPanel.tsx`, `StructuredPanel.tsx` and the Build panels' `findingLine`) turn each `DDB-` code into a link to its section of `diagnostics.md` | none | S | a browser story opens a diagnostic's link from a build project and lands on its section, in CI |
+| CLI-16 | Remove the adapter of CLI-3 (Sync's libraries and a replication set's packaging moved to `Shared/src/DbDataKit.Sync.*`) and the adapter of CLI-14 (Sync's library and driver installs moved to the same libraries): the empty project `DbDataSync.Libraries`, which only passes on its reference to the shared library, is deleted; the types moved with their old namespaces take the namespace of their library (`DbDataSync.Libraries` becomes `DbDataKit.Sync.Libraries`; `ReplicationSetPackage`, its records and `RunnerTaskNames` become `DbDataKit.Sync.Packaging`; `CompiledDriverManifest` becomes `DbDataKit.Sync.Drivers.Descriptor`); `BuiltInDriverLibraries.CatalogManifestsFor`, `ProvisioningCommand.Plan` and `ScriptCommand.List`, which only call the shared code, are deleted; the libraries' tests move to `Shared/tests` | none | S | Sync's and the Workspace's tests pass with `DbDataSync.Libraries` gone and no type of `Shared/src/DbDataKit.Sync.*` in a `DbDataSync.*` namespace, in CI |
 
 ## Needs from other subjects
 
@@ -335,7 +334,7 @@ engine builds `new BuildProjectKind(null)` and reads `BuildProjectKind.Missing`;
    program for Build.
 3. Delete the stand-in tests and keep only the real-engine ones.
 
-**Recommendation.** Option 2, as a task of its own once CLI-3 and CLI-8 leave `ChildProgram` with no product caller.
+**Recommendation.** Option 2, as a task of its own once CLI-8 leaves `ChildProgram` with no product caller.
 
 ### CLI-P12: model update and project update ask no question in the Workspace (default, awaiting the owner)
 
@@ -430,22 +429,193 @@ they run it with `UPDATE_GOLDEN=1` and commit the page.
 
 **Recommendation.** Option 1.
 
-### CLI-P20: where Build's docs are served (awaiting the owner)
+### CLI-P21: how the Workspace knows the tasks a replication set declares (default, awaiting the owner)
 
-**Context.** No subject owns the console's docs bundle. The console bundles one docs folder per web package (`Shared/web/console/build/moduleDocs.mjs`);
-the Workspace's package registers Sync's docs, and none registers Build's. The bundle takes only the top-level `*.md` pages of a folder, in the
-order of its `order.txt`.
-
-**Scenario.** Ana's check of a build project shows DDB-104 on `models/marts/orders.sql`. She clicks the code and expects the page that explains it.
+**Scenario.** The Workspace makes a sync project's package without loading Sync's engine. The set's own tasks (`provision`, `preflight`, `preview`,
+`try-strategy`, `script-test`, `discover`, `describe`) and the drain each replication runs are read from `replication-set-tasks.yaml`, embedded in
+`DbDataKit.Sync.Packaging`. The engine writes that file from its job classes (`ReplicationSetTemplateSource`), and `ReplicationSetTemplatesTests`
+fails when the two differ. Example: a person adds an input to `DrainJob`; the test fails naming the file; they run it with `UPDATE_GOLDEN=1` and
+commit the new file.
 
 **Options.**
 
-1. Register Build's docs in the console's bundle under the id `build`, so the link is `/docs/build/reference/diagnostics#ddb-104`. This needs
-   `moduleDocs.mjs` to take more than one docs folder per package (or a package of Build's own), an `order.txt` in `DbDataBuild/docs`, subfolders,
-   and Build's pictures to follow the bundle's rules.
-2. Bundle only `DbDataBuild/docs/reference/` under the id `build`, as three top-level pages, and leave the rest of Build's docs unserved.
+1. The embedded copy, kept current by the engine's test (built as the default).
+2. Move the job declarations (inputs, progress and slot types) into a shared contract library that the engine and the packaging both reference.
 
-**Recommendation.** Option 1, as part of CLI-15, so Build's docs are served like every other module's.
+**Recommendation.** Option 1 until CLI-4 changes how a runtime package carries its tasks; CLI-4 decides it again.
+
+### CLI-P22: which Sync runtimes a package accepts (default, awaiting the owner)
+
+**Scenario.** A Workspace server of version 2026.12.3 makes a sync project's package that accepts `dbdatasync-runtime` 2026.12.x, its own release
+line. Before, `dbdatasync` wrote its own version's line. A Runner whose channel has only `dbdatasync-runtime` 2026.11.4 refuses the version and says
+which runtime it needs.
+
+**Options.**
+
+1. The Workspace server's release line (built as the default).
+2. A setting of the Workspace's `server.yaml`.
+3. The console reads the runtimes the target Runner has when it deploys, and the package names the newest that fits.
+
+**Recommendation.** Option 1: the Workspace and the Runner of an install run the same release.
+
+In a build from source the two lines differ: the shared libraries are built as `0.1.0`, so the Workspace's packages accept `0.1.x`, while
+`dbdatasync` and the engine are numbered by date (`2026.12.03.1630-alpha.5`), and `DbDataSync/scripts/runtime-manifest.sh` numbers the runtime
+package from the Sync release. The Servers stories that build a sync draft and run it on a Runner now install their test runtime in the
+packaging's line (`Programs.SyncRuntimeVersion`). Under option 1 the release workflows give the Workspace and the Sync runtime one version.
+
+### CLI-P23: the restore of a Sync set's libraries and the outbound list (awaiting the owner)
+
+**Scenario.** Ana builds a sync draft whose target is SQL Server: the Workspace server downloads Microsoft.Data.SqlClient from nuget.org in its own
+process. The request does not go through the Workspace's outbound gate, so an outbound list without nuget.org does not stop it, and nothing is
+written to the audit. `DbDataKit.Scripting`'s package resolver takes no HTTP handler today.
+
+**Options.**
+
+1. Leave it so until CLI-8 gives the integration restore the gate's handler (`OutboundGate.CreateHttpHandler("nuget.restore")`), and the same
+   handler is then passed to Sync's restore in the same task (built as the default).
+2. Give the resolver a handler now, in this subject, before CLI-8.
+
+**Recommendation.** Option 1: CLI-8 changes the resolver once for both restores; CLI-8's row then names the Sync restore too.
+
+The Libraries tab's installs and restores (`sync/libraries/install`, `sync/libraries/sync`, `sync/drivers/install`) download the same way and
+take the same handler under either option.
+
+### CLI-P24: a draft is read in place (default, awaiting the owner)
+
+**Scenario.** The Scripts tab's list and the Provisioning tab's plan used to run `dbdatasync` on a copy of the draft. Sync's readers now read the
+draft's folder itself, read-only (`ConfigRepository.ReadOnly`), with a secret store that holds and resolves nothing. Example: Ana opens the Scripts
+tab of a draft with a large `catalog-cache.yaml`; the list appears without the draft being copied first, and no file of the draft changes.
+
+**Options.**
+
+1. Read in place (built as the default).
+2. Copy the draft first, as the child program did.
+
+**Recommendation.** Option 1.
+
+### CLI-P25: tests that make a sync package reach nuget.org (default, awaiting the owner)
+
+**Scenario.** The tests that build a sync draft into a package (`WorkspaceKindBuildTests`, `AgentAuthorsOnWorkspaceTests`, the Sync stories on a
+real Runner) restore Microsoft.Data.SqlClient and Npgsql from nuget.org. On a machine with no network they fail at the restore.
+
+**Options.**
+
+1. Keep it so: CI reaches nuget.org (built as the default).
+2. Give those tests a local feed (`SyncPackageSettings.NuGetSource`) filled from the machine's NuGet cache.
+
+**Recommendation.** Option 1.
+
+### CLI-P26: no compatibility warnings after an install in the Workspace (default, awaiting the owner)
+
+**Scenario.** Ada installs Microsoft.Data.SqlClient 4.0.0 on the Libraries tab. `dbdatasync library install` would then print that the built-in SQL
+Server driver uses members this version lacks. The Workspace shows the install and no warning: the check loads the built-in drivers' assemblies,
+which open data, and the Workspace server does not carry them. The first run on a Runner, or **Validate**, finds the gap.
+
+**Options.**
+
+1. No warning in the Workspace (built as the default).
+2. A table of the members each built-in driver needs, generated at build time from the drivers and held equal by a test, which the Workspace reads
+   with no driver assembly.
+3. Validate on a Runner after every install.
+
+**Recommendation.** Option 2 once a person asks for the warning; option 1 until then.
+
+### CLI-P27: `library-validate` is given every slot of the set (default, awaiting the owner)
+
+**Scenario.** A set has the connections `crm` and `dw`. Ana validates `microsoft-data-sqlclient` against `dw` in `dev`. A Runner's task declares
+its connections in the manifest, before anyone picks one, so `library-validate` declares every slot of the set, as `preview` and `try-strategy`
+do, and the run is refused when `crm` is not bound in `dev` although the validation opens only `dw`.
+
+**Options.**
+
+1. Every slot of the set (built as the default).
+2. A task per connection (`library-validate-dw`), each with its one slot.
+3. The Runner learns tasks whose slot is an input.
+
+**Recommendation.** Option 1: a version staged in a channel has every slot bound there.
+
+### CLI-P28: how the console's tests give the Workspace a stand-in sync kind (default, awaiting the owner)
+
+**Scenario.** The console's deploy tests used to give the Workspace server a fake `dbdatasync` program. With Sync in process they set
+`WorkspaceSettings.SyncKind` to a stand-in kind (`StandInSyncKind`) that writes a small package and downloads nothing. The setting is public on the
+server's settings, and no configuration file sets it.
+
+**Options.**
+
+1. A public init property of `WorkspaceSettings` (built as the default).
+2. An internal property, visible to the test assemblies.
+3. The deploy tests use the real kind and reach nuget.org, as CLI-P25's tests do.
+
+**Recommendation.** Option 2.
+
+### CLI-P29: the id a library installed by its catalog id gets (awaiting the owner)
+
+**Scenario.** Ada types `mysql-connector` and 2.4.0 on the Libraries tab. The library is written as `libraries/MySqlConnector/`, under the package's
+id, as `dbdatasync library install` does. The built-in MySQL driver loads the library `mysql-connector`, so **Validate** on `MySqlConnector` against
+a MySQL connection says the driver requires `mysql-connector`, and a set that relies on the installed library loads the catalog's pinned one.
+Typing `mysql-connector` in the form's id field gives the id the driver loads.
+
+**Options.**
+
+1. Keep the package id (built as the default, as the command line does).
+2. An install by a catalog id is written under the catalog id.
+3. The form fills the id field with the catalog id when a catalog id is typed.
+
+**Recommendation.** Option 2: the id is the one the built-in drivers load.
+
+### CLI-P30: `driver sync` has no Workspace route (default, awaiting the owner)
+
+**Scenario.** A compiled driver's packages are restored into the driver's folder when it is installed. The Libraries tab has **Restore** for a
+library and none for a driver: in a new draft of a project whose compiled driver was installed in another draft, the driver's packages are not
+restored on the Workspace server, and `dbdatasync driver sync` was the command that restored them.
+
+**Options.**
+
+1. No route (built as the default).
+2. `POST sync/drivers/sync` and a **Restore** button beside each compiled driver.
+
+**Recommendation.** Option 1 until a screen reads a compiled driver's packages.
+
+### CLI-P31: Build's docs are registered by the Workspace's package (default, awaiting the owner)
+
+**Scenario.** The console lists DbDataBuild under Docs because `Shared/web/workspace/package.json` registers two docs folders, Sync's and Build's
+(`"docs": [{ "id": "sync", ... }, { "id": "build", "dir": "../../../DbDataBuild/docs" }]`). The Workspace is where build projects are authored, and
+its check panels link a `DDB-` code to `/docs/build/reference/diagnostics#ddb-<n>`. `moduleDocs.mjs` and `check_doc_inputs.py` take one entry or a list.
+
+**Options.**
+
+1. A package registers one docs folder or a list of them; the Workspace's package registers Sync's and Build's (built as the default).
+2. Build gets a web package of its own that only registers its docs; each package keeps one folder.
+
+**Recommendation.** Option 1: no empty package, and the docs sit with the screens that link to them.
+
+### CLI-P32: which subfolders of a docs folder the console serves (default, awaiting the owner)
+
+**Scenario.** `DbDataBuild/docs` has three subfolders: `reference/` (the generated reference pages), `progress/` and `research/` (notes and studies,
+some with Windows paths and CSV files). Its `order.txt` names `reference/diagnostics`, `reference/matrix` and `reference/dialects`. The console
+serves those three pages and every page at the top, and leaves `progress/` and `research/` out. A person who adds `reference/codes-old.md` and
+forgets `order.txt` gets a failing console build; a person who adds `research/new.md` gets no message and no page.
+
+**Options.**
+
+1. A subfolder is served when `order.txt` names a page in it, and then every `*.md` in it must be listed (built as the default).
+2. Every subfolder is served, and `order.txt` has a way to leave a folder out (a line such as `-research/`).
+3. Only folders the package registration names (`"folders": ["reference"]`).
+
+**Recommendation.** Option 1: the ordering file already says what readers see, so nothing new is written to leave notes out.
+
+### CLI-P33: a `DDB-` code's link opens a new tab (default, awaiting the owner)
+
+**Scenario.** An author edits `models/staging/orders.sql` in a build project, the live check reports `DDB-301` beside the editor, and the author
+clicks the code. Build's page of diagnostic codes opens in a new browser tab at the section `ddb-301`; the draft, its unsaved text and the check's
+findings stay as they were in the first tab.
+
+**Options.**
+
+1. A new tab (built as the default).
+2. The same tab, through the console's router; the Back button returns to the project, and unsaved text asks first as any other move away does.
+
+**Recommendation.** Option 1: the author reads the fix beside the file they are fixing.
 
 ## Open designs
 
@@ -489,4 +659,4 @@ ODBC worker stay separate programs: one isolates each task, the other loads 32-b
 ## Shared areas touched
 
 `Shared/src/DbDataKit.Authoring.Server` (the project kinds), the runtime packages and their manifests, `dist/`, `DbDataKit.slnx`, the products'
-READMEs, `docs/architecture.md`.
+READMEs, `docs/architecture.md`, the console's docs bundle (`Shared/web/console/build/moduleDocs.mjs`, the shell's docs viewer, `scripts/check_doc_inputs.py`).

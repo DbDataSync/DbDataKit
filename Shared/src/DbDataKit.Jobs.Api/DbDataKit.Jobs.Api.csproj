@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>DbDataKit.Jobs.Api</RootNamespace>
+    <PackageId>DbDataKit.Jobs.Api</PackageId>
+    <Description>The services a running job calls on the Runner, as interfaces, plain records, enums and plain exception classes, in the namespace DbDataKit.Jobs.Api: the run (its identity, its log, lineage, dry run, steps, units, counts, status, answer, refused records, saving progress), the file ledger, the inbox, the task's own work queue, the tracking copy and the quality results. A contract package: it references the connection API packages, Microsoft.Extensions.Logging.Abstractions and the .NET framework only; DbDataKit.Jobs implements it.</Description>
+    <NoWarn>$(NoWarn);CS1573;CS1572</NoWarn>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <!-- the run's log is an ILogger, so a job hands it to library code that logs; the package holds interfaces only -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+</Project>

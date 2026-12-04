@@ -3,11 +3,27 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CodeEditor, ErrorBanner, Field, useIsAdmin } from '@dbdatakit/shell'
 import type { Diagnostic } from '../agents'
 import {
-  KIND_LABEL, NEW_CHOICES, canTest, consentReturn, isConnectionName, needsConsent, keptHere, outsideApi, outsideDetail, refusedDiagnostics, secretLabel, secretProblems, splitSummary, testSummary, webhookChoices, webhookYaml, yamlWebhookFormat,
+  ANY_HOST_LABEL, KIND_LABEL, NEW_CHOICES, hostsSummary, canTest, consentReturn, isConnectionName, needsConsent, keptHere, outsideApi, outsideDetail, refusedDiagnostics, secretLabel, secretProblems, splitSummary, testSummary, webhookChoices, webhookYaml, yamlWebhookFormat,
   type OutsideConnection, type WebhookChoices, type WebhookSplit,
 } from '../outsideConnections'
 
 const columns = '1.6fr 1fr 3fr 1.4fr'
+
+/** The label of an open connection on its row: "Reaches any host". Nothing for any other connection. */
+export function AnyHostBadge({ connection }: { connection: OutsideConnection }) {
+  return connection.reachesAnyHost ? <>{' '}<span className="badge" data-testid="outside-any-host">{ANY_HOST_LABEL}</span></> : null
+}
+
+/** What an API connection reaches besides its endpoint's host, under the editor's title: the label of an open connection and where it opens, and the extra, denied and signed-in hosts of its `hosts:` section. */
+export function ConnectionHosts({ connection }: { connection: OutsideConnection }) {
+  const summary = hostsSummary(connection)
+  return (
+    <>
+      {connection.reachesAnyHost && <div className="page-note" data-testid="outside-editor-any-host"><strong>{ANY_HOST_LABEL}.</strong> It opens only where an administrator allows open connections (on a Runner, <span className="mono">connections.allow_any_host: true</span>); list the hosts the API sends the job to under <span className="mono">hosts.extra</span> instead where you can.</div>}
+      {summary && <div className="page-note" data-testid="outside-hosts">{summary}.</div>}
+    </>
+  )
+}
 
 /**
  * The connections of outside systems the console keeps (plan 27a IX01): an API (kind `http`), a model provider (kind `model-provider`) and the delivery channels' (plan 22a GP18 fold) mail servers (kind `smtp`) and webhooks (`http` with a `webhook:` section), each a `connection/2` file with its address and the *references* of its secrets. A person edits the file as text with the loader's
@@ -75,7 +91,7 @@ export function OutsideConnections() {
             <div key={c.name} className="grid-row" style={{ gridTemplateColumns: columns, gap: 14 }} data-testid="outside-row" data-name={c.name} data-kind={c.kind ?? ''}>
               <span className="mono">{c.name}</span>
               <span data-testid="outside-kind">{c.kind ? KIND_LABEL[c.kind] ?? c.kind : 'unreadable'}</span>
-              <span data-testid="outside-detail">{outsideDetail(c)}{secretProblems(c).length > 0 && <span className="page-note" data-testid="outside-secret-problem">{' '}A secret cannot be read.</span>}</span>
+              <span data-testid="outside-detail">{outsideDetail(c)}<AnyHostBadge connection={c} />{secretProblems(c).length > 0 && <span className="page-note" data-testid="outside-secret-problem">{' '}A secret cannot be read.</span>}</span>
               <span className="row" style={{ gap: 8 }}><button type="button" className="btn" onClick={() => { test.reset(); setSelected(selected === c.name ? null : c.name) }} data-testid="outside-edit">{selected === c.name ? 'Close' : isAdmin ? 'Edit' : 'View'}</button></span>
             </div>
           ))}
@@ -97,6 +113,7 @@ export function OutsideConnections() {
       {selected && (
         <div className="card" style={{ marginTop: 16 }} data-testid="outside-editor">
           <h3 className="page-title" style={{ fontSize: 15 }}>{`Connection ${selected}`}{connection ? '' : ' (not saved yet)'}</h3>
+          {connection && <ConnectionHosts connection={connection} />}
           <CodeEditor value={yaml} language="yaml" onChange={(v) => { setYaml(v); setProblems([]) }} diagnostics={shown.map((d) => ({ line: d.line, column: d.column, message: d.message, severity: severityOf(d) }))} readOnly={!isAdmin} testId="outside-yaml" />
           <div data-testid="outside-diagnostics">{shown.map((d, i) => <div key={i} data-testid="outside-diagnostic" data-severity={d.severity}><span className="mono">{d.code}</span> line {d.line}: {d.message}{d.fix ? ` ${d.fix}` : ''}</div>)}</div>
           {isAdmin && (

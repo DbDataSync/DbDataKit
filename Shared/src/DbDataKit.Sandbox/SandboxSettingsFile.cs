@@ -34,6 +34,9 @@ namespace DbDataKit.Sandbox;
 ///   storage: C:\ProgramData\DbDataKit\sandbox\session
 ///   memory_mb: 4096                          # the memory of every run in the session together
 ///   cpus: 2
+/// relay:                                     # Windows: the relay that carries a run's connections to its caller
+///   program: C:\Program Files\DbDataKit\sandbox\relay   # the relay program's folder; the launcher's own relay folder by default
+///   start_seconds: 30                        # how long a run's relay may take to listen
 /// </code>
 /// On Windows, <c>serve</c> names accounts as Windows does (<c>NT SERVICE\DbDataRunner</c>, <c>MACHINE\name</c>) or by SID, and the keys
 /// <c>socket</c>, <c>socket_group</c>, <c>platform</c>, <c>runtime</c> and <c>sandbox_uid</c> are not used: a container runs as its image's account.
@@ -55,10 +58,14 @@ public static class SandboxSettingsFile
     /// <summary>The launcher's folder on Windows unless the file names one: <c>%ProgramData%\DbDataKit\sandbox</c>.</summary>
     public static string DefaultWindowsRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "DbDataKit", "sandbox");
 
+    /// <summary>The relay program's folder on Windows unless the file names one: <c>relay</c> beside the launcher's own program.</summary>
+    public static string DefaultRelayProgram => Path.Combine(AppContext.BaseDirectory, "relay");
+
     /// <summary>Where the program reads its settings on this machine unless told otherwise.</summary>
     public static string DefaultPathHere => OperatingSystem.IsWindows() ? Path.Combine(DefaultWindowsRoot, "sandbox.yaml") : DefaultPath;
 
-    private static readonly string[] Keys = ["root", "socket", "platform", "runtime", "runtimes", "serve", "socket_group", "sandbox_uid", "limits", "pipe", "session"];
+    private static readonly string[] Keys = ["root", "socket", "platform", "runtime", "runtimes", "serve", "socket_group", "sandbox_uid", "limits", "pipe", "session", "relay"];
+    private static readonly string[] RelayKeys = ["program", "start_seconds"];
     private static readonly string[] SessionKeys = ["name", "storage", "memory_mb", "cpus"];
     private static readonly string[] LimitKeys =
         ["memory_mb", "cpus", "processes", "gvisor_processes", "timeout_seconds", "variables", "variable_bytes", "output_bytes", "request_bytes", "tmp_mb"];
@@ -127,6 +134,11 @@ public static class SandboxSettingsFile
             throw new SandboxSettingsException($"{source}: `limits` (line {limitsNode.Line}) must be a mapping, like `memory_mb: 2048`.");
         limits ??= new YamlMapping([], 1, 1);
         Known(limits, LimitKeys, source, "limits.");
+        var relay = root.Get("relay") as YamlMapping;
+        if (root.Get("relay") is { } relayNode && relay is null)
+            throw new SandboxSettingsException($"{source}: `relay` (line {relayNode.Line}) must be a mapping, like `start_seconds: 30`.");
+        relay ??= new YamlMapping([], 1, 1);
+        Known(relay, RelayKeys, source, "relay.");
         var defaults = new SandboxLauncherSettings("", runtimes);
         var settings = new SandboxLauncherSettings(Optional(root, "root", source) ?? (sids is null ? DefaultRoot : DefaultWindowsRoot), runtimes)
         {
@@ -144,7 +156,12 @@ public static class SandboxSettingsFile
             MaxOutputBytes = Int(limits, "output_bytes", source, "limits.") ?? defaults.MaxOutputBytes,
             MaxRequestBytes = Int(limits, "request_bytes", source, "limits.") ?? defaults.MaxRequestBytes,
             TmpMb = Int(limits, "tmp_mb", source, "limits.") ?? defaults.TmpMb,
+            // only the Windows launcher carries a run's connections through a relay; on Linux the run reaches its folder's sockets itself
+            RelayProgram = sids is null ? null : Optional(relay, "program", source) ?? DefaultRelayProgram,
+            RelayStartSeconds = Int(relay, "start_seconds", source, "relay.") ?? defaults.RelayStartSeconds,
         };
+        if (settings.RelayProgram is { } relayProgram && !Path.IsPathRooted(relayProgram))
+            throw new SandboxSettingsException($"{source}: `relay.program` must be an absolute folder, like {DefaultRelayProgram}.");
         if (!Path.IsPathRooted(settings.Root)) throw new SandboxSettingsException($"{source}: `root` must be an absolute folder, like {DefaultRoot}.");
         if (serve.Contains(settings.SandboxUid)) throw new SandboxSettingsException($"{source}: `serve` names the sandbox account {settings.SandboxUid}; a run's account never calls the launcher.");
         var session = root.Get("session") as YamlMapping;

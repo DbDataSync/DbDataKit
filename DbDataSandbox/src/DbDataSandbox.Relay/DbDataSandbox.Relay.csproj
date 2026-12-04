@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- dbdatakit-sandbox-relay: the relay inside a run's container on wslc. The Windows launcher ships it in relay\ beside its program and shares that
+       folder read-only into a run that asks for a relay, where the image's dotnet runs it. It runs on Linux in the container, so it is built for
+       net10.0 alone, framework-dependent and without an apphost. Design: docs/sandbox.md#the-runs-one-channel-on-windows -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>dbdatakit-sandbox-relay</AssemblyName>
+    <RootNamespace>DbDataSandbox.Relay</RootNamespace>
+    <UseAppHost>false</UseAppHost>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <DbDataKitReference Include="Sandbox.Relay" />
+  </ItemGroup>
+</Project>

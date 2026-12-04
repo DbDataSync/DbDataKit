@@ -19,7 +19,7 @@ public sealed class TestPortsTests : IDisposable
     }
 
     private WebApplication Host(int port) =>
-        GatewayHost.Build([$"--Gateway:DataDirectory={_dir}", $"--Gateway:Listen=http://127.0.0.1:{port}", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"]);
+        GatewayHost.Build([$"--Gateway:DataDirectory={_dir}", $"--Gateway:FlightSql:Listen=http://127.0.0.1:{port}", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"]);
 
     [Fact]
     public async Task A_start_on_a_port_taken_in_the_meantime_is_built_again_on_a_new_port()

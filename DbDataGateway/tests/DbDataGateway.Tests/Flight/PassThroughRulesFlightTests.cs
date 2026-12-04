@@ -117,7 +117,7 @@ public sealed class PassThroughRulesFlightTests : IAsyncLifetime
         File.WriteAllText(catalog, Catalog);
         var settings = new Dictionary<string, string?>
         {
-            ["Gateway:Listen"] = "http://127.0.0.1:0",
+            ["Gateway:FlightSql:Listen"] = "http://127.0.0.1:0",
             ["Gateway:Tls:Mode"] = "None",
             ["Gateway:Management:Enabled"] = "false",
             ["Gateway:DataDirectory"] = _dir,

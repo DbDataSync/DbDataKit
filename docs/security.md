@@ -1,7 +1,7 @@
 # Security
 <!-- reviewed: 2026-11-20 -->
 
-How the suite's design answers its main risks. Findings of earlier code reviews are in `docs/security-review.md`.
+How the suite's design answers its main risks. Findings of the earlier code reviews of Sync and the Gateway are in `DbDataSync/architecture/review.md` and `DbDataGateway/docs/review.md`.
 
 | Risk | What the suite does |
 | --- | --- |

@@ -11,7 +11,17 @@ public static class GatewayModules
     public const string Mcp = "mcp";
     public const string Feeds = "feeds";
 
+    /// <summary>
+    /// The PostgreSQL wire listener: its entry and its listener (<c>pgwire.listen</c>, a free value of the Gateway's block like the others) are reserved, and the protocol is not built, so a
+    /// configuration that lists it is refused at start, naming <c>modules</c>.
+    /// Design: docs/serving-layer.md#modules
+    /// </summary>
+    public const string Pgwire = "pgwire";
+
     public static readonly IReadOnlyList<string> Known = [FlightSql, Identity, Apps, Store, Views, Mcp, Feeds];
+
+    /// <summary>Modules with an entry and a listener setting whose protocol is not built: listing one refuses the start, with a message that says so rather than calling the name unknown.</summary>
+    public static readonly IReadOnlyList<string> Reserved = [Pgwire];
 
     /// <summary>True when the instance serves the module: it is listed in <c>Modules</c>, or (for the identity home) <c>Identity.Enabled</c> is set.</summary>
     public static bool Has(GatewayOptions options, string module) =>

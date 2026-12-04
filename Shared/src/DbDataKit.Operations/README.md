@@ -183,15 +183,20 @@ the needs name (`Objects`), the target and the details. The target is the first 
 input property the operation names in `TargetInput`. An operation that names no object has the value of that input property as its target and no
 details. Examples: `note remove` with `{"id":"n7"}` is recorded with the target `n7`. `file write` with `{"project":"sales","path":"models/orders.sql",...}`
 is recorded with the target `sales` and the detail `path 'models/orders.sql'`. A copy from `orders` into `sales` has the target `orders` and the detail
-`project 'sales'`.
+`project 'sales'`. An operation may also name input properties in `DetailInput`: their values go into the details after the rest. `group
+member-add` with `{"group":"g1","user":"bo"}` names `user` as its target and `group` in `DetailInput`, so it is recorded with the target `bo` and
+the detail `group 'g1'`, and an auditor finds Bo's entries by Bo's id.
 
 `TargetInput` is an ordered list of input properties, for an operation that is called with one of several ways to name what it acts on: the
 first property the call gives is the target. `invite create` names `email`, then `for_user_id`, so an invitation of a new person is recorded with
 its address and an invitation of an existing account with the account's id. The catalog refuses an operation whose `TargetInput` names a property
-the input does not have, or one that is not text or a number. The entry holds nothing
+the input does not have, or one that is not text or a number, and the same for `DetailInput`, which names no property twice and none that
+`TargetInput` names. The entry holds nothing
 else of the input and never the output, so a secret or a row of data is never written to the audit. An operation that acts on no one thing (a list)
-names no target, and its entries have none. A call refused for its needs keeps the objects its input names, and has no details, since its input
-was not read. A host writes the entries to its own audit store;
+names no target, and its entries have none. The pipeline reads the target's value and the values of its `DetailInput` before it decides
+anything, so an entry names its target and those values whether the call ran, failed or was refused, for a role, its input, a rule or the
+person's answer. Example: Vic, a viewer, presses Forget on `runner-1`; the entry `server.forget`, refused, names `runner-1`. A host writes the
+entries to its own audit store;
 `OperationAuditLog` keeps them in memory.
 
 When the handler or a result stage throws anything other than `OperationFailedException`, the call is recorded as a `fault` with the exception's
@@ -219,7 +224,7 @@ A server lists its operations to the console that manages it, and the console of
 - **On the server**: `app.MapServerOperations(catalog, pipeline)` (`ServerOperations` in `DbDataKit.Web`) serves `GET /api/v1/operations` and
   `POST /api/v1/operations/<noun>/<verb>` under the management API. The list is `OperationDescriptions.Listing(operations)`: one object per
   operation with its noun, verb, summary, effect class (`repo-files-only`), traits, needs (`[{"role":"author","kind":"project","input":"project"}]`), rule kinds, channel input, target inputs (a list, in
-  order), whether an agent's call asks every time (`asks_every_time`) and both schemas.
+  order), detail inputs (`detail_input`, a list), whether an agent's call asks every time (`asks_every_time`) and both schemas.
   A call runs through the server's own pipeline as the person the console's token names, with the role names of what the token gives them there
   and their roles on its projects, as that person's own call (`OperationConnection.Web`), so the server checks the needs and does not ask for an
   approval again.

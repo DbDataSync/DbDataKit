@@ -62,11 +62,54 @@ describe('a module\'s generated docs', () => {
   })
 })
 
+describe('a module\'s docs in subfolders', () => {
+  it('takes the pages of a subfolder the ordering file names, with the folder in the slug, and leaves out a folder it does not name', () => {
+    const docs = module({ top: '# Top\n[codes](reference/codes.md)\n' }, 'top: Top\nreference/codes: Codes\n')
+    fs.mkdirSync(path.join(docs.dir, 'reference'))
+    fs.writeFileSync(path.join(docs.dir, 'reference', 'codes.md'), '# Codes\n## DDB-104\n')
+    fs.mkdirSync(path.join(docs.dir, 'notes'))
+    fs.writeFileSync(path.join(docs.dir, 'notes', 'scratch.md'), '# Not a page\n')
+
+    const generated = generateModuleDocs(docs)
+
+    expect(generated.problems).toEqual([])
+    expect(generated.pages.map((p) => p.slug)).toEqual(['top', 'reference/codes'])
+    expect(generated.files.get('fake/reference/codes.md')).toContain('## DDB-104')
+    expect([...generated.files.keys()].some((f) => f.includes('scratch'))).toBe(false)
+  })
+
+  it('fails for a page of a named subfolder that is not listed, and for a slug that is not a path of plain words', () => {
+    const docs = module({ top: '# Top' }, 'top: Top\nreference/codes: Codes\n../secret: Out\n')
+    fs.mkdirSync(path.join(docs.dir, 'reference'))
+    fs.writeFileSync(path.join(docs.dir, 'reference', 'codes.md'), '# Codes')
+    fs.writeFileSync(path.join(docs.dir, 'reference', 'other.md'), '# Other')
+
+    const { problems } = generateModuleDocs(docs)
+
+    expect(problems).toContain('fake: reference/other.md is not listed in order.txt, so nobody could reach it')
+    expect(problems).toContain('fake: ../secret in order.txt is not a page\'s path: lower-case letters, digits and hyphens, folders separated by /')
+  })
+
+  it('takes a picture of a page in a subfolder written one ../ deeper, and names one written as from the top', () => {
+    const docs = module({ top: '# Top' }, 'top: Top\nreference/codes: Codes\nreference/shallow: Shallow\n', { 'screenshots/shots/a.png': Buffer.from([7]) })
+    fs.mkdirSync(path.join(docs.dir, 'reference'))
+    fs.writeFileSync(path.join(docs.dir, 'reference', 'codes.md'), '![a](../../screenshots/shots/a.png)')
+    fs.writeFileSync(path.join(docs.dir, 'reference', 'shallow.md'), '![a](../screenshots/shots/a.png)')
+
+    const generated = generateModuleDocs(docs)
+
+    expect([...generated.files.get('fake/assets/screenshots/shots/a.png')]).toEqual([7])
+    expect(generated.problems).toEqual(['fake: reference/shallow.md shows ../screenshots/shots/a.png, which is not a picture under ../../screenshots/'])
+  })
+})
+
 describe('the modules of the web workspace', () => {
   it('are found by what their package.json registers, and every id is used once', () => {
     const modules = discoverModules(WEB)
 
     expect(modules.map((m) => m.id)).toContain('sync')
+    // one package registers several folders: the Workspace's, where sync and build projects are authored
+    expect(modules.filter((m) => m.package === 'workspace').map((m) => m.id)).toEqual(['build', 'sync'])
     expect(new Set(modules.map((m) => m.id)).size).toBe(modules.length)
   })
 
@@ -74,7 +117,9 @@ describe('the modules of the web workspace', () => {
     const { problems, files } = generateAllDocs(WEB)
 
     expect(problems).toEqual([])
-    expect(JSON.parse(files.get('index.json'))).toEqual(expect.arrayContaining([{ id: 'sync', title: 'DbDataSync' }]))
+    expect(JSON.parse(files.get('index.json'))).toEqual(expect.arrayContaining([{ id: 'sync', title: 'DbDataSync' }, { id: 'build', title: 'DbDataBuild' }]))
+    // Build's reference pages, at the address a diagnostic's link names (`/docs/build/reference/diagnostics#ddb-104`)
+    expect(files.get('build/reference/diagnostics.md')).toContain('## DDB-104')
   })
 })
 

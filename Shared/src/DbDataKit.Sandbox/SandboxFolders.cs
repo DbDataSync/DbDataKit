@@ -14,7 +14,8 @@ namespace DbDataKit.Sandbox;
 /// reaches it.
 /// <para>On Windows, access lists do the same: the root and everything under it belong to the launcher's account, SYSTEM and the Administrators, with
 /// nothing inherited from above, and a run's folder adds the caller's account (its SID, read from the named pipe) with the right to change what is
-/// in it. A container reaches its folders through a file server wslc starts as the launcher's account, so the run itself needs no entry.</para>
+/// in it. <c>shared</c> adds the accounts the launcher serves with the right to read, as it is readable on Linux. A container reaches its folders
+/// through a file server wslc starts as the launcher's account, so the run itself needs no entry.</para>
 /// </summary>
 public static partial class SandboxFolders
 {
@@ -31,6 +32,7 @@ public static partial class SandboxFolders
         if (OperatingSystem.IsWindows())
         {
             Restrict(settings.Root, null);
+            AllowReading(settings.SharedFolder, settings.ServedSids);
             return;
         }
         File.SetUnixFileMode(settings.RunsFolder, RunsMode);
@@ -163,6 +165,22 @@ public static partial class SandboxFolders
             security.AddAccessRule(new FileSystemAccessRule(caller, FileSystemRights.Modify | FileSystemRights.Synchronize, inherit, PropagationFlags.None, AccessControlType.Allow));
         if (security is DirectorySecurity d) new DirectoryInfo(path).SetAccessControl(d);
         else new FileInfo(path).SetAccessControl((FileSecurity)security);
+    }
+
+    /// <summary>
+    /// Lets the accounts the launcher serves read <paramref name="folder"/> and what is put in it later, as <c>shared</c> is readable on Linux (mode
+    /// 0755): a caller checks a folder it shared against the files it made it from, and reads nothing it could change, since the launcher's
+    /// account owns every entry.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static void AllowReading(string folder, IEnumerable<string> sids)
+    {
+        var info = new DirectoryInfo(folder);
+        var security = info.GetAccessControl();
+        foreach (var sid in sids)
+            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(sid), FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        info.SetAccessControl(security);
     }
 
     [LibraryImport("libc", EntryPoint = "statx", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]

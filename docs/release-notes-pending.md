@@ -17,6 +17,10 @@ release moves the entries into its notes and empties this file.
 - **`dbdatarunner package publish` and the sending options of `dbdatabuild project publish --to runner` are gone: the console deploys.** `dbdatarunner package publish` (with or without `--code`) exits with code 2 and says so, and so does `dbdatabuild project publish` given `--server`, `--code`, `--promote-from`, `--channel`, `--bind`, `--serve`, `--expected-version` or `--client-dir`. `dbdatabuild project publish --to runner --out <folder>` (and `--operations --out`) still writes the package. What to do: publish a Build project from the Workspace in the console. To publish a folder, write it with `project publish --to runner --out` or `dbdatarunner package build --out`, then choose it in "Publish a package from files" on the Runner's Packages screen. Bind a channel's slots on the Packages screen, and move a version between channels with its Switch or Promote action.
 - **`dbdatarunner package promote` is gone: the console sends a version from one runner group to another.** `dbdatarunner package promote` (with or without `--code`) exits with code 2 and says that the console deploys. What to do: open the Runner's Packages screen in the console and choose **Promote to another runner** on the channel (or **Promote** on a version), then pick the runner, the channels, the version and the connections of the target channel. A script that promoted between groups now needs a person to do it in the console.
 
+## A person added to a group is the target of the entry
+
+- **Changed: the identity home records `group.member-add` and `group.member-remove` with the person's id as the target and the group in the details.** They named the group as the target before, so the entries about a person could not be found by the person's id. A server's list of operations (`GET /api/v1/operations`) gains `detail_input`, a list of input properties whose values go into an entry's details; a console of this version reads a list without it as empty. What to do: nothing; to find who changed Bo's groups, search the audit by Bo's id.
+
 ## Development mode
 
 - **New: `server run --development` on the console, the Gateway, the Runner and the Workspace.** A request without credentials is the development
@@ -428,6 +432,7 @@ example the variable names of plan 33 SC31a).
 - **New: the sandbox launcher, `dbdatakit-sandbox`, ships in `sandbox/` beside the Runner and the Workspace, and the Linux install sets it up.** With `--system`, where Docker or rootful Podman answers, `install.sh` copies it to `/opt/dbdatakit-sandbox`, adds the product's account to `/etc/dbdatakit-sandbox/sandbox.yaml`, makes `/var/lib/dbdatakit-sandbox` and starts the service `dbdatakit-sandbox`. `--sandbox-gvisor` also installs gVisor's pinned release and registers it with Docker as the runtime `runsc`, which restarts Docker. No run of author code goes through the launcher yet. What to do: nothing; on a machine without Docker or Podman the install says so and sets nothing up. `docs/sandbox.md` describes the launcher.
 - **New: the Runner and the Workspace read the section `sandbox:` of `server.yaml` when they start (`missing: refuse|allow`, `socket`, `root`).** A value the section does not take stops the start and names the file. What to do: nothing; the section changes nothing until runs of author code go through the launcher.
 - **The Workspace builds apps in a container of the sandbox launcher, and refuses to build when no launcher answers, unless `sandbox.missing` is `allow`.** With the launcher, Bun runs with no network and sees only the build's own files and the package store, which the Workspace shares once in the launcher's `shared` folder (`apps/package-store/<digest>`). Without a launcher, a build is refused with "This Workspace has no container platform for its sandbox (neither Docker nor Podman answers). To run author code without a sandbox, set `sandbox.missing: allow`." At `allow`, Bun runs as before in a network namespace, and the build and the Builds tab say Unsandboxed (allowed). A build's `result.json` gains `sandbox` (`sandboxed` or `unsandboxed-allowed`) and `bun` (the program's path, how it was found, its SHA-256 and the version `bun.pin` records), the build's first note names the same Bun, and `GET /api/v1/app-build` gains `sandbox` (`missing`, `socket`, `launcher`). The `apps:` section takes `buildMemoryMb` (default 1024), `buildCpus` (default 1) and `buildProcesses` (default 256) for the container; a `buildTimeoutSeconds` over the launcher's ceiling is lowered to the ceiling, and the build's notes say so. The launcher answers a new question, `{"limits":true}`, with its ceilings. `docs/apps.md`, "Where the Bun that builds an app comes from", says where Bun comes from and how to check which one a build used. What to do: on a Linux Workspace machine, install Docker or Podman and run the install again with `--system`, so the launcher is set up; on a machine without them (Windows, macOS, or Linux by choice), set `sandbox.missing: allow` in the Workspace's `server.yaml` to keep building as before.
+- **Fixed: on Windows, `service install` of the console, the Gateway, the Runner and the Workspace, `dbdatakit setup single-server` and `dbdatakit-sandbox install` register the service's source in the Application event log (`dbdatakit`, `dbdatagateway`, `dbdatarunner`, `dbdataworkspace`, `dbdatakit-sandbox`), and `service uninstall` removes it.** A service's account cannot create the source itself, so until now what a service wrote to the event log was lost. What to do: run `service install` (or `dbdatakit-sandbox install`) once more as an administrator on a machine installed before; it changes nothing else.
 
 ## Outbound lists of the Runner and the Workspace
 
@@ -435,6 +440,7 @@ example the variable names of plan 33 SC31a).
 - **Breaking: the Workspace's outbound list is kept in its state, and an `outbound:` line in `server.yaml` stops the start.** The message says where the list is edited now. What to do: if the Workspace's `server.yaml` has an `outbound:` line, run `dbdataworkspace outbound set` with the same entries, then remove the line.
 - **Changed: the console a server joined, the console it announces itself to and its telemetry endpoint are allowed without an entry, and the join, the announcement and the telemetry export of the Workspace go through its list.** Before, these three connections were not checked. What to do: nothing.
 - **New: the list is edited on a screen, with `outbound set`, and by `PUT /api/v1/outbound`.** The card **Outbound list** is on the Runner's Packages page and on the Workspace's page in the console; `dbdatarunner outbound show|set|clear` and `dbdataworkspace outbound show|set|clear` do the same for a scripted install. A change is used at once, and by the other instances of a group within 10 seconds (`outbound_refresh_seconds` in `server.yaml` changes the interval). `GET /api/v1/outbound` shows the list and the destinations the server added itself, labelled "added by the service". A change is audited as `outbound.set`. What to do: nothing.
+- **Fixed: through the console, the Runner's Outbound list card and the add and revoke of a publisher key on its Publishing card reach the Runner.** The console refused these calls with 403 for every person, because its relay table for a Runner did not list them. A viewer now reads the outbound list; an administrator checks, saves and clears it, and adds or revokes a key. What to do: nothing.
 
 ## The console answers MCP
 
@@ -495,6 +501,25 @@ example the variable names of plan 33 SC31a).
   csx integration whose source still names the old namespace fails `dbdatarunner package build` with the finding `DBD-INT-RENAMED`, naming the file,
   the line and the new name. What to do: replace `DbDataKit.Runner.Kit` with `DbDataKit.Jobs` in `using` lines, qualified names and package
   references, then build and publish the package again. The manifest key `built_against.kit` of `package/1` keeps its name.
+- **Breaking: the services a running job calls on the Runner are interfaces of the new package `DbDataKit.Jobs.Api`, in the namespace
+  `DbDataKit.Jobs.Api`.** The package references only the .NET framework, the logging abstractions and the connection APIs, so a library a job
+  calls can take the interfaces without referencing `DbDataKit.Jobs`. What moved and what changed:
+  - `IRun` holds the run's calls as well as its id, log, lineage and dry run: `Step`, `ForEachAsync`, `Count`, `Status`, `AnswerAsync`,
+    `RejectAsync` and `SaveProgressAsync`. The job's members of the same names call it.
+  - The job's members return interfaces: `Files` is an `IFileLedger`, `Inbox<T>()` an `IInbox<T>`, `Work` an `IWorkQueue`, `Tracking` an
+    `IRemoteTrackingCopy` and `Quality` an `IQualityResults`. `Step(...)` returns an `IStepCall<TOut>` or an `IStreamStepCall`.
+  - A streaming step's result is an `IPayload`; the class `PayloadRef` is gone. A `[State]` member that keeps a payload is typed `IPayload`.
+  - `ValueStep`, `StreamStep`, `Unit<T>`, `Counter`, `UnitOptions`, `OnFailure`, the work queue's records, `TaskFailureKind` and the exceptions
+    a job sees (`TaskFailureException`, `UnitFailedException`, `ProgressConflictException`, `WorkNotOwnedException`) are in `DbDataKit.Jobs.Api`.
+    `TaskFailureException.ToFailure()` is gone, and `UnitFailedException` takes its message from its caller.
+  - `IRemoteTrackingCopy`, `IQualityResults` and their records (`TrackingStream`, `TrackingRow`, `TrackingPosition`, `TrackingDivergence`,
+    `TrackingCopyState`, `CheckResultRecord`, `CheckStatusRow`, `CheckOutcome`) moved from `DbDataKit.State` to `DbDataKit.Jobs.Api`, and
+    `TaskFailureKind` from `DbDataKit.Runner.Abstractions`; `DbDataKit.State` and `DbDataKit.Runner.Abstractions` reference the new package.
+  - `Step.Value`, `Step.Stream`, `Unit.Of`, `RunnerJob`, `Progress`, `Slots` and the attributes stay in `DbDataKit.Jobs`.
+
+  What to do: add `using DbDataKit.Jobs.Api;` to each job file and to each file that names a moved type, change `PayloadRef` to `IPayload`, and
+  build and publish the package again; a package built against the previous `DbDataKit.Jobs` does not load. A csx integration gets the namespace
+  without a `using`.
 
 ## The sandbox launcher on Windows
 
@@ -504,6 +529,13 @@ example the variable names of plan 33 SC31a).
   start the service. No runtime image for wslc is published yet. What to do: for a development install on Windows, list a runtime image whose
   `USER` is an unprivileged account under `runtimes` in `%ProgramData%\DbDataKit\sandbox\sandbox.yaml`, or put it as `images\dotnet.tar` in that
   folder, then `sc.exe start DbDataSandbox` (docs/sandbox.md, "Windows (wslc)"). Production runs on Linux.
+- **A Runner on Windows runs a task written for hosted connections in the launcher's wslc container, as a Runner on Linux does.** Before, it
+  treated the sandbox as missing and `sandbox.missing` decided. The launcher carries the task's connections to the Runner through a relay program
+  in the container, `relay\dbdatakit-sandbox-relay.dll` beside the launcher's program; the container still has no network. A request to the
+  launcher takes a new field, `relay`, which a launcher on Linux refuses; the launcher's settings file takes a new section `relay:` (`program`,
+  `start_seconds`); the accounts under `serve` may now read the launcher's `shared` folder. Without the launcher, the refusal on Windows names the
+  service `DbDataSandbox` on wslc in place of Docker and Podman. What to do: on a Windows development Runner, set up the launcher's service
+  (above); its runtime image needs `dotnet`, as our runtime image has. Until then, `sandbox.missing` decides as before.
 
 ## The Gateway's agent tools are its operations
 
@@ -545,6 +577,11 @@ example the variable names of plan 33 SC31a).
 
 - **New: an agent manages the console's servers through `/mcp`.** The tools `server_list`, `server_pending_list`, `server_confirm`, `server_reject`, `server_pair`, `server_link`, `server_join`, `server_forget`, `join_token_list`, `join_token_create` and `join_token_cancel` run as the person, need `admin` on the console, and a change asks the person first. The Servers screens call the same operations.
 - **Changed: the audit entry of pairing, confirming, rejecting or forgetting a server is written by its operation.** The verbs stay `server.pair`, `server.confirm`, `server.reject` and `server.forget`; the entry of `server.pair` names the address given as its target, and the entry of `server.forget` no longer carries the server's name in its details. `server.link` and `server.join` are recorded too. A join token made or cancelled on the Add a server screen is one entry, `join_token.create` (the product as its target) or `join_token.cancel` (the token's id), in place of `server.invite` and `server.invite.cancel`; cancelling a token that no longer waits is an entry too. A token made with `setup invite` is still `server.invite`. What to do: read the target of `server.pair` as an address in a report that read it as an id, and look for `join_token.*` in a report that read the screen's `server.invite` entries.
+
+## A Runner's work and a Gateway's data sources through the console's `/mcp`
+
+- **New: an agent publishes packages to a Runner, runs its tasks and reads its runs through the console's `/mcp`.** The tools are the Runner's operations, named after the Runner as it was paired: `package_list`, `package_show`, `package_publish`, `channel_list`, `task_list`, `task_run`, `task_pause`, `task_resume`, `run_list`, `run_show` and `run_cancel`, each with `_on_<runner>` after it (`docs/agent-tools.md`, "The Runner's tools"). Each runs as you with your role on the Runner: reading needs `viewer`, starting, pausing and cancelling need `operator`, and publishing needs `admin`. A change waits in your inbox on the console. `package_publish` takes files of up to 4 MiB in all with their content, and larger files by their SHA-256 once they are uploaded. `task_run` refuses a task that changes table structure. The Runner serves the operations at `GET /api/v1/operations` and `POST /api/v1/operations/<noun>/<verb>` and records each call in its `management-audit.log` as yours. What to do: nothing.
+- **New: an administrator's agent lists, reads, writes and removes a Gateway's data sources through the console's `/mcp`.** The tools are `data_source_list`, `data_source_show`, `data_source_write` and `data_source_remove`, with `_on_<gateway>` after them, and each needs `admin` on the Gateway. They run the code of the Data sources screen, so a file that would make the configuration invalid is refused with its reasons, and a change is committed in your name. The Gateway's `mcp` module does not offer them. What to do: nothing.
 
 ## The console's configuration is kept in git
 
@@ -607,3 +644,67 @@ example the variable names of plan 33 SC31a).
   the engine has a time limit, 120 seconds unless `build_time_limit_seconds` in `server.yaml` sets another (5 to 3600); a call that runs longer is
   answered "Build took too long" with exit code 124, and the draft does not change. What to do: nothing; a machine that has `dbdatabuild` installed
   only for the Workspace no longer needs it there.
+
+## The Workspace runs Sync's packaging in its own process
+
+- **Changed: the Workspace server checks and packages a sync project, lists its scripts and plans its provisioning with Sync's own code in its own
+  process, and no longer starts `dbdatasync`.** The script list and the provisioning plan read the draft in place, not a copy of it. The setting
+  `SyncExecutable` of the Workspace's settings is gone. What to do: nothing; a machine that has `dbdatasync` installed only for the Workspace no longer
+  needs it there.
+
+## A sync draft's libraries and drivers on the Libraries tab
+
+- **New: the Libraries tab of a sync project** lists, installs and removes the draft's libraries and drivers, and validates a library against one of
+  the draft's connections. Any author of the project installs into any draft of it, and the files are written into the draft at once. The Workspace
+  server's routes are `sync/libraries`, `sync/drivers` and `sync/lineage` of a draft, and the console relays them.
+- **New: a library's validation runs on a Runner**, as the replication set's manual task `library-validate`, with the run login the channel binds.
+  It creates a scratch table, writes three rows through the connection's driver and drops the table. What to do: a run login that validates needs the
+  right to create and drop a table in `dbo` (SQL Server) or `public` (PostgreSQL).
+- **Changed: `dbdatasync driver install` refuses a driver id that is already installed before it installs the driver's library.** It used to install
+  the library and then refuse. What to do: nothing.
+
+## A Seeds tab for build and store projects
+
+- **New: the Seeds tab of a build or store draft.** It lists each seed with its table, its row count, its key, its delete guard and its first rows
+  in the grid, run in the Workspace server as a deploy runs them; a seed a deploy would refuse shows its message. **Add seed** writes a new seed for
+  a table of the model that has none and opens it in Files. The Workspace's management API has the call `POST .../{id}/seeds` (viewer), and the
+  console relays it. What to do: nothing.
+- **New: a store model's dry run shows its seeds.** The Deploy tab and the Seeds tab list, after **Dry run**, the rows each seed would insert,
+  update and delete in the channel, and **Deploy** is offered when only a seed would change rows. What to do: nothing.
+
+## Build's docs in the console
+
+- **New: the console serves Build's docs, and a `DDB-` code in the Workspace links to its section.** Docs lists DbDataBuild beside the other
+  products, with its reference pages: the diagnostic codes, the support matrix and the dialects. In a build project, each `DDB-` code that a check,
+  a compile, an import or a lineage reports is a link that opens its section of the diagnostic codes in a new tab
+  (`/docs/build/reference/diagnostics#ddb-301`). What to do: nothing.
+
+## The MCP clients tab is the one place to connect an outside agent
+
+- **Removed: the form "Connect an outside agent" on the Approvals tab of the Agents page.** A person registers an MCP client on the tab **MCP
+  clients**, issues it a token there, and copies the two lines the tab shows under the new token: the console's endpoint `https://<console>/mcp`
+  and `Authorization: Bearer <token>`. Tokens made with the old form keep working, and they are listed on the MCP clients tab under the client of
+  the token's name. What to do: nothing; to make a token, open the tab MCP clients.
+- **Removed: `GET /api/agents/tokens` and `POST /api/agents/tokens`.** A token is made only for a registered MCP client: `POST
+  /api/agents/clients` registers the client through its external model connection, and `POST /api/agents/clients/<id>/tokens` issues its token.
+  `GET /api/agents/clients` lists each client with its tokens. `DELETE /api/agents/tokens/<id>` still revokes a token. What to do: in a script
+  that posted a name to `/api/agents/tokens`, register the client once and issue its tokens through the client's id.
+
+## An HTTP connection lists the hosts it reaches
+
+- **New: an HTTP connection reaches the hosts its `hosts:` section lists, besides its endpoint's.** `hosts.extra` lists hosts and wildcards (`files.vendor-cdn.net`, `*.blob.core.windows.net`), `hosts.deny` carves hosts out of a wildcard, and `hosts.sign_in` lists the hosts that also get the sign-in; the endpoint's host always gets it. A hosted connection's request may now name a full address on a listed host, and a `Link` header's next page on a listed host is followed. The keys are additive in `connection/2`: a file from before loads as it did. What to do: list the hosts an API sends your jobs to (`docs/integrations.md`, "Which hosts an HTTP connection may reach").
+- **Breaking: a request to a host the connection does not list is refused, and the sign-in goes only to the endpoint's host and the marked hosts.** This holds for hosted connections and for `OutsideHttp.Open` in a task that runs Unsandboxed (allowed): a full address on another host used to go out with the connection's sign-in through `OutsideHttp`, and is now refused with `address-outside-connection` (`host-denied` for a denied host, `host-scheme` for an `http` address on another host). What to do: add the host to `hosts.extra`, and to `hosts.sign_in` when it needs the login.
+- **New: an open connection (`hosts.extra: ["*"]`) opens on a Runner only when its administrator sets `connections.allow_any_host: true` in `server.yaml`.** Any other Runner refuses it with `any-host-not-allowed`, naming the setting. The console saves such a connection with the warning `DBD-CONN-018` and its Connections screen labels it "Reaches any host".
+
+## Flight SQL's listener is `flightsql.listen`
+
+- **The Gateway's Flight SQL address moves from the top-level `listen` to `flightsql: { listen: ... }`, like every other listener of the Gateway (`public.listen`, `management.listen`, `<module>.listen`).** A `server.yaml`, an environment variable (`DBDATAKIT_Gateway__Listen`) or a flag (`--Gateway:Listen=`) that still sets the top-level `listen` stops the Gateway, and the message names `flightsql.listen` and where the old setting was written. A further Gateway joining a group whose first instance runs an earlier release does not take that instance's Flight SQL port. What to do: in `config/server.yaml` write `flightsql: { listen: https://0.0.0.0:7821 }` for `listen: https://0.0.0.0:7821` (the pinned port the first start wrote, too); in a compose file or a container, `DBDATAKIT_Gateway__FlightSql__Listen` for `DBDATAKIT_Gateway__Listen`; on the command line, `--Gateway:FlightSql:Listen=` for `--Gateway:Listen=`. The container image sets the new variable.
+- **Changed: the Gateway management API's overview (`GET /api/v1/overview`) gives Flight SQL's addresses as `flightsql: { listen: [...] }`, a list, in place of the field `listen`, a text of addresses joined by commas.** The field `listen` is gone, with no alias. The console's Gateway overview reads the new field. What to do: a script that read `listen` from the overview reads `flightsql.listen` and joins the addresses itself.
+
+## The PostgreSQL wire listener is reserved
+
+- **`pgwire` is a reserved module of the Gateway: a `server.yaml` whose `modules` lists it stops the Gateway at start, and the message names `modules` and says the protocol is not built.** Before, the name was refused as not a module of the server. Its listener, `pgwire.listen`, has no fixed port (5432 included): once the protocol is built it takes a free port of the Gateway's block, 7820 to 7839, like the other listeners. What to do: nothing; leave `pgwire` out of `modules`.
+
+## A refused call's audit entry names what it was about
+
+- **Changed: an operation's audit entry names its target when the call was refused.** The console, the Workspace, the Runner, the Gateway and the identity home read the value of the input that names what a call acts on before they decide, and record that value and nothing else of the input, so a refusal for a role, an input that does not fit, an agent data rule or the person's answer is recorded with the same target as a call that ran. Example: Vic, a viewer, presses Forget on `runner-1`; the console's audit holds `server.forget`, refused, naming `runner-1`, where it named nothing before. What to do: nothing; a search of the audit by target now finds refusals too.

@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using DbDataKit.Connections;
+using DbDataKit.Jobs.Api;
 using DbDataKit.Runner;
 using DbDataKit.Connections.Http;
 using DbDataKit.Jobs.Http;
@@ -54,6 +55,23 @@ public class OutsideHttpTests
         var ex = await Assert.ThrowsAsync<ConnectionFailureException>(() => http.GetAsync("contacts"));
         Assert.DoesNotContain(key, ex.Message);
         Assert.False(ex.Failure.IsTemporary);
+    }
+
+    [Fact]
+    public async Task A_client_of_an_http_connection_reaches_only_its_listed_hosts_and_signs_in_only_to_the_marked_ones()
+    {
+        const string key = "api-key-canary-2b8e";
+        var yaml = "schema: connection/2\nkind: http\nname: crm\nendpoint: https://crm.example.test/api\nsign_in: { method: api_key, key_secret: env:CRM_KEY }\nhosts: { extra: [files.example-cdn.test] }\n";
+        var api = new FakeApi((_, _) => FakeApi.Json("[]"));
+        var secrets = new SecretResolverChain([new EnvSecretProvider(name => name == "CRM_KEY" ? key : null)]);
+        using var http = OutsideHttp.OpenYaml(yaml, "connections/crm.yml", secrets, new OutsideHttpOptions { Delay = (_, _) => Task.CompletedTask }, new HttpConnectionOptions(api));
+
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("https://files.example-cdn.test/exports/1.csv")).Status);
+        Assert.False(api.Requests.Single().Headers.ContainsKey("X-Api-Key"));
+
+        var refused = await Assert.ThrowsAsync<ConnectionFailureException>(() => http.GetAsync("https://other.example.test/steal"));
+        Assert.Equal((ConnectionFailureKind.Permission, "address-outside-connection"), (refused.Failure.Kind, refused.Failure.Code));
+        Assert.Single(api.Requests);
     }
 
     [Fact]

@@ -21,6 +21,8 @@
     <ProjectReference Include="..\..\..\DbDataGateway\src\DbDataGateway.Core\DbDataGateway.Core.csproj" />   <!-- the Flight client (a library; the Gateway itself is still the program) -->
     <DbDataKitReference Include="Secrets" />
     <DbDataKitReference Include="Runner.Client" />   <!-- the client that sends the replication set and asks a runner what only a paired client may (plan 33 SC23d2) -->
+    <!-- the runner's sample package, built (not referenced) so a test can publish its files to a real runner -->
+    <ProjectReference Include="..\..\..\Shared\tests\DbDataKit.Runner.TestPackage\DbDataKit.Runner.TestPackage.csproj" ReferenceOutputAssembly="false" />
     <!-- the vendored package store an app build uses (made from the web workspace once per run, or DBDATAKIT_TEST_APP_STORE), as the Gateway's and the Workspace's tests take it -->
     <Compile Include="..\..\..\DbDataGateway\tests\DbDataGateway.Tests\Support\AppStoreSupport.cs" Link="Support\AppStoreSupport.cs" />
     <!-- the stand-in dbdatabuild and dbdatasync the Workspace's tests run, for an agent authoring Build and Sync projects through the console -->

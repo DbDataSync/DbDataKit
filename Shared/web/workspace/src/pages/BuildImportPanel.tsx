@@ -5,15 +5,14 @@ import { workspaceApi, type CheckDiagnostic } from '../api'
 import { allTablesOf, leftOut, patternProblem, patternsOf, readImport, statusWord, writableFiles, type ImportRead } from '../buildImport'
 import type { CacheConnection } from '../catalogCache'
 import { findingsKey } from './SyncSetPanel'
-
-const findingLine = (d: CheckDiagnostic) => `${d.file ? `${d.file}${d.line ? `:${d.line}` : ''} ` : ''}${d.code}: ${d.message}`
+import { FindingText } from './FindingText'
 
 /** The mapped models the tool made of the cache, drawn without a query: each with its status, the changes against the committed descriptor, the columns the cache gave a type the mapping cannot hold (left out, with the tool's reason), and a checkbox for each file it wrote. */
 export function ImportResultView({ read, diagnostics, chosen, onChoose }: { read: ImportRead; diagnostics: readonly CheckDiagnostic[]; chosen: ReadonlySet<string>; onChoose: (path: string, on: boolean) => void }) {
   const files = new Map(writableFiles(read).map((f) => [f.path, f]))
   return (
     <div data-testid="wsp-import-result">
-      {diagnostics.map((d, i) => <div key={i} className={d.severity === 'error' ? 'error' : 'hint'} data-testid="wsp-import-finding">{findingLine(d)}</div>)}
+      {diagnostics.map((d, i) => <div key={i} className={d.severity === 'error' ? 'error' : 'hint'} data-testid="wsp-import-finding"><FindingText finding={d} /></div>)}
       {read.dropped > 0 && <div className="hint" data-testid="wsp-import-dropped">{read.dropped} entr{read.dropped === 1 ? 'y' : 'ies'} of the tool's answer had a shape this screen does not know and {read.dropped === 1 ? 'was' : 'were'} left out.</div>}
       {read.notes.map((n, i) => <div key={i} className="hint" data-testid="wsp-import-note">Note: {n}.</div>)}
       {read.models.length === 0 && <div className="hint" data-testid="wsp-import-none">No cached table matched.</div>}
@@ -91,7 +90,7 @@ export function BuildImportPanel({ project, id, connections, canWrite }: { proje
       </form>
       <ErrorBanner error={preview.error ?? write.error} />
       {preview.data && read && <ImportResultView read={read} diagnostics={preview.data.diagnostics.filter((d) => d.severity !== 'info' || !preview.data!.ok)} chosen={chosen} onChoose={(p, on) => setChosen((c) => { const n = new Set(c); if (on) n.add(p); else n.delete(p); return n })} />}
-      {preview.data && !read && preview.data.diagnostics.map((d, i) => <div key={i} className="error" data-testid="wsp-import-finding">{findingLine(d)}</div>)}
+      {preview.data && !read && preview.data.diagnostics.map((d, i) => <div key={i} className="error" data-testid="wsp-import-finding"><FindingText finding={d} /></div>)}
       {read && writableFiles(read).length > 0 && (
         <div className="row" style={{ gap: 10, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-primary" disabled={!canWrite || write.isPending || chosen.size === 0} data-testid="wsp-import-write" onClick={() => write.mutate()}>{write.isPending ? 'Writing...' : `Write ${chosen.size} file${chosen.size === 1 ? '' : 's'} into the draft`}</button>

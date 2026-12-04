@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using DbDataKit.Jobs.Api;
 using DbDataKit.Scripting;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;

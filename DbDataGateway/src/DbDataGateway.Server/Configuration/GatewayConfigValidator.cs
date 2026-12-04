@@ -106,7 +106,10 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
 
     private static void ValidateModules(GatewayOptions o, IConfigValidationContext cx)
     {
-        foreach (var name in o.Modules.Where(m => !GatewayModules.Known.Contains(m, StringComparer.OrdinalIgnoreCase)))
+        foreach (var name in o.Modules.Where(m => GatewayModules.Reserved.Contains(m, StringComparer.OrdinalIgnoreCase)))
+            cx.Error("Modules", $"`{name}` (the PostgreSQL wire listener) is in `modules`, and its protocol is not built in this version of the Gateway, so the Gateway does not start with it.",
+                $"Remove `{name}` from `modules` in server.yaml; PostgreSQL clients reach the Gateway's data through Flight SQL or the feeds module meanwhile.");
+        foreach (var name in o.Modules.Where(m => !GatewayModules.Known.Contains(m, StringComparer.OrdinalIgnoreCase) && !GatewayModules.Reserved.Contains(m, StringComparer.OrdinalIgnoreCase)))
             cx.Error("Modules", $"`{name}` is not a module of this server.", $"Use {string.Join(", ", GatewayModules.Known)}.");
         if (o.Modules.Count != o.Modules.Distinct(StringComparer.OrdinalIgnoreCase).Count())
             cx.Error("Modules", "A module is listed twice.", "List each module once.");
@@ -156,7 +159,7 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
             foreach (var value in values)
                 if (ListenUrl.TryParse(value, out var url, out _)) listeners.Add((key, subject, possessive, url!.Port));
         }
-        if (GatewayModules.Has(o, GatewayModules.FlightSql)) Add("Listen", "The Flight listener", "the Flight listener's", o.Listen);
+        if (GatewayModules.Has(o, GatewayModules.FlightSql)) Add("FlightSql.Listen", "The Flight listener", "the Flight listener's", o.FlightSql.Listen);
         if (o.Management.Enabled) Add("Management.Listen", "The management API", "the management API's", o.Management.Listen);
         void Own(string module, IReadOnlyList<string> values, string key, string subject, string possessive)
         {
@@ -168,6 +171,7 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
         Own(GatewayModules.Views, o.Views.Listen, "Views.Listen", "The views module", "the views module's");
         Own(GatewayModules.Mcp, o.Mcp.Listen, "Mcp.Listen", "The mcp module", "the mcp module's");
         Own(GatewayModules.Feeds, o.Rest.Listen, "Rest.Listen", "The feeds module", "the feeds module's");
+        Own(GatewayModules.Pgwire, o.Pgwire.Listen, "Pgwire.Listen", "The PostgreSQL wire listener", "the PostgreSQL wire listener's");
         Add("Public.Listen", "The public listener", "the public listener's", o.Public.Listen);
         ParseListen(cx, "Public.Listen", o.Public.Listen);
         var reported = new HashSet<string>();
@@ -286,7 +290,7 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
     private static void ValidateListenAndTls(GatewayOptions o, IConfigValidationContext cx)
     {
         // Flight SQL is https with a certificate and plain http only when TLS is off
-        var flight = ParseListen(cx, "Listen", o.Listen, o.Tls.Mode == TlsMode.None ? "http" : "https");
+        var flight = ParseListen(cx, "FlightSql.Listen", o.FlightSql.Listen, o.Tls.Mode == TlsMode.None ? "http" : "https");
         var address = flight.Count > 0 ? flight[0].Address : null;
 
         switch (o.Tls.Mode)

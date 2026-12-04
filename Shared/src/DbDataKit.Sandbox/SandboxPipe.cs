@@ -45,7 +45,15 @@ public static class SandboxPipe
             sessions.RemoveAll(s => s.IsCompleted);
             sessions.Add(Task.Run(async () =>
             {
-                await using (pipe) await SandboxProtocol.ServeAsync(launcher, pipe, () => Caller(pipe), log, cancel);
+                try
+                {
+                    await using (pipe) await SandboxProtocol.ServeAsync(launcher, pipe, () => Caller(pipe), log, cancel);
+                }
+                catch (Exception e)
+                {
+                    // a caller's session that fails ends that caller only; its error is logged, not left on a task nobody reads
+                    log.LogError(e, "The sandbox launcher ended a caller's session on an error it did not expect.");
+                }
             }, CancellationToken.None));
         }
         // the open runs close with the launcher: their containers are removed and their folders deleted

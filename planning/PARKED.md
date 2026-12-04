@@ -13,7 +13,7 @@ a shared transfer verifier, Sync on the write gate, Arrow-first and Parquet stag
 
 ## MDX, XMLA and the extra protocols
 
-Excel PivotTables over semantic models, XMLA sign-in, Entra tokens for Power Query, the PostgreSQL wire protocol and Quack (ENDPOINTS-6 only reserves the listener). Moved from SEMANTICS' open designs.
+Excel PivotTables over semantic models, XMLA sign-in, Entra tokens for Power Query, the PostgreSQL wire protocol and Quack (the Gateway only reserves the listener: `pgwire` in `modules` stops its start, and `pgwire.listen` takes a free port of its block; `docs/serving-layer.md`). Moved from SEMANTICS' open designs.
 
 The protocols are low priority (owner, 2026-11-09), come in the order given below, and the Excel work needs the owner's Windows VM with Excel before
 any code that talks to Excel.
@@ -67,7 +67,7 @@ request, maps its sign-in onto the serving layer's identities and returns rows; 
   per-tool fixtures, and every translated query is shown as the canonical semantic SQL it became.
 - **Saved queries on the wire:** a `semantic` schema with a saved query as a view, and a function whose arguments are prepared-statement parameters;
   the same saved query returns the same rows over Flight SQL and this endpoint.
-- The serving contract gains a multi-leg authentication exchange and cancel by session. ENDPOINTS-6 reserves the listener.
+- The serving contract gains a multi-leg authentication exchange and cancel by session. The Gateway already reserves the listener (`pgwire`, `pgwire.listen`; `docs/serving-layer.md`).
 
 **Open questions.** Which tool after Power BI; the compatibility layer's document format (registered in `docs/formats.json` when it is built).
 

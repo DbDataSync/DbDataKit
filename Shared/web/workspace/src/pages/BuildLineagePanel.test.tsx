@@ -60,7 +60,8 @@ describe('the lineage drawn', () => {
   it('says so when no built model has columns, and shows the findings of a project with errors', () => {
     const html = renderToStaticMarkup(<LineageView read={{ columnEdges: [], lineage: null, dropped: 0 }} diagnostics={[{ severity: 'error', code: 'DDB-301', message: 'A table is not defined', file: 'models/marts/orders.sql', line: 1 }]} chosen="" onChoose={() => {}} />)
     expect(html).toContain('wsp-lineage-none')
-    expect(html).toContain('models/marts/orders.sql:1 DDB-301: A table is not defined')
+    expect(html).toContain('models/marts/orders.sql:1 <a href="/docs/build/reference/diagnostics#ddb-301"')
+    expect(html).toContain('>DDB-301</a>: A table is not defined')
   })
   it('is a button until it is asked, and reads the saved models only', () => {
     const html = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><BuildLineagePanel project="p" id="d" /></QueryClientProvider>)
