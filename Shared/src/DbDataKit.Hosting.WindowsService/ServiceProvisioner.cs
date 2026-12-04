@@ -54,6 +54,10 @@ public sealed class ServiceProvisioner(
 {
     private readonly Func<TimeSpan, Task> _delay = delay ?? (t => Task.Delay(t));
 
+    // a service registered with Windows gets its event-log source in the machine's registry as well, so no caller can register one without the other
+    private readonly IEventLogSourceRegistrar? _eventLog =
+        eventLog ?? (OperatingSystem.IsWindows() && scm is WindowsServiceControlManager ? new WindowsEventLogSourceRegistrar() : null);
+
     /// <summary>Validate the spec and password against the safety rules. Throws <see cref="ServiceInstallException"/>.</summary>
     public static void Validate(ServiceInstallSpec spec, SecureString? password, ServiceConfigSnapshot? existing)
     {
@@ -104,9 +108,9 @@ public sealed class ServiceProvisioner(
 
         var steps = new List<PlanStep>();
         var account = spec.EffectiveAccount;
-        if (spec.EventLogSource is { } src && eventLog is not null && !eventLog.Exists(src))
+        if (_eventLog is not null && !_eventLog.Exists(spec.EventLogSource))
         {
-            steps.Add(new("register-event-source", $"Register Event Log source '{src}'"));
+            steps.Add(new("register-event-source", $"Register Event Log source '{spec.EventLogSource}'"));
         }
 
         if (existing is null)
@@ -149,9 +153,9 @@ public sealed class ServiceProvisioner(
             return new InstallResult(InstallOutcome.Unchanged, plan);
         }
 
-        if (spec.EventLogSource is { } src && eventLog is not null && !eventLog.Exists(src))
+        if (_eventLog is not null && !_eventLog.Exists(spec.EventLogSource))
         {
-            eventLog.Register(src);
+            _eventLog.Register(spec.EventLogSource);
         }
 
         if (plan.ServiceExists)
@@ -177,9 +181,9 @@ public sealed class ServiceProvisioner(
 
         await StopAsync(name, stopTimeout).ConfigureAwait(false);
         scm.Delete(name);
-        if (eventLogSource is not null && eventLog?.Exists(eventLogSource) == true)
+        if (eventLogSource is not null && _eventLog?.Exists(eventLogSource) == true)
         {
-            eventLog.Unregister(eventLogSource);
+            _eventLog.Unregister(eventLogSource);
         }
 
         return true;

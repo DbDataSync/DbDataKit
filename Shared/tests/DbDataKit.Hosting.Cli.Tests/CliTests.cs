@@ -64,6 +64,7 @@ public class ServiceCommandTests
         {
             ServiceName = "Prod",
             BinaryPath = @"C:\Program Files\Prod\Prod.exe",
+            EventLogSource = "Prod",
             Layout = DirectoryLayout.ForProduct("Prod", @"C:\PF", @"C:\PD"),
             PrincipalResolver = _ => new WellKnownPrincipalResolver("S-1-5-80-1"),
             StartMode = ServiceStartMode.Automatic,
@@ -87,6 +88,7 @@ public class ServiceCommandTests
         {
             ServiceName = "Prod",
             BinaryPath = @"C:\Prod\Prod.exe",
+            EventLogSource = "Prod",
             Layout = DirectoryLayout.ForProduct("Prod", @"C:\PF", @"C:\PD"),
             PrincipalResolver = _ => throw new ArgumentException("no such account"),
         };
