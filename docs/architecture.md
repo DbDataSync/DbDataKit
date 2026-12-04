@@ -159,12 +159,12 @@ Each service's program only runs and configures its service. Everything else is 
   their remaining commands move.
 - **Planned.** Screens that are still organised by service move to this layout.
 - **In progress.** Author code runs in a process sandbox by default. On each host, a launcher service (`dbdatakit-sandbox`) is the only holder of the
-  Docker or Podman socket. It starts a fresh container for each run, with no network, no secrets and only the run's folders. The code reaches files,
+  Docker or Podman socket on Linux, and of wslc's session on Windows. It starts a fresh container for each run, with no network, no secrets and only the run's folders. The code reaches files,
   databases and HTTP through hosted connections, which the connector runtime in the Runner opens, checks against the binding and the outbound list,
   and records in the audit. An administrator with the right to do so can allow a specific version of a package to run unsandboxed, in its own
   process with direct connections. The console and the audit label each such run Unsandboxed (allowed). Work that has to sit next to the data can
-  run as a runtime function in the connector runtime. An upgrade never allows a task to run unsandboxed on its own. On a Linux Runner, a task
-  written for hosted connections runs in the sandbox, and any other version of author code runs only when an administrator allowed it; the
+  run as a runtime function in the connector runtime. An upgrade never allows a task to run unsandboxed on its own. On a Runner, on Linux and
+  on Windows, a task written for hosted connections runs in the sandbox, and any other version of author code runs only when an administrator allowed it; the
   Workspace's tests and Sync's scripts still run in the services' own processes.
 - **Planned.** Administrators can turn on settings that block chosen risky actions, such as reading production while authoring. Today every
   risky action a person has access to is allowed with a warning.
