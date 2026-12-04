@@ -23,6 +23,31 @@ The subject also holds two tasks outside this design: app code in child processe
 
 on real hosts.
 
+## Terms
+
+| Term | Meaning |
+| --- | --- |
+| host name | A DNS name the Gateway answers for, with the certificate it serves for that name. Any listener that uses names uses the same host names. |
+| host binding | The link of a host name to what answers on it (an app instance, portals included, or the Flight SQL listener) and to its certificate. |
+| default app host | The host binding marked as where apps are served by default. It is an ordinary binding with a mark. |
+| listener | A port the Gateway accepts connections on, with its own addresses (IP and port), protocol and rules. |
+| public listener | The HTTPS listener for browsers and HTTP APIs. |
+| module | A built-in Gateway feature served on the public listener: identity, store, views, feeds, MCP, apps. |
+| module path | The path a module is served under, set by an administrator. |
+| app | An authored, packaged web application. |
+| app instance | One publication of an app, with its settings, data bindings, roles and host bindings. |
+| portal | An app that frames other app instances under one header and home page. |
+| mount path | The path an app instance is placed at inside a portal. |
+| app frame | The Gateway's page at an instance's address: it runs the app in a sandboxed frame, hands it tokens, and draws the header around it. |
+| default portal | How the app frame draws its header and home when the portal an instance belongs to cannot be used, for example when it is not approved: plain suite styling instead of the portal's. |
+| console shell | The console's own web interface. It has nothing to do with apps. |
+| reserved names | Names and paths an app, mount path or binding may not take, because a module or the Gateway uses them. |
+| ownership check | Proof that the organisation controls a host name before a binding takes it. |
+| trusted proxy | A proxy or load balancer in front of the Gateway whose forwarded headers are believed. |
+| sign-in return address | The address the identity home sends a person back to after sign-in. |
+
+Not used: "site", "root app", "primary", and "shell" on its own.
+
 ## What exists today
 
 - App address bindings on the apps listener (`AppAddress`, `AppAddresses`: name, kind, path, certificate secrets, primary; `app-instance` format 2),
