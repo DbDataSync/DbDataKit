@@ -28,9 +28,16 @@ public sealed record SandboxRequest(
     int Processes,
     int TimeoutSeconds)
 {
+    /// <summary>
+    /// On Windows, the name of a Unix socket the caller listens on in the run's folder: the launcher carries the run's connections to it through a
+    /// relay, since a socket in a folder shared into a wslc container does not reach Windows. The run connects to it at
+    /// <see cref="SandboxRelay.InsidePath"/>. A launcher on Linux refuses the field: there the run reaches the socket at <c>/work/&lt;name&gt;</c>.
+    /// </summary>
+    public string? Relay { get; init; }
+
     /// <summary>The fields a request may hold, by their names in JSON. Every other field is refused by name.</summary>
     public static IReadOnlyList<string> Fields { get; } =
-        ["run", "runtime", "command", "readOnly", "variables", "memoryMb", "cpus", "processes", "timeoutSeconds"];
+        ["run", "runtime", "command", "readOnly", "variables", "memoryMb", "cpus", "processes", "timeoutSeconds", "relay"];
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -75,4 +82,25 @@ public sealed record SandboxLimits(int MemoryMb, double Cpus, int Processes, int
 {
     internal static SandboxLimits Of(SandboxLauncherSettings settings) => new(settings.MaxMemoryMb, settings.MaxCpus,
         settings.MaxProcesses - (settings.ContainerRuntime == "runsc" ? settings.GvisorProcessAllowance : 0), settings.MaxTimeoutSeconds);
+}
+
+/// <summary>
+/// Where a run on wslc finds the relay that carries its connections to the caller (<see cref="SandboxRequest.Relay"/>), and where the relay program is
+/// inside the container. The relay listens in the container's own <c>/tmp</c>, since a socket made in <c>/work</c>, a folder shared from Windows,
+/// does not work.
+/// Design: docs/sandbox.md#the-runs-one-channel-on-windows
+/// </summary>
+public static class SandboxRelay
+{
+    /// <summary>The folder in the container the relay listens in.</summary>
+    public const string InsideFolder = "/tmp/dbdatakit-relay";
+
+    /// <summary>The folder in the container the launcher shares its relay program into, read-only.</summary>
+    public const string ProgramInside = "/sandbox/relay";
+
+    /// <summary>The relay program's file, run by the image's <c>dotnet</c>.</summary>
+    public const string ProgramFile = "dbdatakit-sandbox-relay.dll";
+
+    /// <summary>The path in the container a run connects to for the relay named <paramref name="name"/>.</summary>
+    public static string InsidePath(string name) => InsideFolder + "/" + name;
 }

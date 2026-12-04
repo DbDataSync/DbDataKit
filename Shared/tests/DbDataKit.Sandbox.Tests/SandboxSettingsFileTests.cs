@@ -113,6 +113,9 @@ public sealed class SandboxSettingsFileTests
         Assert.Equal(SandboxSessionSettings.DefaultPipe, plain.Pipe);
         Assert.Equal(4096, plain.Session.MemoryMb);
         Assert.Equal(2, plain.Session.Cpus);
+        // a Windows launcher carries a run's connections through its relay program, beside its own program unless the file names another folder
+        Assert.Equal(SandboxSettingsFile.DefaultRelayProgram, plain.Launcher.RelayProgram);
+        Assert.Equal(30, plain.Launcher.RelayStartSeconds);
 
         var e = Assert.Throws<SandboxSettingsException>(() => SandboxSettingsFile.Read(
             StrictYamlReader.Read("runtimes:\n  dotnet: x\nserve: [nobody]\n", "sandbox.yaml", diagnostics), "sandbox.yaml", _ => null, _ => null));
@@ -195,5 +198,23 @@ public sealed class SandboxServiceSettingsTests
         var e = Assert.Throws<SandboxSettingsException>(() => Read(yaml));
         Assert.StartsWith("server.yaml: ", e.Message, StringComparison.Ordinal);
         Assert.Contains(message, e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_windows_launcher_reads_its_relay_and_a_linux_launcher_has_none()
+    {
+        var diagnostics = new List<ConfigDiagnostic>();
+        var folder = OperatingSystem.IsWindows() ? @"D:\sandbox\relay" : "/opt/sandbox/relay";
+        var yaml = $"runtimes:\n  dotnet: x\nrelay:\n  program: '{folder}'\n  start_seconds: 45\n";
+
+        var windows = SandboxSettingsFile.Read(StrictYamlReader.Read(yaml, "sandbox.yaml", diagnostics), "sandbox.yaml", _ => null, _ => null);
+        var linux = SandboxSettingsFile.Read(StrictYamlReader.Read("runtimes:\n  dotnet: x\n", "sandbox.yaml", diagnostics), "sandbox.yaml", _ => null);
+
+        Assert.Empty(diagnostics);
+        Assert.Equal((folder, 45), (windows.Launcher.RelayProgram, windows.Launcher.RelayStartSeconds));
+        Assert.Null(linux.Launcher.RelayProgram);
+        var e = Assert.Throws<SandboxSettingsException>(() => SandboxSettingsFile.Read(
+            StrictYamlReader.Read("runtimes:\n  dotnet: x\nrelay:\n  port: 80\n", "sandbox.yaml", diagnostics), "sandbox.yaml", _ => null, _ => null));
+        Assert.Equal("sandbox.yaml: `relay.port` (line 4) is not a setting of the launcher; it takes relay.program, relay.start_seconds.", e.Message);
     }
 }

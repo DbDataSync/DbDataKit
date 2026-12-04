@@ -13,6 +13,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.WSL.Containers" />
     <ProjectReference Include="..\DbDataKit.Sandbox\DbDataKit.Sandbox.csproj" />
+    <!-- the relay library keeps the properties of the build that started, so a service that publishes the launcher with a publish folder of its
+         own (DbDataSandbox/sandbox-beside.targets) shares the one build of it with the relay program -->
+    <ProjectReference Include="..\DbDataKit.Sandbox.Relay\DbDataKit.Sandbox.Relay.csproj" GlobalPropertiesToRemove="SelfContained;PublishSingleFile;PublishDir" />
     <InternalsVisibleTo Include="DbDataKit.Sandbox.Wslc.Tests" />
   </ItemGroup>
 </Project>

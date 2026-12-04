@@ -136,9 +136,11 @@ PATH_RULES = [
     (["dist/compose/**"], {"kit": ("dotnet", "own", "engines"), "dist": None}),
     (["dist/msi.py", "dist/tests/**", "DbDataKit/scripts/**", "DbDataRunner/scripts/**"], {"dist-msi": None}),
     (["dist/**", "**/dist.json"], {"dist": None}),
-    # wslc on a Windows Server 2025 runner: the sandbox launcher's libraries, its program, its tests and the probe
-    (["Shared/src/DbDataKit.Sandbox/**", "Shared/src/DbDataKit.Sandbox.Wslc/**", "Shared/tests/DbDataKit.Sandbox.Tests/**",
-      "Shared/tests/DbDataKit.Sandbox.WslcProbe/**", "DbDataSandbox/**"], {"sandbox-wslc": None}),
+    # wslc on a Windows Server 2025 runner: the sandbox launcher's libraries, its program, its tests and the probe, and the Runner's code and test
+    # of a task in the launcher's container
+    (["Shared/src/DbDataKit.Sandbox/**", "Shared/src/DbDataKit.Sandbox.Wslc/**", "Shared/src/DbDataKit.Sandbox.Relay/**", "Shared/tests/DbDataKit.Sandbox.Tests/**",
+      "Shared/tests/DbDataKit.Sandbox.WslcProbe/**", "DbDataSandbox/**", "Shared/src/DbDataKit.Runner/Execution/TaskExecutor.Sandbox.cs",
+      "Shared/src/DbDataKit.Runner/Execution/SocketRelay.cs", "Shared/tests/DbDataKit.Runner.Execution.Tests/SandboxedTaskTests.cs"], {"sandbox-wslc": None}),
     ([".github/workflows/_shared.yml", ".github/workflows/shared-ci.yml"], {"shared": None}),
     # every suite's own workflow: the suite with every leg
 ] + [([f".github/workflows/{suite.workflow}"], {name: None}) for name, suite in SUITES.items()]

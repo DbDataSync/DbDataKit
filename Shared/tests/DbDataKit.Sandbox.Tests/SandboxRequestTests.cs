@@ -71,4 +71,25 @@ public sealed class SandboxRequestTests
         var e = Assert.Throws<SandboxSettingsException>(() => SandboxMissingSetting.Parse("Allow", "/etc/dbdatarunner/server.yaml"));
         Assert.Equal("/etc/dbdatarunner/server.yaml: 'sandbox.missing: Allow' is not a value of the setting; it takes 'refuse' or 'allow'.", e.Message);
     }
+
+    [Fact]
+    public void A_relay_is_taken_only_by_a_launcher_that_carries_one_and_only_as_a_plain_name()
+    {
+        var root = Directory.CreateTempSubdirectory("request-").FullName;
+        var linux = new SandboxLauncherSettings(root, new Dictionary<string, string> { ["dotnet"] = "runtime" });
+        var windows = linux with { RelayProgram = root };
+        var request = new SandboxRequest("task-1", "dotnet", ["dotnet", "job.dll"], null, null, 256, 1, 64, 30) { Relay = "runner.sock" };
+
+        Assert.Contains("\"relay\":\"runner.sock\"", request.ToJson(), StringComparison.Ordinal);
+        Assert.Equal("The launcher on this machine does not take the field 'relay': a run here reaches a socket in its folder at /work/runner.sock itself.",
+            SandboxRequestCheck.Check(request.ToJson(), linux).Refusal);
+        var (read, refusal) = SandboxRequestCheck.Check(request.ToJson(), windows);
+        Assert.Null(refusal);
+        Assert.Equal("runner.sock", read!.Relay);
+        foreach (var name in new[] { "../runner.sock", "sub/runner.sock", ".hidden", "Runner.sock", "", new string('a', 65) })
+            Assert.Equal("The field 'relay' must name a socket in the run's folder: 1 to 64 lower-case letters, digits, '.', '-' and '_', starting with a letter or a digit.",
+                SandboxRequestCheck.Check((request with { Relay = name }).ToJson(), windows).Refusal);
+        Assert.Equal("/tmp/dbdatakit-relay/runner.sock", SandboxRelay.InsidePath("runner.sock"));
+        Directory.Delete(root, recursive: true);
+    }
 }

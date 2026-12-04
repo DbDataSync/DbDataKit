@@ -3,6 +3,7 @@
     "path": "../DbDataKit.slnx",
     "projects": [
       "DbDataSandbox/src/DbDataSandbox/DbDataSandbox.csproj",
+      "DbDataSandbox/src/DbDataSandbox.Relay/DbDataSandbox.Relay.csproj",
       "DbDataSandbox/tests/DbDataSandbox.Tests/DbDataSandbox.Tests.csproj"
     ]
   }
