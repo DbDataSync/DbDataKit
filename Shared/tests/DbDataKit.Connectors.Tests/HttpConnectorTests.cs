@@ -200,4 +200,87 @@ public sealed class HttpConnectorTests
         var refused = Assert.Throws<ConnectionApiException>(() => HttpConnector.Open(sftp, Support.Secrets(new Dictionary<string, string>())));
         Assert.Equal(ConnectionApiFailureKind.Unsupported, refused.Failure.Kind);
     }
+
+    /// <summary>The vendor's API, whose answers send the job to other hosts: its connection lists the CDN with no sign-in, every storage account but the backup one, and its second API host with the sign-in.</summary>
+    private static (IHttpConnection Connection, ScriptedApi Api) OpenVendor(string hosts = "hosts:\n  extra: [files.vendor-cdn.net, \"*.blob.core.windows.net\", api2.vendor.com]\n  deny: [backup.blob.core.windows.net]\n  sign_in: [api2.vendor.com]\n", HttpConnectionOptions? options = null)
+    {
+        var api = new ScriptedApi();
+        var definition = Support.Load("schema: connection/2\nkind: http\nname: vendor\nendpoint: https://api.vendor.com/v1\nsign_in: { method: api_key, key_secret: env:KEY }\n" + hosts);
+        var connection = HttpConnector.Open(definition, Support.Secrets(new Dictionary<string, string> { ["KEY"] = Key }), new OutsideHttpOptions { Delay = (_, _) => Task.CompletedTask },
+            (options ?? new HttpConnectionOptions()) with { InnerHandler = api });
+        return (connection, api);
+    }
+
+    [Fact]
+    public async Task A_request_to_an_extra_host_goes_out_without_the_sign_in_and_with_it_when_the_host_is_marked()
+    {
+        var (http, api) = OpenVendor();
+        await using var _http = http;
+
+        Assert.Equal(200, (await http.SendAsync(HttpApiRequest.Get("https://files.vendor-cdn.net/exports/orders.csv", new KeyValuePair<string, string?>("v", "2")))).Status);
+        Assert.Equal(200, (await http.SendAsync(HttpApiRequest.Get("https://acct7.blob.core.windows.net/drops/orders.csv"))).Status);
+        Assert.Equal(200, (await http.SendAsync(HttpApiRequest.Get("https://api2.vendor.com/orders"))).Status);
+        Assert.Equal(200, (await http.SendAsync(HttpApiRequest.Get("orders"))).Status);
+
+        Assert.Equal(["https://files.vendor-cdn.net/exports/orders.csv?v=2", "https://acct7.blob.core.windows.net/drops/orders.csv", "https://api2.vendor.com/orders", "https://api.vendor.com/v1/orders"],
+            api.Seen.Select(r => r.RequestUri!.ToString()));
+        Assert.False(api.Seen[0].Headers.Contains("X-Api-Key"));
+        Assert.False(api.Seen[1].Headers.Contains("X-Api-Key"));
+        Assert.Equal(Key, api.Seen[2].Headers.GetValues("X-Api-Key").Single());
+        Assert.Equal(Key, api.Seen[3].Headers.GetValues("X-Api-Key").Single());
+    }
+
+    [Theory]
+    [InlineData("https://elsewhere.example/steal", "address-outside-connection")]
+    [InlineData("https://backup.blob.core.windows.net/all/backup.bak", "host-denied")]
+    [InlineData("https://blob.core.windows.net/x", "address-outside-connection")]
+    [InlineData("http://files.vendor-cdn.net/exports/orders.csv", "host-scheme")]
+    [InlineData("https://api.vendor.com/admin/users", "path-outside-connection")]
+    public async Task A_host_off_the_list_and_a_denied_host_under_a_wildcard_are_refused_before_anything_is_sent(string address, string code)
+    {
+        var (http, api) = OpenVendor();
+        await using var _http = http;
+        var refused = await Assert.ThrowsAsync<ConnectionApiException>(() => http.SendAsync(HttpApiRequest.Get(address)));
+        Assert.Equal((ConnectionApiFailureKind.Permission, code), (refused.Failure.Kind, refused.Failure.Code));
+        Assert.Empty(api.Seen);
+    }
+
+    [Fact]
+    public async Task A_paging_link_to_a_listed_host_is_followed_without_the_sign_in_and_one_to_a_host_off_the_list_is_refused_before_it_is_sent()
+    {
+        var (http, api) = OpenVendor();
+        await using var _http = http;
+        api.Answer = (request, n) =>
+        {
+            var page = Json(n == 1 ? """[{"id":1}]""" : """[{"id":2}]""");
+            if (n == 1) page.Headers.Add("Link", "<https://files.vendor-cdn.net/pages/2>; rel=\"next\"");
+            if (n == 2) page.Headers.Add("Link", "<https://elsewhere.example/pages/3>; rel=\"next\"");
+            return page;
+        };
+
+        var pages = new List<HttpApiPage>();
+        var refused = await Assert.ThrowsAsync<ConnectionApiException>(async () => { await foreach (var page in http.PagesAsync("orders", new HttpLinkHeaderPaging())) pages.Add(page); });
+
+        Assert.Equal((ConnectionApiFailureKind.Permission, "address-outside-connection"), (refused.Failure.Kind, refused.Failure.Code));
+        Assert.Equal([1, 2], pages.Select(p => p.Number));
+        Assert.Equal(["https://api.vendor.com/v1/orders", "https://files.vendor-cdn.net/pages/2"], api.Seen.Select(r => r.RequestUri!.ToString()));
+        Assert.True(api.Seen[0].Headers.Contains("X-Api-Key"));
+        Assert.False(api.Seen[1].Headers.Contains("X-Api-Key"));
+    }
+
+    [Fact]
+    public async Task An_open_connection_is_refused_naming_the_setting_until_the_caller_allows_it_and_then_reaches_any_host_but_a_denied_one()
+    {
+        const string open = "hosts:\n  extra: [\"*\"]\n  deny: [\"*.internal.example\"]\n";
+        var refused = Assert.Throws<ConnectionApiException>(() => OpenVendor(open, new HttpConnectionOptions { AnyHostSetting = "connections.allow_any_host: true in the Runner's server.yaml" }));
+        Assert.Equal((ConnectionApiFailureKind.Permission, "any-host-not-allowed"), (refused.Failure.Kind, refused.Failure.Code));
+        Assert.Contains("connections.allow_any_host: true", refused.Message, StringComparison.Ordinal);
+
+        var (http, api) = OpenVendor(open, new HttpConnectionOptions { AllowAnyHost = true });
+        await using var _http = http;
+        Assert.Equal(200, (await http.SendAsync(HttpApiRequest.Get("https://anywhere.example/x"))).Status);
+        Assert.False(Assert.Single(api.Seen).Headers.Contains("X-Api-Key"));
+        Assert.Equal("host-denied", (await Assert.ThrowsAsync<ConnectionApiException>(() => http.SendAsync(HttpApiRequest.Get("https://db.internal.example/x")))).Failure.Code);
+        Assert.Single(api.Seen);
+    }
 }

@@ -110,8 +110,7 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 | SANDBOX-7 | HTTP recordings from a trial run: with recording on, in a channel that is not production, each request and response is saved with secrets and sign-in headers removed; the run's page offers it to add to the draft | SANDBOX-6 | M | a test: the recording replays in a Workspace test and holds no secret or sign-in header |
 | SANDBOX-8 | The files, database and HTTP connection conformance suites, run weekly and on demand: against testenv's `sftp`, `ftps`, `s3` and `azurite` profiles, the database engines, and a new profile with an HTTP test API that has a known OpenAPI description | none | M | every shipped connector passes its suite in the weekly job |
 | SANDBOX-23 | Our runtime image for wslc, published by the release: each release builds `DbDataSandbox/runtime-image` (the Linux runtime image with the unprivileged `USER` 65534), publishes it to ghcr.io, and writes it pinned by digest into `DbDataSandbox/src/DbDataSandbox/runtimes.wslc.yaml`, so the Windows install lists it under `runtimes` and `install.ps1 -InstallService` can start the service `DbDataSandbox`. Today the file ships no runtime and the service does not start until an administrator lists one or puts the image in `images\<runtime>.tar` (docs/sandbox.md, "Windows (wslc)"). Also the check by hand on Windows 11 (`Shared/tests/DbDataKit.Sandbox.WslcProbe/launcher-check.ps1`), where Windows 11 differs from Windows Server 2025 | none | S | a release's Windows package lists the image by digest; on the Windows Server 2025 runner the service started by `install.ps1 -InstallService` runs a request with the published image; the Windows 11 run's output is recorded |
-| SANDBOX-12 | The host list of an HTTP connection ("Which hosts an HTTP connection may reach", in "Hosted connections"): the connection file gains the extra hosts, wildcards, deny entries and the hosts the sign-in goes to (its `connection/2` entry in `docs/formats.json` and its row in `docs/ui-editors.md` change with it); the console's connection screen edits them and labels an open connection "Reaches any host"; an open connection is accepted only where an administrator allows it, and refused elsewhere naming the setting. `HttpConnector` checks every request and paging link against the list and adds the sign-in only for a marked host. Today a request whose host is not the base address's is refused | none | M | tests: a request to an extra host goes out without the sign-in, and with it when the host is marked; a host off the list, and a denied host under a wildcard are refused before anything is sent; `*` is refused until an administrator allows it, then carries the label on the screen |
-| SANDBOX-13 | Removing a package version's shared folder: the launcher takes a request that removes a folder under `shared` by its path, only from the account that shared it, and refuses while a run reads that folder. The Runner's package cleanup asks for it once a version is retired and no channel serves it. Example: Ana retires `orders` 1.3.0; after its last run ends, the Runner asks the launcher to remove `packages/orders/1.3.0`, and the removal is audited. The same cleanup removes a shared copy of the task host (`runner/taskhost/<hash>`) that no Runner on the machine uses any more, for example the copy of the release before an upgrade once its last run has ended | none | S | tests: another account's removal is refused; a removal while a run reads the folder is refused; a retired version's folder is gone after its last run and its audit row is written; after an upgrade, the previous release's task host folder is gone once its last run ends, and a folder another Runner on the machine still uses stays |
+| SANDBOX-13 | Removing a package version's shared folder: the launcher takes a request that removes a folder under `shared` by its path, only from the account that shared it, and refuses while a run reads that folder. The Runner's package cleanup asks for it once a version is retired and no channel serves it. Example: Ana retires `orders` 1.3.0; after its last run ends, the Runner asks the launcher to remove `packages/orders/1.3.0`, and the removal is audited | none | S | tests: another account's removal is refused; a removal while a run reads the folder is refused; a retired version's folder is gone after its last run and its audit row is written |
 | SANDBOX-14 | Review how the launcher is installed and updated. Today the Runner and the Workspace each carry a copy of the launcher, and each install copies it to `/opt/dbdatakit-sandbox` and restarts it. To settle: which copy wins when the two products are at different versions; whether a restart stops the other product's runs; who removes the launcher when both products are gone. The review also covers container mode: where the Runner and the Workspace run as container images, a package install of them on the host adds little; the host may then need only the launcher and the container platform, with the products shipped as images that reach the launcher through its mounted socket and folders. Options include a launcher installed and upgraded on its own, with each product requiring a minimum version. The outcome is a design for the owner, then the rework, which may also change the INSTALLER subject's Linux install | none | S | the owner has approved a design, and the install tests cover an upgrade of one product while the other's run is in flight |
 | SANDBOX-18 | Versions for the run's own services: the contract project `DbDataKit.Jobs.Api` (which SANDBOX-24 fills: progress, steps, logs, the work queue, tracking, quality results and the exceptions a job sees, as interfaces, plain records and plain exception classes, in the namespace `DbDataKit.Jobs.Api`) gets versions as SANDBOX-22 designs them. Moving the services out of the job library is SANDBOX-24's, not this task's (owner, 2026-12-04) | SANDBOX-22 | M | a test job that references only the versioned contract packages and the connection APIs builds and runs on the Runner; the existing job tests pass unchanged |
 | SANDBOX-19 | The in-process backing: an Unsandboxed (allowed) job's connection-API slots are filled with the connectors directly (`DbDataKit.Connectors`), with the binding's login in the job's process and the outbound list checked when each connection opens; today they are filled only with hosted handles | SANDBOX-18 | M | the same job passes sandboxed (hosted) and unsandboxed (in process) with no change to its code; an address off the list is refused in process too |
@@ -148,7 +147,8 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
   (SANDBOX-28).
 - **Hosted connections on the Runner:** a job's slot typed `IFilesConnection`, `IDatabaseConnection` or `IHttpConnection` opens as a handle the
   Runner's connector runtime serves over the runner protocol (`DbDataKit.Runner.Connectors`, `docs/integrations.md`, "Hosted connections"). The
-  runtime holds the login, checks every call against the binding and the outbound list, traces it and audits it.
+  runtime holds the login, checks every call against the binding and the outbound list, traces it and audits it. An HTTP connection reaches the
+  hosts its `hosts:` section lists and signs in only to the marked ones (`docs/integrations.md`, "Which hosts an HTTP connection may reach").
 - **Direct connections in an allowed version:** a job opens a slot of the older kind (`ConnectionGrant`, `OutsideHttp`, `object`). The task host
   asks the Runner (`ResolveConnection`), receives the address and the login, and opens the connection inside the task's own process. The
   author's code and the password are in the same process, and an executable task can be given its login in environment variables. A sandboxed
@@ -961,6 +961,43 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
 
 ## Proposed decisions
 
+
+### SANDBOX-P64: where an administrator allows an open HTTP connection
+
+Default, awaiting the owner. An open connection (`hosts.extra: ["*"]`) opens on a Runner only when its `server.yaml` says
+`connections.allow_any_host: true`, for every open connection on that Runner; any other Runner refuses it with `any-host-not-allowed`,
+naming the setting. The console saves such a file with the warning `DBD-CONN-018` and labels it "Reaches any host" on its Connections
+screen. Example: Ana saves `scraper` with `extra: ["*"]`; its runs fail on the Runner until its administrator adds the line, and from
+then on every open connection opens there. Options: (a) as built, one setting per Runner; (b) an administrator allows each open
+connection by name, recorded and audited like an unsandboxed version (`PUT /api/v1/posture-choices`, scope the connection); (c) the
+console refuses to save an open connection unless its own settings allow it. Recommendation: (a) now, (b) if open connections turn out
+to be common enough that a per-Runner switch is too wide.
+
+### SANDBOX-P65: the hosts the sign-in goes to
+
+Default, awaiting the owner. The endpoint's host always gets the sign-in, and `hosts.sign_in` adds hosts to it; each entry must be a
+host the connection reaches. Example: `endpoint: https://api.vendor.com`, `extra: [api2.vendor.com]`, `sign_in: [api2.vendor.com]`
+sends the key to both API hosts and to no other. Options: (a) as built, additive; (b) `sign_in`, when written, is the whole list, so an
+author can also take the sign-in away from the endpoint's host. Recommendation: (a): an API that signs nothing in has `method: none`.
+
+### SANDBOX-P66: the scheme and the path of a full address
+
+Default, awaiting the owner. A request to another host than the endpoint's must use `https`, or the endpoint's own scheme (`host-scheme`
+otherwise), and the port is left to the outbound list. A full address on the endpoint's own host must stay under the endpoint's path
+(`path-outside-connection`), as a relative path does. Example: with `endpoint: https://api.vendor.com/v1`, the job may send
+`https://files.vendor-cdn.net/x`, and `http://files.vendor-cdn.net/x` and `https://api.vendor.com/admin` are refused. Options: (a) as
+built; (b) entries carry a scheme and a port (`https://files.vendor-cdn.net:443`), as outbound entries do; (c) any path on the
+endpoint's host. Recommendation: (a).
+
+### SANDBOX-P67: an open connection in a task that runs Unsandboxed (allowed)
+
+Default, awaiting the owner. The host list and the sign-in rule apply wherever the client of an API connection is made
+(`HttpConnections.Create`), so a task that runs Unsandboxed (allowed) and opens its slot with `OutsideHttp.Open` follows them too.
+The Runner's `allow_any_host` is checked only when the Runner opens a hosted connection: the grant of an unsandboxed task's slot carries
+the definition, and `OutsideHttp.Open` opens an open connection in the task's process whatever the Runner's setting. Example: Ben's
+allowed `scraper@3` opens its `web` slot (`extra: ["*"]`) with `OutsideHttp.Open` on a Runner without `allow_any_host` and reaches any
+host. Options: (a) as built: the task has the network anyway; (b) the Runner refuses to hand out the grant of an open connection unless
+`allow_any_host` is set, with the same message. Recommendation: (b), so the setting means the same for every run.
 
 ## Needs from other subjects
 
