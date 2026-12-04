@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Authoring;
@@ -20,7 +19,7 @@ public sealed record DraftLoweredFile(string Path, string Content);
 public sealed record DraftSampleResult(bool Ok, IReadOnlyList<ProjectDiagnostic> Diagnostics, JsonNode? Data);
 
 /// <summary>
-/// What a kind can do with a draft beyond checking it, offline (plan 33 SC20l): compile it (the plan files it would write, shown against the committed ones), lower one model, run models on generated rows. All three run the product's own program in a
+/// What a kind can do with a draft beyond checking it, offline (plan 33 SC20l): compile it (the plan files it would write, shown against the committed ones), lower one model, run models on generated rows. All three run the product's engine on a
 /// copy or read only and leave the draft untouched: the files a compile makes are written into the draft by the author, through the file routes, once seen.
 /// </summary>
 public interface IDraftCompiler
@@ -71,14 +70,14 @@ public sealed partial class BuildProjectKind
         }
     }
 
-    private async Task<(JsonDocument? Document, int Exit, string Error)> RunToolAsync(IReadOnlyList<string> arguments, string folder, CancellationToken cancellationToken)
+    private async Task<(JsonDocument? Document, int Exit, string Error)> RunToolAsync(Func<IBuildEngine, CancellationToken, BuildAnswer> call, CancellationToken cancellationToken)
     {
-        var result = await tool.RunAsync(arguments, folder, cancellationToken);
-        try { return (JsonDocument.Parse(result.Output), result.Exit, result.Error); }
-        catch (JsonException) { return (null, result.Exit, result.Error); }
+        var result = await RunAsync(call, cancellationToken);
+        try { return (JsonDocument.Parse(result.Document), result.Exit, BuildAnswers.Said(result)); }
+        catch (JsonException) { return (null, result.Exit, BuildAnswers.Said(result)); }
     }
 
-    private static ProjectDiagnostic Failed(int exit, string error) => new("error", "DBD-WS-BUILD-FAILED", $"dbdatabuild stopped with exit code {exit}: {error.Trim()}");
+    private static ProjectDiagnostic Failed(int exit, string error) => new("error", "DBD-WS-BUILD-FAILED", $"Build stopped with exit code {exit}: {error.Trim()}");
 
     private static JsonElement DataOf(JsonDocument document) => document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object ? data : document.RootElement;
 
@@ -91,16 +90,16 @@ public sealed partial class BuildProjectKind
 
     public async Task<DraftCompileResult> CompileAsync(string root, CancellationToken cancellationToken)
     {
-        if (tool.Find() is null) throw new ProjectKindUnavailableException(BuildTool.Missing);
+        if (engine is null) throw new ProjectKindUnavailableException(Missing);
         var copy = Path.Combine(Path.GetTempPath(), "ddw-compile-" + Guid.NewGuid().ToString("N"));
         try
         {
             CopyDraft(root, copy);
             var before = RenderedFiles(Path.Combine(root, "rendered"));
-            var (document, exit, error) = await RunToolAsync(["project", "compile", "--project", copy], copy, cancellationToken);
+            var (document, exit, error) = await RunToolAsync((e, stop) => e.Compile(copy, stop), cancellationToken);
             using (document)
             {
-                if (document is null) return new(false, $"dbdatabuild did not answer with a document (exit code {exit}): {error.Trim()}", [Failed(exit, error)], []);
+                if (document is null) return new(false, $"Build did not answer with a document (exit code {exit}): {error.Trim()}", [Failed(exit, error)], []);
                 var diagnostics = DiagnosticsOf(document, exit, error);
                 if (diagnostics.Any(d => d.IsError)) return new(false, "Nothing was compiled: the project has errors.", diagnostics, []);
                 var after = RenderedFiles(Path.Combine(copy, "rendered"));
@@ -136,8 +135,8 @@ public sealed partial class BuildProjectKind
 
     public async Task<DraftLoweredResult> LowerAsync(string root, string modelPath, CancellationToken cancellationToken)
     {
-        if (tool.Find() is null) throw new ProjectKindUnavailableException(BuildTool.Missing);
-        var (document, exit, error) = await RunToolAsync(["project", "compile", modelPath, "--project", root, "--content"], root, cancellationToken);
+        if (engine is null) throw new ProjectKindUnavailableException(Missing);
+        var (document, exit, error) = await RunToolAsync((e, stop) => e.Lower(root, modelPath, stop), cancellationToken);
         using (document)
         {
             if (document is null) return new(false, [Failed(exit, error)], []);
@@ -152,11 +151,8 @@ public sealed partial class BuildProjectKind
 
     public async Task<DraftSampleResult> SampleAsync(string root, IReadOnlyList<string> modelPaths, int rows, int seed, int limit, CancellationToken cancellationToken)
     {
-        if (tool.Find() is null) throw new ProjectKindUnavailableException(BuildTool.Missing);
-        var arguments = new List<string> { "project", "sample" };
-        arguments.AddRange(modelPaths);
-        arguments.AddRange(["--project", root, "--rows", rows.ToString(CultureInfo.InvariantCulture), "--seed", seed.ToString(CultureInfo.InvariantCulture), "--limit", limit.ToString(CultureInfo.InvariantCulture)]);
-        var (document, exit, error) = await RunToolAsync(arguments, root, cancellationToken);
+        if (engine is null) throw new ProjectKindUnavailableException(Missing);
+        var (document, exit, error) = await RunToolAsync((e, stop) => e.Sample(root, modelPaths, rows, seed, limit, stop), cancellationToken);
         using (document)
         {
             if (document is null) return new(false, [Failed(exit, error)], null);
@@ -173,10 +169,8 @@ public sealed partial class BuildProjectKind
 
     public async Task<DraftToolResult> LineageAsync(string root, string? column, CancellationToken cancellationToken)
     {
-        if (tool.Find() is null) throw new ProjectKindUnavailableException(BuildTool.Missing);
-        var arguments = new List<string> { "project", "show", "graph", "--columns", "--project", root };
-        if (column is not null) arguments.AddRange(["--column", column]);
-        var (document, exit, error) = await RunToolAsync(arguments, root, cancellationToken);
+        if (engine is null) throw new ProjectKindUnavailableException(Missing);
+        var (document, exit, error) = await RunToolAsync((e, stop) => e.Lineage(root, column, stop), cancellationToken);
         using (document)
         {
             if (document is null) return new(false, [Failed(exit, error)], null);
@@ -201,15 +195,14 @@ public sealed partial class BuildProjectKind
 
     public async Task<DraftToolResult> ImportAsync(string root, string connection, IReadOnlyList<string> tables, CancellationToken cancellationToken)
     {
-        if (tool.Find() is null) throw new ProjectKindUnavailableException(BuildTool.Missing);
+        if (engine is null) throw new ProjectKindUnavailableException(Missing);
         if (!File.Exists(Path.Combine(root, "catalog-cache.yaml")))
             return new(false, [new("error", "DBD-WS-BUILD-IMPORT", "The draft has no catalog-cache.yaml: refresh the catalog cache of the project first (the Catalog tab).")], null);
         var copy = Path.Combine(Path.GetTempPath(), "ddw-import-" + Guid.NewGuid().ToString("N"));
         try
         {
             CopyDraft(root, copy);
-            List<string> arguments = ["project", "import", connection, .. tables, "--from-cache", "catalog-cache.yaml", "--write", "--project", copy];
-            var (document, exit, error) = await RunToolAsync(arguments, copy, cancellationToken);
+            var (document, exit, error) = await RunToolAsync((e, stop) => e.Import(copy, connection, tables, Path.Combine(copy, "catalog-cache.yaml"), stop), cancellationToken);
             using (document)
             {
                 if (document is null) return new(false, [Failed(exit, error.Replace(copy, ".", StringComparison.Ordinal))], null);

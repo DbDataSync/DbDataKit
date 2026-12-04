@@ -133,7 +133,7 @@ Besides, it:
 - fixes mechanical conflicts only (both sides' entries in a shared list, a moved line); a conflict between two designs goes back to the session as a
   question for the owner.
 
-**Planning and documentation only: straight to `main` (owner, 2026-11-18).** A branch whose changes are only planning (`planning/`) and documentation (`docs/`, READMEs and other `.md` files, the agent definitions under `.claude/`) needs no pull request: the reviewer checks it with the same checklist, merges `main` into it if `main` moved, runs the repository checks in a clean worktree of the merge (`python3 -I -m unittest discover -s scripts/tests` and the `scripts/check_*.py` of `CLAUDE.md`, "Build and test", `check_doc_inputs.py` among them), and pushes the merge to `main` without waiting for CI to be idle: such a push starts no product suite (`docs/ci-lessons.md`, "Which changes start which workflow"). It then watches only **Repository checks** and **Planning work in progress** on that commit; the product workflows do not appear for it, which is expected. Before pushing, it confirms the merge changes only those paths: `git diff --name-only origin/main...HEAD` lists nothing outside `planning/`, `.claude/`, `docs/`, the product docs folders and `*.md`; anything else is a code change. Any change to code, tests, scripts, workflows or packaging goes through a pull request into `next`, and keeps the rule above: `next` merged in, CI green on that head, then the merge.
+**Planning and documentation only: straight to `main` (owner, 2026-11-18).** A branch whose changes are only planning (`planning/`) and documentation (`docs/`, READMEs and other `.md` files, the agent definitions under `.claude/`) needs no pull request: the reviewer checks it with the same checklist, merges `main` into it if `main` moved, runs the repository checks in a clean worktree of the merge (`python3 -I scripts/checks.py --tests`, `check_doc_inputs.py` among them), and pushes the merge to `main` without waiting for CI to be idle: such a push starts no product suite (`docs/ci-lessons.md`, "Which changes start which workflow"). It then watches only **Repository checks** and **Planning work in progress** on that commit; the product workflows do not appear for it, which is expected. Before pushing, it confirms the merge changes only those paths: `git diff --name-only origin/main...HEAD` lists nothing outside `planning/`, `.claude/`, `docs/`, the product docs folders and `*.md`; anything else is a code change. Any change to code, tests, scripts, workflows or packaging goes through a pull request into `next`, and keeps the rule above: `next` merged in, CI green on that head, then the merge.
 
 ## Branches
 
@@ -167,7 +167,7 @@ Before reporting ready, the worker resolves the wip file on the same branch, ite
   the options and a recommendation, marked as awaiting the owner (or as a default awaiting the owner);
 - a need from another subject: a line under "Needs from other subjects" naming that subject's task id.
 
-A pull request into `next` or `main` cannot merge while any file exists under `planning/wip/` (`scripts/check_no_wip.py`, run by CI on pull requests
+A pull request into `next` or `main` cannot merge while any file exists under `planning/wip/` (`scripts/premerge_no_wip.py`, run by CI on pull requests
 into either and on pushes to either, not on other branches).
 
 ## Flows
@@ -281,7 +281,7 @@ or the reviewer) does so only on the owner's word.
 
 Before it merges a pull request into `next` (or into `main`, for one opened before `next` existed), the reviewer checks:
 
-- no file under `planning/wip/` (`python3 -I scripts/check_no_wip.py`);
+- no file under `planning/wip/` (`python3 -I scripts/checks.py --premerge`);
 - CI green on the combined result (`next` merged into the batch branch);
 - consistency across subjects and product docs: shared files, cross references, a change that contradicts another subject's design or what a product doc
   says the product does;

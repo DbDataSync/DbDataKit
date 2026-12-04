@@ -152,10 +152,11 @@ Each service's program only runs and configures its service. Everything else is 
   above). The Gateway and the console have MCP endpoints: the console's (`/mcp`) serves the console's operations as the person, signed in with a
   registered MCP client's token. Each server (Workspace, Runner, Gateway) defines its own operations; the console learns them through the relay
   and offers them on `/mcp`, applying the agent data rules, the approval in its inbox and the audit before relaying each call as the person. The
-  built-in agent in the console still reads with the control service's own authority.
-- **Planned.** `dbdatabuild`, `dbdatasync` and `dbdatastore` are removed; the Workspace and Runner services call Build, Sync and the Store as
-  libraries.
-- **Planned.** `ui mcp` is removed from every program.
+  console's built-in agent uses the same operations, as the person who asked.
+- **In progress.** `dbdatabuild`, `dbdatasync` and `dbdatastore` are removed as programs; the Workspace and Runner services call Build, Sync
+  and the Store as libraries. The Workspace already runs Build and Sync in its own process for a project's checks, packages, samples, libraries
+  and lineage, and a Sync script's test and a library's validation run on a Runner as tasks. The three programs still ship as command lines until
+  their remaining commands move.
 - **Planned.** Screens that are still organised by service move to this layout.
 - **In progress.** Author code runs in a process sandbox by default. On each host, a launcher service (`dbdatakit-sandbox`) is the only holder of the
   Docker or Podman socket. It starts a fresh container for each run, with no network, no secrets and only the run's folders. The code reaches files,

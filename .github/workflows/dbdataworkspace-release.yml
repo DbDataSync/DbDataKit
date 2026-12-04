@@ -181,6 +181,16 @@ jobs:
         with:
           rids: linux-x64 win-x64
 
+      # the DuckDB engine of duckdb.pin that each package carries beside the program, from the Actions cache (docs/ci-lessons.md, "GitHub release downloads fail")
+      - uses: ./.github/actions/duckdb-cache
+        with:
+          rids: linux-x64 win-x64
+
+      # the polyglot library Build's engine loads, which each package carries beside the program for build projects, from the Actions cache
+      - uses: ./.github/actions/native-cache
+        with:
+          rids: linux-x64 win-x64
+
       - name: Package win-x64 and linux-x64
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -196,12 +206,15 @@ jobs:
           mkdir "$RUNNER_TEMP/zip-smoke"
           unzip -q "artifacts/release/dbdataworkspace-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
           "$RUNNER_TEMP/zip-smoke/dbdataworkspace" help | grep -q 'dbdataworkspace'
+          test -f "$RUNNER_TEMP/zip-smoke/libduckdb.so"
+          test -f "$RUNNER_TEMP/zip-smoke/runtimes/linux-x64/native/libpolyglot_sql_ffi.so"
           # the package carries the pinned Bun, which runs, and the pin it was checked against
           want="$(grep -E '^BIN_SHA256_linux_x64=' ../bun.pin | cut -d= -f2)"
           [ "$(sha256sum "$RUNNER_TEMP/zip-smoke/bun/bun" | cut -d' ' -f1)" = "$want" ]
           [ "$("$RUNNER_TEMP/zip-smoke/bun/bun" --version)" = "$(grep -E '^VERSION=' ../bun.pin | cut -d= -f2)" ]
           cmp ../bun.pin "$RUNNER_TEMP/zip-smoke/bun/bun.pin"
           unzip -l "artifacts/release/dbdataworkspace-v$VERSION-win-x64.zip" | grep -q ' bun/bun.exe$'
+          unzip -l "artifacts/release/dbdataworkspace-v$VERSION-win-x64.zip" | grep -q ' runtimes/win-x64/native/polyglot_sql_ffi.dll$'
 
       - uses: actions/upload-artifact@v7
         with:

@@ -71,7 +71,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         workspace = WorkspaceServer.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0"))
         {
             SyncExecutable = tools is null ? null : Path.Combine(tools, "dbdatasync"),
-            BuildExecutable = tools is null ? null : Path.Combine(tools, "dbdatabuild"),
+            BuildEngine = DbDataWorkspace.Tests.ScriptBuildEngine.Of(tools is null ? null : Path.Combine(tools, "dbdatabuild")),
         }, WorkspaceServer.Certificate(workspaceDirectory), _ => { });
         await workspace.StartAsync();
 
@@ -103,7 +103,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         await workspace.DisposeAsync();
         await runner.DisposeAsync();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        try { Directory.Delete(directory, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        TestFolders.Delete(directory);
     }
 
     private const string HomeApp = "console";

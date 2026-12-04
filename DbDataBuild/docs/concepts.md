@@ -80,10 +80,12 @@ Every command says, in its header and in `--help`, what it touches:
 
 | Command | What it does |
 |---|---|
-| `ui terminal`, `ui mcp` | the terminal interface, the MCP server for AI agents |
+| `ui terminal` | the terminal interface |
 | `help code <code>` | explain a diagnostic such as `DDB-214` |
 | `help matrix` | the support matrix |
 | `help dialects` | the dialect profiles of read-only origins: fields, built-ins, how to add one |
+
+The same references are pages of these docs: [diagnostic codes](reference/diagnostics.md), with a section for each code; the [support matrix](reference/matrix.md); and the [dialects](reference/dialects.md). Each page is generated from the catalog the tool checks against, so it describes the version of Build in the same commit.
 
 Model kinds (view, full, incremental, copy, mapped, native) and how each operates are in `docs/models.md`. All of them are models: a selector (`kind:mapped`, `+model`, `tag:`), the dependency graph, the counts, the metadata documents and the views, the terminal interface and the web page treat a mapped or native model like a built one; only the commands that build skip the two the tool does not build.
 

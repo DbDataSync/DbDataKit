@@ -7,7 +7,7 @@ using DbDataBuild.Tui.Model;
 namespace DbDataBuild.Cli.Web;
 
 /// <summary>
-/// What a person's interface can ask of a project, whatever carries the request: the local web server (HTTP) or the MCP server (the tools only an MCP app may call). Run a command that does not change a
+/// What the web page can ask of a project through the local web server (HTTP). Run a command that does not change a
 /// database, read a file of the project, save answers, apply a confirmed plan and follow the job. Every refusal is decided here, once.
 /// </summary>
 internal sealed class WebBackend

@@ -133,12 +133,17 @@ public sealed class ConsoleRelay(ConsoleInstances instances, ConsoleKeyStore key
     /// Runs one of a paired server's operations as a named person, with the token a relayed call of theirs carries: the server checks the role the operation names against what the person holds
     /// there. The console calls it only once its own pipeline let the call through (the agent data rules, the person's approval, the audit). The answer is the server's status and body.
     /// <paramref name="client"/> is the MCP client an outside agent made the call through, or null for a person's own call: it goes with the call (<see cref="ServerOperations.ClientHeader"/>), so the
-    /// server's record of the call names it; the server still decides the call as the person's own.
+    /// server's record of the call names it; the server still decides the call as the person's own. <paramref name="provider"/> is, for the console's built-in agent, the model provider that answered the
+    /// turn that asked for the call (<see cref="ServerOperations.ProviderHeader"/>), for the server's record in the same way.
     /// </summary>
     public Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> CallOperationAsync(RegisteredInstance instance, string userId, string? userName, UserRole role, string noun, string verb,
-        System.Text.Json.Nodes.JsonObject input, CancellationToken ct, string? client = null) =>
-        CallAsAsync(instance, userId, userName, role, HttpMethod.Post, ServerOperations.RouteOf(noun, verb), input, ct,
-            client is null ? null : new Dictionary<string, string> { [ServerOperations.ClientHeader] = ServerOperations.ClientHeaderValue(client) });
+        System.Text.Json.Nodes.JsonObject input, CancellationToken ct, string? client = null, string? provider = null)
+    {
+        var headers = new Dictionary<string, string>();
+        if (client is not null) headers[ServerOperations.ClientHeader] = ServerOperations.ClientHeaderValue(client);
+        if (provider is not null) headers[ServerOperations.ProviderHeader] = ServerOperations.ProviderHeaderValue(provider);
+        return CallAsAsync(instance, userId, userName, role, HttpMethod.Post, ServerOperations.RouteOf(noun, verb), input, ct, headers.Count == 0 ? null : headers);
+    }
 
     private async Task<(int Status, System.Text.Json.Nodes.JsonNode? Body)> SendAsync(RegisteredInstance instance, string token, HttpMethod method, string path, object? body, IReadOnlyDictionary<string, string>? headers, CancellationToken ct)
     {

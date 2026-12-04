@@ -111,6 +111,6 @@ internal sealed class PairableServer : IAsyncDisposable
     {
         await app.StopAsync();
         await app.DisposeAsync();
-        try { System.IO.Directory.Delete(Directory, recursive: true); } catch (IOException) { }
+        TestFolders.Delete(Directory);
     }
 }

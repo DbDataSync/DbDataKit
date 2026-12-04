@@ -58,7 +58,7 @@ public sealed class ConsoleReleasesTests : IAsyncLifetime
         await prodServer.DisposeAsync();
         await gwTestServer.DisposeAsync();
         await gwProdServer.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        TestFolders.Delete(directory);
     }
 
     private string Session(UserRole role) =>

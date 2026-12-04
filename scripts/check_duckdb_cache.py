@@ -5,9 +5,10 @@ GitHub's release downloads fail now and then, so no job downloads the pinned arc
 from the Actions cache (keyed on the hash of duckdb.pin) or downloads them once with retries, and sets DUCKDB_RELEASE_BASE for the rest of the job.
 This fails when
 
-  * a job has a step that needs DuckDB (runs fetch-duckdb, publish.sh / publish-runtime.sh, builds a Docker image or compose file whose Dockerfile fetches
-    DuckDB, or uses setup-product without `duckdb: 'false'`) and no earlier step of the job uses the duckdb-cache action, and the job, the workflow or the
-    step does not set DUCKDB_RELEASE_BASE itself,
+  * a job has a step that needs DuckDB (runs fetch-duckdb, publish.sh / publish-runtime.sh, a product's scripts/package.sh that runs fetch-duckdb (found
+    from the step's working directory), builds a Docker image or compose file whose Dockerfile fetches DuckDB, or uses setup-product without
+    `duckdb: 'false'`) and no earlier step of the job uses the duckdb-cache action, and the job, the workflow or the step does not set
+    DUCKDB_RELEASE_BASE itself,
   * a Dockerfile fetches DuckDB without taking it from the build context's .duckdb-archives (DUCKDB_RELEASE_BASE), or
   * the actions are not as the rule needs them: setup-product uses duckdb-cache, and duckdb-cache keys on the hash of duckdb.pin, runs
     fetch-duckdb.sh --archives and exports DUCKDB_RELEASE_BASE.
@@ -23,6 +24,8 @@ SETUP_ACTION = "./.github/actions/setup-product"
 SKIP_DIRS = {"node_modules", "bin", "obj", ".git", ".claude", ".duckdb", ".duckdb-archives"}
 # commands that fetch DuckDB themselves (the scripts call fetch-duckdb)
 FETCHING_COMMANDS = re.compile(r"fetch-duckdb|\bpublish-runtime\.sh|(?<![\w-])scripts/publish\.sh|\bbuild-catalog-cache")
+# a product's package script, which fetches DuckDB when the product's package carries the engine; read from the step's working directory
+PACKAGE_SCRIPTS = re.compile(r"(?<![\w/-])((?:\./)?(?:[\w.-]+/)*scripts/package\.sh)")
 DOCKER_COMMANDS = re.compile(r"\bdocker\s+(?:buildx\s+)?build\b|\bdocker\s+compose\b|dist/compose/check\.sh")
 
 
@@ -108,7 +111,27 @@ def split_jobs(text):
     return header, jobs
 
 
-def step_needs_duckdb(step, dockerfiles, compose_files):
+def working_directory(*texts):
+    """The first `working-directory:` of the step, the job's header or the workflow's header (in that order); `.` without one."""
+    for text in texts:
+        m = re.search(r"^\s*(?:-\s*)?working-directory:\s*['\"]?([^'\"\s#]+)", text or "", re.M)
+        if m:
+            return m.group(1)
+    return "."
+
+
+def runs_fetching_package_script(command, root, workdir):
+    """The package script the command runs that fetches DuckDB (relative to the root), or None."""
+    if root is None:
+        return None
+    for m in PACKAGE_SCRIPTS.finditer(command):
+        path = os.path.normpath(os.path.join(root, workdir, m.group(1)))
+        if os.path.isfile(path) and "fetch-duckdb" in re.sub(r"#.*", "", read(path)):
+            return rel(root, path)
+    return None
+
+
+def step_needs_duckdb(step, dockerfiles, compose_files, root=None, workdir="."):
     """Why this step needs DuckDB, or None."""
     uses = re.search(r"^\s*-?\s*uses:\s*(\S+)", step, re.M)
     if uses and uses.group(1) == SETUP_ACTION:
@@ -125,6 +148,9 @@ def step_needs_duckdb(step, dockerfiles, compose_files):
     command = re.sub(r"#.*", "", body)  # comments in a run block are not commands
     if FETCHING_COMMANDS.search(command):
         return "it runs a script that fetches DuckDB"
+    package = runs_fetching_package_script(command, root, working_directory(step) if re.search(r"^\s*(?:-\s*)?working-directory:", step, re.M) else workdir)
+    if package:
+        return f"it runs {package}, which fetches DuckDB"
     if DOCKER_COMMANDS.search(command):
         if "matrix.dockerfile" in command:
             return "it builds a Dockerfile named by the matrix"
@@ -187,7 +213,7 @@ def check(root):
                 if uses and uses.group(1) == CACHE_ACTION:
                     cached = True
                     continue
-                why = step_needs_duckdb(step, dockerfiles, compose_files)
+                why = step_needs_duckdb(step, dockerfiles, compose_files, root, working_directory(job_header, header))
                 if why is None:
                     continue
                 if uses and uses.group(1) == SETUP_ACTION:

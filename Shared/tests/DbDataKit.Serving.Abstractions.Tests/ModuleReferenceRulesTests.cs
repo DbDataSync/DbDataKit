@@ -6,6 +6,7 @@ namespace DbDataKit.Serving.Tests;
 /// <summary>
 /// Plan 22a GP14, the reference test: no module project references a connection provider or the semantic engine's executors, and none names a type through which a statement runs, so the only way to rows is <see cref="IServingQueries"/>
 /// and <see cref="IServingEntities"/>. Every project that references a serving library is either a module that is checked or the core, by name, so a new module is not forgotten. The negative modules at the end are known to fail the check.
+/// <c>scripts/check_module_references.py</c> reads <c>Modules</c>, <c>Core</c> and <c>servingLibraries</c> from this file by their names and runs the same checks before a build, so a renamed list is renamed there too.
 /// </summary>
 public sealed class ModuleReferenceRulesTests : IDisposable
 {
@@ -20,6 +21,12 @@ public sealed class ModuleReferenceRulesTests : IDisposable
     /// <c>Serving.Conformance</c> the suite. The Store's SQL (<c>DbDataKit.Store</c>, <c>DbDataKit.DataModel</c>) is the entity half and is not a module: a host reads an entity through it with the caller's row and column rules (see <c>ModuleAccessConformanceTests</c> in Gateway).
     /// </summary>
     private static readonly string[] Core = ["Serving.Abstractions", "Serving.Semantic", "Serving.Conformance"];
+
+    /// <summary>
+    /// The projects that serve no one and call a Gateway with its client: Build's commands ask the Gateway's lineage (<c>Serving.Notify</c>) before a deploy that would break what it serves. They open data sources of their own,
+    /// so no module may reference them (a module that did would fail <see cref="A_module_project_reaches_data_only_through_the_serving_core"/>).
+    /// </summary>
+    private static readonly string[] Clients = ["Build.Commands"];
 
     private readonly string _temp = Directory.CreateTempSubdirectory("module-rules-").FullName;
 
@@ -46,7 +53,7 @@ public sealed class ModuleReferenceRulesTests : IDisposable
     [Fact]
     public void Every_project_that_references_a_serving_library_is_a_checked_module_or_the_core()
     {
-        var known = Modules.Concat(Core).Select(n => "DbDataKit." + n).ToHashSet(StringComparer.Ordinal);
+        var known = Modules.Concat(Core).Concat(Clients).Select(n => "DbDataKit." + n).ToHashSet(StringComparer.Ordinal);
         var servingLibraries = new[] { "Serving.Abstractions", "Serving.Semantic", "Serving.FlightSql", "Serving.Notify" };
         var unclassified = new List<string>();
         foreach (var project in Directory.EnumerateFiles(SharedSource(), "*.csproj", SearchOption.AllDirectories))
@@ -57,7 +64,7 @@ public sealed class ModuleReferenceRulesTests : IDisposable
             if (servingLibraries.Any(l => text.Contains("DbDataKit." + l + ".csproj", StringComparison.Ordinal) || text.Contains("Include=\"" + l + "\"", StringComparison.Ordinal))) unclassified.Add(name);
         }
 
-        Assert.True(unclassified.Count == 0, $"{string.Join(", ", unclassified)} reference a serving library and are neither checked as a module nor named as the core; add each to Modules (it serves people) or Core in ModuleReferenceRulesTests.");
+        Assert.True(unclassified.Count == 0, $"{string.Join(", ", unclassified)} reference a serving library and are neither checked as a module nor named as the core or a client; add each to Modules (it serves people), Core or Clients (it calls a Gateway and serves no one) in ModuleReferenceRulesTests.");
     }
 
     [Fact]

@@ -53,7 +53,8 @@ public sealed partial class StoreProjectKind : IProjectKind
             var problems = new List<string>();
             if (ModelDeployPackage.Build(text, problems) is not { } package)
                 return Task.FromResult(new ProjectArtifact(false, $"{relative} cannot be made into a deploy package: {string.Join(" ", problems)}", [new("error", "DBD-WS-STORE-PACKAGE", string.Join(" ", problems), relative)]));
-            ModelDeployPackage.Write(package, Path.Combine(outputFolder, RunnerFolder, model.Name));
+            // the model's seeds (seeds/<model>/) travel in its package, and its deploy task loads them
+            ModelDeployPackage.Write(package with { Seeds = ModelSeeds.FilesOf(root, model.Name) }, Path.Combine(outputFolder, RunnerFolder, model.Name));
             names.Add(model.Name);
             sources.Add(model.Name + "=" + model.Connection);
         }

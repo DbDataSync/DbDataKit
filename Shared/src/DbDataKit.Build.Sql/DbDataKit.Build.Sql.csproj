@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\DbDataKit.Build.Core\DbDataKit.Build.Core.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Models\DbDataKit.Build.Models.csproj" />
+    <ProjectReference Include="..\DbDataKit.Build.Targets.DuckDb\DbDataKit.Build.Targets.DuckDb.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sql.Polyglot\DbDataKit.Sql.Polyglot.csproj" />   <!-- the polyglot-sql facade and its native library, shared with the Runner's read-only check -->
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>DbDataBuild.Sql</RootNamespace>
+    <Version>0.4.0</Version>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Ast\expression-types.txt" LogicalName="expression-types.txt" />
+    <EmbeddedResource Include="..\..\..\DbDataBuild\matrix\*.yml" LogicalName="matrix/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- The native polyglot library (fetched by scripts/fetch-native.sh into native/<rid>/) is copied beside the output by DbDataKit.Sql.Polyglot. -->
+</Project>

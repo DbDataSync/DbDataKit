@@ -69,7 +69,9 @@ public sealed class GitCommitService
     /// <summary>Raised after each commit that recorded something, outside the write lock: a <see cref="GitRemotePusher"/> hangs its <c>Notify</c> here (plan 22a GP19). A handler that throws never fails the commit.</summary>
     public event Action? Committed;
 
-    /// <summary>The new commit's sha, or null when there was nothing to record.</summary>
+    /// <summary>
+    /// Commits <paramref name="absoluteFilePaths"/>, each a file or a folder (every file under it), written or deleted. The new commit's sha, or null when there was nothing to record.
+    /// </summary>
     public string? CommitChanges(IReadOnlyCollection<string> absoluteFilePaths, string message, GitAuthor author)
     {
         var sha = CommitLocked(absoluteFilePaths, message, author);
@@ -297,6 +299,73 @@ public sealed class GitCommitService
             .ToList();
     }
 
+    /// <summary>
+    /// Files changed on disk that no commit has taken (edited, new or deleted by hand), as repository-relative paths with their state, among the
+    /// files the repository's <c>.gitignore</c> does not exclude.
+    /// </summary>
+    public IReadOnlyList<UncommittedFile> GetUncommitted()
+    {
+        EnsureInitialized();
+        using var repo = new Repository(_repositoryRoot);
+        var status = repo.RetrieveStatus(new StatusOptions { IncludeUntracked = true, RecurseUntrackedDirs = true });
+        return [.. status.Where(e => e.State != FileStatus.Ignored && e.State != FileStatus.Unaltered)
+            .Select(e => new UncommittedFile(e.FilePath.Replace('\\', '/'), e.State.HasFlag(FileStatus.NewInWorkdir) || e.State.HasFlag(FileStatus.NewInIndex) ? ConfigChangeKind.Added
+                : e.State.HasFlag(FileStatus.DeletedFromWorkdir) || e.State.HasFlag(FileStatus.DeletedFromIndex) ? ConfigChangeKind.Deleted : ConfigChangeKind.Modified))
+            .OrderBy(f => f.Path, StringComparer.Ordinal)];
+    }
+
+    /// <summary>Commits every uncommitted change the repository's <c>.gitignore</c> lets in, deletions included. The new commit's sha, or null when nothing changed.</summary>
+    public string? CommitAll(string message, GitAuthor author)
+    {
+        string? sha;
+        lock (_writeLock)
+        {
+            EnsureInitialized();
+            using var repo = new Repository(_repositoryRoot);
+            Commands.Stage(repo, "*");
+            var signature = new Signature(author.Name, author.Email, DateTimeOffset.Now);
+            try { sha = repo.Commit(message, signature, signature, new CommitOptions { AllowEmptyCommit = false }).Sha; }
+            catch (EmptyCommitException) { sha = null; }
+        }
+        if (sha is not null)
+        {
+            try { Committed?.Invoke(); }
+            catch (Exception) { /* a push that cannot be asked for is the pusher's to show; the commit is made */ }
+        }
+        return sha;
+    }
+
+    /// <summary>
+    /// Makes a new commit that undoes <paramref name="sha"/> on the files it changed, written to disk. Throws <see cref="GitCommitNotFoundException"/>
+    /// for an unknown commit and <see cref="GitRevertConflictException"/> when a later commit changed the same lines; nothing is written then.
+    /// </summary>
+    public string? Revert(string sha, string message, GitAuthor author)
+    {
+        string? result;
+        lock (_writeLock)
+        {
+            EnsureInitialized();
+            using var repo = new Repository(_repositoryRoot);
+            var commit = repo.Lookup<Commit>(sha) ?? throw new GitCommitNotFoundException(sha);
+            var signature = new Signature(author.Name, author.Email, DateTimeOffset.Now);
+            var outcome = repo.Revert(commit, signature, new RevertOptions { CommitOnSuccess = false });
+            if (outcome.Status == RevertStatus.Conflicts)
+            {
+                var conflicts = repo.Index.Conflicts.Select(c => (c.Ours ?? c.Theirs ?? c.Ancestor).Path).ToList();
+                repo.Reset(ResetMode.Hard);
+                throw new GitRevertConflictException(sha, conflicts);
+            }
+            try { result = repo.Commit(message, signature, signature, new CommitOptions { AllowEmptyCommit = false }).Sha; }
+            catch (EmptyCommitException) { result = null; }
+        }
+        if (result is not null)
+        {
+            try { Committed?.Invoke(); }
+            catch (Exception) { /* a push that cannot be asked for is the pusher's to show; the commit is made */ }
+        }
+        return result;
+    }
+
     private static bool CommitTouchesPrefix(Repository repo, Commit commit, string normalizedPrefix)
     {
         var parentTree = commit.Parents.FirstOrDefault()?.Tree;
@@ -336,6 +405,18 @@ public sealed class GitCommitNotFoundException(string sha)
     : Exception($"No commit '{sha}' exists in the config repository.")
 {
     public string Sha { get; } = sha;
+}
+
+/// <summary>A file changed on disk that no commit has taken.</summary>
+public sealed record UncommittedFile(string Path, ConfigChangeKind Kind);
+
+/// <summary>A revert that a later commit's change to the same lines stops; nothing was written.</summary>
+public sealed class GitRevertConflictException(string sha, IReadOnlyList<string> paths)
+    : Exception($"The commit {sha[..Math.Min(7, sha.Length)]} cannot be undone: a later change touched the same lines of {string.Join(", ", paths)}.")
+{
+    public string Sha { get; } = sha;
+
+    public IReadOnlyList<string> Paths { get; } = paths;
 }
 
 /// <summary>One commit of the history of a path.</summary>

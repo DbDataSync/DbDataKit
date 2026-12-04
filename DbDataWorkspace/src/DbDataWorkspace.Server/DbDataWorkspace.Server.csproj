@@ -9,6 +9,7 @@
     <DbDataKitReference Include="Cli" />   <!-- the shared noun-verb grammar -->
     <DbDataKitReference Include="Apps.Build" />   <!-- the app template a new app project starts from, and the build of an app from a vendored package store (GP32 to GP35) -->
     <DbDataKitReference Include="Authoring.Server" />   <!-- the engine: projects, builds, preview and the management API; the console hosts it too (plan 33 SC05) -->
+    <DbDataKitReference Include="Build.Commands" />   <!-- Build's engine, run in process for a build project's check, compile, sample, lineage, import and package -->
     <DbDataKitReference Include="Authoring" />   <!-- the workspace list, create, abandon and git calls, the same for every project kind (GP30) -->
     <DbDataKitReference Include="Config.Git" />   <!-- a project's repository -->
     <DbDataKitReference Include="Hosting.Abstractions" />   <!-- the shared host: service and systemd modes, drain, /health and /version -->
@@ -31,7 +32,9 @@
     <DbDataKitReference Include="Web" />   <!-- pairing, key rotation, the version header and the token check -->
     <DbDataKitReference Include="Outbound" />   <!-- the outbound list: package sources and the projects' git remotes -->
     <DbDataKitReference Include="Sandbox" />   <!-- the sandbox: section of server.yaml, and the client of the sandbox launcher -->
+    <DbDataKitReference Include="SampleData" />   <!-- a store draft's sample rows per entity, run in DuckDB in this process (WorkspaceStoreSamples) -->
   </ItemGroup>
   <!-- dbdatakit-sandbox, the sandbox launcher's program, in sandbox/ beside this one -->
   <Import Project="$(MSBuildThisFileDirectory)../../../DbDataSandbox/sandbox-beside.targets" />
+  <Import Project="$(DbDataKitRoot)build/DuckDb.Native.targets" />   <!-- the DuckDB engine a store draft's sample rows are made in, shipped beside the program -->
 </Project>

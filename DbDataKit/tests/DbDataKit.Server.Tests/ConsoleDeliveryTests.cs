@@ -111,7 +111,7 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
         try { listener.Close(); } catch (HttpListenerException) { }
         Environment.SetEnvironmentVariable($"DDK_TEST_HOOK_TOKEN_{tag}", null);
         Environment.SetEnvironmentVariable($"DDK_TEST_HOOK_SECRET_{tag}", null);
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private string SignIn(string name, UserRole role, string email, out string id)

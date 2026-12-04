@@ -150,6 +150,12 @@ public sealed class AgentSession(AgentRunContext context, AgentDefinition defini
 
     public IReadOnlyList<ChatMessage> History => _history;
 
+    /// <summary>
+    /// The name of the model that answered this conversation's last turn (<c>provider/model</c> when the slot is bound to a list), or null until one has: a tool the model asked for in that turn runs
+    /// through the model provider that answered it.
+    /// </summary>
+    public string? AnsweredBy { get; private set; }
+
     /// <summary>Takes up an earlier conversation from the words that were kept (the person's and the agent's; what the tools returned is not kept in memory across a restart).</summary>
     public void Resume(IEnumerable<(string Role, string Content)> kept)
     {
@@ -166,7 +172,7 @@ public sealed class AgentSession(AgentRunContext context, AgentDefinition defini
         var before = _history.Count;
         _history.Add(new ChatMessage(ChatRole.User, message));
 
-        var tap = new UsageTap(client);
+        var tap = new UsageTap(client, name => AnsweredBy = name ?? AnsweredBy);
         var turnContext = new TurnContext(_options.Inputs ?? (_ => ContextInputs.Empty), Context, log, _options.Counter);
         var agentSettings = definition.Tools.Where(t => t.Prompting is not null).ToDictionary(t => t.ToolName, t => t.Prompting!.Value, StringComparer.Ordinal);
         var gate = new ApprovalGate(_options.Approver, _options.Policy.Prompting, agentSettings, log) { EndRunOnDenial = false };
@@ -222,7 +228,7 @@ public sealed class AgentSession(AgentRunContext context, AgentDefinition defini
     private static T? Min<T>(T? a, T? b) where T : struct, IComparable<T> => a is null ? b : b is null ? a : a.Value.CompareTo(b.Value) <= 0 ? a : b;
 
     /// <summary>Notes the usage the provider reported for each model turn.</summary>
-    private sealed class UsageTap(IChatClient inner) : DelegatingChatClient(inner)
+    private sealed class UsageTap(IChatClient inner, Action<string?> answered) : DelegatingChatClient(inner)
     {
         public List<(long In, long Out, string? Model)> Usages { get; } = [];
 
@@ -234,6 +240,7 @@ public sealed class AgentSession(AgentRunContext context, AgentDefinition defini
             {
                 var response = await base.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
                 Usages.Add((response.Usage?.InputTokenCount ?? 0, response.Usage?.OutputTokenCount ?? 0, holder.Name));
+                answered(holder.Name);
                 return response;
             }
             finally { FallbackChatClient.Holder = null; }

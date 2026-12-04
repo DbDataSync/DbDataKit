@@ -36,12 +36,12 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Compile Include="..\DbDataBuild.Tests.Unit\TestFiles.cs" Link="TestFiles.cs" />   <!-- writes a project's connections as connection/1 files from the older one-text fixtures; plan 13, E03 -->
-    <ProjectReference Include="..\..\src\DbDataBuild.Core\DbDataBuild.Core.csproj" />
-    <ProjectReference Include="..\..\src\DbDataBuild.Models\DbDataBuild.Models.csproj" />
-    <ProjectReference Include="..\..\src\DbDataBuild.Sql\DbDataBuild.Sql.csproj" />
-    <ProjectReference Include="..\..\src\DbDataBuild.Targets\DbDataBuild.Targets.csproj" />
-    <ProjectReference Include="..\..\src\DbDataBuild.State\DbDataBuild.State.csproj" />
-    <ProjectReference Include="..\..\src\DbDataBuild.Execution\DbDataBuild.Execution.csproj" />
+    <DbDataKitReference Include="Build.Core" />
+    <DbDataKitReference Include="Build.Models" />
+    <DbDataKitReference Include="Build.Sql" />
+    <DbDataKitReference Include="Build.Targets" />
+    <DbDataKitReference Include="Build.State" />
+    <DbDataKitReference Include="Build.Execution" />
     <ProjectReference Include="..\..\src\DbDataBuild.Cli\DbDataBuild.Cli.csproj" />
     <DbDataKitReference Include="Runner.Client" />   <!-- the publishing client the publish and operation tests send packages to a runner with -->
     <DbDataKitReference Include="Jobs.Testing" />   <!-- the DbDataKit.Jobs library's run simulator: the operation tasks of plan 28c E21 run in process against a real engine -->

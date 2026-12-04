@@ -42,4 +42,15 @@ public sealed class McpClientConnections(ConsoleModels models, ConsoleConnection
                 $"the MCP client '{client.Name}' was removed with the external model connection '{name}' ({actor}) and its tokens revoked");
         return removed.Count;
     }
+
+    /// <summary>
+    /// Acts on a connection whose file was deleted on the machine, found at the next call of one of its clients: removes its clients as <see cref="RemoveClientsOf"/> does and
+    /// commits the deletion to the console's configuration in the console's own name, so the history shows the file gone and why. Returns how many clients were removed.
+    /// </summary>
+    public int RemoveDeletedByHand(string name)
+    {
+        var removed = RemoveClientsOf(name, "its file was gone at the next call");
+        connections.Config?.Commit([connections.FileOf(name)], $"Remove the connection '{name}': its file was deleted on the machine, and its MCP clients with it", ConfigActor.Console);
+        return removed;
+    }
 }

@@ -208,6 +208,11 @@ jobs:
         with:
           node-version: 24
 
+      # scripts/package.sh fetches the DuckDB engine the package carries; from these archives
+      - uses: ./.github/actions/duckdb-cache
+        with:
+          rids: linux-x64
+
       - name: Package linux-x64
         env:
           VERSION: ${{ needs.package.outputs.version }}

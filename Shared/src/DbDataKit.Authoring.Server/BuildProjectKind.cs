@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -6,22 +5,50 @@ using DbDataKit.Authoring;
 
 namespace DbDataKit.Authoring.Server;
 
-/// <summary>The program of the Build product the Workspace runs as a child process (<see cref="ChildProgram"/>): <c>dbdatabuild</c>, which prints one JSON document with <c>--format json</c>.</summary>
-public sealed class BuildTool(string? executable = null, TimeSpan? timeout = null) : ChildProgram("dbdatabuild", executable, timeout, Missing, ["--format", "json"])
-{
-    public const string Missing = "This server cannot work on a Build project: the program dbdatabuild is not beside it or on its PATH. Install Build (the suite package has it) and restart the Workspace server.";
-}
-
 /// <summary>
-/// The <c>build</c> kind (plan 33 SC20c): a Build project, the models, sample queries, tests and connections of <c>dbdatabuild</c>, authored as files in a git workspace. A new project starts as Build's own <c>starter</c> template (made by
-/// <c>dbdatabuild project create</c>, so there is one source of the template), and a draft is checked by <c>dbdatabuild project show metadata</c>, which loads and validates the whole project offline and writes nothing; its diagnostics
-/// (<c>DDB-</c> codes with file and line) are the ones Build's own screens show. It is checked, not built: what it produces is published (SC20d, SC20e).
+/// The <c>build</c> kind (plan 33 SC20c): a Build project, the models, sample queries, tests and connections of Build, authored as files in a git workspace. A new project starts as Build's own <c>starter</c> template, and a draft is
+/// checked by Build's own check (<c>project show metadata</c>), which loads and validates the whole project offline and writes nothing; its diagnostics (<c>DDB-</c> codes with file and line) are the ones Build's own screens show.
+/// It is checked, not built: what it produces is published (SC20d, SC20e). Build's engine runs in this process (<see cref="IBuildEngine"/>); a host without it answers that it cannot work on a Build project.
 /// </summary>
-public sealed partial class BuildProjectKind(BuildTool tool) : IProjectKind, IDraftCompiler
+public sealed partial class BuildProjectKind(IBuildEngine? engine, TimeSpan? timeLimit = null) : IProjectKind, IDraftCompiler
 {
+    public const string Missing = "This server cannot work on a Build project: it was started without Build's engine.";
+
+    /// <summary>How long one call of the engine may run when the host sets no limit of its own.</summary>
+    public static readonly TimeSpan DefaultTimeLimit = TimeSpan.FromSeconds(120);
+
+    /// <summary>The exit code of a call that ran past the time limit, the one a shell gives a command <c>timeout</c> stopped.</summary>
+    public const int TookTooLong = 124;
+
+    private readonly TimeSpan callLimit = timeLimit ?? DefaultTimeLimit;
+
+    /// <summary>
+    /// Runs one call of the engine off the request's thread; a host without the engine is refused with <see cref="Missing"/>. The call gets a token that is cancelled at the time limit, and the engine checks it between its steps.
+    /// At the limit the request is answered at once, with exit <see cref="TookTooLong"/> and a sentence that says so, whether or not the engine has reached its next step yet; a call the request itself cancels (the person
+    /// went away, the server is stopping) is cancelled as any other request.
+    /// </summary>
+    private async Task<BuildAnswer> RunAsync(Func<IBuildEngine, CancellationToken, BuildAnswer> call, CancellationToken cancellationToken)
+    {
+        if (engine is null) throw new ProjectKindUnavailableException(Missing);
+        using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timer.CancelAfter(callLimit);
+        var running = Task.Run(() => call(engine, timer.Token), timer.Token);
+        try { return await running.WaitAsync(timer.Token); }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // the engine's thread ends at its next step; what it throws then is observed here, so it is never an unobserved task exception
+            _ = running.ContinueWith(t => t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+            return TimedOut(callLimit);
+        }
+    }
+
+    /// <summary>The answer of a call that ran past <paramref name="limit"/>: what <see cref="BuildAnswers.Said"/> reads, in the document every call answers with.</summary>
+    internal static BuildAnswer TimedOut(TimeSpan limit) =>
+        new(TookTooLong, JsonSerializer.Serialize(new { errors = new[] { $"Build took too long: the call ran past this server's limit of {limit.TotalSeconds:0} seconds and was stopped." } }));
+
     public string Name => "build";
     public string Title => "Build project";
-    public string Description => "Models, sample queries, tests and connections of dbdatabuild: tables and views built from DuckDB-dialect SQL. Checked with Build's own validators; published to a Runner as a package and to a Gateway as models.";
+    public string Description => "Models, sample queries, tests and connections of Build: tables and views built from DuckDB-dialect SQL. Checked with Build's own validators; published to a Runner as a package and to a Gateway as models.";
     public bool Buildable => false;
     public string? GitIgnore => null;       // the template carries its own .gitignore
 
@@ -33,8 +60,8 @@ public sealed partial class BuildProjectKind(BuildTool tool) : IProjectKind, IDr
     public bool Produces => true;
 
     /// <summary>
-    /// The package of <c>dbdatabuild project publish --to runner --out</c> (plan 28c E07): the committed files of the project, nothing compiled, nothing sent. A project with no <c>rendered/</c> plan, or one whose plan is refused (a bad cron, a file that
-    /// changed after the plan hashed it) answers with the program's own words, which name the file.
+    /// The package of Build's <c>project publish --to runner --out</c> (plan 28c E07): the committed files of the project, nothing compiled, nothing sent. A project with no <c>rendered/</c> plan, or one whose plan is refused (a bad cron, a file that
+    /// changed after the plan hashed it) answers with Build's own words, which name the file.
     /// </summary>
     public async Task<ProjectArtifact> ProduceAsync(string root, string projectId, string outputFolder, CancellationToken cancellationToken)
     {
@@ -52,16 +79,15 @@ public sealed partial class BuildProjectKind(BuildTool tool) : IProjectKind, IDr
         return new(true, string.Join(" ", new[] { package?.Message, models?.Message }.Where(m => m is not null)), [], info);
     }
 
-    /// <summary>The models a Gateway publish sends (<c>dbdatabuild project publish --to gateway --out</c>, SC20e): no database login is read, nothing is sent.</summary>
+    /// <summary>The models a Gateway publish sends (Build's <c>project publish --to gateway --out</c>, SC20e): no database login is read, nothing is sent.</summary>
     private async Task<ProjectArtifact> ProduceModelsAsync(string root, string folder, CancellationToken cancellationToken)
     {
-        (int Exit, string Output, string Error) result;
-        try { result = await tool.RunAsync(["project", "publish", "--to", "gateway", "--out", folder, "--project", root], root, cancellationToken); }
+        BuildAnswer result;
+        try { result = await RunAsync((e, stop) => e.ModelsForGateway(root, folder, stop), cancellationToken); }
         catch (ProjectKindUnavailableException ex) { return new(false, ex.Message, [new("error", "DBD-WS-BUILD-MISSING", ex.Message)]); }
         if (result.Exit != 0)
         {
-            var said = (result.Error.Trim().Length > 0 ? result.Error : result.Output).Trim();
-            var message = said.Length > 0 ? said : $"dbdatabuild stopped with exit code {result.Exit}.";
+            var message = BuildAnswers.Said(result);
             return new(false, message, [new("error", "DBD-WS-BUILD-PUBLISH", message)]);
         }
         if (!File.Exists(Path.Combine(folder, "gateway.json")))
@@ -109,16 +135,15 @@ public sealed partial class BuildProjectKind(BuildTool tool) : IProjectKind, IDr
     private async Task<ProjectArtifact> ProducePackageAsync(string root, string projectId, string outputFolder, CancellationToken cancellationToken)
     {
         var package = PackageArtifacts.NameOf(projectId);
-        (int Exit, string Output, string Error) result;
-        try { result = await tool.RunAsync(["project", "publish", "--to", "runner", "--out", outputFolder, "--package", package, "--project", root], root, cancellationToken); }
+        BuildAnswer result;
+        try { result = await RunAsync((e, stop) => e.PackageForRunner(root, outputFolder, package, stop), cancellationToken); }
         catch (ProjectKindUnavailableException ex) { return new(false, ex.Message, [new("error", "DBD-WS-BUILD-MISSING", ex.Message)]); }
         if (result.Exit != 0)
         {
-            var said = (result.Error.Trim().Length > 0 ? result.Error : result.Output).Trim();
-            var message = said.Length > 0 ? said : $"dbdatabuild stopped with exit code {result.Exit}.";
+            var message = BuildAnswers.Said(result);
             return new(false, message, [new("error", "DBD-WS-BUILD-PUBLISH", message)]);
         }
-        return PackageArtifacts.FromOutput(package, outputFolder, result.Output, "tasks");
+        return PackageArtifacts.FromOutput(package, outputFolder, result.Document, "tasks");
     }
 
     private static readonly UTF8Encoding Utf8 = new(false, true);
@@ -128,8 +153,14 @@ public sealed partial class BuildProjectKind(BuildTool tool) : IProjectKind, IDr
         var folder = Path.Combine(Path.GetTempPath(), "ddw-build-template-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var (exit, _, error) = tool.RunAsync(["project", "create", "starter", folder], Path.GetTempPath(), CancellationToken.None).GetAwaiter().GetResult();
-            if (exit != 0 || !Directory.Exists(folder)) throw new ProjectKindUnavailableException($"dbdatabuild could not make the starter project (exit {exit}): {error.Trim()}");
+            if (engine is null) throw new ProjectKindUnavailableException(Missing);
+            BuildAnswer made;
+            using (var timer = new CancellationTokenSource(callLimit))
+            {
+                try { made = engine.Create("starter", folder, timer.Token); }
+                catch (OperationCanceledException ex) { throw new ProjectKindUnavailableException(BuildAnswers.Said(TimedOut(callLimit)), ex); }
+            }
+            if (made.Exit != 0 || !Directory.Exists(folder)) throw new ProjectKindUnavailableException($"Build could not make the starter project (exit {made.Exit}): {BuildAnswers.Said(made)}");
             var files = new List<ProjectKindFile>();
             foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
             {
@@ -149,26 +180,26 @@ public sealed partial class BuildProjectKind(BuildTool tool) : IProjectKind, IDr
 
     public async Task<IReadOnlyList<ProjectDiagnostic>> CheckAsync(string root, CancellationToken cancellationToken)
     {
-        if (tool.Find() is null) return [new("error", "DBD-WS-BUILD-MISSING", BuildTool.Missing)];
-        (int Exit, string Output, string Error) result;
-        try { result = await tool.RunAsync(["project", "show", "metadata"], root, cancellationToken); }
+        if (engine is null) return [new("error", "DBD-WS-BUILD-MISSING", Missing)];
+        BuildAnswer result;
+        try { result = await RunAsync((e, stop) => e.Check(root, stop), cancellationToken); }
         catch (ProjectKindUnavailableException ex) { return [new("error", "DBD-WS-BUILD-MISSING", ex.Message)]; }
         try
         {
-            using var document = JsonDocument.Parse(result.Output);
+            using var document = JsonDocument.Parse(result.Document);
             var found = ReadDiagnostics(document.RootElement);
             // an exit with findings is 1; anything else that is not 0 and left no diagnostic is the tool failing, which is said, never passed over
             if (result.Exit is not (0 or 1) && !found.Any(f => f.IsError))
-                found.Add(new("error", "DBD-WS-BUILD-FAILED", $"dbdatabuild stopped with exit code {result.Exit}: {result.Error.Trim()}"));
+                found.Add(new("error", "DBD-WS-BUILD-FAILED", $"Build stopped with exit code {result.Exit}: {BuildAnswers.Said(result)}"));
             return found;
         }
         catch (JsonException)
         {
-            return [new("error", "DBD-WS-BUILD-FAILED", $"dbdatabuild did not answer with a document (exit code {result.Exit}): {result.Error.Trim()}")];
+            return [new("error", "DBD-WS-BUILD-FAILED", $"Build did not answer with a document (exit code {result.Exit}).")];
         }
     }
 
-    /// <summary>The findings of a document <c>dbdatabuild --format json</c> printed (<c>diagnostics</c>, each with a code, severity, title, what was found, where and a fix), in the shape every kind answers.</summary>
+    /// <summary>The findings of a document of Build's commands (<c>diagnostics</c>, each with a code, severity, title, what was found, where and a fix), in the shape every kind answers.</summary>
     internal static List<ProjectDiagnostic> ReadDiagnostics(JsonElement root)
     {
         var found = new List<ProjectDiagnostic>();

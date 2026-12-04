@@ -41,7 +41,6 @@ Actions (one script format) are declarative in Serving and run trusted code as a
 ## Needs from other subjects
 
 - TRUSTZONES-4: path 1, for code actions.
-- AGENTTOOLS-10: the Gateway's operations and agent data rules, the tools of AGENTS-4.
 - MASTERDATA-1: the Store change feed, for the change trigger.
 
 ## Proposed decisions

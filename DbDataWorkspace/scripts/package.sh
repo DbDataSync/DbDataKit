@@ -2,7 +2,9 @@
 # The server's release package for one platform: dbdataworkspace-v<version>-<rid>.zip, the program files at the zip root (dist/README.md).
 #   DbDataWorkspace/scripts/package.sh <rid> <version> [outdir]      rid: win-x64 or linux-x64; outdir defaults to DbDataWorkspace/artifacts/dist
 # Framework-dependent (it needs the .NET 10 runtime, `requiresDotnet` in dist.json), so every platform builds on one Linux machine. Plan 33 SC17.
-# It carries the pinned Bun for the platform in bun/ (scripts/fetch-bun.sh: curl and unzip; it reads BUN_RELEASE_BASE first).
+# It carries the pinned Bun for the platform in bun/ (scripts/fetch-bun.sh: curl and unzip; it reads BUN_RELEASE_BASE first), and the DuckDB engine of
+# duckdb.pin beside the program, which makes a store draft's sample rows and runs Build's engine (scripts/fetch-duckdb.sh; it reads DUCKDB_RELEASE_BASE first),
+# and the polyglot library Build's engine parses SQL with, for a build project (DbDataBuild/scripts/fetch-native.sh; it reads POLYGLOT_RELEASE_BASE first).
 set -euo pipefail
 RID="${1:?usage: package.sh <rid> <version> [outdir]}"
 VERSION="${2:?usage: package.sh <rid> <version> [outdir]}"
@@ -11,14 +13,29 @@ OUT="$(mkdir -p "${3:-artifacts/dist}" && cd "${3:-artifacts/dist}" && pwd)"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 
+../scripts/fetch-duckdb.sh "$RID"
+../DbDataBuild/scripts/fetch-native.sh "$RID"
+
 dotnet publish src/DbDataWorkspace.Server -c Release -r "$RID" --self-contained false \
   -p:Version="${VERSION%%-*}" -p:InformationalVersion="$VERSION" \
   -p:DebugType=none -p:DebugSymbols=false -o "$STAGE"
 [ -f "$STAGE/sandbox/dbdatakit-sandbox.dll" ] || { echo "the package has no sandbox launcher (sandbox/dbdatakit-sandbox.dll)" >&2; exit 1; }
 case "$RID" in
-  win-*) [ -f "$STAGE/dbdataworkspace.exe" ] || { echo "the package has no dbdataworkspace.exe" >&2; exit 1; } ;;
-  *)     [ -f "$STAGE/dbdataworkspace" ] || { echo "the package has no dbdataworkspace" >&2; exit 1; } ;;
+  win-*) [ -f "$STAGE/dbdataworkspace.exe" ] || { echo "the package has no dbdataworkspace.exe" >&2; exit 1; }
+         [ -f "$STAGE/duckdb.dll" ] || { echo "duckdb.dll is not in the published folder: the DuckDB engine would be missing from the package" >&2; exit 1; } ;;
+  *)     [ -f "$STAGE/dbdataworkspace" ] || { echo "the package has no dbdataworkspace" >&2; exit 1; }
+         [ -f "$STAGE/libduckdb.so" ] || { echo "libduckdb.so is not in the published folder: the DuckDB engine would be missing from the package" >&2; exit 1; } ;;
 esac
+# The polyglot-sql library: Build's engine parses a build project's SQL with it. The build copies every platform's copy it finds; the package keeps its own platform's only.
+case "$RID" in
+  win-*) POLYGLOT=polyglot_sql_ffi.dll ;;
+  *)     POLYGLOT=libpolyglot_sql_ffi.so ;;
+esac
+[ -f "$STAGE/runtimes/$RID/native/$POLYGLOT" ] || { echo "the package has no polyglot-sql library (runtimes/$RID/native/$POLYGLOT): Build's engine could not check a build project" >&2; exit 1; }
+for other in "$STAGE"/runtimes/*/native/libpolyglot_sql_ffi.so "$STAGE"/runtimes/*/native/polyglot_sql_ffi.dll; do
+  case "$other" in "$STAGE/runtimes/$RID/native/"*) ;; *) rm -f "$other" ;; esac
+done
+rm -f "$STAGE"/runtimes/*/native/.polyglot-commit
 rm -f "$STAGE/web.config"
 cp ../LICENSE README.md "$STAGE/"
 

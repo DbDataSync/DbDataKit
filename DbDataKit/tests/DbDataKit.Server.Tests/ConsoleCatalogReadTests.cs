@@ -64,7 +64,7 @@ public sealed class ConsoleCatalogReadTests : IAsyncLifetime
         await app.DisposeAsync();
         await workspace.DisposeAsync();
         await runner.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     /// <summary>A Workspace server's project route: <c>crm-to-dw</c> (a sync project, its package), <c>sales-dw</c> and <c>legacy-dw</c> (build projects the Runner holds no version of), <c>site</c> (an app, no package), <c>payroll</c> (the person may not read it).</summary>

@@ -157,6 +157,35 @@ three rows copied from a spreadsheet with its header row into the first cell. Th
 `2024-02-30` in **Joined on**: "A date as YYYY-MM-DD." She types `2024-02-29`, the mark goes, and **Save** writes
 `- [2, Grace, 2024-02-29]` into the file.
 
+## A store project's sample rows
+
+The **Sample** tab of a store draft shows sample rows for each entity of its models. It runs the draft's `samples/<model>/<entity>.sql` and
+`.yaml` files and generates rows for an entity that has neither (`DbDataKit.SampleData`'s README, "Store models"). A person sets **Seed** (1 at first) and
+**Scale** (100 at first, from 1 to 10,000) and clicks **Sample**. Each entity shows its table, how many rows it has, where they came from and its first 50 rows in the grid. The
+same seed shows the same rows, so a change to a sample file can be compared run to run. Nothing in the draft changes.
+
+The Workspace server makes the rows in its own process, in an in-memory DuckDB that reads only the draft's `models/` and `samples/` and loads no
+extension. A sample file that does not load stops the run, and the tab shows the message with the file and line.
+
+Example: the model `mdm` has the entities `territory` and `customer`, and the draft has `samples/mdm/territory.yaml` with two rows. Ana opens
+**Sample**, sets the scale to 20 and clicks **Sample**. `mdm.territory` shows its two rows "from samples/mdm/territory.yaml", and `mdm.customer`
+shows "20 rows, generated from its attributes".
+
+## How long Build's engine may run
+
+The Workspace server runs Build's engine in its own process for a build project: the check, compile, the compiled text of one model, sample runs,
+lineage, import from the catalog cache, the packages it publishes and the offline project commands. Each call has a time limit, 120 seconds unless
+`build_time_limit_seconds` in `server.yaml` sets another: a whole number of seconds from 5 to 3600. Any other value stops the start and names the
+file and the line.
+
+When a call runs past the limit, the server answers the request at once with "Build took too long", and the draft's check or compile shows it as an
+error with exit code 124. The engine checks the limit between its steps and stops at its next one. What a call made after the limit is thrown away,
+and the draft does not change. To give a large project more time, an administrator raises `build_time_limit_seconds` and restarts the server.
+
+Example: `server.yaml` has `build_time_limit_seconds: 300`. Ana clicks **Check** on a draft with 2,000 models, and the check runs for 200 seconds and
+shows its findings. With the default of 120 seconds, the same check is answered after 120 seconds: "Build took too long: the call ran past this
+server's limit of 120 seconds and was stopped."
+
 ## Reading a database while authoring
 
 The Workspace holds no login of a customer database and never opens one. What a project's databases hold is read on a Runner, as a task run as the person who asked, with the login a channel binds to the project's slot: discovery of databases, schemas, tables and columns, a query's columns, the connection test, and each package's `preflight` before it is served in production. Before anything is published, **Set up for development** binds a slot in a non-production channel on the Runner with a login the person types once (it is sent to the Runner and kept nowhere in the Workspace). What discovery finds is committed in the draft as `catalog-cache.yaml` with the channel and Runner group it was read from, refreshed only on request with the difference shown, and read offline by the pickers and the draft's check; no row, sample, value statistic, login or address is kept. The design, with what is built and examples: [docs/authoring-metadata.md](../docs/authoring-metadata.md).
@@ -182,7 +211,7 @@ The list is not read from `server.yaml`. A `server.yaml` that still has an `outb
 
 When a project has a git remote, the server pushes a draft only to a listed remote. An entry is `scheme://host[:port]`; the full form is in [`DbDataKit.Outbound`](../Shared/src/DbDataKit.Outbound/README.md).
 
-The programs the server starts (`dbdatabuild`, `dbdatasync`, `dbdatarunner`, `dotnet` and Bun) open their own connections, and the list does not limit them. The NuGet restores of an integration and of a Sync set's driver libraries run in those programs.
+The programs the server starts (`dbdatasync`, `dbdatarunner`, `dotnet` and Bun) open their own connections, and the list does not limit them. The NuGet restores of an integration and of a Sync set's driver libraries run in those programs.
 
 The server adds the destinations it needs for its own work to its own checks, so they need no entry:
 
@@ -196,7 +225,7 @@ They are never stored in the list, and the card shows them labelled "added by th
 
 | Path | What |
 | --- | --- |
-| `server.yaml` | the `state:` section (engine and connection), the `outbound:` list (where the server's own code may connect) and the `apps:` section (how an app is built: `packageStore`, `allowedPackages`, `packageStoreSha256`, `isolation: required\|auto`, `buildTimeoutSeconds`, `bun`, `allowedBunSha256`; a server with no `packageStore` does not build, and a build runs only the Bun the package carries in `bun/` or another program whose SHA-256 `allowedBunSha256` lists: [docs/apps.md](../docs/apps.md#where-the-bun-that-builds-an-app-comes-from)) |
+| `server.yaml` | the `state:` section (engine and connection), the `outbound:` list (where the server's own code may connect), `build_time_limit_seconds` (how long one call of Build's engine may run: [How long Build's engine may run](#how-long-builds-engine-may-run)) and the `apps:` section (how an app is built: `packageStore`, `allowedPackages`, `packageStoreSha256`, `isolation: required\|auto`, `buildTimeoutSeconds`, `bun`, `allowedBunSha256`; a server with no `packageStore` does not build, and a build runs only the Bun the package carries in `bun/` or another program whose SHA-256 `allowedBunSha256` lists: [docs/apps.md](../docs/apps.md#where-the-bun-that-builds-an-app-comes-from)) |
 | `state.db` | the state database on SQLite (the default); `DBDATAKIT_STATE_WORKSPACE_ENGINE` and `DBDATAKIT_STATE_WORKSPACE_CONNECTION`, or the `state:` section, name SQL Server or PostgreSQL |
 | `projects/<id>/` | a project the server made (a git repository); a project added by path stays where it is |
 | `workspaces/<project>/<id>/` and `<id>.json` | a workspace's worktree and the record that says whose it is (the layout Build's server has always had; `DbDataKit.Authoring`) |

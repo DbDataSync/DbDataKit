@@ -61,8 +61,7 @@ public sealed class AgentReadsOnGatewayTests : IAsyncLifetime
         http?.Dispose();
         if (console is not null) { await console.StopAsync(); await console.DisposeAsync(); }
         foreach (var program in started) await program.DisposeAsync();
-        try { Directory.Delete(root, true); }
-        catch (IOException ex) { Console.Error.WriteLine($"The test folder {root} was not removed: {ex.Message}"); }
+        TestFolders.Delete(root);
     }
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> Send(HttpMethod method, string path, object? body = null, string? bearer = null)
@@ -104,7 +103,8 @@ public sealed class AgentReadsOnGatewayTests : IAsyncLifetime
     {
         // the Gateway's operations are offered beside the console's, named after the Gateway, with the traits it lists
         var tools = (await Mcp("tools/list"))["tools"]!.AsArray().ToDictionary(t => (string)t!["name"]!, t => t!);
-        foreach (var name in new[] { "semantic_model_list", "semantic_model_query", "view_list", "entity_model_list", "entity_row_list", "entity_row_write", "dashboard_draft" })
+        foreach (var name in new[] { "semantic_model_list", "semantic_model_query", "semantic_model_explain", "semantic_model_members", "view_list", "entity_model_list", "entity_row_list", "entity_row_show",
+                     "entity_row_history", "entity_row_write", "entity_draft_list", "entity_draft_show", "entity_draft_discard", "entity_draft_submit", "change_request_list", "change_request_show", "dashboard_draft" })
             Assert.True(tools.ContainsKey($"{name}_on_edge_gateway"), $"{name}_on_edge_gateway is not offered: {string.Join(", ", tools.Keys)}");
         Assert.Contains("reads-data", tools["semantic_model_query_on_edge_gateway"]["annotations"]!["traits"]!.AsArray().Select(t => (string)t!));
 
@@ -115,6 +115,14 @@ public sealed class AgentReadsOnGatewayTests : IAsyncLifetime
         var models = await Call("semantic_model_list_on_edge_gateway", []);
         Assert.False((bool)models["isError"]!, Text(models));
         Assert.Empty(models["structuredContent"]!["models"]!.AsArray());
+
+        // one row and one change request are read at once on the Gateway, as Ana, and the Gateway answers in its own words
+        var row = await Call("entity_row_show_on_edge_gateway", new JsonObject { ["model"] = "nowhere", ["entity"] = "territory", ["key"] = new JsonObject { ["code"] = "NO" } });
+        Assert.True((bool)row["isError"]!);
+        Assert.Contains("Edge gateway: No entity model 'nowhere' is published to this group.", Text(row));
+        var request = await Call("change_request_show_on_edge_gateway", new JsonObject { ["model"] = "nowhere", ["id"] = "0b7c" });
+        Assert.True((bool)request["isError"]!);
+        Assert.Contains("Edge gateway: No entity model 'nowhere' is published to this group.", Text(request));
 
         // a change waits in Ana's inbox on the console; once she approves it, the Gateway runs it as her and answers in its own words
         var asked = await Call("entity_row_write_on_edge_gateway", new JsonObject

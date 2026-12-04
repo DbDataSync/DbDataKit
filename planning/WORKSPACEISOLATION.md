@@ -101,7 +101,7 @@ The other routes are outside these paths and stay: `GET /api/v1/info`, `GET|POST
 | `IntegrationProjectKind`: `CheckAsync`, the `package build` of `BuildCsxAsync`, `BuildCompiledAsync` | an integration's check and build | **Stays** until CLI-8 replaces it; `dotnet publish` runs the project's MSBuild targets, and leaves with CLI-8 |
 | `IntegrationProjectKind`: the `package test` of `BuildCsxAsync` | runs the author's tests before the package is made | **Removed** from the Workspace service by CLI-8, which makes Test a run on a Runner. For now: SANDBOX-6 runs an integration's tests in the Workspace's sandbox instead. |
 | `IntegrationTemplates` | the starting points of an integration | **Stays** |
-| `ChildProgram`, `BuildTool`, `SyncTool`, `RunnerTool`, `DotnetTool` | start a program with a cleared environment and a time limit | **Stays** until CLI replaces each program (below) |
+| `ChildProgram`, `SyncTool`, `RunnerTool`, `DotnetTool` | start a program with a cleared environment and a time limit | **Stays** until CLI replaces each program (below) |
 | `PackageArtifacts` | the package's name, and what the program printed about it | **Stays** |
 | `CatalogCacheCheck`, `DraftCheck` | the cache's reader, and the check of a draft | **Stays** |
 | `WorkspaceBuilds`: `Request`, the app build, `RequestArtifact`, `RunKindAsync`, `Find`, `Readiness`, the folders | the builds of a draft | **Stays** |
@@ -159,7 +159,7 @@ restores (`package build`, `package publish --platform`) reach package sources, 
 
 | Program | Started by | Commands the Workspace runs | Runs the author's code | What CLI would change |
 | --- | --- | --- | --- | --- |
-| `dbdatabuild` | `BuildTool` (`BuildProjectKind`, `BuildDraftCompiler`) | `project create starter`; `project show metadata`; `project publish --to runner --out` and `--to gateway --out`; `project compile` (on a copy) and `project compile <model> --content`; `project show graph --columns`; `project import --from-cache --write` (on a copy); `project sample` | `project sample` runs the models' SQL in DuckDB on generated rows, with DuckDB's external access off; the others read and write files | CLI-2 moves create, check and package into `Shared/src` and replaces `BuildTool`. Compile, lower, lineage, import and sample also start `dbdatabuild`; CLI-2 names them too, and CLI-12 moves the rest of Build's offline project verbs |
+| Build's engine (no longer a program) | `InProcessBuildEngine` behind `IBuildEngine` (`BuildProjectKind`, `BuildDraftCompiler`) | the same commands, called in the Workspace's own process through `ProjectCommands` (`DbDataKit.Build.Commands`), each with the time limit `build_time_limit_seconds` | `project sample` runs the models' SQL in DuckDB on generated rows, with DuckDB's external access off; the others read and write files | nothing: the Workspace no longer starts `dbdatabuild` |
 | `dbdatasync` | `SyncTool` (`SyncProjectKind`, `SyncDraftTools`) | `package publish --to runner --check --json`; `package publish --to runner --out --package [--platform]`, which restores the driver libraries; `script list`; `provisioning plan --from-cache` | none |  CLI-3 replaces `SyncTool` for check and package. `script list` and `provisioning plan` are offline reads that could move the same way. `script test` runs on a Runner now (the set's task `script-test`), so the Workspace no longer starts it. SYNC-2 builds the package for the target Runner's platform, in place of the `SyncPlatform` setting |
 | `dbdatarunner` | `RunnerTool` (`IntegrationProjectKind`) | `package build --out <scratch> --no-lock-write` (the check); `package build --out` (the build); `package test` | `package test` | CLI-8 builds in process with the shared package build library, and makes Test a run on a Runner in a non-production channel. For now: SANDBOX-6 runs the tests in the Workspace's sandbox instead |
 | `dotnet` (the .NET SDK) | `DotnetTool` (`IntegrationProjectKind`) | `--list-sdks`; `publish <project>` of a compiled integration | `publish` runs the project's MSBuild targets; it leaves with CLI-8 | CLI-8 says the build runs none of the author's code; it does not say how a compiled project is built that way. SANDBOX's open design "Later" runs `dotnet` under a sandbox host list that reaches only the package sources, if CLI-8 keeps it |
@@ -214,7 +214,7 @@ restores (`package build`, `package publish --platform`) reach package sources, 
 - PUBLISHING-3: the approver's signature for trusted code, added to what the control service signs.
 - PUBLISHING-1: an app version as a manifest and files by hash on the shared publish API, so the control service signs it over its build record and the
   Gateway keeps the record, as it does for the other kinds.
-- CLI-2, CLI-3, CLI-8: the Workspace stops starting `dbdatabuild`, `dbdatasync` and `dbdatarunner`.
+- CLI-3, CLI-8: the Workspace stops starting `dbdatasync` and `dbdatarunner`.
 - The Workspace's outbound list is kept in its state and edited on the console's Workspace page and with `dbdataworkspace outbound set`
   (`GroupOutboundList`, built). When CLI-8 restores an integration's packages in the Workspace's process, its NuGet client takes the gate's handler
   (`OutboundGate.CreateHttpHandler("nuget.restore")`), so the restore follows the list.

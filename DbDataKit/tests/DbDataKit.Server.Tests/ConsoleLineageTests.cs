@@ -72,7 +72,7 @@ public sealed class ConsoleLineageTests : IAsyncLifetime
         await app.StopAsync();
         await app.DisposeAsync();
         foreach (var s in new[] { sync, build, gateway }) await s.DisposeAsync();
-        try { Directory.Delete(directory, true); } catch (IOException) { }
+        TestFolders.Delete(directory);
     }
 
     private async Task<(HttpStatusCode Status, JsonNode Body)> Get(string path, UserRole role = UserRole.Viewer)

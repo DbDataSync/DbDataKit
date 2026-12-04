@@ -8,6 +8,8 @@ TestResults/
 __pycache__/
 
 .duckdb/
+# also without the slash: a symlink to another checkout's engine folder is a file to git, which `.duckdb/` does not match
+.duckdb
 .bun/
 .chromium/
 .fonts/

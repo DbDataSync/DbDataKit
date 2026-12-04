@@ -177,7 +177,7 @@ public sealed class SingleServerSetupTests
         finally
         {
             await host.DisposeAsync();
-            try { Directory.Delete(root, recursive: true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            TestFolders.Delete(root);
         }
     }
 

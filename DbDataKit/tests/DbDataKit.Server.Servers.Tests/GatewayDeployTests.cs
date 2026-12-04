@@ -121,7 +121,7 @@ public sealed class GatewayDeployTests : IAsyncLifetime
         Directory.CreateDirectory(workspaceDirectory);
         workspace = WorkspaceServer.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0"))
         {
-            BuildExecutable = tool,
+            BuildEngine = new DbDataWorkspace.Tests.ScriptBuildEngine(tool),
             Apps = new WorkspaceAppSettings(store, null, null, NetworkIsolator.IsAvailable ? NetworkIsolation.Required : NetworkIsolation.IfAvailable, 180),
             // this test is about deploying, not sandboxing: no launcher answers on this socket and sandbox.missing is allow, so the app builds unsandboxed, as on a machine whose administrator allowed that
             Sandbox = new SandboxServiceSettings(SandboxMissing.Allow, Path.Combine(workspaceDirectory, "no-sandbox-launcher.sock"), Path.Combine(workspaceDirectory, "no-sandbox-launcher")),
@@ -149,7 +149,7 @@ public sealed class GatewayDeployTests : IAsyncLifetime
         if (console is not null) { await console.StopAsync(); await console.DisposeAsync(); }
         if (workspace is not null) { await workspace.StopAsync(); await workspace.DisposeAsync(); }
         foreach (var program in started) await program.DisposeAsync();
-        try { Directory.Delete(root, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        TestFolders.Delete(root);
     }
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> AsPerson(HttpMethod method, string path, JsonNode? body = null)

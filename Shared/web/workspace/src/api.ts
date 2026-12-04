@@ -98,6 +98,10 @@ export interface ProvisioningEndpoint { connection: string; table: string }
 export interface ProvisioningMapping { mapping: string; source: ProvisioningEndpoint | null; target: ProvisioningEndpoint | null; source_plan: ProvisioningSide | null; target_plan: ProvisioningSide | null; excluded: string | null }
 /** What `dbdatasync provisioning plan --from-cache --json` printed: the plan of each mapping of a replication, made from the draft's catalog cache (no connection was opened). */
 export interface ProvisioningPlan { replication: string; cache_generated_at: string | null; cache_server: string | null; mappings: ProvisioningMapping[] }
+/** One entity's sample rows: its table (`model.entity`), the file that made them (null: the generator), how many there are and the first of them as text. */
+export interface EntitySample { table: string; file: string | null; count: number; columns: { name: string; type: string; nullable: boolean }[]; rows: (string | null)[][] }
+/** What a store project's Sample answered: every entity's rows, or why the run stopped (naming its file). */
+export interface StoreSampleResult { ok: boolean; error: string | null; seed: number; scale: number; entities: EntitySample[] }
 export interface SampleOptions { models?: string[]; rows?: number; seed?: number; limit?: number }
 
 const enc = encodeURIComponent
@@ -123,6 +127,8 @@ export const workspaceApi = {
   lowered: (project: string, id: string, path: string) => request<LoweredResult>(`${ws(project, id)}/lowered`, json({ path })),
   /** Models run on generated rows, offline: the same seed gives the same rows. */
   sample: (project: string, id: string, options: SampleOptions = {}) => request<SampleResult>(`${ws(project, id)}/sample`, json(options)),
+  /** A store project's sample rows per entity (its `samples/` queries and table files, the generator for the rest), offline, the draft untouched: the same seed gives the same rows. */
+  storeSample: (project: string, id: string, options: { seed?: number; scale?: number; limit?: number } = {}) => request<StoreSampleResult>(`${ws(project, id)}/store-sample`, json(options)),
   /** The scripts of a Sync draft with the slot each fills (`dbdatasync script list`, on a copy). */
   scripts: (project: string, id: string) => request<ToolAnswer<{ scripts: ScriptEntry[] }>>(`${ws(project, id)}/scripts`),
   /** The column lineage of a Build draft as `project show graph --columns` computes it, read only (plan 33 SC20h); with `column` (`model.column`) also what that column comes from and what is built from it. `data` is the tool's own document. */

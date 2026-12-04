@@ -22,22 +22,40 @@ so a seed differs from a sample only in where it lives and that it is published 
   seed that reads `seed` or `scale`, a table file with `hints:`, a seed whose table is not in the model or has no key there, a query whose columns
   differ from the model, and repeated or missing keys. `SeedTarget.PlanAsync` counts a load's inserts, updates and deletes per table without
   changing the target (what SEEDS-4 shows); `SeedTarget.ApplyAsync` makes the target tables match by key in one transaction, through the caller's
-  `WriteGate`, on DuckDB, SQL Server and PostgreSQL. The caller passes the model's tables as `TableShape`s, a gate over the target's connection and
+  `WriteGate`, on DuckDB, SQL Server and PostgreSQL. A load that would delete more of a table's rows than the seed's delete guard allows (by default half;
+  `seeds/delete-guards.yaml` sets a seed's guard in the shape of Sync's reconcile guard) is refused, naming the seed's file, its table and the counts,
+  unless the caller names the seed as confirmed. The caller passes the model's tables as `TableShape`s, a gate over the target's connection and
   its dialect; the target tables already exist. It reuses SAMPLEDATA's loader and runner (`TableQueryLoader`, `TableQueryRunner.SettingsFor`,
   `TableQueryData`, `TableFile`) and Transfer's staging, `key_reconcile_delete` and the staged update and insert of `ScopedStatements`. Seed
   queries are author SQL, contained by DuckDB's own settings as sample queries are, with no SANDBOX step: in our own DuckDB, with external access
   and extensions off, file reads limited to `seeds/`, the settings locked, and no login or address of the target.
+- **Build projects** (`DbDataBuild/src/DbDataBuild.Sample/SeedLoad.cs`): a seed fills a mapped model (its declared columns, and its grain as the key).
+  `SeedLoad.Run` refuses a seed of a table that is no mapped model and runs the seeds; `SeedLoad.On` keeps the seeds of one connection (the mapped
+  model's `connections`, else the project's defaults); `SeedLoad.LoadAsync` takes them, the mapped models and a write gate on the connection, creates
+  a seed table the connection lacks from its mapped model, and loads with `SeedTarget`. The operations package carries `seeds/` and has a manual
+  task `seeds` (input `connection`, dry-run capable; `SeedsJob`) that calls it in the task process with the slot's write login and the project's
+  `seeds/delete-guards.yaml`. Nothing starts it
+  when a version is deployed (under "Needs from other subjects"). `SeedsOnRunnerConformanceTests` loads two published versions on SQL Server and
+  PostgreSQL.
+- **Store projects**: a model's package carries `seeds/<model>/`, `seeds/macros.sql`, `seeds/delete-guards.yaml` and `seeds/files/` under `files/seeds/`
+  (`ModelSeeds.FilesOf`, written by the Workspace's store kind). The model's `deploy` task loads them after it creates or expands the tables, through
+  the loader the `dbdatastore` runtime sets (`StoreSeeds`, `DbDataStore/src/DbDataStore.Server`), and its report's `seeds` lists what each seed
+  changed. The loader applies the project's delete guards and keeps the target's version column (`SeedLoadOptions`). The Store's runtime and zip carry the DuckDB engine.
+  `StoreSeedsDeployTests` loads two versions on SQL Server and PostgreSQL. The Workspace's Deploy tab of a store project shows nothing of
+  `deploy-report.seeds` yet (SEEDS-4).
+- On SQL Server the staging table takes the target columns' collations, so a Build table (`Latin1_General_100_CI_AS`) loads without a collation
+  conflict against `tempdb`'s default.
 
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SEEDS-2 | Build projects: publishing a version includes `seeds/`, and deploying it on a Runner loads them with the seed loader (`Seeds` and `SeedTarget` in `DbDataKit.SampleData`). | none | M | a test deploys a version, then a second one with a row added, one changed and one removed, and the target matches each time, in CI |
-| SEEDS-3 | Store projects: the same for a store project's entities. | none | M | the same test as SEEDS-2 on a store project, in CI |
-| SEEDS-4 | An editor screen: a Seeds tab in the build and store project Designers lists each seed with its table and rows (in `@dbdatakit/data-grid`'s grid, a `.yaml` seed edited with its table-file editor, as the Workspace's Files opens it), runs a seed to preview what a deploy would load, and shows the deploy's planned inserts, updates and deletes against a channel. | SEEDS-2, SEEDS-3 | M | a browser story adds a seed, previews it and sees the planned changes, in CI |
-| SEEDS-5 | **A delete guard on seed loads (low priority):** a seed load takes the delete guard Sync's reconcile and Transfer's `key_reconcile_delete` already have (`DeleteGuard`: `mode: none` or `mode: ratio` with `maxRatio`, default 0.5), set per seed with the same YAML, so a seed that would delete more than its threshold of its table's rows is refused until confirmed. The deploy's review (SEEDS-4) highlights such a seed and asks for a confirmation of that seed, the same in every channel; a deploy by command takes the confirmation as an option. Reuses the guard's types and YAML converter rather than a seed-only setting | SEEDS-4 | S | a test deploys a seed emptied to its header and sees it refused naming the table and the counts, then loaded once confirmed; a seed with `mode: none` loads with no confirmation; SEEDS-4's screen test shows the highlight |
-
-## Proposed decisions
+| SEEDS-4 | An editor screen: a Seeds tab in the build and store project Designers lists each seed with its table and rows (in `@dbdatakit/data-grid`'s grid, a `.yaml` seed edited with its table-file editor, as the Workspace's Files opens it), runs a seed to preview what a deploy would load, and shows the deploy's planned inserts, updates and deletes against a channel. | none | M | a browser story adds a seed, previews it and sees the planned changes, in CI |
+| SEEDS-5 | **The seed delete guard on the deploy's screen and in the `seeds` task (low priority):** the deploy's review (SEEDS-4) highlights a seed whose load the guard refuses (`SeedChanges.GuardRefuses` from `SeedTarget.PlanAsync` with `SeedLoadOptions`) and asks for a confirmation of that seed, the same in every channel, and passes it as `SeedLoadOptions.Confirmed`; the operations package's task `seeds` (`SeedsJob`) takes the confirmation as an input naming the confirmed seeds' tables, and the Store model's `deploy` task the same. The guard itself is built: `SeedGuards` reads `seeds/delete-guards.yaml`, and a load past a guard throws `SeedDeleteGuardException` naming the file, the table and the counts (`Shared/src/DbDataKit.SampleData/README.md`, "Seeds") | SEEDS-4 | S | SEEDS-4's screen test shows the highlight and loads the seed once confirmed; a run of the task `seeds` with that input loads a seed its guard refuses, on SQL Server and PostgreSQL |
+| SEEDS-7 | One reader for a delete guard's YAML: the mapping of a guard (`{mode: ratio, maxRatio: 0.2}`, `{mode: none}`) moves next to `DeleteGuard` in `DbDataKit.Transfer`, read with `StrictYamlReader` (`DbDataKit.Config.Yaml`); `SeedGuards` (`DbDataKit.SampleData`) reads `seeds/delete-guards.yaml` with it, and Sync's reconcile guard uses it in place of its own `DeleteGuardYamlConverter` (`DbDataKit.Sync.Core`), so the two files read the same way with the same messages | none | S | the seed guard tests and Sync's configuration tests pass on the shared reader; `DeleteGuardYamlConverter` is removed; in CI |
+| SEEDS-8 | **Later:** the planner plans a seed's table like a built table: a mapped model that has a seed is created and expanded by the reviewed plan (`apply_plan`), and the `seeds` task only loads rows (today the seed load creates a missing table itself and never alters one: `DbDataBuild/docs/operations.md`, "The `seeds` task") | none | M | a plan of a project whose mapped model has a seed creates the table, and a model change expands it through the plan; `seeds` then loads rows only; in CI |
+| SEEDS-9 | **Later:** a Build seed load writes a tracking record: an event in the tracking tables, as an apply does, naming the person the run is for, the version and the counts, so the console's history of a connection shows when its reference data changed | none | S | a test runs `seeds` and finds the event with the person, version and counts in the tracking tables; in CI |
+| SEEDS-10 | The statement log of a Store seed load goes to the run's scratch folder, as Build's `seeds` task writes it, together with the Store deploy's own statements (today the deploy keeps no statement log) | none | S | `StoreSeedsDeployTests` finds the seed load's statements in the run's scratch folder; in CI |
 
 ## Open designs
 
@@ -62,9 +80,15 @@ needs comes from its source system or from a build or store project. **A sample 
 "Yes, sample queries can read seed tables"): the sample runner loads the seeds first, then the samples, so generated orders pick real country codes
 from `ref.country` and never fail a join on a code that does not exist.
 
+### Seeds of effective-dated entities and of models whose instances share tables
+
+A store project's seeds of an effective-dated entity (a key with several rows) and of a model with `instances: column` are refused today, naming the file (`Shared/src/DbDataKit.DataModel.Runner/README.md`). The owner, 2026-12-03, kept this as built, "with an open design question (seeds for dated entities / shared-table instances)". Open: whether a dated entity's seed supplies every dated row of a key, and whether an instance's seeds load once per instance (and from which folder).
+
 ## Needs from other subjects
 
 - SAMPLEDATA: the shared runner, format and layout in `Shared/` (its move of Build's seeds and generator).
+- AUTHORING-1: when the control service deploys a Build version to a channel, it runs the operations package's task `seeds` after `apply_plan` (also
+  when nothing is planned), and the Runs tab offers `seeds` with its input `connection`. Today nothing runs the seed load when a version is deployed.
 
 ## Shared areas touched
 

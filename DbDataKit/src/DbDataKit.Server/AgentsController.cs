@@ -25,19 +25,13 @@ public sealed record TokenBody(string? Name, int? Days = null, string? Connectio
 
 public sealed record AnswerBody(bool Approve, string? Note = null);
 
-public sealed record OutsideAskBody(string Agent, string AgentVersion, string Tool, string Preview, string? Arguments, string Traits);
-
-public sealed record OutsideEvent(string Kind, string Agent, string AgentVersion, string? Tool, string? Arguments, string? Detail);
-
-public sealed record OutsideEventsBody(IReadOnlyList<OutsideEvent> Events);
-
 /// <summary>
-/// The console's agents (plan 27a AG14 to AG17, AG29 to AG32): the definitions and what each tool will ask, the model's space and the skills; the install policy; conversations with an agent; the approval inbox; the record of what agents did; and the console's half of an outside
-/// agent's approvals. <b>An administrator talks to an agent</b> (its tools run with the console's authority, so only reads are offered); a person sees their own conversations, steps and record, an administrator all. A step is answered only by the person it is for.
+/// The console's agents (plan 27a AG14 to AG17, AG29 to AG32): the definitions and what each tool will ask, the model's space and the skills; the install policy; conversations with an agent; the approval inbox; and the record of what agents did.
+/// <b>Any signed-in person talks to an agent</b>, which calls operations as that person; a person sees their own conversations, steps and record, an administrator all. A step is answered only by the person it is for.
 /// </summary>
 [ApiController]
 [Route("api/agents")]
-public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models, IUserAccounts users, ConsoleInstances instances, McpClientConnections external, IBuildRelay? relay = null) : ControllerBase
+public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models, IUserAccounts users, ConsoleInstances instances, McpClientConnections external, IBuildRelay? relay = null, ConsoleConfigRepository? config = null) : ControllerBase
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
@@ -88,7 +82,11 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     {
         if (!AgentDefinitionLoader.IsName(name)) return BadRequest(new { error = "An agent's name is lower case letters, digits and hyphens." });
         var (saved, detail) = agents.Save(name, body.Yaml);
-        if (saved) agents.Store.RecordAudit(null, null, "agent-saved", PersonId, name, "1", "console", null, null, "the definition was saved");
+        if (saved)
+        {
+            agents.Store.RecordAudit(null, null, "agent-saved", PersonId, name, "1", "console", null, null, "the definition was saved");
+            config?.Commit([Path.Combine(agents.AgentsFolder, name)], $"Save the agent '{name}'");
+        }
         return saved ? Ok(detail) : UnprocessableEntity(detail);
     }
 
@@ -115,6 +113,7 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     public IActionResult SavePolicy([FromBody] YamlBody body)
     {
         var (saved, diagnostics, changes, needsConfirmation) = agents.SavePolicy(body.Yaml, body.Confirmed, PersonName);
+        if (saved) config?.Commit([agents.PolicyFile], body.Confirmed ? "Change the install agent policy (a loosening, confirmed)" : "Change the install agent policy");
         if (needsConfirmation) return Conflict(new { error = "This change makes the install less strict. Confirm it to save it; who confirmed and what changed is recorded.", needsConfirmation = true, diagnostics, changes });
         return saved ? Ok(new { saved, diagnostics, changes }) : UnprocessableEntity(new { saved, diagnostics, changes });
     }
@@ -126,7 +125,7 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     public IActionResult Conversations([FromQuery] bool all = false) => Named(agents.Store.Conversations(person: all && IsAdmin ? null : PersonId));
 
     [HttpPost("conversations")]
-    [Authorize(Policies.Admin)]
+    [Authorize(Policies.Viewer)]
     public async Task<IActionResult> Start([FromBody] StartConversationBody body, CancellationToken cancellation)
     {
         var target = body.Server is { Length: > 0 } && body.Project is { Length: > 0 } ? new BuildTarget(body.Server, body.Project, body.Workspace is { Length: > 0 } w ? w : null) : null;
@@ -159,6 +158,7 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     public async Task<IActionResult> InstallBuildHelper([FromBody] InstallBuildHelperBody body, CancellationToken cancellation)
     {
         var (done, problem) = await agents.InstallBuildHelperAsync(new BuildTarget(body.Server, body.Project, null), PersonId, cancellation);
+        if (done) config?.Commit([Path.Combine(agents.AgentsFolder, BuildAgentTools.HelperName), agents.SkillsFolder], "Install the build helper agent");
         return done ? Ok(agents.Read(BuildAgentTools.HelperName)) : Conflict(new { error = problem });
     }
 
@@ -168,7 +168,7 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
         agents.View(id) is { } view && (view.Conversation.Person == PersonId || IsAdmin) ? Named(view) : NotFound(new { error = "There is no such conversation." });
 
     [HttpPost("conversations/{id}/messages")]
-    [Authorize(Policies.Admin)]
+    [Authorize(Policies.Viewer)]
     public IActionResult Send(string id, [FromBody] SendMessageBody body)
     {
         if (string.IsNullOrWhiteSpace(body.Text)) return BadRequest(new { error = "Say something." });
@@ -177,7 +177,7 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     }
 
     [HttpPost("conversations/{id}/cancel")]
-    [Authorize(Policies.Admin)]
+    [Authorize(Policies.Viewer)]
     public IActionResult Cancel(string id) => agents.Cancel(id, PersonId) ? Accepted() : NotFound();
 
     // ---- the inbox (AG15, AG29) ----
@@ -278,16 +278,16 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
     {
         try
         {
-            // a token of the person's client of that name, or of a new client registered through the external model connection named, or through the only one there is
+            // a token of the person's client of that name, or of a new client registered through the external model connection named
             string? connection = null;
             if (agents.Store.ClientNamed(PersonId, body.Name ?? "") is null)
             {
                 var available = external.Available();
                 if (available.Count == 0) return BadRequest(new { error = McpClientsController.NoConnection });
                 var named = body.Connection?.Trim();
-                connection = string.IsNullOrEmpty(named) ? (available.Count == 1 ? available[0].Name : null) : available.FirstOrDefault(c => c.Name == named)?.Name;
+                connection = string.IsNullOrEmpty(named) ? null : available.FirstOrDefault(c => c.Name == named)?.Name;
                 if (connection is null)
-                    return BadRequest(new { error = $"Name the external model connection the client '{body.Name?.Trim()}' connects through: you may use {string.Join(", ", available.Select(c => $"'{c.Name}'"))}." });
+                    return BadRequest(new { error = $"'connection' is required: name the external model connection the client '{body.Name?.Trim()}' connects through; you may use {string.Join(", ", available.Select(c => $"'{c.Name}'"))}." });
             }
             var (row, secret) = agents.Store.CreateToken(PersonId, body.Name ?? "", connection, body.Days is { } d ? TimeSpan.FromDays(d) : null);
             agents.Store.RecordAudit(null, null, "token-made", PersonId, "console", "1", "console", null, null, $"a token named '{row.Name}' was made for an outside agent");
@@ -303,32 +303,5 @@ public sealed class AgentsController(ConsoleAgents agents, ConsoleModels models,
         if (!agents.Store.RevokeToken(id, PersonId)) return NotFound(new { error = "You have no token with that id that is not already revoked." });
         agents.Store.RecordAudit(null, null, "token-revoked", PersonId, "console", "1", "console", null, null, $"the token {id} was revoked");
         return NoContent();
-    }
-
-    // ---- an outside agent's half (AG29): `ui mcp` posts what it asked and did as the person whose token it holds ----
-
-    [HttpPost("outside/ask")]
-    [Authorize(Policies.Viewer)]
-    public IActionResult OutsideAsk([FromBody] OutsideAskBody body) =>
-        Ok(new { id = agents.AskForOutside(PersonId, body.Agent, body.AgentVersion, body.Tool, body.Preview, body.Arguments, body.Traits) });
-
-    [HttpGet("outside/ask/{id:guid}")]
-    [Authorize(Policies.Viewer)]
-    public IActionResult OutsideStatus(Guid id) =>
-        agents.Store.Approval(id) is { Origin: "mcp" } row && row.Person == PersonId ? Ok(new { row.Id, row.Status, row.AnsweredBy, row.Note }) : NotFound();
-
-    /// <summary>What an outside agent's server may report: the kinds the gate writes. It cannot write a kind of the console's own (a policy change).</summary>
-    private static readonly HashSet<string> OutsideKinds = new(StringComparer.Ordinal)
-    {
-        AgentEventKinds.Asked, AgentEventKinds.Approved, AgentEventKinds.Denied, AgentEventKinds.ToolCalled, AgentEventKinds.ToolRefused, AgentEventKinds.ToolFailed, AgentEventKinds.Stopped, "session-started",
-    };
-
-    [HttpPost("outside/events")]
-    [Authorize(Policies.Viewer)]
-    public IActionResult OutsideEvents([FromBody] OutsideEventsBody body)
-    {
-        foreach (var e in body.Events.Where(e => OutsideKinds.Contains(e.Kind)).Take(200))
-            agents.Store.RecordAudit(null, null, e.Kind, PersonId, e.Agent, e.AgentVersion, "mcp", e.Tool, e.Arguments, e.Detail);
-        return Accepted();
     }
 }
