@@ -33,7 +33,7 @@ Written 2026-10-02, brought up to date 2026-10-07. Unit tests 1817, real-engine 
 - **Index lint and generation: built**. Not built: adding indexes when `define` updates an existing definition (the surgical editor has no block insertion), a `drop`/exclusive setting for undeclared indexes (the planner still never drops one), and lint for the partial or filtered indexes the model syntax cannot express yet.
 - **JSON Schemas for each command's `data` and the metadata documents: built**. Not done: marking keys as required per outcome (the schemas only close the key sets and fix types), and a published JSON Schema for the plan YAML's embedded JSON beyond `plan.schema.json`.
 - **History consistency as a blocking condition: built** (DDB-240, `policy.severity.history_inconsistency`): the warning and, with the policy at `error`, a block for the models downstream of an unacknowledged inconsistency, by column lineage.
-- **Redaction** of logged parameter values and resolver results (decision 6 says it can be added later).
+- **Redaction of logged values: built.** The statement log (`Shared/src/DbDataKit.Transfer/Gate/StatementLog.cs`) keeps no statement text and no values by default, only hashes, parameter names and types; values are logged, redacted, only when the log is set to keep them.
 
 ## C. Unverified or risky areas
 
