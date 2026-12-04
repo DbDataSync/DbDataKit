@@ -50,9 +50,11 @@ public static class GatewayListeners
         // development flag every listener is on this machine only
         var everyAddress = options.Development ? "127.0.0.1" : "0.0.0.0";
         if (options.Public.Listen.Count == 0) Take("Gateway:Public:Listen", "public.listen", everyAddress, "https");
-        if (GatewayModules.Has(options, GatewayModules.FlightSql) && options.Listen.Count == 0)
-            Take("Gateway:Listen", "listen", everyAddress, options.Tls.Mode == TlsMode.None ? "http" : "https");
+        if (GatewayModules.Has(options, GatewayModules.FlightSql) && options.FlightSql.Listen.Count == 0)
+            Take("Gateway:FlightSql:Listen", "flightsql.listen", everyAddress, options.Tls.Mode == TlsMode.None ? "http" : "https");
         if (options.Management.Enabled && options.Management.Listen.Count == 0) Take("Gateway:Management:Listen", "management.listen", "127.0.0.1", "https");
+        // reserved: the start refuses `pgwire` while its protocol is not built, and the listener takes a value of the block like the others when it is
+        if (GatewayModules.Has(options, GatewayModules.Pgwire) && options.Pgwire.Listen.Count == 0) Take("Gateway:Pgwire:Listen", "pgwire.listen", everyAddress, "https");
         return new ListenerChoice { Chosen = chosen, Failure = failure };
     }
 
@@ -95,7 +97,7 @@ public static class GatewayListeners
     }
 
     /// <summary>
-    /// Writes the group's ports (<see cref="FromGroup"/>) to <paramref name="settingsFile"/> as this instance's <c>listen</c>, <c>public.listen</c> and <c>management.listen</c>. Returns true when that changes an
+    /// Writes the group's ports (<see cref="FromGroup"/>) to <paramref name="settingsFile"/> as this instance's <c>flightsql.listen</c>, <c>public.listen</c> and <c>management.listen</c>. Returns true when that changes an
     /// address the instance listens on now, so the instance starts again to listen on the group's.
     /// </summary>
     /// <exception cref="InvalidOperationException">The file cannot be written or edited; the message names it.</exception>
@@ -114,7 +116,7 @@ public static class GatewayListeners
     private static IEnumerable<(string Setting, IReadOnlyList<string> Listen, string DefaultHost)> Shared(GatewayOptions o) =>
     [
         ("public.listen", o.Public.Listen, "0.0.0.0"),
-        ("listen", o.Listen, "0.0.0.0"),
+        ("flightsql.listen", o.FlightSql.Listen, "0.0.0.0"),
         ("management.listen", o.Management.Listen, "127.0.0.1"),
     ];
 
@@ -156,5 +158,5 @@ public static class GatewayListeners
     public static IEnumerable<Uri> AllAddresses(GatewayOptions o) => Parsed(AllConfigured(o)).Select(u => u.ToUri());
 
     private static IEnumerable<string> AllConfigured(GatewayOptions o) =>
-        [.. o.Public.Listen, .. o.Listen, .. o.Management.Listen, .. o.Identity.Listen, .. o.Apps.Listen, .. o.Store.Listen, .. o.Views.Listen, .. o.Mcp.Listen, .. o.Rest.Listen];
+        [.. o.Public.Listen, .. o.FlightSql.Listen, .. o.Management.Listen, .. o.Identity.Listen, .. o.Apps.Listen, .. o.Store.Listen, .. o.Views.Listen, .. o.Mcp.Listen, .. o.Rest.Listen, .. o.Pgwire.Listen];
 }

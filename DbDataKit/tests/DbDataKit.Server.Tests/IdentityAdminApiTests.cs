@@ -175,12 +175,28 @@ public sealed class IdentityAdminApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, refused.Status);
         Assert.StartsWith("'group create' needs the role 'admin', and grace holds ", (string)refused.Body!["error"]!);
 
-        // the operation writes the home's audit: the click as one entry with the group's name as its target, the refusal as another, the reads not at all
+        // the operation writes the home's audit: the click as one entry with the group's name as its target, the refusal as another naming the group it would have made, the reads not at all
         var entries = AuditEntries();
         Assert.Equal(2, entries.Count);
         Assert.All(entries, e => Assert.Equal(("group.create", "grace"), ((string)e["command"]!, (string)e["userId"]!)));
         Assert.Equal(("Auditors", "ok"), ((string?)entries[0]["target"], (string)entries[0]["outcome"]!));
+        Assert.Equal("Others", (string?)entries[1]["target"]);
         Assert.StartsWith("role: 'group create' needs the role 'admin'", (string)entries[1]["outcome"]!);
+    }
+
+    [Fact]
+    public async Task Adding_a_person_to_a_group_names_the_person_as_its_target_and_the_group_in_its_details()
+    {
+        var bo = new IdentityUserStore(IdentityHostState.Open(directory)).CreateUser("Bo", "bo@example.invalid", UserRole.Viewer, emailVerified: true);
+        var analysts = (string)(await Call(HttpMethod.Post, "groups", new { name = "Analysts" })).Body!["id"]!;
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(HttpMethod.Post, $"groups/{analysts}/members", new { user = bo.Id })).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(HttpMethod.Delete, $"groups/{analysts}/members/{bo.Id}")).Status);
+
+        // an auditor finds Bo's entries by Bo's id; the group is in the details
+        var members = AuditEntries().Where(e => ((string)e["command"]!).StartsWith("group.member-", StringComparison.Ordinal)).ToList();
+        Assert.Equal([("group.member-add", bo.Id, "ok"), ("group.member-remove", bo.Id, "ok")], members.Select(e => ((string)e["command"]!, (string?)e["target"], (string)e["outcome"]!)));
+        Assert.All(members, e => Assert.Equal($"group '{analysts}'", (string?)e["detail"]));
     }
 
     [Fact]

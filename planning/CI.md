@@ -131,7 +131,6 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-28 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-28" (first seen 2026-12-02, on the pull request of `work/sandbox`, #552): in the job `sandbox-wslc`, the wslc probe run as the service `WslcProbe` under a local account with its session storage in the account's profile stopped writing after its container timings, so `session.Terminate()` of the wslc SDK (`Program.cs` of `DbDataKit.Sandbox.WslcProbe`) is the first step to suspect; the service ran until `Wait-Service` gave up at 600 s. Windows servicing (Windows Modules Installer) ran on the runner at the same time. Find whether `Terminate` hangs, give the step a timeout of its own that writes what it was waiting on into the report, and make the check fail with that line rather than after 600 s | none | S | the cause is named in the fix's commit, or the probe reports the step that hung; its entry says "fix merged" |
 | CI-32 | GitHub has started none of this repository's scheduled workflows since 2026-12-02 04:23 UTC (Promotion, Status page, Backup branch cleanup, the Build conformance run), and turning each workflow off and on again did not help. Until it is fixed, a Claude scheduled task ("DbDataKit: start promotion, status and branch cleanup", 03:41 and 15:41 UTC) starts Promotion with the same check as its `start` job, and dispatches Status page and Backup branch cleanup. Find why the schedules stopped (the default branch's workflow files, the repository's Actions settings, GitHub's own notices on inactive or throttled schedules) and fix it; then remove the scheduled task, and say in `docs/ci-lessons.md` what stopped the schedules | none | S | each scheduled workflow has started on its own schedule for two days in a row (the runs' `event` is `schedule`), and the Claude scheduled task is deleted |
 | CI-33 | **The Shared suite fits its Windows job.** `shared / dbdatakit / DbDataKit (windows-latest)` (`.github/workflows/_shared.yml`, `timeout-minutes: 25`; its comment still says Windows takes 6 minutes) was cancelled at its limit on the pull request of `work/batch-6`, #576, run 47173042682 attempt 1, after its tests had passed (`failed: 0`), in the post-step of `setup-dotnet` (`docs/ci-flakes.md`). Durations of that job on Windows on 2026-12-03 (job / Test step, minutes): run 47061366035 18/14, 47076128890 20/14, 47139739726 18/12, 47148100455 15/11, 47159076675 18/15, 47173042682 25/19.7 (Restore 1.5, Build 2.3); Linux in the same run 16.5. Measure which test projects take the time on Windows (the per-project times of the Test step), then split the suite into two or more Windows jobs by project, or raise the limit with the measured time and a margin written beside it; update the comment's observed times either way. The Linux leg `shared / dbdatakit / DbDataKit (ubuntu-latest)` was also cancelled at its 25-minute limit, in promotion run 47205978488 (job 144617223945: Build 3.1 min, then the Test step cancelled after 19.6 min while the Semantic tests were still running), so measure Linux too | none | S | the Windows Shared jobs of five pull request runs in a row end in at most two thirds of their limit, read from the runs' job times and named in the commit; the flake's entry says "fix merged" |
-| CI-35 | **Two builds write one output file at once.** In promotion run 47205978488 (on `4c4a22a2e`), the job `kit / test (windows-latest)` (job 144617921934) failed in its step `dotnet build DbDataKit.slnf -c Release` with `CSC : error CS2012: Cannot open '...\DbDataSandbox\src\DbDataSandbox\obj\Release\net10.0-windows10.0.26100.0\dbdatakit-sandbox.dll' for writing -- The process cannot access the file ... because it is being used by another process` (`docs/ci-flakes.md`). Find which two builds of `DbDataSandbox.csproj` for that target framework run at once in that build (two projects that reference it with different properties, or a build started from inside another), and serialise them or give them separate outputs | none | S | five runs of `kit / test (windows-latest)` pass with no CS2012, named in the commit; the flake's entry says "fix merged" |
 
 ## Open designs
 
@@ -263,25 +262,6 @@ stopping. The install never ends, and nothing says why.
 3. As 2, but a stop that runs out fails the install, which rolls back and keeps the old version running.
 
 **Recommendation.** Option 2: an upgrade always ends, and the installer's log says what was slow.
-
-### CI-P33: a release of the merge the promotion run pushed (awaiting the owner)
-
-**Context.** When sessions pushed planning or docs to `main` during a promotion run, the run pushes a merge of the tested commit and `main`. The run
-pushes it with its own token, and such a push starts no workflow, so the merge has no Repository checks run. The gate of a stable release
-(`scripts/promotion.py require-green`) accepts a commit that changes only planning and docs since a tier 3 run only when the commit's own Repository
-checks run is green.
-
-**Scenario.** The run merges at 05:10 and `main` is the merge. At 05:20 Ana starts a stable release of `main`. The release stops at "Require a green
-tier 3 run" with "... has no successful 'Repository checks' run. Wait for it or dispatch it." Any later planning push to `main` gets its own
-Repository checks run, so a release of that later commit passes.
-
-**Options.**
-
-1. As built: Ana runs `gh workflow run repo-checks.yml --ref main` and releases when it is green.
-2. After it pushes a merge, the job dispatches Repository checks on `main` (the job needs `actions: write`, as the job `start` already has), so the
-   merge is ready to release about ten minutes later.
-
-**Recommendation.** Option 2: one dispatch, and a release of `main` right after a promotion never stops on a missing run.
 
 ### CI-P34: the name of the job that moves main (default, awaiting the owner)
 

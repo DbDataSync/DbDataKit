@@ -147,7 +147,7 @@ class Forwarding(unittest.TestCase):
         (dev / "server" / "settings.yaml").write_text(f"listen: [https://localhost:{console_port}]\n", encoding="utf-8")
         (dev / "gateway" / "config").mkdir(parents=True)
         (dev / "gateway" / "config" / "server.yaml").write_text(
-            f'public:\n  listen: "https://127.0.0.1:{gateway_port}"\nlisten: "https://127.0.0.1:7821"\nmanagement:\n  listen: "https://127.0.0.1:7822"\n',
+            f'public:\n  listen: "https://127.0.0.1:{gateway_port}"\nflightsql:\n  listen: "https://127.0.0.1:7821"\nmanagement:\n  listen: "https://127.0.0.1:7822"\n',
             encoding="utf-8")
         (dev / "workspace").mkdir()
         (dev / "workspace" / "server.yaml").write_text("listen: https://127.0.0.1:7860\n", encoding="utf-8")

@@ -47,7 +47,7 @@ public sealed class GatewayDataChangedProducersTests : IAsyncLifetime
         {
             managementPort = FreePort();
             app = GatewayHost.Build([
-                $"--Gateway:DataDirectory={DataDirectory}", "--Gateway:Listen=https://127.0.0.1:0",
+                $"--Gateway:DataDirectory={DataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0",
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}", "--Gateway:Management:LocalChannel=false",
                 "--Gateway:DataSources:erp:Provider=sqlserver", "--Gateway:DataSources:erp:ConnectionString=Server=Warehouse01,1433;Database=Sales;Integrated Security=true", "--Gateway:DataSources:erp:Everyone=true",
             ]);

@@ -89,6 +89,13 @@ public abstract class Operation
     public IReadOnlyList<string> TargetInput { get; init; } = [];
 
     /// <summary>
+    /// The properties of its input whose values the audit records in an entry's <see cref="OperationAuditEntry.Details"/> beside the target, as the input schema spells them, in order: for an operation
+    /// whose target is one thing and whose input names a second thing it acts in (<c>group member-add</c> has the person as its target and <c>["group"]</c> here, so the entry reads
+    /// <c>group 'g1'</c>). Empty for most operations.
+    /// </summary>
+    public IReadOnlyList<string> DetailInput { get; init; } = [];
+
+    /// <summary>
     /// Whether an agent's call of it asks the person every time, whatever its traits and the host's prompting say: for a change no trait describes that the person sees each time (the console's
     /// <c>user update</c>, which changes a person's role or disables an account). A person's own call never asks.
     /// </summary>

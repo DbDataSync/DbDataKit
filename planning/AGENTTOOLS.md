@@ -31,7 +31,8 @@ keep that model from being a rework (R1 to R8).
   (`DbDataKit.Web`) and `OperationTools` (`DbDataKit.Agents`). `OperationSurface.Audit` fails an operation whose handler checks a role itself; an
   operation marked as storing roles (`StoresRoles`, listed by `OperationSurface.RoleStoring`) may use the type `ServerRole`. An operation names the
   input properties that say what it acts on, in order (`TargetInput`); its audit entry records the first object the needs name as the target, the
-  other objects and the first of those input properties the call gives in its details, and nothing else of the input. An operation may declare that an agent's call of it asks every time (`AsksEveryTime`). The pipeline records every agent's call, and a
+  other objects and the first of those input properties the call gives in its details, and nothing else of the input; the pipeline reads that
+  value before it decides, so a refused call's entry names its target too. An operation may declare that an agent's call of it asks every time (`AsksEveryTime`). The pipeline records every agent's call, and a
   person's call unless the operation only reads definitions. The agent data rules' stage is `AgentDataRuleStage` (`DbDataKit.Agents`, below).
 - **The console's first operations**: the Users screen's `user list`, `user update`, `user credential-remove`, `invite create` and `invite list`
   (`UserOperations` in `DbDataKit.Web`, `ConsoleOperations` lists the console's). `UsersController` and `InvitesController` call them as the
@@ -43,7 +44,8 @@ keep that model from being a rework (R1 to R8).
   list|invite|disable|enable`, `group list|create|remove|member-add|member-remove`, `role-assignment list|set|remove`, `app-client
   list|register|remove`, `group-mapping list|set|remove`, `attribute-mapping list|add|remove`, `access-token list|revoke`, `service-account
   list|create|remove|token-create`, each needing `admin`; `role-assignment set`, `group-mapping set` and their lists are marked as storing roles. The
-  admin API's routes (`IdentityAdminApi`, the Identity home screen's calls) run them through the host's pipeline and check no role. `dbdatakit identity
+  admin API's routes (`IdentityAdminApi`, the Identity home screen's calls) run them through the host's pipeline and check no role. `group
+  member-add|member-remove` name the person as their target and the group in the entry's details (`Operation.DetailInput`, AGENTTOOLS-P112). `dbdatakit identity
   run` and a Gateway with `identity` on map them with `MapServerOperations` and record each change and refusal (`management-audit.log`, the Gateway's
   state audit in place of its own record of identity changes), so the console offers them as `<operation>_on_<home>`; the console's golden lists
   them after its own. `AgentAdministersIdentityHomeTests`: an agent makes a group through `/mcp`, waiting in the inbox. The `identity` verbs of
@@ -134,10 +136,8 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-9 | The rest of the Runner's and the Gateway's own operations (the Runner's packages, channels, tasks and runs and the Gateway's data sources are built: "What exists today"): the Runner's slot bindings, settings (`require_signatures`, the posture choices), labels and lineage; the Gateway's apps, views, semantic models, access (`access explain`, the mask key) and lineage, and a data source's test, schema and adopt. Then the Runner's and the Gateway's screens and command lines call the operations, with no role check of their own, and the role checks inside `RunnerPublishApi`'s shared caller and `GatewayDataSources` go, so the operations call them directly instead of through `RunnerOperationCallers` and `GatewayDataSourceCall`. No server action is written again as a console operation | none | L | an MCP test through the console's `/mcp` publishes an app and a semantic model to a Gateway and binds a package's slot on a Runner, each as the person, each change waiting in the console's inbox; the Runner's and the Gateway's screens' tests pass unchanged on the operations; `OperationSurface.Audit` passes for operations that call the publish API and the data sources directly |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | AGENTTOOLS-23 | The other services' configuration files kept in git as the console's are (the console's are built: `DbDataKit/README.md`, "Configuration history"): which services' files, and on which screen their history is, are still to be planned | none | M | a test on each service changes a file through its API and sees a commit with its author; a hand edit shows as uncommitted; reverting a commit restores the file |
 | AGENTTOOLS-23 | The other services' configuration files kept in git as the console's are (the console's are built: `DbDataKit/README.md`, "Configuration history"): which services' files, and on which screen their history is, are still to be planned | none | M | a test on each service changes a file through its API and sees a commit with its author; a hand edit shows as uncommitted; reverting a commit restores the file |
-| AGENTTOOLS-25 | A refused call's audit entry names its target: the pipeline reads the input the operation names as its target before it decides, and keeps only that value, so an entry's target is always that input whether the call ran, failed or was refused. Example: Vic, a viewer, presses Forget on `runner-1`, and the entry `server.forget`, refused, names `runner-1` | none | S | a pipeline test: a call refused for a missing role records the target input and nothing else of the input; the users', servers' and identity home's refusal tests name their targets; in CI |
 | AGENTTOOLS-26 | A failure reason for "another server failed": `OperationFailures.Upstream`, answered 502 on the web and recorded as `failed`, used by every operation that calls another server (`server link`, `server join` and the others). Example: Ana links `runner-1` with `gateway-1` while `gateway-1` is stopped, and the console answers 502 with "runner-1 could not pair with gateway-1: no answer" | none | S | a web endpoint test answers 502 for `Upstream`; the console's tests of `server link` and `server join` with a server that does not answer get 502 and a `failed` entry; in CI |
 | AGENTTOOLS-27 | `project list` on the Workspace lets in a person with a role on the server or in any project, and a result stage of the pipeline (R6) drops the projects the caller may not view, so the screen and an agent's `project_list_on_workspace` list the same projects. Example: Cy holds no role on the Workspace and is an author in `sales`; both list `sales` | none | M | an operation test and a console relay test: Cy's call lists `sales` only, a caller with no role anywhere is refused; in CI |
-| AGENTTOOLS-28 | The identity home's `group member-add` and `member-remove` name the person as their target, so an auditor finds a person's entries by their id; the group goes into the entry's details | none | S | the identity home's operation tests: Bo's addition to `Analysts` is recorded with Bo's id as its target and the group in its details; in CI |
 
 ## Needs from other subjects
 
@@ -565,6 +565,26 @@ act on `reads-data`, so a rule that refuses reads of data for a model provider a
 2. The traits `writes-data` alone for these operations, since the agent reads no row.
 
 **Recommendation.** Option 2: the agent is never handed data by these calls, so a rule about reading data should not stop them.
+
+### AGENTTOOLS-P112: how an entry names a second thing a call acts in (default, awaiting the owner)
+
+**Context.** `group member-add` and `member-remove` name the person as their target. The group has to go into the entry's details, and the
+operation names no object in its needs (it needs `admin` on the server), so nothing put it there before. An operation now names such input
+properties in `DetailInput`; the pipeline writes each value the call gives as `group '<id>'` after the other details, the catalog refuses one
+that is not text or a number or that `TargetInput` also names, and a server's listing carries it to the console as `detail_input`.
+
+**Scenario.** Ana adds Bo to `Analysts` (id `g1`) on the Identity home screen. The home's `management-audit.log` has `group.member-add` with
+Bo's id as its target and the detail `group 'g1'`. An auditor who searches for Bo's id finds it; one who searches for `Analysts` by name does not.
+
+**Options.**
+
+1. As built (the default): a `DetailInput` list on the operation, the group by its id.
+2. No new property: every target input the call gives after the first goes into the details. `invite create` and the Gateway's
+   `entity-draft` operations, which list more than one target input, would then record more than they do today.
+3. Option 1, with the group's name looked up and written beside its id (`group 'g1' (Analysts)`): the pipeline would have to ask the
+   operation for names, which it does not do for any other value.
+
+**Recommendation.** Option 1: it records only what the operation asks for, and the id stays right when a group is renamed.
 
 ## The first version of permissions
 

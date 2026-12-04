@@ -115,6 +115,13 @@ public static class GatewayConfig
             return new GatewayConfigLoad(null, diags, Result(null));
         }
 
+        // Flight SQL's address is `flightsql.listen`: a top-level `listen` is refused naming it, before the binder calls the key unknown
+        if (section == GatewayOptions.SectionName && GatewayRetiredListeners.FindTopLevelListen(configuration) is { } topLevel)
+        {
+            diags.Add(topLevel);
+            return new GatewayConfigLoad(null, diags, Result(null));
+        }
+
         var bound = new ConfigBinder(Catalog, tree.FileOf).Bind<GatewayOptions>(root, section);
         var value = bound.Value;
         diags.AddRange(bound.Diagnostics);
@@ -156,7 +163,7 @@ public static class GatewayConfig
         return load;
     }
 
-    /// <summary>One line per problem: <c>error DBP-104 Gateway:Listen:Prot (appsettings.json:7:15): message (how to fix)</c>. Contains keys and positions, never values of secrets.</summary>
+    /// <summary>One line per problem: <c>error DBP-104 Gateway:FlightSql:Listen:Prot (appsettings.json:7:15): message (how to fix)</c>. Contains keys and positions, never values of secrets.</summary>
     public static string Format(IEnumerable<ConfigDiagnostic> diagnostics, bool includeWarnings = true)
     {
         var list = diagnostics.Where(d => includeWarnings || d.Severity == ConfigSeverity.Error).ToList();

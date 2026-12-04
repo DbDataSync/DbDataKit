@@ -1,5 +1,5 @@
 # Copy this folder to <data directory>/config (%ProgramData%\DbDataKit\gateway\config by default) and keep the parts you need.
-# Settings can also come from environment variables (DBDATAKIT_Gateway__Listen=https://0.0.0.0:9000) or the command line (--Gateway:Listen=https://0.0.0.0:9000).
+# Settings can also come from environment variables (DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:9000) or the command line (--Gateway:FlightSql:Listen=https://0.0.0.0:9000).
 #
 # Configuration schema version (optional; absent means 1). 2 makes each data source's classifier default to "strict" instead of "warn".
 # Keys are case-insensitive. A misspelt or unknown key stops the service at startup with exit code 2
@@ -17,9 +17,10 @@ logDriverErrors: true
 
 # Every listener has one `listen` setting: an address written with its scheme and port, or a list of addresses. `https` is the Gateway's certificate; `http` only with tls.mode: none.
 # Left out, a listener takes a free port of the Gateway's block (7820 to 7839) at the first start and the Gateway writes it here; a port you write is never moved.
-# This one is Flight SQL; the public listener is `public.listen`, the management API `management.listen`, and a module may have addresses of its own (`apps.listen`, `rest.listen` ...).
-# listen: https://0.0.0.0:7821
-# listen: [https://0.0.0.0:7821, https://127.0.0.1:9443]
+# This one is Flight SQL (`flightsql.listen`); the public listener is `public.listen`, the management API `management.listen`, and a module may have addresses of its own (`apps.listen`, `rest.listen` ...).
+# A top-level `listen` is refused: Flight SQL's address is under `flightsql:` like every other listener's.
+# flightsql:
+#   listen: https://0.0.0.0:7821    # or a list: [https://0.0.0.0:7821, https://127.0.0.1:9443]
 
 # selfSigned: a certificate is generated on first start (and renewed near expiry or when names change) in the data directory;
 # import the .cer written beside it into clients that need to trust it.

@@ -15,8 +15,8 @@ public static class OperationDescriptions
     public const string OperationsProperty = "operations";
 
     /// <summary>
-    /// One operation's description: <c>{ noun, verb, summary, effect, traits, needs, rule_kinds, channel_input, target_input, asks_every_time, input_schema, output_schema }</c>; <c>target_input</c> is a
-    /// list of names, in order, and <c>needs</c> a list of <c>{ role, kind?, input?, server_input? }</c>, each property named as the input schema spells it.
+    /// One operation's description: <c>{ noun, verb, summary, effect, traits, needs, rule_kinds, channel_input, target_input, detail_input, asks_every_time, input_schema, output_schema }</c>; <c>target_input</c>
+    /// and <c>detail_input</c> are lists of names, in order, and <c>needs</c> a list of <c>{ role, kind?, input?, server_input? }</c>, each property named as the input schema spells it.
     /// </summary>
     public static JsonObject Of(Operation operation)
     {
@@ -32,6 +32,7 @@ public static class OperationDescriptions
             ["rule_kinds"] = new JsonArray([.. operation.RuleKinds.Select(k => (JsonNode)JsonValue.Create(k)!)]),
             ["channel_input"] = operation.ChannelInput,
             ["target_input"] = new JsonArray([.. operation.TargetInput.Select(t => (JsonNode)JsonValue.Create(t)!)]),
+            ["detail_input"] = new JsonArray([.. operation.DetailInput.Select(t => (JsonNode)JsonValue.Create(t)!)]),
             ["asks_every_time"] = operation.AsksEveryTime,
             ["input_schema"] = operation.InputSchema,
             ["output_schema"] = operation.OutputSchema,
@@ -124,6 +125,12 @@ public sealed class RelayedOperation : Operation
         foreach (var node in description["target_input"] as JsonArray ?? [])
             if (node is JsonValue v && v.TryGetValue<string>(out var target)) targets.Add(target);
             else return (null, $"{called} of {server} lists a target input that is not a name.");
+        var details = new List<string>();
+        if (description["detail_input"] is not null and not JsonArray)
+            return (null, $"{called} of {server} gives its detail input as other than a list of names.");
+        foreach (var node in description["detail_input"] as JsonArray ?? [])
+            if (node is JsonValue v && v.TryGetValue<string>(out var detail)) details.Add(detail);
+            else return (null, $"{called} of {server} lists a detail input that is not a name.");
 
         var operation = new RelayedOperation(noun, verb, summary, effect, input, output, send)
         {
@@ -132,6 +139,7 @@ public sealed class RelayedOperation : Operation
             RuleKinds = kinds,
             ChannelInput = Text("channel_input"),
             TargetInput = targets,
+            DetailInput = details,
             AsksEveryTime = description["asks_every_time"] is JsonValue asks && asks.TryGetValue<bool>(out var every) && every,
             Server = server,
         };

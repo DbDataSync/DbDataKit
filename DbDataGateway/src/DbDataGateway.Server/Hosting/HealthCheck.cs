@@ -16,7 +16,7 @@ public static class HealthCheck
     {
         string scheme = options.Tls.Mode == TlsMode.None ? "http" : "https";
         // Listening on all addresses (0.0.0.0, ::) is reached through loopback.
-        var flight = GatewayListeners.Parsed(options.Listen).FirstOrDefault();
+        var flight = GatewayListeners.Parsed(options.FlightSql.Listen).FirstOrDefault();
         var address = flight is not null && !flight.IsEveryAddress ? flight.Address : IPAddress.Loopback;
         string host = address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? $"[{address}]" : address.ToString();
         return new HealthProbeOptions
