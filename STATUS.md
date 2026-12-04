@@ -1,12 +1,12 @@
 # Status
 
-Written 2026-12-04 02:19 UTC from `next` at [04dfe3b061](https://github.com/DbDataSync/DbDataKit/commit/04dfe3b0615d8bcc48d96387d89930f5880939b9) (committed 2026-12-04 02:19 UTC). It counts on `next`, which holds all planning: planning pushed to `main` reaches it by the workflow "Merge main into next", and the task branches merge into it. A task is merged when its row has left its subject and a commit on `next` names it.
+Written 2026-12-04 03:41 UTC from `next` at [04dfe3b061](https://github.com/DbDataSync/DbDataKit/commit/04dfe3b0615d8bcc48d96387d89930f5880939b9) (committed 2026-12-04 02:19 UTC). It counts on `next`, which holds all planning: planning pushed to `main` reaches it by the workflow "Merge main into next", and the task branches merge into it. A task is merged when its row has left its subject and a commit on `next` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
 ## Totals
 
-269 open tasks in 40 subjects: 1 ready, 1 in progress, 102 blocked, 165 not started. 72 open proposed decisions.
+269 open tasks in 40 subjects: 2 ready, 1 in progress, 102 blocked, 164 not started. 72 open proposed decisions.
 
 ## Plans
 
@@ -54,7 +54,7 @@ In the order of the index. Open tasks are the rows of the subject's task table.
 | [WORKSPACEISOLATION](https://github.com/DbDataSync/DbDataKit/blob/04dfe3b0615d8bcc48d96387d89930f5880939b9/planning/WORKSPACEISOLATION.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
 | [ERRORDETAILS](https://github.com/DbDataSync/DbDataKit/blob/04dfe3b0615d8bcc48d96387d89930f5880939b9/planning/ERRORDETAILS.md) | queued | 9 | 0 | 0 | 5 | 4 | 0 |
 | [PLUGINS](https://github.com/DbDataSync/DbDataKit/blob/04dfe3b0615d8bcc48d96387d89930f5880939b9/planning/PLUGINS.md) | open design | 0 | 0 | 0 | 0 | 0 | 0 |
-| [SANDBOX](https://github.com/DbDataSync/DbDataKit/blob/04dfe3b0615d8bcc48d96387d89930f5880939b9/planning/SANDBOX.md) | active | 19 | 1 | 1 | 6 | 11 | 7 |
+| [SANDBOX](https://github.com/DbDataSync/DbDataKit/blob/04dfe3b0615d8bcc48d96387d89930f5880939b9/planning/SANDBOX.md) | active | 19 | 2 | 1 | 6 | 10 | 7 |
 | [CI](https://github.com/DbDataSync/DbDataKit/blob/04dfe3b0615d8bcc48d96387d89930f5880939b9/planning/CI.md) | queued | 17 | 0 | 0 | 1 | 16 | 4 |
 | [SYNC](https://github.com/DbDataSync/DbDataKit/blob/04dfe3b0615d8bcc48d96387d89930f5880939b9/planning/SYNC.md) | queued | 5 | 0 | 0 | 2 | 3 | 0 |
 | [CONNECTIONS](https://github.com/DbDataSync/DbDataKit/blob/04dfe3b0615d8bcc48d96387d89930f5880939b9/planning/CONNECTIONS.md) | queued | 4 | 0 | 0 | 0 | 4 | 0 |
@@ -65,7 +65,7 @@ In the order of the index. Open tasks are the rows of the subject's task table.
 | [BUILD](https://github.com/DbDataSync/DbDataKit/blob/04dfe3b0615d8bcc48d96387d89930f5880939b9/planning/BUILD.md) | queued | 1 | 0 | 0 | 1 | 0 | 0 |
 | [LINEAGE](https://github.com/DbDataSync/DbDataKit/blob/04dfe3b0615d8bcc48d96387d89930f5880939b9/planning/LINEAGE.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
 | [SEEDS](https://github.com/DbDataSync/DbDataKit/blob/04dfe3b0615d8bcc48d96387d89930f5880939b9/planning/SEEDS.md) | queued | 6 | 0 | 0 | 2 | 4 | 2 |
-| **Total** | | **269** | **1** | **1** | **102** | **165** | **72** |
+| **Total** | | **269** | **2** | **1** | **102** | **164** | **72** |
 
 ## Trend
 
@@ -117,7 +117,7 @@ xychart-beta
 
 ## Tests retried in the last 7 days
 
-61 test(s), from 50 retry report(s). Flaky: passed on the retry. Failed: failed twice.
+62 test(s), from 52 retry report(s). Flaky: passed on the retry. Failed: failed twice.
 
 | Test | Suite | Flaky | Failed | Where | Last | First failure |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -126,6 +126,7 @@ xychart-beta
 | DbDataKit.Serving.Tests.ModuleReferenceRulesTests.A_module_project_reaches_data_only_through_the_serving_core(module: "Views") | DbDataKit.Serving.Abstractions.Tests | 0 | 4 | Pull request / shared-tests-test-ubuntu-latest, Pull request / shared-tests-test-windows-latest, Shared CI / shared-tests-test-ubuntu-latest, Shared CI / shared... | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47025044417) | Assert.Empty() Failure: Collection was not empty Collection: [DbDataKit.Views: project: references DbDataKit.Connections.DuckDb (DbDataKit.Views -> DbDataKit.Se... |
 | DbDataKit.Serving.Tests.ModuleReferenceRulesTests.A_module_project_reaches_data_only_through_the_serving_core(module: "Views.Hosting") | DbDataKit.Serving.Abstractions.Tests | 0 | 4 | Pull request / shared-tests-test-ubuntu-latest, Pull request / shared-tests-test-windows-latest, Shared CI / shared-tests-test-ubuntu-latest, Shared CI / shared... | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47025044417) | Assert.Empty() Failure: Collection was not empty Collection: [DbDataKit.Views.Hosting: project: references DbDataKit.Connections.DuckDb (DbDataKit.Views.Hosting... |
 | DbDataBuild.Tests.Conformance.FanInFanOutTemplateConformanceTests.Two_shop_systems_land_in_one_table_on_both_engines_and_the_report_built_on_both_agrees_with_th... | DbDataBuild.Tests.Conformance | 0 | 3 | Pull request / build-conformance-templates | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47051750294) | Npgsql.NpgsqlException : Failed to connect to 127.0.0.1:15432 ---- System.Net.Sockets.SocketException : Connection refused |
+| DbDataKit.Runner.Execution.Tests.SandboxedTaskTests.In_the_launchers_container_a_hosted_task_has_no_network_no_login_and_only_its_folders_and_reaches_its_slot_t... | DbDataKit.Runner.Execution.Tests | 0 | 2 | Sandbox wslc check (Windows Server 2025) / sandbox-wslc | [2026-12-04](https://github.com/DbDataSync/DbDataKit/actions/runs/47257522812) | Failed: TaskFailure { Kind = Permanent, Message = The sandbox launcher did not run the task: The relay in the container of the image dbdatakit-sandbox-dotnet:ci... |
 | DbDataKit.Server.Tests.ConsoleRunnerTests.A_call_that_is_not_a_row_of_the_table_is_refused_for_an_administrator_as_a_console_is_not_their_client(method: "POST",... | DbDataKit.Server.Tests | 0 | 2 | DbDataKit CI / kit-test-windows-latest, Pull request / kit-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47183966145) | DbDataKit.Web.Trust.IncompatibleServerException : The service is draining for a restart or update, so changes are paused. |
 | runner.spec.ts:38 › the console pairs with a runner, runs, pauses and resumes a task, shows a gone instance, and stages and activates a package version with a l... | DbDataKit.Server.Web.Tests | 0 | 2 | Pull request / kit-playwright | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47002100253) | Error: expect(locator).toContainText(expected) failed Locator: locator('[data-testid="runner-task"][data-task="sample/dev/tally"]').getByTestId('runner-task-las... |
 | DbDataBuild.Tests.Conformance.ApplyConformanceTests.A_refresh_then_its_checks_a_failing_not_null_is_a_fail_with_sample_keys_and_a_block_and_fixing_the_data_clea... | DbDataBuild.Tests.Conformance | 1 | 0 | Pull request / build-conformance-apply | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47009576186) | refresh with checks failed (1): { "schema": "dbdatabuild.output/1", "command": "connection", "tool_version": "0.4.0", "exit_code": 1, "ok": false, "data": {}, "... |
