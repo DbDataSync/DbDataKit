@@ -246,7 +246,10 @@ Each run records how it ran (`isolation` and `isolation_note` of `GET /api/v1/ru
 or `waiting`, and the package list names the waiting versions (`waiting_versions`).
 
 The `sandbox:` section of `server.yaml` says where the launcher is and what happens when it does not answer ([docs/sandbox.md](../docs/sandbox.md#the-services-settings)).
-A Runner on Windows runs no task in the sandbox: it treats the sandbox as missing, and `sandbox.missing` decides.
+A Runner on Windows runs the same task in the same Linux container, in the wslc session of the launcher's service `DbDataSandbox`. There the
+task's connections reach `runner.sock` through the launcher's relay in the container, since a socket in a folder shared from Windows does not
+reach Windows ([docs/sandbox.md](../docs/sandbox.md#the-runs-one-channel-on-windows)). wslc is for development and test installs; run production
+Runners on Linux.
 
 ## Where the Runner connects
 

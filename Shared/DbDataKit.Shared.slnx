@@ -138,6 +138,7 @@
     <Project Path="src/DbDataKit.Secrets.Windows/DbDataKit.Secrets.Windows.csproj" />
     <Project Path="src/DbDataKit.Sandbox/DbDataKit.Sandbox.csproj" />
     <Project Path="src/DbDataKit.Sandbox.Wslc/DbDataKit.Sandbox.Wslc.csproj" />
+    <Project Path="src/DbDataKit.Sandbox.Relay/DbDataKit.Sandbox.Relay.csproj" />
     <Project Path="src/DbDataKit.Secrets/DbDataKit.Secrets.csproj" />
     <Project Path="src/DbDataKit.Security.Acl/DbDataKit.Security.Acl.csproj" />
     <Project Path="src/DbDataKit.Transfer.Abstractions/DbDataKit.Transfer.Abstractions.csproj" />

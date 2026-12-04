@@ -12,6 +12,7 @@ param(
     [Parameter(Mandatory)] [string] $Launcher,    # the published dbdatakit-sandbox.exe (Windows build)
     [Parameter(Mandatory)] [string] $ImageContext, # DbDataSandbox/runtime-image
     [string] $RunnerTests,                          # the built DbDataKit.Runner.Execution.Tests.exe; step 4 runs only with it
+    [string] $RunnerTestArguments = '',             # the job's retry and report options, given to that suite
     [string] $Root = 'C:\wslcprobe'
 )
 $ErrorActionPreference = 'Stop'
@@ -76,7 +77,7 @@ try {
         $env:DBDATAKIT_TEST_SANDBOX_PIPE = 'dbdatakit-sandbox'
         $env:DBDATAKIT_TEST_SANDBOX_ROOT = $launcherRoot
         $since = Get-Date
-        & $RunnerTests --filter-method '*In_the_launchers_container_a_hosted_task*' --report-xunit-trx --results-directory (Join-Path $Root 'out\runner')
+        & $RunnerTests --filter-method '*In_the_launchers_container_a_hosted_task*' @($RunnerTestArguments -split ' ' | Where-Object { $_ })
         if ($LASTEXITCODE) {
             $failures.Add("a Runner's hosted task in the service's wslc container (exit $LASTEXITCODE)")
             "--- application events since $since"

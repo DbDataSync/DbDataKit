@@ -26,7 +26,7 @@ An **integration** is ordinary code that moves data between the suite and a syst
 | Refused-record listing and replay (the `DbDataKit.Jobs` library's surface over the dead letters; the runner's API and screens are plan 28a R25) | **built** in `DbDataKit.Jobs` (IX14; `RefusedRecords`) |
 | Outbound patterns: a table, view, query or DbDataStore entity sent to an API or a file, resumable, nothing sent when nothing changed, with idempotency keys | **built** (IX22; `DbDataKit.Jobs.Outbound`; no semantic-query source yet) |
 | Hosted connections: a slot typed as a connection API (`IFilesConnection`, `IDatabaseConnection`, `IHttpConnection`) opens as a handle the Runner serves, so the task never holds the login; every call is checked against the binding and the outbound list, traced and audited (section 5) | **built** (`DbDataKit.Runner.Connectors`) |
-| A task written for hosted connections runs in the sandbox launcher's container on the Runner, with no network, no login and only its own folders; any other version of author code runs only when an administrator allows it, labelled Unsandboxed (allowed) and audited ("How a package runs") | **built** on Linux; a Runner on Windows treats the sandbox as missing (`sandbox.missing`) |
+| A task written for hosted connections runs in the sandbox launcher's container on the Runner, with no network, no login and only its own folders; any other version of author code runs only when an administrator allows it, labelled Unsandboxed (allowed) and audited ("How a package runs") | **built** on Linux, and on Windows in the launcher's wslc container for development and test installs |
 | Lineage nodes for outside systems | **not built** (IX12) |
 | Recorded HTTP responses and a fake file share for tests | **built** (IX15; `RecordedHttp` and `FakeFileShare` in `DbDataKit.Jobs.Testing`; the recording format `http-recording/1` is in `docs/formats.json`) |
 | Dry run (`--dry-run`, `DbDataKit.Jobs` refuses writes) and the trial run before promotion | **built** (IX16; section 8) |
@@ -286,7 +286,9 @@ The Runner labels every run of a package on the run's page, and every version on
 - **Sandboxed:** a task of author code that declares the capability `hosted-connections` runs in a container of the sandbox launcher
   ([sandbox.md](sandbox.md)). The container has no network, sees only its run folder and the package read only, and runs as the sandbox account.
   The task reaches its slots only as hosted connections. The Runner gives it no login: `ResolveConnection` is refused, and no slot's login is put
-  in its environment.
+  in its environment. A Runner on Windows runs the task the same way, in the same Linux container, in the launcher's wslc session; the launcher's
+  relay carries the task's connections to the Runner ([sandbox.md](sandbox.md#the-runs-one-channel-on-windows)). wslc is for development and test
+  installs, so run production Runners on Linux.
 - **Unsandboxed (allowed):** a version of author code that an administrator allowed runs in a process of its own, as tasks ran before the sandbox.
   It opens its own connections with the bound logins in its process. The label says who allowed it and when, and each run is written to the audit
   as `runner.run.unsandboxed`.
@@ -317,7 +319,8 @@ When the sandbox launcher or its container platform does not answer, the setting
 `server.yaml` decides what a task written for hosted connections does ([sandbox.md](sandbox.md#when-no-sandbox-answers)):
 
 - `refuse`, or no line: the run fails with "This Runner has no container platform for its sandbox (neither Docker nor Podman answers). To run
-  author code without a sandbox, set `sandbox.missing: allow`."
+  author code without a sandbox, set `sandbox.missing: allow`." On Windows the message says "the sandbox launcher's service DbDataSandbox on wslc
+  does not answer" in place of Docker and Podman.
 - `allow`: the task runs in a process of its own, labelled Unsandboxed (allowed) with the reason, and the run is written to the audit. It still
   reaches its slots only through hosted connections, and the Runner still gives it no login: `ResolveConnection` is refused, and no slot's login
   is put in its environment. Example: Ben's `supplier-orders` 6, written for hosted connections, runs on a laptop Runner with no Docker and

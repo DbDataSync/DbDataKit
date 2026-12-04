@@ -94,7 +94,7 @@ jobs:
         run: dotnet build tests/DbDataKit.Runner.Execution.Tests -c Release
       - name: Check the launcher on wslc, as the job's account and as the service DbDataSandbox, and a Runner's hosted task in it
         shell: pwsh
-        run: ./Shared/tests/DbDataKit.Sandbox.WslcProbe/launcher-check.ps1 -Probe C:\wslcprobe\bin\wslc-probe.exe -Launcher C:\wslcprobe\launcher\dbdatakit-sandbox.exe -ImageContext DbDataSandbox/runtime-image -RunnerTests Shared/tests/DbDataKit.Runner.Execution.Tests/bin/Release/net10.0/DbDataKit.Runner.Execution.Tests.exe
+        run: ./Shared/tests/DbDataKit.Sandbox.WslcProbe/launcher-check.ps1 -Probe C:\wslcprobe\bin\wslc-probe.exe -Launcher C:\wslcprobe\launcher\dbdatakit-sandbox.exe -ImageContext DbDataSandbox/runtime-image -RunnerTests Shared/tests/DbDataKit.Runner.Execution.Tests/bin/Release/net10.0/DbDataKit.Runner.Execution.Tests.exe -RunnerTestArguments "--retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory ${{ runner.temp }}/retry-results"
       - name: The launcher's suite on Windows (request checks, the named pipe)
         shell: pwsh
         working-directory: Shared

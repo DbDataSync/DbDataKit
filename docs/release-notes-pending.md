@@ -505,6 +505,13 @@ example the variable names of plan 33 SC31a).
   start the service. No runtime image for wslc is published yet. What to do: for a development install on Windows, list a runtime image whose
   `USER` is an unprivileged account under `runtimes` in `%ProgramData%\DbDataKit\sandbox\sandbox.yaml`, or put it as `images\dotnet.tar` in that
   folder, then `sc.exe start DbDataSandbox` (docs/sandbox.md, "Windows (wslc)"). Production runs on Linux.
+- **A Runner on Windows runs a task written for hosted connections in the launcher's wslc container, as a Runner on Linux does.** Before, it
+  treated the sandbox as missing and `sandbox.missing` decided. The launcher carries the task's connections to the Runner through a relay program
+  in the container, `relay\dbdatakit-sandbox-relay.dll` beside the launcher's program; the container still has no network. A request to the
+  launcher takes a new field, `relay`, which a launcher on Linux refuses; the launcher's settings file takes a new section `relay:` (`program`,
+  `start_seconds`); the accounts under `serve` may now read the launcher's `shared` folder. Without the launcher, the refusal on Windows names the
+  service `DbDataSandbox` on wslc in place of Docker and Podman. What to do: on a Windows development Runner, set up the launcher's service
+  (above); its runtime image needs `dotnet`, as our runtime image has. Until then, `sandbox.missing` decides as before.
 
 ## The Gateway's agent tools are its operations
 
