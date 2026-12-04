@@ -105,6 +105,9 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
   serves it at a sub-path.
 - **Health is a module path too.** On the public listener the health checks are at `/-/health/live` (and `/-/health/ready`), with no exception to the
   rule. The console, Workspace and Runner keep `/health/live` at their root, since nothing on them can collide with it.
+- **Every app instance is at `/-/apps/<instance>/` on every name.** That address is stable and nothing can take it. Shorter addresses come from a host
+  binding (the instance at the root of a name) or a portal (the instance at its mount path inside a portal bound to a name). The apps module's own
+  paths, such as the app frame's script and the sign-in return address, are under `/-/apps/-/`.
 
 ## What exists today
 
