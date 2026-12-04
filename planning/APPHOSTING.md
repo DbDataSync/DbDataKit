@@ -43,7 +43,6 @@ on real hosts.
 | default portal | How the app frame draws its header and home when the portal an instance belongs to cannot be used, for example when it is not approved: plain suite styling instead of the portal's. |
 | console shell | The console's own web interface. It has nothing to do with apps. |
 | reserved names | Names and paths an app, mount path or binding may not take: the `/-/` prefix, where the modules live. |
-| ownership check | Proof that the organisation controls a host name before a binding takes it. |
 | trusted proxy | A proxy or load balancer in front of the Gateway whose forwarded headers are believed. |
 | sign-in return address | The address the identity home sends a person back to after sign-in. |
 
@@ -110,6 +109,9 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
   paths, such as the app frame's script and the sign-in return address, are under `/-/apps/-/`.
 - **A name with nothing bound.** Its root `/` redirects to the root of the default app host; with no default app host, and for every other path outside
   `/-/`, it answers 404 (an HTML page for a browser, JSON otherwise).
+- **No ownership check.** Only an administrator adds a name to the list, and the list is the control. When a name is added, the Gateway says whether it
+  resolves to this Gateway and whether the certificate covers it, as a warning, so a name can be added before its DNS record exists. The DNS-TXT
+  check of `custom` app addresses goes.
 
 ## What exists today
 
