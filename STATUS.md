@@ -1,21 +1,21 @@
 # Status
 
-Written 2026-12-04 04:41 UTC from `next` at [584cb280aa](https://github.com/DbDataSync/DbDataKit/commit/584cb280aacb92a639b88ba6df893ff01564bb43) (committed 2026-12-04 04:39 UTC). It counts on `next`, which holds all planning: planning pushed to `main` reaches it by the workflow "Merge main into next", and the task branches merge into it. A task is merged when its row has left its subject and a commit on `next` names it.
+Written 2026-12-04 07:03 UTC from `next` at [3f6e72b111](https://github.com/DbDataSync/DbDataKit/commit/3f6e72b111a829933a62948bc8dc7f97f898c570) (committed 2026-12-04 07:03 UTC). It counts on `next`, which holds all planning: planning pushed to `main` reaches it by the workflow "Merge main into next", and the task branches merge into it. A task is merged when its row has left its subject and a commit on `next` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
 ## Totals
 
-266 open tasks in 40 subjects: 1 ready, 0 in progress, 100 blocked, 165 not started. 66 open proposed decisions.
+265 open tasks in 40 subjects: 4 ready, 0 in progress, 100 blocked, 161 not started. 69 open proposed decisions.
 
 ## Plans
 
 | Plan | Tasks | Merged | Ready | In progress | Blocked | Not started | Unknown |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [CIFLOW](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/plans/CIFLOW.md) | 11 | 6 | 0 | 0 | 1 | 4 | 0 |
-| [AGENTDEV](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/plans/AGENTDEV.md) | 22 | 17 | 0 | 0 | 2 | 3 | 0 |
-| [SEEDSANDSAMPLES](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/plans/SEEDSANDSAMPLES.md) | 14 | 11 | 0 | 0 | 1 | 2 | 0 |
-| [SYNCDONE](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/plans/SYNCDONE.md) | 9 | 2 | 0 | 0 | 2 | 5 | 0 |
+| [CIFLOW](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/plans/CIFLOW.md) | 11 | 6 | 0 | 0 | 1 | 4 | 0 |
+| [AGENTDEV](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/plans/AGENTDEV.md) | 22 | 17 | 0 | 0 | 2 | 3 | 0 |
+| [SEEDSANDSAMPLES](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/plans/SEEDSANDSAMPLES.md) | 14 | 11 | 0 | 0 | 1 | 2 | 0 |
+| [SYNCDONE](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/plans/SYNCDONE.md) | 9 | 2 | 0 | 0 | 2 | 5 | 0 |
 
 Each plan's tasks: `python3 -I scripts/plan_status.py <NAME> --base next`, where ready counts as in progress.
 
@@ -25,47 +25,47 @@ In the order of the index. Open tasks are the rows of the subject's task table.
 
 | Subject | Index status | Open tasks | Ready | In progress | Blocked | Not started | Open proposals |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [INSTALLER](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/INSTALLER.md) | active | 10 | 0 | 0 | 3 | 7 | 0 |
-| [ENDPOINTS](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/ENDPOINTS.md) | next | 3 | 0 | 0 | 0 | 3 | 0 |
-| [TRUSTZONES](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/TRUSTZONES.md) | next | 13 | 0 | 0 | 8 | 5 | 0 |
-| [CERTIFICATES](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/CERTIFICATES.md) | queued | 7 | 0 | 0 | 4 | 3 | 0 |
-| [ALERTING](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/ALERTING.md) | queued | 6 | 0 | 0 | 4 | 2 | 0 |
-| [DATAQUALITY](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/DATAQUALITY.md) | queued | 6 | 0 | 0 | 2 | 4 | 0 |
-| [AUTHORING](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/AUTHORING.md) | queued | 13 | 0 | 0 | 2 | 11 | 0 |
-| [SYNCAUTHORING](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/SYNCAUTHORING.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
-| [PAGEFORMAT](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/PAGEFORMAT.md) | queued | 16 | 0 | 0 | 12 | 4 | 0 |
-| [PUBLISHING](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/PUBLISHING.md) | queued | 7 | 0 | 0 | 1 | 6 | 0 |
-| [SUBSCRIPTIONS](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/SUBSCRIPTIONS.md) | queued | 3 | 0 | 0 | 3 | 0 | 0 |
-| [REPORTCATALOGS](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/REPORTCATALOGS.md) | queued | 4 | 0 | 0 | 3 | 1 | 0 |
-| [APPHOSTING](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/APPHOSTING.md) | queued | 8 | 0 | 0 | 3 | 5 | 0 |
-| [BACKUPRESTORE](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/BACKUPRESTORE.md) | queued | 6 | 0 | 0 | 3 | 3 | 0 |
-| [KNOWLEDGE](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/KNOWLEDGE.md) | queued | 11 | 0 | 0 | 10 | 1 | 0 |
-| [CHANNELS](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/CHANNELS.md) | queued | 6 | 0 | 0 | 1 | 5 | 0 |
-| [SEMANTICS](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/SEMANTICS.md) | queued | 8 | 0 | 0 | 1 | 7 | 0 |
-| [MASTERDATA](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/MASTERDATA.md) | queued | 9 | 0 | 0 | 3 | 6 | 0 |
-| [RUNNER](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/RUNNER.md) | queued | 6 | 0 | 0 | 0 | 6 | 0 |
-| [CODECLEANUP](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/CODECLEANUP.md) | queued | 15 | 0 | 0 | 6 | 9 | 0 |
-| [FABRICSERVING](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/FABRICSERVING.md) | open design | 0 | 0 | 0 | 0 | 0 | 0 |
-| [AGENTTOOLS](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/AGENTTOOLS.md) | queued | 9 | 0 | 0 | 2 | 7 | 26 |
-| [CLOUDDEV](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/CLOUDDEV.md) | queued | 1 | 0 | 0 | 0 | 1 | 2 |
-| [SAMPLEDATA](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/SAMPLEDATA.md) | queued | 4 | 0 | 0 | 0 | 4 | 1 |
-| [CLI](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/CLI.md) | queued | 10 | 0 | 0 | 3 | 7 | 28 |
-| [DOCSREVIEW](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/DOCSREVIEW.md) | queued | 6 | 0 | 0 | 3 | 3 | 0 |
-| [WORKSPACEISOLATION](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/WORKSPACEISOLATION.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
-| [ERRORDETAILS](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/ERRORDETAILS.md) | queued | 9 | 0 | 0 | 5 | 4 | 0 |
-| [PLUGINS](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/PLUGINS.md) | open design | 0 | 0 | 0 | 0 | 0 | 0 |
-| [SANDBOX](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/SANDBOX.md) | active | 19 | 1 | 0 | 5 | 13 | 3 |
-| [CI](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/CI.md) | queued | 17 | 0 | 0 | 1 | 16 | 4 |
-| [SYNC](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/SYNC.md) | queued | 5 | 0 | 0 | 2 | 3 | 0 |
-| [CONNECTIONS](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/CONNECTIONS.md) | queued | 4 | 0 | 0 | 0 | 4 | 0 |
-| [INTEGRATIONS](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/INTEGRATIONS.md) | open design | 0 | 0 | 0 | 0 | 0 | 0 |
-| [ACTIONS](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/ACTIONS.md) | queued | 4 | 0 | 0 | 4 | 0 | 0 |
-| [AGENTS](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/AGENTS.md) | queued | 5 | 0 | 0 | 2 | 3 | 0 |
-| [TESTING](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/TESTING.md) | queued | 6 | 0 | 0 | 1 | 5 | 0 |
-| [BUILD](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/BUILD.md) | queued | 1 | 0 | 0 | 1 | 0 | 0 |
-| [LINEAGE](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/LINEAGE.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
-| [SEEDS](https://github.com/DbDataSync/DbDataKit/blob/584cb280aacb92a639b88ba6df893ff01564bb43/planning/SEEDS.md) | queued | 6 | 0 | 0 | 2 | 4 | 2 |
-| **Total** | | **266** | **1** | **0** | **100** | **165** | **66** |
+| [INSTALLER](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/INSTALLER.md) | active | 10 | 0 | 0 | 3 | 7 | 0 |
+| [ENDPOINTS](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/ENDPOINTS.md) | next | 3 | 0 | 0 | 0 | 3 | 0 |
+| [TRUSTZONES](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/TRUSTZONES.md) | next | 13 | 0 | 0 | 8 | 5 | 0 |
+| [CERTIFICATES](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/CERTIFICATES.md) | queued | 7 | 0 | 0 | 4 | 3 | 0 |
+| [ALERTING](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/ALERTING.md) | queued | 6 | 0 | 0 | 4 | 2 | 0 |
+| [DATAQUALITY](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/DATAQUALITY.md) | queued | 6 | 0 | 0 | 2 | 4 | 0 |
+| [AUTHORING](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/AUTHORING.md) | queued | 13 | 0 | 0 | 2 | 11 | 0 |
+| [SYNCAUTHORING](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/SYNCAUTHORING.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
+| [PAGEFORMAT](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/PAGEFORMAT.md) | queued | 16 | 0 | 0 | 12 | 4 | 0 |
+| [PUBLISHING](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/PUBLISHING.md) | queued | 7 | 0 | 0 | 1 | 6 | 0 |
+| [SUBSCRIPTIONS](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/SUBSCRIPTIONS.md) | queued | 3 | 0 | 0 | 3 | 0 | 0 |
+| [REPORTCATALOGS](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/REPORTCATALOGS.md) | queued | 4 | 0 | 0 | 3 | 1 | 0 |
+| [APPHOSTING](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/APPHOSTING.md) | queued | 8 | 0 | 0 | 3 | 5 | 0 |
+| [BACKUPRESTORE](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/BACKUPRESTORE.md) | queued | 6 | 0 | 0 | 3 | 3 | 0 |
+| [KNOWLEDGE](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/KNOWLEDGE.md) | queued | 11 | 0 | 0 | 10 | 1 | 0 |
+| [CHANNELS](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/CHANNELS.md) | queued | 6 | 0 | 0 | 1 | 5 | 0 |
+| [SEMANTICS](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/SEMANTICS.md) | queued | 8 | 0 | 0 | 1 | 7 | 0 |
+| [MASTERDATA](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/MASTERDATA.md) | queued | 9 | 0 | 0 | 3 | 6 | 0 |
+| [RUNNER](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/RUNNER.md) | queued | 6 | 0 | 0 | 0 | 6 | 0 |
+| [CODECLEANUP](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/CODECLEANUP.md) | queued | 15 | 0 | 0 | 6 | 9 | 0 |
+| [FABRICSERVING](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/FABRICSERVING.md) | open design | 0 | 0 | 0 | 0 | 0 | 0 |
+| [AGENTTOOLS](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/AGENTTOOLS.md) | queued | 9 | 2 | 0 | 2 | 5 | 26 |
+| [CLOUDDEV](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/CLOUDDEV.md) | queued | 1 | 0 | 0 | 0 | 1 | 2 |
+| [SAMPLEDATA](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/SAMPLEDATA.md) | queued | 4 | 0 | 0 | 0 | 4 | 1 |
+| [CLI](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/CLI.md) | queued | 10 | 0 | 0 | 3 | 7 | 28 |
+| [DOCSREVIEW](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/DOCSREVIEW.md) | queued | 6 | 0 | 0 | 3 | 3 | 0 |
+| [WORKSPACEISOLATION](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/WORKSPACEISOLATION.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
+| [ERRORDETAILS](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/ERRORDETAILS.md) | queued | 9 | 0 | 0 | 5 | 4 | 0 |
+| [PLUGINS](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/PLUGINS.md) | open design | 0 | 0 | 0 | 0 | 0 | 0 |
+| [SANDBOX](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/SANDBOX.md) | active | 18 | 0 | 0 | 5 | 13 | 6 |
+| [CI](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/CI.md) | queued | 17 | 2 | 0 | 1 | 14 | 4 |
+| [SYNC](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/SYNC.md) | queued | 5 | 0 | 0 | 2 | 3 | 0 |
+| [CONNECTIONS](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/CONNECTIONS.md) | queued | 4 | 0 | 0 | 0 | 4 | 0 |
+| [INTEGRATIONS](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/INTEGRATIONS.md) | open design | 0 | 0 | 0 | 0 | 0 | 0 |
+| [ACTIONS](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/ACTIONS.md) | queued | 4 | 0 | 0 | 4 | 0 | 0 |
+| [AGENTS](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/AGENTS.md) | queued | 5 | 0 | 0 | 2 | 3 | 0 |
+| [TESTING](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/TESTING.md) | queued | 6 | 0 | 0 | 1 | 5 | 0 |
+| [BUILD](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/BUILD.md) | queued | 1 | 0 | 0 | 1 | 0 | 0 |
+| [LINEAGE](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/LINEAGE.md) | queued | 1 | 0 | 0 | 0 | 1 | 0 |
+| [SEEDS](https://github.com/DbDataSync/DbDataKit/blob/3f6e72b111a829933a62948bc8dc7f97f898c570/planning/SEEDS.md) | queued | 6 | 0 | 0 | 2 | 4 | 2 |
+| **Total** | | **265** | **4** | **0** | **100** | **161** | **69** |
 
 ## Trend
 
@@ -79,7 +79,7 @@ xychart-beta
     x-axis ["11-17", "11-18", "11-19", "11-20", "11-21", "11-22", "11-23", "11-24", "11-25", "11-26", "11-27", "11-28", "11-29", "11-30", "12-01", "12-02", "12-03", "12-04"]
     y-axis "Tasks" 0 --> 106
     bar [0, 61, 38, 13, 5, 2, 12, 14, 6, 9, 1, 106, 25, 18, 10, 17, 31, 6]
-    line [0, 14, 3, 2, 13, 8, 21, 4, 7, 17, 3, 92, 16, 17, 5, 24, 25, 6]
+    line [0, 14, 3, 2, 13, 8, 21, 4, 7, 17, 3, 92, 16, 17, 5, 24, 25, 7]
 ```
 
 ```mermaid
@@ -87,14 +87,14 @@ xychart-beta
     title "Open tasks at the end of each day"
     x-axis ["11-17", "11-18", "11-19", "11-20", "11-21", "11-22", "11-23", "11-24", "11-25", "11-26", "11-27", "11-28", "11-29", "11-30", "12-01", "12-02", "12-03", "12-04"]
     y-axis "Open tasks" 0 --> 267
-    line [169, 216, 251, 262, 254, 248, 239, 249, 248, 240, 238, 252, 261, 262, 267, 260, 266, 266]
+    line [169, 216, 251, 262, 254, 248, 239, 249, 248, 240, 238, 252, 261, 262, 267, 260, 266, 265]
 ```
 
 <details><summary>The numbers</summary>
 
 | Day | Opened | Closed | Open at the end of the day |
 | --- | --- | --- | --- |
-| 2026-12-04 | 6 | 6 | 266 |
+| 2026-12-04 | 6 | 7 | 265 |
 | 2026-12-03 | 31 | 25 | 266 |
 | 2026-12-02 | 17 | 24 | 260 |
 | 2026-12-01 | 10 | 5 | 267 |
@@ -117,15 +117,16 @@ xychart-beta
 
 ## Tests retried in the last 7 days
 
-63 test(s), from 53 retry report(s). Flaky: passed on the retry. Failed: failed twice.
+66 test(s), from 58 retry report(s). Flaky: passed on the retry. Failed: failed twice.
 
 | Test | Suite | Flaky | Failed | Where | Last | First failure |
 | --- | --- | --- | --- | --- | --- | --- |
-| DbDataKit.Hosting.Tests.OutboundHostTests.The_telemetry_endpoint_is_added_and_the_export_goes_through_the_gate | DbDataKit.Hosting.Tests | 8 | 0 | Promotion / shared-tests-test-windows-latest, Pull request / shared-tests-test-windows-latest, Shared CI / shared-tests-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47146969698) | the export reached the listed collector |
+| DbDataKit.Hosting.Tests.OutboundHostTests.The_telemetry_endpoint_is_added_and_the_export_goes_through_the_gate | DbDataKit.Hosting.Tests | 9 | 0 | Promotion / shared-tests-test-windows-latest, Pull request / shared-tests-test-windows-latest, Shared CI / shared-tests-test-windows-latest | [2026-12-04](https://github.com/DbDataSync/DbDataKit/actions/runs/47272345843) | Assert.Single() Failure: The collection was empty |
 | DbDataKit.Serving.Tests.ModuleReferenceRulesTests.A_module_project_reaches_data_only_through_the_serving_core(module: "Authoring.Server") | DbDataKit.Serving.Abstractions.Tests | 0 | 4 | Pull request / shared-tests-test-ubuntu-latest, Pull request / shared-tests-test-windows-latest, Shared CI / shared-tests-test-ubuntu-latest, Shared CI / shared... | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47025044417) | Assert.Empty() Failure: Collection was not empty Collection: [DbDataKit.Authoring.Server: project: references DbDataKit.Connections.DuckDb (DbDataKit.Authoring.... |
 | DbDataKit.Serving.Tests.ModuleReferenceRulesTests.A_module_project_reaches_data_only_through_the_serving_core(module: "Views") | DbDataKit.Serving.Abstractions.Tests | 0 | 4 | Pull request / shared-tests-test-ubuntu-latest, Pull request / shared-tests-test-windows-latest, Shared CI / shared-tests-test-ubuntu-latest, Shared CI / shared... | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47025044417) | Assert.Empty() Failure: Collection was not empty Collection: [DbDataKit.Views: project: references DbDataKit.Connections.DuckDb (DbDataKit.Views -> DbDataKit.Se... |
 | DbDataKit.Serving.Tests.ModuleReferenceRulesTests.A_module_project_reaches_data_only_through_the_serving_core(module: "Views.Hosting") | DbDataKit.Serving.Abstractions.Tests | 0 | 4 | Pull request / shared-tests-test-ubuntu-latest, Pull request / shared-tests-test-windows-latest, Shared CI / shared-tests-test-ubuntu-latest, Shared CI / shared... | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47025044417) | Assert.Empty() Failure: Collection was not empty Collection: [DbDataKit.Views.Hosting: project: references DbDataKit.Connections.DuckDb (DbDataKit.Views.Hosting... |
 | DbDataBuild.Tests.Conformance.FanInFanOutTemplateConformanceTests.Two_shop_systems_land_in_one_table_on_both_engines_and_the_report_built_on_both_agrees_with_th... | DbDataBuild.Tests.Conformance | 0 | 3 | Pull request / build-conformance-templates | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47051750294) | Npgsql.NpgsqlException : Failed to connect to 127.0.0.1:15432 ---- System.Net.Sockets.SocketException : Connection refused |
+| DbDataKit.Server.Tests.ConsoleDeployTests.A_build_is_staged_in_prod_as_Build_and_stage_asks_like_in_any_channel_and_nothing_is_served_or_checked | DbDataKit.Server.Tests | 3 | 0 | Pull request / kit-test-windows-latest | [2026-12-04](https://github.com/DbDataSync/DbDataKit/actions/runs/47280837942) | Assert.Equal() Failure: Values differ Expected: Tuple (null, 1) Actual: Tuple (1, null) |
 | DbDataKit.Runner.Execution.Tests.SandboxedTaskTests.In_the_launchers_container_a_hosted_task_has_no_network_no_login_and_only_its_folders_and_reaches_its_slot_t... | DbDataKit.Runner.Execution.Tests | 0 | 2 | Sandbox wslc check (Windows Server 2025) / sandbox-wslc | [2026-12-04](https://github.com/DbDataSync/DbDataKit/actions/runs/47257522812) | Failed: TaskFailure { Kind = Permanent, Message = The sandbox launcher did not run the task: The relay in the container of the image dbdatakit-sandbox-dotnet:ci... |
 | DbDataKit.Server.Tests.ConsoleRunnerTests.A_call_that_is_not_a_row_of_the_table_is_refused_for_an_administrator_as_a_console_is_not_their_client(method: "POST",... | DbDataKit.Server.Tests | 0 | 2 | DbDataKit CI / kit-test-windows-latest, Pull request / kit-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47183966145) | DbDataKit.Web.Trust.IncompatibleServerException : The service is draining for a restart or update, so changes are paused. |
 | runner.spec.ts:38 › the console pairs with a runner, runs, pauses and resumes a task, shows a gone instance, and stages and activates a package version with a l... | DbDataKit.Server.Web.Tests | 0 | 2 | Pull request / kit-playwright | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47002100253) | Error: expect(locator).toContainText(expected) failed Locator: locator('[data-testid="runner-task"][data-task="sample/dev/tally"]').getByTestId('runner-task-las... |
@@ -156,13 +157,15 @@ xychart-beta
 | DbDataKit.Delivery.Tests.ViewsExportTaskTests.The_input_sends_one_subscription_now_and_an_unknown_one_fails_the_run(engine: "Postgres") | DbDataKit.Delivery.Tests | 0 | 1 | Pull request / shared-tests-test-ubuntu-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47058617630) | Npgsql.NpgsqlException : Failed to connect to 127.0.0.1:15432 ---- System.Net.Sockets.SocketException : Connection refused |
 | DbDataKit.Runner.Execution.Tests.TaskExecutorTests.A_process_that_crashes_after_its_end_message_keeps_the_outcome_it_reported(engine: "Postgres") | DbDataKit.Runner.Execution.Tests | 1 | 0 | Pull request / shared-tests-test-ubuntu-latest | [2026-12-02](https://github.com/DbDataSync/DbDataKit/actions/runs/46881591630) | Failed: ProcessExited The process exited with code 137 without sending the end message. (exit 137) [Information] Started sample/prod/crashes-after-end version 1... |
 | DbDataKit.Secrets.Windows.Tests.DpapiKeyProtectorTests.A_key_protected_for_the_machine_round_trips_through_a_key_ring | DbDataKit.Secrets.Windows.Tests | 1 | 0 | Pull request / shared-tests-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47050376676) | DbDataKit.Secrets.Store.KeyPermissionException : The secret key directory 'C:\Users\runneradmin\AppData\Local\Temp\dbdata-secrets-40qrqsg2.vou\keys' has an acce... |
+| DbDataKit.Server.Servers.Tests.GroupJoinByTokenTests.Gateways_of_one_group_share_the_key_and_the_ports_and_Runners_of_one_group_share_the_key(engine: "mssql") | DbDataKit.Server.Servers.Tests | 0 | 1 | Pull request / kit-servers | [2026-12-04](https://github.com/DbDataSync/DbDataKit/actions/runs/47273548273) | The server exited with 2 before it answered at https://127.0.0.1:42203/health: The configuration is not valid (1 error(s)): error DBP-106 Gateway:flightsql:list... |
+| DbDataKit.Server.Servers.Tests.GroupJoinByTokenTests.Gateways_of_one_group_share_the_key_and_the_ports_and_Runners_of_one_group_share_the_key(engine: "postgres"... | DbDataKit.Server.Servers.Tests | 0 | 1 | Pull request / kit-servers | [2026-12-04](https://github.com/DbDataSync/DbDataKit/actions/runs/47273548273) | The server exited with 2 before it answered at https://127.0.0.1:35739/health: The configuration is not valid (1 error(s)): error DBP-106 Gateway:flightsql:list... |
 | DbDataKit.Server.Servers.Tests.SyncOnRunnerLoadsTests.A_bulk_load_of_twenty_segments_whose_drain_process_is_killed_after_the_twelfth_is_finished_by_the_next_dra... | DbDataKit.Server.Servers.Tests | 1 | 0 | Pull request / kit-servers | [2026-12-02](https://github.com/DbDataSync/DbDataKit/actions/runs/46961189958) | Waited 120 s for the batch of 20 segments to be completed on the runner. 0.8 s: databases 9.1 s: runtime package installed 9.1 s: connections and replications w... |
 | DbDataKit.Server.Tests.AgentAdministersIdentityHomeTests.An_agent_administers_the_identity_home_as_the_person_and_each_change_waits_for_them | DbDataKit.Server.Tests | 0 | 1 | Pull request / kit-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47058617630) | System.UnauthorizedAccessException : Access to the path 'b9388252c6effcc40c0469bb2be3de3968ca2a' is denied. |
 | DbDataKit.Server.Tests.ConsoleConfigRepositoryTests.Reverting_a_commit_restores_the_file | DbDataKit.Server.Tests | 0 | 1 | Pull request / kit-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47058617630) | Assert.Equal() Failure: Strings differ ↓ (pos 13) Expected: "connection: 2\nname: crm\nhost: a\n" Actual: "connection: 2\r\nname: crm\r\nhost: a\r\n" ↑ (pos 13) |
-| DbDataKit.Server.Tests.ConsoleDeployTests.A_build_is_staged_in_prod_as_Build_and_stage_asks_like_in_any_channel_and_nothing_is_served_or_checked | DbDataKit.Server.Tests | 1 | 0 | Pull request / kit-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47189632914) | Assert.Equal() Failure: Values differ Expected: Tuple (null, 1) Actual: Tuple (1, null) |
 | DbDataKit.Server.Tests.ConsoleDeployTests.A_package_with_no_preflight_is_served_in_prod_as_before_and_the_deploy_says_nothing_was_checked | DbDataKit.Server.Tests | 0 | 1 | Pull request / kit-test-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47159076675) | DbDataKit.Web.Trust.PairingFailedException : 127.0.0.1:57054 could not be reached for pairing (TaskCanceledException). ---- System.Threading.Tasks.TaskCanceledE... |
 | DbDataKit.Server.Tests.ConsoleFederationTests.One_person_signs_in_to_two_consoles_and_is_the_same_user_in_both_servers_audit | DbDataKit.Server.Tests | 1 | 0 | Pull request / kit-test-windows-latest | [2026-12-02](https://github.com/DbDataSync/DbDataKit/actions/runs/46947360734) | Assert.NotNull() Failure: Value is null |
 | DbDataKit.Server.Tests.ServerStartupTests.A_listen_setting_that_is_a_list_makes_the_server_listen_on_every_address_of_it | DbDataKit.Server.Tests | 1 | 0 | Pull request / kit-test-ubuntu-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47202265555) | the server stopped instead of serving Startup of dbdatakit 1.0.0 failed at the ports step, at 2026-12-03T21:11:45Z (starting since 2026-12-03T21:11:44Z). Port 3... |
+| identity-home.spec.ts:89 › the serving layer signs a person in with no console running, and the administrator's console signs them in through it | DbDataKit.Server.Web.Tests | 0 | 1 | Pull request / kit-playwright | [2026-12-04](https://github.com/DbDataSync/DbDataKit/actions/runs/47273548273) | Error: https://localhost:8497/health/live did not answer. Output: The configuration is not valid (1 error(s)): error DBP-106 Gateway:flightsql:listen (server.ya... |
 | DbDataKit.Serving.FlightSql.Tests.ServerTests.A_client_may_ask_for_a_compression_and_the_rows_are_the_same(compression: "zstd") | DbDataKit.Serving.FlightSql.Tests | 0 | 1 | Pull request / shared-tests-test-windows-latest | [2026-12-02](https://github.com/DbDataSync/DbDataKit/actions/runs/46965181496) | Grpc.Core.RpcException : Status(StatusCode="Cancelled", Detail="Call canceled by the client.", DebugException="System.OperationCanceledException: The operation ... |
 | DbDataKit.Views.Export.Tests.ExporterTests.The_layouts_paper_is_the_pdfs_page_size | DbDataKit.Views.Export.Tests | 0 | 1 | Pull request / shared-views-export-windows-latest | [2026-12-03](https://github.com/DbDataSync/DbDataKit/actions/runs/47060680138) | DbDataKit.Views.Export.ExportException : the export was cancelled. ---- System.OperationCanceledException : The operation was canceled. |
 | DbDataKit.Views.Tests.WidgetSchemaTests.Every_bad_widget_map_the_schema_can_express_is_invalid_under_it_and_the_others_are_valid_so_the_cases_say_so_honestly | DbDataKit.Views.Tests | 1 | 0 | Shared CI / shared-tests-test-ubuntu-latest | [2026-12-02](https://github.com/DbDataSync/DbDataKit/actions/runs/46947008412) | widgets/bad/image-by-url.json is valid under the schema; the case says schema: true |
