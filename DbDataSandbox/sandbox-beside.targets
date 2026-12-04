@@ -26,7 +26,8 @@
   <Target Name="SandboxLauncherIntoPublish" AfterTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="CopySandboxLauncher">
     <ItemGroup>
       <_SandboxFile Include="$(_SandboxDir)**\*" />
-      <ResolvedFileToPublish Include="@(_SandboxFile)" RelativePath="sandbox\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+      <!-- the launcher is a program of its own: a single-file publish of the service must not bundle its files into the service's -->
+      <ResolvedFileToPublish Include="@(_SandboxFile)" RelativePath="sandbox\%(RecursiveDir)%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
     </ItemGroup>
   </Target>
 </Project>
