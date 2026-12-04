@@ -334,7 +334,7 @@ public static class GatewayConfiguration
             {
                 if (list.Count == 0 && section.GetSection(key) is { Value: { Length: > 0 } one }) list.Add(one);
             }
-            Single("Listen", options.Listen);
+            Single("FlightSql:Listen", options.FlightSql.Listen);
             Single("Public:Listen", options.Public.Listen);
             Single("Management:Listen", options.Management.Listen);
             Single("Identity:Listen", options.Identity.Listen);

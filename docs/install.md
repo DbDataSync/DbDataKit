@@ -170,7 +170,7 @@ Where `health check` asks, with no `--url`:
 - The file cannot be read, or its `listen:` line is not an address: the check asks nothing and exits 1. It names the file and `--url`, because
   another program could answer on the default address and the check would then report the wrong server.
 
-The Gateway's `health check` asks its `listen` address from `config/server.yaml` in its data folder, which `--repo` names in the same way.
+The Gateway's `health check` asks its Flight SQL address (`flightsql.listen`) from `config/server.yaml` in its data folder, which `--repo` names in the same way.
 
 Example: on a Runner whose `listen:` line is `https://127.0.0.1:7841`, `dbdatarunner health check` asks `https://127.0.0.1:7841/health/live` and
 prints `healthy: HTTP 200`. On Linux the Runner's folder is closed to every user but the service's, so the same command run by another user
@@ -202,18 +202,19 @@ listen: [https://0.0.0.0:7841, https://127.0.0.1:9443]   # a list: the server li
 - A list and a single address mean the same thing in every file, on the command line (`--listen https://127.0.0.1:7841;https://127.0.0.1:9443`) and in an
   environment variable. The first address of a list is the one a server reports to the console.
 - A file with `port` or `address` in place of `listen` is refused naming the file and the setting; there is no other spelling.
+- The Gateway has no top-level `listen`: Flight SQL's address is `flightsql.listen`, and a file, an environment variable or a flag that sets the top-level one is refused naming `flightsql.listen`.
 
-**The Gateway's listeners.** A Gateway has three listeners by default: the public HTTPS listener (`public.listen`), Flight SQL (`listen`) and the management
+**The Gateway's listeners.** A Gateway has three listeners by default: the public HTTPS listener (`public.listen`), Flight SQL (`flightsql.listen`) and the management
 API (`management.listen`, on the loopback address). None has a fixed port. A listener with no `listen` takes the first free port of the Gateway's block, 7820 to
 7839, at the first start, in that order, and the Gateway writes it to `config/server.yaml` once it listens on it. A Gateway started with no settings therefore listens
 on 7820, 7821 and 7822, or the next free ports, and on the same three after every restart. A module (`apps`, `identity`, `store`, `views`, `feeds`, `mcp`)
 has a `listen` of its own only when the administrator writes one (`apps.listen`, `rest.listen` for feeds); without it the module answers on the public listener.
 
 The ports step of the start checks every address of every listener. A port that another program holds, or that Windows excludes, fails the step, and the failure file
-names the port and the excluded ranges; the Gateway never moves a port it was given. A container sets the ports it publishes itself (`DBDATAKIT_Gateway__Listen=https://0.0.0.0:7821` in the image). The image does not set the public
+names the port and the excluded ranges; the Gateway never moves a port it was given. A container sets the ports it publishes itself (`DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821` in the image). The image does not set the public
 listener, so inside the container it takes 7820 and is not published.
 
-When a further Gateway joins an existing group, the join hands it the ports of the group's first instance: those of `public.listen`, `listen` and
+When a further Gateway joins an existing group, the join hands it the ports of the group's first instance: those of `public.listen`, `flightsql.listen` and
 `management.listen`, as the first instance reported them when it joined. The new instance keeps an address of its own and takes the scheme and the port
 from the group:
 
@@ -224,13 +225,13 @@ The instance writes the result to its `config/server.yaml` and its listeners sta
 the ports step naming the port, listens on nothing, and never picks another. So every instance of a group listens on the same ports, and a client or a
 balancer set for one instance is right for all of them.
 
-A `listen` given on the command line or in an environment variable (the image's `DBDATAKIT_Gateway__Listen`) still wins over the file, so an instance
+A `listen` given on the command line or in an environment variable (the image's `DBDATAKIT_Gateway__FlightSql__Listen`) still wins over the file, so an instance
 started with one keeps the port it was given. A port that an administrator changes by hand on the first instance reaches a new instance only after the
 first instance joins again.
 
 Example: the first Gateway of group `sales` takes 7820, 7821 and 7822 for its public, Flight SQL and management listeners (or the next free values) and
 pins them, with Flight SQL on `https://10.0.0.5:7821`. A second instance joined to `sales` on another machine, with no settings, gets 7820, 7821 and 7822
-from its join and writes `listen: https://0.0.0.0:7821`. It does not write `https://10.0.0.5:7821`, because that is the first machine's address and the
+from its join and writes `flightsql: { listen: https://0.0.0.0:7821 }`. It does not write `https://10.0.0.5:7821`, because that is the first machine's address and the
 second machine cannot listen on it. If 7821 is held on the second machine, its `startup-failure-dbdatagateway.txt` names 7821 (and the program holding
 it, if Windows says) and the instance does not start until the port is freed.
 

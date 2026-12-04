@@ -410,7 +410,7 @@ public static class GatewayHost
                     kestrel.ApplicationServices.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"), secrets: kestrel.ApplicationServices.GetRequiredService<SecretsRuntime>(),
                     group: kestrel.ApplicationServices.GetRequiredService<GroupCertificate>()));
             if (GatewayModules.Has(options, GatewayModules.FlightSql))
-                foreach (var url in GatewayListeners.Parsed(options.Listen))
+                foreach (var url in GatewayListeners.Parsed(options.FlightSql.Listen))
                     kestrel.Listen(url.Address, url.Port, listen =>
                     {
                         listen.Protocols = HttpProtocols.Http2;

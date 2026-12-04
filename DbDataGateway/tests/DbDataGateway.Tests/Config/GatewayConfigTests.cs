@@ -58,7 +58,7 @@ public sealed class GoldenCorpusTests
     [Fact]
     public void Unknown_keys_are_tolerated_only_when_asked_for()
     {
-        const string json = """{ "Gateway": { "Listen": "https://127.0.0.1:9100", "Management": { "Enabld": 1 }, "FromTheFuture": true } }""";
+        const string json = """{ "Gateway": { "FlightSql": { "Listen": "https://127.0.0.1:9100" }, "Management": { "Enabld": 1 }, "FromTheFuture": true } }""";
         Assert.False(ConfigTestSupport.LoadJson(json).Ok);
 
         foreach (var load in new[]
@@ -144,7 +144,7 @@ public sealed class ShippedFilesTests
         // A file as written by any earlier release: PascalCase keys, no SchemaVersion.
         var load = ConfigTestSupport.LoadJson("""
             { "Gateway": {
-                "Listen": "https://0.0.0.0:8815",
+                "FlightSql": { "Listen": "https://0.0.0.0:8815" },
                 "Tls": { "Mode": "SelfSigned", "Hostnames": [ "a.example.com" ] },
                 "Compression": { "Mode": "Arrow", "Codec": "zstd", "Level": 3, "AllowClientOverride": true },
                 "Auth": { "SessionIdleMinutes": 30, "SessionMaxHours": 12, "AllowPassThrough": true },
@@ -184,10 +184,10 @@ public sealed class CaseInsensitiveBindingTests
     [Fact]
     public void Later_sources_win_and_the_origin_says_which()
     {
-        using var file = TempFile.Create("""{ "Gateway": { "Listen": "https://127.0.0.1:9001" } }""");
+        using var file = TempFile.Create("""{ "Gateway": { "FlightSql": { "Listen": "https://127.0.0.1:9001" } } }""");
         var root = new ConfigurationBuilder()
             .AddJsonFile(file.Path, false, false)
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Gateway:Listen:0"] = "https://127.0.0.1:9002" })
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Gateway:FlightSql:Listen:0"] = "https://127.0.0.1:9002" })
             .Build();
         var load = GatewayConfig.Load(root);
         Assert.Equal(9002, DbDataGateway.Server.Hosting.GatewayListeners.Parsed(load.Value!.Listen).First().Port);

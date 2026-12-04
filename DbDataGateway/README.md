@@ -96,7 +96,7 @@ removes it ([docs/install.md](../docs/install.md), "Logs and the startup-failure
 
 The gateway answers `GET /health`, `/health/live`, `/health/ready` and `/version` on its HTTP/2 listener, and on stop waits for
 running queries (`Gateway:Hosting:DrainSeconds`, default 30) before shutting down. `Gateway:Hosting:MaxConcurrentRequests`
-(default 1000) caps in-flight requests; further ones get 503. `dbdatagateway health check` probes the local gateway on the `listen` address of its settings (`--repo` names its data folder; HTTP/2, TLS
+(default 1000) caps in-flight requests; further ones get 503. `dbdatagateway health check` probes the local gateway on the `flightsql.listen` address of its settings (`--repo` names its data folder; HTTP/2, TLS
 certificate accepted for loopback only) and exits 0 or 1, for a container HEALTHCHECK.
 
 ## Server info (GetSqlInfo)
@@ -179,7 +179,7 @@ A data source is the same file a Sync or Build connection is (`schema: connectio
 
 `service install` creates `server.yaml` with only `schemaVersion: 2` if there is none. Defaults are in the code, not in a shipped file, and
 `config.example/` beside the executable has one example of each file with every option. Keys are camelCase in the files (matched ignoring case).
-Layers, lowest first: the files, `DBDATAKIT_` environment variables (`DBDATAKIT_Gateway__Listen=https://0.0.0.0:9000`; the other `DBDATAKIT_*` variables of the suite, such as `DBDATAKIT_DATA`, are not under `Gateway` and are ignored here), the command line (`--Gateway:Listen=https://0.0.0.0:9000`).
+Layers, lowest first: the files, `DBDATAKIT_` environment variables (`DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:9000`; the other `DBDATAKIT_*` variables of the suite, such as `DBDATAKIT_DATA`, are not under `Gateway` and are ignored here), the command line (`--Gateway:FlightSql:Listen=https://0.0.0.0:9000`).
 `DataDirectory` itself comes from the command line, the environment or the default, never from a file, since the files live in it. Data sources,
 compression and auth settings reload without a restart; the listener and certificate need one.
 
@@ -267,7 +267,7 @@ The gateway can serve the install's **identity home** (plan 20, O06): who people
 
 The configuration is the files above, with the same environment and command line overrides as before. It is read through the shared `DbDataKit.Config` strict binder, so a typo is no longer ignored:
 
-* **Strict at startup.** An unknown key (`Gateway:Listen:Prot`), a value of the wrong type, a number out of range, a
+* **Strict at startup.** An unknown key (`Gateway:FlightSql:Listen:Prot`), a value of the wrong type, a number out of range, a
   user that names an undefined data source, `Tls.Mode` `File` without `CertificatePath`, `Bitness` `x86` with a
   provider other than `odbc`, `PassThrough` on DuckDB, an unknown provider, a duplicate or empty user name, a codec the
   compression mode does not support, JWT without `Audience`, ... all stop the service before it listens. Every problem is
@@ -275,7 +275,7 @@ The configuration is the files above, with the same environment and command line
   `cli:args`) and, for unknown keys, a "did you mean" suggestion. Secret values are never printed.
   The process exits with **code 2** (the same code as a command line usage error); scripts and service managers can rely on it.
 * **Case-insensitive, unchanged keys.** Keys are matched ignoring case, exactly as before, so every existing file and
-  override (`DBDATAKIT_Gateway__Listen`, `Gateway__Tls__Mode`, `--Gateway:Listen=https://0.0.0.0:9000`) keeps working, booleans may
+  override (`DBDATAKIT_Gateway__FlightSql__Listen`, `Gateway__Tls__Mode`, `--Gateway:FlightSql:Listen=https://0.0.0.0:9000`) keeps working, booleans may
   still be written `True`. The example and the starter file are checked by the test suite.
 * **Reloads keep the last good configuration.** An edit of a configuration file that is invalid (syntax error, unknown key,
   failed validation) is rejected with an error in the log naming the problems, and the running service keeps using the last

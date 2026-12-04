@@ -267,7 +267,7 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
             StorePort = FreePort();
             var settings = new Dictionary<string, string?>
             {
-                ["Gateway:DataDirectory"] = _dir, ["Gateway:Management:Enabled"] = "false", ["Gateway:Listen"] = "https://127.0.0.1:0", ["Gateway:DefinitionPollSeconds"] = "1",
+                ["Gateway:DataDirectory"] = _dir, ["Gateway:Management:Enabled"] = "false", ["Gateway:FlightSql:Listen"] = "https://127.0.0.1:0", ["Gateway:DefinitionPollSeconds"] = "1",
                 ["Gateway:Modules:0"] = "flightsql", ["Gateway:Modules:1"] = "feeds", ["Gateway:Modules:2"] = "mcp", ["Gateway:Modules:3"] = "views", ["Gateway:Modules:4"] = "store",
                 ["Gateway:Store:Listen"] = $"https://127.0.0.1:{StorePort}",
                 ["Gateway:Rest:Listen"] = $"https://127.0.0.1:{FeedsPort}",

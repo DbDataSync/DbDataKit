@@ -156,7 +156,7 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
             foreach (var value in values)
                 if (ListenUrl.TryParse(value, out var url, out _)) listeners.Add((key, subject, possessive, url!.Port));
         }
-        if (GatewayModules.Has(o, GatewayModules.FlightSql)) Add("Listen", "The Flight listener", "the Flight listener's", o.Listen);
+        if (GatewayModules.Has(o, GatewayModules.FlightSql)) Add("FlightSql.Listen", "The Flight listener", "the Flight listener's", o.FlightSql.Listen);
         if (o.Management.Enabled) Add("Management.Listen", "The management API", "the management API's", o.Management.Listen);
         void Own(string module, IReadOnlyList<string> values, string key, string subject, string possessive)
         {
@@ -286,7 +286,7 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
     private static void ValidateListenAndTls(GatewayOptions o, IConfigValidationContext cx)
     {
         // Flight SQL is https with a certificate and plain http only when TLS is off
-        var flight = ParseListen(cx, "Listen", o.Listen, o.Tls.Mode == TlsMode.None ? "http" : "https");
+        var flight = ParseListen(cx, "FlightSql.Listen", o.FlightSql.Listen, o.Tls.Mode == TlsMode.None ? "http" : "https");
         var address = flight.Count > 0 ? flight[0].Address : null;
 
         switch (o.Tls.Mode)

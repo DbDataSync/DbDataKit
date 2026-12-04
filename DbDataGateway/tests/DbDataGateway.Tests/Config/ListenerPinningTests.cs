@@ -67,7 +67,7 @@ public sealed class ListenerPinningTests : IDisposable
             var node = path.Split('.').Aggregate((YamlNode?)root, (n, key) => (n as YamlMapping)?.Get(key));
             return (node as YamlScalar)?.Value ?? "";
         }
-        return [Get("public.listen"), Get("listen"), Get("management.listen")];
+        return [Get("public.listen"), Get("flightsql.listen"), Get("management.listen")];
     }
 
     private static int PortOf(string address) => ListenUrl.Parse(address).Port;
@@ -112,7 +112,7 @@ public sealed class ListenerPinningTests : IDisposable
     public async Task A_written_address_is_not_moved_and_only_the_listeners_without_one_are_chosen()
     {
         Directory.CreateDirectory(GatewayConfigFile.DirectoryIn(_dir));
-        File.WriteAllText(Settings, "# mine\nlisten: https://127.0.0.1:0\n");
+        File.WriteAllText(Settings, "# mine\nflightsql: { listen: https://127.0.0.1:0 }\n");
         var found = await StartAsync(["--Gateway:Management:Enabled=false"], null);
         Assert.Equal("https://127.0.0.1:0", found[1]);
         Assert.Contains("# mine", File.ReadAllText(Settings));
@@ -121,7 +121,7 @@ public sealed class ListenerPinningTests : IDisposable
     [Fact]
     public async Task A_configured_address_whose_port_is_held_fails_the_ports_step_naming_the_port_for_each_listener()
     {
-        foreach (var setting in new[] { "--Gateway:Public:Listen", "--Gateway:Listen", "--Gateway:Management:Listen" })
+        foreach (var setting in new[] { "--Gateway:Public:Listen", "--Gateway:FlightSql:Listen", "--Gateway:Management:Listen" })
         {
             using var held = new TcpListener(IPAddress.Loopback, 0);
             if (OperatingSystem.IsWindows()) held.ExclusiveAddressUse = true;
@@ -161,6 +161,41 @@ public sealed class ListenerPinningTests : IDisposable
         Assert.Contains("`listen`", error.Message);
     }
 
+    [Theory]
+    [InlineData("listen: https://127.0.0.1:9000\n")]
+    [InlineData("listen: [https://127.0.0.1:9000, https://127.0.0.1:9001]\n")]
+    public void A_top_level_listen_is_refused_naming_flightsql_listen(string text)
+    {
+        Directory.CreateDirectory(GatewayConfigFile.DirectoryIn(_dir));
+        File.WriteAllText(Settings, text);
+        var error = Assert.Throws<GatewayConfigException>(() => GatewayHost.Build([$"--Gateway:DataDirectory={_dir}"]));
+        Assert.Contains("flightsql.listen", error.Message);
+        Assert.Contains("server.yaml", error.Message);
+        Assert.DoesNotContain(_dir, error.Message);
+    }
+
+    [Fact]
+    public void A_top_level_listen_flag_is_refused_naming_flightsql_listen()
+    {
+        var error = Assert.Throws<GatewayConfigException>(() => GatewayHost.Build([$"--Gateway:DataDirectory={_dir}", "--Gateway:Listen=http://127.0.0.1:0"]));
+        Assert.Contains("flightsql.listen", error.Message);
+        Assert.Contains("the command line", error.Message);
+    }
+
+    [Fact]
+    public async Task A_Gateway_with_flightsql_listen_listens_there()
+    {
+        var port = TestPorts.Free();
+        Directory.CreateDirectory(GatewayConfigFile.DirectoryIn(_dir));
+        File.WriteAllText(Settings, $"tls: {{ mode: none }}\nflightsql: {{ listen: http://127.0.0.1:{port} }}\nmanagement: {{ enabled: false }}\n");
+        await using var app = GatewayHost.Build([$"--Gateway:DataDirectory={_dir}", "--Gateway:Public:Listen=https://127.0.0.1:0"]);
+        await app.StartAsync();
+        using var client = new System.Net.Sockets.TcpClient();
+        await client.ConnectAsync(System.Net.IPAddress.Loopback, port);
+        Assert.True(client.Connected);
+        await app.StopAsync();
+    }
+
     [Fact]
     public void An_old_environment_variable_or_flag_is_refused_naming_where_it_came_from()
     {
@@ -177,11 +212,11 @@ public sealed class ListenerPinningTests : IDisposable
         string[] two = ["https://127.0.0.1:9102", "https://127.0.0.1:9103"];
         Directory.CreateDirectory(GatewayConfigFile.DirectoryIn(_dir));
         File.WriteAllText(Settings,
-            $"listen: {one}\npublic: {{ listen: [{two[0]}, {two[1]}] }}\nmanagement: {{ listen: https://127.0.0.1:9104 }}\nmodules: [flightsql, identity, apps, store, views, feeds, mcp]\n"
+            $"flightsql: {{ listen: {one} }}\npublic: {{ listen: [{two[0]}, {two[1]}] }}\nmanagement: {{ listen: https://127.0.0.1:9104 }}\nmodules: [flightsql, identity, apps, store, views, feeds, mcp]\n"
             + "identity: { listen: https://127.0.0.1:9105 }\napps: { listen: [https://127.0.0.1:9106, https://127.0.0.1:9107], home: { clientId: test } }\nstore: { listen: https://127.0.0.1:9108 }\n"
             + "views: { listen: https://127.0.0.1:9109 }\nmcp: { listen: https://127.0.0.1:9110 }\nrest: { listen: https://127.0.0.1:9111 }\n");
         var o = GatewayConfiguration.LoadOptions(_dir);
-        Assert.Equal([one], o.Listen);
+        Assert.Equal([one], o.FlightSql.Listen);
         Assert.Equal(two, o.Public.Listen);
         Assert.Equal(["https://127.0.0.1:9104"], o.Management.Listen);
         Assert.Equal(["https://127.0.0.1:9105"], o.Identity.Listen);
@@ -192,7 +227,7 @@ public sealed class ListenerPinningTests : IDisposable
         Assert.Equal(["https://127.0.0.1:9111"], o.Rest.Listen);
         // the strict loader (the server's own) reads the same, as a scalar and as a list
         var strict = GatewayConfig.Load(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Add(new GatewayConfigDirectorySource(GatewayConfigFile.DirectoryIn(_dir))).Build());
-        Assert.Equal([one], strict.Value!.Listen);
+        Assert.Equal([one], strict.Value!.FlightSql.Listen);
         Assert.Equal(two, strict.Value.Public.Listen);
         Assert.DoesNotContain(strict.Diagnostics, d => d.Severity == ConfigSeverity.Error);
     }

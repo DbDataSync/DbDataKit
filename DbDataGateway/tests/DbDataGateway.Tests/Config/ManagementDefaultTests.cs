@@ -29,7 +29,7 @@ public sealed class ManagementDefaultTests : IDisposable
         var options = new GatewayOptions();
         Assert.True(options.Management.Enabled);
         Assert.Empty(options.Management.Listen);
-        Assert.Empty(options.Listen);
+        Assert.Empty(options.FlightSql.Listen);
         Assert.Empty(options.Public.Listen);
         Assert.Equal(TlsMode.SelfSigned, options.Tls.Mode);
         Assert.False(options.Management.LocalChannel);
@@ -43,7 +43,7 @@ public sealed class ManagementDefaultTests : IDisposable
         await using var app = await TestPorts.StartAsync(() =>
         {
             managementPort = FreePort();
-            return GatewayHost.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Listen=https://127.0.0.1:0", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}"]);
+            return GatewayHost.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}"]);
         });
         var flight = new Uri(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First(a => !a.Contains($":{managementPort}")));
         var management = new Uri($"https://127.0.0.1:{managementPort}");
@@ -61,7 +61,7 @@ public sealed class ManagementDefaultTests : IDisposable
     public async Task With_management_disabled_nothing_listens_on_the_management_port()
     {
         var managementPort = FreePort();
-        await using var app = GatewayHost.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Listen=https://127.0.0.1:0", "--Gateway:Management:Enabled=false", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}"]);
+        await using var app = GatewayHost.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", "--Gateway:Management:Enabled=false", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}"]);
         await app.StartAsync();
         var addresses = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses;
         Assert.DoesNotContain(addresses, a => a.Contains($":{managementPort}"));
@@ -73,7 +73,7 @@ public sealed class ManagementDefaultTests : IDisposable
     [Fact]
     public void Tls_none_with_the_management_api_on_by_default_is_refused_naming_both_fixes()
     {
-        using var file = TempConfig.Create(("server.yaml", "tls: { mode: none }\nlisten: http://127.0.0.1:9000\n"));   // says nothing about management
+        using var file = TempConfig.Create(("server.yaml", "tls: { mode: none }\nflightsql: { listen: http://127.0.0.1:9000 }\n"));   // says nothing about management
         var load = ConfigTestSupport.LoadDirectory(file.Directory);
         Assert.False(load.Ok);
         var text = ConfigTestSupport.Format(load);
@@ -81,7 +81,7 @@ public sealed class ManagementDefaultTests : IDisposable
         Assert.Contains("SelfSigned, File or Store", text);
         Assert.Contains("management.enabled: false", text);
 
-        using var off = TempConfig.Create(("server.yaml", "tls: { mode: none }\nlisten: http://127.0.0.1:9000\nmanagement: { enabled: false }\n"));
+        using var off = TempConfig.Create(("server.yaml", "tls: { mode: none }\nflightsql: { listen: http://127.0.0.1:9000 }\nmanagement: { enabled: false }\n"));
         Assert.True(ConfigTestSupport.LoadDirectory(off.Directory).Ok);
     }
 

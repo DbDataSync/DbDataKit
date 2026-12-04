@@ -17,7 +17,7 @@ public sealed class GroupListenersTests : IDisposable
     private static readonly Dictionary<string, string[]> Group = new()
     {
         ["public.listen"] = ["https://0.0.0.0:7820"],
-        ["listen"] = ["https://0.0.0.0:7821"],
+        ["flightsql.listen"] = ["https://0.0.0.0:7821"],
         ["management.listen"] = ["https://127.0.0.1:7822"],
         ["apps.listen"] = ["https://0.0.0.0:7830"],
     };
@@ -26,7 +26,7 @@ public sealed class GroupListenersTests : IDisposable
     {
         var options = new GatewayOptions();
         options.Public.Listen = publicListen is null ? [] : [publicListen];
-        options.Listen = listen is null ? [] : [listen];
+        options.FlightSql.Listen = listen is null ? [] : [listen];
         options.Management.Listen = management is null ? [] : [management];
         return options;
     }
@@ -39,7 +39,7 @@ public sealed class GroupListenersTests : IDisposable
         Assert.Equal(new Dictionary<string, string>
         {
             ["public.listen"] = "https://0.0.0.0:7820",
-            ["listen"] = "https://0.0.0.0:7821",
+            ["flightsql.listen"] = "https://0.0.0.0:7821",
             ["management.listen"] = "https://127.0.0.1:7822",
         }, taken);
     }
@@ -50,7 +50,7 @@ public sealed class GroupListenersTests : IDisposable
         var taken = GatewayListeners.FromGroup(Own("https://10.0.0.6:7825", "https://10.0.0.6:7826", "https://127.0.0.2:7827"), Group).ToDictionary(t => t.Setting, t => t.Urls.Single().ToString());
 
         Assert.Equal("https://10.0.0.6:7820", taken["public.listen"]);
-        Assert.Equal("https://10.0.0.6:7821", taken["listen"]);
+        Assert.Equal("https://10.0.0.6:7821", taken["flightsql.listen"]);
         Assert.Equal("https://127.0.0.2:7822", taken["management.listen"]);
     }
 
@@ -80,7 +80,7 @@ public sealed class GroupListenersTests : IDisposable
         var file = Path.Combine(_folder, "server.yaml");
         File.WriteAllText(file, "schemaVersion: 2\n");
 
-        GatewayListeners.TakeGroup(file, Own(), new Dictionary<string, string[]> { ["listen"] = ["https://0.0.0.0:7821", "https://0.0.0.0:9443"] });
+        GatewayListeners.TakeGroup(file, Own(), new Dictionary<string, string[]> { ["flightsql.listen"] = ["https://0.0.0.0:7821", "https://0.0.0.0:9443"] });
 
         Assert.Contains("[\"https://0.0.0.0:7821\", \"https://0.0.0.0:9443\"]", File.ReadAllText(file));
     }
@@ -91,7 +91,7 @@ public sealed class GroupListenersTests : IDisposable
         var reported = GatewayListeners.Reported(Own("https://0.0.0.0:7820", "https://0.0.0.0:7821", "https://127.0.0.1:7822"));
 
         Assert.Equal(["https://0.0.0.0:7820"], reported["public.listen"]);
-        Assert.Equal(["https://0.0.0.0:7821"], reported["listen"]);
+        Assert.Equal(["https://0.0.0.0:7821"], reported["flightsql.listen"]);
         Assert.Equal(["https://127.0.0.1:7822"], reported["management.listen"]);
         Assert.Equal(3, reported.Count);
     }

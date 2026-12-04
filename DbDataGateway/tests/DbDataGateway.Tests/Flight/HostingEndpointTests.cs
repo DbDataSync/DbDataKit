@@ -21,7 +21,7 @@ public sealed class HostingEndpointTests : IAsyncLifetime
         Directory.CreateDirectory(_dir);
         var settings = new Dictionary<string, string?>
         {
-            ["Gateway:Listen"] = "https://127.0.0.1:0",
+            ["Gateway:FlightSql:Listen"] = "https://127.0.0.1:0",
             ["Gateway:DataDirectory"] = _dir,
             ["Gateway:Tls:Mode"] = "SelfSigned",
             ["Gateway:Management:Enabled"] = "false",

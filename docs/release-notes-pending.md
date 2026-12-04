@@ -658,3 +658,7 @@ example the variable names of plan 33 SC31a).
   /api/agents/clients` registers the client through its external model connection, and `POST /api/agents/clients/<id>/tokens` issues its token.
   `GET /api/agents/clients` lists each client with its tokens. `DELETE /api/agents/tokens/<id>` still revokes a token. What to do: in a script
   that posted a name to `/api/agents/tokens`, register the client once and issue its tokens through the client's id.
+
+## Flight SQL's listener is `flightsql.listen`
+
+- **The Gateway's Flight SQL address moves from the top-level `listen` to `flightsql: { listen: ... }`, like every other listener of the Gateway (`public.listen`, `management.listen`, `<module>.listen`).** A `server.yaml`, an environment variable (`DBDATAKIT_Gateway__Listen`) or a flag (`--Gateway:Listen=`) that still sets the top-level `listen` stops the Gateway, and the message names `flightsql.listen` and where the old setting was written. A further Gateway joining a group whose first instance runs an earlier release does not take that instance's Flight SQL port. What to do: in `config/server.yaml` write `flightsql: { listen: https://0.0.0.0:7821 }` for `listen: https://0.0.0.0:7821` (the pinned port the first start wrote, too); in a compose file or a container, `DBDATAKIT_Gateway__FlightSql__Listen` for `DBDATAKIT_Gateway__Listen`; on the command line, `--Gateway:FlightSql:Listen=` for `--Gateway:Listen=`. The container image sets the new variable.

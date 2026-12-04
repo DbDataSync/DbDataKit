@@ -76,12 +76,8 @@ public sealed class GatewayOptions
     /// <summary>The <c>feeds</c> module (plan 14a SL31, <c>rest:</c> in <c>server.yaml</c>): saved queries and semantic requests as JSON, CSV or Arrow IPC over HTTP on a listener of its own. Off unless <c>Modules</c> lists <c>feeds</c>.</summary>
     public RestModuleOptions Rest { get; set; } = new();
 
-    /// <summary>
-    /// Where Flight SQL listens: one address, or a list of them (<c>https://0.0.0.0:7821</c>; <c>http</c> only with <c>tls.mode: None</c>). Empty (the default): the first start takes a free port of the Gateway's block
-    /// and writes it here. A port of 0 lets the system choose one (tests).
-    /// </summary>
-    [ConfigKey(ScalarOrList = true)]
-    public List<string> Listen { get; set; } = [];
+    /// <summary>The Flight SQL listener (<c>flightsql:</c>): where Arrow Flight SQL clients connect, on a port of its own.</summary>
+    public FlightSqlListenerOptions FlightSql { get; set; } = new();
 
     /// <summary>The public HTTPS listener (<c>public:</c>): the one address end users reach the identity home, apps, store, views, feeds and MCP at, each under its path prefix. A module with a <c>port</c> of its own is not on it.</summary>
     public PublicListenerOptions Public { get; set; } = new();
@@ -609,6 +605,18 @@ public sealed class PublicListenerOptions
 {
     /// <summary>
     /// Where it listens: one https address, or a list of them (<c>https://0.0.0.0:7820</c>). Empty (the default): the first start takes a free port of the Gateway's block on every address and writes it here.
+    /// </summary>
+    [ConfigKey(ScalarOrList = true)]
+    public List<string> Listen { get; set; } = [];
+}
+
+/// <summary>The Flight SQL listener (<c>flightsql:</c> in <c>server.yaml</c>), set like every other listener of the Gateway by its one <c>listen</c> setting.</summary>
+[ConfigSchema(Naming = KeyNaming.Verbatim)]
+public sealed class FlightSqlListenerOptions
+{
+    /// <summary>
+    /// Where Flight SQL listens: one address, or a list of them (<c>https://0.0.0.0:7821</c>; <c>http</c> only with <c>tls.mode: None</c>). Empty (the default): the first start takes a free port of the Gateway's block
+    /// and writes it here. A port of 0 lets the system choose one (tests).
     /// </summary>
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];

@@ -38,7 +38,7 @@ public sealed class ModuleHealthTests : IAsyncLifetime
             while (ports.Count < 4) ports.Add(FreePort());
             var p = ports.ToArray();
             app = GatewayHost.Build([
-                $"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Management:Enabled=false", "--Gateway:Listen=https://127.0.0.1:0",
+                $"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Management:Enabled=false", "--Gateway:FlightSql:Listen=https://127.0.0.1:0",
                 "--Gateway:Modules:0=flightsql", "--Gateway:Modules:1=identity", "--Gateway:Modules:2=apps", "--Gateway:Modules:3=store", "--Gateway:Modules:4=views",
                 $"--Gateway:Identity:Listen=https://127.0.0.1:{p[0]}", $"--Gateway:Identity:PublicUrl=https://localhost:{p[0]}",
                 $"--Gateway:Apps:Listen=https://127.0.0.1:{p[1]}", "--Gateway:Apps:Home:ClientId=health-test",

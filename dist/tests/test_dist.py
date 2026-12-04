@@ -564,7 +564,7 @@ class GatewayContainerManagementTests(unittest.TestCase):
         lines = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
         code = "\n".join(lines)
         self.assertIn("DBDATAKIT_Gateway__Management__Listen=https://127.0.0.1:7822", code)
-        self.assertIn("DBDATAKIT_Gateway__Listen=https://0.0.0.0:7821", code)
+        self.assertIn("DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821", code)
         self.assertNotIn("Management__Enabled=false", code)         # on by default is the owner's decision (D15)
         self.assertEqual([line for line in lines if line.startswith("EXPOSE")], ["EXPOSE 7821"])
 
