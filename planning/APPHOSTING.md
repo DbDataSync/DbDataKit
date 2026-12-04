@@ -23,6 +23,70 @@ The subject also holds two tasks outside this design: app code in child processe
 
 on real hosts.
 
+## Terms
+
+| Term | Meaning |
+| --- | --- |
+| host name | A DNS name the Gateway answers for, with the certificate it serves for that name. Any listener that uses names uses the same host names. |
+| host binding | The link of a host name to what answers on it (an app instance, portals included, or the Flight SQL listener) and to its certificate. |
+| default app host | The host binding marked as where apps are served by default. It is an ordinary binding with a mark. |
+| listener | A port the Gateway accepts connections on, with its own addresses (IP and port), protocol and rules. |
+| public listener | The HTTPS listener for browsers and HTTP APIs. |
+| module | A built-in Gateway feature served on the public listener: identity, store, views, feeds, MCP, apps. |
+| module path | The path a module is served under, set by an administrator. |
+| app | An authored, packaged web application. |
+| app instance | One publication of an app, with its settings, data bindings, roles and host bindings. |
+| portal | An app that frames other app instances under one header and home page. |
+| mount path | The path an app instance is placed at inside a portal. |
+| app frame | The Gateway's page at an instance's address: it runs the app in a sandboxed frame, hands it tokens, and draws the header around it. |
+| default portal | How the app frame draws its header and home when the portal an instance belongs to cannot be used, for example when it is not approved: plain suite styling instead of the portal's. |
+| console shell | The console's own web interface. It has nothing to do with apps. |
+| reserved names | Names and paths an app, mount path or binding may not take, because a module or the Gateway uses them. |
+| ownership check | Proof that the organisation controls a host name before a binding takes it. |
+| trusted proxy | A proxy or load balancer in front of the Gateway whose forwarded headers are believed. |
+| sign-in return address | The address the identity home sends a person back to after sign-in. |
+
+Not used: "site", "root app", "primary", and "shell" on its own.
+
+## URL examples
+
+Today's behaviour, with a note where the design changes something or a question is open. The default module paths are used throughout.
+
+**A Gateway with no host bindings, reached as `data.example.com`.** The listener listens on an address and port (`public.listen`, for example
+`https://0.0.0.0:443`). Any name that reaches that address gets the same answers: the machine's name, its full DNS name, an alias such as
+`data.example.com`, or the IP itself. The browser trusts the connection only for names on the Gateway's certificate: by default a self-signed one
+with the machine's name, its full DNS name, `localhost`, the loopback addresses and every name in `tls.hostnames`; otherwise the certificate the
+administrator configured.
+
+| URL | What answers | What it serves |
+| --- | --- | --- |
+| `https://data.example.com/` | the public listener | a JSON 404 (changes once a default app host is set, below) |
+| `/health/live` | the public listener | "Healthy", for load balancers |
+| `/identity/...` | identity module | sign-in pages (HTML), the OpenID Connect endpoints, and `/identity/api/...` for the sign-in API and access tokens |
+| `/store/api/v1/models/<model>/entities/<entity>/rows` | store module, JSON | master data: read, write, drafts, approvals |
+| `/views/api/v1/dashboards/<name>` | views module, JSON (export returns a file, print an HTML page) | dashboards and reports |
+| `/feeds/api/v1/queries/<model>/<name>` | feeds module, JSON | saved and ad-hoc semantic queries |
+| `/mcp` | MCP module, one MCP endpoint | tools for AI agents |
+| `/apps/sales/` | apps module, the app frame (HTML) | the "sales" app instance |
+| `/apps/sales/_app/...`, `/_token`, `/_data/...` | apps module | the app's files, and its calls made as the signed-in person |
+| `/apps/hub/`, `/apps/hub/reports/` | apps module | the "hub" portal's home, and the instance at mount path `reports` in it |
+| `data.example.com:7821` | Flight SQL listener, gRPC | SQL for BI tools and drivers |
+
+**`sales.example.com` bound to the "sales" instance.** `https://sales.example.com/` serves the sales app at the name's root; `/apps/sales/` on
+`data.example.com` keeps working. Open: which module paths answer on a bound name. Today `/identity` does and the others do not, only because of the
+order the modules start in.
+
+**`data.example.com` marked as the default app host, bound to the "hub" portal.** `https://data.example.com/` serves the hub portal's home, and every
+module path keeps answering on that name. Not built (ENDPOINTS-8).
+
+**Module paths changed** (`apps.path: /a`, `store.path: /data/store`). `/a/sales/` serves the sales app and `/data/store/api/v1/...` the store; the old
+paths answer 404.
+
+**`sql.example.com` bound to the Flight SQL listener.** BI tools connect to `sql.example.com:7821` and get the certificate for that name. Not built.
+
+Open, about path shape: store, views and feeds already put `/api/v1` under their module path; MCP has no API marker, identity mixes pages with
+`/identity/api/...`, and the apps module mixes the app frame with API calls such as `/_token` and `/_data` under each instance's path.
+
 ## What exists today
 
 - App address bindings on the apps listener (`AppAddress`, `AppAddresses`: name, kind, path, certificate secrets, primary; `app-instance` format 2),
