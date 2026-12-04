@@ -119,6 +119,9 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
 - **Trusted proxies are the public listener's.** `public.trustedProxies` lists the proxies whose forwarded headers (`X-Forwarded-Host`, `-Proto`,
   `-For`) are believed. The listener applies them once, before it routes by host name, so every module sees the real host name, scheme and client
   address. `apps.trustedProxies` goes.
+- **Sign-in return addresses.** Each bound name's return address is `https://<name>/-/apps/-/callback`. With the identity home on this Gateway, the
+  Gateway registers them whenever bindings change. With the identity home on another server, the console lists each address to add there and warns
+  while any is missing; the Gateway never writes to another server's identity home.
 
 ## What exists today
 
