@@ -1,9 +1,27 @@
-# APPHOSTING: several sites with their own host names
+# APPHOSTING: host names, modules and apps on the Gatew## Goal
 
-## Goal
+A Gateway, or a group of Gateways, is the one public front door for what people open in a browser or call over HTTPS, so no separate web server or
+proxy rule is needed per thing.
 
-One Gateway serves several sites (apps, portals, views, store) each under its own host name on the public listener, with its own certificate, verified
-ownership of the name, the right sign-in redirects and cookies, behind listed proxies. App code runs in child processes. Sign-in is proven on real hosts.
+- **Listeners.** Each listener has its own addresses (IP and port) and rules: the public listener for browsers and HTTP APIs, the Flight SQL listener
+  for SQL clients, and the management listener for the console.
+- **Modules on the public listener.** Each built-in module (sign-in, store, views, feeds, MCP, apps) is served under a module path an administrator can
+  change. A module path or the part under it says when what it serves is an API.
+- **Apps.** An app is published as an app instance, which the Gateway serves with sign-in, data access as the signed-in person, and a sandbox. No one
+  writes server code to host it.
+- **Host names.** A host name is a name the Gateway answers for, with the certificate it serves for that name. A host binding links a host name to what
+  answers on it: an app instance (portals included) on the public listener, or the Flight SQL listener. A module is never the target of a host binding.
+  Host names and their bindings are one concept, shared by every listener that uses names, even though each listener stays separate.
+- **The default app host.** One host binding may be marked as the default app host. That mark is the only thing that makes it different from other
+  bindings; there is no "root" or "primary" kind.
+- **Certificates.** This subject covers which certificate goes with a host name and serving it when a client asks for that name. Importing, renewing and
+  storing certificates belong to CERTIFICATES.
+- **Nothing takes over the Gateway.** A binding, mount path or app name cannot hide a module or the Gateway's health checks.
+- **One group, one answer.** Host names, bindings and certificates are stored once for the group, so every Gateway in it answers the same way.
+
+The subject also holds two tasks outside this design: app code in child processes (APPHOSTING-7) and sign-in proven on real hosts (APPHOSTING-8).
+
+on real hosts.
 
 ## What exists today
 
