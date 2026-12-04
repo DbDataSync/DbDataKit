@@ -30,6 +30,7 @@ on real hosts.
 | host name | A DNS name the Gateway answers for, with the certificate it serves for that name. Any listener that uses names uses the same host names. |
 | host binding | The link of a host name to what answers on it (an app instance, portals included, or the Flight SQL listener) and to its certificate. |
 | default app host | The host binding marked as where apps are served by default. It is an ordinary binding with a mark. |
+| sign-in host | The host name marked as the identity home's address: the issuer apps check and the name passkeys are tied to. |
 | listener | A port the Gateway accepts connections on, with its own addresses (IP and port), protocol and rules. |
 | public listener | The HTTPS listener for browsers and HTTP APIs. |
 | module | A built-in Gateway feature served on the public listener: identity, store, views, feeds, MCP, apps. |
@@ -92,7 +93,11 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
 - **One list of host names for the group.** It replaces `tls.hostnames`. The Gateway answers each name on the list, and every name serves the modules.
   Each name has its certificate: the self-signed certificate covers every name on the list by default, or an administrator gives one per name. A host
   binding adds something to a name on the list: an app instance at its root, or the Flight SQL listener. `apps.domain` stays as the pattern for app
-  subdomains. `identity.publicUrl` and `apps.publicUrl` become a choice of a name from the list. Every bound name is on the list, so a name cannot be taken by an app without the administrator adding it there.
+  subdomains. `identity.publicUrl` and `apps.publicUrl` become a choice of a name from the list. Every bound name is on the list, so a name cannot be
+  taken by an app without the administrator adding it there.
+- **Two marks on the list.** The sign-in host is the identity home's address: the issuer apps check and the name passkeys are tied to, so moving it
+  makes every person register their passkeys again. The default app host is where links to apps point when no request gives a name. They may be the
+  same name. They replace `identity.publicUrl` and `apps.publicUrl`.
 
 ## What exists today
 
