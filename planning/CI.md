@@ -215,7 +215,7 @@ their own, which merges into `next` with only the repository checks. `main` then
 always succeeds, and `main` is exactly what passed the full run.
 
 Why here: promotion failed twice on 2026-12-03 because `main` moved while it ran. One move was a session's own docs push (run 47195153939); the
-other was planning pushes from another session. The smaller fix, being built now, merges planning-only moves of `main` at promotion instead.
+other was planning pushes from another session. The smaller fix, built since, merges planning-only moves of `main` at promotion instead (`docs/ci-lessons.md`, "The promotion run").
 
 Open questions:
 
