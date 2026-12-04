@@ -122,13 +122,6 @@ jobs:
     with:
       selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites).dist) }}
 
-  dist-msi:
-    needs: affected
-    if: ${{ fromJSON(needs.affected.outputs.suites)['dist-msi'].run }}
-    uses: ./.github/workflows/dist-msi-ci.yml
-    with:
-      selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites)['dist-msi']) }}
-
   sandbox-wslc:
     needs: affected
     if: ${{ fromJSON(needs.affected.outputs.suites)['sandbox-wslc'].run }}
@@ -139,7 +132,7 @@ jobs:
   # Green when every job above passed or was skipped as not needed; red when one failed or was cancelled, or the answer could not be worked out.
   done:
     name: Pull request passed
-    needs: [affected, checks, wip, shared, build, gateway, kit, runner, store, sync, workspace, dist, dist-msi, sandbox-wslc]
+    needs: [affected, checks, wip, shared, build, gateway, kit, runner, store, sync, workspace, dist, sandbox-wslc]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

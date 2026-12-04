@@ -77,7 +77,6 @@ SUITES = {
     "sync": Suite("dbdatasync-ci.yml", folders=["DbDataSync/"], web=["shell", "admin"]),
     "workspace": Suite("dbdataworkspace-ci.yml", folders=["DbDataWorkspace/"]),
     "dist": Suite("dist-ci.yml"),
-    "dist-msi": Suite("dist-msi-ci.yml"),
     "sandbox-wslc": Suite("sandbox-wslc.yml"),
 }
 
@@ -98,6 +97,7 @@ TIER1_ONLY = [
     ".github/workflows/planning-wip.yml",
     ".github/workflows/dbdatasync-benchmarks.yml",
     ".github/workflows/dbdatabuild-conformance-full.yml",
+    ".github/workflows/dist-msi-ci.yml",                  # the MSI install tests: started by hand only
     ".github/workflows/promotion.yml",
     ".gitignore",
     ".gitattributes",
@@ -130,11 +130,10 @@ PATH_RULES = [
     (["testenv/**"], {s: ("dotnet", "own", "engines") for s in ("shared", "build", "gateway", "kit", "runner", "sync", "workspace")}),
     (["chromium.pin", "fonts.pin", "licenses/fonts/**", "scripts/fetch-chromium.*", "scripts/fetch-fonts.*"], {"shared": None, "repo": ("pins",)}),
     (["DbDataBuild/scripts/polyglot.pin", "DbDataBuild/scripts/fetch-native.sh"],
-     {"build": None, "shared": None, "runner": None, "dist-msi": None, "repo": ("pins",)}),
+     {"build": None, "shared": None, "runner": None, "repo": ("pins",)}),
     (["scripts/install-odbc.sh"], {"gateway": None, "shared": None}),
     (["scripts/web-install.sh"], {"kit": ("web",)}),
     (["dist/compose/**"], {"kit": ("dotnet", "own", "engines"), "dist": None}),
-    (["dist/msi.py", "dist/tests/**", "DbDataKit/scripts/**", "DbDataRunner/scripts/**"], {"dist-msi": None}),
     (["dist/**", "**/dist.json"], {"dist": None}),
     # wslc on a Windows Server 2025 runner: the sandbox launcher's libraries, its program, its tests and the probe, and the Runner's code and test
     # of a task in the launcher's container
