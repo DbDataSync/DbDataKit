@@ -106,7 +106,7 @@ public sealed class SingleServerSetupTests
             var settings = Path.Combine(member.DataFolder, member.Service.SettingsFile);
             Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
             await File.WriteAllTextAsync(settings, member.Service == SuiteServices.Gateway
-                ? $"schemaVersion: 2\nlisten: https://127.0.0.1:{Programs.FreePort()}\npublic: {{ listen: https://127.0.0.1:{Programs.FreePort()} }}\nmanagement: {{ enabled: true, listen: https://127.0.0.1:{ports[member.Service]}, localChannel: false }}\n"
+                ? $"schemaVersion: 2\nflightsql: {{ listen: https://127.0.0.1:{Programs.FreePort()} }}\npublic: {{ listen: https://127.0.0.1:{Programs.FreePort()} }}\nmanagement: {{ enabled: true, listen: https://127.0.0.1:{ports[member.Service]}, localChannel: false }}\n"
                 : $"listen: https://127.0.0.1:{ports[member.Service]}\n");
         }
 

@@ -29,7 +29,7 @@ public sealed class ConsoleJoinGroupsTests : IDisposable
         TestFolders.Delete(directory);
     }
 
-    private static readonly Dictionary<string, string[]> First = new() { ["listen"] = ["https://0.0.0.0:7821"], ["public.listen"] = ["https://0.0.0.0:7820"] };
+    private static readonly Dictionary<string, string[]> First = new() { ["flightsql.listen"] = ["https://0.0.0.0:7821"], ["public.listen"] = ["https://0.0.0.0:7820"] };
 
     private static ServerJoinRequest Request(string product, string instance, string address, string? groupKey = null, Dictionary<string, string[]>? listeners = null) =>
         new("join", "verifier", "proof", product, null, instance, null, address, new string('a', 64), "key", Listeners: listeners, GroupKey: groupKey);
@@ -57,9 +57,9 @@ public sealed class ConsoleJoinGroupsTests : IDisposable
         Assert.Null(first.Listeners);
         using (var kept = await store.TryResolveAsync(ConsoleGroupKeys.NameFor("gateway-1").ToRef())) Assert.Equal(first.GroupKey, kept!.RevealString());
 
-        var further = await JoinAsync(Request("gateway", "gateway-1", "https://gw-b:7822", listeners: new() { ["listen"] = ["https://0.0.0.0:7831"] }), "sales");
+        var further = await JoinAsync(Request("gateway", "gateway-1", "https://gw-b:7822", listeners: new() { ["flightsql.listen"] = ["https://0.0.0.0:7831"] }), "sales");
         Assert.Equal(first.GroupKey, further.GroupKey);
-        Assert.Equal(["https://0.0.0.0:7821"], further.Listeners!["listen"]);
+        Assert.Equal(["https://0.0.0.0:7821"], further.Listeners!["flightsql.listen"]);
 
         // the first instance joining again from its address keeps its own ports
         Assert.Null((await JoinAsync(Request("gateway", "gateway-1", "https://gw-a:7822", listeners: First), "sales")).Listeners);
