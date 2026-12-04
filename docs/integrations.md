@@ -98,6 +98,13 @@ tasks:
 
 What the job writes against is `DbDataKit.Jobs` (**built**): one base class `RunnerJob<TInput, TProgress, TSlots>`, steps that the Runner remembers across retries (with a stated recovery), units for fan-out, typed checkpoints saved with the run's outcome, counters, the file ledger and inbox, dead letters, logs with secrets redacted. Test it with `RunSimulator<TJob>` (**built**), which runs a job over the real stores on SQLite and injects crashes, cancellations and failed units.
 
+A job uses two namespaces:
+
+- `DbDataKit.Jobs` holds what a job is written with: `RunnerJob`, the `Progress` and `Slots` classes, `Step.Value`, `Step.Stream` and `Unit.Of`, and the attributes such as `[RunnerTask]`.
+- `DbDataKit.Jobs.Api` holds the services the job calls on the Runner, as interfaces (`IRun`, the step calls, the file ledger, the inbox, the work queue, the tracking copy and the quality results), the records they pass (`ValueStep`, `StreamStep`, `Unit<T>`, `Counter`) and the exceptions a job sees (`TaskFailureException`). It is a package of its own, `DbDataKit.Jobs.Api`, that references only the .NET framework, the logging abstractions and the connection APIs, so a library a job calls can take its interfaces without referencing `DbDataKit.Jobs` ([its README](../Shared/src/DbDataKit.Jobs.Api/README.md)).
+
+A compiled job writes `using DbDataKit.Jobs;` and `using DbDataKit.Jobs.Api;`. A csx file and a test script have both namespaces without a `using`.
+
 What plan 27 section 4.3 adds for outside systems (clients and formats, landing, change detection, lineage, dry runs) is **not built** and is the work of IX08 to IX16. Until then an integration brings its own packages for HTTP and file formats through `#r "nuget:"` (any package the allow-list and the lock file admit).
 
 ## 5. Connections to outside systems and channel bindings

@@ -1060,13 +1060,6 @@ drain job passes `Run.Log` to its planner and loop, which take an `ILogger`, unc
 log interface (`IRunLog`), and `IRun.Log` changes type, so every job that hands `Run.Log` to library code adapts it. Recommendation: (a): the
 package holds only interfaces, and every job and engine in the repository already logs through `ILogger`.
 
-### SANDBOX-P70: the namespace of the contract package
-
-Default, awaiting the owner. The moved types keep the namespace `DbDataKit.Jobs`, and `DbDataKit.Jobs` forwards them to the new assembly, so no
-job's source changes and a package built against the previous `DbDataKit.Jobs` still loads. Example: `using DbDataKit.Jobs;` still finds `IRun`
-and `WorkSnapshot`. Options: (a) as built; (b) the namespace `DbDataKit.Jobs.Api`, as the connection APIs name theirs, with a `using` added to each
-job and engine that names the types. Recommendation: (a) until SANDBOX-22 designs versions, which may put a version in the namespace anyway.
-
 ## Needs from other subjects
 
 - CLI-8: the Workspace builds integrations in process, and starts the Runner test run that SANDBOX-6 replaces.

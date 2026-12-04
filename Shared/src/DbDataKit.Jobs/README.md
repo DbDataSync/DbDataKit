@@ -27,7 +27,7 @@ public sealed class DailyDrop : RunnerJob<DailyDropInput, NoProgress, DailyDropS
 {
     protected override async Task RunAsync(CancellationToken ct)
     {
-        PayloadRef file = await Step(DailyDropSteps.Download, Input.Day)
+        IPayload file = await Step(DailyDropSteps.Download, Input.Day)
             .Repeatable()                                   // recovery is required: no recovery, no RunAsync
             .StreamAsync(async (sink, ct) => { /* copy the remote file into sink, then delete it remotely */ }, ct);
 
@@ -45,7 +45,7 @@ public sealed class DailyDrop : RunnerJob<DailyDropInput, NoProgress, DailyDropS
 * **Declared once, as static values:** `Step.Value<TIn,TOut>(name, key)` and `Step.Stream<TIn>(name, key)`, `Unit.Of<T>(name, key)`, `Counter`, `Slot<TConnection>`, a `Progress` class with `[Checkpoint]` and `[State]` members and `Keyed<T>` for per-key sets.
 * **Members of the job:** `Step(...)`, `ForEachAsync(unit, items, parallelism, body, ct, options?)` (over `IEnumerable` and `IAsyncEnumerable`), `Inbox<T>()`, `Files`, `RejectAsync`, `Count`, `Status`, `AnswerAsync` (what a person waits for on a screen, such as the rows of a preview: the runner keeps it in memory for the console that started the run and never stores it), `SaveProgressAsync`, `Run` (`IRun`: id, attempt, channel, package, task, `Log` with secrets redacted, lineage).
 * **Typed by:** input by a record whose properties are the manifest's `inputs`; progress by the `Progress` class (a change between versions is planned by the progress migration, `DbDataKit.State` README); connections by `Slot<T>` members (binding a slot to a connection of another kind fails at staging); recovery by the call's type state; inbox items by `Inbox<T>()` (a body that does not parse as `T` is a dead letter, not a crash).
-* **Interfaces in a package of their own:** `IRun`, the file ledger (`IFileLedger`), the inbox (`IInbox<T>`) and the work queue (`IWorkQueue`) are in `DbDataKit.Jobs.Api`, which references only the .NET framework and the logging abstractions; `Files`, `Inbox<T>` and `EngineWork` implement them. Library code a job calls can take the interfaces (`DbDataKit.Jobs.Api` README).
+* **Interfaces in a package of their own:** every service a job calls is an interface of `DbDataKit.Jobs.Api`, in the namespace `DbDataKit.Jobs.Api`, which references only the .NET framework, the logging abstractions and the connection APIs: `IRun` (with steps, units, counts, the status line, the answer, refused records and saving progress), the step calls and `IPayload`, the file ledger, the inbox, the work queue, the tracking copy and the quality results, with the records they pass (`ValueStep`, `StreamStep`, `Unit<T>`, `Counter`) and the exceptions a job sees. The job's members return those interfaces, and this library implements them. Library code a job calls can take the interfaces (`DbDataKit.Jobs.Api` README). A job file has `using DbDataKit.Jobs;` and `using DbDataKit.Jobs.Api;`.
 * **An analyzer** (`DbDataKit.Jobs.Analyzers`) adds what the type system cannot: `DBKR001` two steps with one name in a job, `DBKR002` a step used inside another step.
 
 ## Dry run
