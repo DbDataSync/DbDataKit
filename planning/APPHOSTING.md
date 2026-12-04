@@ -48,6 +48,45 @@ on real hosts.
 
 Not used: "site", "root app", "primary", and "shell" on its own.
 
+## URL examples
+
+Today's behaviour, with a note where the design changes something or a question is open. The default module paths are used throughout.
+
+**A Gateway with no host bindings, reached as `data.example.com`.** The listener listens on an address and port (`public.listen`, for example
+`https://0.0.0.0:443`). Any name that reaches that address gets the same answers: the machine's name, its full DNS name, an alias such as
+`data.example.com`, or the IP itself. The browser trusts the connection only for names on the Gateway's certificate: by default a self-signed one
+with the machine's name, its full DNS name, `localhost`, the loopback addresses and every name in `tls.hostnames`; otherwise the certificate the
+administrator configured.
+
+| URL | What answers | What it serves |
+| --- | --- | --- |
+| `https://data.example.com/` | the public listener | a JSON 404 (changes once a default app host is set, below) |
+| `/health/live` | the public listener | "Healthy", for load balancers |
+| `/identity/...` | identity module | sign-in pages (HTML), the OpenID Connect endpoints, and `/identity/api/...` for the sign-in API and access tokens |
+| `/store/api/v1/models/<model>/entities/<entity>/rows` | store module, JSON | master data: read, write, drafts, approvals |
+| `/views/api/v1/dashboards/<name>` | views module, JSON (export returns a file, print an HTML page) | dashboards and reports |
+| `/feeds/api/v1/queries/<model>/<name>` | feeds module, JSON | saved and ad-hoc semantic queries |
+| `/mcp` | MCP module, one MCP endpoint | tools for AI agents |
+| `/apps/sales/` | apps module, the app frame (HTML) | the "sales" app instance |
+| `/apps/sales/_app/...`, `/_token`, `/_data/...` | apps module | the app's files, and its calls made as the signed-in person |
+| `/apps/hub/`, `/apps/hub/reports/` | apps module | the "hub" portal's home, and the instance at mount path `reports` in it |
+| `data.example.com:7821` | Flight SQL listener, gRPC | SQL for BI tools and drivers |
+
+**`sales.example.com` bound to the "sales" instance.** `https://sales.example.com/` serves the sales app at the name's root; `/apps/sales/` on
+`data.example.com` keeps working. Open: which module paths answer on a bound name. Today `/identity` does and the others do not, only because of the
+order the modules start in.
+
+**`data.example.com` marked as the default app host, bound to the "hub" portal.** `https://data.example.com/` serves the hub portal's home, and every
+module path keeps answering on that name. Not built (ENDPOINTS-8).
+
+**Module paths changed** (`apps.path: /a`, `store.path: /data/store`). `/a/sales/` serves the sales app and `/data/store/api/v1/...` the store; the old
+paths answer 404.
+
+**`sql.example.com` bound to the Flight SQL listener.** BI tools connect to `sql.example.com:7821` and get the certificate for that name. Not built.
+
+Open, about path shape: store, views and feeds already put `/api/v1` under their module path; MCP has no API marker, identity mixes pages with
+`/identity/api/...`, and the apps module mixes the app frame with API calls such as `/_token` and `/_data` under each instance's path.
+
 ## What exists today
 
 - App address bindings on the apps listener (`AppAddress`, `AppAddresses`: name, kind, path, certificate secrets, primary; `app-instance` format 2),
