@@ -41,10 +41,11 @@ public static class SandboxMissingSetting
     /// <summary>
     /// The message of a run refused because the sandbox is unavailable, naming the service, why and the setting. Example: "This Runner has no
     /// container platform for its sandbox (neither Docker nor Podman answers). To run author code without a sandbox, set `sandbox.missing: allow`."
+    /// On Windows it names the launcher's service on wslc instead of Docker and Podman.
     /// </summary>
     public static string RefusalMessage(string service, string? detail = null) =>
-        $"This {service} has no container platform for its sandbox (neither Docker nor Podman answers). To run author code without a sandbox, set `{Name}: allow`."
-        + (detail is null ? "" : " " + detail);
+        $"This {service} has no container platform for its sandbox ({(OperatingSystem.IsWindows() ? "the sandbox launcher's service DbDataSandbox on wslc does not answer" : "neither Docker nor Podman answers")}). " +
+        $"To run author code without a sandbox, set `{Name}: allow`." + (detail is null ? "" : " " + detail);
 
     /// <summary>
     /// What a service does with a launcher's result: a result whose sandbox was unavailable is refused at <see cref="SandboxMissing.Refuse"/>

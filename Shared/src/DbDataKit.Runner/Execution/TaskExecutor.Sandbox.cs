@@ -105,13 +105,16 @@ public sealed partial class TaskExecutor
 
     /// <summary>
     /// Runs the task in a container of the sandbox launcher: the task host (for an assembly package) and the package are shared read only under hashes of their files, the run's folder is its working folder and
-    /// holds the socket that leads to the Runner, and the run is given the endpoint and its token, and nothing else of the Runner. Throws <see cref="SandboxUnavailableException"/> before anything ran when no
+    /// holds the socket that leads to the Runner (on Windows reached through the launcher's relay in the container), and the run is given the endpoint and its token, and nothing else of the Runner. Throws <see cref="SandboxUnavailableException"/> before anything ran when no
     /// launcher or container platform answers, so the caller applies <c>sandbox.missing</c>.
     /// </summary>
     private async Task<TaskRunResult> RunSandboxedAsync(TaskRunRequest request, Guid runId, OutputLogger log, Stopwatch clock, AuthorCodePolicy policy, IReadOnlyList<StepRecord> inDoubt, CancellationToken ct)
     {
-        if (OperatingSystem.IsWindows() || _host.Endpoint.Kind != RunnerEndpointKind.UnixSocket)
-            throw new SandboxUnavailableException("The Runner runs tasks in the sandbox on Linux; this machine runs " + System.Runtime.InteropServices.RuntimeInformation.OSDescription + ".");
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
+            throw new SandboxUnavailableException("The Runner runs tasks in the sandbox on Linux and on Windows (wslc); this machine runs " + System.Runtime.InteropServices.RuntimeInformation.OSDescription + ".");
+        // on Linux the run reaches the socket in its folder at /work; on Windows a socket in a folder shared into the wslc container does not reach
+        // Windows, so the launcher carries the run's connections to it through a relay inside the container
+        var relayed = OperatingSystem.IsWindows();
         var task = request.Task;
         var launcher = policy.Launcher;
 
@@ -168,7 +171,7 @@ public sealed partial class TaskExecutor
         {
             var variables = new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                [RunnerProtocolNames.EndpointVariable] = RunnerEndpoint.Unix("/work/" + AuthorCodePolicy.RelaySocket).ToString(),
+                [RunnerProtocolNames.EndpointVariable] = RunnerEndpoint.Unix(relayed ? SandboxRelay.InsidePath(AuthorCodePolicy.RelaySocket) : "/work/" + AuthorCodePolicy.RelaySocket).ToString(),
                 [RunnerProtocolNames.TokenVariable] = token,
                 [RunnerProtocolNames.TaskVariable] = task.Task,
                 [RunnerProtocolNames.ScratchVariable] = "/work",
@@ -200,7 +203,7 @@ public sealed partial class TaskExecutor
             try
             {
                 run = await launcher.CreateRunAsync(new SandboxRequest(name, policy.Runtime, command, hostShare is null ? [packageShare] : [hostShare, packageShare], variables,
-                    memoryMb, cpus, processes, timeoutSeconds == int.MaxValue ? 86400 : timeoutSeconds), ct).ConfigureAwait(false);
+                    memoryMb, cpus, processes, timeoutSeconds == int.MaxValue ? 86400 : timeoutSeconds) { Relay = relayed ? AuthorCodePolicy.RelaySocket : null }, ct).ConfigureAwait(false);
             }
             catch (SandboxRefusedException ex)
             {
@@ -209,7 +212,7 @@ public sealed partial class TaskExecutor
                 return Result();
             }
 
-            relay = SocketRelay.Start(Path.Combine(run.Folder, AuthorCodePolicy.RelaySocket), _host.Endpoint.Address);
+            relay = SocketRelay.Start(Path.Combine(run.Folder, AuthorCodePolicy.RelaySocket), _host.Endpoint);
             foreach (var note in said) log.Note("Warning", note);
             log.Note("Information", $"Started {task} version {request.PackageVersion}, attempt {request.Attempt}, in the sandbox (run {run.Id} of the sandbox launcher, runtime '{policy.Runtime}'): no network, no login, " +
                 $"its run folder and the package read only; time limit {timeoutSeconds.ToString(CultureInfo.InvariantCulture)} s, memory limit {memoryMb.ToString(CultureInfo.InvariantCulture)} MiB, " +

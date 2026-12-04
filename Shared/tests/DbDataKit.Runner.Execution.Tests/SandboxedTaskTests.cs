@@ -15,7 +15,8 @@ namespace DbDataKit.Runner.Execution.Tests;
 /// How the executor runs author code: a task written for hosted connections runs in a container of the sandbox launcher, with the real task host inside it, no network, no login and only its own folders, and reaches its
 /// hosted slot through the relay socket in its run folder; with no launcher it is refused naming <c>sandbox.missing</c>, or at <c>allow</c> runs labelled and audited; a version that is neither hosted nor allowed is refused
 /// naming the version and the screen; an allowed version runs in a process of its own, labelled and audited. The tests that start containers skip where no Docker engine answers on <c>/var/run/docker.sock</c> (or on
-/// <c>DBDATAKIT_TEST_CONTAINER_SOCKET</c>), and fail there with <c>DBDATAKIT_TEST_REQUIRE_DOCKER=true</c>.
+/// <c>DBDATAKIT_TEST_CONTAINER_SOCKET</c>), and fail there with <c>DBDATAKIT_TEST_REQUIRE_DOCKER=true</c>. On Windows they run in the wslc container of the launcher whose pipe <c>DBDATAKIT_TEST_SANDBOX_PIPE</c> names
+/// (its folder in <c>DBDATAKIT_TEST_SANDBOX_ROOT</c>), serving this account with the runtime <c>dotnet</c>, and skip where the variable is not set.
 /// </summary>
 public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine>, IDisposable
 {
@@ -51,7 +52,7 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         var choices = new PostureChoices(database);
         return new AuthorCodePolicy
         {
-            Launcher = new SandboxClient(socket, Launcher),
+            Launcher = new SandboxClient(socket, _engine.WindowsLauncher is { } windows && socket == windows.Pipe ? windows.Root : Launcher),
             Missing = missing,
             Allowance = (package, version) => choices.Find(PostureSetting.VersionScope(package, version), PostureSetting.Unsandboxed.Name),
             AuditService = "dbdatarunner",
@@ -165,6 +166,8 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         _engine.Need();
         var hostFile = Path.Combine(_root, "state-secret.txt");
         await File.WriteAllTextAsync(hostFile, "the runner's state password", Cancel);
+        // on Windows the file is read where a WSL distribution sees the Windows drives; a wslc container sees none of them
+        var hostFileInside = OperatingSystem.IsWindows() ? "/mnt/" + char.ToLowerInvariant(hostFile[0]) + hostFile[2..].Replace('\\', '/') : hostFile;
         var inbox = Directory.CreateDirectory(Path.Combine(_root, "inbox")).FullName;
         await File.WriteAllTextAsync(Path.Combine(inbox, "orders.csv"), "id\n1\n", Cancel);
         using var listener = new TcpListener(IPAddress.Any, 0);
@@ -187,10 +190,11 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         ]);
         DefinitionPublisher? publisher = null;
         RunnerSlotResolver? resolver = null;
-        await using var served = Serve();
+        await using var served = _engine.WindowsLauncher is not null ? null : Serve();
+        var launcherSocket = _engine.WindowsLauncher?.Pipe ?? served!.Socket;
         using var h = new ExecutorHarness(StateEngineIds.Sqlite, s =>
         {
-            s.AuthorCode = Policy(served.Socket, SandboxMissing.Refuse);
+            s.AuthorCode = Policy(launcherSocket, SandboxMissing.Refuse);
             s.Slots = (db, redactor) =>
             {
                 publisher = new DefinitionPublisher(db, RunnerPackages.Kinds(), new PayloadStore(db), "runner");
@@ -204,7 +208,7 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         foreach (var (slot, connection) in new[] { ("inbox", "inbox_files"), ("direct", "direct_db") })
             publisher!.Bind(ExecutorHarness.Channel, "integration", ExecutorHarness.Package, slot, connection, "test");
         ConnectionSlot[] slots = [new("inbox", "sftp"), new("direct", "postgres", Env: SlotEnvironmentFormats.SyncSecret)];
-        var request = await h.SampleRequest("sandbox-probe", r => r.Inputs = new Dictionary<string, string> { ["host_file"] = hostFile, ["address"] = address });
+        var request = await h.SampleRequest("sandbox-probe", r => r.Inputs = new Dictionary<string, string> { ["host_file"] = hostFileInside, ["address"] = address });
         request = request with { Code = RunCode.Author, Hosted = true, Slots = slots, ConnectionHandles = resolver!.Handles(request.Task, slots), Limits = new TaskLimits(Timeout: TimeSpan.FromSeconds(120), MemoryMb: 512) };
 
         var result = await h.Executor.RunAsync(request, Cancel);
@@ -269,12 +273,18 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         return long.Parse(line.Split('\t', StringSplitOptions.RemoveEmptyEntries)[1], System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    /// <summary>The Docker engine on this machine, with the image pulled once for the class; or why there is none.</summary>
+    /// <summary>
+    /// The Docker engine on this machine, with the image pulled once for the class; on Windows the launcher on wslc that <c>DBDATAKIT_TEST_SANDBOX_PIPE</c> names, which the test reaches as a Runner does; or why
+    /// there is none.
+    /// </summary>
     public sealed class Engine : IAsyncLifetime
     {
         private string? _missing;
 
         internal DockerApi Docker { get; } = new(DockerSocket);
+
+        /// <summary>On Windows, the launcher's pipe (<c>\\.\pipe\&lt;name&gt;</c>) and its folder, from <c>DBDATAKIT_TEST_SANDBOX_PIPE</c> and <c>DBDATAKIT_TEST_SANDBOX_ROOT</c>.</summary>
+        internal (string Pipe, string Root)? WindowsLauncher { get; private set; }
 
         public void Need()
         {
@@ -285,7 +295,14 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
 
         public async ValueTask InitializeAsync()
         {
-            if (!OperatingSystem.IsLinux()) { _missing = "the sandbox runs on Linux"; return; }
+            if (OperatingSystem.IsWindows())
+            {
+                var pipe = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_SANDBOX_PIPE");
+                if (string.IsNullOrEmpty(pipe)) { _missing = "on Windows the test needs a launcher on wslc: set DBDATAKIT_TEST_SANDBOX_PIPE and DBDATAKIT_TEST_SANDBOX_ROOT"; return; }
+                WindowsLauncher = (SandboxClient.PipePrefix + pipe, Environment.GetEnvironmentVariable("DBDATAKIT_TEST_SANDBOX_ROOT") is { Length: > 0 } root ? root : SandboxSettingsFile.DefaultWindowsRoot);
+                return;
+            }
+            if (!OperatingSystem.IsLinux()) { _missing = "the sandbox runs on Linux and Windows"; return; }
             if (!File.Exists(DockerSocket)) { _missing = $"no Docker engine socket at {DockerSocket}"; return; }
             try
             {

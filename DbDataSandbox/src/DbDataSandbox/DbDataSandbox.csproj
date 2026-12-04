@@ -30,6 +30,33 @@
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
     <Compile Remove="Windows/**" />
   </ItemGroup>
+  <!-- the Windows publish carries the relay program in relay\ beside it: the launcher shares that folder into a run whose connections it carries
+       (docs/sandbox.md, "The run's one channel on Windows"). The relay runs on Linux in the container, so it is the relay project's own net10.0
+       build, framework-dependent, whatever runtime the launcher is published for; its build output is what runs, so it is copied, not published.
+       A service that carries the launcher publishes it with properties of its own (a publish folder, a runtime, single file); the reference
+       and the lookup of the relay's output drop those, so the relay keeps the properties of the build that started, and two services that
+       publish the launcher at once share one build of it. -->
+  <PropertyGroup Condition="'$(TargetFramework)' != '' and '$(TargetFramework)' != 'net10.0'">
+    <_RelayProject>$(MSBuildThisFileDirectory)..\DbDataSandbox.Relay\DbDataSandbox.Relay.csproj</_RelayProject>
+    <_RelayDropsProperties>TargetFramework;RuntimeIdentifier;SelfContained;PublishSingleFile;PublishDir;PublishReadyToRun;PublishTrimmed</_RelayDropsProperties>
+    <!-- the relay is an executable referenced only to build it first; it is never part of this program, self-contained or not -->
+    <ValidateExecutableReferencesMatchSelfContained>false</ValidateExecutableReferencesMatchSelfContained>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' != '' and '$(TargetFramework)' != 'net10.0'">
+    <ProjectReference Include="$(_RelayProject)" ReferenceOutputAssembly="false" Private="false" GlobalPropertiesToRemove="$(_RelayDropsProperties)" />
+    <!-- the relay library reaches this program through Sandbox.Wslc too; named here, it is built with the same properties as the relay's -->
+    <DbDataKitReference Include="Sandbox.Relay" GlobalPropertiesToRemove="$(_RelayDropsProperties)" />
+  </ItemGroup>
+  <!-- copied after the publish, not listed in it: a single-file publish (which a service may ask for) would bundle the relay's assemblies -->
+  <Target Name="RelayProgramIntoPublish" AfterTargets="Publish" Condition="'$(TargetFramework)' != '' and '$(TargetFramework)' != 'net10.0'">
+    <MSBuild Projects="$(_RelayProject)" Targets="GetTargetPath" RemoveProperties="$(_RelayDropsProperties)">
+      <Output TaskParameter="TargetOutputs" PropertyName="_RelayTargetPath" />
+    </MSBuild>
+    <ItemGroup>
+      <_RelayFile Include="$([System.IO.Path]::GetDirectoryName('$(_RelayTargetPath)'))\*.dll;$([System.IO.Path]::GetDirectoryName('$(_RelayTargetPath)'))\*.json" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_RelayFile)" DestinationFolder="$([MSBuild]::NormalizeDirectory('$(PublishDir)', 'relay'))" SkipUnchangedFiles="true" />
+  </Target>
   <ItemGroup>
     <!-- shipped beside the program: the runtimes' images (pinned by digest), gVisor's pinned release and its install; for Windows the runtimes
          of wslc, whose images set an unprivileged USER of their own -->
