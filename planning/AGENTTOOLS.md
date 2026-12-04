@@ -45,7 +45,7 @@ keep that model from being a rework (R1 to R8).
   list|register|remove`, `group-mapping list|set|remove`, `attribute-mapping list|add|remove`, `access-token list|revoke`, `service-account
   list|create|remove|token-create`, each needing `admin`; `role-assignment set`, `group-mapping set` and their lists are marked as storing roles. The
   admin API's routes (`IdentityAdminApi`, the Identity home screen's calls) run them through the host's pipeline and check no role. `group
-  member-add|member-remove` name the person as their target and the group in the entry's details (`Operation.DetailInput`, AGENTTOOLS-P112). `dbdatakit identity
+  member-add|member-remove` name the person as their target and the group in the entry's details (`Operation.DetailInput`). `dbdatakit identity
   run` and a Gateway with `identity` on map them with `MapServerOperations` and record each change and refusal (`management-audit.log`, the Gateway's
   state audit in place of its own record of identity changes), so the console offers them as `<operation>_on_<home>`; the console's golden lists
   them after its own. `AgentAdministersIdentityHomeTests`: an agent makes a group through `/mcp`, waiting in the inbox. The `identity` verbs of
@@ -566,26 +566,6 @@ act on `reads-data`, so a rule that refuses reads of data for a model provider a
 
 **Recommendation.** Option 2: the agent is never handed data by these calls, so a rule about reading data should not stop them.
 
-### AGENTTOOLS-P112: how an entry names a second thing a call acts in (default, awaiting the owner)
-
-**Context.** `group member-add` and `member-remove` name the person as their target. The group has to go into the entry's details, and the
-operation names no object in its needs (it needs `admin` on the server), so nothing put it there before. An operation now names such input
-properties in `DetailInput`; the pipeline writes each value the call gives as `group '<id>'` after the other details, the catalog refuses one
-that is not text or a number or that `TargetInput` also names, and a server's listing carries it to the console as `detail_input`.
-
-**Scenario.** Ana adds Bo to `Analysts` (id `g1`) on the Identity home screen. The home's `management-audit.log` has `group.member-add` with
-Bo's id as its target and the detail `group 'g1'`. An auditor who searches for Bo's id finds it; one who searches for `Analysts` by name does not.
-
-**Options.**
-
-1. As built (the default): a `DetailInput` list on the operation, the group by its id.
-2. No new property: every target input the call gives after the first goes into the details. `invite create` and the Gateway's
-   `entity-draft` operations, which list more than one target input, would then record more than they do today.
-3. Option 1, with the group's name looked up and written beside its id (`group 'g1' (Analysts)`): the pipeline would have to ask the
-   operation for names, which it does not do for any other value.
-
-**Recommendation.** Option 1: it records only what the operation asks for, and the id stays right when a group is renamed.
-
 ## The first version of permissions
 
 Every check of who may run an operation follows this, for a person's click, a command and an agent's call alike; a question it answers is not a
@@ -639,6 +619,14 @@ The full model of roles and permissions is later (Open designs). The first versi
 - **R8 Every decision is explained.** A refusal names the rule, its kind and where it was set, and the audit records the same.
 
 ## Open designs
+
+### Audit entries for calls that act on more than one object
+
+An operation names one input as its entry's target; a second object goes into the details only where the operation lists it in `DetailInput`
+(`group member-add` records the person as target and `group '<id>'` as detail). Other operations that touch more than one object record them
+differently or not at all: `invite create` and the Gateway's `entity-draft` operations name more than one target input, and only the first becomes the
+target. Open: one consistent, clear way for an entry to name every object a call acts on, so an auditor can find an entry from any of them, and
+whether names are recorded beside ids.
 
 ### The address a configuration commit names its author by
 

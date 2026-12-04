@@ -24,6 +24,7 @@ listens on the same ports (`docs/install.md`, "Ports"). A client set to an old p
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
+| ENDPOINTS-12 | The management overview names every listener: `public: { listen, hostNames }` (the host-name list with its sign-in host and default app host marks), `management: { listen }`, `flightsql: { listen }`, and `<module>: { listen }` for a module with a listener of its own (`rest` for feeds), each named like its setting; the console's Gateway overview lists them | APPHOSTING-1 | S | a management test reads each listener's addresses and the list from the overview; the console's overview test shows them |
 
 ## Needs from other subjects
 
@@ -32,27 +33,7 @@ listens on the same ports (`docs/install.md`, "Ports"). A client set to an old p
 
 ## Proposed decisions
 
-### ENDPOINTS-P7: the management overview names every listener, not only Flight SQL's (awaiting the owner)
-
-**Context.** The management API's overview (`GET /api/v1/overview`) gives Flight SQL's addresses as `flightsql: { listen: [...] }`, and the console's
-Gateway overview shows them under the title. A Gateway has more listeners: the public listener (`public.listen`), where the identity home, apps,
-store, views, feeds and MCP answer under their paths; the management API (`management.listen`); and a module that has a `listen` of its own
-(`rest.listen`, `apps.listen`). The overview names none of them.
-
-**Scenario.** An administrator opens a Gateway in the console to send a colleague the address of an app. The overview says "serving Flight SQL on
-https://0.0.0.0:7821". The public listener's 7820, where the app is at `/apps/sales/`, is not on the screen; the administrator opens Settings, or
-`config/server.yaml` on the Gateway's machine, to find it.
-
-**Options.**
-
-1. Keep the overview to Flight SQL's addresses, as built.
-2. Add each listener under the name of its setting, in the shape Flight SQL has now: `public: { listen }`, `management: { listen }` and, for a module
-   with a listener of its own, `<module>: { listen }` (`rest` for feeds). The console's overview lists each listener with its addresses, and for the
-   public listener the path of each module.
-3. One list, `listeners: [{ name, listen, paths }]`, which a new kind of listener (`pgwire`) joins without a new field.
-
-**Recommendation.** Option 2: each field is named like the setting an administrator edits, so the screen and `config/server.yaml` use the same
-words, and the overview's reader already reads `flightsql.listen` that way.
+None.
 
 ## Open designs
 
