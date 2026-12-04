@@ -49,4 +49,4 @@ await foreach (var page in supplier.PagesAsync("orders", new HttpCursorPaging { 
 ```
 
 Three paging styles are in version 1. `HttpOffsetPaging` sends `?offset=N&limit=M`, and the last page is the short one. `HttpCursorPaging` reads
-the next cursor from the page's body. `HttpLinkHeaderPaging` follows the `Link` header's `rel="next"`, and a link to another origin is refused.
+the next cursor from the page's body. `HttpLinkHeaderPaging` follows the `Link` header's `rel="next"`, and a link to another host is followed only when the connection lists that host (`hosts.extra`); any other is refused before it is sent.

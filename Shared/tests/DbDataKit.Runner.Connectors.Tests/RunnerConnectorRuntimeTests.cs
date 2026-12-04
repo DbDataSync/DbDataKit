@@ -265,4 +265,20 @@ public sealed class RunnerConnectorRuntimeTests : IDisposable
         Assert.Equal("outbound-refused", refused.Failure.Code);
         Assert.Contains(_audit.Calls, c => c is { Operation: "open", Outcome: HostedCallOutcome.Refused, FailureCode: "outbound-refused", Binding.Slot: "far" });
     }
+
+    [Fact]
+    public async Task An_open_http_connection_is_refused_naming_the_setting_until_an_administrator_allows_it()
+    {
+        var open = ConnectionDefinitionLoader.LoadHttpConnection("schema: connection/2\nkind: http\nname: anywhere\nendpoint: https://api.example/v1\nhosts:\n  extra: [\"*\"]\n", "connections/anywhere.yml").Require();
+        var refused = await Refused(() => Runtime([open]).OpenAsync(Open("anywhere", "anywhere", HttpApi.Id), CancellationToken.None));
+        Assert.Equal((ConnectionApiFailureKind.Permission, "any-host-not-allowed"), (refused.Failure.Kind, refused.Failure.Code));
+        Assert.Contains("connections.allow_any_host: true in the Runner's server.yaml", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(_audit.Calls, c => c is { Operation: "open", Outcome: HostedCallOutcome.Refused, FailureCode: "any-host-not-allowed", Binding.Slot: "anywhere" });
+
+        var allowed = new RunnerConnectorRuntime(new InMemoryConnectionCatalog([open]), new SecretResolverChain([new EnvSecretProvider(_ => null)]), new Logins(new Dictionary<string, string>()),
+            new ConnectorRuntimeOptions { Audit = _audit, AllowAnyHost = true });
+        var connection = await allowed.OpenAsync(Open("anywhere", "anywhere", HttpApi.Id), CancellationToken.None);
+        Assert.Equal(HttpApi.Id, connection.Api);
+        await connection.Connection.DisposeAsync();
+    }
 }

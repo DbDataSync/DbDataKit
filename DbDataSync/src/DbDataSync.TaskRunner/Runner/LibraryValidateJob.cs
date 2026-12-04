@@ -1,4 +1,5 @@
 using DbDataKit.Jobs;
+using DbDataKit.Jobs.Api;
 using DbDataKit.Runner;
 using DbDataKit.Sync.Core.Config;
 using DbDataKit.Sync.Core.Secrets;

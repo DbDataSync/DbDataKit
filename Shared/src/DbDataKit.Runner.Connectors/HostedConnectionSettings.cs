@@ -8,12 +8,13 @@ namespace DbDataKit.Runner.Connectors;
 public sealed class HostedConnectionSettingsException(string message) : InvalidOperationException(message);
 
 /// <summary>
-/// The <c>connections:</c> section of the Runner's <c>server.yaml</c>: how much of the hosted calls the audit keeps, and how many handles one run may hold open at once.
+/// The <c>connections:</c> section of the Runner's <c>server.yaml</c>: how much of the hosted calls the audit keeps, how many handles one run may hold open at once, and whether an open HTTP connection (one that reaches any host) may be opened.
 /// <code>
 /// connections:
 ///   audit: all                # or refusals: the opening of each connection, every refusal and every failure; the calls that succeed are traced and logged only
 ///   max_connections: 16       # connection handles one run may hold open at once
 ///   max_data_handles: 64      # files and query results one run may hold open at once
+///   allow_any_host: false     # true: an http connection with `hosts.extra: ["*"]` may be opened
 /// </code>
 /// A file without the section, or a key left out, takes the defaults above. A value the section does not take stops the start, naming the file and the line.
 /// Design: docs/integrations.md#hosted-connections
@@ -22,6 +23,12 @@ public sealed class HostedConnectionSettingsException(string message) : InvalidO
 /// <param name="Limits">The handles one run may hold open at once.</param>
 public sealed record HostedConnectionSettings(HostedAuditLevel Audit, HostedHandleLimits Limits)
 {
+    /// <summary>Whether an open HTTP connection (<c>hosts.extra: ["*"]</c>) may be opened on this Runner; false unless an administrator sets <c>allow_any_host: true</c>.</summary>
+    public bool AllowAnyHost { get; init; }
+
+    /// <summary>The setting as the refusal of an open connection names it.</summary>
+    public const string AllowAnyHostSetting = "connections.allow_any_host: true in the Runner's server.yaml";
+
     /// <summary>The section's name in <c>server.yaml</c>.</summary>
     public const string Section = "connections";
 
@@ -49,8 +56,8 @@ public sealed record HostedConnectionSettings(HostedAuditLevel Audit, HostedHand
         if (node is not YamlMapping section)
             throw new HostedConnectionSettingsException($"{source}: `{Section}` (line {node.Line}) must be a mapping, like `{Section}: {{ audit: all }}`.");
         foreach (var entry in section.Entries)
-            if (entry.Key.Value is not ("audit" or "max_connections" or "max_data_handles"))
-                throw new HostedConnectionSettingsException($"{source}: `{Section}.{entry.Key.Value}` (line {entry.Key.Line}) is not a setting; the section takes audit, max_connections and max_data_handles.");
+            if (entry.Key.Value is not ("audit" or "max_connections" or "max_data_handles" or "allow_any_host"))
+                throw new HostedConnectionSettingsException($"{source}: `{Section}.{entry.Key.Value}` (line {entry.Key.Line}) is not a setting; the section takes audit, max_connections, max_data_handles and allow_any_host.");
 
         var audit = section.Get("audit") switch
         {
@@ -69,11 +76,20 @@ public sealed record HostedConnectionSettings(HostedAuditLevel Audit, HostedHand
             throw new HostedConnectionSettingsException($"{source}: `{Section}.{key}` (line {value.Line}) is a whole number from 1 to {MaxLimit}, like `{key}: {fallback}`.");
         }
 
+        var anyHost = section.Get("allow_any_host") switch
+        {
+            null => Default.AllowAnyHost,
+            YamlScalar { Quoted: false, Value: "true" } => true,
+            YamlScalar { Quoted: false, Value: "false" } => false,
+            var other => throw new HostedConnectionSettingsException($"{source}: `{Section}.allow_any_host` (line {other.Line}) is `true` (an http connection that reaches any host may be opened) or `false`."),
+        };
+
         var defaults = Default.Limits;
         return new HostedConnectionSettings(audit, new HostedHandleLimits
         {
             Connections = Limit("max_connections", defaults.Connections),
             Data = Limit("max_data_handles", defaults.Data),
-        });
+        })
+        { AllowAnyHost = anyHost };
     }
 }

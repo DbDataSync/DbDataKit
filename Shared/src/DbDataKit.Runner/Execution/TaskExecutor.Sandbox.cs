@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using DbDataKit.Jobs;
+using DbDataKit.Jobs.Api;
 using DbDataKit.Runner.Limits;
 using DbDataKit.Runner.Protocol;
 using DbDataKit.Runner.Protocol.Server;

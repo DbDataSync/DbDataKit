@@ -1,4 +1,4 @@
-using DbDataKit.State;
+using DbDataKit.Jobs.Api;
 
 namespace DbDataKit.Jobs;
 
@@ -7,7 +7,7 @@ namespace DbDataKit.Jobs;
 /// task holds no connection to the runner's state. The runner records a result with the store's block rules and under this run's id, so the results the console shows always name the run that made them. Give it to
 /// <c>QualityRunService</c> as its <see cref="IQualityResults"/>.
 /// </summary>
-public sealed class EngineQuality : IQualityResults
+internal sealed class EngineQuality : IQualityResults
 {
     private readonly RunContext _context;
 

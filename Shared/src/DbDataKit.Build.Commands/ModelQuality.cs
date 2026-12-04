@@ -4,6 +4,7 @@ using DbDataBuild.Models;
 using DbDataBuild.Semantic;
 using DbDataBuild.State;
 using DbDataKit.Dialect;
+using DbDataKit.Jobs.Api;
 using DbDataKit.Lineage;
 using DbDataKit.Quality;
 using DbDataKit.State;

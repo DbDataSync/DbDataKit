@@ -16,7 +16,17 @@ public sealed record WebhookSplit(string Service, string? Format, string Templat
 public sealed record ConnectionSecretView(string Field, string Path, string Reference, bool Available, string? Problem, bool KeptHere = false);
 
 /// <summary>An outside connection (kind <c>http</c>, <c>model-provider</c> or <c>smtp</c>) as the screen lists it: its file, what the loader says, its kind and address, how it signs in, and whether each secret it names can be read (never a secret).</summary>
-public sealed record OutsideConnectionView(string Name, string File, string Yaml, string? Kind, string? Endpoint, string? SignIn, bool? Cloud, IReadOnlyList<ConnectionSecretView> Secrets, IReadOnlyList<DiagnosticView> Diagnostics, ConnectionHealth? Health = null);
+public sealed record OutsideConnectionView(string Name, string File, string Yaml, string? Kind, string? Endpoint, string? SignIn, bool? Cloud, IReadOnlyList<ConnectionSecretView> Secrets, IReadOnlyList<DiagnosticView> Diagnostics, ConnectionHealth? Health = null)
+{
+    /// <summary>The hosts an API connection reaches besides its endpoint's (<c>hosts:</c>); null for one that reaches its endpoint's host alone, and for the other kinds.</summary>
+    public HttpHostsView? Hosts { get; init; }
+
+    /// <summary>True for an open connection (<c>hosts.extra: ["*"]</c>): the screen labels it "Reaches any host".</summary>
+    public bool ReachesAnyHost { get; init; }
+}
+
+/// <summary>The <c>hosts:</c> section of an API connection as the screen shows it: the extra hosts, the denied ones and the hosts the sign-in also goes to.</summary>
+public sealed record HttpHostsView(IReadOnlyList<string> Extra, IReadOnlyList<string> Deny, IReadOnlyList<string> SignIn);
 
 /// <summary>Whether a connection that signs in with a person's consent (OAuth 2 authorization code, plan 27a IX03) can sign in now. <see cref="Ok"/> false is "unhealthy": the message says what a person does (give consent again). Never a secret.</summary>
 public sealed record ConnectionHealth(bool Ok, string Message, DateTimeOffset At);
@@ -186,7 +196,11 @@ public sealed partial class ConsoleConnections
         var d = result.Definition;
         var secrets = d is null ? [] : ReferencesOf(d).Select(r => { var (ok, problem) = Probe(r.Reference); return new ConnectionSecretView(r.Field, r.Path, r.Reference, ok, problem, r.Reference == ReferenceFor(name, r.Field)); }).ToList();
         var endpoint = d is null ? null : TargetOf(d);          // the template, never the composed address
-        return new OutsideConnectionView(name, $"connections/{name}.yml", yaml, d?.Kind, endpoint, d is null ? null : d.SignIn?.Method ?? "none", d?.ModelProvider is { } p ? (p.Locality ?? (p.Provider == "ollama" ? "local" : "cloud")) == "cloud" : null, secrets, [.. result.Diagnostics.Select(DiagnosticView.Of)], d?.SignIn?.Method == "oauth2_authorization_code" ? HealthOf(name) : null);
+        return new OutsideConnectionView(name, $"connections/{name}.yml", yaml, d?.Kind, endpoint, d is null ? null : d.SignIn?.Method ?? "none", d?.ModelProvider is { } p ? (p.Locality ?? (p.Provider == "ollama" ? "local" : "cloud")) == "cloud" : null, secrets, [.. result.Diagnostics.Select(DiagnosticView.Of)], d?.SignIn?.Method == "oauth2_authorization_code" ? HealthOf(name) : null)
+        {
+            Hosts = d?.Hosts is { } h ? new HttpHostsView([.. h.Extra], [.. h.Deny], [.. h.SignIn]) : null,
+            ReachesAnyHost = HttpHostList.IsOpenSpec(d?.Hosts),
+        };
     }
 
     // ---- writing ----
@@ -432,7 +446,7 @@ public sealed partial class ConsoleConnections
         ConnectionKinds.Http when flavor == "teams" => $"schema: connection/2\nkind: http\nname: {name}\nendpoint: https://prod-00.westus.logic.azure.com:443/workflows/{{flow}}/triggers/manual/paths/invoke?api-version=2016-06-01&sig={{sig}}\nendpoint_secrets:\n  flow: {ReferenceFor(name, "flow")}\n  sig: {ReferenceFor(name, "sig")}\nwebhook:\n  format: teams\n",
         ConnectionKinds.Http when flavor == "signed" => $"schema: connection/2\nkind: http\nname: {name}\nendpoint: https://receiver.example.com/hooks/{{id}}\nendpoint_secrets:\n  id: {ReferenceFor(name, "id")}\nwebhook:\n  format: signed\n  # allow_private: [receiver.internal.example, 10.1.0.0/16]\nsign_in:\n  method: signed_webhook\n  key_secret: {ReferenceFor(name, "key")}\n",
         ConnectionKinds.Http when flavor == "oauth" => $"schema: connection/2\nkind: http\nname: {name}\nendpoint: https://api.example.com/v1\nsign_in:\n  method: oauth2_authorization_code\n  authorize_url: https://login.example.com/oauth2/authorize\n  token_url: https://login.example.com/oauth2/token\n  # revoke_url: https://login.example.com/oauth2/revoke\n  client_id: my-client-id\n  client_secret_secret: {ReferenceFor(name, "client_secret")}\n  scope: offline_access\n  refresh_token_secret: {ReferenceFor(name, "refresh_token")}\n",
-        ConnectionKinds.Http => $"schema: connection/2\nkind: http\nname: {name}\nendpoint: https://api.example.com/v1\nsign_in:\n  method: api_key\n  name: X-Api-Key\n  key_secret: {ReferenceFor(name, "key")}\n",
+        ConnectionKinds.Http => $"schema: connection/2\nkind: http\nname: {name}\nendpoint: https://api.example.com/v1\nsign_in:\n  method: api_key\n  name: X-Api-Key\n  key_secret: {ReferenceFor(name, "key")}\n# the hosts the API sends the job to besides its own (a download or paging link); the sign-in goes to the endpoint's host alone unless a host is listed in sign_in\n# hosts:\n#   extra: [files.example-cdn.net, \"*.blob.core.windows.net\"]\n#   deny: [backup.blob.core.windows.net]\n#   sign_in: []\n",
         ConnectionKinds.ModelProvider => $"schema: connection/2\nkind: model-provider\nname: {name}\nsign_in:\n  method: api_key\n  key_secret: {ReferenceFor(name, "key")}\nmodel_provider:\n  provider: anthropic\n  models:\n    - {{ id: claude-sonnet-4-5, window: 200000, max_output: 8192, price: {{ input: 3, output: 15 }} }}\n",
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "The console keeps connections of kind http, model-provider, smtp, sftp, scp, ftps, smb, s3, azure-blob and report-catalog."),
     };

@@ -1,3 +1,4 @@
+using DbDataKit.Jobs.Api;
 using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Jobs.Tests.Samples;

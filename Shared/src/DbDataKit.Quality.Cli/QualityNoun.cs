@@ -1,5 +1,6 @@
 using System.Globalization;
 using DbDataKit.Cli;
+using DbDataKit.Jobs.Api;
 using DbDataKit.State;
 
 namespace DbDataKit.Quality.Cli;

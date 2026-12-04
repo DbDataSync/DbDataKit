@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using DbDataKit.Jobs.Api;
 
 namespace DbDataKit.Jobs.Tests.Samples;
 
@@ -90,7 +91,7 @@ public sealed class World
 
     public int FailOnDay { get; set; } = -1;
 
-    public PayloadRef? LastPayload { get; set; }
+    public IPayload? LastPayload { get; set; }
 
     /// <summary>Set by the protocol test jobs when they begin, so a test can act while a run is in flight.</summary>
     public TaskCompletionSource JobStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -219,7 +220,7 @@ public sealed class DailyDrop : RunnerJob<DailyDropInput, NoProgress, DailyDropS
     protected override async Task RunAsync(CancellationToken ct)
     {
         var world = World.Current;
-        PayloadRef file = await Step(DailyDropSteps.Download, Input.Day)
+        IPayload file = await Step(DailyDropSteps.Download, Input.Day)
             .Repeatable()                                                      // a crash mid-copy leaves the file on the server; after the copy DbDataKit.Jobs adopts the complete payload (K14)
             .StreamAsync(async (sink, ct) =>
             {
@@ -379,7 +380,7 @@ public sealed class Big : RunnerJob<BigInput, NoProgress, NoSlots>
     }
 
     /// <summary>Reads the result back through the ref with a buffer larger than a chunk, hashing as it goes.</summary>
-    private static async Task<ReadBack> ReadBackAsync(PayloadRef file, CancellationToken ct)
+    private static async Task<ReadBack> ReadBackAsync(IPayload file, CancellationToken ct)
     {
         using var seen = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         var buffer = new byte[4 * 1024 * 1024];
@@ -482,7 +483,7 @@ public sealed class Trouble : RunnerJob<TroubleInput, NoProgress, NoSlots>
                 await Step(BigSteps.Make, "s").Repeatable().StreamAsync(async (sink, ct) => { Interlocked.Increment(ref World.Current.Bodies); await sink.WriteAsync(new byte[2048], ct); }, ct);
                 break;
             case "stream-check":
-                await Step(BigSteps.Make, "c").Check(ct => { Interlocked.Increment(ref World.Current.Checks); return Task.FromResult<PayloadRef?>(null); })
+                await Step(BigSteps.Make, "c").Check(ct => { Interlocked.Increment(ref World.Current.Checks); return Task.FromResult<IPayload?>(null); })
                     .StreamAsync(async (sink, ct) => { Interlocked.Increment(ref World.Current.Bodies); await sink.WriteAsync(new byte[2048], ct); }, ct);
                 break;
             case "stream-ask":
@@ -569,7 +570,7 @@ public sealed class AllProgress : Progress
 
     [State] public int? Maybe { get; set; }
 
-    [State] public PayloadRef? Blob { get; set; }
+    [State] public IPayload? Blob { get; set; }
 
     public int NotKept { get; set; }
 }

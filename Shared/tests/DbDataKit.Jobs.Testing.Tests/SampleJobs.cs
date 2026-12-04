@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text;
+using DbDataKit.Jobs.Api;
 using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Jobs.Testing.Tests;
@@ -56,7 +57,7 @@ public sealed class DailyDrop : RunnerJob<DailyDropInput, NoProgress, DailyDropS
     {
         var drop = await Slots.Sftp.OpenAsync(ct);
         var path = Drop.Path(Input.Day);
-        PayloadRef file = await Step(DailyDropSteps.Download, Input.Day)
+        IPayload file = await Step(DailyDropSteps.Download, Input.Day)
             .Repeatable()                                                      // a crash mid-copy leaves the file on the server; after the copy DbDataKit.Jobs adopts the payload
             .StreamAsync(async (sink, ct) =>
             {

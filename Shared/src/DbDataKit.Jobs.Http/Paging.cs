@@ -38,7 +38,10 @@ public sealed record CursorPaging : PagingStyle
     public int? PageSize { get; init; }
 }
 
-/// <summary>A page names the next one in the <c>Link</c> header (<c>rel="next"</c>, RFC 8288). Only a link to the same origin as the connection is followed: the connection's credentials go to the connection's system and nowhere else.</summary>
+/// <summary>
+/// A page names the next one in the <c>Link</c> header (<c>rel="next"</c>, RFC 8288). A link to the connection's own origin is followed; a link to another host is followed only when the connection lists that host (<c>hosts.extra</c>), and gets the sign-in only when
+/// the connection marks it (<c>hosts.sign_in</c>). A client with no host list follows its own origin only.
+/// </summary>
 public sealed record LinkHeaderPaging : PagingStyle;
 
 /// <summary>One page of an API's answer: its number (from 1), its items (each valid after the page is dropped), and where to resume.</summary>
@@ -92,7 +95,7 @@ public static class OutsideHttpPaging
                     next = cursor;
                     break;
                 case LinkHeaderPaging:
-                    link = NextLink(response, http.BaseAddress);
+                    link = NextLink(response, http.BaseAddress, http.Hosts is not null);
                     next = link;
                     break;
             }
@@ -139,12 +142,16 @@ public static class OutsideHttpPaging
 
     private static readonly Regex NextRel = new("<(?<url>[^>]+)>\\s*;[^,]*?rel=\"?(?:[^\",]*\\s)?next(?:\\s[^\",]*)?\"?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
-    private static string? NextLink(ApiResponse response, Uri? baseAddress)
+    private static string? NextLink(ApiResponse response, Uri? baseAddress, bool hostListed)
     {
         if (response.Header("Link") is not { } header || NextRel.Match(header) is not { Success: true } match) return null;
         var target = new Uri(baseAddress ?? new Uri("http://invalid/"), match.Groups["url"].Value);
         if (baseAddress is not null && (target.Scheme != baseAddress.Scheme || target.Host != baseAddress.Host || target.Port != baseAddress.Port))
+        {
+            // the connection's host list decides, before the request is sent, whether the link's host is reached and signed in to
+            if (hostListed) return target.AbsoluteUri;
             throw new ConnectionFailureException(new ConnectionFailure(ConnectionFailureKind.Syntax, "link-origin", new EngineId("http")));
+        }
         if (baseAddress is null) return target.ToString();
         var relative = target.AbsolutePath.StartsWith(baseAddress.AbsolutePath, StringComparison.Ordinal) ? target.AbsolutePath[baseAddress.AbsolutePath.Length..] : target.AbsolutePath;
         return relative.TrimStart('/') + target.Query;

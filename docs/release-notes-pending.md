@@ -496,6 +496,25 @@ example the variable names of plan 33 SC31a).
   csx integration whose source still names the old namespace fails `dbdatarunner package build` with the finding `DBD-INT-RENAMED`, naming the file,
   the line and the new name. What to do: replace `DbDataKit.Runner.Kit` with `DbDataKit.Jobs` in `using` lines, qualified names and package
   references, then build and publish the package again. The manifest key `built_against.kit` of `package/1` keeps its name.
+- **Breaking: the services a running job calls on the Runner are interfaces of the new package `DbDataKit.Jobs.Api`, in the namespace
+  `DbDataKit.Jobs.Api`.** The package references only the .NET framework, the logging abstractions and the connection APIs, so a library a job
+  calls can take the interfaces without referencing `DbDataKit.Jobs`. What moved and what changed:
+  - `IRun` holds the run's calls as well as its id, log, lineage and dry run: `Step`, `ForEachAsync`, `Count`, `Status`, `AnswerAsync`,
+    `RejectAsync` and `SaveProgressAsync`. The job's members of the same names call it.
+  - The job's members return interfaces: `Files` is an `IFileLedger`, `Inbox<T>()` an `IInbox<T>`, `Work` an `IWorkQueue`, `Tracking` an
+    `IRemoteTrackingCopy` and `Quality` an `IQualityResults`. `Step(...)` returns an `IStepCall<TOut>` or an `IStreamStepCall`.
+  - A streaming step's result is an `IPayload`; the class `PayloadRef` is gone. A `[State]` member that keeps a payload is typed `IPayload`.
+  - `ValueStep`, `StreamStep`, `Unit<T>`, `Counter`, `UnitOptions`, `OnFailure`, the work queue's records, `TaskFailureKind` and the exceptions
+    a job sees (`TaskFailureException`, `UnitFailedException`, `ProgressConflictException`, `WorkNotOwnedException`) are in `DbDataKit.Jobs.Api`.
+    `TaskFailureException.ToFailure()` is gone, and `UnitFailedException` takes its message from its caller.
+  - `IRemoteTrackingCopy`, `IQualityResults` and their records (`TrackingStream`, `TrackingRow`, `TrackingPosition`, `TrackingDivergence`,
+    `TrackingCopyState`, `CheckResultRecord`, `CheckStatusRow`, `CheckOutcome`) moved from `DbDataKit.State` to `DbDataKit.Jobs.Api`, and
+    `TaskFailureKind` from `DbDataKit.Runner.Abstractions`; `DbDataKit.State` and `DbDataKit.Runner.Abstractions` reference the new package.
+  - `Step.Value`, `Step.Stream`, `Unit.Of`, `RunnerJob`, `Progress`, `Slots` and the attributes stay in `DbDataKit.Jobs`.
+
+  What to do: add `using DbDataKit.Jobs.Api;` to each job file and to each file that names a moved type, change `PayloadRef` to `IPayload`, and
+  build and publish the package again; a package built against the previous `DbDataKit.Jobs` does not load. A csx integration gets the namespace
+  without a `using`.
 
 ## The sandbox launcher on Windows
 
@@ -665,3 +684,9 @@ example the variable names of plan 33 SC31a).
   /api/agents/clients` registers the client through its external model connection, and `POST /api/agents/clients/<id>/tokens` issues its token.
   `GET /api/agents/clients` lists each client with its tokens. `DELETE /api/agents/tokens/<id>` still revokes a token. What to do: in a script
   that posted a name to `/api/agents/tokens`, register the client once and issue its tokens through the client's id.
+
+## An HTTP connection lists the hosts it reaches
+
+- **New: an HTTP connection reaches the hosts its `hosts:` section lists, besides its endpoint's.** `hosts.extra` lists hosts and wildcards (`files.vendor-cdn.net`, `*.blob.core.windows.net`), `hosts.deny` carves hosts out of a wildcard, and `hosts.sign_in` lists the hosts that also get the sign-in; the endpoint's host always gets it. A hosted connection's request may now name a full address on a listed host, and a `Link` header's next page on a listed host is followed. The keys are additive in `connection/2`: a file from before loads as it did. What to do: list the hosts an API sends your jobs to (`docs/integrations.md`, "Which hosts an HTTP connection may reach").
+- **Breaking: a request to a host the connection does not list is refused, and the sign-in goes only to the endpoint's host and the marked hosts.** This holds for hosted connections and for `OutsideHttp.Open` in a task that runs Unsandboxed (allowed): a full address on another host used to go out with the connection's sign-in through `OutsideHttp`, and is now refused with `address-outside-connection` (`host-denied` for a denied host, `host-scheme` for an `http` address on another host). What to do: add the host to `hosts.extra`, and to `hosts.sign_in` when it needs the login.
+- **New: an open connection (`hosts.extra: ["*"]`) opens on a Runner only when its administrator sets `connections.allow_any_host: true` in `server.yaml`.** Any other Runner refuses it with `any-host-not-allowed`, naming the setting. The console saves such a connection with the warning `DBD-CONN-018` and its Connections screen labels it "Reaches any host".

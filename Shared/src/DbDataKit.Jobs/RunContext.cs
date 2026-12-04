@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using DbDataKit.Jobs.Api;
 using DbDataKit.Monitoring;
 using DbDataKit.State;
 using Microsoft.Extensions.Logging;
@@ -53,8 +54,14 @@ internal sealed class RunContext
         Settings = settings;
         Root = new CountScope(null);
         Log = new RunLogger(backend);
-        Run = new RunFacade(backend.Identity, Log, backend, settings.DryRun, settings.Hooks?.LineageReported);
+        Steps = new StepEngine(this);
+        Units = new UnitEngine(this, Steps);
+        Run = new RunFacade(this, backend.Identity, Log, backend, settings.DryRun, settings.Hooks?.LineageReported);
     }
+
+    public StepEngine Steps { get; }
+
+    public UnitEngine Units { get; }
 
     public IRunBackend Backend { get; }
 
@@ -179,6 +186,24 @@ internal sealed class RunContext
     public Task RejectAsync<T>(T record, string reason, CancellationToken ct) =>
         RejectBodyAsync($"record:{typeof(T).Name}", JsonSerializer.SerializeToUtf8Bytes(record, Json), reason, Settings.NewId(), ct);
 
+    public Task AnswerAsync<T>(T answer, CancellationToken ct)
+    {
+        var json = JsonSerializer.Serialize(answer, Json);
+        Settings.Hooks?.Answered?.Invoke(json);
+        return Backend.AnswerAsync(json, ct);
+    }
+
+    private int _saves;
+
+    public async Task SaveProgressAsync(CancellationToken ct)
+    {
+        var binder = Progress ?? throw new InvalidOperationException("The job has no progress to save.");
+        if (Settings.DryRun) return;                         // a dry run keeps nothing: the progress stays where the last real run left it
+        await BeforeProgressSaveAsync(Interlocked.Increment(ref _saves), ct).ConfigureAwait(false);
+        if (!await binder.SaveAsync(null, ct).ConfigureAwait(false))
+            throw new ProgressConflictException("A checkpoint of this task moved since the run read it (another run got there first, or it was rewound); this run stops without saving.");
+    }
+
     /// <summary>A hook that throws <see cref="SimulatedCrashException"/> makes the process "die" here.</summary>
     public Task AfterStepBodyAsync(string name, string key, CancellationToken ct) => Settings.Hooks?.AfterStepBody?.Invoke(name, key, ct) ?? Task.CompletedTask;
 
@@ -193,8 +218,28 @@ internal sealed class RunContext
     public Task AfterUnitBodyAsync(string name, string key, CancellationToken ct) => Settings.Hooks?.AfterUnitBody?.Invoke(name, key, ct) ?? Task.CompletedTask;
 }
 
-internal sealed class RunFacade(RunIdentity identity, ILogger log, IRunBackend backend, bool dryRun = false, Action<IReadOnlyList<string>, IReadOnlyList<string>>? lineageReported = null) : IRun
+internal sealed class RunFacade(RunContext context, RunIdentity identity, ILogger log, IRunBackend backend, bool dryRun = false, Action<IReadOnlyList<string>, IReadOnlyList<string>>? lineageReported = null) : IRun
 {
+    public IStepCall<TOut> Step<TIn, TOut>(ValueStep<TIn, TOut> step, TIn input) => new StepCall<TIn, TOut>(context.Steps, step, input);
+
+    public IStreamStepCall Step<TIn>(StreamStep<TIn> step, TIn input) => new StreamStepCall<TIn>(context.Steps, step, input);
+
+    public Task ForEachAsync<T>(Unit<T> unit, IEnumerable<T> items, int parallelism, Func<T, CancellationToken, Task> body, CancellationToken ct, UnitOptions? options = null) =>
+        context.Units.RunAsync(unit, UnitEngine.Async(items), parallelism, body, ct, options);
+
+    public Task ForEachAsync<T>(Unit<T> unit, IAsyncEnumerable<T> items, int parallelism, Func<T, CancellationToken, Task> body, CancellationToken ct, UnitOptions? options = null) =>
+        context.Units.RunAsync(unit, items, parallelism, body, ct, options);
+
+    public void Count(Counter counter, long n) => context.Count(counter, n);
+
+    public void Status(string text) => context.SetStatus(text);
+
+    public Task AnswerAsync<T>(T answer, CancellationToken ct) => context.AnswerAsync(answer, ct);
+
+    public Task RejectAsync<T>(T record, string reason, CancellationToken ct) => context.RejectAsync(record, reason, ct);
+
+    public Task SaveProgressAsync(CancellationToken ct) => context.SaveProgressAsync(ct);
+
     public bool DryRun => dryRun;
 
     public void WouldDo(string what) => backend.Log("Information", $"Dry run, would: {what}", DryRunItem);

@@ -321,6 +321,7 @@ connections:
   audit: all              # or refusals
   max_connections: 16
   max_data_handles: 64
+  allow_any_host: false
 ```
 
 - `audit: all`, the default: the audit has an entry for every call (`connection.open`, `connection.http.page`, `connection.files.write`, ...).
@@ -330,6 +331,9 @@ connections:
   the audit grows faster than you want to keep it.
 - `max_connections`, 16 by default: how many connections one run may hold open at once.
 - `max_data_handles`, 64 by default: how many files and query results one run may hold open at once.
+- `allow_any_host`, `false` by default: whether the Runner opens an HTTP connection whose `hosts.extra` is `["*"]`, which reaches any host.
+  Set it to `true` only when a job has to follow addresses no one can list in advance. With `false`, the Runner refuses to open such a connection
+  with the code `any-host-not-allowed` ([docs/integrations.md](../docs/integrations.md#which-hosts-an-http-connection-may-reach)).
 
 A call that would open one handle more than its limit is refused in the task with the code `handle-limit`. Each limit is a whole number from 1
 to 4096. A file without the section, or a key left out, takes the default. The Runner reads the section when it starts. A key the section does

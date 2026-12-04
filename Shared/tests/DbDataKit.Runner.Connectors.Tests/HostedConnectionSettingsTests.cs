@@ -45,6 +45,15 @@ public sealed class HostedConnectionSettingsTests : IDisposable
         Assert.Equal(HostedConnectionSettings.Default, settings);
     }
 
+    [Fact]
+    public void An_open_http_connection_is_refused_unless_an_administrator_sets_allow_any_host()
+    {
+        Assert.False(HostedConnectionSettings.Default.AllowAnyHost);
+        Assert.False(HostedConnectionSettings.Load(File("connections:\n  audit: all\n")).AllowAnyHost);
+        Assert.True(HostedConnectionSettings.Load(File("connections:\n  allow_any_host: true\n")).AllowAnyHost);
+        Assert.Contains("connections.allow_any_host: true", HostedConnectionSettings.AllowAnyHostSetting, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("connections:\n  audit: everything\n", "connections.audit", 2)]
     [InlineData("connections:\n  audit: \"all\"\n", "connections.audit", 2)]
@@ -52,6 +61,7 @@ public sealed class HostedConnectionSettingsTests : IDisposable
     [InlineData("connections:\n  audit: all\n  max_data_handles: 5000\n", "connections.max_data_handles", 3)]
     [InlineData("connections:\n  max_data_handles: many\n", "connections.max_data_handles", 2)]
     [InlineData("connections:\n  max_handles: 8\n", "connections.max_handles", 2)]
+    [InlineData("connections:\n  allow_any_host: yes\n", "connections.allow_any_host", 2)]
     [InlineData("listen: x\nconnections: all\n", "`connections`", 2)]
     public void A_value_the_section_does_not_take_stops_naming_the_file_the_key_and_the_line(string text, string key, int line)
     {

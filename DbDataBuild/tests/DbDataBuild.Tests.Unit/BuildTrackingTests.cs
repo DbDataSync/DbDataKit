@@ -1,5 +1,6 @@
 using DbDataBuild.Cli;
 using DbDataBuild.Execution;
+using DbDataKit.Jobs.Api;
 using DbDataKit.Tracking.Build;
 using DbDataBuild.State;
 using DbDataKit.State;
