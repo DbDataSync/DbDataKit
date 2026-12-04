@@ -122,6 +122,9 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
 - **Sign-in return addresses.** Each bound name's return address is `https://<name>/-/apps/-/callback`. With the identity home on this Gateway, the
   Gateway registers them whenever bindings change. With the identity home on another server, the console lists each address to add there and warns
   while any is missing; the Gateway never writes to another server's identity home.
+- **No host names in an app's manifest, no `primary`.** Only administrators put names on the list and bind them. A portal manifest's `addresses`
+  field goes: loading a manifest that still has it fails with a message naming the field and saying host names are set by the administrator. The
+  `primary` mark on an app address goes; the sign-in host and default app host marks replace it.
 
 ## What exists today
 
