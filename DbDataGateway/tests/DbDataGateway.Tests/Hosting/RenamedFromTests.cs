@@ -71,7 +71,7 @@ public sealed class RenamedFromTests : IDisposable
     {
         var scm = new InMemoryServiceControlManager();
         Assert.Null(RenamedFrom.OldService(scm));
-        scm.Create(new ServiceInstallSpec { Name = "dbdataproxy", BinaryPath = @"C:\old\dbdataproxy.exe" }, null);
+        scm.Create(new ServiceInstallSpec { Name = "dbdataproxy", BinaryPath = @"C:\old\dbdataproxy.exe", EventLogSource = "dbdataproxy" }, null);
         var message = RenamedFrom.OldService(scm);
         Assert.NotNull(message);
         Assert.Contains("dbdataproxy", message);
