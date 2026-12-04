@@ -40,16 +40,27 @@ permissions:
   contents: read
 
 jobs:
+  # The suite runs as two jobs on each system, each testing a part of DbDataKit.Shared.slnx (scripts/solution_part.py): `state` is the test
+  # projects of State, Scheduling and Runner, `rest` every other project. Measured 2026-12-03 with the whole suite in one job of 25 minutes:
+  # Windows jobs took 15 to 25 minutes (the Test step 11 to 19.7, five minutes before it), Linux 14 to 22, and a promotion run on Linux with the
+  # engines was cancelled in its Test step after 19.6. The State, Scheduling and Runner tests are a third to a half of the test time (Windows:
+  # 14 to 37 of 43 to 71 minutes summed over the projects, which run several at once; State.Tests alone 6 to 13 minutes), so neither part needs
+  # much more than half the Test step.
+  # The limit keeps about half again the slowest job expected, so a hung test still fails; when a run nears it, measure the two parts again
+  # (the per-project times are in the Test step's summary) and move projects between them or raise the limit.
+  # Design: docs/ci-lessons.md#timing-two-core-runners
   test:
-    name: DbDataKit (${{ matrix.os }})
+    name: DbDataKit (${{ matrix.os }}, ${{ matrix.part }})
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJSON(inputs.windows && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
+        part: [state, rest]
     runs-on: ${{ matrix.os }}
-    # Observed: Linux 2 minutes, Windows 6. The ceiling is for a hung test or a slow runner, so it fails instead of waiting for GitHub's
-    # six-hour default; engines add a minute or two to start.
-    timeout-minutes: 25
+    timeout-minutes: 30
+    env:
+      # the test projects of the part `state`; tested in scripts/tests/test_solution_part.py
+      STATE_TESTS: '^DbDataKit\.(State|Scheduling|Runner)(\.|$)'
     defaults:
       run:
         working-directory: Shared
@@ -63,9 +74,9 @@ jobs:
           dotnet-version: "10.0.x"
           cache: true
           cache-dependency-path: "Shared/**/*.csproj"
-      # The solution filter of the affected projects; `count` is 0 when the change affects none (only DbDataSandbox/, say), and nothing is built here.
+      # The solution filter of the affected projects (only on a pull request), then this job's part of it (or of the whole solution) in
+      # part.slnf; `count` is 0 when the part holds no project (the change affects only DbDataSandbox/, say), and nothing is built here.
       - name: Choose the affected projects
-        id: pick
         if: ${{ inputs.affected-only }}
         shell: bash
         working-directory: .
@@ -73,7 +84,17 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: |
           py=$(command -v python3 || command -v python)
-          out=$("$py" -I scripts/affected.py --base "origin/$BASE_REF" --write-slnf Shared/DbDataKit.Shared.slnx Shared/affected.slnf)
+          "$py" -I scripts/affected.py --base "origin/$BASE_REF" --write-slnf Shared/DbDataKit.Shared.slnx Shared/affected.slnf
+      - name: Choose this job's part of the projects
+        id: pick
+        shell: bash
+        working-directory: .
+        env:
+          SOURCE: ${{ inputs.affected-only && 'Shared/affected.slnf' || 'Shared/DbDataKit.Shared.slnx' }}
+          WHICH: ${{ matrix.part == 'state' && '--matching' || '--rest' }}
+        run: |
+          py=$(command -v python3 || command -v python)
+          out=$("$py" -I scripts/solution_part.py "$SOURCE" Shared/part.slnf "$WHICH" "$STATE_TESTS")
           echo "$out"
           echo "count=$(echo "$out" | sed -E 's/.*: ([0-9]+) project.*/\1/')" >> "$GITHUB_OUTPUT"
       - name: Install unixODBC
@@ -164,17 +185,15 @@ jobs:
           docker version --format 'Docker engine {{.Server.Version}}, API {{.Server.APIVersion}}'
           echo "DBDATAKIT_TEST_REQUIRE_DOCKER=true" >> "$GITHUB_ENV"
 
-      # Without affected-only the pick step is skipped and its `count` is null, which GitHub compares equal to '0' (both become the number 0),
-      # so the steps below test affected-only first, or they would be skipped on every push.
       - name: Restore
-        if: ${{ !inputs.affected-only || steps.pick.outputs.count != '0' }}
-        run: dotnet restore ${{ inputs.affected-only && 'affected.slnf' || 'DbDataKit.Shared.slnx' }}
+        if: ${{ steps.pick.outputs.count != '0' }}
+        run: dotnet restore part.slnf
       - name: Build
-        if: ${{ !inputs.affected-only || steps.pick.outputs.count != '0' }}
-        run: dotnet build ${{ inputs.affected-only && 'affected.slnf' || 'DbDataKit.Shared.slnx' }} --no-restore -c Release
+        if: ${{ steps.pick.outputs.count != '0' }}
+        run: dotnet build part.slnf --no-restore -c Release
       - name: Test
-        if: ${{ !inputs.affected-only || steps.pick.outputs.count != '0' }}
-        run: dotnet test --solution ${{ inputs.affected-only && 'affected.slnf' || 'DbDataKit.Shared.slnx' }} --no-build -c Release --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+        if: ${{ steps.pick.outputs.count != '0' }}
+        run: dotnet test --solution part.slnf --no-build -c Release --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
 
       - name: Stop the shared engines
         if: always() && runner.os == 'Linux' && inputs.engines
@@ -185,7 +204,7 @@ jobs:
         if: ${{ always() }}
         uses: ./.github/actions/retry-report
         with:
-          name: shared-tests-test-${{ matrix.os }}
+          name: shared-tests-test-${{ matrix.os }}-${{ matrix.part }}
 
   # The sandbox launcher's tests again under gVisor, installed as an administrator installs it: gVisor's own release, pinned and hash-checked
   # (DbDataSandbox/src/DbDataSandbox/gvisor.pin), registered with Docker as the runtime runsc by install-gvisor.sh; the launcher then sets runsc

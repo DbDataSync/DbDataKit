@@ -217,10 +217,14 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("run: python3 -I scripts/merge_main_into_next.py --apply", job)
 
     def test_the_shared_suite_builds_and_tests_when_it_is_not_narrowed_to_the_affected_projects(self):
+        # the step that counts the job's projects runs on every event (no `if`), so a push, which tests the whole solution, never reads an
+        # empty count and skips its build
         text = workflow("_shared.yml")
+        self.assertIn("      - name: Choose this job's part of the projects\n        id: pick\n        shell: bash\n", text)
+        self.assertIn("SOURCE: ${{ inputs.affected-only && 'Shared/affected.slnf' || 'Shared/DbDataKit.Shared.slnx' }}", text)
         for step in ("Restore", "Build", "Test"):
             with self.subTest(step=step):
-                self.assertIn(f"      - name: {step}\n        if: ${{{{ !inputs.affected-only || steps.pick.outputs.count != '0' }}}}\n", text)
+                self.assertIn(f"      - name: {step}\n        if: ${{{{ steps.pick.outputs.count != '0' }}}}\n", text)
 
     def test_build_conformance_is_no_longer_scheduled(self):
         self.assertNotIn("schedule:", workflow("dbdatabuild-conformance-full.yml"))
