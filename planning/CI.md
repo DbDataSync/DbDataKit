@@ -33,8 +33,9 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
   `ci:full` label. Only Build uses it.
 - **Tier 3 and the promotion of `next`** (`docs/ci-lessons.md`, "The promotion run"): the workflow **Promotion** runs every suite with every leg
   (Build's full conformance included) on `next` twice a day and by hand, lists the tests retried in the last week, and fast-forwards `main` to
-  the tested commit when it is green. A stable release refuses a commit without a green tier 3 run. A push to `main` or `next` still runs every
-  leg; the repository variable `DBDATAKIT_CI_PUSH_AFFECTED` switches pushes to what their pull request ran.
+  the tested commit when it is green. When sessions pushed only planning and docs to `main` during the run, it pushes a merge of the tested
+  commit and `main` instead, and brings that merge into `next`; when `main` gained code, it refuses. A stable release refuses a commit without
+  a green tier 3 run. A push to `main` or `next` still runs every leg; the repository variable `DBDATAKIT_CI_PUSH_AFFECTED` switches pushes to what their pull request ran.
 - **Windows legs** run on every push in seven workflows: the Gateway, Runner, Sync, Shared, `dist`, and two in `dist-msi`. On a pull request they
   run only when a Windows-specific project or file changed.
 - **Flakes:** recorded in `docs/ci-lessons.md` and rerun by the reviewer; `docs/ci-flakes.md` starts the tracked list.
@@ -262,6 +263,39 @@ stopping. The install never ends, and nothing says why.
 3. As 2, but a stop that runs out fails the install, which rolls back and keeps the old version running.
 
 **Recommendation.** Option 2: an upgrade always ends, and the installer's log says what was slow.
+
+### CI-P33: a release of the merge the promotion run pushed (awaiting the owner)
+
+**Context.** When sessions pushed planning or docs to `main` during a promotion run, the run pushes a merge of the tested commit and `main`. The run
+pushes it with its own token, and such a push starts no workflow, so the merge has no Repository checks run. The gate of a stable release
+(`scripts/promotion.py require-green`) accepts a commit that changes only planning and docs since a tier 3 run only when the commit's own Repository
+checks run is green.
+
+**Scenario.** The run merges at 05:10 and `main` is the merge. At 05:20 Ana starts a stable release of `main`. The release stops at "Require a green
+tier 3 run" with "... has no successful 'Repository checks' run. Wait for it or dispatch it." Any later planning push to `main` gets its own
+Repository checks run, so a release of that later commit passes.
+
+**Options.**
+
+1. As built: Ana runs `gh workflow run repo-checks.yml --ref main` and releases when it is green.
+2. After it pushes a merge, the job dispatches Repository checks on `main` (the job needs `actions: write`, as the job `start` already has), so the
+   merge is ready to release about ten minutes later.
+
+**Recommendation.** Option 2: one dispatch, and a release of `main` right after a promotion never stops on a missing run.
+
+### CI-P34: the name of the job that moves main (default, awaiting the owner)
+
+**Context.** The last job of **Promotion** is named "Fast-forward main". It now pushes either the tested commit (a fast-forward) or a merge of the
+tested commit and `main`.
+
+**Scenario.** A run merges. The run's page shows the job "Fast-forward main", and its summary says "Moved `main` from ... to ... by merge".
+
+**Options.**
+
+1. As built: keep "Fast-forward main", the name `docs/ci-lessons.md`, the subject and people already search for.
+2. Rename it "Move main to the tested commit", and change the rows of `docs/ci-lessons.md` that name it.
+
+**Recommendation.** Option 1: the summary says which way it went, and the old name finds every row that helps.
 
 ## Shared areas touched
 

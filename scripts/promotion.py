@@ -2,7 +2,7 @@
 """The promotion run's report and the stable release's gate.
 
 The workflow Promotion (.github/workflows/promotion.yml) runs tier 3, every suite with every leg, on a commit. Started on `next` and green, it
-fast-forwards `main` to that commit. This script does the parts of it that read GitHub:
+moves `main` to that commit. This script does the parts of it in Python:
 
   report --needs JSON [--run-id ID] [--days 7] [--repo owner/name]
       Writes the run's summary: the suites that failed (from the `needs` of the report job) with their failed jobs, and every test retried in
@@ -18,7 +18,13 @@ fast-forwards `main` to that commit. This script does the parts of it that read 
       Markdown changed since (scripts/ci_paths.py, PRODUCT_IGNORE), with the commit's own Repository checks run green. Fails naming the run that
       is missing.
 
-It needs `gh` (GH_TOKEN) and, for require-green, `git` with the history. Standard library only.
+  promote --sha COMMIT --target-ref origin/main [--target main] [--result FILE]
+      How `main` takes the tested commit: a fast-forward when it can; a merge of the tested commit and `main` when every commit `main` has that
+      the tested commit lacks changes only planning, documentation or Markdown (PRODUCT_IGNORE), so planning pushed during the run does not
+      block it; otherwise a refusal that names the commits that change code. It makes the merge commit in the checkout and writes
+      `<action> <commit>` to FILE; it never pushes: the workflow does, so scripts/check_branches.py still sees every push to `main` there.
+
+It needs `gh` (GH_TOKEN) and, for require-green and promote, `git` with the history. Standard library only.
 Design: docs/ci-lessons.md#the-promotion-run
 """
 import argparse
@@ -248,6 +254,115 @@ def require_green(sha, repo, get=gh_json, checks_green=None, changed_between=Non
     return 0
 
 
+# ---- how the target takes the tested commit ----
+
+def _git(*args, check=True):
+    result = subprocess.run(["git", *args], capture_output=True, text=True)
+    if check and result.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)} failed with exit code {result.returncode}: {result.stderr.strip()}")
+    return result
+
+
+def _is_ancestor(commit, of):
+    return _git("merge-base", "--is-ancestor", commit, of, check=False).returncode == 0
+
+
+def _code(files, ignore):
+    """The files that are not planning, documentation or Markdown."""
+    return [f for f in files if not ci_paths.matches(ignore, f)]
+
+
+def plan_promotion(sha, target_ref, target="main", ignore=None):
+    """How `target` (at `target_ref`) takes the tested commit `sha`: (action, commit to push, log lines).
+
+    The actions:
+      current       the target already contains the tested commit; nothing to push.
+      fast-forward  the target is an ancestor of the tested commit; push the tested commit.
+      merge         the target has commits the tested commit lacks, and each of them changes only planning, documentation or Markdown
+                    (scripts/ci_paths.py, PRODUCT_IGNORE): a merge commit is made in the checkout, the tested commit its first parent and the
+                    target its second, so the code it holds is the code tier 3 tested; push that merge.
+      refuse        one of those commits changes code, the merge conflicts, or the merge's tree differs from the tested commit's outside those
+                    paths; push nothing.
+
+    A merge commit among the target's commits is judged by the merge's tree, not by its own diff: what matters is that the code pushed is the
+    code tested. Makes the merge commit in the current checkout (HEAD detached) and never pushes.
+    """
+    ignore = ci_paths.PRODUCT_IGNORE if ignore is None else ignore
+    current = _git("rev-parse", "--verify", f"{target_ref}^{{commit}}").stdout.strip()
+    sha = _git("rev-parse", "--verify", f"{sha}^{{commit}}").stdout.strip()
+    if current == sha or _is_ancestor(sha, current):
+        return "current", current, [f"{target} ({current[:12]}) already contains the tested commit {sha[:12]}; nothing to push."]
+    if _is_ancestor(current, sha):
+        count = _git("rev-list", "--count", f"{current}..{sha}").stdout.strip()
+        return "fast-forward", sha, [f"Fast-forward: {target} moves from {current[:12]} to the tested commit {sha[:12]} ({count} commits)."]
+
+    lacking = [line.split() for line in _git("log", "--reverse", "--format=%H %P", f"{sha}..{current}").stdout.splitlines() if line]
+    listed, code_commits = [], 0
+    for commit, *parents in lacking:
+        subject = _git("log", "-1", "--format=%s", commit).stdout.strip()
+        if len(parents) > 1:
+            listed.append(f"  {commit[:12]} {subject} (a merge: judged by the tree of the result)")
+            continue
+        files = [f for f in _git("diff-tree", "--no-commit-id", "--name-only", "-r", "--root", commit).stdout.splitlines() if f]
+        code = _code(files, ignore)
+        listed.append(f"  {commit[:12]} {subject}")
+        if code:
+            code_commits += 1
+            listed.extend(f"      changes code: {f}" for f in code)
+    head = f"{target} ({current[:12]}) has {len(lacking)} commit(s) that the tested commit {sha[:12]} lacks:"
+    if code_commits:
+        return "refuse", None, [
+            f"{target} ({current[:12]}) has commits that the tested commit {sha[:12]} lacks, and {code_commits} of them change code, so it can be "
+            f"neither fast-forwarded nor merged. Code reaches {target} only through next; the workflow 'Merge main into next' brings these commits "
+            "into next on every push to main, and the next Promotion run on next then moves it.",
+            head, *listed]
+
+    _git("checkout", "--quiet", "--detach", sha)
+    message = f"Merge {target} ({current[:12]}) into the tested commit {sha[:12]}"
+    merged = _git("merge", "--no-ff", "--no-edit", "-m", message, current, check=False)
+    if merged.returncode != 0:
+        conflicts = [f for f in _git("diff", "--name-only", "--diff-filter=U", check=False).stdout.splitlines() if f]
+        _git("merge", "--abort", check=False)
+        why = (f"conflicts in {len(conflicts)} file(s)" if conflicts
+               else f"failed: {merged.stderr.strip() or merged.stdout.strip()}")
+        return "refuse", None, [
+            f"{target} ({current[:12]}) has commits that the tested commit {sha[:12]} lacks; they change only planning and docs, but merging them "
+            f"{why}. Nothing is pushed. Resolve it as for the workflow 'Merge main into next' (docs/ci-lessons.md, \"The next branch\").",
+            *(f"  conflict: {f}" for f in conflicts), head, *listed]
+    merge = _git("rev-parse", "HEAD").stdout.strip()
+    outside = _code([f for f in _git("diff", "--name-only", sha, merge).stdout.splitlines() if f], ignore)
+    if outside:
+        _git("checkout", "--quiet", "--detach", sha)
+        return "refuse", None, [
+            f"{target} ({current[:12]}) has commits that the tested commit {sha[:12]} lacks, and the merge with them changes code the run did not "
+            "test (a merge commit on main changed it), so nothing is pushed.",
+            *(f"  changes code: {f}" for f in outside), head, *listed]
+    return "merge", merge, [
+        f"Merge: {target} ({current[:12]}) has commits that the tested commit {sha[:12]} lacks, and each changes only planning, documentation or "
+        f"Markdown, so {target} takes the merge {merge[:12]} of the tested commit and {target}.",
+        head, *listed]
+
+
+def command_promote(args, out=sys.stdout):
+    """Prints the plan, writes `<action> <commit>` to --result for the workflow's push, and adds the plan to the job summary. Exit 1 on refuse."""
+    try:
+        action, commit, lines = plan_promotion(args.sha, args.target_ref, args.target)
+    except RuntimeError as error:
+        action, commit, lines = "refuse", None, [f"Could not decide how {args.target} takes {args.sha}: {error}"]
+    for line in lines:
+        print(line, file=out)
+    if action == "refuse" and os.environ.get("GITHUB_ACTIONS") == "true":
+        print(f"::error::{lines[0]}", file=out)
+    if args.result:
+        with open(args.result, "w", encoding="utf-8") as f:
+            f.write(f"{action} {commit or '-'}\n")
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write(f"### How {args.target} takes the tested commit: {action}\n\n```\n" + "\n".join(lines) + "\n```\n\n")
+    return 1 if action == "refuse" else 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -261,7 +376,14 @@ def main(argv=None):
         p.add_argument("--days", type=int, default=7)
     for p in (report, retried, gate):
         p.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
+    promote = sub.add_parser("promote", help="decide how the target takes the tested commit; makes the merge commit when one is needed")
+    promote.add_argument("--sha", required=True, help="the tested commit")
+    promote.add_argument("--target-ref", required=True, help="the fetched target, such as origin/main")
+    promote.add_argument("--target", default="main", help="the target's name, for the messages")
+    promote.add_argument("--result", default="", help="a file to write `<action> <commit>` to")
     args = parser.parse_args(argv)
+    if args.command == "promote":
+        return command_promote(args)
     if not args.repo:
         parser.error("--repo (or GITHUB_REPOSITORY) is required")
     if args.command == "report":

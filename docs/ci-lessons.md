@@ -939,6 +939,28 @@ The run's last two jobs:
   for a commit tier 3 has tested. The protection of `main` may block force pushes and deletion; a rule that requires a pull request or a status
   check refuses this push.
 
+Sessions push planning and docs to `main` while tier 3 runs, so `main` often has commits the tested commit lacks by the time the run ends.
+**Fast-forward main** (`scripts/promotion.py promote`) looks at each of those commits and chooses:
+
+- `main` is an ancestor of the tested commit: it fast-forwards `main`, as above.
+- Every commit `main` has that the tested commit lacks changes only planning, documentation or Markdown (`PRODUCT_IGNORE` in
+  `scripts/ci_paths.py`, the same list that keeps such pushes from starting a product suite): it makes a merge whose first parent is the tested
+  commit and whose second is `main`, checks that the merge differs from the tested commit only in those paths, and pushes it to `main`. The
+  code on `main` is then exactly the code tier 3 tested. A merge commit among them is judged by the merge's result.
+- Any of those commits changes code, or the merge conflicts: it pushes nothing and fails, naming each commit and the code files it changes.
+
+The step's log and the run's summary say which way it went and list the commits. When the push is refused because `main` moved meanwhile, it
+decides again, up to three times. A push made with the run's token starts no workflow, so **Merge main into next** does not run for the merge;
+the job's next step, **Bring the merge into next**, runs `scripts/merge_main_into_next.py --apply` itself, so `next` still contains `main`.
+
+Example: tier 3 tests `7f944d961` on `next` for an hour and a half. Meanwhile two sessions push changes to `planning/CI.md` and
+`docs/install.md` to `main`. The run ends green, the step logs "Merge: main (65ea6f670...) has commits that the tested commit 7f944d961... lacks,
+and each changes only planning, documentation or Markdown", lists the two commits, pushes the merge to `main`, and fast-forwards `next` to it.
+
+The scripts' tests (`scripts/tests/test_promotion.py`) prove the choice on repositories they make themselves: a fast-forward, a merge of planning
+and docs, a code commit refused, a conflict refused, and a merge commit on `main` that changes code refused. The push to `main` itself is proven
+only by a real run on `next`: a run started on any other branch never pushes, and no test pushes to this repository's `main`.
+
 To see the tests retried in the last week from a machine:
 
 ```
@@ -964,6 +986,10 @@ it. A beta or a snapshot needs no tier 3 run.
 | **Tier 3 report** fails and lists a suite as `skipped` | a suite's job did not start, often because the called workflow did not parse | open the suite's job in the run; a workflow that does not parse fails at once with no jobs ("Workflow files") |
 | a stable release fails at `Require a green tier 3 run` with `no successful 'Promotion' run (promotion.yml) covers ...` | no dispatched Promotion run passed on the commit, or code changed after the nearest one | start one on `main` (`gh workflow run promotion.yml --ref main`) and release again when it is green, or release the commit `main` was promoted to (`-f sha=<commit>`) |
 | a scheduled Promotion run on `main` shows only the job `start` | the schedule only starts the run on `next`; its notice says why it started nothing (no new commit, or a run already green or running) | look at the runs on `next` (`Tier 3 on next`) |
+| **Fast-forward main** fails with `main (...) has commits that the tested commit ... lacks, and N of them change code, so it can be neither fast-forwarded nor merged`, and lists them with `changes code:` lines | a commit that changes code reached `main` without passing through `next` (pushed by hand, or a planning branch that also held code) | bring the commit into `next` by a pull request, or revert it on `main`; when **Merge main into next** has brought it into `next`, the next Promotion run tests it and moves `main` |
+| **Fast-forward main** fails with `... they change only planning and docs, but merging them conflicts in N file(s)` and lists `conflict:` lines | the same lines of a planning or docs file changed on `main` and on `next` since they parted | resolve it as the conflict of **Merge main into next** ("The next branch"); the next Promotion run then moves `main` |
+| **Fast-forward main** fails with `GitHub refused the merge because it changes workflow files relative to main` | the merge is a new commit, and GitHub lets the run's token push a new commit that changes `.github/workflows/` only as a fast-forward of commits already in the repository | nothing, when **Merge main into next** is green: once `next` contains `main`, the next Promotion run fast-forwards `main` |
+| **Bring the merge into next** fails after `main` took the merge | the merge of `main` into `next` conflicts, or `next` kept moving (the messages of **Merge main into next**) | as for **Merge main into next** ("The next branch"); `main` has already moved, and the next Promotion run handles a `next` that lacks the merge |
 
 ### The status page
 
