@@ -1038,6 +1038,34 @@ its sources and targets, triggers and screens"); a worker does not edit the inde
 passes over it. Options: (a) a session changes it to "`DbDataKit.Jobs`, its sources and targets, triggers and screens" and deletes the baseline
 line (the check then fails until the line goes, as the baseline only shrinks); (b) leave it. Recommendation: (a).
 
+### SANDBOX-P74: the relay on Windows needs dotnet in the runtime's image
+
+Default, awaiting the owner. On Windows a sandboxed run reaches its caller through a relay that runs inside its container (docs/sandbox.md, "The
+run's one channel on Windows"). The relay is a .NET program the launcher shares from its own folder, so the runtime's image must have `dotnet`.
+Example: an administrator lists a Python image as the runtime `python`; a relayed run in it fails before its command starts, with a message
+that names the image and says it needs dotnet. A Runner's sandboxed tasks always use the runtime `dotnet`, so they are not affected.
+
+Options: keep the .NET relay; or ship the relay as a self-contained Linux program (it carries its own runtime, so it is much larger, and it is one more build to publish); or write
+it in a language with no runtime. Recommendation: keep the .NET relay until a runtime other than `dotnet` asks for a relay.
+
+### SANDBOX-P75: how long the relay may take to start, and how many connections a run may hold
+
+Default, awaiting the owner. The launcher waits `relay.start_seconds` (30) for the relay to listen before it fails the run, and a run holds at
+most 64 connections through the relay at once. Example: a task opens a 65th connection to the Runner while 64 are open; that connection is
+closed as it opens, and the task sees it refused. A slow machine whose relay needs 40 seconds to start fails each run until the setting is raised.
+
+Options: keep 30 seconds and 64 connections; make the connection limit a setting too. Recommendation: keep both; the time is a setting already,
+and a Runner task opens a handful of connections.
+
+### SANDBOX-P76: the served accounts may read the launcher's shared folder on Windows
+
+Default, awaiting the owner. On Windows the launcher's `shared` folder now grants read access to the accounts it serves, as every account has on
+Linux. Example: the Runner shares a package with the launcher, then checks the copy in `shared` against its own files before a run uses it;
+without read access that check failed on Windows and no sandboxed task started. The served accounts still cannot write there.
+
+Options: keep read access; or have the launcher hash the share and return the hash, so the caller never reads the folder. Recommendation: keep
+read access; the folder holds only what the callers shared.
+
 ## Needs from other subjects
 
 - CLI-8: the Workspace builds integrations in process, and starts the Runner test run that SANDBOX-6 replaces.
