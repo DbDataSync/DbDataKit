@@ -54,9 +54,6 @@ try {
     Copy-Item $imageFile (Join-Path $launcherRoot 'images\dotnet.tar')
     Get-Content $settings
     sc.exe qc DbDataSandbox
-    # the service logs to the Application log under the source dbdatakit-sandbox, which `install` does not register; the check registers it so
-    # the service's errors reach this job
-    if (-not [System.Diagnostics.EventLog]::SourceExists('dbdatakit-sandbox')) { [System.Diagnostics.EventLog]::CreateEventSource('dbdatakit-sandbox', 'Application') }
     $since = Get-Date
     sc.exe start DbDataSandbox | Out-Host
     $deadline = (Get-Date).AddSeconds(600)

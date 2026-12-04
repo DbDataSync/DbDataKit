@@ -18,7 +18,7 @@ public class ProvisionerTests
         public string[] Args = [];
         public string? Version = "1.0.0";
         public string? Description = "desc";
-        public string? EventLog = "TestProd";
+        public string EventLog = "TestProd";
 
         public ServiceInstallSpec Build() => new()
         {

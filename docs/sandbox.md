@@ -246,7 +246,8 @@ What the install does:
 - It copies the program to `%ProgramFiles%\DbDataKit\sandbox` (`--to` names another folder).
 - It writes `%ProgramData%\DbDataKit\sandbox\sandbox.yaml`, or adds the account to the file that is there.
 - It gives the folder `%ProgramData%\DbDataKit\sandbox` to SYSTEM, the Administrators and the service's account alone.
-- It registers the service `DbDataSandbox`. It does not start it.
+- It registers the service `DbDataSandbox`, and the source `dbdatakit-sandbox` in the Application event log, where the service writes what it
+  would print. It does not start the service.
 
 The install changes no machine-wide wslc setting. "Hardening a machine used only by the suite" lists the two an administrator may set.
 
@@ -325,7 +326,7 @@ file instead: save it (`wslc save -o dotnet.tar <image>`) and put it in `images\
 into its session when it starts.
 
 When the launcher starts, it removes the containers and run folders an earlier launcher left behind, then runs a probe container. A probe that
-fails stops the start; the Application event log says why.
+fails stops the start; the Application event log says why, under the source `dbdatakit-sandbox`.
 
 ### The run's one channel on Windows
 

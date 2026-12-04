@@ -3,12 +3,13 @@ using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.EventLog;
 
 namespace DbDataSandbox.Windows;
 
 /// <summary>
 /// <c>dbdatakit-sandbox serve</c> started by the Windows service manager: the same command, hosted so the service manager can stop it. What the
-/// command would print goes to the service's log (the Application event log), so a launcher that cannot start says why there.
+/// command would print goes to the service's log (the Application event log, source <c>dbdatakit-sandbox</c>), so a launcher that cannot start says why there.
 /// </summary>
 [SupportedOSPlatform("windows10.0.19041.0")]
 internal static class WindowsServiceHost
@@ -17,6 +18,8 @@ internal static class WindowsServiceHost
     {
         var builder = Host.CreateApplicationBuilder();
         builder.Services.AddWindowsService(options => options.ServiceName = WindowsLauncher.ServiceName);
+        // the source `install` registered, named here so it does not depend on the name of the program the service starts
+        builder.Services.Configure<EventLogSettings>(settings => settings.SourceName = WindowsLauncher.EventLogSource);
         builder.Services.AddHostedService(services => new Command(args, services.GetRequiredService<ILoggerFactory>(), services.GetRequiredService<IHostApplicationLifetime>()));
         using var host = builder.Build();
         await host.RunAsync();
