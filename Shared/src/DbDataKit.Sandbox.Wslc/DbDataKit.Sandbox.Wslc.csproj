@@ -13,6 +13,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.WSL.Containers" />
     <ProjectReference Include="..\DbDataKit.Sandbox\DbDataKit.Sandbox.csproj" />
+    <ProjectReference Include="..\DbDataKit.Sandbox.Relay\DbDataKit.Sandbox.Relay.csproj" />
     <InternalsVisibleTo Include="DbDataKit.Sandbox.Wslc.Tests" />
   </ItemGroup>
 </Project>

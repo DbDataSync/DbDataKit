@@ -1,0 +1,39 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "dbdatakit-sandbox-relay/0.1.0": {
+        "dependencies": {
+          "DbDataKit.Sandbox.Relay": "0.1.0"
+        },
+        "runtime": {
+          "dbdatakit-sandbox-relay.dll": {}
+        }
+      },
+      "DbDataKit.Sandbox.Relay/0.1.0": {
+        "runtime": {
+          "DbDataKit.Sandbox.Relay.dll": {
+            "assemblyVersion": "0.1.0.0",
+            "fileVersion": "0.1.0.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "dbdatakit-sandbox-relay/0.1.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "DbDataKit.Sandbox.Relay/0.1.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

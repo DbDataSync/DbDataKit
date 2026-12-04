@@ -80,6 +80,13 @@ public static partial class SandboxRequestCheck
         if (CheckVariables(request.Variables, settings) is { } variables) return variables;
         foreach (var path in request.ReadOnly ?? [])
             if (CheckFolder(settings.Root, "shared/" + path, path, mustExist: true) is { } why) return why;
+        if (request.Relay is { } relay)
+        {
+            if (settings.RelayProgram is null)
+                return $"The launcher on this machine does not take the field 'relay': a run here reaches a socket in its folder at /work/{relay} itself.";
+            if (!RelayName().IsMatch(relay))
+                return "The field 'relay' must name a socket in the run's folder: 1 to 64 lower-case letters, digits, '.', '-' and '_', starting with a letter or a digit.";
+        }
         return null;
     }
 
@@ -134,6 +141,9 @@ public static partial class SandboxRequestCheck
 
     [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,63}$")]
     private static partial Regex RunName();
+
+    [GeneratedRegex("^[a-z0-9][a-z0-9._-]{0,63}$")]
+    private static partial Regex RelayName();
 
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,127}$")]
     private static partial Regex VariableName();

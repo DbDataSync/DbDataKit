@@ -77,6 +77,15 @@ public sealed record SandboxLauncherSettings(string Root, IReadOnlyDictionary<st
     /// <summary>The size of the in-memory <c>/tmp</c> of each run, in megabytes; it counts against the run's memory.</summary>
     public int TmpMb { get; init; } = 64;
 
+    /// <summary>
+    /// On Windows, the folder that holds the relay program (<see cref="SandboxRelay.ProgramFile"/>), shared read-only into a run that asks for a relay
+    /// (<see cref="SandboxRequest.Relay"/>). Null on Linux, where a request that asks for one is refused.
+    /// </summary>
+    public string? RelayProgram { get; init; }
+
+    /// <summary>How long the launcher waits for a run's relay to listen before it fails the run, in seconds.</summary>
+    public int RelayStartSeconds { get; init; } = 30;
+
     // the container platform reads Linux paths, so the parts are joined with / whatever the machine that builds the request
     internal string RunsFolder => Root.TrimEnd('/') + "/runs";
 

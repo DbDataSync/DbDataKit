@@ -1,0 +1,76 @@
+<?xml version="1.0"?>
+<doc>
+    <assembly>
+        <name>DbDataKit.Sandbox.Relay</name>
+    </assembly>
+    <members>
+        <member name="T:DbDataKit.Sandbox.Relay.ContainerRelay">
+            <summary>
+            The relay inside a run's container on wslc: it listens on a Unix socket in the container and carries every connection made to it over its own
+            standard input and output, which the launcher reads and writes (<see cref="T:DbDataKit.Sandbox.Relay.RelayChannel"/>). The container has no network, so these two streams
+            are its one way out, and they lead only to the socket the caller named. It says it is ready once it listens, and it ends when the launcher closes
+            its standard input.
+            Design: docs/sandbox.md#the-runs-one-channel-on-windows
+            </summary>
+        </member>
+        <member name="M:DbDataKit.Sandbox.Relay.ContainerRelay.RunAsync(System.String,System.IO.Stream,System.IO.Stream,System.IO.TextWriter,System.Threading.CancellationToken)">
+            <summary>Listens on <paramref name="socketPath"/> and relays over <paramref name="input"/> and <paramref name="output"/> until <paramref name="input"/> ends. Returns the program's exit code.</summary>
+        </member>
+        <member name="T:DbDataKit.Sandbox.Relay.RelayFrameType">
+            <summary>What one frame on a relay's streams says.</summary>
+        </member>
+        <member name="F:DbDataKit.Sandbox.Relay.RelayFrameType.Ready">
+            <summary>The relay inside the container listens: the launcher may start the run's command.</summary>
+        </member>
+        <member name="F:DbDataKit.Sandbox.Relay.RelayFrameType.Open">
+            <summary>A program inside the container opened a connection; the launcher connects it to the caller's socket.</summary>
+        </member>
+        <member name="F:DbDataKit.Sandbox.Relay.RelayFrameType.Data">
+            <summary>Bytes of one connection, in either direction.</summary>
+        </member>
+        <member name="F:DbDataKit.Sandbox.Relay.RelayFrameType.Close">
+            <summary>One side of a connection ended it; the other side closes its end.</summary>
+        </member>
+        <member name="T:DbDataKit.Sandbox.Relay.RelayChannel">
+            <summary>
+            Many connections carried over one pair of streams, each byte in a frame: a type (<see cref="T:DbDataKit.Sandbox.Relay.RelayFrameType"/>), the connection's number and the
+            length of the bytes that follow, in nine bytes, then at most <see cref="F:DbDataKit.Sandbox.Relay.RelayChannel.MaxPayload"/> bytes. Inside a run's container the relay program accepts
+            connections on a Unix socket and opens each one here (<see cref="M:DbDataKit.Sandbox.Relay.RelayChannel.AddAsync(System.IO.Stream,System.Threading.CancellationToken)"/>); on the launcher's side each connection the other side opens is
+            connected to the caller's socket by <c>connect</c>. The launcher's side reads what a run's container sends as untrusted: a frame it does not
+            expect, one longer than <see cref="F:DbDataKit.Sandbox.Relay.RelayChannel.MaxPayload"/> or a connection number given twice ends the channel and every connection on it, and a
+            connection over <c>maxConnections</c> is closed as it opens.
+            Design: docs/sandbox.md#the-runs-one-channel-on-windows
+            </summary>
+        </member>
+        <member name="F:DbDataKit.Sandbox.Relay.RelayChannel.MaxPayload">
+            <summary>The most bytes one frame carries.</summary>
+        </member>
+        <member name="M:DbDataKit.Sandbox.Relay.RelayChannel.#ctor(System.IO.Stream,System.IO.Stream,System.Func{System.Threading.CancellationToken,System.Threading.Tasks.Task{System.IO.Stream}},System.Int32)">
+            <param name="input">The frames the other side sends.</param>
+            <param name="output">Where this side's frames go.</param>
+            <param name="connect">On the launcher's side, opens the connection to the caller's socket for each connection the other side opens; null inside the container, where only <see cref="M:DbDataKit.Sandbox.Relay.RelayChannel.AddAsync(System.IO.Stream,System.Threading.CancellationToken)"/> opens one.</param>
+            <param name="maxConnections">The most connections open at once; one more is closed as it opens.</param>
+        </member>
+        <member name="P:DbDataKit.Sandbox.Relay.RelayChannel.Ready">
+            <summary>Completes when the other side said it is ready (<see cref="F:DbDataKit.Sandbox.Relay.RelayFrameType.Ready"/>); fails when the channel ends first.</summary>
+        </member>
+        <member name="P:DbDataKit.Sandbox.Relay.RelayChannel.Broken">
+            <summary>Why the channel ended, when it ended on a frame it did not take or on a broken stream; null while it runs or when it ended cleanly.</summary>
+        </member>
+        <member name="P:DbDataKit.Sandbox.Relay.RelayChannel.OpenConnections">
+            <summary>The connections open now.</summary>
+        </member>
+        <member name="M:DbDataKit.Sandbox.Relay.RelayChannel.Start">
+            <summary>Starts reading the other side's frames; the task ends when its stream ends or the channel is disposed.</summary>
+        </member>
+        <member name="M:DbDataKit.Sandbox.Relay.RelayChannel.SendReadyAsync(System.Threading.CancellationToken)">
+            <summary>Tells the other side this side is ready.</summary>
+        </member>
+        <member name="M:DbDataKit.Sandbox.Relay.RelayChannel.AddAsync(System.IO.Stream,System.Threading.CancellationToken)">
+            <summary>Carries a connection accepted on this side: the other side connects it to its own target.</summary>
+        </member>
+        <member name="M:DbDataKit.Sandbox.Relay.RelayChannel.DisposeAsync">
+            <summary>Ends the channel and every connection on it.</summary>
+        </member>
+    </members>
+</doc>

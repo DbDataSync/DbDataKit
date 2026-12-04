@@ -156,6 +156,7 @@
     <Project Path="Shared/src/DbDataKit.Secrets.Windows/DbDataKit.Secrets.Windows.csproj" />
     <Project Path="Shared/src/DbDataKit.Sandbox/DbDataKit.Sandbox.csproj" />
     <Project Path="Shared/src/DbDataKit.Sandbox.Wslc/DbDataKit.Sandbox.Wslc.csproj" />
+    <Project Path="Shared/src/DbDataKit.Sandbox.Relay/DbDataKit.Sandbox.Relay.csproj" />
     <Project Path="Shared/src/DbDataKit.Secrets/DbDataKit.Secrets.csproj" />
     <Project Path="Shared/src/DbDataKit.Security.Acl/DbDataKit.Security.Acl.csproj" />
     <Project Path="Shared/src/DbDataKit.Transfer.Abstractions/DbDataKit.Transfer.Abstractions.csproj" />
@@ -326,6 +327,7 @@
   </Folder>
   <Folder Name="/DbDataSandbox/src/">
     <Project Path="DbDataSandbox/src/DbDataSandbox/DbDataSandbox.csproj" />
+    <Project Path="DbDataSandbox/src/DbDataSandbox.Relay/DbDataSandbox.Relay.csproj" />
   </Folder>
   <Folder Name="/DbDataSandbox/tests/">
     <Project Path="DbDataSandbox/tests/DbDataSandbox.Tests/DbDataSandbox.Tests.csproj" />
