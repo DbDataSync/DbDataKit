@@ -74,7 +74,7 @@ jobs:
           - os: ${{ needs.changes.outputs.windows != 'true' && 'windows-latest' || 'none' }}
     name: unit (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25                 # the unit suite takes a few minutes; a hang should fail, not run for hours
+    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 25 }}                 # the unit suite takes a few minutes; a hang should fail, not run for hours
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-product
@@ -121,7 +121,7 @@ jobs:
           - os: ${{ needs.changes.outputs.windows != 'true' && 'windows-latest' || 'none' }}
     name: runtime package (${{ matrix.rid }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 30 }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-product
@@ -164,7 +164,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.engines == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 30 }}
     strategy:
       fail-fast: false
       matrix:
@@ -215,7 +215,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.engines == 'true' && needs.changes.outputs.slow == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 30 }}
     strategy:
       fail-fast: false
       matrix:

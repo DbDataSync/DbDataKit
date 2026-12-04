@@ -114,7 +114,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.windows == 'true' }}
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 45 }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-product

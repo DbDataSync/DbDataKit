@@ -23,8 +23,10 @@ The rules, in the order they apply to one changed file:
 
 A suite runs when one of its folders holds an affected project, when it builds an affected project by path (Suite.builds), or when it tests an affected
 web package. Its engine jobs and image builds run only when its own files changed (a project in its folders, not one it only references), or when the
-test environment (testenv/) changed. Its Windows legs run only when a Windows-specific project or file changed (WINDOWS). The label `ci:full` selects
-everything.
+test environment (testenv/) changed. Its Windows legs run only when the change is Windows-sensitive and reaches the suite: a file in WINDOWS, or a
+changed line with a platform mark (PLATFORM_LINE), in a project the suite builds or tests (or one they reference), in the suite's own folder or
+workflow, or in a file every job reads. A change that selects everything for another reason (a root build file, this script) runs no Windows leg
+unless it is Windows-sensitive too. The label `ci:full` selects everything, Windows legs included.
 
   python3 -I scripts/affected.py --base origin/next [--head HEAD] [--labels ci:full] [--github-output]
   python3 -I scripts/affected.py --files Shared/src/DbDataKit.Connections.Http/HttpConnection.cs
@@ -51,10 +53,12 @@ LEGS = ("dotnet", "own", "engines", "windows", "web", "pins")
 
 class Suite:
     """One CI workflow a pull request can call. `folders`: the projects (and other files) it owns. `builds`: projects of other folders its jobs
-    build by path. `web`: the web packages whose tests it runs."""
+    build by path. `web`: the web packages whose tests it runs. `windows_only`: every job runs on Windows, so the suite runs only when its
+    Windows leg does."""
 
-    def __init__(self, workflow, folders=(), builds=(), web=()):
+    def __init__(self, workflow, folders=(), builds=(), web=(), windows_only=False):
         self.workflow, self.folders, self.builds, self.web = workflow, tuple(folders), tuple(builds), tuple(web)
+        self.windows_only = windows_only
 
 
 SUITES = {
@@ -77,7 +81,7 @@ SUITES = {
     "sync": Suite("dbdatasync-ci.yml", folders=["DbDataSync/"], web=["shell", "admin"]),
     "workspace": Suite("dbdataworkspace-ci.yml", folders=["DbDataWorkspace/"]),
     "dist": Suite("dist-ci.yml"),
-    "sandbox-wslc": Suite("sandbox-wslc.yml"),
+    "sandbox-wslc": Suite("sandbox-wslc.yml", windows_only=True),
 }
 
 # Changed files that only tier 1 checks (beside PRODUCT_IGNORE): the repository's own scripts and their tests, and the workflows that no pull request
@@ -125,6 +129,14 @@ EVERYTHING = [
     "bun.pin",
 ]
 
+# wslc on a Windows Server 2025 runner: the sandbox launcher's libraries, its program, its tests and the probe, and the Runner's code and test of a
+# task in the launcher's container. Windows-sensitive (WINDOWS) as a whole.
+SANDBOX_WSLC = [
+    "Shared/src/DbDataKit.Sandbox/**", "Shared/src/DbDataKit.Sandbox.Wslc/**", "Shared/src/DbDataKit.Sandbox.Relay/**", "Shared/tests/DbDataKit.Sandbox.Tests/**",
+    "Shared/tests/DbDataKit.Sandbox.WslcProbe/**", "DbDataSandbox/**", "Shared/src/DbDataKit.Runner/Execution/TaskExecutor.Sandbox.cs",
+    "Shared/src/DbDataKit.Runner/Execution/SocketRelay.cs", "Shared/tests/DbDataKit.Runner.Execution.Tests/SandboxedTaskTests.cs",
+]
+
 # Changed files that select named suites, with the legs given (every leg when none is given).
 PATH_RULES = [
     (["testenv/**"], {s: ("dotnet", "own", "engines") for s in ("shared", "build", "gateway", "kit", "runner", "sync", "workspace")}),
@@ -135,19 +147,25 @@ PATH_RULES = [
     (["scripts/web-install.sh"], {"kit": ("web",)}),
     (["dist/compose/**"], {"kit": ("dotnet", "own", "engines"), "dist": None}),
     (["dist/**", "**/dist.json"], {"dist": None}),
-    # wslc on a Windows Server 2025 runner: the sandbox launcher's libraries, its program, its tests and the probe, and the Runner's code and test
-    # of a task in the launcher's container
-    (["Shared/src/DbDataKit.Sandbox/**", "Shared/src/DbDataKit.Sandbox.Wslc/**", "Shared/src/DbDataKit.Sandbox.Relay/**", "Shared/tests/DbDataKit.Sandbox.Tests/**",
-      "Shared/tests/DbDataKit.Sandbox.WslcProbe/**", "DbDataSandbox/**", "Shared/src/DbDataKit.Runner/Execution/TaskExecutor.Sandbox.cs",
-      "Shared/src/DbDataKit.Runner/Execution/SocketRelay.cs", "Shared/tests/DbDataKit.Runner.Execution.Tests/SandboxedTaskTests.cs"], {"sandbox-wslc": None}),
+    (SANDBOX_WSLC, {"sandbox-wslc": None}),
     ([".github/workflows/_shared.yml", ".github/workflows/shared-ci.yml"], {"shared": None}),
     # every suite's own workflow: the suite with every leg
 ] + [([f".github/workflows/{suite.workflow}"], {name: None}) for name, suite in SUITES.items()]
 
-# Windows-specific projects and files: their change runs the Windows legs of the suites that run.
-WINDOWS = [
-    "Shared/src/DbDataKit.Hosting.WindowsService/**",
-    "Shared/src/DbDataKit.Hosting.Certificates.Windows/**",
+# Windows-sensitive code, whose change runs the Windows legs of the suites it reaches; everything else is tested on Linux in a pull request and on
+# both systems in the full run. Windows hosting and installers, the sandbox's wslc and Windows code, the code that reads and writes configuration
+# and secret files, SQLite's own files, child processes and their limits, and scripts that only Windows runs.
+WINDOWS_PROJECTS = [
+    "Hosting.WindowsService", "Hosting.Certificates.Windows", "Secrets.Windows", "Security.Acl",
+    "Sandbox", "Sandbox.Wslc", "Sandbox.Relay",
+    "Config", "Config.Yaml", "Config.Hosting",
+    "Hosting.Children", "Runner.Limits", "Runner.TaskHost",
+    "Update.Service", "Update.Updater",
+]
+WINDOWS = [f"Shared/src/DbDataKit.{name}/**" for name in WINDOWS_PROJECTS] + [f"Shared/tests/DbDataKit.{name}.Tests/**" for name in WINDOWS_PROJECTS] + SANDBOX_WSLC + [
+    "**/*Sqlite*",                                        # SQLite's dialects and stores
+    "Shared/src/DbDataKit.State/StateDatabase.cs",        # opens the SQLite state file
+    "Shared/src/DbDataKit.State.Engines/StateOpener.cs",
     "DbDataGateway/src/DbDataGateway.Worker/**",          # the 32-bit ODBC worker
     "DbDataGateway/build/**",                             # the Windows package script
     "dist/msi.py",
@@ -157,6 +175,14 @@ WINDOWS = [
     "**.cmd",
     "**.bat",
 ]
+
+# A changed line (added or removed) with one of these makes its file's change Windows-sensitive: an operating-system check or attribute, a native
+# call, SQLite's own connection, a path separator, a named pipe or mutex, the Windows registry or services; in a workflow or action, a Windows
+# runner or shell.
+PLATFORM_LINE = re.compile(
+    r"OperatingSystem\.IsWindows|RuntimeInformation\.IsOSPlatform|OSPlatform\.Windows|SupportedOSPlatform|#if\s+WINDOWS|DllImport|LibraryImport"
+    r"|Microsoft\.Data\.Sqlite|Sqlite(Connection|OpenMode)|journal_mode|busy_timeout|FileShare\.|DirectorySeparatorChar|NamedPipe|\bMutex\b"
+    r"|Microsoft\.Win32|RegistryKey|ServiceController|runner\.os\s*==\s*'Windows'|windows-(latest|20\d\d)|shell:\s*(pwsh|powershell|cmd)\b")
 
 # Tests that read the sources of another folder (a scan, a list compared with a registry): a change there makes them changed.
 READS = {
@@ -387,12 +413,34 @@ def _suite_of(path):
     return None
 
 
-def affected(root, files, labels=()):
+def _file_text(root, path):
+    try:
+        with open(os.path.join(root, path), encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def windows_sensitive(path, lines):
+    """Why a changed file needs the Windows legs, or None: it is in WINDOWS, or one of its changed lines has a platform mark (PLATFORM_LINE)."""
+    if _matches(WINDOWS, path):
+        return f"{path} is Windows-sensitive"
+    for line in lines:
+        mark = PLATFORM_LINE.search(line)
+        if mark:
+            return f"{path} changes a line with {mark.group(0)}"
+    return None
+
+
+def affected(root, files, labels=(), changed_lines=None):
+    """The answer for the changed files. `changed_lines` maps a file to its changed lines (added and removed, from the diff); a file it does not
+    name is judged by its whole text, so a caller with no diff errs towards running the Windows legs."""
     graph, web = Graph(root), WebPackages(root)
     files = sorted({_norm(f) for f in files if f})
     changed_projects, changed_web, why = set(), set(), {}
     selected = {name: set() for name in SUITES}       # suite -> legs selected outright by a rule
-    everything, windows = None, False
+    everything = None
+    windows_projects, windows_suites, windows_all, windows_why = set(), set(), None, {}
 
     def select(suite, legs, reason):
         selected[suite] |= set(legs if legs is not None else LEGS) - ({"windows"} if legs is None else set())
@@ -403,10 +451,12 @@ def affected(root, files, labels=()):
         if ci_paths.matches(ci_paths.PRODUCT_IGNORE, path) or _matches(TIER1_ONLY, path):
             continue
         tier2_files.append(path)
-        if _matches(WINDOWS, path):
-            windows = True
+        lines = changed_lines[path] if changed_lines is not None and path in changed_lines else _file_text(root, path).splitlines()
+        sensitive = windows_sensitive(path, lines)
         if _matches(EVERYTHING, path):
             everything = everything or f"{path} is read by every build or CI job"
+            if sensitive:
+                windows_all = windows_all or sensitive
             continue
         placed = False
         owner = graph.owner(path)
@@ -417,9 +467,17 @@ def affected(root, files, labels=()):
         if readers:
             changed_projects.update(readers)
             placed = True
+        if sensitive:
+            for project in ([owner] if owner else []) + readers:
+                windows_projects.add(project)
+                windows_why.setdefault(project, sensitive)
         if BUILD_FILES.search(path) and not owner:
             folder = posixpath.dirname(path)
             changed_projects.update(graph.under(folder))
+            if sensitive:
+                for project in graph.under(folder):
+                    windows_projects.add(project)
+                    windows_why.setdefault(project, sensitive)
             placed = True
         package = web.package(path)
         if package:
@@ -432,27 +490,49 @@ def affected(root, files, labels=()):
             if _matches(patterns, path):
                 for suite, legs in suites.items():
                     select(suite, legs, f"{path} changed")
+                    if sensitive:
+                        windows_suites.add(suite)
+                        windows_why.setdefault(suite, sensitive)
                 placed = True
+        suite = _suite_of(path)
+        if sensitive and suite and not owner and not readers:
+            windows_suites.add(suite)
+            windows_why.setdefault(suite, sensitive)
         if not placed:
-            suite = _suite_of(path)
             if suite:
                 select(suite, None, f"{path} changed and is in no project")
             else:
                 everything = everything or f"{path} is in no project and no rule names it"
+                if sensitive:
+                    windows_all = windows_all or sensitive
 
     if "ci:full" in labels:
         everything = everything or "the pull request has the label ci:full"
+        windows_all = windows_all or "the pull request has the label ci:full"
 
     projects = graph.dependents(changed_projects)
     web_affected = web.dependents(changed_web)
-    windows = windows or bool(everything)
+    reach = {project: graph.dependents({project}) for project in sorted(windows_projects)}
+
+    def windows_reason(name, suite):
+        """Why the suite's Windows legs run, or None."""
+        if windows_all:
+            return windows_all
+        if name in windows_suites:
+            return windows_why[name]
+        for project, reached in reach.items():
+            if any(any(_under(p, f) for f in suite.folders) or p in suite.builds for p in reached):
+                return windows_why[project]
+        return None
 
     suites = {}
     for name, suite in SUITES.items():
         legs = dict.fromkeys(LEGS, False)
         reason = why.get(name)
+        windows = windows_reason(name, suite)
         if everything:
             legs.update(dict.fromkeys(LEGS, True))
+            legs["windows"] = bool(windows)
             reason = everything
         else:
             mine = [p for p in projects if any(_under(p, f) for f in suite.folders)]
@@ -476,18 +556,23 @@ def affected(root, files, labels=()):
             for leg in selected[name]:
                 legs[leg] = True
             if any(legs.values()):
-                legs["windows"] = windows
+                legs["windows"] = bool(windows)
                 if legs["own"]:
                     legs["engines"] = True
         legs["run"] = name in ("repo",) or any(legs[leg] for leg in LEGS if leg != "windows")
+        if suite.windows_only:
+            legs["run"] = legs["run"] and legs["windows"]
+        if not legs["run"]:
+            legs["windows"] = False
         legs["why"] = reason or ("tier 1: always" if name == "repo" else "nothing it builds or tests changed")
+        legs["windows_why"] = windows if legs["windows"] else ("" if not legs["run"] else "no Windows-sensitive change reaches it")
         suites[name] = legs
 
     return {
         "files": files,
         "tier2": bool(tier2_files) or bool(everything),
         "everything": everything,
-        "windows": windows,
+        "windows": any(legs["windows"] for legs in suites.values()),
         "changed_projects": sorted(changed_projects),
         "projects": sorted(projects),
         "changed_web": sorted(changed_web),
@@ -515,10 +600,11 @@ def summary(result):
     if not result["tier2"]:
         lines.append("Only the repository checks: every changed file is planning, documentation, Markdown or a repository script.")
         return "\n".join(lines) + "\n"
-    lines += ["| Suite | Runs | .NET | Engines | Windows | Web | Why |", "| --- | --- | --- | --- | --- | --- | --- |"]
+    lines += ["| Suite | Runs | .NET | Engines | Windows | Web | Why | Windows legs |", "| --- | --- | --- | --- | --- | --- | --- | --- |"]
     for name, legs in result["suites"].items():
         mark = lambda leg: "yes" if legs[leg] else "-"  # noqa: E731
-        lines.append(f"| {name} | {mark('run')} | {mark('dotnet')} | {mark('engines')} | {mark('windows')} | {mark('web')} | {legs['why']} |")
+        lines.append(f"| {name} | {mark('run')} | {mark('dotnet')} | {mark('engines')} | {mark('windows')} | {mark('web')} | {legs['why']} | "
+                     f"{legs.get('windows_why', '')} |")
     lines += ["", f"Changed projects: {len(result['changed_projects'])}; affected: {len(result['projects'])}; "
                   f"affected web packages: {', '.join(result['web']) or 'none'}."]
     return "\n".join(lines) + "\n"
@@ -527,6 +613,23 @@ def summary(result):
 def changed_files(base, head):
     out = subprocess.run(["git", "diff", "--name-only", f"{base}...{head}"], check=True, capture_output=True, text=True).stdout
     return [line for line in out.splitlines() if line]
+
+
+def changed_lines_of(base, head, cwd=None, env=None):
+    """{file: [each added or removed line]} of the change, from `git diff -U0`; a file renamed or deleted keeps its lines under its new or old name."""
+    out = subprocess.run(["git", "diff", "-U0", "--no-color", "--no-ext-diff", f"{base}...{head}"], check=True, capture_output=True,
+                         text=True, errors="replace", cwd=cwd, env=env).stdout
+    lines, current, old = {}, None, None
+    for line in out.splitlines():
+        if line.startswith("--- "):
+            old = line[6:] if line.startswith("--- a/") else None
+        elif line.startswith("+++ "):
+            current = line[6:] if line.startswith("+++ b/") else old
+            if current is not None:
+                lines.setdefault(current, [])
+        elif current is not None and line[:1] in ("+", "-"):
+            lines[current].append(line[1:])
+    return lines
 
 
 def main(argv=None):
@@ -542,8 +645,9 @@ def main(argv=None):
     if args.files is None and not args.base:
         parser.error("give --base or --files")
     files = args.files if args.files is not None else changed_files(args.base, args.head)
+    lines = changed_lines_of(args.base, args.head) if args.files is None else None
     labels = [label.strip() for label in args.labels.split(",") if label.strip()]
-    result = affected(args.root, files, labels)
+    result = affected(args.root, files, labels, lines)
     if args.write_slnf:
         count = write_slnf(result, args.write_slnf[0], args.write_slnf[1], args.root)
         print(f"{args.write_slnf[1]}: {count} project(s) of {args.write_slnf[0]}")
