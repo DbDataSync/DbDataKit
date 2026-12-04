@@ -3,7 +3,8 @@ description: >
   Writes the job's retry report (scripts/test_retry.py report) from the TRX files the test steps left under `results` (xunit v3's
   --retry-failed-tests with --report-xunit-trx, and scripts/test_retry.py vstest) and from Playwright's JSON report, and uploads it as the artifact
   `retry-report-<name>-<run attempt>` (a re-run of the job uploads its own). A job that retried no test uploads nothing. Each retried test is also a warning on the run and a row of the step summary.
-  The job's last step, with `if: always()`, so a job that failed twice still reports. docs/ci-lessons.md, "Retries and the retry report".
+  The job's last step, with `if: always()`, so a job that failed twice still reports. It also prints each assembly's test time and the slowest
+  test classes. docs/ci-lessons.md, "Retries and the retry report".
 
 inputs:
   name:
@@ -31,6 +32,16 @@ runs:
         args=(report --job "$NAME" --results "$RESULTS" --out "$RUNNER_TEMP/retry-report/retry-report.json")
         if [ -n "$PLAYWRIGHT" ]; then args+=(--playwright "$GITHUB_WORKSPACE/$PLAYWRIGHT"); fi
         "$py" -I "$GITHUB_WORKSPACE/scripts/test_retry.py" "${args[@]}"
+    # The test time of each assembly and the slowest classes, in the log and the step summary, so a job nearing its time limit shows where its
+    # time goes (docs/ci-lessons.md, "How long a pull request's jobs may take").
+    - name: Write the slowest test classes
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        RESULTS: ${{ inputs.results }}
+      run: |
+        py=$(command -v python3 || command -v python)
+        "$py" -I "$GITHUB_WORKSPACE/scripts/test_retry.py" durations --job "$NAME" --results "${RESULTS:-$RUNNER_TEMP/retry-results}" || true
     - name: Upload the retry report
       uses: actions/upload-artifact@v7
       with:

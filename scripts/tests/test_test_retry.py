@@ -15,13 +15,15 @@ SCRIPT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "test_ret
 NS = "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"
 
 
-def trx(results, assembly="/w/bin/Release/net10.0/Suite.Tests.dll", adapter="executor://abc/xunit.v3/4.0.2"):
-    """A TRX file like the ones xunit v3 and VSTest write: results are (test name, class, method, outcome, message)."""
+def trx(results, assembly="/w/bin/Release/net10.0/Suite.Tests.dll", adapter="executor://abc/xunit.v3/4.0.2", durations=None):
+    """A TRX file like the ones xunit v3 and VSTest write: results are (test name, class, method, outcome, message); `durations`, when
+    given, is each result's duration as TRX writes it (`hh:mm:ss.fffffff`)."""
     units, rows = [], []
     for i, (name, class_name, method, outcome, message) in enumerate(results):
         test_id = f"00000000-0000-0000-0000-{i:012d}"
         error = f"<Output><ErrorInfo><Message>{escape(message)}</Message></ErrorInfo></Output>" if message else ""
-        rows.append(f"<UnitTestResult testName={quoteattr(name)} outcome={quoteattr(outcome)} testId=\"{test_id}\">{error}</UnitTestResult>")
+        duration = f" duration={quoteattr(durations[i])}" if durations else ""
+        rows.append(f"<UnitTestResult testName={quoteattr(name)} outcome={quoteattr(outcome)} testId=\"{test_id}\"{duration}>{error}</UnitTestResult>")
         units.append(f"<UnitTest name={quoteattr(name)} id=\"{test_id}\" storage={quoteattr(assembly.lower())}>"
                      f"<TestMethod codeBase={quoteattr(assembly)} adapterTypeName={quoteattr(adapter)} className={quoteattr(class_name)} "
                      f"name={quoteattr(method)} /></UnitTest>")
@@ -310,6 +312,29 @@ class VsTestRetry(Temp):
         self.assertIn("::warning title=Retried test (passed on the retry)::S.Tests: N.C.T", done.stdout)
         with open(out, encoding="utf-8") as f:
             self.assertEqual([(t["test"], t["result"]) for t in json.load(f)["tests"]], [("N.C.T", "flaky")])
+
+
+class Durations(Temp):
+    def test_the_slowest_classes_of_the_first_attempt_are_listed_with_each_assemblys_total(self):
+        first = [("N.Slow.A", "N.Slow", "A", "Passed", ""), ("N.Slow.B", "N.Slow", "B", "Failed", "x"), ("N.Fast.C", "N.Fast", "C", "Passed", "")]
+        write(os.path.join(self.dir, "Retries", "r1", "1", "a.trx"), trx(first, durations=["00:02:00.0000000", "00:01:00.5000000", "00:00:01.0000000"]))
+        # the retry of the failed test is not counted again
+        write(os.path.join(self.dir, "Retries", "r1", "2", "a.trx"), trx([first[1]], durations=["00:05:00.0000000"]))
+        suites, classes = test_retry.class_durations(self.dir)
+        self.assertAlmostEqual(suites["Suite.Tests"], 181.5)
+        self.assertEqual(classes[("Suite.Tests", "N.Slow")], (180.5, 2))
+        lines = test_retry.duration_lines("job", suites, classes, top=1)
+        self.assertIn("| Suite.Tests: `N.Slow` | 2 | 3.0 |", lines)
+        self.assertNotIn("N.Fast", "\n".join(lines))
+
+    def test_no_results_prints_a_line_and_succeeds(self):
+        args = argparse.Namespace(results=self.dir, job="job", top=15)
+        self.assertEqual(test_retry.command_durations(args), 0)
+
+    def test_a_missing_or_odd_duration_counts_as_zero(self):
+        self.assertEqual(test_retry.trx_seconds(None), 0.0)
+        self.assertEqual(test_retry.trx_seconds("soon"), 0.0)
+        self.assertEqual(test_retry.trx_seconds("01:00:01.5"), 3601.5)
 
 
 if __name__ == "__main__":

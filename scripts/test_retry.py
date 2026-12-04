@@ -28,6 +28,11 @@ Commands:
       Reads the attempts' TRX files under DIR and the Playwright JSON reports, and writes the retry report to FILE when a test failed at least
       once or a run was not retried (no file otherwise). Each such test is also printed as a warning (on GitHub, an annotation on the run) and added to the step summary.
 
+  durations --results DIR [--top N]
+      Reads the first attempt's TRX files under DIR and prints each test assembly's total and the N slowest test classes (15 by default),
+      summed over their tests, to the log and the step summary, so a job's slowest classes are known before it nears its time limit. It
+      never fails the job.
+
 Design: docs/ci-lessons.md#retries-and-the-retry-report
 """
 import argparse
@@ -88,6 +93,7 @@ def read_trx(path):
         results.append({
             "suite": suite,
             "test": result.get("testName", ""),
+            "seconds": trx_seconds(result.get("duration")),
             "outcome": "failed" if outcome in FAILED else "passed" if outcome == "Passed" else "skipped",
             "message": message,
             "class_name": class_name,
@@ -95,6 +101,15 @@ def read_trx(path):
             "runner": runner,
         })
     return results
+
+
+def trx_seconds(value):
+    """A TRX duration (`hh:mm:ss.fffffff`) in seconds; 0 when it is missing or not in that form."""
+    try:
+        hours, minutes, seconds = (value or "").split(":")
+        return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+    except ValueError:
+        return 0.0
 
 
 def attempt_groups(results_dir):
@@ -275,6 +290,51 @@ def command_report(args):
     return 0
 
 
+# ---- Durations ----
+
+def class_durations(results_dir):
+    """({suite: seconds}, {(suite, class): (seconds, tests)}) summed over the first attempt of every run under the folder: what the job's
+    test time went to before any retry. A TRX file outside the Retries layout counts as a first attempt."""
+    paths = [paths for attempts in attempt_groups(results_dir).values() for number, paths in attempts if number == 1]
+    paths = [p for group in paths for p in group]
+    paths += [p for p in glob.glob(os.path.join(results_dir, "**", "*.trx"), recursive=True) if os.sep + "Retries" + os.sep not in p]
+    suites, classes = {}, {}
+    for path in sorted(set(paths)):
+        for result in read_trx(path):
+            suite, name = result["suite"], result["class_name"] or result["test"].rsplit(".", 1)[0]
+            suites[suite] = suites.get(suite, 0.0) + result["seconds"]
+            seconds, tests = classes.get((suite, name), (0.0, 0))
+            classes[(suite, name)] = (seconds + result["seconds"], tests + 1)
+    return suites, classes
+
+
+def duration_lines(job, suites, classes, top):
+    if not suites:
+        return []
+    minutes = lambda seconds: f"{seconds / 60:.1f}"  # noqa: E731
+    lines = [f"### Test time in {job}", "", "Summed over each test, so tests that ran in parallel count in full.", "",
+             "| Assembly | Minutes |", "| --- | --- |"]
+    lines += [f"| {suite} | {minutes(seconds)} |" for suite, seconds in sorted(suites.items(), key=lambda kv: (-kv[1], kv[0]))]
+    lines += ["", "| Slowest classes | Tests | Minutes |", "| --- | --- | --- |"]
+    ranked = sorted(classes.items(), key=lambda kv: (-kv[1][0], kv[0]))[:top]
+    lines += [f"| {suite}: `{name}` | {tests} | {minutes(seconds)} |" for (suite, name), (seconds, tests) in ranked]
+    return lines
+
+
+def command_durations(args):
+    suites, classes = class_durations(args.results) if args.results and os.path.isdir(args.results) else ({}, {})
+    lines = duration_lines(args.job, suites, classes, args.top)
+    if not lines:
+        print(f"{args.job}: no test results under {args.results}")
+        return 0
+    print("\n".join(lines))
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+    return 0
+
+
 # ---- VSTest ----
 
 def escape_filter_value(value):
@@ -399,8 +459,13 @@ def main(argv):
     report.add_argument("--playwright", action="append", help="a Playwright JSON report (repeatable)")
     report.add_argument("--job", required=True, help="the job's name in the report")
     report.add_argument("--out", required=True, help="the report file to write")
+    durations = sub.add_parser("durations", help="print the test time of each assembly and the slowest test classes")
+    durations.add_argument("--results", help="the folder holding the attempts' TRX files")
+    durations.add_argument("--job", required=True, help="the job's name in the table")
+    durations.add_argument("--top", type=int, default=15, help="how many classes to list")
     args = parser.parse_args(argv[1:])
-    return command_vstest(args) if args.name == "vstest" else command_report(args)
+    commands = {"vstest": command_vstest, "report": command_report, "durations": command_durations}
+    return commands[args.name](args)
 
 
 if __name__ == "__main__":
