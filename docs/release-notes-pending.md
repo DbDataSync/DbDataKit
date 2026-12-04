@@ -662,6 +662,7 @@ example the variable names of plan 33 SC31a).
 ## Flight SQL's listener is `flightsql.listen`
 
 - **The Gateway's Flight SQL address moves from the top-level `listen` to `flightsql: { listen: ... }`, like every other listener of the Gateway (`public.listen`, `management.listen`, `<module>.listen`).** A `server.yaml`, an environment variable (`DBDATAKIT_Gateway__Listen`) or a flag (`--Gateway:Listen=`) that still sets the top-level `listen` stops the Gateway, and the message names `flightsql.listen` and where the old setting was written. A further Gateway joining a group whose first instance runs an earlier release does not take that instance's Flight SQL port. What to do: in `config/server.yaml` write `flightsql: { listen: https://0.0.0.0:7821 }` for `listen: https://0.0.0.0:7821` (the pinned port the first start wrote, too); in a compose file or a container, `DBDATAKIT_Gateway__FlightSql__Listen` for `DBDATAKIT_Gateway__Listen`; on the command line, `--Gateway:FlightSql:Listen=` for `--Gateway:Listen=`. The container image sets the new variable.
+- **Changed: the Gateway management API's overview (`GET /api/v1/overview`) gives Flight SQL's addresses as `flightSql: { listen: [...] }`, a list, in place of the field `listen`, a text of addresses joined by commas.** The field `listen` is gone, with no alias. The console's Gateway overview reads the new field. What to do: a script that read `listen` from the overview reads `flightSql.listen` and joins the addresses itself.
 
 ## The PostgreSQL wire listener is reserved
 
