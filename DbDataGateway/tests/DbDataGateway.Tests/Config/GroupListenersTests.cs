@@ -5,7 +5,7 @@ namespace DbDataGateway.Tests.Config;
 
 /// <summary>
 /// The ports a further instance of a Gateway group takes from its group's first instance at its join: the three shared listeners (<c>public.listen</c>,
-/// <c>listen</c>, <c>management.listen</c>) on the group's schemes and ports, each on this instance's own address (the listener's default address when it has
+/// <c>flightsql.listen</c>, <c>management.listen</c>) on the group's schemes and ports, each on this instance's own address (the listener's default address when it has
 /// none), written to its <c>server.yaml</c> with the rest of the file kept; what a Gateway reports of its own when it joins.
 /// </summary>
 public sealed class GroupListenersTests : IDisposable

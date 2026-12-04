@@ -199,7 +199,7 @@ public static class Cli
                 }
                 var options = app!.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue;
                 // every address of every listener is a port the start may be refused: the step names the one the host could not bind
-                var ports = GatewayListeners.Parsed([.. options.Public.Listen, .. options.FlightSql.Listen, .. options.Management.Listen, .. options.Identity.Listen, .. options.Apps.Listen, .. options.Store.Listen, .. options.Views.Listen, .. options.Mcp.Listen, .. options.Rest.Listen]).Select(u => u.Port).Where(p => p != 0);
+                var ports = GatewayListeners.Parsed([.. options.Public.Listen, .. options.FlightSql.Listen, .. options.Management.Listen, .. options.Identity.Listen, .. options.Apps.Listen, .. options.Store.Listen, .. options.Views.Listen, .. options.Mcp.Listen, .. options.Rest.Listen, .. options.Pgwire.Listen]).Select(u => u.Port).Where(p => p != 0);
                 await StartAndPinAsync(step, app, ports, choice, dataDirectory, ct);
             })
             .RunAsync(context.Cancellation);

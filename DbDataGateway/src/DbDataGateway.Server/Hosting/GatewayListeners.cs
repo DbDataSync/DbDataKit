@@ -53,6 +53,8 @@ public static class GatewayListeners
         if (GatewayModules.Has(options, GatewayModules.FlightSql) && options.FlightSql.Listen.Count == 0)
             Take("Gateway:FlightSql:Listen", "flightsql.listen", everyAddress, options.Tls.Mode == TlsMode.None ? "http" : "https");
         if (options.Management.Enabled && options.Management.Listen.Count == 0) Take("Gateway:Management:Listen", "management.listen", "127.0.0.1", "https");
+        // reserved: the start refuses `pgwire` while its protocol is not built, and the listener takes a value of the block like the others when it is
+        if (GatewayModules.Has(options, GatewayModules.Pgwire) && options.Pgwire.Listen.Count == 0) Take("Gateway:Pgwire:Listen", "pgwire.listen", everyAddress, "https");
         return new ListenerChoice { Chosen = chosen, Failure = failure };
     }
 
@@ -156,5 +158,5 @@ public static class GatewayListeners
     public static IEnumerable<Uri> AllAddresses(GatewayOptions o) => Parsed(AllConfigured(o)).Select(u => u.ToUri());
 
     private static IEnumerable<string> AllConfigured(GatewayOptions o) =>
-        [.. o.Public.Listen, .. o.FlightSql.Listen, .. o.Management.Listen, .. o.Identity.Listen, .. o.Apps.Listen, .. o.Store.Listen, .. o.Views.Listen, .. o.Mcp.Listen, .. o.Rest.Listen];
+        [.. o.Public.Listen, .. o.FlightSql.Listen, .. o.Management.Listen, .. o.Identity.Listen, .. o.Apps.Listen, .. o.Store.Listen, .. o.Views.Listen, .. o.Mcp.Listen, .. o.Rest.Listen, .. o.Pgwire.Listen];
 }

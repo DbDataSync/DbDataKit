@@ -343,6 +343,7 @@ public static class GatewayConfiguration
             Single("Views:Listen", options.Views.Listen);
             Single("Mcp:Listen", options.Mcp.Listen);
             Single("Rest:Listen", options.Rest.Listen);
+            Single("Pgwire:Listen", options.Pgwire.Listen);
             return options;
         }
     }

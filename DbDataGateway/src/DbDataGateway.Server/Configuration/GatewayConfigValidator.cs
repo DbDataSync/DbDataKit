@@ -106,7 +106,10 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
 
     private static void ValidateModules(GatewayOptions o, IConfigValidationContext cx)
     {
-        foreach (var name in o.Modules.Where(m => !GatewayModules.Known.Contains(m, StringComparer.OrdinalIgnoreCase)))
+        foreach (var name in o.Modules.Where(m => GatewayModules.Reserved.Contains(m, StringComparer.OrdinalIgnoreCase)))
+            cx.Error("Modules", $"`{name}` (the PostgreSQL wire listener) is in `modules`, and its protocol is not built in this version of the Gateway, so the Gateway does not start with it.",
+                $"Remove `{name}` from `modules` in server.yaml; PostgreSQL clients reach the Gateway's data through Flight SQL or the feeds module meanwhile.");
+        foreach (var name in o.Modules.Where(m => !GatewayModules.Known.Contains(m, StringComparer.OrdinalIgnoreCase) && !GatewayModules.Reserved.Contains(m, StringComparer.OrdinalIgnoreCase)))
             cx.Error("Modules", $"`{name}` is not a module of this server.", $"Use {string.Join(", ", GatewayModules.Known)}.");
         if (o.Modules.Count != o.Modules.Distinct(StringComparer.OrdinalIgnoreCase).Count())
             cx.Error("Modules", "A module is listed twice.", "List each module once.");
@@ -168,6 +171,7 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
         Own(GatewayModules.Views, o.Views.Listen, "Views.Listen", "The views module", "the views module's");
         Own(GatewayModules.Mcp, o.Mcp.Listen, "Mcp.Listen", "The mcp module", "the mcp module's");
         Own(GatewayModules.Feeds, o.Rest.Listen, "Rest.Listen", "The feeds module", "the feeds module's");
+        Own(GatewayModules.Pgwire, o.Pgwire.Listen, "Pgwire.Listen", "The PostgreSQL wire listener", "the PostgreSQL wire listener's");
         Add("Public.Listen", "The public listener", "the public listener's", o.Public.Listen);
         ParseListen(cx, "Public.Listen", o.Public.Listen);
         var reported = new HashSet<string>();
