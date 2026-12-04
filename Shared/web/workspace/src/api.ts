@@ -90,18 +90,41 @@ export interface ScriptTest { name: string; kind: string; ok: boolean; source: s
 export interface ScriptEntry { name: string; kind: string; language: string; error: string | null }
 /** The answer of a Sync draft's tool route: `ok` is false when the program did not answer (the findings say why), `data` is its document. */
 export interface ToolAnswer<T> { ok: boolean; diagnostics: CheckDiagnostic[]; data: T | null }
+/** A package of a Sync library: its NuGet id and the exact version installed. */
+export interface SyncPackage { id: string; version: string }
+/** A library of a Sync draft (`libraries/<id>/library.csx`): its packages, the factory type, whether its store (`lib/`, ignored by git) is restored on the server, and why its file could not be read. */
+export interface SyncLibrary { id: string; factory_type: string; packages: SyncPackage[]; restored: boolean; problem: string | null }
+/** A driver of a Sync draft (`drivers/<id>/`): a descriptor (`driver.yaml`) or a compiled one (`driver.csx`), the library it uses, and why it could not be read. */
+export interface SyncDriver { id: string; kind: string; display_name: string | null; library: string | null; packages: SyncPackage[]; problem: string | null }
+/** A ready-made driver a descriptor driver can start from, with the library it binds. */
+export interface SyncDriverTemplate { id: string; display_name: string; description: string; library: string | null }
+/** What installing a library or a driver asks: see `installLibrary` and `installDriver`. */
+export interface SyncLibraryInstall { packages: string[]; version: string; id?: string; factory_type?: string }
+export interface SyncDriverInstall { id: string; version: string; library?: string; template?: string; display_name?: string; factory_type?: string; package?: string; driver_type?: string }
+/** What the set's task `library-validate` answered on a Runner: whether the connection's driver staged and wrote through the library, with which provider and writer, and why not. */
+export interface LibraryValidation { library: string; connection: string; ok: boolean; stagingProvider: string | null; writer: string | null; rowsWritten: number; message: string | null }
 /** One statement of a provisioning plan: what it does, the exact text a server would run, why, and where it runs (`database` or `table`). */
 export interface ProvisioningStep { title: string; command_text: string; rationale: string | null; scope: string }
 /** One side's plan: `state` is `satisfied` (nothing to do), `missing` (the steps change it), `unsupported` (the warnings say why) or `unknown` (a cache cannot say; the warnings say why). */
 export interface ProvisioningSide { action: string; state: 'satisfied' | 'missing' | 'unsupported' | 'unknown'; steps: ProvisioningStep[]; warnings: string[] }
 export interface ProvisioningEndpoint { connection: string; table: string }
 export interface ProvisioningMapping { mapping: string; source: ProvisioningEndpoint | null; target: ProvisioningEndpoint | null; source_plan: ProvisioningSide | null; target_plan: ProvisioningSide | null; excluded: string | null }
-/** What `dbdatasync provisioning plan --from-cache --json` printed: the plan of each mapping of a replication, made from the draft's catalog cache (no connection was opened). */
+/** The plan of each mapping of a replication, made from the draft's catalog cache (no connection was opened). */
 export interface ProvisioningPlan { replication: string; cache_generated_at: string | null; cache_server: string | null; mappings: ProvisioningMapping[] }
 /** One entity's sample rows: its table (`model.entity`), the file that made them (null: the generator), how many there are and the first of them as text. */
 export interface EntitySample { table: string; file: string | null; count: number; columns: { name: string; type: string; nullable: boolean }[]; rows: (string | null)[][] }
 /** What a store project's Sample answered: every entity's rows, or why the run stopped (naming its file). */
 export interface StoreSampleResult { ok: boolean; error: string | null; seed: number; scale: number; entities: EntitySample[] }
+/** A column of a table a seed fills, as the model declares it (the type DuckDB runs the seed in). */
+export interface SeedColumn { name: string; type: string; nullable: boolean }
+/** A table of a draft's model a seed can fill: its columns and key, the connections a build project loads it on, and the file of its seed (null: none yet). */
+export interface SeedTableInfo { table: string; columns: SeedColumn[]; key: string[]; connections: string[]; seed: string | null }
+/** A table's delete guard: set by `seeds/delete-guards.yaml` or the default (at most half of the rows deleted by one load); `none` checks nothing. */
+export interface SeedGuard { set: boolean; mode: 'none' | 'ratio'; max_ratio: number | null }
+/** One seed as it ran: its table and file, its row count, its columns and key, where it is loaded, its guard and its first rows as text. */
+export interface SeedPreview { table: string; file: string; count: number; columns: SeedColumn[]; key: string[]; connections: string[]; guard: SeedGuard; rows: (string | null)[][] }
+/** What the Workspace answered of a draft's seeds: the tables a seed can fill, the seeds that ran, and what a deploy would refuse (each naming its file). */
+export interface SeedsResult { kind: string; ok: boolean; errors: string[]; warnings: string[]; tables: SeedTableInfo[]; seeds: SeedPreview[] }
 export interface SampleOptions { models?: string[]; rows?: number; seed?: number; limit?: number }
 
 const enc = encodeURIComponent
@@ -129,8 +152,24 @@ export const workspaceApi = {
   sample: (project: string, id: string, options: SampleOptions = {}) => request<SampleResult>(`${ws(project, id)}/sample`, json(options)),
   /** A store project's sample rows per entity (its `samples/` queries and table files, the generator for the rest), offline, the draft untouched: the same seed gives the same rows. */
   storeSample: (project: string, id: string, options: { seed?: number; scale?: number; limit?: number } = {}) => request<StoreSampleResult>(`${ws(project, id)}/store-sample`, json(options)),
-  /** The scripts of a Sync draft with the slot each fills (`dbdatasync script list`, on a copy). */
+  /** A build or store draft's seeds run as a deploy would run them, offline: each seed's first `limit` rows, its guard, and what a deploy would refuse; the draft untouched and no target opened. */
+  seeds: (project: string, id: string, limit = 50) => request<SeedsResult>(`${ws(project, id)}/seeds`, json({ limit })),
+  /** The scripts of a Sync draft with the slot each fills (read with Sync's own reader on the server). */
   scripts: (project: string, id: string) => request<ToolAnswer<{ scripts: ScriptEntry[] }>>(`${ws(project, id)}/scripts`),
+  /** The libraries of a Sync draft, read with Sync's own code on the server; nothing is loaded. */
+  syncLibraries: (project: string, id: string) => request<ToolAnswer<{ libraries: SyncLibrary[] }>>(`${ws(project, id)}/sync/libraries`),
+  /** Installs a library into the draft (a catalog id such as `mysql-connector` stands for its package): `library.csx` and `library.lock` are written, the store is restored on the server. */
+  installSyncLibrary: (project: string, id: string, body: SyncLibraryInstall) => request<ToolAnswer<{ library: string }>>(`${ws(project, id)}/sync/libraries/install`, json(body)),
+  /** Restores the store of one library, or of every library when `library` is not given, from its lock. */
+  restoreSyncLibraries: (project: string, id: string, library?: string) => request<ToolAnswer<{ restored: unknown }>>(`${ws(project, id)}/sync/libraries/sync`, json(library ? { id: library } : {})),
+  /** Removes a library's folder from the draft. */
+  uninstallSyncLibrary: (project: string, id: string, library: string) => request<ToolAnswer<{ uninstalled: string }>>(`${ws(project, id)}/sync/libraries/uninstall`, json({ id: library })),
+  /** The drivers of a Sync draft and the ready-made templates a descriptor driver can start from. */
+  syncDrivers: (project: string, id: string) => request<ToolAnswer<{ drivers: SyncDriver[]; templates: SyncDriverTemplate[] }>>(`${ws(project, id)}/sync/drivers`),
+  /** Installs a driver into the draft: a descriptor driver (from a template or the minimal one, with its library) or, with `package` and `driver_type`, a compiled one. */
+  installSyncDriver: (project: string, id: string, body: SyncDriverInstall) => request<ToolAnswer<{ driver: string; file: string; library: string | null }>>(`${ws(project, id)}/sync/drivers/install`, json(body)),
+  /** Removes a driver's folder from the draft. */
+  uninstallSyncDriver: (project: string, id: string, driver: string) => request<ToolAnswer<{ uninstalled: string }>>(`${ws(project, id)}/sync/drivers/uninstall`, json({ id: driver })),
   /** The column lineage of a Build draft as `project show graph --columns` computes it, read only (plan 33 SC20h); with `column` (`model.column`) also what that column comes from and what is built from it. `data` is the tool's own document. */
   lineage: (project: string, id: string, column?: string) => request<ToolAnswer<unknown>>(`${ws(project, id)}/lineage`, json(column ? { column } : {})),
   /** The mapped models `project import --from-cache` would make of the draft's catalog cache for one connection (plan 33 SC20k): on a copy, nothing written; `data` is the tool's own document with the text of each file it wrote. With no `tables` it refreshes the descriptors the project has. */

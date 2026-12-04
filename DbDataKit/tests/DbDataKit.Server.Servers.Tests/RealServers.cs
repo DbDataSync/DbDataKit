@@ -175,6 +175,30 @@ internal static class Programs
         }
     }
 
+    /// <summary>
+    /// The version of the test's <c>dbdatasync-runtime</c> package: the release line the Workspace's Sync packaging stamps into a package's runtime range (<c>0.1.0</c> for a library built as <c>0.1.0</c>, whose
+    /// packages accept <c>0.1.x</c>), so a set a Workspace server builds runs on it.
+    /// </summary>
+    public static string SyncRuntimeVersion
+    {
+        get
+        {
+            var version = (typeof(DbDataSync.TaskRunner.Runner.ReplicationSetPackage).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+                .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion ?? "").Split('-', '+')[0].Split('.');
+            return version.Length >= 2 && version.Take(2).All(p => p.Length > 0 && p.All(char.IsAsciiDigit)) ? $"{version[0]}.{version[1]}.0" : "1.0.0";
+        }
+    }
+
+    /// <summary>The runner's sample package as built (its job <c>ok</c> speaks the Runner's protocol and succeeds), the files a test publishes to a real runner.</summary>
+    public static string TestPackageBuildOutput
+    {
+        get
+        {
+            Built("Shared/tests/DbDataKit.Runner.TestPackage", "DbDataKit.Runner.TestPackage.dll");
+            return Path.Combine(RepositoryRoot, "Shared/tests/DbDataKit.Runner.TestPackage", "bin", Configuration, "net10.0");
+        }
+    }
+
     private static readonly HashSet<int> Issued = [];
 
     /// <summary>

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { CodeEditor, SchemaForm, type SchemaSet } from '@dbdatakit/shell'
 import type { CheckDiagnostic } from '../api'
 import { liveWord, markersFor, splitFindings, type LiveState } from '../editors'
+import { DiagnosticCode } from './FindingText'
 
 export type EditorMode = 'form' | 'yaml'
 
@@ -18,7 +19,7 @@ export function FindingsList({ path, diagnostics, state, onOpen }: { path: strin
       {here.map((d, i) => (
         <div key={i} className="row" style={{ gap: 10, padding: '6px 14px', alignItems: 'baseline' }} data-testid="wsp-live-finding" data-severity={d.severity} data-code={d.code}>
           <span className="mono" style={{ whiteSpace: 'nowrap' }}>{d.line ? `line ${d.line}` : 'file'}</span>
-          <span><span className="mono">{d.code}</span> {d.message}</span>
+          <span><span className="mono"><DiagnosticCode code={d.code} /></span> {d.message}</span>
         </div>
       ))}
       {elsewhere.length > 0 && (

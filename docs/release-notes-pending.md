@@ -435,6 +435,7 @@ example the variable names of plan 33 SC31a).
 - **Breaking: the Workspace's outbound list is kept in its state, and an `outbound:` line in `server.yaml` stops the start.** The message says where the list is edited now. What to do: if the Workspace's `server.yaml` has an `outbound:` line, run `dbdataworkspace outbound set` with the same entries, then remove the line.
 - **Changed: the console a server joined, the console it announces itself to and its telemetry endpoint are allowed without an entry, and the join, the announcement and the telemetry export of the Workspace go through its list.** Before, these three connections were not checked. What to do: nothing.
 - **New: the list is edited on a screen, with `outbound set`, and by `PUT /api/v1/outbound`.** The card **Outbound list** is on the Runner's Packages page and on the Workspace's page in the console; `dbdatarunner outbound show|set|clear` and `dbdataworkspace outbound show|set|clear` do the same for a scripted install. A change is used at once, and by the other instances of a group within 10 seconds (`outbound_refresh_seconds` in `server.yaml` changes the interval). `GET /api/v1/outbound` shows the list and the destinations the server added itself, labelled "added by the service". A change is audited as `outbound.set`. What to do: nothing.
+- **Fixed: through the console, the Runner's Outbound list card and the add and revoke of a publisher key on its Publishing card reach the Runner.** The console refused these calls with 403 for every person, because its relay table for a Runner did not list them. A viewer now reads the outbound list; an administrator checks, saves and clears it, and adds or revokes a key. What to do: nothing.
 
 ## The console answers MCP
 
@@ -565,6 +566,11 @@ example the variable names of plan 33 SC31a).
 - **New: an agent manages the console's servers through `/mcp`.** The tools `server_list`, `server_pending_list`, `server_confirm`, `server_reject`, `server_pair`, `server_link`, `server_join`, `server_forget`, `join_token_list`, `join_token_create` and `join_token_cancel` run as the person, need `admin` on the console, and a change asks the person first. The Servers screens call the same operations.
 - **Changed: the audit entry of pairing, confirming, rejecting or forgetting a server is written by its operation.** The verbs stay `server.pair`, `server.confirm`, `server.reject` and `server.forget`; the entry of `server.pair` names the address given as its target, and the entry of `server.forget` no longer carries the server's name in its details. `server.link` and `server.join` are recorded too. A join token made or cancelled on the Add a server screen is one entry, `join_token.create` (the product as its target) or `join_token.cancel` (the token's id), in place of `server.invite` and `server.invite.cancel`; cancelling a token that no longer waits is an entry too. A token made with `setup invite` is still `server.invite`. What to do: read the target of `server.pair` as an address in a report that read it as an id, and look for `join_token.*` in a report that read the screen's `server.invite` entries.
 
+## A Runner's work and a Gateway's data sources through the console's `/mcp`
+
+- **New: an agent publishes packages to a Runner, runs its tasks and reads its runs through the console's `/mcp`.** The tools are the Runner's operations, named after the Runner as it was paired: `package_list`, `package_show`, `package_publish`, `channel_list`, `task_list`, `task_run`, `task_pause`, `task_resume`, `run_list`, `run_show` and `run_cancel`, each with `_on_<runner>` after it (`docs/agent-tools.md`, "The Runner's tools"). Each runs as you with your role on the Runner: reading needs `viewer`, starting, pausing and cancelling need `operator`, and publishing needs `admin`. A change waits in your inbox on the console. `package_publish` takes files of up to 4 MiB in all with their content, and larger files by their SHA-256 once they are uploaded. `task_run` refuses a task that changes table structure. The Runner serves the operations at `GET /api/v1/operations` and `POST /api/v1/operations/<noun>/<verb>` and records each call in its `management-audit.log` as yours. What to do: nothing.
+- **New: an administrator's agent lists, reads, writes and removes a Gateway's data sources through the console's `/mcp`.** The tools are `data_source_list`, `data_source_show`, `data_source_write` and `data_source_remove`, with `_on_<gateway>` after them, and each needs `admin` on the Gateway. They run the code of the Data sources screen, so a file that would make the configuration invalid is refused with its reasons, and a change is committed in your name. The Gateway's `mcp` module does not offer them. What to do: nothing.
+
 ## The console's configuration is kept in git
 
 - **New: the console's directory is a git repository of its configuration files.** Each change of a connection, the install agent policy, the bindings or an agent's definition is a commit naming who made it; `GET /api/config/history`, `GET /api/config/uncommitted` and `POST /api/config/commits/<sha>/revert` show and undo them, and the screen History under Settings does the same. The console's own removal of a connection whose file was deleted on the machine is a commit by `the console`. What to do: nothing; a console directory that is inside another git repository keeps its own repository.
@@ -626,3 +632,48 @@ example the variable names of plan 33 SC31a).
   the engine has a time limit, 120 seconds unless `build_time_limit_seconds` in `server.yaml` sets another (5 to 3600); a call that runs longer is
   answered "Build took too long" with exit code 124, and the draft does not change. What to do: nothing; a machine that has `dbdatabuild` installed
   only for the Workspace no longer needs it there.
+
+## The Workspace runs Sync's packaging in its own process
+
+- **Changed: the Workspace server checks and packages a sync project, lists its scripts and plans its provisioning with Sync's own code in its own
+  process, and no longer starts `dbdatasync`.** The script list and the provisioning plan read the draft in place, not a copy of it. The setting
+  `SyncExecutable` of the Workspace's settings is gone. What to do: nothing; a machine that has `dbdatasync` installed only for the Workspace no longer
+  needs it there.
+
+## A sync draft's libraries and drivers on the Libraries tab
+
+- **New: the Libraries tab of a sync project** lists, installs and removes the draft's libraries and drivers, and validates a library against one of
+  the draft's connections. Any author of the project installs into any draft of it, and the files are written into the draft at once. The Workspace
+  server's routes are `sync/libraries`, `sync/drivers` and `sync/lineage` of a draft, and the console relays them.
+- **New: a library's validation runs on a Runner**, as the replication set's manual task `library-validate`, with the run login the channel binds.
+  It creates a scratch table, writes three rows through the connection's driver and drops the table. What to do: a run login that validates needs the
+  right to create and drop a table in `dbo` (SQL Server) or `public` (PostgreSQL).
+- **Changed: `dbdatasync driver install` refuses a driver id that is already installed before it installs the driver's library.** It used to install
+  the library and then refuse. What to do: nothing.
+
+## A Seeds tab for build and store projects
+
+- **New: the Seeds tab of a build or store draft.** It lists each seed with its table, its row count, its key, its delete guard and its first rows
+  in the grid, run in the Workspace server as a deploy runs them; a seed a deploy would refuse shows its message. **Add seed** writes a new seed for
+  a table of the model that has none and opens it in Files. The Workspace's management API has the call `POST .../{id}/seeds` (viewer), and the
+  console relays it. What to do: nothing.
+- **New: a store model's dry run shows its seeds.** The Deploy tab and the Seeds tab list, after **Dry run**, the rows each seed would insert,
+  update and delete in the channel, and **Deploy** is offered when only a seed would change rows. What to do: nothing.
+
+## Build's docs in the console
+
+- **New: the console serves Build's docs, and a `DDB-` code in the Workspace links to its section.** Docs lists DbDataBuild beside the other
+  products, with its reference pages: the diagnostic codes, the support matrix and the dialects. In a build project, each `DDB-` code that a check,
+  a compile, an import or a lineage reports is a link that opens its section of the diagnostic codes in a new tab
+  (`/docs/build/reference/diagnostics#ddb-301`). What to do: nothing.
+
+## The MCP clients tab is the one place to connect an outside agent
+
+- **Removed: the form "Connect an outside agent" on the Approvals tab of the Agents page.** A person registers an MCP client on the tab **MCP
+  clients**, issues it a token there, and copies the two lines the tab shows under the new token: the console's endpoint `https://<console>/mcp`
+  and `Authorization: Bearer <token>`. Tokens made with the old form keep working, and they are listed on the MCP clients tab under the client of
+  the token's name. What to do: nothing; to make a token, open the tab MCP clients.
+- **Removed: `GET /api/agents/tokens` and `POST /api/agents/tokens`.** A token is made only for a registered MCP client: `POST
+  /api/agents/clients` registers the client through its external model connection, and `POST /api/agents/clients/<id>/tokens` issues its token.
+  `GET /api/agents/clients` lists each client with its tokens. `DELETE /api/agents/tokens/<id>` still revokes a token. What to do: in a script
+  that posted a name to `/api/agents/tokens`, register the client once and issue its tokens through the client's id.

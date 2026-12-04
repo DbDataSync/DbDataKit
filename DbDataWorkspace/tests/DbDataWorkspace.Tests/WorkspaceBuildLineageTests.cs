@@ -91,7 +91,7 @@ public sealed class WorkspaceBuildLineageTests
     [Fact]
     public async Task A_viewer_may_read_it_and_a_project_that_is_not_a_build_project_has_no_lineage()
     {
-        await using var server = await WorkspaceHarness.StartAsync(buildExecutable: Fake(), syncExecutable: FakeSync.Create());
+        await using var server = await WorkspaceHarness.StartAsync(buildExecutable: Fake());
         var id = await DraftAsync(server);
         Assert.Equal(HttpStatusCode.OK, (await server.Send("vic", ServerRole.Viewer, HttpMethod.Post, $"/api/v1/projects/shop/workspaces/{id}/lineage", "{}")).Response.StatusCode);
 

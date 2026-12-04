@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
@@ -10,8 +9,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server.Servers.Tests;
 
 /// <summary>
-/// A Sync project's build deployed to <c>prod</c> through the console, with every piece the program it is (Design: docs/publishing.md#preflight-before-activation): a Workspace server in this process builds the set with the real
-/// <c>dbdatasync</c>, the console deploys the build to a real runner whose engine is the runtime package <c>dbdatasync-runtime</c>, stages it held, runs the set's own <c>preflight</c> there with the run logins of the
+/// A Sync project's build deployed to <c>prod</c> through the console, with every piece the program it is (Design: docs/publishing.md#preflight-before-activation): a Workspace server in this process builds the set with Sync's
+/// own packaging, the console deploys the build to a real runner whose engine is the runtime package <c>dbdatasync-runtime</c>, stages it held, runs the set's own <c>preflight</c> there with the run logins of the
 /// slots bound in <c>prod</c> (a SQL Server source, a SQL Server and a PostgreSQL target), and activates the version only when the preflight found no error. Change tracking turned off on the source table is an
 /// error with the statement that turns it on, and the next version stays staged until the person confirms.
 /// </summary>
@@ -25,16 +24,11 @@ public sealed class SyncDeployPreflightTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         if (SyncOnRunner.EnginesMissing is { } missing) Assert.Skip(missing);
-        if (OperatingSystem.IsWindows()) Assert.Skip("the dbdatasync the Workspace server runs is a shell script here");
         h = await SyncOnRunner.StartAsync();
         directory = Path.Combine(h.Root, "workspace");
         Directory.CreateDirectory(directory);
 
-        // the Workspace server runs dbdatasync as built, through a script that starts it with dotnet
-        var tool = Path.Combine(h.Root, "dbdatasync");
-        File.WriteAllText(tool, $"#!/bin/bash\nexec dotnet \"{Programs.Sync}\" \"$@\"\n", new UTF8Encoding(false));
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        workspace = WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")) { SyncExecutable = tool }, WorkspaceServer.Certificate(directory), _ => { });
+        workspace = WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")), WorkspaceServer.Certificate(directory), _ => { });
         await workspace.StartAsync();
 
         // a CI runner is slow to start the engine's process: the deploy waits for the preflight longer than a person's two minutes, so the test reads its outcome, not a 202

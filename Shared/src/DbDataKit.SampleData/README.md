@@ -148,6 +148,10 @@ are loaded. A seed owns its whole table: after a load, the table holds exactly t
   rows have one key or a row has no key.
 - `SeedData.Only(keep)` is a view of the same rows with only the tables `keep` takes, for a load into one target of a project whose seed tables
   are in several. The seeds still run and are checked together, so a seed may read the table of another.
+- `ModelSeedSet.Of(set, model, schema)` keeps the seeds of one store model's entities (`seeds/<model>/<entity>.*`) and names their tables in the schema
+  the model is deployed to, and `ModelSeedSet.Shapes(model, schema)` gives those tables' columns and keys. They refuse a model that keeps its
+  instances in shared tables and an entity that keeps dated versions, because a seed holds one row per key. The Store's deploy and the Workspace's Seeds tab both use them, so the tab
+  shows the rows the deploy would load.
 - `SeedTarget.PlanAsync(gate, dialect, data)` counts, per table, the rows a load would insert, update and delete, and leaves the target as it was.
 - `SeedTarget.ApplyAsync(gate, dialect, data)` makes each table match its seed by key. A row whose key the table lacks is inserted. A row whose key
   the table holds with other values is updated. A row of the table whose key the seed does not have is deleted. All tables change in one

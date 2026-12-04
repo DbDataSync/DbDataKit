@@ -14,10 +14,11 @@ COPY Shared/web/admin/package.json admin/package.json
 COPY Shared/web/console/package.json console/package.json
 RUN npm ci
 COPY Shared/web .
-# The docs of every module the console serves, the console's own in DbDataKit/docs among them (a module registers its folder in its package.json: Sync's is DbDataSync/docs, registered by the Workspace's package, with its pictures in DbDataSync/screenshots); the build fails without them.
+# The docs of every module the console serves, the console's own in DbDataKit/docs among them (a module registers its folder in its package.json: Sync's is DbDataSync/docs, registered by the Workspace's package, with its pictures in DbDataSync/screenshots; Build's is DbDataBuild/docs, registered by the same package); the build fails without them.
 COPY DbDataKit/docs /src/DbDataKit/docs
 COPY DbDataSync/docs /src/DbDataSync/docs
 COPY DbDataSync/screenshots /src/DbDataSync/screenshots
+COPY DbDataBuild/docs /src/DbDataBuild/docs
 RUN npm run build -w @dbdatakit/console
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build

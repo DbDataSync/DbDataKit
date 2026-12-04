@@ -3,8 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { ErrorBanner } from '@dbdatakit/shell'
 import { workspaceApi, type CheckDiagnostic } from '../api'
 import { followableColumns, readLineage, sourceLine, sourcesOf, stepLine, type LineageRead } from '../buildLineage'
-
-const findingLine = (d: CheckDiagnostic) => `${d.file ? `${d.file}${d.line ? `:${d.line}` : ''} ` : ''}${d.code}: ${d.message}`
+import { FindingText } from './FindingText'
 
 /** The column lineage the tool computed, drawn without a query: the columns that can be followed, what the chosen one is made from (the tool's own edges) and, once followed, what it comes from and what is built from it. */
 export function LineageView({ read, diagnostics, chosen, onChoose }: { read: LineageRead; diagnostics: readonly CheckDiagnostic[]; chosen: string; onChoose: (column: string) => void }) {
@@ -14,7 +13,7 @@ export function LineageView({ read, diagnostics, chosen, onChoose }: { read: Lin
   const [model, column] = dot < 0 ? [chosen, ''] : [chosen.slice(0, dot), chosen.slice(dot + 1)]
   return (
     <div data-testid="wsp-lineage-result">
-      {diagnostics.map((d, i) => <div key={i} className={d.severity === 'error' ? 'error' : 'hint'} data-testid="wsp-lineage-finding">{findingLine(d)}</div>)}
+      {diagnostics.map((d, i) => <div key={i} className={d.severity === 'error' ? 'error' : 'hint'} data-testid="wsp-lineage-finding"><FindingText finding={d} /></div>)}
       {read.dropped > 0 && <div className="hint" data-testid="wsp-lineage-dropped">{read.dropped} entr{read.dropped === 1 ? 'y' : 'ies'} of the tool's answer had a shape this screen does not know and {read.dropped === 1 ? 'was' : 'were'} left out.</div>}
       {columns.length === 0
         ? <div className="hint" data-testid="wsp-lineage-none">No built model has columns to follow: a model needs its columns declared and a query that reads declared tables.</div>

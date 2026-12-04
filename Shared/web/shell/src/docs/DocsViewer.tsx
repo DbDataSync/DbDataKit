@@ -13,7 +13,7 @@ export interface DocsViewerViewProps {
   /** The route the docs are shown at: `/docs`, or `/docs/<module>` where several modules' docs share the console. A page is `<base>/<slug>`. */
   base: string
   pages: readonly DocPage[]
-  /** The slug in the address, if any. */
+  /** The slug in the address, if any: `concepts`, or `reference/diagnostics` for a page in a subfolder of the docs. */
   page: string | undefined
   /** The page's Markdown, once it is here. */
   text: string | undefined
@@ -51,7 +51,7 @@ export function DocsViewerView({ title, base, pages, page, text, loading, error,
         <div className="docs-body">
           {!page && <DocsIndex title={title} base={base} pages={pages} />}
           {page && !known && !loading && <NoSuchPage slug={page} base={base} />}
-          {known && <DocBody slugs={pages.map((p) => p.slug)} base={base} text={text} loading={loading} error={error} asset={asset} />}
+          {known && <DocBody slugs={pages.map((p) => p.slug)} page={known.slug} base={base} text={text} loading={loading} error={error} asset={asset} />}
         </div>
       </div>
     </div>
@@ -86,7 +86,7 @@ function NoSuchPage({ slug, base }: { slug: string; base: string }) {
   )
 }
 
-function DocBody({ slugs, base, text, loading, error, asset }: { slugs: string[]; base: string; text: string | undefined; loading: boolean; error: unknown; asset: (src: string) => string | null }) {
+function DocBody({ slugs, page, base, text, loading, error, asset }: { slugs: string[]; page: string; base: string; text: string | undefined; loading: boolean; error: unknown; asset: (src: string) => string | null }) {
   const { hash } = useLocation()
 
   // A link to `<base>/x#section` arrives before the page's text does, and the router does not scroll to a fragment on
@@ -98,7 +98,7 @@ function DocBody({ slugs, base, text, loading, error, asset }: { slugs: string[]
 
   if (loading) return <span className="hint">Loading…</span>
   if (error) return <ErrorBanner error={error} />
-  return <RichMarkdown text={text ?? ''} docSlugs={slugs} docLinkBase={base} resolveImage={asset} testId="docs-content" />
+  return <RichMarkdown text={text ?? ''} docSlugs={slugs} docLinkBase={base} docPage={page} resolveImage={asset} testId="docs-content" />
 }
 
 /**

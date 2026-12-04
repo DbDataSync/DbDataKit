@@ -40,7 +40,6 @@ export interface AuditRow { id: string; conversationId: string | null; turn: num
 export interface Approval { id: string; conversationId: string | null; person: string; personName?: string; answeredByName?: string; agent: string; agentVersion: string; origin: string; tool: string; preview: string; arguments: string | null; traits: string; status: string; requestedAt: string; answeredAt: string | null; answeredBy: string | null; note: string | null }
 export interface ConversationView { conversation: Conversation; text: TurnText[]; turns: TurnRecord[]; audit: AuditRow[]; approvals: Approval[]; running: boolean }
 export interface UsageRow { key: string; personName?: string; turns: number; inputTokens: number; outputTokens: number; cost: number }
-export interface AgentToken { id: string; name: string; createdAt: string; expiresAt: string | null; revokedAt: string | null; lastUsedAt: string | null; active: boolean }
 export interface ClientRule { setting: string; match: string; channel: string | null; item: string; where: string }
 export interface ClientToken { id: string; createdAt: string; expiresAt: string | null; revokedAt: string | null; lastUsedAt: string | null; active: boolean }
 export interface McpClient { id: string; name: string; description: string | null; connection: string; owner: string; ownerName: string; createdAt: string; rules: ClientRule[]; tokens: ClientToken[] }
@@ -109,8 +108,6 @@ export const agentsApi = {
   memories: (work?: string) => request<MemoryItem[]>(`/api/agents/memories${work ? `?work=${encodeURIComponent(work)}` : ''}`),
   editMemory: (id: string, text: string, work?: string) => request<{ message: string }>(`/api/agents/memories/${encodeURIComponent(id)}`, json('PUT', { text, work })),
   forgetMemory: (id: string, work?: string) => request<{ message: string }>(`/api/agents/memories/${encodeURIComponent(id)}${work ? `?work=${encodeURIComponent(work)}` : ''}`, json('DELETE')),
-  tokens: () => request<AgentToken[]>('/api/agents/tokens'),
-  makeToken: (name: string, connection: string, days?: number) => request<MadeToken>('/api/agents/tokens', json('POST', { name, connection, days })),
   clients: (all: boolean) => request<McpClient[]>(`/api/agents/clients?all=${all}`),
   clientConnections: () => request<ExternalConnection[]>('/api/agents/clients/connections'),
   registerClient: (name: string, connection: string, description?: string) => request<McpClient>('/api/agents/clients', json('POST', { name, connection, description })),
@@ -171,7 +168,7 @@ export function connectLines(consoleUrl: string, token: string | null): { endpoi
 }
 
 /** A token's state in a word: active, revoked or expired. */
-export const tokenState = (token: AgentToken): string => (token.revokedAt ? 'revoked' : token.active ? 'active' : 'expired')
+export const tokenState = (token: Pick<ClientToken, 'revokedAt' | 'active'>): string => (token.revokedAt ? 'revoked' : token.active ? 'active' : 'expired')
 
 /** The reference this console keeps a connection's typed key under (the secret field `key` of `connections/<name>.yml`). */
 export const keyReferenceFor = (name: string): string => `secret:dbdatakit:server:connection:${name}:key`

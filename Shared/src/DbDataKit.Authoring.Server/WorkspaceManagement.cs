@@ -20,6 +20,14 @@ namespace DbDataKit.Authoring.Server;
 public delegate JsonObject StoreSampleRunner(string root, int seed, int scale, int limit);
 
 /// <summary>
+/// Runs the seeds of a build or store draft (<paramref name="kind"/>) in the host's process, writing nothing: <c>{kind, ok, errors, warnings, tables, seeds}</c>, the tables of the draft's model a seed can
+/// fill and, for each seed that ran, its table, file, row count, columns, key, delete guard and first <paramref name="limit"/> rows as text. The host gives it to <see cref="WorkspaceManagement.Map"/>; this library does not run
+/// DuckDB, because serving modules reference it.
+/// Design: DbDataWorkspace/README.md#a-projects-seeds
+/// </summary>
+public delegate JsonObject SeedPreviewRunner(string root, string kind, int limit);
+
+/// <summary>
 /// The management API of the Workspace server (plan 22a GP31). Every call needs a token a paired console issued, and the role the call says:
 /// <list type="bullet">
 /// <item><c>GET /api/v1/info</c>: who the server is (any role).</item>
@@ -99,7 +107,7 @@ public static class WorkspaceManagement
     /// <paramref name="pipeline"/>, the server's pipeline.
     /// </summary>
     public static void Map(IEndpointRouteBuilder app, string instanceId, string product, string version, WorkspaceStore store, WorkspaceProjects projects, IAuditLog audit, Action<string> log, Workspaces workspaces, WorkspaceBuilds builds,
-        WorkspaceOperations operations, DbDataKit.Operations.OperationPipeline pipeline, DbDataKit.Outbound.OutboundGate? outbound = null, StoreSampleRunner? storeSample = null)
+        WorkspaceOperations operations, DbDataKit.Operations.OperationPipeline pipeline, DbDataKit.Outbound.OutboundGate? outbound = null, StoreSampleRunner? storeSample = null, SeedPreviewRunner? seedPreview = null)
     {
         app.MapGet("/api/v1/info", () => Results.Json(new JsonObject
         {
@@ -344,6 +352,24 @@ public static class WorkspaceManagement
             return Results.Json(await Task.Run(() => storeSample(root, seed, scale, limit), context.RequestAborted));
         });
 
+        // a build or store draft's seeds run as a deploy would run them, in process by the host's SeedPreviewRunner (DuckDB runs in the host, never in this library), the draft untouched and no target opened
+        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/seeds", async (string project, string id, HttpContext context) =>
+        {
+            if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
+            if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
+            var kind = store.FindProject(hosted.Id)!.Kind;
+            if (kind is not ("build" or "store")) return Results.Json(new { error = "Seeds are for a build or store project." }, statusCode: StatusCodes.Status409Conflict);
+            if (seedPreview is null) return Results.Json(new { error = "This server does not run the seeds of a draft." }, statusCode: StatusCodes.Status409Conflict);
+            var body = await Body(context);
+            const string Shape = "The body is a JSON object with an optional \"limit\" (1 to 500, default 50): the rows shown of each seed.";
+            int limit;
+            try { limit = body?["limit"]?.GetValue<int>() ?? 50; }
+            catch (Exception ex) when (ex is InvalidOperationException or FormatException) { return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest); }
+            if (limit is < 1 or > 500) return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest);
+            var root = workspaces.RootOf(workspace);
+            return Results.Json(await Task.Run(() => seedPreview(root, kind, limit), context.RequestAborted));
+        });
+
         app.MapPost("/api/v1/projects/{project}/workspaces/{id}/sample", async (string project, string id, HttpContext context) =>
         {
             if (CompilerOf(project, id, context, out var compiler, out var root) is { } refused) return refused;
@@ -459,6 +485,64 @@ public static class WorkspaceManagement
                     .ToList();
                 return SyncDesigner.BulkCreateAnswerAsync(root, Text(body, "replication"), tables, context.RequestAborted);
             }));
+
+        // a Sync draft's libraries, drivers and lineage, done in this process by Sync's own code (ISyncRepositoryTools): installing restores packages into the
+        // draft and loads none; checking a library against a real connection is the set's task library-validate on a Runner, never this server's
+        IResult? SyncRepositoryOf(string project, string id, HttpContext context, ServerRole needed, out ISyncRepositoryTools tools, out string root)
+        {
+            (tools, root) = (null!, null!);
+            if (SyncToolsOf(project, id, context, needed, out var draftTools, out root) is { } refused) return refused;
+            if (draftTools is not ISyncRepositoryTools found) return Results.Json(new { error = "This project's kind has no Sync libraries or drivers." }, statusCode: StatusCodes.Status409Conflict);
+            tools = found;
+            return null;
+        }
+
+        async Task<IResult> SyncRepositoryAsync(string project, string id, HttpContext context, ServerRole needed, string? audit, Func<ISyncRepositoryTools, string, JsonObject, Task<DraftToolResult>> run)
+        {
+            if (SyncRepositoryOf(project, id, context, needed, out var tools, out var root) is { } refused) return refused;
+            var body = HttpMethods.IsGet(context.Request.Method) ? new JsonObject() : await Body(context) ?? new JsonObject();
+            DraftToolResult result;
+            try { result = await run(tools, root, body); }
+            catch (SyncDesignerRefusal ex) { return Results.Json(new { error = ex.Message }, statusCode: ex.Status); }
+            catch (Exception ex) when (ex is InvalidOperationException or FormatException) { return Results.Json(new { error = "A value of the body is not of the right type: " + ex.Message }, statusCode: StatusCodes.Status400BadRequest); }
+            if (audit is not null) Audit(context.ManagementToken(), audit, $"{project}/{id}", result.Ok ? "ok" : "refused: " + string.Join(" ", result.Diagnostics.Select(d => d.Message)));
+            return Results.Json(ToolJson(result));
+        }
+
+        static string Required(JsonObject body, string key) => Text(body, key) is { Length: > 0 } value ? value : throw new SyncDesignerRefusal($"The body needs \"{key}\".", 400);
+
+        app.MapGet("/api/v1/projects/{project}/workspaces/{id}/sync/libraries", (string project, string id, HttpContext context) =>
+            SyncRepositoryAsync(project, id, context, ServerRole.Viewer, null, (tools, root, _) => tools.LibrariesAsync(root, context.RequestAborted)));
+
+        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/sync/libraries/install", (string project, string id, HttpContext context) =>
+            SyncRepositoryAsync(project, id, context, ServerRole.Author, "sync.library.install", (tools, root, body) =>
+            {
+                var packages = (body["packages"] as JsonArray ?? throw new SyncDesignerRefusal("\"packages\" is a list of package ids (or one catalog id).", 400))
+                    .Select(p => p?.GetValue<string>() is { Length: > 0 } package ? package : throw new SyncDesignerRefusal("\"packages\" is a list of package ids (or one catalog id).", 400)).ToList();
+                return tools.InstallLibraryAsync(root, new SyncLibraryInstall(packages, Required(body, "version"), Text(body, "id"), Text(body, "factory_type")), context.RequestAborted);
+            }));
+
+        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/sync/libraries/sync", (string project, string id, HttpContext context) =>
+            SyncRepositoryAsync(project, id, context, ServerRole.Author, "sync.library.sync", (tools, root, body) => tools.SyncLibrariesAsync(root, Text(body, "id"), context.RequestAborted)));
+
+        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/sync/libraries/uninstall", (string project, string id, HttpContext context) =>
+            SyncRepositoryAsync(project, id, context, ServerRole.Author, "sync.library.uninstall", (tools, root, body) => tools.UninstallLibraryAsync(root, Required(body, "id"), context.RequestAborted)));
+
+        app.MapGet("/api/v1/projects/{project}/workspaces/{id}/sync/drivers", (string project, string id, HttpContext context) =>
+            SyncRepositoryAsync(project, id, context, ServerRole.Viewer, null, (tools, root, _) => tools.DriversAsync(root, context.RequestAborted)));
+
+        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/sync/drivers/install", (string project, string id, HttpContext context) =>
+            SyncRepositoryAsync(project, id, context, ServerRole.Author, "sync.driver.install", (tools, root, body) =>
+                tools.InstallDriverAsync(root, new SyncDriverInstall(Required(body, "id"), Required(body, "version"), Text(body, "library"), Text(body, "template"), Text(body, "display_name"),
+                    Text(body, "factory_type"), Text(body, "package"), Text(body, "driver_type")), context.RequestAborted)));
+
+        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/sync/drivers/uninstall", (string project, string id, HttpContext context) =>
+            SyncRepositoryAsync(project, id, context, ServerRole.Author, "sync.driver.uninstall", (tools, root, body) => tools.UninstallDriverAsync(root, Required(body, "id"), context.RequestAborted)));
+
+        // graph, impact or provenance of the draft's replications, as `dbdatasync lineage` answers them, offline and read only
+        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/sync/lineage", (string project, string id, HttpContext context) =>
+            SyncRepositoryAsync(project, id, context, ServerRole.Viewer, null, (tools, root, body) =>
+                tools.LineageAsync(root, new SyncLineageQuestion(Required(body, "verb"), Text(body, "node"), Text(body, "kind"), body["depth"]?.GetValue<int>()), context.RequestAborted)));
 
         app.MapPost("/api/v1/projects/{project}/workspaces/{id}/builds", (string project, string id, HttpContext context) =>
         {

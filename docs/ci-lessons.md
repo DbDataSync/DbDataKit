@@ -663,6 +663,10 @@ matches its generator, an example the loader refuses) fails the product suite on
 (the console's build reads the module docs again) and Build's release runs its full conformance, but the other products' release guards look up a
 green run rather than run the tests again. `scripts/check_docs_commands.py` keeps checking the commands every document names.
 
+The console's build also turns `DbDataBuild/docs` into `/docs/build/` (the Workspace's web package registers Sync's and Build's docs folders),
+with the subfolders its `order.txt` names (`reference/`), and a Playwright story opens a `DDB-` code's section there. A change to
+`DbDataBuild/docs/**` alone starts no console suite: `scripts/check_doc_inputs.py` checks those pages and links as the bundle builds them.
+
 | Signature | Cause | Fix |
 | --- | --- | --- |
 | a pull request shows **Pull request** with only `What the change affects`, `checks`, `wip` and `Pull request passed`; every suite is skipped | the change is planning, documentation, Markdown or a repository script, so tier 2 has nothing to run; this is the rule, not a fault | nothing to do |
@@ -935,6 +939,28 @@ The run's last two jobs:
   for a commit tier 3 has tested. The protection of `main` may block force pushes and deletion; a rule that requires a pull request or a status
   check refuses this push.
 
+Sessions push planning and docs to `main` while tier 3 runs, so `main` often has commits the tested commit lacks by the time the run ends.
+**Fast-forward main** (`scripts/promotion.py promote`) looks at each of those commits and chooses:
+
+- `main` is an ancestor of the tested commit: it fast-forwards `main`, as above.
+- Every commit `main` has that the tested commit lacks changes only planning, documentation or Markdown (`PRODUCT_IGNORE` in
+  `scripts/ci_paths.py`, the same list that keeps such pushes from starting a product suite): it makes a merge whose first parent is the tested
+  commit and whose second is `main`, checks that the merge differs from the tested commit only in those paths, and pushes it to `main`. The
+  code on `main` is then exactly the code tier 3 tested. A merge commit among them is judged by the merge's result.
+- Any of those commits changes code, or the merge conflicts: it pushes nothing and fails, naming each commit and the code files it changes.
+
+The step's log and the run's summary say which way it went and list the commits. When the push is refused because `main` moved meanwhile, it
+decides again, up to three times. A push made with the run's token starts no workflow, so **Merge main into next** does not run for the merge;
+the job's next step, **Bring the merge into next**, runs `scripts/merge_main_into_next.py --apply` itself, so `next` still contains `main`.
+
+Example: tier 3 tests `7f944d961` on `next` for an hour and a half. Meanwhile two sessions push changes to `planning/CI.md` and
+`docs/install.md` to `main`. The run ends green, the step logs "Merge: main (65ea6f670...) has commits that the tested commit 7f944d961... lacks,
+and each changes only planning, documentation or Markdown", lists the two commits, pushes the merge to `main`, and fast-forwards `next` to it.
+
+The scripts' tests (`scripts/tests/test_promotion.py`) prove the choice on repositories they make themselves: a fast-forward, a merge of planning
+and docs, a code commit refused, a conflict refused, and a merge commit on `main` that changes code refused. The push to `main` itself is proven
+only by a real run on `next`: a run started on any other branch never pushes, and no test pushes to this repository's `main`.
+
 To see the tests retried in the last week from a machine:
 
 ```
@@ -954,12 +980,16 @@ it. A beta or a snapshot needs no tier 3 run.
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
-| **Fast-forward main** fails with `main (...) has commits that the tested commit ... lacks, so it cannot be fast-forwarded` | a planning or docs push reached `main` after the head of `next` was made, and **Merge main into next** has not brought it into `next` yet (or failed with a conflict) | nothing, when **Merge main into next** is green: the next Promotion run tests the merge and moves `main`. When it failed, fix that first ("The next branch") |
+| **Fast-forward main** fails with `main (...) has commits that the tested commit ... lacks, so it cannot be fast-forwarded` | a planning or docs push reached `main` after the head of `next` was made, and **Merge main into next** has not brought it into `next` yet (or failed with a conflict) | nothing, when **Merge main into next** is green: the next Promotion run tests the merge and moves `main`. When it failed, fix that first ("The next branch"). Since CI-34 this message is no longer printed: the step merges such commits into `main` itself |
 | **Fast-forward main** fails with `moved during the run, so the push is not a fast-forward` | a push reached `main` while tier 3 ran | as above |
 | **Fast-forward main** fails with `The protection of main refused the push of GitHub Actions` | a branch protection or ruleset on `main` requires a pull request or a status check | the owner's setting: protect `main` against force pushes and deletion only, or let GitHub Actions bypass the rule |
 | **Tier 3 report** fails and lists a suite as `skipped` | a suite's job did not start, often because the called workflow did not parse | open the suite's job in the run; a workflow that does not parse fails at once with no jobs ("Workflow files") |
 | a stable release fails at `Require a green tier 3 run` with `no successful 'Promotion' run (promotion.yml) covers ...` | no dispatched Promotion run passed on the commit, or code changed after the nearest one | start one on `main` (`gh workflow run promotion.yml --ref main`) and release again when it is green, or release the commit `main` was promoted to (`-f sha=<commit>`) |
 | a scheduled Promotion run on `main` shows only the job `start` | the schedule only starts the run on `next`; its notice says why it started nothing (no new commit, or a run already green or running) | look at the runs on `next` (`Tier 3 on next`) |
+| **Fast-forward main** fails with `main (...) has commits that the tested commit ... lacks, and N of them change code, so it can be neither fast-forwarded nor merged`, and lists them with `changes code:` lines | a commit that changes code reached `main` without passing through `next` (pushed by hand, or a planning branch that also held code) | bring the commit into `next` by a pull request, or revert it on `main`; when **Merge main into next** has brought it into `next`, the next Promotion run tests it and moves `main` |
+| **Fast-forward main** fails with `... they change only planning and docs, but merging them conflicts in N file(s)` and lists `conflict:` lines | the same lines of a planning or docs file changed on `main` and on `next` since they parted | resolve it as the conflict of **Merge main into next** ("The next branch"); the next Promotion run then moves `main` |
+| **Fast-forward main** fails with `GitHub refused the merge because it changes workflow files relative to main` | the merge is a new commit, and GitHub lets the run's token push a new commit that changes `.github/workflows/` only as a fast-forward of commits already in the repository | nothing, when **Merge main into next** is green: once `next` contains `main`, the next Promotion run fast-forwards `main` |
+| **Bring the merge into next** fails after `main` took the merge | the merge of `main` into `next` conflicts, or `next` kept moving (the messages of **Merge main into next**) | as for **Merge main into next** ("The next branch"); `main` has already moved, and the next Promotion run handles a `next` that lacks the merge |
 
 ### The status page
 
@@ -1055,6 +1085,7 @@ python3 -I scripts/status_page.py --no-retried > /tmp/STATUS.md
 | `dbdatakit setup single-server` run after a held port was freed (`suite-install-linux`, `suite-single-server-e2e.sh`) exits 1 with the Runner's `Port 7840 cannot be bound ... address already in use` | the failed service was in the service manager's retry loop (systemd's `Restart=on-failure`; Windows' failure actions do the same): setup saw it "starting", did not start it, and read the failure a retry wrote while the port was still held as the failure of its own run | setup stops a service the service manager is starting or gave up on and starts it itself, and counts only a failure written after its own start (`SingleServerSetup`); the same holds for an administrator who frees a port and runs setup again at once |
 | `suite-single-server-e2e.ps1` fails at "the Runner's startup-failure file is printed", and the Application log says `the logs folder 'C:\ProgramData\DbDataKit\logs\dbdatarunner' cannot be made by NT SERVICE\DbDataRunner ... Access to the path ... is denied` (the same for the Gateway and the Workspace) | the console started first and made the shared `logs` folder, granting each service's account by its name; the other services were not registered yet, their names did not resolve, and they were left out of the folder's access list (the Scoop install registered all four before starting any, so it never showed) | the shared logs folder names each service's account by the SID computed from its name (`WindowsServiceAccounts.VirtualAccountSid`), which needs no registration, and `setup single-server` gives a service its grant on a `logs` folder an earlier start made (`SharedLogsFolder.AllowWriter`); a test that starts the services one after another, registering each just before it starts, is the one that shows it |
 | `setup single-server --skip-folder-permissions-check` (or `service install` over a registered service whose command line changed) prints `Service Control Manager: configure (level 2) 'DbDataKit' failed (AccessDenied, Win32 5)`, and `sc qc` shows the new command line | `WindowsServiceControlManager.Reconfigure` opened the service with change and query access only; setting failure actions that restart the service needs `SERVICE_START` on the handle too, so the first part of the change was made and the failure actions were refused (`Create` opens with full access, and the Scoop install deleted and created the services, so it never showed) | `Reconfigure` opens the service with `SERVICE_START` as well; a test that changes a registered service's command line on a real Windows machine (`suite-single-server-e2e.ps1`, the run with the switch) is the one that shows it |
+| a Windows job that installs or starts a service (`dist-msi / windows (dbdatagateway)`) is cancelled at the job's timeout with no failed step, and its log cannot be downloaded | either a wait with no limit (`Start-Process -Wait` on msiexec, `Start-Service` or `Stop-Service`, which wait for as long as the service says it is starting or stopping; the MSI's own start and stop custom actions call them, and msiexec waits for each), or the runner itself stopped answering: in run 47166625968 the step stayed in progress past its own `timeout-minutes`, which the runner enforces, until the job's timeout. Either way a cancelled job keeps no log | every wait in a script of a Windows job has a bound of its own that fails with a line naming what it waited for and what was still running (`RunMsiexec` and `StartServiceBounded` in `dist/tests/msi-e2e.ps1`: msiexec and its custom actions with their command lines, the service's state, the end of the installer's log written with `/l*v!` so it is flushed line by line); each phase of the test is a step of its own with a `timeout-minutes` below the job's, so the step list of a cancelled job (`gh api repos/<owner>/<repo>/actions/jobs/<id>`) still shows which phase had started; each phase prints the machine's free memory and busiest processes when it ends; the script writes a transcript per phase into `$env:RUNNER_TEMP`, and the logs are uploaded with `if: failure() || cancelled()` |
 
 ### Sandbox launcher (containers)
 

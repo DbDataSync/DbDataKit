@@ -7,7 +7,7 @@
 .github/workflows/dbdatabuild-release.yml: 2
 .github/workflows/dbdatagateway-ci.yml: 2
 .github/workflows/dbdatagateway-release.yml: 3
-.github/workflows/dbdatakit-ci.yml: 17
+.github/workflows/dbdatakit-ci.yml: 16
 .github/workflows/dbdatarunner-ci.yml: 2
 .github/workflows/dbdatarunner-release.yml: 1
 .github/workflows/dbdatastore-ci.yml: 1
@@ -428,7 +428,7 @@ DbDataGateway/tests/interop/run-flightsql-e2e.sh: 1
 DbDataKit/README.md: 22
 DbDataKit/docs/first-run.md: 1
 DbDataKit/src/DbDataKit.Server/ActivityController.cs: 1
-DbDataKit/src/DbDataKit.Server/AgentsController.cs: 20
+DbDataKit/src/DbDataKit.Server/AgentsController.cs: 19
 DbDataKit/src/DbDataKit.Server/AuditController.cs: 1
 DbDataKit/src/DbDataKit.Server/BacklogController.cs: 3
 DbDataKit/src/DbDataKit.Server/BindingCompareController.cs: 2
@@ -759,7 +759,6 @@ DbDataSync/scripts/runtime-manifest.sh: 2
 DbDataSync/src/DbDataSync.Cli/DbDataSync.Cli.csproj: 9
 DbDataSync/src/DbDataSync.Cli/DbDataSyncRoot.cs: 2
 DbDataSync/src/DbDataSync.Cli/GitOwnershipValidation.cs: 1
-DbDataSync/src/DbDataSync.Cli/LibraryValidationRunner.cs: 1
 DbDataSync/src/DbDataSync.Cli/LineageCommand.cs: 1
 DbDataSync/src/DbDataSync.Cli/PackageCommand.cs: 1
 DbDataSync/src/DbDataSync.Cli/ProvisioningCommand.cs: 1
@@ -781,9 +780,6 @@ DbDataSync/src/DbDataSync.Drivers.Oracle/OracleDriver.cs: 1
 DbDataSync/src/DbDataSync.Drivers.Postgres/DbDataSync.Drivers.Postgres.csproj: 2
 DbDataSync/src/DbDataSync.Drivers.Postgres/PostgresCatalog.cs: 1
 DbDataSync/src/DbDataSync.Drivers.Postgres/PostgresDriver.cs: 1
-DbDataSync/src/DbDataSync.Libraries/DriverLibrariesPart.cs: 3
-DbDataSync/src/DbDataSync.Libraries/KnownLibraries.cs: 1
-DbDataSync/src/DbDataSync.Libraries/PublishedDefinition.cs: 2
 DbDataSync/src/DbDataSync.Planning/ChangePollingGate.cs: 1
 DbDataSync/src/DbDataSync.Planning/DbDataSync.Planning.csproj: 2
 DbDataSync/src/DbDataSync.Planning/IPlannerState.cs: 1
@@ -799,7 +795,7 @@ DbDataSync/src/DbDataSync.Scripting/SegmentExpander.cs: 1
 DbDataSync/src/DbDataSync.State/BuiltInDriverLibraries.cs: 1
 DbDataSync/src/DbDataSync.State/ChangeWatermarkStore.cs: 1
 DbDataSync/src/DbDataSync.State/DbDataSync.State.csproj: 2
-DbDataSync/src/DbDataSync.State/DrainRequests.cs: 4
+DbDataSync/src/DbDataSync.State/DrainRequests.cs: 3
 DbDataSync/src/DbDataSync.State/IInitialLoadEnqueuer.cs: 1
 DbDataSync/src/DbDataSync.State/Models.cs: 1
 DbDataSync/src/DbDataSync.State/RunLockStore.cs: 1
@@ -830,7 +826,6 @@ DbDataSync/src/DbDataSync.TaskRunner/Runner/ProtocolPlannerState.cs: 1
 DbDataSync/src/DbDataSync.TaskRunner/Runner/ProtocolRunnerState.cs: 3
 DbDataSync/src/DbDataSync.TaskRunner/Runner/ProvisionJob.cs: 3
 DbDataSync/src/DbDataSync.TaskRunner/Runner/ProvisionOutputs.cs: 4
-DbDataSync/src/DbDataSync.TaskRunner/Runner/ReplicationSetPackage.cs: 12
 DbDataSync/src/DbDataSync.TaskRunner/Runner/RunnerEntry.cs: 4
 DbDataSync/src/DbDataSync.Tracking/DbDataSync.Tracking.csproj: 2
 DbDataSync/src/DbDataSync.Tracking/SyncPositionLogFollower.cs: 2
@@ -918,7 +913,6 @@ DbDataWorkspace/src/DbDataWorkspace.Server/WorkspaceState.cs: 3
 DbDataWorkspace/tests/DbDataWorkspace.Tests/DbDataWorkspace.Tests.csproj: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/FakeBuild.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/FakeIntegrationTools.cs: 1
-DbDataWorkspace/tests/DbDataWorkspace.Tests/FakeSync.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/IntegrationTemplatesTests.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/SuiteEnvironmentRefusalTests.cs: 1
 DbDataWorkspace/tests/DbDataWorkspace.Tests/WorkspaceAnnouncementTests.cs: 2
@@ -1048,7 +1042,7 @@ Shared/src/DbDataKit.Apps.Manifest/schemas/view-spec.schema.json: 1
 Shared/src/DbDataKit.Authoring.Server/AppProjectKind.cs: 1
 Shared/src/DbDataKit.Authoring.Server/BuildDraftCompiler.cs: 3
 Shared/src/DbDataKit.Authoring.Server/BuildProjectKind.cs: 9
-Shared/src/DbDataKit.Authoring.Server/ChildProgram.cs: 2
+Shared/src/DbDataKit.Authoring.Server/ChildProgram.cs: 1
 Shared/src/DbDataKit.Authoring.Server/DbDataKit.Authoring.Server.csproj: 3
 Shared/src/DbDataKit.Authoring.Server/IntegrationProjectKind.cs: 2
 Shared/src/DbDataKit.Authoring.Server/IntegrationTemplates.cs: 1
@@ -1056,8 +1050,7 @@ Shared/src/DbDataKit.Authoring.Server/IntegrationTemplates/csv-files-from-share/
 Shared/src/DbDataKit.Authoring.Server/PackageArtifacts.cs: 2
 Shared/src/DbDataKit.Authoring.Server/StandardProjectKinds.cs: 1
 Shared/src/DbDataKit.Authoring.Server/StoreProjectKind.cs: 3
-Shared/src/DbDataKit.Authoring.Server/SyncDraftTools.cs: 3
-Shared/src/DbDataKit.Authoring.Server/SyncProjectKind.cs: 2
+Shared/src/DbDataKit.Authoring.Server/SyncProjectKind.cs: 1
 Shared/src/DbDataKit.Authoring.Server/WorkspaceAppSettings.cs: 3
 Shared/src/DbDataKit.Authoring.Server/WorkspaceBuilds.cs: 5
 Shared/src/DbDataKit.Authoring.Server/WorkspaceManagement.cs: 7
@@ -2260,7 +2253,6 @@ Shared/web/admin/src/boundary.test.ts: 1
 Shared/web/admin/src/pages/UsersPage.tsx: 1
 Shared/web/app-store/README.md: 3
 Shared/web/app-store/build.mjs: 3
-Shared/web/console/build/moduleDocs.mjs: 1
 Shared/web/console/src/agents.test.ts: 3
 Shared/web/console/src/agents.ts: 5
 Shared/web/console/src/api.ts: 9
@@ -2658,7 +2650,7 @@ docs/suite-listeners-and-auth.md: 6
 docs/suite-single-server-install.md: 1
 docs/testing-environment.md: 3
 docs/ui-coverage.md: 139
-docs/ui-editors.md: 319
+docs/ui-editors.md: 318
 docs/views-testing.md: 11
 docs/views.md: 72
 duckdb.pin: 1

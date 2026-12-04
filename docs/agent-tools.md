@@ -16,9 +16,9 @@ The effect class is the line between "reads" and "changes" (`CommandSpec.cs`): o
 of their command line (a summary, a usage line, a schema and a trait) and compares what the verbs offer to an agent with a file, one line per tool and
 its traits. A change that offers a new command to an agent, or changes what one may touch, therefore changes that file, and the reviewer sees the line.
 The file lists every tool an agent can reach, writes included: an agent may do whatever the person may, and approval and the agent data rules work
-from each tool's traits, so a write is listed rather than left out. The Gateway's and the Workspace's files list their operations, which the
-Gateway's `mcp` module and the console's MCP endpoint offer. The Runner has no operations yet, so its file lists every verb of its command line, and
-a new verb is reviewed from the start. The console's file lists the console's operations, writes included, which an agent calls as its person, in a conversation with the console's
+from each tool's traits, so a write is listed rather than left out. The Gateway's, the Runner's and the Workspace's files list their operations,
+which the console's MCP endpoint offers. The Gateway's `mcp` module offers the Gateway's operations for its end users, and leaves out the ones for
+its administrators. The console's file lists the console's operations, writes included, which an agent calls as its person, in a conversation with the console's
 built-in agent and on the console's [MCP endpoint](#the-consoles-mcp-endpoint) alike. The operations of the Users screen are there today: `user list`,
 `user update`, `user credential-remove`, `invite create` and `invite list`, and `approval status`, which tells an agent where a step that waits for
 its person stands. The console's other screens follow.
@@ -30,8 +30,8 @@ its person stands. The console's other screens follow.
 | Runner | `RunnerCommandSurfaceTests` | `DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt` |
 | Workspace | `WorkspaceCommandSurfaceTests` | `DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt` |
 
-Example: the verb `dbdatarunner runs list` only reads, so the Runner's file has the line `runs_list  reads-definitions`. When someone adds a
-verb, or a verb starts to write, the Runner's test fails until the file has the new or changed line. To write the file again, run the test with `DBDATAKIT_UPDATE_GOLDEN=true`
+Example: the operation `run list` only reads, so the Runner's file has the line `run_list  reads-definitions`. When someone adds an
+operation, or an operation starts to write, the Runner's test fails until the file has the new or changed line. To write the file again, run the test with `DBDATAKIT_UPDATE_GOLDEN=true`
 (`tests/DbDataRunner.Tests/bin/Debug/net10.0/DbDataRunner.Tests -class DbDataRunner.Tests.RunnerCommandSurfaceTests`), then read the diff before
 committing it. An operation's line has the same form (`OperationSurface.Golden` in `DbDataKit.Operations`).
 
@@ -148,14 +148,21 @@ person's role. `GET /api/agents/whoami` answers who a token signs in as:
   data rules, the approvals and the audit. Example: an agent with Tess's client token calls `GET /api/agents/definitions` and gets 403 ("A token
   made for an outside agent reaches only what an outside agent needs"); the same call in Tess's browser works.
 
-The tab **MCP clients** of the Agents page lists your clients with their connection, the rules that hold for them and their tokens. You register
-a client there by picking its connection, issue it a token, revoke a token and remove the client. An administrator also sets there the rule for
-every outside agent through the client's connection (`match: { agent: outside, model-provider: <connection> }`). A change that makes the install
-less strict is saved only after a confirmation, as on the policy tab.
+The tab **MCP clients** of the Agents page is where you connect an outside agent. It lists your clients with their connection, the rules that hold
+for them and their tokens. You register a client there by picking its connection, issue it a token, revoke a token and remove the client. An
+administrator also sets there the rule for every outside agent through the client's connection (`match: { agent: outside, model-provider:
+<connection> }`). A change that makes the install less strict is saved only after a confirmation, as on the policy tab.
 
-The token that "Connect an outside agent" on the Agents page makes is a token of your client with the token's name: naming it `claude-desktop`
-registers the client `claude-desktop` if you have none, through the external connection you pick beside the name. The page shows the endpoint
-(`https://<console>/mcp`) and the `Authorization: Bearer` line to put in the agent's configuration.
+The tab shows the two lines to put in the agent's MCP configuration: the console's endpoint and the token as a bearer header. Example, for a
+token Tess has just issued for her client `claude-desktop` on `https://console.example.com`:
+
+```
+https://console.example.com/mcp
+Authorization: Bearer ddka_3f9c...
+```
+
+Before a token is issued, the second line shows a placeholder. The token appears in the lines only right after it is issued; after the page is
+reloaded, the placeholder is back, and the console cannot show that token again.
 
 A registration always names its connection, even when only one exists. One that names none is refused, naming the field and the connections you
 may use:
@@ -186,8 +193,8 @@ in the console. An agent of a viewer that calls `user_list` reads:
 The endpoint also offers the operations of the servers the console manages: the Workspace, the Runner, the Gateway and the identity home. Each
 server writes its operations once, with `DbDataKit.Operations`, and its own screens and command line use them. The console offers them beside its
 own, so there is one endpoint, one inbox and one audit, and no server's action is written a second time as a console operation. The Workspace,
-the Gateway and the identity home offer their operations today ([The Workspace's tools](#the-workspaces-tools), [The Gateway's
-tools](#the-gateways-tools), [The identity home's tools](#the-identity-homes-tools)); the Runner does not have operations yet.
+the Runner, the Gateway and the identity home offer their operations today ([The Workspace's tools](#the-workspaces-tools), [The Runner's
+tools](#the-runners-tools), [The Gateway's tools](#the-gateways-tools), [The identity home's tools](#the-identity-homes-tools)).
 
 - **The tool's name** is the operation's, then `_on_` and the server's name in lower-case words. Example: the operation `package publish` of the
   Runner named `Runner East` is the tool `package_publish_on_runner_east`, and its description ends with "on the server runner-east". Its input and
@@ -273,6 +280,50 @@ Example: Ana asks her agent to add a model to the Store project `territories`. T
 build is done on the console's Builds tab: an agent cannot publish a build yet. An agent cannot preview a build or ask for a Build draft's
 compile or sample yet either.
 
+### The Runner's tools
+
+An agent publishes packages to a Runner, starts and stops its tasks and reads its runs with these tools. The tool names below are for a Runner
+paired under the name `Plant`.
+
+| Tool | What it does | Role on the Runner |
+| --- | --- | --- |
+| `package_list_on_plant`, `package_show_on_plant` | lists the packages with the version each channel serves, or shows one package's versions, channels and slot bindings | viewer |
+| `package_publish_on_plant` | publishes a version of a package to a channel, served at once (`mode: serve`) or staged until every runner of the group is ready (`mode: stage`) | admin |
+| `channel_list_on_plant` | lists the channels with the packages and versions each serves | viewer |
+| `task_list_on_plant` | lists the scheduled tasks, when each runs next, its last run and whether it is paused | viewer |
+| `task_run_on_plant` | starts a run of a task now, apart from its schedule | operator |
+| `task_pause_on_plant`, `task_resume_on_plant` | stops a task's schedule, or starts it again | operator |
+| `run_list_on_plant`, `run_show_on_plant` | lists the runs, newest first, or shows one run with up to 200 lines of its log | viewer |
+| `run_cancel_on_plant` | cancels a run that has not started, or asks a running one to stop | operator |
+
+`package_publish` takes the package's manifest (`package.yaml` as text) and its files. A file is given in one of two ways:
+
+- With its content, in base64 (`content_base64`). The Runner stores the file first. The files given this way may add up to 4 MiB in one call.
+- By its SHA-256 and size (`sha256`, `size`), for a file the Runner holds already. A larger package is sent the way the Runner's Packages screen
+  sends it: each file is uploaded with `PUT /api/v1/artifacts/<sha256>`, and the publish names it.
+
+Example input:
+
+```
+{"package": "hello", "channel": "dev", "mode": "serve",
+ "manifest": "schema: package/1\nname: hello\n...",
+ "files": [{"path": "README.txt", "content_base64": "U2F5cyBoZWxsby4="},
+           {"path": "Hello.dll", "sha256": "3f9c...", "size": 48640}]}
+```
+
+Publishing the same version again changes nothing, and the answer says `changed: false`. A version of a package that runs its own code starts
+only after an administrator allows it to run outside the sandbox, on the Runner's Packages screen.
+
+`task_run` does not start a task that creates, alters or drops tables (a task whose manifest declares the capability `ddl`). Such a task starts only
+from the console, after a person approves its statements, and the tool's error says so.
+
+The Runner records each call in its management audit (`management-audit.log`) as yours, with the agent's MCP client in the entry's details. A run
+started with `task_run` is also in the Runner's own audit of runs, as any run started by a person is.
+
+Example: Ana asks her agent to publish `hello` to `dev` and run its task `greet`. The agent calls `package_publish_on_plant`, which waits in Ana's
+inbox until she approves it. It then calls `task_run_on_plant`, which waits for her too. Once the run is started, the agent reads how it ended and
+its log with `run_list_on_plant` and `run_show_on_plant`, which run at once.
+
 ### The Gateway's tools
 
 An agent reads a Gateway's data and drafts dashboards and reports with these tools. They are the operations the Gateway's `mcp` module offers to
@@ -314,6 +365,26 @@ The Gateway records the calls of these tools in the audit of its state, as yours
 
 A change waits in your inbox on the console, as any other agent's change. The Gateway's `mcp` module has an inbox of its own for its end users'
 agents, and a change made through the console never waits there.
+
+An administrator's agent also manages the Gateway's data sources with these tools. The console offers them; the Gateway's `mcp` module does not.
+
+| Tool | What it does | Role on the Gateway |
+| --- | --- | --- |
+| `data_source_list_on_edge_gateway` | lists the data sources, with the engine each reaches, whether its file loads, and its version | admin |
+| `data_source_show_on_edge_gateway` | shows a data source's connection file, its version and the secrets it names | admin |
+| `data_source_write_on_edge_gateway` | adds or changes a data source from its whole connection file | admin |
+| `data_source_remove_on_edge_gateway` | removes a data source | admin |
+
+These tools run the same code as the Data sources screen. The Gateway checks a file before writing it, and a file that would make the
+configuration invalid is refused with the validator's reasons. The file is committed in your name. A change or a removal names the version that
+`data_source_show` gave (`expected_version`), so a change someone made since is refused instead of overwritten. A secret is named by reference in
+the file (`password_secret: 'env:SALES_READER_PASSWORD'`), never written in it.
+
+Example input of `data_source_write_on_edge_gateway`:
+
+```
+{"name": "sales", "text": "schema: connection/1\nname: sales\nengine: postgres\nconnection_string: 'Host=db;Database=sales'\nauth: { mode: sql, user: reader, password_secret: 'env:SALES_READER_PASSWORD' }\n"}
+```
 
 ### The identity home's tools
 

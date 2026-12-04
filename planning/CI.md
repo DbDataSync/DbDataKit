@@ -33,8 +33,9 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
   `ci:full` label. Only Build uses it.
 - **Tier 3 and the promotion of `next`** (`docs/ci-lessons.md`, "The promotion run"): the workflow **Promotion** runs every suite with every leg
   (Build's full conformance included) on `next` twice a day and by hand, lists the tests retried in the last week, and fast-forwards `main` to
-  the tested commit when it is green. A stable release refuses a commit without a green tier 3 run. A push to `main` or `next` still runs every
-  leg; the repository variable `DBDATAKIT_CI_PUSH_AFFECTED` switches pushes to what their pull request ran.
+  the tested commit when it is green. When sessions pushed only planning and docs to `main` during the run, it pushes a merge of the tested
+  commit and `main` instead, and brings that merge into `next`; when `main` gained code, it refuses. A stable release refuses a commit without
+  a green tier 3 run. A push to `main` or `next` still runs every leg; the repository variable `DBDATAKIT_CI_PUSH_AFFECTED` switches pushes to what their pull request ran.
 - **Windows legs** run on every push in seven workflows: the Gateway, Runner, Sync, Shared, `dist`, and two in `dist-msi`. On a pull request they
   run only when a Windows-specific project or file changed.
 - **Flakes:** recorded in `docs/ci-lessons.md` and rerun by the reviewer; `docs/ci-flakes.md` starts the tracked list.
@@ -128,8 +129,9 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-24 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-24" (first seen 2026-12-01, on the pull request of `work/agenttools`, which changes neither the spec nor the Runner): the console's Playwright story `runner.spec.ts:38` writes a gone instance's row straight into the running Runner's SQLite `state.db` with Node's `DatabaseSync` and no busy timeout, so a write of the Runner on the same file at that moment fails the insert at once with `database is locked`. Inferred from the log: the failure came 1.2 s into the test, at that insert. Give the test's connection a busy timeout (or retry the insert while the file is busy), or have the Runner write the row through what it already offers | none | S | the story passes in CI, and a test of the helper that writes the row shows it waiting for a lock another connection holds instead of failing |
 | CI-27 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-27" (first seen 2026-12-02, on the pull request of `work/runner`, #543, which does not change the Gateway): Gateway `ViewsModuleTests.A_gateway_with_no_delivery_channels_enqueues_by_the_kind_the_console_stored_and_sends_nothing_itself` (Windows) creates two subscriptions already due, calls `RunPassAsync` and finds the first one's `LastOutcome` still null where `sent` is expected. Cause not known; one guess to check first is that the gateway's own scheduled pass claimed the subscription in the same moment, so the test's pass saw nothing due and the other pass had not recorded its outcome yet. Find where the outcome goes (the log, the subscription's row, the delivery store) and make the test wait on the outcome it means rather than on one pass; a worker with high reasoning effort does it | none | S | the cause is named in the fix's commit; the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the fix is explained from the log; its entry says "fix merged" |
 | CI-28 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-28" (first seen 2026-12-02, on the pull request of `work/sandbox`, #552): in the job `sandbox-wslc`, the wslc probe run as the service `WslcProbe` under a local account with its session storage in the account's profile stopped writing after its container timings, so `session.Terminate()` of the wslc SDK (`Program.cs` of `DbDataKit.Sandbox.WslcProbe`) is the first step to suspect; the service ran until `Wait-Service` gave up at 600 s. Windows servicing (Windows Modules Installer) ran on the runner at the same time. Find whether `Terminate` hangs, give the step a timeout of its own that writes what it was waiting on into the report, and make the check fail with that line rather than after 600 s | none | S | the cause is named in the fix's commit, or the probe reports the step that hung; its entry says "fix merged" |
-| CI-29 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-29" (first seen 2026-12-02, on the pull request of `work/sandbox`, #552): the `dist-msi` job `windows (dbdatagateway)` hung in "Install, upgrade and remove DbDataGateway" until the job's timeout cancelled it, and a cancelled job leaves no log, so the step that hung is not known. Give every wait in `dist/tests/msi-e2e.ps1` (msiexec, the service starting and stopping, the port answering) a bound of its own that fails with a line naming what it waited for, and give the step a `timeout-minutes` below the job's, so a hang fails the step with its log kept | none | S | a test of the script, or a run with a wait made to hang, shows the step failing with the line naming the wait before the job's timeout; its entry says "fix merged" |
 | CI-32 | GitHub has started none of this repository's scheduled workflows since 2026-12-02 04:23 UTC (Promotion, Status page, Backup branch cleanup, the Build conformance run), and turning each workflow off and on again did not help. Until it is fixed, a Claude scheduled task ("DbDataKit: start promotion, status and branch cleanup", 03:41 and 15:41 UTC) starts Promotion with the same check as its `start` job, and dispatches Status page and Backup branch cleanup. Find why the schedules stopped (the default branch's workflow files, the repository's Actions settings, GitHub's own notices on inactive or throttled schedules) and fix it; then remove the scheduled task, and say in `docs/ci-lessons.md` what stopped the schedules | none | S | each scheduled workflow has started on its own schedule for two days in a row (the runs' `event` is `schedule`), and the Claude scheduled task is deleted |
+| CI-33 | **The Shared suite fits its Windows job.** `shared / dbdatakit / DbDataKit (windows-latest)` (`.github/workflows/_shared.yml`, `timeout-minutes: 25`; its comment still says Windows takes 6 minutes) was cancelled at its limit on the pull request of `work/batch-6`, #576, run 47173042682 attempt 1, after its tests had passed (`failed: 0`), in the post-step of `setup-dotnet` (`docs/ci-flakes.md`). Durations of that job on Windows on 2026-12-03 (job / Test step, minutes): run 47061366035 18/14, 47076128890 20/14, 47139739726 18/12, 47148100455 15/11, 47159076675 18/15, 47173042682 25/19.7 (Restore 1.5, Build 2.3); Linux in the same run 16.5. Measure which test projects take the time on Windows (the per-project times of the Test step), then split the suite into two or more Windows jobs by project, or raise the limit with the measured time and a margin written beside it; update the comment's observed times either way. The Linux leg `shared / dbdatakit / DbDataKit (ubuntu-latest)` was also cancelled at its 25-minute limit, in promotion run 47205978488 (job 144617223945: Build 3.1 min, then the Test step cancelled after 19.6 min while the Semantic tests were still running), so measure Linux too | none | S | the Windows Shared jobs of five pull request runs in a row end in at most two thirds of their limit, read from the runs' job times and named in the commit; the flake's entry says "fix merged" |
+| CI-35 | **Two builds write one output file at once.** In promotion run 47205978488 (on `4c4a22a2e`), the job `kit / test (windows-latest)` (job 144617921934) failed in its step `dotnet build DbDataKit.slnf -c Release` with `CSC : error CS2012: Cannot open '...\DbDataSandbox\src\DbDataSandbox\obj\Release\net10.0-windows10.0.26100.0\dbdatakit-sandbox.dll' for writing -- The process cannot access the file ... because it is being used by another process` (`docs/ci-flakes.md`). Find which two builds of `DbDataSandbox.csproj` for that target framework run at once in that build (two projects that reference it with different properties, or a build started from inside another), and serialise them or give them separate outputs | none | S | five runs of `kit / test (windows-latest)` pass with no CS2012, named in the commit; the flake's entry says "fix merged" |
 
 ## Open designs
 
@@ -189,6 +191,111 @@ Open questions:
 - Do the JDBC tests outside `Category=Integration` need the jars? If not, `dotnet` and `dotnet-windows` build with JDBC left out.
 - Should `solution` build with JDBC left out and no cache, so the jars are fetched only where their tests run?
 - Should `check_jdbc_cache.py` change from "a job that builds the project uses the cache" to "only a job that runs the JDBC tests builds it"?
+
+### Pinning Actions and scanning dependencies
+
+**Later** (the owner, 2026-12-04: move the old reviews' findings to open designs). What: the workflows under `.github/` name about 160 actions by a
+mutable version tag (`actions/checkout@v7` and the like), none by commit SHA. There is no `.github/dependabot.yml`, no step that runs
+`dotnet list package --vulnerable`, and `NuGetAudit` is not configured, so only the SDK's default audit at restore looks at known vulnerabilities.
+
+Why here: a moved tag runs new code in every CI job, with the job's token, without a change in this repository; and a vulnerable NuGet package is
+noticed only if the default audit catches it.
+
+Open questions:
+
+- Pin actions by commit SHA? If so, how are the pins kept current (Dependabot, Renovate, or a scheduled job of our own), and does
+  `docs/ci-lessons.md` get a rule and a check for new uses?
+- Which dependency scan runs, and where: `NuGetAudit` settings in `Directory.Build.props` (all packages, failing at which severity), a
+  `--vulnerable` step in the weekly run, Dependabot alerts, or several?
+
+### A branch for planning and docs
+
+**Later** (the owner, 2026-12-04: "Do the smaller fix now, and add the open design"). What: planning and docs commits go to a long-lived branch of
+their own, which merges into `next` with only the repository checks. `main` then moves only through promotion, so promotion's fast-forward of `main`
+always succeeds, and `main` is exactly what passed the full run.
+
+Why here: promotion failed twice on 2026-12-03 because `main` moved while it ran. One move was a session's own docs push (run 47195153939); the
+other was planning pushes from another session. The smaller fix, built since, merges planning-only moves of `main` at promotion instead (`docs/ci-lessons.md`, "The promotion run").
+
+Open questions:
+
+- What is the branch called, and which checks does a push to it need?
+- The wording of `CLAUDE.md` and `planning/ROLES.md` (the branch table, and "planning goes to `main` straight away") changes, and only the owner
+  changes those files.
+- What replaces the workflow "Merge main into next"?
+- A check that the branch holds only planning and docs.
+- Where does the status page read planning from?
+- Planning on `main` would lag the branch by up to one promotion: is that acceptable?
+
+## Proposed decisions
+
+### CI-P31: the bounds of the MSI install test's waits (default, awaiting the owner)
+
+**Context.** `dist/tests/msi-e2e.ps1` now bounds each wait: an msiexec call 300 s, a start of the service 120 s, and the workflow gives each phase's
+step 10 minutes in a job of 30. In passing runs an msiexec call takes under 20 s and the Gateway's start 17 to 29 s (with 1 s of CPU: it waits).
+
+**Scenario.** The upgrade of the Gateway hangs in the MSI's custom action that stops the service. After 300 s the step fails with `TIMED OUT:
+msiexec /i "...\v2.msi" has not ended after 300 s`, the `powershell.exe ... Stop-Service` process and the service's `STOP_PENDING` state, and the
+logs are uploaded as `msi-logs-dbdatagateway`.
+
+**Options.**
+
+1. As built: 300 s, 120 s, 10 minutes: room for a slow runner, a hang still fails within 6 minutes of its start.
+2. Tighter: 120 s, 60 s, 5 minutes: a hang fails sooner, and a slow but working start of the Gateway (29 s seen) is closer to the bound.
+
+**Recommendation.** Option 1, until the logs of a failure show what is slow.
+
+### CI-P32: the MSI's own start and stop of a service wait with no limit (awaiting the owner)
+
+**Context.** The MSI that `dist/msi.py` builds stops the service before it replaces the files (custom action `StopService`, `Stop-Service -Force`)
+and starts it again after an upgrade (`StartService`, `Start-Service`). Both wait for as long as the service says it is stopping or starting, and
+msiexec waits for each with no limit. The test now bounds its own msiexec calls, so a hang there fails the test with the custom action's command
+line; an administrator's upgrade has no such bound. (The hang the test met in run 47166625968 was another: the runner itself stopped answering.)
+
+**Scenario.** Ana upgrades DbDataGateway with `msiexec /i dbdatagateway-2026.12.msi /qn` while the service runs. The Gateway does not finish
+stopping. The install never ends, and nothing says why.
+
+**Options.**
+
+1. Leave the MSI as it is; only the test is bounded.
+2. Bound both custom actions in `dist/msi.py`: the stop waits up to 60 s, then ends the service's process and goes on (the files must be replaced);
+   the start waits up to 60 s and leaves a line in the installer's log when the service is not running yet. A task of INSTALLER, which owns the MSI.
+3. As 2, but a stop that runs out fails the install, which rolls back and keeps the old version running.
+
+**Recommendation.** Option 2: an upgrade always ends, and the installer's log says what was slow.
+
+### CI-P33: a release of the merge the promotion run pushed (awaiting the owner)
+
+**Context.** When sessions pushed planning or docs to `main` during a promotion run, the run pushes a merge of the tested commit and `main`. The run
+pushes it with its own token, and such a push starts no workflow, so the merge has no Repository checks run. The gate of a stable release
+(`scripts/promotion.py require-green`) accepts a commit that changes only planning and docs since a tier 3 run only when the commit's own Repository
+checks run is green.
+
+**Scenario.** The run merges at 05:10 and `main` is the merge. At 05:20 Ana starts a stable release of `main`. The release stops at "Require a green
+tier 3 run" with "... has no successful 'Repository checks' run. Wait for it or dispatch it." Any later planning push to `main` gets its own
+Repository checks run, so a release of that later commit passes.
+
+**Options.**
+
+1. As built: Ana runs `gh workflow run repo-checks.yml --ref main` and releases when it is green.
+2. After it pushes a merge, the job dispatches Repository checks on `main` (the job needs `actions: write`, as the job `start` already has), so the
+   merge is ready to release about ten minutes later.
+
+**Recommendation.** Option 2: one dispatch, and a release of `main` right after a promotion never stops on a missing run.
+
+### CI-P34: the name of the job that moves main (default, awaiting the owner)
+
+**Context.** The last job of **Promotion** is named "Fast-forward main". It now pushes either the tested commit (a fast-forward) or a merge of the
+tested commit and `main`.
+
+**Scenario.** A run merges. The run's page shows the job "Fast-forward main", and its summary says "Moved `main` from ... to ... by merge".
+
+**Options.**
+
+1. As built: keep "Fast-forward main", the name `docs/ci-lessons.md`, the subject and people already search for.
+2. Rename it "Move main to the tested commit", and change the rows of `docs/ci-lessons.md` that name it.
+
+**Recommendation.** Option 1: the summary says which way it went, and the old name finds every row that helps.
 
 ## Shared areas touched
 

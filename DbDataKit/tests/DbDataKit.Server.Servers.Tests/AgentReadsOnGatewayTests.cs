@@ -35,7 +35,7 @@ public sealed class AgentReadsOnGatewayTests : IAsyncLifetime
         var management = Programs.FreePort();
         var code = Programs.CodeIn(await RealProcess.RunAsync(Programs.Gateway, "server", "pair", "--repo", gatewayDirectory, "--max-role", "admin,author,approver"));
         var gateway = RealProcess.Start(Programs.Gateway, ["server", "run", $"--Gateway:DataDirectory={gatewayDirectory}", $"--Gateway:Listen=https://127.0.0.1:{Programs.FreePort()}",
-            "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{management}", "--Gateway:Management:LocalChannel=false"]);
+            $"--Gateway:Public:Listen=https://127.0.0.1:{Programs.FreePort()}", "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{management}", "--Gateway:Management:LocalChannel=false"]);
         started.Add(gateway);
         var gatewayUrl = new Uri($"https://127.0.0.1:{management}");
         await gateway.WaitUntilAsync(new Uri(gatewayUrl, "/health/live"), TimeSpan.FromSeconds(90));

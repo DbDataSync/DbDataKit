@@ -27,14 +27,14 @@ internal sealed class WorkspaceHarness : IAsyncDisposable
     private WorkspaceHarness(ScratchStateDatabase? scratch) => Scratch = scratch;
 
     /// <summary>Starts the server on <paramref name="engine"/> (<c>sqlite</c>, <c>postgres</c> or <c>mssql</c>; the test is skipped when that engine is not set up).</summary>
-    public static async Task<WorkspaceHarness> StartAsync(string engine = "sqlite", ServerRole ceiling = ServerRole.Admin | ServerRole.Author | ServerRole.Approver, WorkspaceAppSettings? apps = null, string? buildExecutable = null, string? syncExecutable = null, string? runnerExecutable = null, string? dotnetExecutable = null, IReadOnlyList<string>? integrationSources = null, StateHousekeepingSettings? housekeeping = null, IReadOnlyList<string>? outbound = null, bool development = false, SandboxServiceSettings? sandbox = null)
+    public static async Task<WorkspaceHarness> StartAsync(string engine = "sqlite", ServerRole ceiling = ServerRole.Admin | ServerRole.Author | ServerRole.Approver, WorkspaceAppSettings? apps = null, string? buildExecutable = null, string? runnerExecutable = null, string? dotnetExecutable = null, IReadOnlyList<string>? integrationSources = null, StateHousekeepingSettings? housekeeping = null, IReadOnlyList<string>? outbound = null, bool development = false, SandboxServiceSettings? sandbox = null)
     {
         var harness = new WorkspaceHarness(engine == "sqlite" ? null : ScratchStateDatabase.For(engine));
-        await harness.StartAsync(ceiling, apps, buildExecutable, syncExecutable, runnerExecutable, dotnetExecutable, integrationSources, housekeeping, outbound, development, sandbox);
+        await harness.StartAsync(ceiling, apps, buildExecutable, runnerExecutable, dotnetExecutable, integrationSources, housekeeping, outbound, development, sandbox);
         return harness;
     }
 
-    private async Task StartAsync(ServerRole ceiling, WorkspaceAppSettings? apps, string? buildExecutable, string? syncExecutable, string? runnerExecutable, string? dotnetExecutable, IReadOnlyList<string>? integrationSources, StateHousekeepingSettings? housekeeping, IReadOnlyList<string>? outbound, bool development, SandboxServiceSettings? sandbox)
+    private async Task StartAsync(ServerRole ceiling, WorkspaceAppSettings? apps, string? buildExecutable, string? runnerExecutable, string? dotnetExecutable, IReadOnlyList<string>? integrationSources, StateHousekeepingSettings? housekeeping, IReadOnlyList<string>? outbound, bool development, SandboxServiceSettings? sandbox)
     {
         if (Scratch is not null || housekeeping is not null)
             new StateSettingsWriter().Write(Path.Combine(Directory, "server.yaml"), new StateSettings(Scratch?.Engine, Scratch?.Connection) { Housekeeping = housekeeping ?? StateHousekeepingSettings.Defaults });
@@ -42,7 +42,7 @@ internal sealed class WorkspaceHarness : IAsyncDisposable
         // the outbound list is kept in the server's state, as `outbound set` stores it
         if (outbound is not null)
             new DbDataKit.Web.Trust.GroupOutboundList(new DbDataKit.Web.Trust.GroupSettings(WorkspaceState.Open(Directory, resolved.Settings, Scratch is null ? null : Scratch.Environment))).Save(outbound);
-        Settings = new WorkspaceSettings(Directory, new Uri("https://127.0.0.1:0")) { State = resolved.Settings, StateSources = resolved.Sources, Apps = apps, BuildEngine = ScriptBuildEngine.Of(buildExecutable), SyncExecutable = syncExecutable, RunnerExecutable = runnerExecutable, DotnetExecutable = dotnetExecutable, IntegrationSources = integrationSources, Development = development,
+        Settings = new WorkspaceSettings(Directory, new Uri("https://127.0.0.1:0")) { State = resolved.Settings, StateSources = resolved.Sources, Apps = apps, BuildEngine = ScriptBuildEngine.Of(buildExecutable), RunnerExecutable = runnerExecutable, DotnetExecutable = dotnetExecutable, IntegrationSources = integrationSources, Development = development,
             // no launcher answers on this socket, and sandbox.missing is allow: a machine with no container platform whose administrator allowed that
             Sandbox = sandbox ?? new SandboxServiceSettings(SandboxMissing.Allow, Path.Combine(Directory, "no-sandbox-launcher.sock"), Path.Combine(Directory, "no-sandbox-launcher")) };
         app = WorkspaceServer.Build(Settings, WorkspaceServer.Certificate(Directory), Log.Add);

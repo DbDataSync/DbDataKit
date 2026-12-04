@@ -46,6 +46,19 @@ describe('resolveLink', () => {
     expect(resolveLink('#reader-kinds', SLUGS)).toEqual({ kind: 'anchor', href: '#reader-kinds' })
   })
 
+  it('resolves a link in a page of a subfolder from that folder, and a link into a subfolder to its page', () => {
+    const pages = ['concepts', 'reference/diagnostics', 'reference/matrix']
+    expect(resolveLink('reference/diagnostics.md#ddb-104', pages, '/docs/build', 'concepts'))
+      .toEqual({ kind: 'doc', to: '/docs/build/reference/diagnostics#ddb-104' })
+    expect(resolveLink('matrix.md', pages, '/docs/build', 'reference/diagnostics')).toEqual({ kind: 'doc', to: '/docs/build/reference/matrix' })
+    expect(resolveLink('../concepts.md#deploy', pages, '/docs/build', 'reference/diagnostics')).toEqual({ kind: 'doc', to: '/docs/build/concepts#deploy' })
+    expect(resolveLink('../../README.md', pages, '/docs/build', 'reference/diagnostics')).toEqual({ kind: 'doc', to: '/docs/build' })
+    // the same words from the top folder name pages that are not there, or leave the docs
+    expect(resolveLink('matrix.md', pages, '/docs/build', 'concepts')).toEqual({ kind: 'unavailable' })
+    expect(resolveLink('../concepts.md', pages, '/docs/build', 'concepts')).toEqual({ kind: 'unavailable' })
+    expect(resolveLink('../../../README.md', pages, '/docs/build', 'reference/diagnostics')).toEqual({ kind: 'unavailable' })
+  })
+
   it('does not take a reader to a page that did not ship, or out of the docs folder', () => {
     expect(resolveLink('not-a-page.md', SLUGS)).toEqual({ kind: 'unavailable' })
     expect(resolveLink('../CHANGELOG.md', SLUGS)).toEqual({ kind: 'unavailable' })

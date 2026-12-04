@@ -121,9 +121,15 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         server.MapGet("/api/v1/artifacts/{sha}", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Bytes([1, 2, 3], "application/octet-stream")));
         server.MapGet("/api/v1/trust/integration", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { kind = "integration", required = false, keys = Array.Empty<object>() })));
         // the console's own pass over its servers (ConsoleTrustService, 15 s after it starts, and again after a failure) lists the kinds a runner trusts and adds its publisher key, as
-        // itself: a runner of this release answers both, so the pass ends at once and never calls a route of the table, whose calls are the relay's alone
+        // itself: a runner of this release answers both, so the pass ends at once; its add of a key is made with the console's own token and is not recorded, so the calls recorded are the relay's alone
         server.MapGet("/api/v1/trust", () => Results.Json(new { kinds = new[] { new { kind = "integration", required = false, keys = Array.Empty<object>() } } }));
-        server.MapPut("/api/v1/trust/{kind}/keys", () => Results.Json(new { added = true }));
+        // a person's add of a key comes through the relay (the Publishing card) and is recorded like any row of the table
+        server.MapPut("/api/v1/trust/{kind}/keys", (HttpContext c) => c.ManagementToken().IsConsole ? Results.Json(new { added = true }) : Needs(c, ServerRole.Admin, () => Results.Json(new { added = true })));
+        server.MapPost("/api/v1/trust/{kind}/{keyId}/revoke", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { revoked = true })));
+        // the outbound list of the runner's group (the Outbound list card of the Packages page)
+        server.MapGet("/api/v1/outbound", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { restricted = false, entries = (string[]?)null })));
+        server.MapPost("/api/v1/outbound/check", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { cut_off = Array.Empty<object>() })));
+        server.MapPut("/api/v1/outbound", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { restricted = false, entries = (string[]?)null })));
         server.MapGet("/api/v1/definitions/integration/{name}/versions/{n}", (HttpContext c, string name, string n) => Needs(c, ServerRole.Viewer, () => Results.Json(new { name, version = n })));
         server.MapPut("/api/v1/tasks/{package}/{channel}/{task}/owner", (HttpContext c) => Needs(c, ServerRole.Operator, () => Results.Json(new { owner = "runner" })));
         server.MapPut("/api/v1/instances/{id}/labels", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { added = Array.Empty<string>() })));
@@ -323,6 +329,8 @@ public sealed class ConsoleRunnerTests : IAsyncLifetime
         ("POST", "api/v1/definitions/integration/{name}/rollback", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/definitions/integration/{name}/retire", ServerRole.Admin, ServerRole.None),
         ("PUT", "api/v1/artifacts/{sha}", ServerRole.Admin, ServerRole.Publisher), ("PUT", "api/v1/definitions/integration/{name}", ServerRole.Admin, ServerRole.Publisher),
         ("PUT", "api/v1/bindings/{name}/integration/{name}", ServerRole.Admin, ServerRole.Publisher), ("DELETE", "api/v1/bindings/{name}/integration/{name}/{name}", ServerRole.Admin, ServerRole.Publisher), ("POST", "api/v1/bindings/{name}/integration/{name}/test", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/require_signatures", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/settings/require_trial_run", ServerRole.Admin, ServerRole.None),
+        ("PUT", "api/v1/trust/integration/keys", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/trust/integration/{name}/revoke", ServerRole.Admin, ServerRole.None),
+        ("GET", "api/v1/outbound", ServerRole.Viewer, ServerRole.None), ("POST", "api/v1/outbound/check", ServerRole.Admin, ServerRole.None), ("PUT", "api/v1/outbound", ServerRole.Admin, ServerRole.None),
         ("PUT", "api/v1/posture-choices", ServerRole.Admin, ServerRole.None),
         ("PUT", "api/v1/instances/{id}/labels", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/tracking/divergences/{id}/resolve", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/quality/release", ServerRole.Admin, ServerRole.None),
         ("POST", "api/v1/state/maintenance", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/state/move", ServerRole.Admin, ServerRole.None), ("POST", "api/v1/upgrade", ServerRole.Admin, ServerRole.None),

@@ -38,6 +38,8 @@ public sealed class RelayRolesTests
         { "GET", "/api/v1/tracking", ServerRole.Viewer }, { "POST", "/api/v1/tracking/divergences/1/resolve", ServerRole.Admin },
         { "GET", "/api/v1/quality", ServerRole.Viewer }, { "GET", "/api/v1/quality/history", ServerRole.Viewer }, { "POST", "/api/v1/quality/release", ServerRole.Admin }, { "POST", "/api/v1/quality/run", ServerRole.Operator },
         { "PUT", "/api/v1/settings/require_signatures", ServerRole.Admin }, { "PUT", "/api/v1/settings/require_trial_run", ServerRole.Admin }, { "PUT", $"/api/v1/instances/{Instance}/labels", ServerRole.Admin },
+        { "PUT", "/api/v1/trust/integration/keys", ServerRole.Admin }, { "POST", "/api/v1/trust/integration/0123456789abcdef/revoke", ServerRole.Admin },
+        { "GET", "/api/v1/outbound", ServerRole.Viewer }, { "POST", "/api/v1/outbound/check", ServerRole.Admin }, { "PUT", "/api/v1/outbound", ServerRole.Admin },
     };
 
     private static object? BodyOf(string method, string path) => method switch
@@ -47,6 +49,8 @@ public sealed class RelayRolesTests
         "PUT" when path.EndsWith("/require_signatures", StringComparison.Ordinal) || path.EndsWith("/require_trial_run", StringComparison.Ordinal) => new { value = false },
         "PUT" when path.EndsWith("/labels", StringComparison.Ordinal) => new { labels = new[] { "gpu" } },
         "PUT" when path.EndsWith("/owner", StringComparison.Ordinal) => new { owner = "runner", reason = "relay roles test" },
+        "PUT" when path.EndsWith("/trust/integration/keys", StringComparison.Ordinal) => new { public_key = "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA", label = "relay roles test" },   // the API reads the key before it checks the role
+        "PUT" when path.EndsWith("/outbound", StringComparison.Ordinal) => new { entries = (string[]?)null },
         "POST" => new { channel = "dev" },
         _ => null,
     };

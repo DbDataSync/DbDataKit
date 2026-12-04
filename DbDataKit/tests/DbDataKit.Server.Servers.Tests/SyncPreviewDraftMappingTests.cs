@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.Scheduling;
 using DbDataKit.State;
@@ -11,8 +10,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace DbDataKit.Server.Servers.Tests;
 
 /// <summary>
-/// <b>Preview rows</b> of a draft's mapping, with every piece the program it is (Design: docs/authoring-metadata.md#rows-and-trials-are-answered-never-kept): a Workspace server in this process builds a Sync set with the real
-/// <c>dbdatasync</c>, the console stages the build on a real runner, and the set's <c>preview</c> is started through the console with the text of the mapping's file as the draft has it. The version's mapping has no filter;
+/// <b>Preview rows</b> of a draft's mapping, with every piece the program it is (Design: docs/authoring-metadata.md#rows-and-trials-are-answered-never-kept): a Workspace server in this process builds a Sync set with Sync's
+/// own packaging, the console stages the build on a real runner, and the set's <c>preview</c> is started through the console with the text of the mapping's file as the draft has it. The version's mapping has no filter;
 /// the draft's has <c>region = 2</c>, and the rows answered are only those of region 2. The run's record on the runner keeps the mapping's text as an input.
 /// </summary>
 public sealed class SyncPreviewDraftMappingTests : IAsyncLifetime
@@ -27,14 +26,10 @@ public sealed class SyncPreviewDraftMappingTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         if (SyncOnRunner.EnginesMissing is { } missing) Assert.Skip(missing);
-        if (OperatingSystem.IsWindows()) Assert.Skip("the dbdatasync the Workspace server runs is a shell script here");
         h = await SyncOnRunner.StartAsync();
         var directory = Path.Combine(h.Root, "workspace");
         Directory.CreateDirectory(directory);
-        var tool = Path.Combine(h.Root, "dbdatasync");
-        File.WriteAllText(tool, $"#!/bin/bash\nexec dotnet \"{Programs.Sync}\" \"$@\"\n", new UTF8Encoding(false));
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(tool, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        workspace = WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")) { SyncExecutable = tool }, WorkspaceServer.Certificate(directory), _ => { });
+        workspace = WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")), WorkspaceServer.Certificate(directory), _ => { });
         await workspace.StartAsync();
         var instances = h.Console.Services.GetRequiredService<ConsoleInstances>();
         var code = WorkspaceState.Pairing(directory).Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Author | ServerRole.Approver));

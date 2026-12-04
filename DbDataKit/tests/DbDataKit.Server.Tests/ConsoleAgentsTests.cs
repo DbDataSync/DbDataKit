@@ -363,7 +363,8 @@ public sealed class ConsoleAgentsTests : IAsyncLifetime
         var accounts = app.Services.GetRequiredService<IUserAccounts>();
         var person = accounts.CreateUser("Tess", null, UserRole.Viewer);
         var session = app.Services.GetRequiredService<ISessionStore>().Create(person.Id).Id;
-        var (_, made) = await Call(HttpMethod.Post, "/api/agents/tokens", session, new TokenBody("claude-desktop", Connection: "outside-agents"));
+        var (_, client) = await Call(HttpMethod.Post, "/api/agents/clients", session, new McpClientBody("claude-desktop", Connection: "outside-agents"));
+        var (_, made) = await Call(HttpMethod.Post, $"/api/agents/clients/{(string)client!["id"]!}/tokens", session, new McpClientTokenBody());
         var token = (string)made!["token"]!;
 
         var request = new HttpRequestMessage(HttpMethod.Get, "/api/agents/whoami");

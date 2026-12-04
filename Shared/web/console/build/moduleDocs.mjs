@@ -1,21 +1,28 @@
-// The docs of every module the console hosts, generated for the console to serve (plan 13a, U11). A module registers its docs in its own package.json:
+// The docs of every module the console hosts, generated for the console to serve. A module registers its docs in its own package.json, one folder or several:
 //
 //   "dbdatakit": { "docs": { "id": "sync", "title": "DbDataSync", "dir": "../../../DbDataSync/docs" } }
+//   "dbdatakit": { "docs": [{ "id": "sync", ... }, { "id": "build", "title": "DbDataBuild", "dir": "../../../DbDataBuild/docs" }] }
 //
-// `dir` is the module's docs folder (relative to the package); the pages are its `*.md` files, in the order of `order.txt` there (one `slug: Title` a line), and the pictures are
-// the ones the pages show, written `../screenshots/<folder>/<file>` next to the docs folder. Nothing is committed twice: the folder is the only copy, and this writes what the console serves:
+// `dir` is the module's docs folder (relative to the package). The pages are listed in `order.txt` there, one `slug: Title` a line, in the order of the index. A slug is the file's path below
+// the folder without `.md`: `concepts` is `concepts.md`, `reference/diagnostics` is `reference/diagnostics.md`. A subfolder is part of the docs when the ordering file lists a page in it,
+// and then every `*.md` in it must be listed, as every `*.md` at the top must; a subfolder no line names (notes, research) is left out.
+//
+// The pictures are the ones the pages show, written as a path to `screenshots/<folder>/<file>` next to the docs folder: `../screenshots/...` from a page at the top,
+// `../../screenshots/...` from a page one folder down. Nothing is committed twice: the folder is the only copy, and this writes what the console serves:
 //
 //   docs/index.json                       every module: [{ id, title }]
 //   docs/<id>/manifest.json               { id, title, pages: [{ slug, title }] } in order
-//   docs/<id>/<slug>.md                   a page
+//   docs/<id>/<slug>.md                   a page (`docs/build/reference/diagnostics.md`)
 //   docs/<id>/assets/screenshots/...      a picture a page shows
 //
-// A folder and its ordering file that disagree, a picture that is not there, or an id used twice fails the build with a message naming the module: a page nobody can reach, or a broken image
-// nobody finds out about until a reader does, does not reach a release.
+// A folder and its ordering file that disagree, a slug that is not a path of lower-case words, a picture that is not there, or an id used twice fails the build with a message naming the
+// module: a page nobody can reach, or a broken image nobody finds out about until a reader does, does not reach a release.
 import fs from 'node:fs'
 import path from 'node:path'
 
-const PICTURE = /!\[[^\]]*\]\((\.\.\/screenshots\/[a-z0-9-]+\/[A-Za-z0-9._-]+\.(?:png|jpe?g|gif|webp))\)/gi
+// `../` as many times as the page is deep, plus one, then the picture: the path from the page to the screenshots folder beside the docs folder.
+const PICTURE = /^((?:\.\.\/)+)(screenshots\/[a-z0-9-]+\/[A-Za-z0-9._-]+\.(?:png|jpe?g|gif|webp))$/i
+const SLUG = /^[a-z0-9][a-z0-9-]*(?:\/[a-z0-9][a-z0-9-]*)*$/
 const ID = /^[a-z][a-z0-9-]*$/
 
 /** The lines of an ordering file as pages; blank lines and `#` comments are skipped. A line without a title takes its slug as one. */
@@ -40,37 +47,51 @@ export function generateModuleDocs(module) {
   if (!ID.test(id)) problems.push(`${id}: a module id is lower-case letters, digits and hyphens`)
   if (!fs.existsSync(dir)) return { files, problems: [...problems, `${id}: the docs folder ${dir} does not exist`], pages: [] }
 
-  const onDisk = fs.readdirSync(dir).filter((name) => name.endsWith('.md')).map((name) => name.slice(0, -3)).sort()
   const orderFile = path.join(dir, module.order ?? 'order.txt')
   if (!fs.existsSync(orderFile)) return { files, problems: [...problems, `${id}: ${orderFile} is missing; it lists the pages in the order of the index, one "slug: Title" a line`], pages: [] }
+  const order = path.basename(orderFile)
   const pages = readOrder(fs.readFileSync(orderFile, 'utf8'))
+  for (const page of pages) if (!SLUG.test(page.slug)) problems.push(`${id}: ${page.slug} in ${order} is not a page's path: lower-case letters, digits and hyphens, folders separated by /`)
+
+  // The top folder and every subfolder the ordering file names a page in; each `*.md` in them is a page that must be listed.
+  const folders = new Set([''])
+  for (const page of pages.filter((p) => SLUG.test(p.slug) && p.slug.includes('/'))) folders.add(page.slug.slice(0, page.slug.lastIndexOf('/')))
+  const onDisk = [...folders].flatMap((folder) => {
+    const full = path.join(dir, folder)
+    if (!fs.existsSync(full) || !fs.statSync(full).isDirectory()) return []
+    return fs.readdirSync(full).filter((name) => name.endsWith('.md')).map((name) => (folder ? `${folder}/` : '') + name.slice(0, -3))
+  }).sort()
 
   const slugs = pages.map((p) => p.slug)
-  for (const slug of new Set(slugs.filter((s, i) => slugs.indexOf(s) !== i))) problems.push(`${id}: ${slug} is listed twice in ${path.basename(orderFile)}`)
-  for (const slug of onDisk.filter((s) => !slugs.includes(s))) problems.push(`${id}: ${slug}.md is not listed in ${path.basename(orderFile)}, so nobody could reach it`)
-  for (const slug of slugs.filter((s) => !onDisk.includes(s))) problems.push(`${id}: ${path.basename(orderFile)} lists ${slug}, which has no ${slug}.md`)
-  for (const page of pages) if (!page.title) problems.push(`${id}: ${page.slug} has no title in ${path.basename(orderFile)}`)
+  for (const slug of new Set(slugs.filter((s, i) => slugs.indexOf(s) !== i))) problems.push(`${id}: ${slug} is listed twice in ${order}`)
+  for (const slug of onDisk.filter((s) => !slugs.includes(s))) problems.push(`${id}: ${slug}.md is not listed in ${order}, so nobody could reach it`)
+  for (const slug of slugs.filter((s) => SLUG.test(s) && !onDisk.includes(s))) problems.push(`${id}: ${order} lists ${slug}, which has no ${slug}.md`)
+  for (const page of pages) if (!page.title) problems.push(`${id}: ${page.slug} has no title in ${order}`)
 
   const pictures = new Set()
   for (const page of pages.filter((p) => onDisk.includes(p.slug))) {
     const text = fs.readFileSync(path.join(dir, `${page.slug}.md`), 'utf8')
     files.set(`${id}/${page.slug}.md`, text)
-    for (const match of text.matchAll(PICTURE)) pictures.add(match[1])
-    // A picture written any other way (an address, a path outside the screenshots folder) would show as nothing in the viewer, so it is named here.
-    for (const match of text.matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g))
-      if (!match[1].startsWith('../screenshots/') && !/^https?:/i.test(match[1])) problems.push(`${id}: ${page.slug}.md shows ${match[1]}, which is not a picture under ../screenshots/`)
+    const up = '../'.repeat(page.slug.split('/').length)
+    // A picture written any other way (an address, a path outside the screenshots folder, the wrong number of `../` for the page's folder) would show as nothing in the viewer, so it is named here.
+    for (const match of text.matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)) {
+      if (/^https?:/i.test(match[1])) continue
+      const picture = PICTURE.exec(match[1])
+      if (picture && picture[1] === up) pictures.add(picture[2])
+      else problems.push(`${id}: ${page.slug}.md shows ${match[1]}, which is not a picture under ${up}screenshots/`)
+    }
   }
   for (const picture of [...pictures].sort()) {
-    const file = path.resolve(dir, picture)
-    if (!fs.existsSync(file)) problems.push(`${id}: a page shows ${picture}, which is not there`)
-    else files.set(`${id}/assets/${picture.slice(3)}`, fs.readFileSync(file))
+    const file = path.resolve(dir, '..', picture)
+    if (!fs.existsSync(file)) problems.push(`${id}: a page shows ../${picture}, which is not there`)
+    else files.set(`${id}/assets/${picture}`, fs.readFileSync(file))
   }
 
   files.set(`${id}/manifest.json`, JSON.stringify({ id, title, pages }, null, 2) + '\n')
   return { files, problems, pages }
 }
 
-/** Every module under `webRoot` whose package.json registers docs: `{ id, title, dir }` with `dir` absolute. */
+/** Every module under `webRoot` whose package.json registers docs (one entry or a list of them): `{ id, title, dir }` with `dir` absolute. A package that hosts several products' screens registers each one's docs. */
 export function discoverModules(webRoot) {
   const modules = []
   for (const entry of fs.readdirSync(webRoot, { withFileTypes: true })) {
@@ -78,7 +99,8 @@ export function discoverModules(webRoot) {
     const manifest = path.join(webRoot, entry.name, 'package.json')
     if (!fs.existsSync(manifest)) continue
     const docs = JSON.parse(fs.readFileSync(manifest, 'utf8')).dbdatakit?.docs
-    if (docs) modules.push({ id: docs.id, title: docs.title, dir: path.resolve(webRoot, entry.name, docs.dir), order: docs.order, package: entry.name })
+    for (const one of docs === undefined ? [] : Array.isArray(docs) ? docs : [docs])
+      modules.push({ id: one.id, title: one.title, dir: path.resolve(webRoot, entry.name, one.dir), order: one.order, package: entry.name })
   }
   return modules.sort((a, b) => a.id.localeCompare(b.id))
 }

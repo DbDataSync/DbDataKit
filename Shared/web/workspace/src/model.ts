@@ -247,6 +247,13 @@ export function pairProblem(input: { name: string; url: string }): string | null
   return null
 }
 
+/** Where Build's docs explain a finding's code: `DDB-104` is the section `ddb-104` of the console's page of diagnostic codes. Null for a code that is not Build's (`DBD-WS-...`, a compiler's own), which has no page.
+ *  The page is generated from Build's catalog of codes, so every code Build reports has its section. */
+export function diagnosticDocs(code: string): string | null {
+  const match = /^DDB-(\d+)$/i.exec(code.trim())
+  return match ? `/docs/build/reference/diagnostics#ddb-${match[1]}` : null
+}
+
 /** A finding of a check as one line: `models/marts/orders.yml:29 DDB-101: the reason`; only the code and reason when no place is named. */
 export const checkLine = (d: { code: string; message: string; file: string | null; line: number | null }) => `${d.file ? `${d.file}${d.line ? `:${d.line}` : ''} ` : ''}${d.code}: ${d.message}`
 

@@ -4,10 +4,11 @@
 A change to planning, documentation or Markdown alone starts no product suite (scripts/ci_paths.py), yet some of those files are read by a build or
 a test. This check reads the same files the way they do, so such a change is still checked, in Repository checks, in seconds:
 
-  module docs     every docs folder a web package registers (`"dbdatakit": {"docs": {...}}` in Shared/web/*/package.json, which the console's build
-                  turns into /docs/<id>/, Shared/web/console/build/moduleDocs.mjs): the rules of that build (ids, order.txt against the pages, titles,
-                  pictures under ../screenshots/ that exist) and, as the viewer renders them, every link to another page names a page that ships and
-                  every #anchor names a heading of its page;
+  module docs     every docs folder a web package registers (`"dbdatakit": {"docs": {...}}`, or a list of them, in Shared/web/*/package.json, which
+                  the console's build turns into /docs/<id>/, Shared/web/console/build/moduleDocs.mjs): the rules of that build (ids, order.txt against
+                  the pages of the folder and of each subfolder it names, slugs, titles, pictures under the screenshots folder that exist) and, as the
+                  viewer renders them, every link to another page (resolved from the page's own folder) names a page that ships and every #anchor
+                  names a heading of its page;
   sync install    DbDataSync/docs/install.md names the default install folder of `dbdatasync tool install` (CliOptions.DefaultToolDir) as Linux and
                   Windows spell it (DbDataSync's InstallDocsTests);
   engine support  docs/engine-support.md lists a section for every engine of its table, and each product README's generated section (between its
@@ -29,11 +30,12 @@ import os
 import re
 import sys
 
-PICTURE = re.compile(r"!\[[^\]]*\]\((\.\./screenshots/[a-z0-9-]+/[A-Za-z0-9._-]+\.(?:png|jpe?g|gif|webp))\)", re.I)
+PICTURE = re.compile(r"^((?:\.\./)+)(screenshots/[a-z0-9-]+/[A-Za-z0-9._-]+\.(?:png|jpe?g|gif|webp))$", re.I)
 ANY_PICTURE = re.compile(r"!\[[^\]]*\]\(([^)\s]+)\)")
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
-DOC_LINK = re.compile(r"^(?:\./)?([a-z0-9-]+)\.md(?:#([A-Za-z0-9_-]*))?$", re.I)
+DOC_LINK = re.compile(r"^((?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_-]+\.md)(?:#([A-Za-z0-9_-]*))?$", re.I)
 ID = re.compile(r"^[a-z][a-z0-9-]*$")
+SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)*$")
 
 
 def read(path):
@@ -99,10 +101,25 @@ def discover_modules(root):
         if os.sep + "node_modules" + os.sep in manifest:
             continue
         docs = (json.loads(read(manifest)).get("dbdatakit") or {}).get("docs")
-        if docs:
-            modules.append({"id": docs.get("id", ""), "title": docs.get("title", ""), "order": docs.get("order", "order.txt"),
-                            "dir": os.path.normpath(os.path.join(os.path.dirname(manifest), docs.get("dir", ""))), "package": rel(root, manifest)})
+        for one in (docs if isinstance(docs, list) else [docs] if docs else []):
+            modules.append({"id": one.get("id", ""), "title": one.get("title", ""), "order": one.get("order", "order.txt"),
+                            "dir": os.path.normpath(os.path.join(os.path.dirname(manifest), one.get("dir", ""))), "package": rel(root, manifest)})
     return modules
+
+
+def resolve_relative(file, from_page):
+    """Where a relative link in the page `from_page` points below the docs folder, as the viewer resolves it (markdownLinks.ts); None when it leaves the folder."""
+    parts = from_page.split("/")[:-1]
+    for segment in file.split("/"):
+        if segment in (".", ""):
+            continue
+        if segment == "..":
+            if not parts:
+                return None
+            parts.pop()
+        else:
+            parts.append(segment)
+    return "/".join(parts)
 
 
 def check_module(root, module):
@@ -118,14 +135,20 @@ def check_module(root, module):
         return problems + [f"{mid}: {where} is missing; it lists the pages in the order of the index, one \"slug: Title\" a line"]
     pages = read_order(read(order_file))
     slugs = [s for s, _ in pages]
-    on_disk = sorted(n[:-3] for n in os.listdir(folder) if n.endswith(".md"))
+    for slug in slugs:
+        if not SLUG.match(slug):
+            problems.append(f"{mid}: {slug} in {where} is not a page's path: lower-case letters, digits and hyphens, folders separated by /")
+    # the top folder and every subfolder the ordering file names a page in: each *.md there is a page that must be listed
+    folders = {""} | {s.rsplit("/", 1)[0] for s in slugs if SLUG.match(s) and "/" in s}
+    on_disk = sorted((f + "/" if f else "") + n[:-3] for f in folders if os.path.isdir(os.path.join(folder, f))
+                     for n in os.listdir(os.path.join(folder, f)) if n.endswith(".md"))
     for slug in sorted({s for s in slugs if slugs.count(s) > 1}):
         problems.append(f"{mid}: {slug} is listed twice in {where}")
     for slug in on_disk:
         if slug not in slugs:
             problems.append(f"{mid}: {rel(root, os.path.join(folder, slug + '.md'))} is not listed in {where}, so nobody could reach it")
     for slug, title in pages:
-        if slug not in on_disk:
+        if SLUG.match(slug) and slug not in on_disk:
             problems.append(f"{mid}: {where} lists {slug}, which has no {slug}.md")
         if not title:
             problems.append(f"{mid}: {slug} has no title in {where}")
@@ -135,12 +158,15 @@ def check_module(root, module):
         path = os.path.join(folder, slug + ".md")
         name = rel(root, path)
         text = strip_code(read(path))
-        for m in PICTURE.finditer(text):
-            if not os.path.isfile(os.path.normpath(os.path.join(folder, m.group(1)))):
-                problems.append(f"{name}: shows {m.group(1)}, which is not there")
+        up = "../" * len(slug.split("/"))
         for m in ANY_PICTURE.finditer(text):
-            if not m.group(1).startswith("../screenshots/") and not re.match(r"^https?:", m.group(1), re.I):
-                problems.append(f"{name}: shows {m.group(1)}, which is not a picture under ../screenshots/")
+            if re.match(r"^https?:", m.group(1), re.I):
+                continue
+            picture = PICTURE.match(m.group(1))
+            if not picture or picture.group(1) != up:
+                problems.append(f"{name}: shows {m.group(1)}, which is not a picture under {up}screenshots/")
+            elif not os.path.isfile(os.path.normpath(os.path.join(folder, "..", picture.group(2)))):
+                problems.append(f"{name}: shows {m.group(1)}, which is not there")
         for m in LINK.finditer(text):
             href = m.group(1)
             if href.startswith("#"):
@@ -148,9 +174,10 @@ def check_module(root, module):
                     problems.append(f"{name}: the link {href} names no heading of the page")
                 continue
             doc = DOC_LINK.match(href)
-            if not doc:
+            target = resolve_relative(doc.group(1), slug) if doc else None
+            if target is None:
                 continue
-            target = doc.group(1).lower()
+            target = target[:-3].lower()
             if target not in anchors:
                 problems.append(f"{name}: the link {href} names a page that does not ship in {mid}'s docs ({where}), so the console shows it as text")
             elif doc.group(2) and doc.group(2) not in anchors[target]:
