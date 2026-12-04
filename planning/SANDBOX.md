@@ -964,15 +964,6 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
 
 ## Proposed decisions
 
-### SANDBOX-P66: the scheme and the path of a full address
-
-Default, awaiting the owner. A request to another host than the endpoint's must use `https`, or the endpoint's own scheme (`host-scheme`
-otherwise), and the port is left to the outbound list. A full address on the endpoint's own host must stay under the endpoint's path
-(`path-outside-connection`), as a relative path does. Example: with `endpoint: https://api.vendor.com/v1`, the job may send
-`https://files.vendor-cdn.net/x`, and `http://files.vendor-cdn.net/x` and `https://api.vendor.com/admin` are refused. Options: (a) as
-built; (b) entries carry a scheme and a port (`https://files.vendor-cdn.net:443`), as outbound entries do; (c) any path on the
-endpoint's host. Recommendation: (a).
-
 ### SANDBOX-P67: an open connection in a task that runs Unsandboxed (allowed)
 
 Default, awaiting the owner. The host list and the sign-in rule apply wherever the client of an API connection is made

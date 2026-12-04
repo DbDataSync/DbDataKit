@@ -255,7 +255,7 @@ The Runner checks each call before anything reaches the system:
   ("Which hosts an HTTP connection may reach", below). A full address on any other host, such as `https://other.example/orders`, is refused.
 
 A refused call fails in the task with a `ConnectionApiException` of kind `Permission` and a code: `binding-read-only`,
-`address-outside-connection`, `host-denied`, `host-scheme`, `any-host-not-allowed`, `outbound-refused`, `outbound-mismatch` or `outbound-unknown`. Example: a job that runs `delete from orders` on a read-only
+`address-outside-connection`, `path-outside-connection`, `host-denied`, `host-scheme`, `any-host-not-allowed`, `outbound-refused`, `outbound-mismatch` or `outbound-unknown`. Example: a job that runs `delete from orders` on a read-only
 `warehouse` slot gets "The slot 'warehouse' is bound to the connection 'warehouse_db' for reading only, so a statement that changes the database
 is refused before it reaches the system. [binding-read-only]".
 
@@ -282,7 +282,10 @@ hosts:
   `backup.blob.core.windows.net`.
 - `sign_in` lists the hosts that also get the connection's sign-in. The endpoint's host always gets it. A host of `extra` that is not listed here
   gets the request with no API key, password, token or client certificate.
-- A request to another host than the endpoint's uses `https`, unless the endpoint itself uses `http`.
+- A request to another host than the endpoint's uses `https`, unless the endpoint itself uses `http`; otherwise it is refused with
+  `host-scheme`. The port is left to the Runner's outbound list.
+- A full address on the endpoint's own host stays under the endpoint's path, as a relative path does. With `endpoint: https://api.vendor.com/v1`,
+  `https://api.vendor.com/v1/orders` is sent and `https://api.vendor.com/admin` is refused with `path-outside-connection`.
 
 Example: Ana's integration calls `api.vendor.com`, which answers with download links on `files.vendor-cdn.net`. With the file above, the job sends
 `HttpApiRequest.Get("https://files.vendor-cdn.net/exports/orders.csv")` and the Runner sends it without the key. A page whose `Link` header points
