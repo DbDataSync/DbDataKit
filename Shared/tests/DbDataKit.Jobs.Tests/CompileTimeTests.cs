@@ -87,14 +87,17 @@ public sealed class CompileTimeTests
                 public static readonly Counter K2 = new("rows");
                 public static readonly Counter K3 = new Counter("rows");
                 public static readonly Unit<int> StepNamedLikeAUnit = Unit.Of<int>("same", i => "k");     // another kind: not a duplicate
+                public static readonly ValueStep<int, string> D = new("other", i => "k");                // a record made directly counts too
+                public static readonly Unit<int> U3 = new Unit<int>("unit", i => "k");
             }
             """;
 
         var found = await RoslynHelper.Analyze(source);
 
-        Assert.Equal(["DBKR001", "DBKR001", "DBKR001", "DBKR001"], found.Select(d => d.Id));            // the second step, the second unit, the second and third counter
+        Assert.Equal(["DBKR001", "DBKR001", "DBKR001", "DBKR001", "DBKR001", "DBKR001"], found.Select(d => d.Id));            // the second and third step, the second and third unit, the second and third counter
         Assert.Contains(found, d => d.GetMessage().Contains("step name 'same'", StringComparison.Ordinal) && d.GetMessage().Contains("Dups", StringComparison.Ordinal));
-        Assert.Contains(found, d => d.GetMessage().Contains("unit name 'unit'", StringComparison.Ordinal));
+        Assert.Equal(2, found.Count(d => d.GetMessage().Contains("unit name 'unit'", StringComparison.Ordinal)));
+        Assert.Contains(found, d => d.GetMessage().Contains("step name 'other'", StringComparison.Ordinal));
         Assert.Equal(2, found.Count(d => d.GetMessage().Contains("counter name 'rows'", StringComparison.Ordinal)));
         Assert.All(found, d => Assert.Equal(Microsoft.CodeAnalysis.DiagnosticSeverity.Error, d.Severity));
     }
