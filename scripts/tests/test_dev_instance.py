@@ -288,7 +288,7 @@ case "$1 $2" in
     while :; do sleep 0.1; done
     ;;
   "health check")
-    grep -q '^listen:' "$settings"
+    grep -qE '^(listen|flightsql):' "$settings"
     ;;
   "setup invite")
     echo "invite $3" >> "$FAKE_LOG"
