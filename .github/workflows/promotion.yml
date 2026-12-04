@@ -9,7 +9,9 @@ name: Promotion
 #   report    names the suites that did not pass and their failed jobs, and lists every test retried in the last week, from the retry reports
 #             the CI jobs uploaded (scripts/promotion.py report). It fails when a suite did not pass.
 #   promote   only when the run was started on `next` and the report is green: fast-forwards `main` to the tested commit, a plain push that GitHub
-#             refuses when it is not a fast-forward. This file is the one that scripts/check_branches.py lets push to `main`.
+#             refuses when it is not a fast-forward. When `main` gained commits during the run that change only planning, documentation or
+#             Markdown, it pushes a merge of the tested commit and `main` instead, and brings that merge into `next`; when any of them changes
+#             code, it refuses (scripts/promotion.py promote). This file is the one that scripts/check_branches.py lets push to `main`.
 #
 # The schedule runs on `main`, whose head is not what tier 3 tests, so a scheduled run only starts the real run on `next` (a dispatch), unless
 # `next` has nothing that `main` lacks or its head already has a green or running Promotion run.
@@ -19,7 +21,8 @@ name: Promotion
 #   gh workflow run promotion.yml --ref main                       tier 3 on the head of main, for a stable release (it never pushes)
 #
 # The push uses the run's own token with `contents: write` (the job's permissions). The commits it moves `main` to are already in the
-# repository, so it may move `main` over changes to workflow files too, which a push of new commits with this token may not. The protection of
+# repository, so it may move `main` over changes to workflow files too, which a push of new commits with this token may not. A merge is a new
+# commit: when GitHub refuses it for that reason, the step says so, and the next run fast-forwards `main` once `next` contains it. The protection of
 # `main` must let GitHub Actions push: blocking force pushes and deletion does; requiring a pull request or a status check does not. A push made
 # with this token starts no workflow, so `main` runs nothing again for a commit tier 3 has tested.
 
@@ -152,7 +155,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: python3 -I scripts/promotion.py report --needs "$NEEDS" --days 7
 
-  # Moves `main` to the tested commit: a fast-forward only, never forced.
+  # Moves `main` to the tested commit: a fast-forward, or a merge when `main` gained only planning and docs during the run; never forced.
   promote:
     name: Fast-forward main
     needs: report
@@ -165,43 +168,68 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Fast-forward the target to the tested commit
+      # scripts/promotion.py promote decides: `current` (nothing to push), `fast-forward` (push the tested commit), `merge` (push a merge of the
+      # tested commit and main, made when every commit main has that the tested commit lacks changes only planning, documentation or Markdown),
+      # or `refuse` (one of them changes code, or the merge conflicts). A push refused because main moved meanwhile is decided again, three times.
+      - name: Move the target to the tested commit
+        id: move
         env:
           SHA: ${{ github.sha }}
           # false for a run started with -f promote=false; empty (on) for any other run.
           PROMOTE: ${{ inputs.promote }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
         run: |
           dry=""
           if [ "$PROMOTE" = "false" ]; then dry="the run was started with promote=false"; fi
           if [ "$GITHUB_REF" != "refs/heads/next" ] && [ "$TARGET" = "main" ]; then dry="the run was started on $GITHUB_REF_NAME, not next"; fi
-          git fetch --quiet origin "+refs/heads/$TARGET:refs/remotes/origin/$TARGET"
-          current=$(git rev-parse "origin/$TARGET")
-          if [ "$current" = "$SHA" ]; then
-            echo "::notice::$TARGET is already at $SHA."
-            echo "$TARGET is already at the tested commit \`$SHA\`." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if ! git merge-base --is-ancestor "$current" "$SHA"; then
-            echo "::error::$TARGET ($current) has commits that the tested commit $SHA lacks, so it cannot be fast-forwarded. The workflow 'Merge main into next' brings them into next on every push to main; the next Promotion run on next then moves $TARGET."
-            exit 1
-          fi
-          count=$(git rev-list --count "$current..$SHA")
-          if [ -n "$dry" ]; then
-            echo "::notice::Dry run ($dry): $TARGET would move from $current to $SHA ($count commits)."
-            echo "Dry run ($dry): \`$TARGET\` would move from \`$current\` to \`$SHA\` ($count commits)." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if ! out=$(git push origin "$SHA:refs/heads/$TARGET" 2>&1); then
+          result="$RUNNER_TEMP/promote.txt"
+          for try in 1 2 3; do
+            git fetch --quiet origin "+refs/heads/$TARGET:refs/remotes/origin/$TARGET"
+            current=$(git rev-parse "origin/$TARGET")
+            python3 -I scripts/promotion.py promote --sha "$SHA" --target-ref "origin/$TARGET" --target "$TARGET" --result "$result"
+            read -r action commit < "$result"
+            if [ "$action" = "current" ]; then
+              echo "::notice::$TARGET ($current) already contains the tested commit $SHA."
+              exit 0
+            fi
+            if [ -n "$dry" ]; then
+              echo "::notice::Dry run ($dry): $TARGET would take $commit by $action."
+              echo "Dry run ($dry): \`$TARGET\` would take \`$commit\` by $action." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if out=$(git push origin "$commit:refs/heads/$TARGET" 2>&1); then
+              echo "::notice::Moved $TARGET from $current to $commit by $action."
+              echo "Moved \`$TARGET\` from \`$current\` to \`$commit\` by $action." >> "$GITHUB_STEP_SUMMARY"
+              echo "pushed=$action" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             echo "$out"
             case "$out" in
               *"protected branch"*|*"GH006"*|*"GH013"*)
-                echo "::error::The protection of $TARGET refused the push of GitHub Actions. It may block force pushes and deletion, but not require a pull request or a status check for this push." ;;
+                echo "::error::The protection of $TARGET refused the push of GitHub Actions. It may block force pushes and deletion, but not require a pull request or a status check for this push."
+                exit 1 ;;
+              *"refusing to allow a GitHub App"*)
+                echo "::error::GitHub refused the merge because it changes workflow files relative to $TARGET, which this token may move only by a fast-forward. Once 'Merge main into next' has brought $TARGET into next, the next Promotion run on next fast-forwards $TARGET."
+                exit 1 ;;
               *"non-fast-forward"*|*"fetch first"*|*"rejected"*)
-                echo "::error::$TARGET moved during the run, so the push is not a fast-forward and was refused. The next Promotion run on next moves it." ;;
+                echo "$TARGET moved during the run, so the push is not a fast-forward and was refused; deciding again ($try of 3)." ;;
               *)
-                echo "::error::Pushing $SHA to $TARGET failed; the output is above." ;;
+                echo "::error::Pushing $commit to $TARGET failed; the output is above."
+                exit 1 ;;
             esac
-            exit 1
-          fi
-          echo "::notice::Moved $TARGET from $current to $SHA ($count commits)."
-          echo "Moved \`$TARGET\` from \`$current\` to \`$SHA\` ($count commits)." >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo "::error::$TARGET kept moving, so the push was refused three times. The next Promotion run on next moves it."
+          exit 1
+      # A merge pushed to main exists only there, and this job's push starts no workflow, so the workflow 'Merge main into next' does not run
+      # for it: bring it into next here, so that next contains main (docs/ci-lessons.md, "The next branch").
+      - name: Bring the merge into next
+        if: ${{ steps.move.outputs.pushed == 'merge' }}
+        env:
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: python3 -I scripts/merge_main_into_next.py --apply
