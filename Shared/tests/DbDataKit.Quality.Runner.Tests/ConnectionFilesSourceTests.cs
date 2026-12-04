@@ -1,5 +1,6 @@
 using DbDataKit.Connections;
 using DbDataKit.Connections.DuckDb;
+using DbDataKit.Jobs.Api;
 using DbDataKit.Lineage;
 using DbDataKit.State;
 using DbDataKit.State.Tests;

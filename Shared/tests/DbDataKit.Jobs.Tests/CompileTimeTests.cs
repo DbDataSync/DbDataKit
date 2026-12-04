@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using DbDataKit.Jobs.Api;
 
 namespace DbDataKit.Jobs.Tests;
 
@@ -15,7 +16,7 @@ public sealed class CompileTimeTests
         var source = RoslynHelper.Job("""
             Progress.At = DateTimeOffset.UtcNow;
             string packed = await Step(S.Pack, new DateOnly(2026, 11, 7)).Repeatable().RunAsync(ct => Task.FromResult("done"), ct);
-            PayloadRef file = await Step(S.Dump, 1).Ask().StreamAsync(async (sink, ct) => await sink.WriteAsync(new byte[1], ct), ct);
+            IPayload file = await Step(S.Dump, 1).Ask().StreamAsync(async (sink, ct) => await sink.WriteAsync(new byte[1], ct), ct);
             string? found = await Step(S.Pack, new DateOnly(2026, 11, 8)).Check(ct => Task.FromResult<string?>(null)).RunAsync(ct => Task.FromResult("x"), ct);
             await ForEachAsync(S.Item, new[] { 1, 2 }, 2, (n, ct) => Task.CompletedTask, ct);
             Count(S.Rows, 3);
@@ -86,14 +87,17 @@ public sealed class CompileTimeTests
                 public static readonly Counter K2 = new("rows");
                 public static readonly Counter K3 = new Counter("rows");
                 public static readonly Unit<int> StepNamedLikeAUnit = Unit.Of<int>("same", i => "k");     // another kind: not a duplicate
+                public static readonly ValueStep<int, string> D = new("other", i => "k");                // a record made directly counts too
+                public static readonly Unit<int> U3 = new Unit<int>("unit", i => "k");
             }
             """;
 
         var found = await RoslynHelper.Analyze(source);
 
-        Assert.Equal(["DBKR001", "DBKR001", "DBKR001", "DBKR001"], found.Select(d => d.Id));            // the second step, the second unit, the second and third counter
+        Assert.Equal(["DBKR001", "DBKR001", "DBKR001", "DBKR001", "DBKR001", "DBKR001"], found.Select(d => d.Id));            // the second and third step, the second and third unit, the second and third counter
         Assert.Contains(found, d => d.GetMessage().Contains("step name 'same'", StringComparison.Ordinal) && d.GetMessage().Contains("Dups", StringComparison.Ordinal));
-        Assert.Contains(found, d => d.GetMessage().Contains("unit name 'unit'", StringComparison.Ordinal));
+        Assert.Equal(2, found.Count(d => d.GetMessage().Contains("unit name 'unit'", StringComparison.Ordinal)));
+        Assert.Contains(found, d => d.GetMessage().Contains("step name 'other'", StringComparison.Ordinal));
         Assert.Equal(2, found.Count(d => d.GetMessage().Contains("counter name 'rows'", StringComparison.Ordinal)));
         Assert.All(found, d => Assert.Equal(Microsoft.CodeAnalysis.DiagnosticSeverity.Error, d.Severity));
     }

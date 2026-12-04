@@ -154,7 +154,7 @@ internal static class TypeMap
         if (type == typeof(DateTimeOffset) || type == typeof(DateTime)) return ProgressType.Time;
         if (type == typeof(DateOnly)) return ProgressType.Date;
         if (type == typeof(bool)) return ProgressType.Bool;
-        if (type == typeof(PayloadRef)) return ProgressType.Bytes;
+        if (type == typeof(IPayload)) return ProgressType.Bytes;
         return ProgressType.Json;
     }
 
@@ -170,7 +170,7 @@ internal static class TypeMap
             ProgressType.Time => ProgressValue.OfTime(value is DateTime time ? new DateTimeOffset(time.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(time, DateTimeKind.Utc) : time.ToUniversalTime()) : (DateTimeOffset)value),
             ProgressType.Date => ProgressValue.OfDate((DateOnly)value),
             ProgressType.Bool => ProgressValue.OfBool((bool)value),
-            ProgressType.Bytes => ProgressValue.OfBytes(((PayloadRef)value).Id),
+            ProgressType.Bytes => ProgressValue.OfBytes(((IPayload)value).Id),
             _ => ProgressValue.OfJson(JsonSerializer.Serialize(value, declared, Json)),
         };
     }
@@ -178,7 +178,7 @@ internal static class TypeMap
     /// <summary>Whether the member still holds what a new object holds, so "never set" can be told from "set": only a value type has a default that is also a value.</summary>
     public static bool IsDefault(object? value, Type declared) => value is null || (declared.IsValueType && Nullable.GetUnderlyingType(declared) is null && Equals(value, Activator.CreateInstance(declared)));
 
-    public static object? FromValue(ProgressValue value, Type declared, Func<Guid, PayloadRef> payloads)
+    public static object? FromValue(ProgressValue value, Type declared, Func<Guid, IPayload> payloads)
     {
         var target = Nullable.GetUnderlyingType(declared) ?? declared;
         switch (value.Type)

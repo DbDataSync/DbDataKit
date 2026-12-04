@@ -3,6 +3,7 @@ using System.Data.Common;
 using System.Runtime.CompilerServices;
 using Apache.Arrow;
 using DbDataKit.Dialect;
+using DbDataKit.Jobs.Api;
 using DbDataKit.Transfer;
 using DbDataKit.Sync.Drivers.Abstractions;
 

@@ -4,6 +4,7 @@ using DbDataBuild.Cli;
 using DbDataBuild.Core;
 using DbDataBuild.Execution;
 using DbDataBuild.State;
+using DbDataKit.Jobs.Api;
 using DbDataKit.State;
 using DbDataKit.State.Tracking;
 using Xunit;

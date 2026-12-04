@@ -1289,7 +1289,6 @@ Shared/src/DbDataKit.Runner.Abstractions/PackageManifestReader.cs: 2
 Shared/src/DbDataKit.Runner.Abstractions/PackageManifestValidator.cs: 1
 Shared/src/DbDataKit.Runner.Abstractions/README.md: 3
 Shared/src/DbDataKit.Runner.Abstractions/TaskEnd.cs: 2
-Shared/src/DbDataKit.Runner.Abstractions/TaskFailure.cs: 1
 Shared/src/DbDataKit.Runner.Abstractions/TaskRef.cs: 1
 Shared/src/DbDataKit.Runner.Abstractions/TaskStart.cs: 3
 Shared/src/DbDataKit.Runner.Abstractions/VersionRange.cs: 1
@@ -1354,7 +1353,7 @@ Shared/src/DbDataKit.Jobs/DbDataKit.Jobs.csproj: 1
 Shared/src/DbDataKit.Jobs/Definitions.cs: 3
 Shared/src/DbDataKit.Jobs/EngineQuality.cs: 1
 Shared/src/DbDataKit.Jobs/EngineTracking.cs: 1
-Shared/src/DbDataKit.Jobs/EngineWork.cs: 2
+Shared/src/DbDataKit.Jobs/EngineWork.cs: 1
 Shared/src/DbDataKit.Jobs/JobRunner.cs: 3
 Shared/src/DbDataKit.Jobs/ManifestGenerator.cs: 1
 Shared/src/DbDataKit.Jobs/Progress/ProgressBinder.cs: 1
@@ -1363,10 +1362,10 @@ Shared/src/DbDataKit.Jobs/README.md: 10
 Shared/src/DbDataKit.Jobs/RefusedRecords.cs: 2
 Shared/src/DbDataKit.Jobs/RemoteJobHost.cs: 2
 Shared/src/DbDataKit.Jobs/RunnerEnvironment.cs: 2
-Shared/src/DbDataKit.Jobs/RunnerJob.cs: 5
-Shared/src/DbDataKit.Jobs/StepEngine.cs: 4
-Shared/src/DbDataKit.Jobs/Surface.cs: 9
-Shared/src/DbDataKit.Jobs/UnitEngine.cs: 2
+Shared/src/DbDataKit.Jobs/RunnerJob.cs: 1
+Shared/src/DbDataKit.Jobs/StepEngine.cs: 3
+Shared/src/DbDataKit.Jobs/Surface.cs: 4
+Shared/src/DbDataKit.Jobs/UnitEngine.cs: 1
 Shared/src/DbDataKit.Runner.Limits/DbDataKit.Runner.Limits.csproj: 1
 Shared/src/DbDataKit.Runner.Limits/LimitCapabilities.cs: 2
 Shared/src/DbDataKit.Runner.Limits/OdbcCapabilities.cs: 1
@@ -1606,11 +1605,10 @@ Shared/src/DbDataKit.State/Progress/ProgressModule.cs: 6
 Shared/src/DbDataKit.State/Progress/ProgressStore.cs: 2
 Shared/src/DbDataKit.State/Progress/StepStore.cs: 4
 Shared/src/DbDataKit.State/Progress/UnitStore.cs: 1
-Shared/src/DbDataKit.State/Quality/IQualityResults.cs: 1
 Shared/src/DbDataKit.State/Quality/QualityDocuments.cs: 1
 Shared/src/DbDataKit.State/Quality/QualityHealth.cs: 1
 Shared/src/DbDataKit.State/Quality/QualityModule.cs: 9
-Shared/src/DbDataKit.State/Quality/QualityStore.cs: 9
+Shared/src/DbDataKit.State/Quality/QualityStore.cs: 7
 Shared/src/DbDataKit.State/README.md: 2
 Shared/src/DbDataKit.State/Releases/Releases.cs: 4
 Shared/src/DbDataKit.State/Runner/BindingPostureModule.cs: 2
@@ -1636,7 +1634,6 @@ Shared/src/DbDataKit.State/StateTemplates.cs: 1
 Shared/src/DbDataKit.State/StateValues.cs: 1
 Shared/src/DbDataKit.State/Tracking/SyncPositionLogCopy.cs: 1
 Shared/src/DbDataKit.State/Tracking/TrackingFollower.cs: 2
-Shared/src/DbDataKit.State/Tracking/TrackingModels.cs: 2
 Shared/src/DbDataKit.State/Tracking/TrackingModule.cs: 2
 Shared/src/DbDataKit.State/Tracking/TrackingSettings.cs: 2
 Shared/src/DbDataKit.State/UserStore.cs: 2

@@ -93,12 +93,14 @@ internal sealed class OAuthTokenSource(SignInSpec spec, ISecretResolver secrets,
 
 /// <summary>
 /// Signs each request of a connection of kind <c>http</c> in (plan 27a IX02): an API key in a header or the query, basic, or a bearer token of OAuth 2 client credentials. With OAuth 2 a request that the system refuses with 401 while it used a cached token is sent once more with
-/// a new one (the request is copied before it is sent, so it can be). A client certificate is not a header: it is on the connection (<see cref="HttpConnections"/>). Secrets are read for each request and dropped; none is kept here, in a message or a log.
+/// a new one (the request is copied before it is sent, so it can be). A request to a host the connection reaches without its sign-in (<see cref="HttpHostList.SignsIn"/>) is sent with none. A client certificate is not a header: it is on the connection (<see cref="HttpConnections"/>). Secrets are read for each request and dropped; none is kept here, in a message or a log.
 /// </summary>
-internal sealed class SignInHandler(SignInSpec spec, ISecretResolver secrets, ITokenSource? tokens, HttpMessageHandler inner, TimeProvider time) : DelegatingHandler(inner)
+internal sealed class SignInHandler(SignInSpec spec, ISecretResolver secrets, ITokenSource? tokens, HttpMessageHandler inner, TimeProvider time, Func<Uri?, bool>? signs = null) : DelegatingHandler(inner)
 {
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
+        // a host the connection reaches without its sign-in (a storage host a download link points to) gets the request as it is
+        if (signs is not null && !signs(request.RequestUri)) return await base.SendAsync(request, ct).ConfigureAwait(false);
         switch (spec.Method)
         {
             case "api_key":

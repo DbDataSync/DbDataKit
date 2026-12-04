@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DbDataKit.Connections;
 using DbDataKit.DataModel.Storage;
+using DbDataKit.Jobs.Api;
 using DbDataKit.Runner;
 using DbDataKit.Jobs;
 

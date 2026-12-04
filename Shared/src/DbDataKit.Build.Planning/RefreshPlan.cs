@@ -6,6 +6,7 @@ using DbDataBuild.Core;
 using DbDataBuild.Models;
 using DbDataBuild.Models.Yaml;
 using DbDataBuild.State;
+using DbDataKit.Jobs.Api;
 
 namespace DbDataBuild.Planning;
 

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using DbDataKit.Jobs.Api;
 using DbDataKit.Server;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;

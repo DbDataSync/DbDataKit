@@ -1,3 +1,4 @@
+using DbDataKit.Jobs.Api;
 using DbDataKit.Quality;
 using DbDataKit.Jobs;
 
@@ -14,7 +15,7 @@ public sealed class CheckJob : QualityCheckJob
     {
         var project = Environment.GetEnvironmentVariable(RefreshJob.PackageDirectoryVariable);
         if (string.IsNullOrWhiteSpace(project) || !Directory.Exists(project))
-            throw new TaskFailureException(DbDataKit.Runner.TaskFailureKind.Permanent, $"The package directory ({RefreshJob.PackageDirectoryVariable}) is not set or does not exist; the check task reads the project the package holds.");
+            throw new TaskFailureException(TaskFailureKind.Permanent, $"The package directory ({RefreshJob.PackageDirectoryVariable}) is not set or does not exist; the check task reads the project the package holds.");
         return ModelQuality.PackageSourceAsync(project, Environment.GetEnvironmentVariable, ct);
     }
 }

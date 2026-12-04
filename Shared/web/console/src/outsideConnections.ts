@@ -65,6 +65,29 @@ export interface OutsideConnection {
   diagnostics: Diagnostic[]
   /** For a connection that signs in with a person's consent (plan 27a IX03): whether it can sign in now, in words; absent for any other. */
   health?: ConnectionHealth | null
+  /** The hosts an API connection reaches besides its endpoint's (`hosts:` of the file); null when it reaches its endpoint's host alone. */
+  hosts?: HttpHosts | null
+  /** True for an open connection (`hosts.extra: ["*"]`), labelled "Reaches any host". */
+  reachesAnyHost?: boolean
+}
+
+/** The `hosts:` section of an API connection: the extra hosts, the denied ones and the hosts the sign-in also goes to. */
+export interface HttpHosts { extra: string[]; deny: string[]; signIn: string[] }
+
+/** The label of an open connection. */
+export const ANY_HOST_LABEL = 'Reaches any host'
+
+/** The hosts a connection reaches besides its endpoint's, in one sentence, or null when it reaches its endpoint's host alone. An open connection is said by its label, not here. */
+export function hostsSummary(c: OutsideConnection): string | null {
+  const h = c.hosts
+  if (!h) return null
+  const extra = h.extra.filter((e) => e.trim() !== '*')
+  if (extra.length === 0 && h.deny.length === 0 && h.signIn.length === 0 && !c.reachesAnyHost) return null
+  const parts: string[] = []
+  if (extra.length > 0) parts.push(`also reaches ${extra.join(', ')}`)
+  if (h.deny.length > 0) parts.push(`never ${h.deny.join(', ')}`)
+  parts.push(h.signIn.length > 0 ? `the sign-in also goes to ${h.signIn.join(', ')}` : 'the sign-in goes to the endpoint\'s host alone')
+  return parts.join('; ')
 }
 
 /** Whether a connection that signs in with consent can sign in now; `ok: false` is unhealthy and the message says what a person does. */

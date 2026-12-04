@@ -21,6 +21,8 @@ namespace DbDataKit.Jobs.Analyzers
 
         private const string JobsNamespace = "DbDataKit.Jobs";
 
+        private const string ContractNamespace = "DbDataKit.Jobs.Api";
+
         private static readonly DiagnosticDescriptor DuplicateName = new DiagnosticDescriptor(
             DuplicateNameId,
             "Two definitions share a name",
@@ -93,9 +95,11 @@ namespace DbDataKit.Jobs.Analyzers
 
                     break;
                 case BaseObjectCreationExpressionSyntax creation:
-                    if (context.SemanticModel.GetTypeInfo(creation, context.CancellationToken).Type is INamedTypeSymbol created && created.Name == "Counter" && IsJobs(created))
+                    if (context.SemanticModel.GetTypeInfo(creation, context.CancellationToken).Type is INamedTypeSymbol created && IsJobs(created))
                     {
-                        kind = "counter";
+                        if (created.Name == "Counter") kind = "counter";
+                        else if (created.Name == "ValueStep" || created.Name == "StreamStep") kind = "step";
+                        else if (created.Name == "Unit") kind = "unit";
                         arguments = creation.ArgumentList;
                     }
 
@@ -157,7 +161,8 @@ namespace DbDataKit.Jobs.Analyzers
         private static bool IsStepCall(SyntaxNodeAnalysisContext context, InvocationExpressionSyntax invocation)
         {
             if (!(context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is IMethodSymbol method)) return false;
-            return method.Name == "Step" && IsJobs(method.ContainingType) && method.ContainingType.OriginalDefinition.Name == "RunnerJob";
+            var type = method.ContainingType.OriginalDefinition.Name;
+            return method.Name == "Step" && IsJobs(method.ContainingType) && (type == "RunnerJob" || type == "IRun");
         }
 
         /// <summary><c>….RunAsync(body, ct)</c> of a value step's runner or <c>….StreamAsync(body, ct)</c> of a stream step's.</summary>
@@ -165,7 +170,7 @@ namespace DbDataKit.Jobs.Analyzers
         {
             if (!(context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is IMethodSymbol method)) return false;
             var type = method.ContainingType.OriginalDefinition.Name;
-            return IsJobs(method.ContainingType) && ((type == "ValueRunner" && method.Name == "RunAsync") || (type == "StreamRunner" && method.Name == "StreamAsync"));
+            return IsJobs(method.ContainingType) && ((type == "IValueRunner" && method.Name == "RunAsync") || (type == "IStreamRunner" && method.Name == "StreamAsync"));
         }
 
         /// <summary>The name of the step a <c>Step(…)</c> call or a call chain ending in the runner's method stands for, when its definition is a constant-named field.</summary>
@@ -201,7 +206,11 @@ namespace DbDataKit.Jobs.Analyzers
             return null;
         }
 
-        private static bool IsJobs(INamedTypeSymbol? type) =>
-            type != null && type.ContainingNamespace != null && type.ContainingNamespace.ToDisplayString() == JobsNamespace;
+        /// <summary>A type of the job library or of its contract package.</summary>
+        private static bool IsJobs(INamedTypeSymbol? type)
+        {
+            var ns = type?.ContainingNamespace?.ToDisplayString();
+            return ns == JobsNamespace || ns == ContractNamespace;
+        }
     }
 }

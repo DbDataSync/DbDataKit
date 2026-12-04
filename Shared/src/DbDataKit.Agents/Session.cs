@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using DbDataKit.Cli;
+using DbDataKit.Jobs.Api;
 using Microsoft.Extensions.AI;
 
 namespace DbDataKit.Agents;

@@ -455,6 +455,9 @@ public sealed class ConnectionDefinition
     /// <summary>How an outside kind signs in; null: it does not.</summary>
     public SignInSpec? SignIn { get; set; }
 
+    /// <summary>The hosts a connection of kind <c>http</c> may reach besides its endpoint's, and the hosts its sign-in also goes to; null: the endpoint's host alone.</summary>
+    public HttpHostsSpec? Hosts { get; set; }
+
     /// <summary>An address beneath the endpoint that <b>Test</b> calls (a health or a cheap read), such as <c>/v1/ping</c>; none: the endpoint itself. A relative path, with no query: a key is never part of it.</summary>
     public string? TestPath { get; set; }
 

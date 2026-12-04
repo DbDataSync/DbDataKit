@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using System.Reflection;
 using DbDataKit.Connections;
+using DbDataKit.Jobs.Api;
 
 namespace DbDataKit.Jobs;
 

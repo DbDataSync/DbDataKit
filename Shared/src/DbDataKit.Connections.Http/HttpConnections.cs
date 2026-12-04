@@ -6,7 +6,14 @@ using DbDataKit.Secrets;
 namespace DbDataKit.Connections.Http;
 
 /// <summary>What a caller can give: a handler to send through instead of the platform's (a test's recorded answers), and a clock (a test's, to move past a token's expiry).</summary>
-public sealed record HttpConnectionOptions(HttpMessageHandler? InnerHandler = null, TimeProvider? Time = null, IRefreshTokenStore? RefreshTokens = null, Action<string, string>? ConsentLost = null, Action<string>? TokenRefreshed = null);
+public sealed record HttpConnectionOptions(HttpMessageHandler? InnerHandler = null, TimeProvider? Time = null, IRefreshTokenStore? RefreshTokens = null, Action<string, string>? ConsentLost = null, Action<string>? TokenRefreshed = null)
+{
+    /// <summary>Whether a connection whose <c>hosts.extra</c> holds <c>*</c> (an open connection) may be opened here; false by default, and the caller passes what its administrator set.</summary>
+    public bool AllowAnyHost { get; init; }
+
+    /// <summary>The setting that allows open connections where this caller runs, named in the refusal (<c>connections.allow_any_host: true in the Runner's server.yaml</c>); null: the refusal names no setting.</summary>
+    public string? AnyHostSetting { get; init; }
+}
 
 /// <summary>An <see cref="HttpClient"/> of a connection of kind <c>http</c>: its base address is the endpoint, every request signs in as the connection says, and the client's timeouts are the connection's.</summary>
 public sealed class HttpConnectionClient : IDisposable
@@ -15,9 +22,10 @@ public sealed class HttpConnectionClient : IDisposable
 
     private readonly string[] _secrets;
 
-    internal HttpConnectionClient(HttpClient client, ITokenSource? tokens, X509Certificate2? certificate, IReadOnlyList<string>? secrets = null)
+    internal HttpConnectionClient(HttpClient client, ITokenSource? tokens, X509Certificate2? certificate, IReadOnlyList<string>? secrets = null, HttpHostList? hosts = null)
     {
         Client = client;
+        Hosts = hosts;
         _tokens = tokens;
         Certificate = certificate;
         _secrets = [.. (secrets ?? []).Where(s => s.Length > 0)];
@@ -30,6 +38,9 @@ public sealed class HttpConnectionClient : IDisposable
     public string Redact(string? text) => SecretRedaction.Redact(text, _secrets);
 
     public HttpClient Client { get; }
+
+    /// <summary>The hosts the client may reach and sign in to (an API connection of kind <c>http</c>); null: every request goes where it is sent, signed in (a webhook, a report server).</summary>
+    public HttpHostList? Hosts { get; }
 
     /// <summary>How many times the token address of OAuth 2 was called by this client; 0 for another sign-in.</summary>
     public int TokenRequests => _tokens?.Fetches ?? 0;
@@ -63,13 +74,18 @@ public static class HttpConnections
         var time = options.Time ?? TimeProvider.System;
 
         var (composed, parts) = ComposeEndpoint(definition, secrets);
+        // an API's address is a base for relative paths (a trailing slash); a webhook's is the whole address, which a slash would change
+        var endpoint = composed.EndsWith('/') || composed.Contains('?', StringComparison.Ordinal) || definition.Webhook is not null ? composed : composed + "/";
+        var baseAddress = new Uri(endpoint);
+        // an API connection reaches the hosts its file lists and signs in to the marked ones only; a webhook and a report server keep their one address
+        var hosts = definition.KindName == ConnectionKinds.Http && definition.Webhook is null ? new HttpHostList(baseAddress, definition.Hosts) : null;
         X509Certificate2? certificate = null;
         HttpMessageHandler inner;
         if (options.InnerHandler is { } given) inner = given;
         else
         {
             if (spec.Method == "client_certificate") certificate = LoadCertificate(spec, secrets);
-            inner = Sockets(definition, certificate, WindowsCredentials(definition, composed, spec, secrets));
+            inner = Sockets(definition, certificate, WindowsCredentials(definition, composed, spec, secrets), hosts);
         }
 
         ITokenSource? tokens = spec.Method switch
@@ -78,11 +94,10 @@ public static class HttpConnections
             "oauth2_authorization_code" => new AuthorizationCodeTokenSource(definition.Name, spec, secrets, new HttpMessageInvoker(inner, disposeHandler: false), time, options.RefreshTokens, options.ConsentLost, options.TokenRefreshed),
             _ => null,
         };
-        var handler = new SignInHandler(spec, secrets, tokens, inner, time);
-        // an API's address is a base for relative paths (a trailing slash); a webhook's is the whole address, which a slash would change
-        var endpoint = composed.EndsWith('/') || composed.Contains('?', StringComparison.Ordinal) || definition.Webhook is not null ? composed : composed + "/";
-        var client = new HttpClient(handler) { BaseAddress = new Uri(endpoint), Timeout = TimeSpan.FromSeconds(definition.Timeouts.CommandS) };
-        return new HttpConnectionClient(client, tokens, certificate, [composed, .. parts]);
+        HttpMessageHandler handler = new SignInHandler(spec, secrets, tokens, inner, time, hosts is null ? null : hosts.SignsIn);
+        if (hosts is not null) handler = new HostListHandler(hosts, handler);
+        var client = new HttpClient(handler) { BaseAddress = baseAddress, Timeout = TimeSpan.FromSeconds(definition.Timeouts.CommandS) };
+        return new HttpConnectionClient(client, tokens, certificate, [composed, .. parts], hosts);
     }
 
     /// <summary>The address of a connection with its placeholders filled from the secrets (or the whole address when it is a secret), and the secret values used: the address is secret, and exists only in the call.</summary>
@@ -134,10 +149,13 @@ public static class HttpConnections
                 yield return new Uri(uri.GetLeftPart(UriPartial.Authority) + "/");
     }
 
-    private static SocketsHttpHandler Sockets(ConnectionDefinition d, X509Certificate2? certificate, ICredentials? credentials = null)
+    private static SocketsHttpHandler Sockets(ConnectionDefinition d, X509Certificate2? certificate, ICredentials? credentials = null, HttpHostList? hosts = null)
     {
         var handler = new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(d.Timeouts.ConnectS), PooledConnectionLifetime = TimeSpan.FromMinutes(5), AllowAutoRedirect = false };
-        if (certificate is not null) handler.SslOptions.ClientCertificates = [certificate];
+        if (certificate is not null && hosts is not null)
+            // the client certificate is a sign-in too: it is offered only to a host that gets the sign-in
+            handler.SslOptions.LocalCertificateSelectionCallback = (_, targetHost, _, _, _) => hosts.SignsIn(new UriBuilder(Uri.UriSchemeHttps, targetHost).Uri) ? certificate : null!;
+        else if (certificate is not null) handler.SslOptions.ClientCertificates = [certificate];
         if (credentials is not null) handler.Credentials = credentials;
         if (!d.Tls.EffectiveVerify) handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;
         else if (d.Tls.CaFile is { Length: > 0 } caFile)
@@ -175,4 +193,27 @@ public static class HttpConnections
             throw new ConnectionFailureException(new ConnectionFailure(ConnectionFailureKind.Tls, "client-certificate", HttpFailures.Engine), e);
         }
     }
+}
+
+/// <summary>
+/// Refuses a request whose address is not one the connection may reach (<see cref="HttpHostList"/>) before anything is sent: a request a caller makes, a paging link the API gave and the retry of either. The failure is a permanent
+/// <see cref="ConnectionFailureKind.Permission"/> with the code <c>address-outside-connection</c> (no entry covers the host), <c>host-denied</c> or <c>host-scheme</c>, and names no address.
+/// </summary>
+public sealed class HostListHandler(HttpHostList hosts, HttpMessageHandler inner) : DelegatingHandler(inner)
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (request.RequestUri is { IsAbsoluteUri: true } address && Code(hosts.Check(address)) is { } code)
+            throw new ConnectionFailureException(new ConnectionFailure(ConnectionFailureKind.Permission, code, HttpFailures.Engine));
+        return base.SendAsync(request, cancellationToken);
+    }
+
+    /// <summary>The failure code of a verdict that refuses, or null when the address is allowed.</summary>
+    public static string? Code(HttpHostVerdict verdict) => verdict switch
+    {
+        HttpHostVerdict.NotListed => "address-outside-connection",
+        HttpHostVerdict.Denied => "host-denied",
+        HttpHostVerdict.Scheme => "host-scheme",
+        _ => null,
+    };
 }
