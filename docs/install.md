@@ -203,6 +203,9 @@ listen: [https://0.0.0.0:7841, https://127.0.0.1:9443]   # a list: the server li
   environment variable. The first address of a list is the one a server reports to the console.
 - A file with `port` or `address` in place of `listen` is refused naming the file and the setting; there is no other spelling.
 - The Gateway has no top-level `listen`: Flight SQL's address is `flightsql.listen`, and a file, an environment variable or a flag that sets the top-level one is refused naming `flightsql.listen`.
+  A Gateway of an earlier release wrote the Flight SQL port it chose at its first start as a top-level `listen` (`listen: https://0.0.0.0:7821`). After
+  the upgrade that Gateway does not start, and its startup-failure file says to move the address under `flightsql:`. The Gateway never rewrites the
+  line itself: write `flightsql: { listen: https://0.0.0.0:7821 }` in `config/server.yaml` in its place and start the Gateway again.
 
 **The Gateway's listeners.** A Gateway has three listeners by default: the public HTTPS listener (`public.listen`), Flight SQL (`flightsql.listen`) and the management
 API (`management.listen`, on the loopback address). None has a fixed port. A listener with no `listen` takes the first free port of the Gateway's block, 7820 to
@@ -210,7 +213,14 @@ API (`management.listen`, on the loopback address). None has a fixed port. A lis
 on 7820, 7821 and 7822, or the next free ports, and on the same three after every restart. A module (`apps`, `identity`, `store`, `views`, `feeds`, `mcp`)
 has a `listen` of its own only when the administrator writes one (`apps.listen`, `rest.listen` for feeds); without it the module answers on the public listener.
 The PostgreSQL wire listener (`pgwire.listen`) is reserved the same way: it has no fixed port, 5432 included, and takes a free port of the block once
-its protocol is built; until then a Gateway whose `modules` lists `pgwire` does not start.
+its protocol is built. Its address is written like the others, such as `https://0.0.0.0:7823`. The wire protocol negotiates TLS on its own port, so
+`https` there means the listener requires TLS. Until the protocol is built, `pgwire` in `modules` is a configuration error:
+
+- `dbdatagateway config check` reports it, with exit code 2, before any start.
+- The Gateway does not start and exits with code 2 before it binds any port. The message reads "`pgwire` (the PostgreSQL wire listener) is in
+  `modules`, and its protocol is not built in this version of the Gateway, so the Gateway does not start with it."
+- A misspelled module (`modules: [flighsql]`) is refused as "`flighsql` is not a module of this server", and the fix lists the modules a Gateway can
+  start with. `pgwire` is not in that list.
 
 The ports step of the start checks every address of every listener. A port that another program holds, or that Windows excludes, fails the step, and the failure file
 names the port and the excluded ranges; the Gateway never moves a port it was given. A container sets the ports it publishes itself (`DBDATAKIT_Gateway__FlightSql__Listen=https://0.0.0.0:7821` in the image). The image does not set the public
@@ -222,6 +232,11 @@ from the group:
 
 - Its `config/server.yaml` names an address for the listener: that address, with the group's port.
 - It names none: the listener's default address, `0.0.0.0` (`127.0.0.1` for the management API), with the group's port.
+
+A first instance of an earlier release reported Flight SQL's port under the old name `listen`. A further Gateway of this release does not read that
+name: it takes the group's public and management ports and chooses a free port of the block for Flight SQL, such as 7823 where the first instance
+listens on 7821. Clients and a balancer set for 7821 then miss the new instance. Upgrade the first instance before you add another, or write the
+group's address in the new instance's `config/server.yaml` (`flightsql: { listen: https://0.0.0.0:7821 }`) before it joins.
 
 The instance writes the result to its `config/server.yaml` and its listeners start on it. If a port is taken on the new machine, the instance fails at
 the ports step naming the port, listens on nothing, and never picks another. So every instance of a group listens on the same ports, and a client or a

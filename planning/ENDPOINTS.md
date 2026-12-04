@@ -33,100 +33,27 @@ listens on the same ports (`docs/install.md`, "Ports"). A client set to an old p
 
 ## Proposed decisions
 
-### ENDPOINTS-P1: a new Gateway joining a group whose first instance runs the earlier release (default, awaiting the owner)
+### ENDPOINTS-P7: the management overview names every listener, not only Flight SQL's (awaiting the owner)
 
-**Context.** The join hands a further Gateway the ports of its group's first instance by the settings' names that instance reported. Flight SQL's
-setting is now `flightsql.listen`; an instance of the earlier release reported it as `listen`.
+**Context.** The management API's overview (`GET /api/v1/overview`) gives Flight SQL's addresses as `flightSql: { listen: [...] }`, and the console's
+Gateway overview shows them under the title. A Gateway has more listeners: the public listener (`public.listen`), where the identity home, apps,
+store, views, feeds and MCP answer under their paths; the management API (`management.listen`); and a module that has a `listen` of its own
+(`rest.listen`, `apps.listen`). The overview names none of them.
 
-**Scenario.** Group `sales` has one Gateway of the earlier release, which reported `listen: [https://0.0.0.0:7821]`. A second Gateway of this release
-joins `sales`. It takes the public and management ports of the group, finds no `flightsql.listen`, and chooses a free port of the block for Flight SQL,
-say 7823. Clients and a balancer set for 7821 do not reach the second instance until the first one is upgraded and joins again.
-
-**Options.**
-
-1. As built (the default): no bridge; the release note says a further Gateway does not take the Flight SQL port of a first instance on the earlier release.
-2. `TakeGroup` also reads a reported `listen` as `flightsql.listen`, and a removal task drops the bridge later.
-
-**Recommendation.** Option 1: the suite is before its first stable release, a group runs one release once upgraded, and option 2 is an adapter
-that needs its own removal task.
-
-### ENDPOINTS-P2: a top-level `listen` pinned by an earlier start is refused, not moved (default, awaiting the owner)
-
-**Context.** An earlier Gateway wrote the Flight SQL port it chose at its first start to `config/server.yaml` as a top-level `listen`. The
-refusal does not tell a line the Gateway wrote from one a person wrote.
-
-**Scenario.** A Gateway pinned `listen: https://0.0.0.0:7821` at its first start. After the upgrade it does not start; its startup-failure file reads
-"The Gateway's top-level `listen` is gone: Flight SQL's listener is set by `flightsql.listen` ...", and the administrator rewrites the line as
-`flightsql: { listen: https://0.0.0.0:7821 }`.
+**Scenario.** An administrator opens a Gateway in the console to send a colleague the address of an app. The overview says "serving Flight SQL on
+https://0.0.0.0:7821". The public listener's 7820, where the app is at `/apps/sales/`, is not on the screen; the administrator opens Settings, or
+`config/server.yaml` on the Gateway's machine, to find it.
 
 **Options.**
 
-1. As built (the default): refuse it like a hand-written one; the release note says how to move the line.
-2. At start, move a top-level `listen` under `flightsql:` in `server.yaml` and log the change.
+1. Keep the overview to Flight SQL's addresses, as built.
+2. Add each listener under the name of its setting, in the shape Flight SQL has now: `public: { listen }`, `management: { listen }` and, for a module
+   with a listener of its own, `<module>: { listen }` (`rest` for feeds). The console's overview lists each listener with its addresses, and for the
+   public listener the path of each module.
+3. One list, `listeners: [{ name, listen, paths }]`, which a new kind of listener (`pgwire`) joins without a new field.
 
-**Recommendation.** Option 1: the Gateway never rewrites a setting silently, and the message says exactly what to write.
-
-### ENDPOINTS-P3: the management overview keeps its field name `listen` (default, awaiting the owner)
-
-**Context.** The management API's overview (`GatewayActivity`) has a field `listen` with Flight SQL's addresses, which the console's Gateway screen
-shows. It now reads `flightsql.listen`.
-
-**Scenario.** An administrator opens a Gateway in the console; the overview call answers `"listen": ["https://0.0.0.0:7821"]`, and the screen shows
-it as Flight SQL's address, unchanged.
-
-**Options.**
-
-1. As built (the default): keep the field `listen`, so the console and any script that reads the overview are unchanged.
-2. Rename it `flightSql.listen` (or nest it as `flightSql: { listen }`) with a management API version change and the console's screen following.
-
-**Recommendation.** Option 1 now; rename it in the next change that bumps the management API version anyway.
-
-### ENDPOINTS-P4: `pgwire` in `modules` is a configuration error with exit code 2 (default, awaiting the owner)
-
-**Context.** While its protocol is not built, a Gateway that lists `pgwire` does not start. The refusal could be a configuration error or a failed
-step of the start.
-
-**Scenario.** An administrator writes `modules: [flightsql, pgwire]`. The Gateway exits with code 2, like any configuration error, and
-`dbdatagateway config check` reports the same message before any start: "`pgwire` (the PostgreSQL wire listener) is in `modules`, and its protocol
-is not built in this version of the Gateway, so the Gateway does not start with it."
-
-**Options.**
-
-1. As built (the default): a configuration error on `modules`, found before any port is bound and by `config check`.
-2. A failure of the listeners step of the start, written to the startup-failure file with the step's name.
-
-**Recommendation.** Option 1: it is found earliest, and `config check` catches it before a restart.
-
-### ENDPOINTS-P5: `pgwire` is left out of the modules a hint suggests (default, awaiting the owner)
-
-**Context.** A name in `modules` that is no module is refused with a fix listing the modules to choose from.
-
-**Scenario.** An administrator writes `modules: [flighsql]`. The message says "`flighsql` is not a module of this server" and its fix lists
-"Use flightsql, identity, ...", without `pgwire`.
-
-**Options.**
-
-1. As built (the default): leave `pgwire` out of the hint while it cannot run.
-2. List it, marked as reserved.
-
-**Recommendation.** Option 1: a hint should offer only what the Gateway can start with.
-
-### ENDPOINTS-P6: the scheme of a chosen `pgwire.listen` is `https`, as a placeholder (default, awaiting the owner)
-
-**Context.** A listener's address is read by `ListenUrl`, which takes `http` and `https` only. The PostgreSQL wire protocol is plain TCP that
-negotiates TLS on the same port, so neither scheme says what it is. While the module refuses to start, the address is never chosen or written. The
-Gateway's settings screen in the console has no field for `pgwire.listen` yet.
-
-**Scenario.** Once the protocol is built, a Gateway with `modules: [flightsql, pgwire]` and no `pgwire.listen` would pin
-`pgwire: { listen: https://0.0.0.0:7823 }` at its first start.
-
-**Options.**
-
-1. As built (the default): `https` stands for "TLS required"; the task that builds the protocol keeps it or changes it.
-2. A `tcp` scheme in `ListenUrl` (`tcp://0.0.0.0:7823`), with TLS set by the Gateway's `tls` section.
-3. Decide nothing now; the task that builds the protocol writes the address form and adds the settings screen's field.
-
-**Recommendation.** Option 3: the address form belongs with the protocol, and nothing reads it before then.
+**Recommendation.** Option 2: each field is named like the setting an administrator edits, so the screen and `config/server.yaml` use the same
+words, and the overview's reader already reads `flightSql.listen` that way.
 
 ## Open designs
 
