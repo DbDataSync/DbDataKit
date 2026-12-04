@@ -130,7 +130,8 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
   Store, views and feeds already follow it; the identity home's API becomes `/-/identity/api/v1/...`.
 - **The app frame's calls are per instance under `/-/`.** The token, data, storage and about calls are at `/-/apps/<instance>/api/v1/token`,
   `/data/...`, `/storage` and `/about` on every name, so each instance's session cookie stays limited to its own path and a bound name's root is
-  entirely the app's.
+  entirely the app's. The app's own files, which the frame loads in its sandboxed frame, are at `/-/apps/<instance>/_app/...` on every name; at a
+  bound name's `/` the app frame answers.
 
 ## What exists today
 
