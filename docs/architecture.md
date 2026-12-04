@@ -168,6 +168,11 @@ Each service's program only runs and configures its service. Everything else is 
   Workspace's tests and Sync's scripts still run in the services' own processes.
 - **Planned.** Administrators can turn on settings that block chosen risky actions, such as reading production while authoring. Today every
   risky action a person has access to is allowed with a warning.
+- **Planned.** The Gateway's public listener is one front door with a fixed layout. Every module is under `/-/<module>` (identity, store, views,
+  feeds, MCP, apps, and the health checks), so nothing an app or an administrator names can hide one; everything outside `/-/` belongs to apps. One
+  list of host names for the group, with wildcard entries and a certificate per name, replaces the separate host settings; one name is marked as the
+  sign-in host and one as the default app host. A host binding puts an app instance, portals included, at the root of a name on the list. The
+  management listener keeps its own certificate, outside the list.
 
 ## Where the conventions live
 
