@@ -194,6 +194,9 @@ public sealed class OperationPipeline
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(caller);
         var call = new Call(operation, caller);
+        // the value of the input that names what the call acts on is read before anything is decided and is the only value of the input kept, so a refused call's entry names its target too
+        if (input is JsonObject named && operation.TargetInput.FirstOrDefault(name => named[name] is JsonValue) is { } targetName && named[targetName] is JsonValue targetValue)
+            call.Named = (targetName, targetValue.TryGetValue<string>(out var text) ? text : targetValue.ToJsonString());
 
         // what an agent runs through decides which rules hold for it: an agent's caller without it is a fault of the code that made the caller, so nothing runs
         if (caller.IsAgent && string.IsNullOrWhiteSpace(caller.Via))
@@ -215,8 +218,6 @@ public sealed class OperationPipeline
         catch (JsonException ex) { return Refuse(call, OperationErrorKinds.Input, $"The input of '{operation.Name}' could not be read: {ex.Message} Nothing ran."); }
         if (operation.ChannelInput is { } channelInput && given[channelInput] is JsonValue channelValue && channelValue.TryGetValue<string>(out var channel))
             call.Caller = caller = caller with { Channel = channel };
-        if (operation.TargetInput.FirstOrDefault(name => given[name] is JsonValue) is { } targetName && given[targetName] is JsonValue targetValue)
-            call.Named = (targetName, targetValue.TryGetValue<string>(out var text) ? text : targetValue.ToJsonString());
 
         if (caller.IsAgent)
         {
@@ -345,7 +346,7 @@ public sealed class OperationPipeline
 
         public string? Approval { get; set; }
 
-        /// <summary>The input property that names what the call acts on (<see cref="Operation.TargetInput"/>) and its value, once the input is read.</summary>
+        /// <summary>The input property that names what the call acts on (<see cref="Operation.TargetInput"/>) and its value, read before the call is decided.</summary>
         public (string Name, string Value)? Named { get; set; }
 
         public IReadOnlyList<OperationObject> Objects { get; set; } = [];

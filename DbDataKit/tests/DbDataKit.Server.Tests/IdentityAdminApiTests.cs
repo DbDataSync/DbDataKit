@@ -175,11 +175,12 @@ public sealed class IdentityAdminApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, refused.Status);
         Assert.StartsWith("'group create' needs the role 'admin', and grace holds ", (string)refused.Body!["error"]!);
 
-        // the operation writes the home's audit: the click as one entry with the group's name as its target, the refusal as another, the reads not at all
+        // the operation writes the home's audit: the click as one entry with the group's name as its target, the refusal as another naming the group it would have made, the reads not at all
         var entries = AuditEntries();
         Assert.Equal(2, entries.Count);
         Assert.All(entries, e => Assert.Equal(("group.create", "grace"), ((string)e["command"]!, (string)e["userId"]!)));
         Assert.Equal(("Auditors", "ok"), ((string?)entries[0]["target"], (string)entries[0]["outcome"]!));
+        Assert.Equal("Others", (string?)entries[1]["target"]);
         Assert.StartsWith("role: 'group create' needs the role 'admin'", (string)entries[1]["outcome"]!);
     }
 

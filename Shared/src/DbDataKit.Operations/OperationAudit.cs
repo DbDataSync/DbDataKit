@@ -17,7 +17,7 @@ public sealed record OperationAuditEntry(DateTimeOffset At, string Operation, Op
     /// <summary>
     /// What the call acted on: the name of the first object its needs name (<see cref="DbDataKit.Operations.Operation.Needs"/>, <c>sales</c> for a project), or, for an operation whose needs name no
     /// object, the value of the input property the operation names as its target (<see cref="DbDataKit.Operations.Operation.TargetInput"/>), as text (<c>n7</c> for <c>{"id":"n7","title":"Q3"}</c>).
-    /// Null when there is neither, or the call was refused before the input was read.
+    /// The value is read before the call is decided, so a refused call's entry names it as the entry of one that ran does. Null when there is neither.
     /// </summary>
     public string? Target { get; init; }
 
