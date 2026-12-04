@@ -103,6 +103,8 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
   name, so the prefix is the only reserved path. Module names under it are fixed; an administrator cannot rename them. The whole public listener may
   sit under one base path instead (for example `/data`, giving `/data/-/store/...` and apps under `/data/...`), for a Gateway behind a proxy that
   serves it at a sub-path.
+- **Health is a module path too.** On the public listener the health checks are at `/-/health/live` (and `/-/health/ready`), with no exception to the
+  rule. The console, Workspace and Runner keep `/health/live` at their root, since nothing on them can collide with it.
 
 ## What exists today
 
