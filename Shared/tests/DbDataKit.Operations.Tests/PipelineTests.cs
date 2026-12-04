@@ -386,6 +386,34 @@ public sealed class PipelineTests
     }
 
     [Fact]
+    public async Task The_detail_inputs_go_into_the_details_whether_the_call_ran_or_was_refused()
+    {
+        var audit = new OperationAuditLog();
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Audit = audit });
+        var share = new Operation<NoteSearchInput, NoteList>("note", "share", "Shares a channel's notes with a person", EffectClass.RepoFilesOnly, (_, _, _) => Task.FromResult(new NoteList([])))
+        {
+            TargetInput = ["prefix"],
+            DetailInput = ["channel"],
+        };
+
+        await pipeline.InvokeAsync(share, OperationCaller.Of("ana", ["author"], OperationConnection.Web), new JsonObject { ["channel"] = "prod", ["prefix"] = "bo" });
+        await pipeline.InvokeAsync(share, OperationCaller.Of("vic", ["viewer"], OperationConnection.Web), new JsonObject { ["channel"] = "dev", ["prefix"] = "bo" });
+
+        Assert.Equal([OperationAuditOutcomes.Ran, OperationErrorKinds.Role], audit.Entries.Select(e => e.Outcome));
+        Assert.Equal("bo", audit.Entries[0].Target);
+        Assert.Equal([["channel 'prod'"], ["channel 'dev'"]], audit.Entries.Select(e => e.Details));
+    }
+
+    [Fact]
+    public void The_catalog_refuses_a_detail_input_that_is_not_text_or_a_number_or_is_also_a_target()
+    {
+        var bad = new Operation<NoteAddInput, Note>("note", "tag", "Tags a note", EffectClass.RepoFilesOnly, (_, _, _) => Task.FromResult(new Note("n1", "t", 0, [], false, "ana"))) { DetailInput = ["tags"] };
+        Assert.Equal("The operation 'note tag' says its audit details name 'tags', and its input has no text or number property of that name.", OperationCatalog.Problem(bad));
+        var both = new Operation<NoteAddInput, Note>("note", "tag", "Tags a note", EffectClass.RepoFilesOnly, (_, _, _) => Task.FromResult(new Note("n1", "t", 0, [], false, "ana"))) { TargetInput = ["title"], DetailInput = ["title"] };
+        Assert.Equal("The operation 'note tag' names a detail input twice, or as a target input too.", OperationCatalog.Problem(both));
+    }
+
+    [Fact]
     public void The_catalog_refuses_a_target_input_that_is_not_text_or_a_number_or_is_named_twice()
     {
         var tags = new Operation<NoteAddInput, Note>("note", "tag", "Tags a note", EffectClass.RepoFilesOnly, (_, _, _) => Task.FromResult(new Note("n1", "t", 0, [], false, "ana"))) { TargetInput = ["title", "tags"] };

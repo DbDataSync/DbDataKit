@@ -49,16 +49,20 @@ public sealed class RelayedOperationTests
     {
         var invite = new Operation<NoteSearchInput, Removed>("note", "share", "Shares a note", EffectClass.RepoFilesOnly, (_, _, _) => Task.FromResult(new Removed("n1")))
         {
-            TargetInput = ["prefix", "channel"],
+            TargetInput = ["prefix"],
+            DetailInput = ["channel"],
             AsksEveryTime = true,
         };
         var description = OperationDescriptions.Of(invite);
-        Assert.Equal("""["prefix","channel"]""", description["target_input"]!.ToJsonString());
+        Assert.Equal(("""["prefix"]""", """["channel"]"""), (description["target_input"]!.ToJsonString(), description["detail_input"]!.ToJsonString()));
 
         var relayed = RelayedOperation.From(description, "runner-east", (_, _, _) => Task.FromResult(new JsonObject())).Operation!;
 
-        Assert.Equal(["prefix", "channel"], relayed.TargetInput);
+        Assert.Equal(["prefix"], relayed.TargetInput);
+        Assert.Equal(["channel"], relayed.DetailInput);
         Assert.True(relayed.AsksEveryTime);
+        description["detail_input"] = "channel";
+        Assert.Contains("gives its detail input as other than a list of names", RelayedOperation.From(description, "runner-east", (_, _, _) => Task.FromResult(new JsonObject())).Problem);
         description["target_input"] = "prefix";
         Assert.Contains("gives its target input as other than a list of names", RelayedOperation.From(description, "runner-east", (_, _, _) => Task.FromResult(new JsonObject())).Problem);
     }

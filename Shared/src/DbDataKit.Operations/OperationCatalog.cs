@@ -59,6 +59,10 @@ public sealed partial class OperationCatalog
         if (operation.TargetInput.FirstOrDefault(target => !IsScalar(input["properties"]?[target])) is { } notScalar)
             return $"The operation '{operation.Name}' says its input names its target in '{notScalar}', and its input has no text or number property of that name.";
         if (operation.TargetInput.Distinct(StringComparer.Ordinal).Count() != operation.TargetInput.Count) return $"The operation '{operation.Name}' names a target input twice.";
+        if (operation.DetailInput.FirstOrDefault(detail => !IsScalar(input["properties"]?[detail])) is { } notScalarDetail)
+            return $"The operation '{operation.Name}' says its audit details name '{notScalarDetail}', and its input has no text or number property of that name.";
+        if (operation.DetailInput.Distinct(StringComparer.Ordinal).Count() != operation.DetailInput.Count || operation.DetailInput.Intersect(operation.TargetInput, StringComparer.Ordinal).Any())
+            return $"The operation '{operation.Name}' names a detail input twice, or as a target input too.";
         foreach (var need in operation.Needs)
         {
             if (need.InputType is { } type && type != operation.InputType)

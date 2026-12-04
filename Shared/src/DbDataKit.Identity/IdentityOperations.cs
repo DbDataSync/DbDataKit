@@ -167,11 +167,11 @@ public sealed class IdentityOperations(StateDatabase state, string publicUrl, Ac
 
     public Operation<GroupMemberInput, IdentityMember> GroupMemberAdd => new("group", "member-add", "Adds a person to a group, so they hold its roles", EffectClass.RepoFilesOnly,
         (_, input, _) => Task.FromResult(AddMember(input)))
-    { Needs = Admin, TargetInput = ["group", "user"], AsksEveryTime = true };
+    { Needs = Admin, TargetInput = ["user"], DetailInput = ["group"], AsksEveryTime = true };
 
     public Operation<GroupMemberInput, IdentityMember> GroupMemberRemove => new("group", "member-remove", "Takes a person out of a group, and with it the group's roles", EffectClass.RepoFilesOnly,
         (_, input, _) => Task.FromResult(RemoveMember(input)))
-    { Needs = Admin, TargetInput = ["group", "user"], AsksEveryTime = true };
+    { Needs = Admin, TargetInput = ["user"], DetailInput = ["group"], AsksEveryTime = true };
 
     // ---- role assignments ----
 
