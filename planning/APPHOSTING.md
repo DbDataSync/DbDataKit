@@ -87,6 +87,13 @@ paths answer 404.
 Open, about path shape: store, views and feeds already put `/api/v1` under their module path; MCP has no API marker, identity mixes pages with
 `/identity/api/...`, and the apps module mixes the app frame with API calls such as `/_token` and `/_data` under each instance's path.
 
+## Design
+
+- **One list of host names for the group.** It replaces `tls.hostnames`. The Gateway answers each name on the list, and every name serves the modules.
+  Each name has its certificate: the self-signed certificate covers every name on the list by default, or an administrator gives one per name. A host
+  binding adds something to a name on the list: an app instance at its root, or the Flight SQL listener. `apps.domain` stays as the pattern for app
+  subdomains. `identity.publicUrl` and `apps.publicUrl` become a choice of a name from the list. Every bound name is on the list, so a name cannot be taken by an app without the administrator adding it there.
+
 ## What exists today
 
 - App address bindings on the apps listener (`AppAddress`, `AppAddresses`: name, kind, path, certificate secrets, primary; `app-instance` format 2),
