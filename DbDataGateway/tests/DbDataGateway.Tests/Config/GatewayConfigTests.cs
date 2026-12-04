@@ -139,9 +139,10 @@ public sealed class ShippedFilesTests
     }
 
     [Fact]
-    public void Existing_pascal_case_files_without_a_version_keep_working_unchanged()
+    public void A_pascal_case_file_without_a_version_is_read_as_version_1_with_the_warn_classifier()
     {
-        // A file as written by any earlier release: PascalCase keys, no SchemaVersion.
+        // PascalCase keys and no SchemaVersion, as earlier releases wrote them; Flight SQL's listener is under FlightSql
+        // (a top-level Listen is refused, which ListenerPinningTests checks).
         var load = ConfigTestSupport.LoadJson("""
             { "Gateway": {
                 "FlightSql": { "Listen": "https://0.0.0.0:8815" },
@@ -166,7 +167,7 @@ public sealed class CaseInsensitiveBindingTests
     {
         var root = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["gateway:LISTEN:0"] = "https://127.0.0.1:9100",
+            ["gateway:FLIGHTSQL:LISTEN:0"] = "https://127.0.0.1:9100",
             ["GATEWAY:auth:allowpassthrough"] = "False",   // the stock provider spelled booleans like this
             ["Gateway:LogSql"] = "TRUE",
             ["Gateway:DataSources:Erp:PROVIDER"] = "DuckDb",
@@ -178,7 +179,7 @@ public sealed class CaseInsensitiveBindingTests
         Assert.False(load.Value.Auth.AllowPassThrough);
         Assert.True(load.Value.LogSql);
         Assert.True(load.Value.DataSources.ContainsKey("erp"));   // lookups stay case-insensitive
-        Assert.Equal("memory", load.Detail.Merged.Origins().First(o => o.Path == "Listen[0]").File);
+        Assert.Equal("memory", load.Detail.Merged.Origins().First(o => o.Path == "FlightSql.Listen[0]").File);
     }
 
     [Fact]
@@ -193,7 +194,7 @@ public sealed class CaseInsensitiveBindingTests
         Assert.Equal(9002, DbDataGateway.Server.Hosting.GatewayListeners.Parsed(load.Value!.FlightSql.Listen).First().Port);
         Assert.Equal("127.0.0.1", DbDataGateway.Server.Hosting.GatewayListeners.Parsed(load.Value!.FlightSql.Listen).First().Address.ToString());
         var origins = GatewayConfig.Show(load).ToDictionary(e => e.Path);
-        Assert.Equal("memory", origins["Listen[0]"].Source);
+        Assert.Equal("memory", origins["FlightSql.Listen[0]"].Source);
     }
 }
 
