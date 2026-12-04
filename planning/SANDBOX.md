@@ -964,17 +964,6 @@ From SYNCAUTHORING's "Outside a replication, later": the Connections list and a 
 
 ## Proposed decisions
 
-### SANDBOX-P64: where an administrator allows an open HTTP connection
-
-Default, awaiting the owner. An open connection (`hosts.extra: ["*"]`) opens on a Runner only when its `server.yaml` says
-`connections.allow_any_host: true`, for every open connection on that Runner; any other Runner refuses it with `any-host-not-allowed`,
-naming the setting. The console saves such a file with the warning `DBD-CONN-018` and labels it "Reaches any host" on its Connections
-screen. Example: Ana saves `scraper` with `extra: ["*"]`; its runs fail on the Runner until its administrator adds the line, and from
-then on every open connection opens there. Options: (a) as built, one setting per Runner; (b) an administrator allows each open
-connection by name, recorded and audited like an unsandboxed version (`PUT /api/v1/posture-choices`, scope the connection); (c) the
-console refuses to save an open connection unless its own settings allow it. Recommendation: (a) now, (b) if open connections turn out
-to be common enough that a per-Runner switch is too wide.
-
 ### SANDBOX-P65: the hosts the sign-in goes to
 
 Default, awaiting the owner. The endpoint's host always gets the sign-in, and `hosts.sign_in` adds hosts to it; each entry must be a
