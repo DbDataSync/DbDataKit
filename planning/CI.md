@@ -190,6 +190,22 @@ Open questions:
 - Should `solution` build with JDBC left out and no cache, so the jars are fetched only where their tests run?
 - Should `check_jdbc_cache.py` change from "a job that builds the project uses the cache" to "only a job that runs the JDBC tests builds it"?
 
+### Pinning Actions and scanning dependencies
+
+**Later** (the owner, 2026-12-04: move the old reviews' findings to open designs). What: the workflows under `.github/` name about 160 actions by a
+mutable version tag (`actions/checkout@v7` and the like), none by commit SHA. There is no `.github/dependabot.yml`, no step that runs
+`dotnet list package --vulnerable`, and `NuGetAudit` is not configured, so only the SDK's default audit at restore looks at known vulnerabilities.
+
+Why here: a moved tag runs new code in every CI job, with the job's token, without a change in this repository; and a vulnerable NuGet package is
+noticed only if the default audit catches it.
+
+Open questions:
+
+- Pin actions by commit SHA? If so, how are the pins kept current (Dependabot, Renovate, or a scheduled job of our own), and does
+  `docs/ci-lessons.md` get a rule and a check for new uses?
+- Which dependency scan runs, and where: `NuGetAudit` settings in `Directory.Build.props` (all packages, failing at which severity), a
+  `--vulnerable` step in the weekly run, Dependabot alerts, or several?
+
 ## Proposed decisions
 
 ### CI-P31: the bounds of the MSI install test's waits (default, awaiting the owner)
