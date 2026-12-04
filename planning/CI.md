@@ -33,8 +33,9 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
   `ci:full` label. Only Build uses it.
 - **Tier 3 and the promotion of `next`** (`docs/ci-lessons.md`, "The promotion run"): the workflow **Promotion** runs every suite with every leg
   (Build's full conformance included) on `next` twice a day and by hand, lists the tests retried in the last week, and fast-forwards `main` to
-  the tested commit when it is green. A stable release refuses a commit without a green tier 3 run. A push to `main` or `next` still runs every
-  leg; the repository variable `DBDATAKIT_CI_PUSH_AFFECTED` switches pushes to what their pull request ran.
+  the tested commit when it is green. When sessions pushed only planning and docs to `main` during the run, it pushes a merge of the tested
+  commit and `main` instead, and brings that merge into `next`; when `main` gained code, it refuses. A stable release refuses a commit without
+  a green tier 3 run. A push to `main` or `next` still runs every leg; the repository variable `DBDATAKIT_CI_PUSH_AFFECTED` switches pushes to what their pull request ran.
 - **Windows legs** run on every push in seven workflows: the Gateway, Runner, Sync, Shared, `dist`, and two in `dist-msi`. On a pull request they
   run only when a Windows-specific project or file changed.
 - **Flakes:** recorded in `docs/ci-lessons.md` and rerun by the reviewer; `docs/ci-flakes.md` starts the tracked list.
@@ -130,7 +131,6 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-28 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-28" (first seen 2026-12-02, on the pull request of `work/sandbox`, #552): in the job `sandbox-wslc`, the wslc probe run as the service `WslcProbe` under a local account with its session storage in the account's profile stopped writing after its container timings, so `session.Terminate()` of the wslc SDK (`Program.cs` of `DbDataKit.Sandbox.WslcProbe`) is the first step to suspect; the service ran until `Wait-Service` gave up at 600 s. Windows servicing (Windows Modules Installer) ran on the runner at the same time. Find whether `Terminate` hangs, give the step a timeout of its own that writes what it was waiting on into the report, and make the check fail with that line rather than after 600 s | none | S | the cause is named in the fix's commit, or the probe reports the step that hung; its entry says "fix merged" |
 | CI-32 | GitHub has started none of this repository's scheduled workflows since 2026-12-02 04:23 UTC (Promotion, Status page, Backup branch cleanup, the Build conformance run), and turning each workflow off and on again did not help. Until it is fixed, a Claude scheduled task ("DbDataKit: start promotion, status and branch cleanup", 03:41 and 15:41 UTC) starts Promotion with the same check as its `start` job, and dispatches Status page and Backup branch cleanup. Find why the schedules stopped (the default branch's workflow files, the repository's Actions settings, GitHub's own notices on inactive or throttled schedules) and fix it; then remove the scheduled task, and say in `docs/ci-lessons.md` what stopped the schedules | none | S | each scheduled workflow has started on its own schedule for two days in a row (the runs' `event` is `schedule`), and the Claude scheduled task is deleted |
 | CI-33 | **The Shared suite fits its Windows job.** `shared / dbdatakit / DbDataKit (windows-latest)` (`.github/workflows/_shared.yml`, `timeout-minutes: 25`; its comment still says Windows takes 6 minutes) was cancelled at its limit on the pull request of `work/batch-6`, #576, run 47173042682 attempt 1, after its tests had passed (`failed: 0`), in the post-step of `setup-dotnet` (`docs/ci-flakes.md`). Durations of that job on Windows on 2026-12-03 (job / Test step, minutes): run 47061366035 18/14, 47076128890 20/14, 47139739726 18/12, 47148100455 15/11, 47159076675 18/15, 47173042682 25/19.7 (Restore 1.5, Build 2.3); Linux in the same run 16.5. Measure which test projects take the time on Windows (the per-project times of the Test step), then split the suite into two or more Windows jobs by project, or raise the limit with the measured time and a margin written beside it; update the comment's observed times either way | none | S | the Windows Shared jobs of five pull request runs in a row end in at most two thirds of their limit, read from the runs' job times and named in the commit; the flake's entry says "fix merged" |
-| CI-34 | **Promotion merges planning pushed during the run.** **Fast-forward main** in `promotion.yml` refuses when `main` has commits the tested commit lacks (run 47195153939: "main (65ea6f670...) has commits that the tested commit 7f944d961 lacks"), and sessions push planning and docs to `main` during every run of more than an hour. When each of those commits changes only planning and docs (`PRODUCT_IGNORE`), the step pushes a merge of the tested commit and `main` to `main` and brings it into `next`; when one changes code, it refuses as before; its log says which way it went and lists the commits | none | S | `scripts/tests/test_promotion.py` covers a fast-forward, a merge of planning and docs, a code commit refused, a conflict refused and a merge commit on `main` that changes code refused, on repositories it makes; the push itself is checked by the first green run on `next` after a planning push to `main` during it |
 
 ## Open designs
 
@@ -227,6 +227,39 @@ stopping. The install never ends, and nothing says why.
 3. As 2, but a stop that runs out fails the install, which rolls back and keeps the old version running.
 
 **Recommendation.** Option 2: an upgrade always ends, and the installer's log says what was slow.
+
+### CI-P33: a release of the merge the promotion run pushed (awaiting the owner)
+
+**Context.** When sessions pushed planning or docs to `main` during a promotion run, the run pushes a merge of the tested commit and `main`. The run
+pushes it with its own token, and such a push starts no workflow, so the merge has no Repository checks run. The gate of a stable release
+(`scripts/promotion.py require-green`) accepts a commit that changes only planning and docs since a tier 3 run only when the commit's own Repository
+checks run is green.
+
+**Scenario.** The run merges at 05:10 and `main` is the merge. At 05:20 Ana starts a stable release of `main`. The release stops at "Require a green
+tier 3 run" with "... has no successful 'Repository checks' run. Wait for it or dispatch it." Any later planning push to `main` gets its own
+Repository checks run, so a release of that later commit passes.
+
+**Options.**
+
+1. As built: Ana runs `gh workflow run repo-checks.yml --ref main` and releases when it is green.
+2. After it pushes a merge, the job dispatches Repository checks on `main` (the job needs `actions: write`, as the job `start` already has), so the
+   merge is ready to release about ten minutes later.
+
+**Recommendation.** Option 2: one dispatch, and a release of `main` right after a promotion never stops on a missing run.
+
+### CI-P34: the name of the job that moves main (default, awaiting the owner)
+
+**Context.** The last job of **Promotion** is named "Fast-forward main". It now pushes either the tested commit (a fast-forward) or a merge of the
+tested commit and `main`.
+
+**Scenario.** A run merges. The run's page shows the job "Fast-forward main", and its summary says "Moved `main` from ... to ... by merge".
+
+**Options.**
+
+1. As built: keep "Fast-forward main", the name `docs/ci-lessons.md`, the subject and people already search for.
+2. Rename it "Move main to the tested commit", and change the rows of `docs/ci-lessons.md` that name it.
+
+**Recommendation.** Option 1: the summary says which way it went, and the old name finds every row that helps.
 
 ## Shared areas touched
 
