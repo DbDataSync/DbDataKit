@@ -373,7 +373,7 @@ internal sealed class GrpcRunBackend : IRunBackend, IAsyncDisposable
 
     // ---- payloads
 
-    public PayloadRef GetPayload(Guid id)
+    public IPayload GetPayload(Guid id)
     {
         var info = Call(h => _client.StatPayload(new PayloadRequest { PayloadId = id.ToString("D") }, h));
         return new PayloadRef(id, info.Size, info.Sha256.Length == 0 ? null : info.Sha256, info.MediaType.Length == 0 ? null : info.MediaType, OpenPayload);

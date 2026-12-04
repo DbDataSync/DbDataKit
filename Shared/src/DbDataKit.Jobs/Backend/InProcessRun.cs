@@ -172,7 +172,7 @@ internal sealed class InProcessRun : IRunBackend
 
     // ---- payloads, log
 
-    public PayloadRef GetPayload(Guid id)
+    public IPayload GetPayload(Guid id)
     {
         var info = _payloads.Get(id) ?? throw new InvalidOperationException($"The payload {id} does not exist.");
         return new PayloadRef(info.Id, info.Size, info.Sha256, info.MediaType, OpenPayload);

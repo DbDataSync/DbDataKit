@@ -23,6 +23,7 @@ internal static class RoslynHelper
         using System.Threading;
         using System.Threading.Tasks;
         using DbDataKit.Jobs;
+        using DbDataKit.Jobs.Api;
 
         public sealed class P : Progress { [Checkpoint] public DateTimeOffset At { get; set; } [State] public string? Cursor { get; set; } }
         public static class S
