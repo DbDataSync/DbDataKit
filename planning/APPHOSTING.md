@@ -34,7 +34,7 @@ on real hosts.
 | listener | A port the Gateway accepts connections on, with its own addresses (IP and port), protocol and rules. |
 | public listener | The HTTPS listener for browsers and HTTP APIs. |
 | module | A built-in Gateway feature served on the public listener: identity, store, views, feeds, MCP, apps. |
-| module path | The path a module is served under, set by an administrator. |
+| module path | The path a module is served under: `/-/<module>`, after the listener's base path if one is set. |
 | app | An authored, packaged web application. |
 | app instance | One publication of an app, with its settings, data bindings, roles and host bindings. |
 | portal | An app that frames other app instances under one header and home page. |
@@ -42,7 +42,7 @@ on real hosts.
 | app frame | The Gateway's page at an instance's address: it runs the app in a sandboxed frame, hands it tokens, and draws the header around it. |
 | default portal | How the app frame draws its header and home when the portal an instance belongs to cannot be used, for example when it is not approved: plain suite styling instead of the portal's. |
 | console shell | The console's own web interface. It has nothing to do with apps. |
-| reserved names | Names and paths an app, mount path or binding may not take, because a module or the Gateway uses them. |
+| reserved names | Names and paths an app, mount path or binding may not take: the `/-/` prefix, where the modules live. |
 | ownership check | Proof that the organisation controls a host name before a binding takes it. |
 | trusted proxy | A proxy or load balancer in front of the Gateway whose forwarded headers are believed. |
 | sign-in return address | The address the identity home sends a person back to after sign-in. |
@@ -98,6 +98,11 @@ Open, about path shape: store, views and feeds already put `/api/v1` under their
 - **Two marks on the list.** The sign-in host is the identity home's address: the issuer apps check and the name passkeys are tied to, so moving it
   makes every person register their passkeys again. The default app host is where links to apps point when no request gives a name. They may be the
   same name. They replace `identity.publicUrl` and `apps.publicUrl`.
+- **Modules live under `/-/`, apps own every other path.** On every name, bound or not, each module is at `/-/<module>` (`/-/identity`,
+  `/-/store`, `/-/views`, `/-/feeds`, `/-/mcp`, `/-/apps`), so no app, mount path or binding can hide a module. `-` cannot start an app or instance
+  name, so the prefix is the only reserved path. Module names under it are fixed; an administrator cannot rename them. The whole public listener may
+  sit under one base path instead (for example `/data`, giving `/data/-/store/...` and apps under `/data/...`), for a Gateway behind a proxy that
+  serves it at a sub-path.
 
 ## What exists today
 
