@@ -264,25 +264,6 @@ stopping. The install never ends, and nothing says why.
 
 **Recommendation.** Option 2: an upgrade always ends, and the installer's log says what was slow.
 
-### CI-P33: a release of the merge the promotion run pushed (awaiting the owner)
-
-**Context.** When sessions pushed planning or docs to `main` during a promotion run, the run pushes a merge of the tested commit and `main`. The run
-pushes it with its own token, and such a push starts no workflow, so the merge has no Repository checks run. The gate of a stable release
-(`scripts/promotion.py require-green`) accepts a commit that changes only planning and docs since a tier 3 run only when the commit's own Repository
-checks run is green.
-
-**Scenario.** The run merges at 05:10 and `main` is the merge. At 05:20 Ana starts a stable release of `main`. The release stops at "Require a green
-tier 3 run" with "... has no successful 'Repository checks' run. Wait for it or dispatch it." Any later planning push to `main` gets its own
-Repository checks run, so a release of that later commit passes.
-
-**Options.**
-
-1. As built: Ana runs `gh workflow run repo-checks.yml --ref main` and releases when it is green.
-2. After it pushes a merge, the job dispatches Repository checks on `main` (the job needs `actions: write`, as the job `start` already has), so the
-   merge is ready to release about ten minutes later.
-
-**Recommendation.** Option 2: one dispatch, and a release of `main` right after a promotion never stops on a missing run.
-
 ### CI-P34: the name of the job that moves main (default, awaiting the owner)
 
 **Context.** The last job of **Promotion** is named "Fast-forward main". It now pushes either the tested commit (a fast-forward) or a merge of the
