@@ -3,7 +3,7 @@ namespace DbDataKit.Operations;
 /// <summary>
 /// One call as the audit records it: when, which operation, the whole caller (the person, their roles and groups, the scope, the channel, how they connected, the model provider or MCP client), how it
 /// ended, the sentence the caller was given for a refusal or a failure, the agent data rule that refused it or asked for it, whether the person was asked, and what it acts on: the objects its needs name
-/// and the value of the input property that names its target (<see cref="Target"/>, <see cref="Details"/>). Nothing else of the input, and never the output: a secret or a row of data has no place in an audit line.
+/// and the values of the input properties that name its target and what it acts in (<see cref="Target"/>, <see cref="Details"/>). Nothing else of the input, and never the output: a secret or a row of data has no place in an audit line.
 /// </summary>
 /// <param name="At">When the call ended.</param>
 /// <param name="Operation">The operation's name (<c>note add</c>).</param>
@@ -25,8 +25,9 @@ public sealed record OperationAuditEntry(DateTimeOffset At, string Operation, Op
     public IReadOnlyList<OperationObject> Objects { get; init; } = [];
 
     /// <summary>
-    /// The rest of what the call acted on, in words, when its needs name an object: the other objects (<c>project 'orders'</c>) and the value of the input property the operation names as its target
-    /// (<c>path 'models/orders.sql'</c>). Empty for an operation whose needs name no object.
+    /// The rest of what the call acted on, in words: when its needs name an object, the other objects (<c>project 'orders'</c>) and the value of the input property the operation names as its target
+    /// (<c>path 'models/orders.sql'</c>); then the values of the input properties the operation names for its details (<see cref="DbDataKit.Operations.Operation.DetailInput"/>, <c>group 'g1'</c>).
+    /// Empty for an operation whose needs name no object and that names no detail input.
     /// </summary>
     public IReadOnlyList<string> Details { get; init; } = [];
 }

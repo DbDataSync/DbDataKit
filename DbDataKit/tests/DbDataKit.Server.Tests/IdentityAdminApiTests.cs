@@ -184,6 +184,21 @@ public sealed class IdentityAdminApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Adding_a_person_to_a_group_names_the_person_as_its_target_and_the_group_in_its_details()
+    {
+        var bo = new IdentityUserStore(IdentityHostState.Open(directory)).CreateUser("Bo", "bo@example.invalid", UserRole.Viewer, emailVerified: true);
+        var analysts = (string)(await Call(HttpMethod.Post, "groups", new { name = "Analysts" })).Body!["id"]!;
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(HttpMethod.Post, $"groups/{analysts}/members", new { user = bo.Id })).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(HttpMethod.Delete, $"groups/{analysts}/members/{bo.Id}")).Status);
+
+        // an auditor finds Bo's entries by Bo's id; the group is in the details
+        var members = AuditEntries().Where(e => ((string)e["command"]!).StartsWith("group.member-", StringComparison.Ordinal)).ToList();
+        Assert.Equal([("group.member-add", bo.Id, "ok"), ("group.member-remove", bo.Id, "ok")], members.Select(e => ((string)e["command"]!, (string?)e["target"], (string)e["outcome"]!)));
+        Assert.All(members, e => Assert.Equal($"group '{analysts}'", (string?)e["detail"]));
+    }
+
+    [Fact]
     public async Task The_home_lists_its_operations_for_the_console_and_runs_one_as_the_person_the_token_names()
     {
         using var listing = new HttpRequestMessage(HttpMethod.Get, ServerOperations.Route);
