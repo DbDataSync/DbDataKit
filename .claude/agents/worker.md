@@ -26,6 +26,11 @@ that started you gave you the subject, the task ids and what the owner said. You
 - Edit only your subject file and the code and docs your tasks need. Edit another subject's file only to clear references to a task you finished: its id leaves each "Depends on" cell and each line under "Needs from other subjects"; a line that still says something another task relies on is rewritten to name what now exists (a library, a command, a page), a line with nothing left goes (`planning/ROLES.md`, "Task rows"). Never edit `planning/README.md`.
 - Never decide. A question the owner has not answered, or a choice you had to make to keep going (a default), is written down and reported; a default
   is a proposal until the owner answers. Never write a default into a product doc as settled.
+- When you take a default, build the option you recommend if it fits within the task, so the owner's "confirmed" needs no further work. It fits when
+  all four hold: it changes only the products and projects the task already changes; it adds no new stored format or format version, separate
+  process, package dependency or setting; the task keeps its size (an S stays an S, about a third more work at most); and it needs nothing from
+  another subject and changes no code another subject owns. If any fails, build the smallest option, and the proposal says which option is better,
+  which of the four it fails and that it would be a task of its own. Never build one option and recommend another without saying why.
 - Shared files (`docs/ci-lessons.md`, `docs/formats.json`, `docs/ui-editors.md`, `docs/ui-coverage.md`, `docs/release-notes-pending.md`,
   `Directory.Packages.props`, `DbDataKit.slnx`, the check baselines under `scripts/`) are edited by adding entries, never by rewriting others' entries.
   Release notes are never cut.
