@@ -68,7 +68,7 @@ public sealed class OperationMcp(OperationCatalog catalog, OperationPipeline pip
                     return Error(id, -32602, name is null ? "A tool name is needed." : $"There is no tool '{name}'.");
                 var result = await pipeline.InvokeAsync(operation, CallerFor?.Invoke(operation, caller) ?? caller, request["params"]?["arguments"], approver, session, cancellation).ConfigureAwait(false);
                 return Result(id, result.Error is { } error
-                    ? new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = error.Message }), ["isError"] = true }
+                    ? new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = error.Text }), ["isError"] = true }
                     : new JsonObject
                     {
                         ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = result.Output!.ToJsonString() }),

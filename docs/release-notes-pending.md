@@ -760,3 +760,42 @@ example the variable names of plan 33 SC31a).
 ## The console lists its servers' operations when it starts
 
 - **Changed: the console asks each paired server for its operations when it starts, and a server again as soon as it is paired or joins.** `agent check` and the Agents page used to know a server's operations only after an agent's call had asked for them, so after a restart a definition that names `file write on workspace` failed its check until someone talked to an agent. A server that does not answer is asked again a few times, up to five minutes after. What to do: nothing.
+
+## An evaluation run's memories are its own
+
+- **Changed: during an evaluation, an agent that keeps memories starts each case with none and forgets what it wrote when the case ends.** The memory tools work within the run as the person `evaluation` and do not ask anyone; before, they wrote to the console's memories, so one case could read what an earlier one remembered, and `memory_remember` waited for an approval nobody gave. What to do: nothing. A case that expects the agent to remember something from another case must give it in its `task`.
+
+## How the console and the Gateway answer about operations
+
+- **Changed: `dbdatakit knowledge check` and `dbdatakit knowledge context` count the console's own operations in an agent's fixed part.** They used to count no tool, so an agent that names `user update` could pass on the command line and be over its budget on the Knowledge page. The operations of the servers the console manages are still left out on the command line, and a line in the output says so (`budget_note` with `--json`). What to do: nothing; an agent near its budget may now fail the command-line check.
+- **New: `change-request list` says whether you may decide the change requests it lists.** Its answer has `can_decide` beside `decision_needs`, on the Gateway's `mcp` module and on the console's `/mcp`. Example: Bo, an author, lists the change requests of a model only an administrator decides and gets `can_decide: false`. What to do: nothing.
+- **Changed: a paired server that has not answered since the console started is asked for its operations every five minutes until it answers.** The console used to stop after five more tries, so a server that came back later was listed only when an agent's call needed it. What to do: nothing.
+
+## A failure carries its problems, each on its line
+
+- **Changed: an operation that fails with problems in what it was given answers them beside its sentence, through every way it is called.** A web
+  route answers 422 with `{"error": "...", "diagnostics": [{"code", "severity", "file", "line", "column", "message", "fix"}]}`, and `code` when the
+  failure has one (a server's `/api/v1/operations/<noun>/<verb>` gives `code` now too); an MCP tool, the built-in agent's tool and the command line
+  give the sentence, then each problem on a line of its own; the console passes a server's failure on with its problems. What to do: a script that
+  read the problems from the sentence reads `diagnostics` instead.
+- **Changed: saving a connection file with errors on the console (`PUT /api/outside-connections/<name>`, the tool `connection_write`) fails.** It
+  answers 422 with `error` and `diagnostics`, the console's audit records `connection.write` as `failed`, and the answer to a save that worked no
+  longer has `saved`. What to do: a script that checked `saved: false` checks the status (422) or `diagnostics` instead.
+- **Changed: the Gateway's `data-source write` (the tool `data_source_write_on_<gateway>`) and its publishing operations fail with the
+  validator's problems as diagnostics, each with its line, instead of adding their messages to the sentence.** The Gateway's audit records the
+  call as `failed`. What to do: nothing, unless a script read the problems from the sentence; it reads `diagnostics` instead.
+
+## The Gateway's names and certificates are one list for the group
+
+- **Changed: the names a Gateway group answers for are its host-name list, kept in the group's state.** Each entry is a name (`data.example.com`) or a
+  wildcard (`*.apps.example.com`) with, optionally, the secrets of its certificate; two names can be marked as the sign-in host (the identity home's
+  address) and the default app host (where links to apps point), and `publicPort` sets the port of those addresses. The public, Flight SQL and module
+  listeners serve each name its certificate; the management listener keeps the Gateway's own, so a paired console keeps trusting it. Edit the list on
+  the console's Gateway Server settings screen (Host names) or with `PUT /api/v1/host-names` (`docs/serving-layer.md`, "Host names").
+- **Removed: `tls.hostnames`, `apps.domain`, `identity.publicUrl` and `apps.publicUrl` in `server.yaml`.** A Gateway whose `server.yaml` (or
+  environment, as `DBDATAKIT_Gateway__Identity__PublicUrl` and the like) still has one does not start, and the message names the file, the setting and
+  the list. What to do: remove the setting, put its names on the list and mark them. Keep the name of `identity.publicUrl` as the sign-in host: passkeys
+  are tied to it. `apps.domain: apps.example.com` becomes the entry `*.apps.example.com`. Until a sign-in host is marked, the identity home's issuer is
+  `https://localhost:<port>/identity`, which every client signed in through the old address refuses.
+- **New: the console's Gateway overview lists every listener with its addresses**, and the public listener with the host-name list
+  (`GET /api/v1/overview` gives `public`, `flightsql`, `management` and each module with a `listen` of its own).

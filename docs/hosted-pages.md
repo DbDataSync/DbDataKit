@@ -28,7 +28,7 @@ Pages are HTML. On the public listener the home is under `/identity` (`identity.
 | `/identity/invite` | accept an invitation; the first-run invitation and `identity invite` name this address | HTML | invitee |
 | `/identity/upstream/entra` and `/identity/upstream/entra/callback` | Entra sign-in, only when `identity.entra.authority` is set; the redirect URI registered in the tenant is `<issuer>/upstream/entra/callback`; a failure shows the sign-in page with status 403 | redirect, HTML | end user |
 | `/identity/upstream/windows` | Windows sign-in, only when `identity.windows.enabled` is true | redirect, HTML | end user |
-| `/identity/.well-known/openid-configuration` | discovery document, at `<issuer>/.well-known/openid-configuration`; its issuer is the public listener's address and the path (`https://gateway:7820/identity`), with `identity.publicUrl` in place of the address when it is set | JSON | clients |
+| `/identity/.well-known/openid-configuration` | discovery document, at `<issuer>/.well-known/openid-configuration`; its issuer is the sign-in host of the host-name list with the path (`https://data.example.com/identity`), and `https://localhost:<port>/identity` when no sign-in host is marked ([serving-layer.md](serving-layer.md#host-names)) | JSON | clients |
 | `/identity/jwks`, `/identity/authorize`, `/identity/token`, `/identity/userinfo`, `/identity/end-session` | the OpenID Connect provider | JSON, redirect | clients, browsers |
 | `/identity/api/auth/...`, `/identity/api/invites...`, `/identity/api/users...` | sign-in calls, invitations, users | JSON | the sign-in pages, administrators |
 | `/identity/api/access-tokens` | personal access tokens | JSON | end user |
@@ -91,7 +91,7 @@ The instance's address is `https://<host>/apps/<instance-name>/`. It is derived 
 
 An administrator can add **bound names** to an instance, each an address of the form `{host, kind, path, certificate?, certificate_password?, primary}`:
 
-- `kind: subdomain`: the host is `<instance>.<apps.domain>`, and `apps.domain` in `server.yaml` names the domain (`apps.example.com`). The Gateway's own certificate serves it.
+- `kind: subdomain`: the host is `<instance>.<domain>`, where the domain is a wildcard entry of the group's host-name list (`*.apps.example.com` gives `sales.apps.example.com`). The certificate the list gives the wildcard serves it.
 - `kind: custom`: any other DNS name. `certificate: secret:<name>` names a secret holding a base64 PFX, and `certificate_password: secret:<name>` its password. The save is refused unless the name resolves to the machine or to an address in `apps.addresses`, or the administrator proves the name with a DNS challenge.
 - `path`: `/` by default. A request to the bound host is rewritten to `/apps/<instance>/<rest>`, so with `path: "/"` the instance is the root of that host name. A path such as `/planning` takes the longest match.
 - `primary`: at most one address per instance may be `true`. The Gateway stores and shows it, and no routing reads it.
@@ -99,6 +99,7 @@ An administrator can add **bound names** to an instance, each an address of the 
 Where each is set:
 
 - Bound names: `addresses` in `PUT /api/v1/app-instances/{name}`, or the instance editor of the console's Gateway Apps screen. The command `apps instance-save` has the flags `--name`, `--app`, `--pin`, `--title`, `--setting` and `--bind` (data bindings, not addresses); it cannot set an address.
-- `apps.domain`, `apps.addresses`, `apps.trustedProxies` (the addresses whose `X-Forwarded-Host` and `X-Forwarded-Prefix` are believed): `apps:` in `server.yaml`.
+- The domains of subdomains: the wildcard entries of the host-name list, on the console's Gateway Server settings screen or `PUT /api/v1/host-names` ([serving-layer.md](serving-layer.md#host-names)).
+- `apps.addresses`, `apps.trustedProxies` (the addresses whose `X-Forwarded-Host` and `X-Forwarded-Prefix` are believed): `apps:` in `server.yaml`.
 - An instance of an app that declares `origin: own` is served only at its bound names, and saving it with no address is refused.
 - Each bound name is a redirect URI of the instance's OpenID client: `https://<name>[:<port>]/apps/-/callback`.

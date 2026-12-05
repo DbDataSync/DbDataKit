@@ -396,6 +396,11 @@ public static class GatewayHost
         builder.Services.AddSingleton<GroupCertificate>();
         builder.Services.AddHostedService(sp => new CertificateRotationService(
             holder, options, dataDirectory, sp.GetRequiredService<ILogger<CertificateRotationService>>(), group: sp.GetRequiredService<GroupCertificate>()));
+        // the group's host-name list, and the certificate the public and Flight SQL listeners serve for each of its names; the management listener keeps the Gateway's own
+        builder.Services.AddSingleton(sp => new GatewayHostNames(sp.GetRequiredService<DbDataKit.State.StateDatabase>()));
+        builder.Services.AddSingleton(sp => new PublicCertificates(sp.GetRequiredService<GatewayHostNames>(), holder,
+            () => sp.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue, sp.GetRequiredService<SecretsRuntime>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger("Tls"),
+            new GroupCertificate(sp.GetRequiredService<DbDataKit.State.StateDatabase>(), sp.GetRequiredService<DbDataGateway.Server.State.GroupSessionKey>(), GroupCertificate.PublicSetting)));
 
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
@@ -415,10 +420,11 @@ public static class GatewayHost
                     {
                         listen.Protocols = HttpProtocols.Http2;
                         if (options.Tls.Mode == TlsMode.None) return;
+                        var certificates = kestrel.ApplicationServices.GetRequiredService<PublicCertificates>();
                         listen.UseHttps(https =>
                         {
-                            // Looked up per handshake so a rotated certificate is served without a restart.
-                            https.ServerCertificateSelector = (_, _) => holder.Current;
+                            // Looked up per handshake, by the name the client asks for, so a rotated certificate or a change of the host-name list is served without a restart.
+                            https.ServerCertificateSelector = (_, name) => certificates.Select(name);
                             https.SslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13;
                         });
                     });

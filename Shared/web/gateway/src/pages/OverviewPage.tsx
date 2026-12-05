@@ -23,6 +23,32 @@ export function versionNote(o: Overview) {
   return `Version ${o.version}, up ${duration(o.uptime_seconds)}, serving Flight SQL on ${o.flightsql.listen.join(', ')}.`
 }
 
+/** One listener of the overview: what it serves, the addresses it listens on and, for the public listener, the names it answers for. */
+export interface ListenerRow { key: string; label: string; listen: string[]; names?: string[] }
+
+const MODULE_LISTENERS: [keyof Overview, string][] = [
+  ['identity', 'Identity home'], ['apps', 'Apps'], ['store', 'Store'], ['views', 'Views'], ['rest', 'Feeds (REST)'], ['mcp', 'MCP'],
+]
+
+/** Every listener the Gateway reports, in a fixed order: public, Flight SQL, management, then each module that has a listener of its own. */
+export function listeners(o: Overview): ListenerRow[] {
+  const rows: ListenerRow[] = []
+  if (o.public) {
+    const names = o.public.hostNames.names.map((n) => {
+      const marks = [n.name === o.public!.hostNames.signInHost ? 'sign-in host' : null, n.name === o.public!.hostNames.defaultAppHost ? 'default app host' : null].filter(Boolean)
+      return marks.length ? `${n.name} (${marks.join(', ')})` : n.name
+    })
+    rows.push({ key: 'public', label: 'Public', listen: o.public.listen, names })
+  }
+  rows.push({ key: 'flightsql', label: 'Flight SQL', listen: o.flightsql.listen })
+  if (o.management) rows.push({ key: 'management', label: 'Management', listen: o.management.listen })
+  for (const [key, label] of MODULE_LISTENERS) {
+    const own = o[key] as { listen: string[] } | undefined
+    if (own?.listen?.length) rows.push({ key, label, listen: own.listen })
+  }
+  return rows
+}
+
 /** What this gateway is, how long it has been up, how busy and how troubled it is, and what it last told the feed. */
 export function OverviewPage() {
   const isAdmin = useIsAdmin()
@@ -45,6 +71,18 @@ export function OverviewPage() {
             <Figure label="Running queries" value={o.running_queries} testId="figure-queries" />
             <Figure label="Failures, last hour" value={o.failures_last_hour} testId="figure-failures" warn={o.failures_last_hour > 0} />
             <Figure label="Locked-out clients" value={o.locked_out_clients} testId="figure-lockouts" warn={o.locked_out_clients > 0} />
+          </div>
+        )}
+        {o && (
+          <div className="card flush" style={{ marginBottom: 18 }} data-testid="gateway-listeners">
+            <div className="card-head"><span className="card-title">Listeners</span></div>
+            {listeners(o).map((l) => (
+              <div key={l.key} className="grid-row" style={{ gridTemplateColumns: '1.2fr 3fr 3fr', gap: 14 }} data-testid={`listener-${l.key}`}>
+                <span>{l.label}</span>
+                <span className="mono">{l.listen.join(', ') || 'off'}</span>
+                <span className="hint">{l.names === undefined ? '' : l.names.length ? l.names.join(', ') : 'no host names: every name gets the Gateway\'s certificate'}</span>
+              </div>
+            ))}
           </div>
         )}
         <div className="card flush" data-testid="gateway-feed">

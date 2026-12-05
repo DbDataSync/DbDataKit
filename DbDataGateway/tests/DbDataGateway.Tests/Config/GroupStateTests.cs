@@ -12,6 +12,7 @@ using DbDataKit.Web.Trust;
 using DbDataGateway.Server.Auth;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Hosting;
+using DbDataGateway.Server.Tls;
 using DbDataGateway.Server.Secrets;
 using DbDataGateway.Server.Serving;
 using DbDataGateway.Server.State;
@@ -202,6 +203,8 @@ public sealed class GroupStateTests : IAsyncLifetime
     private async Task<(WebApplication App, int Management, int Identity, int Own)> ServingInstance(string dataDirectory, string[] state, string? ownListen, string[]? more = null, bool homeAtLocalhost = false)
     {
         var (management, identity, own) = (0, 0, 0);
+        // the group's one public address is the sign-in host of its host-name list, on the balancer's port (443), whatever port each instance's home listens on
+        if (!homeAtLocalhost && state.Length > 0) SeedHostNames(dataDirectory, state);
         var app = await TestPorts.StartAsync(() =>
         {
             (management, identity) = (FreePort(), FreePort());
@@ -209,13 +212,21 @@ public sealed class GroupStateTests : IAsyncLifetime
             string[] module = ownListen is null ? [] : [$"--{ownListen}=https://127.0.0.1:{own}"];
             var built = Instance(dataDirectory, [.. state, .. module,
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{management}",
-                "--Gateway:Identity:Enabled=true", $"--Gateway:Identity:Listen=https://127.0.0.1:{identity}", $"--Gateway:Identity:PublicUrl={(homeAtLocalhost ? $"https://localhost:{identity}" : HomeUrl)}", .. more ?? []]);
+                "--Gateway:Identity:Enabled=true", $"--Gateway:Identity:Listen=https://127.0.0.1:{identity}", .. more ?? []]);
             // a host that fails to start is disposed by TestPorts; the test's cleanup leaves it alone
             _apps.Remove(built);
             return built;
         });
         _apps.Add(app);
         return (app, management, identity, own);
+    }
+
+    private static void SeedHostNames(string dataDirectory, string[] state)
+    {
+        string Arg(string name) => state.First(a => a.StartsWith($"--Gateway:State:{name}=", StringComparison.Ordinal)).Split('=', 2)[1];
+        var options = new GatewayOptions { DataDirectory = dataDirectory, State = { Engine = Arg("Engine"), Connection = Arg("Connection") } };
+        var host = new Uri(HomeUrl).Host;
+        HostNames.Save(new DbDataKit.Web.Trust.GroupSettings(IdentityCommand.OpenState(options)), new HostNameList([new HostNameEntry(host)], SignInHost: host, PublicPort: 443));
     }
 
     private static HttpClient Browser(int port) =>
@@ -944,7 +955,7 @@ public sealed class GroupStateTests : IAsyncLifetime
             var hostClient = homeClients.Register("Apps host", [Callback], confidential: false).Client;
             foreach (var instance in new[] { "acme", "globex" }) AppInstanceClients.Ensure(homeClients, instance, Callback);
             var provider = new OpenIdProvider(groupState, homeUsers, homeDirectory, homeClients, new SigningKeys(groupState, KeySigningKeyProtector.FromBase64(held!.RevealString())),
-                GatewayIdentityModule.PublicUrlOf(current).AbsoluteUri,
+                GatewayIdentityModule.PublicUrlOf(current, app.Services.GetRequiredService<GatewayHostNames>()).AbsoluteUri,
                 apps: new DbDataKit.Apps.AppInstanceGrants(instances, new DbDataKit.Apps.AppApprovalStore(new DefinitionStore(groupState))), appHosts: id => id == hostClient.ClientId);
             var people = new Dictionary<string, UserRecord>();
             string Token(string instance, string role)

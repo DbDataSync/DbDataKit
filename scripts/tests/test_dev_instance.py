@@ -52,6 +52,14 @@ if os.environ.get("FAKE_FAIL_MCP"):
     print("dev-mcp: the console registered no MCP client", file=sys.stderr)
     sys.exit(1)
 """
+# The development Gateway MCP proxy's --end-user-token: records its arguments in a log of its own, and fails when FAKE_FAIL_GATEWAY_MCP is set.
+FAKE_DEV_GATEWAY_MCP = """import os, sys
+with open(os.environ["FAKE_LOG"] + ".gateway-mcp", "a") as log:
+    log.write(" ".join(sys.argv[1:]) + "\\n")
+if os.environ.get("FAKE_FAIL_GATEWAY_MCP"):
+    print("dev-gateway-mcp: `identity service-account-list` of the Gateway failed (1): no state", file=sys.stderr)
+    sys.exit(1)
+"""
 FAKE_DOTNET = """#!/usr/bin/env bash
 set -e
 project="$2"
@@ -85,6 +93,7 @@ class Checkout(unittest.TestCase):
         write(self.repo / "scripts" / "web-install.sh", FAKE_WEB_INSTALL, executable=True)
         write(self.repo / "scripts" / "fetch-duckdb.sh", FAKE_FETCH_DUCKDB, executable=True)
         write(self.repo / "scripts" / "dev-mcp.py", FAKE_DEV_MCP)
+        write(self.repo / "scripts" / "dev-gateway-mcp.py", FAKE_DEV_GATEWAY_MCP)
         write(bin_dir / "npm", FAKE_NPM, executable=True)
         write(bin_dir / "dotnet", self.FAKE_DOTNET, executable=True)
         write(self.repo / ".gitignore", "bin/\nobj/\nnode_modules/\ndist/\n.dev/\n.duckdb/\n")
@@ -440,6 +449,31 @@ class Lifecycle(Checkout):
         self.run_script("stop", "console")
         self.run_script("start", "workspace")
         self.assertEqual([], self.mcp_calls(), "no console runs: there is nothing to make the token with")
+
+    def gateway_mcp_calls(self):
+        path = Path(str(self.log) + ".gateway-mcp")
+        calls = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+        path.unlink(missing_ok=True)
+        return calls
+
+    def test_each_start_with_the_gateway_running_makes_sure_of_the_proxys_end_user_token(self):
+        result, _ = self.run_script("start")
+        self.assertEqual(0, result.returncode, result.stderr)
+        dll = self.repo / "DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatagateway.dll"
+        self.assertEqual([f"--end-user-token dotnet {dll}"], self.gateway_mcp_calls(), "the proxy runs the Gateway's own command line")
+        result, _ = self.run_script("start")
+        self.assertEqual("", result.stdout + result.stderr, "with the token current it prints nothing")
+        self.assertEqual(1, len(self.gateway_mcp_calls()))
+        self.run_script("stop", "gateway")
+        self.run_script("start", "workspace")
+        self.assertEqual([], self.gateway_mcp_calls(), "no Gateway runs: there is nothing to make the token with")
+
+    def test_an_end_user_token_that_cannot_be_made_is_said_and_the_instance_still_runs(self):
+        result, _ = self.run_script("start", env={**self.env, "FAKE_FAIL_GATEWAY_MCP": "1"})
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("the development Gateway MCP proxy has no end user's token:", result.stderr)
+        self.assertIn("`identity service-account-list` of the Gateway failed", result.stderr)
+        self.assertEqual(4, len([p for p in self.pids().values() if self.alive(p)]))
 
     def test_a_token_that_cannot_be_made_is_said_and_the_instance_still_runs(self):
         result, _ = self.run_script("start", env={**self.env, "FAKE_FAIL_MCP": "1"})

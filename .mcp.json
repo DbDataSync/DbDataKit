@@ -3,6 +3,10 @@
     "dbdatakit-dev": {
       "command": "python3",
       "args": ["-I", "scripts/dev-mcp.py"]
+    },
+    "dbdatakit-dev-gateway": {
+      "command": "python3",
+      "args": ["-I", "scripts/dev-gateway-mcp.py"]
     }
   }
 }

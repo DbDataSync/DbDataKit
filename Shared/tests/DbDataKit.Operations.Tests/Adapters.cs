@@ -12,7 +12,11 @@ using Microsoft.Extensions.Logging;
 namespace DbDataKit.Operations.Tests;
 
 /// <summary>What a call through one adapter gave: the output, or the error sentence; <see cref="Code"/> is the adapter's own signal (exit code, HTTP status, isError).</summary>
-public sealed record Answer(string Adapter, JsonObject? Output, string? Error, string Code);
+public sealed record Answer(string Adapter, JsonObject? Output, string? Error, string Code)
+{
+    /// <summary>For the web adapter's failure, the whole body it answered (the sentence, and the failure's code and diagnostics when it has them).</summary>
+    public JsonObject? Body { get; init; }
+}
 
 /// <summary>Calls one operation of a fresh <see cref="Notes"/> through each of the four adapters, as the same caller with the same approver.</summary>
 public static class Adapters
@@ -41,7 +45,7 @@ public static class Adapters
         var document = JsonNode.Parse(output.ToString())!.AsObject();
         return exit == 0
             ? new Answer("cli", document["data"]!.AsObject().DeepClone().AsObject(), null, $"exit {exit}")
-            : new Answer("cli", null, (string?)document["errors"]![0], $"exit {exit}");
+            : new Answer("cli", null, string.Join('\n', document["errors"]!.AsArray().Select(e => (string?)e)), $"exit {exit}");
     }
 
     private static async Task<Answer> WebAsync(Notes notes, string operation, JsonObject input, OperationCaller caller, IOperationApprover? approver, OperationPipeline pipeline)
@@ -57,7 +61,7 @@ public static class Adapters
         var body = (await response.Content.ReadFromJsonAsync<JsonObject>())!;
         return response.IsSuccessStatusCode
             ? new Answer("web", body, null, $"{(int)response.StatusCode}")
-            : new Answer("web", null, (string?)body["error"], $"{(int)response.StatusCode}");
+            : new Answer("web", null, (string?)body["error"], $"{(int)response.StatusCode}") { Body = body };
     }
 
     private static async Task<Answer> McpAsync(Notes notes, string operation, JsonObject input, OperationCaller caller, IOperationApprover? approver, OperationPipeline pipeline)

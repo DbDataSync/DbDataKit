@@ -9,7 +9,7 @@ namespace DbDataKit.Web.Trust;
 /// <summary>
 /// Operations as web endpoints: <c>POST</c> with the input as a JSON object in the body (an empty body is an empty input), answered with the output (200) or with <c>{ error, kind }</c>: 400 for an input
 /// that does not fit, 403 for a missing role or a step the person did not approve or could not be asked about, 422 for an operation that ran and failed, 401 when the request names no caller. The call goes
-/// through <see cref="OperationPipeline"/>, so the sentence in <c>error</c> is the one the command line and the MCP tool give.
+/// through <see cref="OperationPipeline"/>, so the sentence in <c>error</c> is the one the command line and the MCP tool give. A failure that carries a code or diagnostics answers them beside it.
 /// </summary>
 public static class OperationEndpoints
 {
@@ -45,11 +45,16 @@ public static class OperationEndpoints
         return result.Error is { } error ? Refused(error) : Results.Json(result.Output);
     }
 
-    /// <summary>The answer to a call that gave no output: <c>{ error, kind }</c>, 400 for an input that does not fit, the failure's status (<see cref="StatusOf"/>), and 403 for every refusal of the decision point.</summary>
+    /// <summary>
+    /// The answer to a call that gave no output: <c>{ error, kind }</c>, with a failure's <c>code</c> and <c>diagnostics</c> when it has them (<see cref="OperationError.Answer"/>); 400 for an input that does
+    /// not fit, the failure's status (<see cref="StatusOf"/>), and 403 for every refusal of the decision point.
+    /// </summary>
     public static IResult Refused(OperationError error)
     {
         ArgumentNullException.ThrowIfNull(error);
-        return Results.Json(new JsonObject { ["error"] = error.Message, ["kind"] = error.Kind }, statusCode: error.Kind switch
+        var body = error.Answer();
+        body["kind"] = error.Kind;
+        return Results.Json(body, statusCode: error.Kind switch
         {
             OperationErrorKinds.Input => StatusCodes.Status400BadRequest,
             OperationErrorKinds.Failed => StatusOf(error),

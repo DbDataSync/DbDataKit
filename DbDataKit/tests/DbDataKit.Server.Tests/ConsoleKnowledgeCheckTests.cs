@@ -163,4 +163,23 @@ public sealed class ConsoleKnowledgeCheckTests : IAsyncLifetime
         Assert.Equal(0, await ConsoleCli.RunAsync(["knowledge", "check", "--repo", directory], new CliContext(cleanOut, cleanErr, TextReader.Null)));
         Assert.Contains("1 item(s) checked", cleanOut.ToString());
     }
+
+    [Fact]
+    public async Task The_command_line_counts_the_consoles_own_operations_in_an_agents_fixed_part_as_the_screen_does()
+    {
+        // people is helper with one tool more: the console's own user update
+        Write("agents/people/agent.yml", "agent: 1\nname: people\naudience: back-end\nmodel: { slot: default }\ninstructions: [role.md]\nscopes: { semantic-models: [Sales] }\ntools:\n  - command: user update\n");
+        Write("agents/people/role.md", "You help with the Sales model. Be brief.");
+        var screen = (await Check())["projects"]!.AsArray().Single()!["reaches"]!.AsArray().ToDictionary(r => (string)r!["agent"]!, r => (int)r!["used"]!);
+        var (output, error) = (new StringWriter(), new StringWriter());
+
+        Assert.Equal(0, await ConsoleCli.RunAsync(["knowledge", "check", "--repo", directory], new CliContext(output, error, TextReader.Null)));
+
+        var cli = System.Text.RegularExpressions.Regex.Matches(output.ToString(), @"^(\w+): the project adds \d+ tokens to (\d+) of", System.Text.RegularExpressions.RegexOptions.Multiline)
+            .ToDictionary(m => m.Groups[1].Value, m => int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(screen["people"], cli["people"]);
+        Assert.Equal(screen["helper"], cli["helper"]);
+        Assert.True(cli["people"] > cli["helper"], "the description of user update is counted in people's fixed part");
+        Assert.Contains("the operations of the servers it manages are known only to the running console, so they are left out here", output.ToString());
+    }
 }

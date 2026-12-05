@@ -119,7 +119,7 @@ export const outsideApi = {
   template: (kind: string, name: string, flavor?: string) => request<{ yaml: string }>(`/api/outside-connections/template?kind=${enc(kind)}&name=${enc(name)}${flavor ? `&flavor=${enc(flavor)}` : ''}`),
   webhook: (name: string, body: { url: string; pathSegments?: number[]; queryKeys?: string[] }) => request<WebhookSplit>(`/api/outside-connections/${enc(name)}/webhook`, json('POST', body)),
   check: (name: string, yaml: string) => request<{ diagnostics: Diagnostic[] }>(`/api/outside-connections/${enc(name)}/check`, json('POST', { yaml })),
-  save: (name: string, yaml: string) => request<{ saved: boolean; diagnostics: Diagnostic[] }>(`/api/outside-connections/${enc(name)}`, json('PUT', { yaml })),
+  save: (name: string, yaml: string) => request<{ diagnostics: Diagnostic[] }>(`/api/outside-connections/${enc(name)}`, json('PUT', { yaml })),
   remove: (name: string) => request<void>(`/api/outside-connections/${enc(name)}`, json('DELETE')),
   test: (name: string) => request<OutsideTest>(`/api/outside-connections/${enc(name)}/test`, json('POST')),
   authorize: (name: string) => request<{ url: string; redirectUri: string }>(`/api/outside-connections/${enc(name)}/authorize`, json('POST')),

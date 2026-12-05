@@ -58,9 +58,9 @@ test.beforeAll(async () => {
   fs.rmSync(gatewayDirectory, { recursive: true, force: true })
   fs.mkdirSync(path.join(gatewayDirectory, 'config'), { recursive: true })
   fs.writeFileSync(path.join(gatewayDirectory, 'config', 'server.yaml'), [
-    'schemaVersion: 2', 'tls: { mode: selfSigned, hostnames: [localhost] }', 'modules: [identity, apps]', 'definitionPollSeconds: 1',
+    'schemaVersion: 2', 'tls: { mode: selfSigned }', 'modules: [identity, apps]', 'definitionPollSeconds: 1',
     `management: { enabled: true, listen: https://127.0.0.1:${managementPort} }`,
-    `identity: { listen: https://127.0.0.1:${homePort}, publicUrl: '${homeUrl}' }`,
+    `identity: { listen: https://127.0.0.1:${homePort} }`,
     `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
   ].join('\n'))
   const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])

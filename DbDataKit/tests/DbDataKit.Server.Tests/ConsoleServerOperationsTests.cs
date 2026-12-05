@@ -159,6 +159,24 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_failure_on_the_server_reaches_the_agent_with_its_diagnostics_and_the_consoles_audit_says_failed()
+    {
+        var (ana, session) = SignIn("Ana", UserRole.Admin);
+        var token = await TokenFor(session, "claude-desktop");
+        await Call(token, "note_add_on_fake", new JsonObject { ["title"] = "!Q3" });
+        var request = (string)Assert.Single((await Send(HttpMethod.Get, "/api/agents/approvals", session)).Body!.AsArray())!["id"]!;
+
+        var (_, answer) = await Send(HttpMethod.Post, $"/api/agents/approvals/{request}", session, new AnswerBody(true));
+
+        Assert.False((bool)answer!["ran"]!, answer.ToJsonString());
+        Assert.Empty(notes.All);
+        var status = (await Call(token, "approval_status", new JsonObject { ["id"] = request }))["structuredContent"]!;
+        Assert.Equal("Fake: The title does not read, so no note was added.\nnotes/q3.md:1:1: error NOTE-002: A title starts with a letter. Drop the '!'.", (string)status["error"]!);
+        var entry = Assert.Single(AuditOf("note.add.on.fake"));
+        Assert.Equal((ana.Id, AuditEvent.Failed, "!Q3"), (entry.ActorId, entry.Outcome, entry.TargetId));
+    }
+
+    [Fact]
     public async Task A_read_an_agent_data_rule_refuses_never_reaches_the_server()
     {
         var (_, session) = SignIn("Ana", UserRole.Admin);
@@ -278,6 +296,13 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
 
         public Operation<NoteAddInput, NoteTitles> Add => new("note", "add", "Adds a note", EffectClass.RepoFilesOnly, (caller, input, _) =>
         {
+            // a title that is not one fails with the failure's data: a code and the problem on its line
+            if (input.Title.StartsWith('!'))
+                throw new OperationFailedException("The title does not read, so no note was added.")
+                {
+                    Code = "bad_title",
+                    Diagnostics = [new OperationDiagnostic("A title starts with a letter.", "NOTE-002", "error", "notes/q3.md", 1, 1, "Drop the '!'.")],
+                };
             All.Add(input.Title);
             return Task.FromResult(Ran(caller));
         }) { TargetInput = ["title"] };

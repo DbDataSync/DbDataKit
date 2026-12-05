@@ -6,10 +6,13 @@ too short and the test fails now and then, and everywhere else the sleep is time
 a counter the host exposes (the Runner's scheduler ticks and staging passes, `RunnerHarness.TicksAsync`), a status it reads again until it
 changes (bounded by a deadline that only a failure reaches), a fake clock it advances (`FakeTimeProvider`), or a task it awaits.
 
-This reads every tracked C# test source (a `.cs` file in a folder named `tests` or ending `.Tests`) and counts the fixed sleeps in it: a
-`Thread.Sleep(...)` or `Task.Delay(...)` that is not the body of a loop (a sleep between two reads of a condition is how a bounded wait polls),
-is not raced against the awaited task in a `Task.WhenAny` (a bound, not a sleep) and is not `Timeout.Infinite`, `Timeout.InfiniteTimeSpan` or `0`. A sleep that is the point of the test says why in a comment with the words
-`on purpose` on its line or one of the three lines above it, and is not counted:
+This reads every tracked C# test source and browser story (a `.cs` or `.spec.ts` file in a folder named `tests` or ending `.Tests`) and
+counts the fixed sleeps in it: a `Thread.Sleep(...)` or `Task.Delay(...)` in C#, a `new Promise((resolve) => setTimeout(resolve, ...))` or a
+`waitForTimeout(...)` in a story, that is not the body of a loop (a sleep between two reads of a condition is how a bounded wait polls),
+is not raced against the awaited task in a `Task.WhenAny` or `Promise.race` (a bound, not a sleep) and is not `Timeout.Infinite`,
+`Timeout.InfiniteTimeSpan` or `0`. A story waits on the page instead: an assertion that retries (`expect(...).toHaveText`), or a page opened
+again until it shows what the test waits for (`expect(async () => { await page.goto(...); ... }).toPass()`). A sleep that is the point of the
+test says why in a comment with the words `on purpose` on its line or one of the three lines above it, and is not counted:
 
   * a check that something does not happen within a short time (`the waiter is still waiting`), where no event says it never will;
   * fake work that takes time (a task the test cancels, a slow answer the test times out on);
@@ -31,19 +34,21 @@ from check_env_names import tracked_files  # noqa: E402
 
 BASELINE = "scripts/test_waits_baseline.txt"
 SLEEP = re.compile(r"\b(?:Thread\.Sleep|Task\.Delay)\(\s*(?P<arg>[^,)]*)")
+# a browser story sleeps with a promise that a timer resolves, or with Playwright's page.waitForTimeout
+SPEC_SLEEP = re.compile(r"new Promise(?:<\w*>)?\(\s*\(?\s*(?P<cb>\w+)\s*\)?\s*=>\s*setTimeout\(\s*(?P=cb)\s*,\s*(?P<arg>[^)]*)\)|\bwaitForTimeout\(\s*(?P<arg2>[^)]*)\)")
 FOREVER = re.compile(r"^(?:(?:System\.Threading\.)?Timeout\.Infinite(?:TimeSpan)?|0|TimeSpan\.Zero)\s*$")
 LOOP = re.compile(r"^\s*(?:while|for|foreach|do)\b|\bwhile\s*\(")
-MEMBER = re.compile(r"\b(?:public|private|internal|protected|static|async)\s")
+MEMBER = re.compile(r"\b(?:public|private|internal|protected|static|async|function)\s")
 MARK = re.compile(r"(?://|/\*|\*).*\bon purpose\b", re.I)
 LOOK_BACK = 3
 REACH = 40
 
 
 def is_test_source(path):
-    if not path.endswith(".cs"):
+    if not path.endswith((".cs", ".spec.ts")):
         return False
     parts = path.split("/")[:-1]
-    if any(p in ("bin", "obj") for p in parts):
+    if any(p in ("bin", "obj", "node_modules") for p in parts):
         return False
     return any(p == "tests" or p.endswith(".Tests") for p in parts)
 
@@ -71,15 +76,16 @@ def in_loop(lines, i):
     return False
 
 
-def sleeps_in(text):
-    """[(line number, line)] of the fixed sleeps of one file."""
+def sleeps_in(text, spec=False):
+    """[(line number, line)] of the fixed sleeps of one file; spec: a browser story (TypeScript) rather than C#."""
     lines = text.splitlines()
     found = []
     for i, line in enumerate(lines):
-        match = SLEEP.search(line)
+        match = (SPEC_SLEEP if spec else SLEEP).search(line)
         if not match or re.match(r"\s*(?://|\*)", line):
             continue
-        if FOREVER.match(match.group("arg").strip()) or "WhenAny(" in line:
+        arg = match.group("arg") if not spec or match.group("arg") is not None else match.group("arg2")
+        if FOREVER.match(arg.strip()) or "WhenAny(" in line or "Promise.race(" in line:
             continue
         if any(MARK.search(l) for l in lines[max(0, i - LOOK_BACK):i + 1]):
             continue
@@ -113,7 +119,7 @@ def check(root, files=None):
             continue
         try:
             with open(os.path.join(root, *path.split("/")), encoding="utf-8", errors="replace") as f:
-                sleeps = sleeps_in(f.read())
+                sleeps = sleeps_in(f.read(), spec=path.endswith(".spec.ts"))
         except OSError:
             continue
         if sleeps:

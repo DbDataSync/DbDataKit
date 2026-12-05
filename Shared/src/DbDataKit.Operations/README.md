@@ -37,8 +37,38 @@ A handler that ran and has to say no throws `OperationFailedException` with the 
 It may give a reason: `Reason = OperationFailures.NotFound` when what the input names is not there, `OperationFailures.Conflict` when it clashes
 with what is there (an address another account holds), `OperationFailures.Forbidden` when the thing belongs to someone else (another person's
 draft). A web endpoint answers those with 404, 409 and 403; the other adapters answer every failure the same way.
-It may also give a short word that a screen or a test tells failures apart by, `Code = "stale"`: a controller that runs the operation
-(`OperationActions` in `DbDataKit.Web`) answers it beside the message, as `{"error": "...", "code": "stale"}`.
+A failure may carry data beside its sentence, and every adapter passes it on:
+
+- `Code = "stale"`: a short word that a screen or a test tells failures apart by.
+- `Diagnostics`: the problems found in what the input gave, each an `OperationDiagnostic` with its message, code, severity, file, line, column
+  and fix. A screen shows each problem on its line, and an agent reads where to fix the file.
+
+```csharp
+throw new OperationFailedException("connections/crm.yml has errors, so it was not saved.")
+{
+    Diagnostics = [new OperationDiagnostic("`sign_in.key_secret` is not a secret reference.", "DBD-CONN-006", "error", "connections/crm.yml", 8, 3, "Use secret:, env:, file:, keyring: or dpapi:.")],
+};
+```
+
+A web endpoint, and a controller that runs the operation (`OperationActions` in `DbDataKit.Web`), answer that failure 422 with this body, unless its
+reason gives another status. `OperationError.Answer()` makes the body, and
+`OperationFailedException.FromAnswer` reads it back, as the console does with another server's answer:
+
+```json
+{"error": "connections/crm.yml has errors, so it was not saved.", "kind": "failed",
+ "diagnostics": [{"code": "DBD-CONN-006", "severity": "error", "file": "connections/crm.yml", "line": 8, "column": 3,
+                  "message": "`sign_in.key_secret` is not a secret reference.", "fix": "Use secret:, env:, file:, keyring: or dpapi:."}]}
+```
+
+The command line, the MCP tool and the built-in agent's tool give the sentence, then each problem on a line of its own
+(`OperationError.Text`):
+
+```
+connections/crm.yml has errors, so it was not saved.
+connections/crm.yml:8:3: error DBD-CONN-006: `sign_in.key_secret` is not a secret reference. Use secret:, env:, file:, keyring: or dpapi:.
+```
+
+The audit records the call as `failed` with its sentence and never the diagnostics, because a problem's message may quote the input.
 
 ## One path for every call
 
@@ -209,8 +239,8 @@ type, and the exception goes on to the adapter's host unchanged. The record leav
 | Adapter | Where | How a call answers |
 | --- | --- | --- |
 | Command-line verb | `OperationVerbs.Verb` or `OperationVerbs.Noun`, added to a product's router | the output's text (or the output as JSON), exit 0; a refusal on standard error, exit 2 for the input, 1 otherwise; `--format json` puts the output in `data` |
-| Web endpoint | `MapOperations(prefix, ...)` or `MapOperation(pattern, ...)` in `DbDataKit.Web` | 200 and the output; `{ error, kind }` with 400 for the input, 403 for a need, a rule, the approval or an agent's caller that names no model provider or MCP client, 404, 409 or 403 for a failure with that reason (`NotFound`, `Conflict`, `Forbidden`), 422 for any other failure, 401 with no caller |
-| MCP tool | `OperationMcp.HandleAsync`, whatever carries the JSON-RPC messages | `structuredContent` and the output as text; a refusal as a text with `isError` |
+| Web endpoint | `MapOperations(prefix, ...)` or `MapOperation(pattern, ...)` in `DbDataKit.Web` | 200 and the output; `{ error, kind }`, with a failure's `code` and `diagnostics` when it has them, and 400 for the input, 403 for a need, a rule, the approval or an agent's caller that names no model provider or MCP client, 404, 409 or 403 for a failure with that reason (`NotFound`, `Conflict`, `Forbidden`), 422 for any other failure, 401 with no caller |
+| MCP tool | `OperationMcp.HandleAsync`, whatever carries the JSON-RPC messages | `structuredContent` and the output as text; a refusal as a text with `isError`, a failure's diagnostics on lines after its sentence. An error has no `structuredContent`, because an MCP client checks `structuredContent` against the tool's output schema |
 | Agent tool | `OperationTools.From` in `DbDataKit.Agents` | the output as JSON text; a refusal as an error the model reads |
 
 The command line reads the input from options named after the input's properties: `--title "Q3 plan" --priority 2 --tags finance --tags draft
@@ -242,7 +272,8 @@ A server lists its operations to the console that manages it, and the console of
 - **On the console**: `RelayedOperation.From(description, server, send)` reads one line of the list into an operation whose `Server` is the
   server's name in lower-case words (`RelayedOperation.ServerName("Runner East")` is `runner-east`). Its name and tool name end with that server
   (`package publish on runner-east`, `package_publish_on_runner_east`), so the person's approval, a refusal and the audit say where it runs. Its
-  schemas are the listed ones, and its handler sends the call. A description with an effect class or a trait this version does not know, or one
+  schemas are the listed ones, and its handler sends the call. A failure the server answers comes back as a failure with the server's name before
+  its sentence, and with its code and diagnostics. A description with an effect class or a trait this version does not know, or one
   `OperationCatalog` refuses, gives the sentence that says why and no operation. An output that does not fit the listed schema is a failure.
 - `OperationMcp.CallerFor` gives the caller of each operation. The console uses it to give the person's roles on the operation's server and on that
   server's projects, so its own check of the needs reads the project from the input as the server does and agrees with the server's. A relayed

@@ -128,7 +128,7 @@ public sealed class GatewayAdminOperations(GatewayDataSourceCall dataSources)
     };
 
     public Operation<GatewayDataSourceWriteInput, GatewayDataSourceWritten> DataSourceWrite => new("data-source", "write",
-        "Adds or changes a data source from its whole connection file; a file that would make the configuration invalid is refused with the reasons, and nothing is written", EffectClass.RepoFilesOnly,
+        "Adds or changes a data source from its whole connection file; a file that would make the configuration invalid fails with the reasons, each on its line, and nothing is written", EffectClass.RepoFilesOnly,
         async (caller, input, cancellation) =>
         {
             var request = new JsonObject { ["text"] = input.Text, ["expected_version"] = input.ExpectedVersion };
@@ -173,17 +173,12 @@ public sealed class GatewayAdminOperations(GatewayDataSourceCall dataSources)
     /// <summary>Every operation of the Gateway for its administrators, in the order of its golden list.</summary>
     public IReadOnlyList<Operation> All => [DataSourceList, DataSourceShow, DataSourceWrite, DataSourceRemove, DataSourceTest];
 
-    // the answer's body when it succeeded; else its sentence, with the validator's reasons when the file was refused for them
+    // the answer's body when it succeeded; else a failure with its sentence and, when the file was refused for them, the validator's reasons as its diagnostics, each with its line
     private static JsonObject Answered(ManagementResult answer)
     {
         if (answer.Status is >= 200 and < 300 && answer.Body is JsonObject body) return body;
-        var error = answer.Body is JsonObject o && Text(o, "error") is { } e ? e : $"The answer was {answer.Status}.";
-        if (answer.Body is JsonObject withReasons && withReasons["diagnostics"] is JsonArray reasons && reasons.Count > 0)
-            error += " " + string.Join(" ", reasons.OfType<JsonObject>().Select(r => Text(r, "message")).Where(m => m is not null));
-        throw new OperationFailedException(error)
-        {
-            Reason = answer.Status switch { 403 => OperationFailures.Forbidden, 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, _ => null },
-        };
+        throw OperationFailedException.FromAnswer(answer.Body, $"The answer was {answer.Status}.",
+            reason: answer.Status switch { 403 => OperationFailures.Forbidden, 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, _ => null });
     }
 
     private static string? Text(JsonObject node, string name) => node[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;

@@ -97,6 +97,7 @@ public sealed class GatewayViews
         CanExport = exporter is not null;
         this.homeCallers = homeCallers;
         this.options = options;
+        var hostNames = new DbDataGateway.Server.Tls.GatewayHostNames(state);
         Publications = new ViewsPublications(store, publishing.Publisher);
         Module = new ViewsModule(new ViewsOptions
         {
@@ -110,7 +111,7 @@ public sealed class GatewayViews
             // an action link's change is made by the group's Store as the viewer (plan 32 DBR53); no runner is connected to a Gateway, so a `task` says so
             Actions = new GroupViewsActions(GatewayStoreModule.ApiOf(options, state, secrets, entityModels, servingCache), homeCallers),
             CustomApps = new GatewayCustomViewApps(() => new DbDataKit.Apps.AppInstanceStore(store),
-                () => options.CurrentValue.Modules.Contains(GatewayModules.Apps) ? DbDataGateway.Server.Hosting.GatewayAppsModule.PublicUrlOf(options.CurrentValue) : null),
+                () => options.CurrentValue.Modules.Contains(GatewayModules.Apps) ? DbDataGateway.Server.Hosting.GatewayAppsModule.PublicUrlOf(options.CurrentValue, hostNames) : null),
             // the module's rows are kept for a few seconds (views.cacheSeconds) in a cache of its own, outside the serving cache: a rows entry is only served while nothing that decides what a viewer may read has changed (a rules table refreshed or a
             // cache cleared by hand, a model published or retired, the data sources and their groups edited), so a change of the rules is never answered from the rows of the old ones (plan 24a UC15)
             Resolver = new ResolverOptions

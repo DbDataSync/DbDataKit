@@ -40,6 +40,9 @@ public sealed record KnowledgeHost
     /// <summary>The agents whose budget a check measures against.</summary>
     public Func<IReadOnlyList<AgentBudgetInput>>? Agents { get; init; }
 
+    /// <summary>A sentence <c>check</c> and <c>context</c> print after an agent's budget, saying what the host leaves out of what an agent is given; null: it leaves nothing out.</summary>
+    public string? BudgetNote { get; init; }
+
     /// <summary>What an agent would be given for what is in play (subject keys), or null when there is no agent of that name.</summary>
     public Func<string, IReadOnlyList<string>, ContextReport?>? Context { get; init; }
 
@@ -78,14 +81,14 @@ public static class KnowledgeNoun
 
     private static readonly string CheckSchema = DataSchemas.Object(
         [("ok", DataSchemas.Boolean), ("projects", DataSchemas.ListOf(DataSchemas.Object([("source", DataSchemas.String), ("root", DataSchemas.String), ("items", DataSchemas.Integer)], "source", "items"))),
-            ("diagnostics", DataSchemas.ListOf(DiagnosticSchema)), ("reaches", DataSchemas.ListOf(ReachSchema))], "ok", "projects", "diagnostics", "reaches");
+            ("diagnostics", DataSchemas.ListOf(DiagnosticSchema)), ("reaches", DataSchemas.ListOf(ReachSchema)), ("budget_note", DataSchemas.String)], "ok", "projects", "diagnostics", "reaches");
 
     private static readonly string PartSchema = DataSchemas.Object(
         [("layer", DataSchemas.String), ("id", DataSchemas.String), ("version", DataSchemas.String), ("tokens", DataSchemas.Integer), ("share_of_budget", """{ "type": "number" }""")], "layer", "id", "tokens");
 
     private static readonly string ContextSchema = DataSchemas.Object(
         [("agent", DataSchemas.String), ("parts", DataSchemas.ListOf(PartSchema)), ("total_tokens", DataSchemas.Integer), ("window", DataSchemas.Integer), ("budget_tokens", DataSchemas.Integer),
-            ("over_budget", DataSchemas.Boolean), ("basis", DataSchemas.String), ("in_play", DataSchemas.StringList)], "agent", "parts", "total_tokens", "budget_tokens", "over_budget");
+            ("over_budget", DataSchemas.Boolean), ("basis", DataSchemas.String), ("in_play", DataSchemas.StringList), ("budget_note", DataSchemas.String)], "agent", "parts", "total_tokens", "budget_tokens", "over_budget");
 
     private static readonly string OrphansSchema = DataSchemas.Object(
         [("orphans", DataSchemas.ListOf(DataSchemas.Object([("id", DataSchemas.String), ("file", DataSchemas.String), ("owner", DataSchemas.String), ("subjects", DataSchemas.StringList)], "id", "file", "subjects")))], "orphans");
@@ -190,6 +193,11 @@ public static class KnowledgeNoun
         context.Data["reaches"] = reaches.Select(r => new Dictionary<string, object?> { ["agent"] = r.Agent, ["adds"] = r.Adds, ["used"] = r.Used, ["budget"] = r.Budget, ["pushes_over"] = r.PushesOver, ["items"] = r.Items }).ToList();
         foreach (var d in all) await (d.Severity == ConfigSeverity.Error ? context.Error : context.Out).WriteLineAsync(d.ToString());
         foreach (var r in reaches) await context.Out.WriteLineAsync($"{r.Agent}: the project adds {r.Adds} tokens to {r.Used} of {r.Budget}{(r.PushesOver ? ", over its budget" : "")}");
+        if (agents.Count > 0 && host.BudgetNote is { } note)
+        {
+            context.Data["budget_note"] = note;
+            await context.Out.WriteLineAsync(note);
+        }
         await context.Out.WriteLineAsync(ok ? $"{targets.Sum(t => t.Project.Items.Count)} item(s) checked, {all.Count(d => d.Severity == ConfigSeverity.Warning)} warning(s)." : $"{all.Count(d => d.Severity == ConfigSeverity.Error)} error(s).");
         return ok ? CliExit.Ok : CliExit.Failure;
     }
@@ -227,6 +235,11 @@ public static class KnowledgeNoun
         await context.Out.WriteLineAsync($"{report.Agent} is given, in this order:");
         foreach (var p in report.Shares) await context.Out.WriteLineAsync($"  {p.Layer,-18} {p.Id,-40} {p.Tokens,6} tokens {p.ShareOfBudget:P0} of the budget");
         await context.Out.WriteLineAsync($"{report.TotalTokens} tokens against a budget of {report.BudgetTokens} (window {report.Window}; counted with {report.Basis}){(report.OverBudget ? ", OVER" : "")}.");
+        if (host.BudgetNote is { } note)
+        {
+            context.Data["budget_note"] = note;
+            await context.Out.WriteLineAsync(note);
+        }
         return CliExit.Ok;
     }
 

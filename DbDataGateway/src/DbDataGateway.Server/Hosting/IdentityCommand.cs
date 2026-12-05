@@ -15,7 +15,7 @@ namespace DbDataGateway.Server.Hosting;
 public static class IdentityCommand
 {
     public static Noun Noun() => new("identity", "The identity home this gateway serves: register consoles and apps, invite people, give them roles",
-        [.. IdentityVerbs.Admin(new IdentityAdminLocation("[--repo <data directory>]", Open, parsed => GatewayIdentityModule.PublicUrlOf(OptionsOf(parsed)).AbsoluteUri,
+        [.. IdentityVerbs.Admin(new IdentityAdminLocation("[--repo <data directory>]", Open, parsed => GatewayIdentityModule.PublicUrlOf(OptionsOf(parsed), new DbDataGateway.Server.Tls.GatewayHostNames(Open(parsed))).AbsoluteUri,
             parsed => new AccessTokenPolicy(OptionsOf(parsed).Identity.AccessTokenMaxDays)))]);
 
     private static GatewayOptions OptionsOf(CliArgs parsed)
