@@ -113,7 +113,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.engines == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 25 }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-product

@@ -99,7 +99,7 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.windows == 'true' }}
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 45 }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-product
@@ -117,8 +117,9 @@ jobs:
         # test project separately, and a fixed name makes every one of them overwrite the last — the
         # first version of this step shipped that way and its artifact held one project's 207 results out
         # of the suite's ~1,500. The default name is per-project and timestamped, so they coexist.
+        # A pull request also leaves out the tests marked FullRunOnWindows (docs/ci-lessons.md, "How long a pull request's jobs may take").
         shell: bash
-        run: bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test DbDataSync.slnf --no-build --configuration Release --filter "Category!=Integration"
+        run: bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test DbDataSync.slnf --no-build --configuration Release --filter "Category!=Integration${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && '&Category!=FullRunOnWindows' || '' }}"
       # The Windows-only tests — real Event Log write/read-back, the real icacls ownership transfer —
       # report what they actually observed now rather than asserting a bare boolean. But `dotnet test`'s
       # console reporter prints a *passing* test's captured output nowhere, which is precisely why this
@@ -146,11 +147,20 @@ jobs:
   # second, hand-maintained set of GitHub Actions `services:` container definitions or a compose file of Sync's own. That duplication is
   # what let phase 147/148's mariadb/oracle containers go missing from CI in the first place (phase 153's own retrospective) — one
   # topology, defined once, used everywhere, closes that class of drift for good.
+  # Two jobs, so each stays under 15 minutes: the two slowest classes of the TaskRunner suite (a drain on a runner, the replication pairs; about
+  # 9 minutes together), and every other integration test. The two filters together are Category=Integration.
   dotnet-integration:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.engines == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: runner-pairs, filter: "Category=Integration&(FullyQualifiedName~.DrainOnTheRunnerTests|FullyQualifiedName~.ReplicationPairsTests)" }
+          - { part: rest,         filter: "Category=Integration&FullyQualifiedName!~.DrainOnTheRunnerTests&FullyQualifiedName!~.ReplicationPairsTests" }
+    name: dotnet-integration (${{ matrix.part }})
+    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 45 }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-product
@@ -185,7 +195,7 @@ jobs:
       - name: Test (Integration)
         # The engines from testenv/ (SQL Server 14330 and 14331, PostgreSQL with logical decoding 15433, MySQL 13306,
         # MariaDB 13307, Oracle 15210); the DBDATAKIT_TEST_* variables of the step above say where.
-        run: bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test DbDataSync.slnf --no-build --configuration Release --filter "Category=Integration"
+        run: bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test DbDataSync.slnf --no-build --configuration Release --filter "${{ matrix.filter }}"
         env:
           # The DuckDB extension test downloads httpfs for the pinned engine from DuckDB's extension server (K06).
           DBDATAKIT_TEST_NETWORK: "true"
@@ -198,7 +208,7 @@ jobs:
         if: ${{ always() }}
         uses: ./.github/actions/retry-report
         with:
-          name: sync-dotnet-integration
+          name: sync-dotnet-integration-${{ matrix.part }}
 
   web:
     needs: changes

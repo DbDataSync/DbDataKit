@@ -615,11 +615,12 @@ How `scripts/affected.py` chooses:
   jobs start the other products), or when it tests an affected web package. Its .NET build and unit tests run on Linux.
 - **Engines and images** (a suite's engine jobs, the console's image and compose jobs, Build's conformance groups) run only when the suite's own files
   changed, or `testenv/` changed. A suite that only references the changed code runs its unit tests and skips its engine tests.
-- **Windows legs** run only when a Windows-specific project or file changed: `WINDOWS` in the script (Windows hosting, the Gateway's 32-bit ODBC
-  worker and package script, the MSI, any PowerShell script).
+- **Windows legs** run only when the change is Windows-sensitive and reaches the suite ("Windows legs on a pull request", below).
 - **The console's browser stories and web tests** run when a web package or the console's own files changed.
 - **Everything** runs when a file every build or job reads changed (`EVERYTHING` in the script: the root build settings, `.github/actions/`, the
-  pins), when a file matches no rule (a file the script cannot place is never skipped), or when the pull request has the label `ci:full`.
+  pins), or when a file matches no rule (a file the script cannot place is never skipped). The Windows legs then still run only for a
+  Windows-sensitive change.
+- **Everything with every Windows leg** runs when the pull request has the label `ci:full`.
 - **Tier 1 only:** planning, documentation and Markdown (`PRODUCT_IGNORE` in `scripts/ci_paths.py`), the repository's Python scripts and their
   tests, and the workflows a pull request does not run (`TIER1_ONLY` in the script).
 
@@ -674,7 +675,7 @@ with the subfolders its `order.txt` names (`reference/`), and a Playwright story
 | a pull request shows **Pull request** with only `What the change affects`, `checks`, `wip` and `Pull request passed`; every suite is skipped | the change is planning, documentation, Markdown or a repository script, so tier 2 has nothing to run; this is the rule, not a fault | nothing to do |
 | a suite you expected is skipped on a pull request, or runs without its engines or its Windows leg | `scripts/affected.py` found no path from the changed files to that suite: a project reads a file without naming it in its `.csproj`, or a test scans another product's sources | run `python3 -I scripts/affected.py --base origin/next` and read the suite's `why`. Name the file in the `.csproj`, or add the test to `READS` in the script, with a test in `scripts/tests/test_affected.py`. To run everything on the pull request now, add the label `ci:full` and push again (a label alone does not start a run, and a re-run reads the labels the first run saw) |
 | `ModuleReferenceRulesTests.A_module_project_reaches_data_only_through_the_serving_core` (`DbDataKit.Serving.Abstractions.Tests`) fails on `next` for the modules Views, Views.Hosting and Authoring.Server, naming a chain such as `DbDataKit.Semantic -> DbDataKit.SampleData -> DbDataKit.Connections.DuckDb`, after its pull request was green | the test reads the `.csproj` files of the serving modules and of every library they reference, but its project references none of them, so `scripts/affected.py` does not select it when a library a module reaches gains a reference (a project reference added to `DbDataKit.Semantic` reached a library that opens a data source) | before you push a change to the references of a library a serving module reaches (`DbDataKit.Semantic`, `DbDataKit.Views` and the libraries they reference), build `Shared/tests/DbDataKit.Serving.Abstractions.Tests` and run `bin/Debug/net10.0/DbDataKit.Serving.Abstractions.Tests --filter-class DbDataKit.Serving.Tests.ModuleReferenceRulesTests`. A serving module reaches data only through the serving core: when such a library needs part of one that opens a data source, move that part into a library of its own without the reference (the table file's reader went to `DbDataKit.SampleData.Format`) |
-| a test fails on `next` (Windows, or an engine suite) after its pull request was green | the pull request ran that suite without the leg, because the change only referenced the failing code or was not Windows-specific; the push to `next` runs every leg | fix it like any other failure; if the change should have run the leg, add its project to `WINDOWS` in the script, or label such pull requests `ci:full` |
+| a test fails on `next` (Windows, or an engine suite) after its pull request was green | the pull request ran that suite without the leg, because the change only referenced the failing code or was not Windows-sensitive; the push to `next` runs every leg | fix it like any other failure; if the change should have run the leg, add its project or file to `WINDOWS` in the script (or the mark its changed line carried to `PLATFORM_LINE`), with a test in `scripts/tests/test_affected.py`, or label such pull requests `ci:full` |
 | a pull request fails at `What the change affects` | the script failed (a `.csproj` or `package.json` it cannot read); the suites are skipped and `checks` runs as on a push | read the error; `Pull request passed` stays red until the script runs |
 | a push to `main` shows only **Repository checks** and **Planning work in progress** (and Backup branch cleanup); no product CI run exists for the commit | the change is planning, documentation or Markdown only, so the product CIs were not started; this is the filter, not a fault | nothing to do. To tell a skipped workflow from one that is missing: `gh api "repos/<owner>/<repo>/actions/runs?head_sha=<sha>" --jq '.workflow_runs[].name'` lists what started; run `python3 -I -c "import sys; sys.path.insert(0, 'scripts'); import ci_paths; print([f for f in sys.argv[1:] if not ci_paths.matches(ci_paths.PRODUCT_IGNORE, f)])" $(git diff --name-only <base>...<sha>)`: an empty list means every product CI was skipped by design; a path listed there means the product CIs should have started, so look for a YAML error in the workflow (the Actions tab shows a failed run with no jobs) or a run still queued |
 | a product CI run of a push exists but every job after `changes` is skipped and the run is green | the push touched files outside `PRODUCT_IGNORE` but none of that product's paths (its `_changes.yml` expression) | expected; the run still counts as green for a release |
@@ -684,6 +685,77 @@ with the subfolders its `order.txt` names (`reference/`), and a Playwright story
 | a required status check stays "Expected — Waiting for status to be reported" and the pull request cannot merge | branch protection requires a check under a name **Pull request** does not report: a suite's checks are named `Pull request / <suite> / <job>`, and a skipped suite reports only its calling job | require `Pull request / Pull request passed`, which every pull request reports. Branch protection is not on yet; whoever turns it on picks that check |
 | a new workflow runs its suite on every planning merge | it triggers on `push` to `main` without a path filter | give it `PRODUCT_IGNORE` as `paths-ignore` and add it to `PRODUCT_WORKFLOWS` in `scripts/ci_paths.py` (or, if it is fast, to the list in `scripts/tests/test_ci_paths.py`); the test fails until one is done |
 | `test_affected.py` fails naming a workflow with a `pull_request` trigger | a workflow other than **Pull request** starts on a pull request | remove the trigger and give the workflow a `workflow_call` with a `selection` input; add the suite to `SUITES` in `scripts/affected.py` and a job that calls it to `pull-request.yml` |
+
+### Windows legs on a pull request
+
+Most code behaves the same on Linux and Windows: a change to a port number, a query or a screen is tested on Linux in its pull request, and on
+both systems in the promotion run. A pull request runs a suite's Windows legs only when its change is Windows-sensitive and reaches that suite.
+
+A change is Windows-sensitive when one of its files is on the `WINDOWS` list of `scripts/affected.py`, or when one of its changed lines (added or
+removed) carries a platform mark (`PLATFORM_LINE` in the script):
+
+- **The list:** Windows service hosting and certificates, the Windows secret store, access lists, the sandbox and its wslc code, the libraries
+  that read and write configuration files (`DbDataKit.Config`, `.Config.Yaml`, `.Config.Hosting`), SQLite's own files (any file with `Sqlite` in
+  its name, the state database's opener), child processes and their limits (`Hosting.Children`, `Runner.Limits`, `Runner.TaskHost`), the
+  updater, the Gateway's 32-bit ODBC worker and package script, the MSI, and PowerShell and batch files.
+- **The marks:** an operating-system check (`OperatingSystem.IsWindows`, `SupportedOSPlatform`, `#if WINDOWS`), a native call (`DllImport`,
+  `LibraryImport`), SQLite's connection (`SqliteConnection`, `Microsoft.Data.Sqlite`, `journal_mode`, `busy_timeout`), a path separator, a
+  named pipe or mutex, the Windows registry or services, DPAPI (`ProtectedData`); in an action, a Windows condition or a PowerShell shell.
+- **Workflows:** a change to a workflow job that runs on Windows (its text names a Windows runner, a Windows condition or a PowerShell shell)
+  runs that suite's Windows legs, even when the changed line itself names no Windows. A change to a Linux job does not.
+- **Linux-only tests:** a platform mark in a test project that only Linux jobs run (`LINUX_ONLY`: the console's servers tests and browser
+  stories) runs no Windows leg.
+
+The Windows legs then run for each suite that builds or tests the sensitive code, or a project that references it:
+
+- A changed line `if (OperatingSystem.IsWindows())` in the Gateway's server runs the Gateway's Windows job. The console's suite, which builds the
+  Gateway for its servers job, runs its Windows leg too. Sync's Windows job does not run, since Sync does not reference the Gateway.
+- A change to `Shared/src/DbDataKit.Config.Yaml` runs the Windows legs of every suite whose projects reference it.
+- A version bump of `Npgsql` in `Directory.Packages.props` runs every suite on Linux and no Windows leg. A bump of `Microsoft.Data.Sqlite` runs
+  every Windows leg.
+- A change to a workflow's `windows-latest` job runs that suite's Windows leg; a change to its Linux job does not.
+
+The Sandbox wslc check runs only on Windows, so a pull request runs it only for its own Windows-sensitive files (the sandbox libraries, the
+launcher, the probe and the Runner's sandboxed task code). The label `ci:full` runs every Windows leg. The run's summary table gives the reason
+for each suite's Windows legs in its last column.
+
+### How long a pull request's jobs may take
+
+Each job a pull request runs aims to finish in about 15 minutes and stops at 20. `scripts/check_pr_job_limits.py` (in Repository checks)
+follows `pull-request.yml` to every workflow it calls and fails when a job there has no `timeout-minutes`, or gives a pull request more than 20
+minutes. A job whose full run takes longer keeps its longer limit for the promotion run, a push, a run started by hand and a pull request with the
+label `ci:full`, written in one fixed form:
+
+```yaml
+    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 45 }}
+```
+
+Every job that writes a retry report also prints its test time per assembly and its slowest test classes, in its log and its summary (the step
+"Write the slowest test classes", `scripts/test_retry.py durations`). Read that table before splitting a job or moving tests.
+
+A test that is slow on a Windows runner and tests nothing Windows-specific carries the trait `Category=FullRunOnWindows`. A pull request's
+Windows legs leave it out (`--filter-not-trait "Category=FullRunOnWindows"` for xunit v3, `Category!=FullRunOnWindows` for VSTest); its Linux
+legs and every full run still run it, so it is never skipped everywhere. `grep -rn FullRunOnWindows` lists them. Each carries a comment with its
+reason:
+
+| Test | Windows job | Time on Windows | Why the pull request leaves it out |
+| --- | --- | --- | --- |
+| `DbDataKit.Server.Tests.ConsoleRunnerTests` (250 tests) | `kit / test (windows-latest)` | 9 minutes, one test after another | the console's relay to a fake runner over HTTP behaves the same on both systems |
+| `DbDataGateway.Tests.Config.ManagementTests` (246 tests) | `gateway / windows` | 4 minutes | the management API over HTTP |
+| `DbDataGateway.Tests.Flight.HandshakeRaceTests` | `gateway / windows` | 3 minutes, seconds on Linux | two Flight handshakes racing over the network |
+| `PackagePublishOnRealRunnerTests.ARepositoryWithALibraryItsLockAndACsxScriptStagesWithTheLockedClosureInTheVersion` | `sync / dotnet-windows` | 6 minutes | it resolves and compiles a NuGet library; the class's other tests cover the Windows paths of a publish |
+| `RunMetricsStoreTests.TheAggregate_SeeksTheIndexRatherThanScanningTheTable` | `sync / dotnet-windows` | 5 minutes | it writes 2,000 runs one at a time to read a query plan that is the same on both systems |
+
+Jobs that are long even without those tests run as several jobs side by side, each with filters that together select the whole suite:
+
+- `runner / windows`: the Runner's server suite runs one test at a time (20 to 33 minutes on Windows), so it is three jobs by test class
+  (`servers-1`, `servers-2`, and `servers-3` for every class the first two do not name), and a fourth job (`host`) runs the shared Runner
+  suites, the publish and the service test. A new test class runs in `servers-3`; move it to another part when that part grows past 12 minutes.
+- `build / conformance`: the `apply` group runs one test at a time for about 17 minutes, so it is `apply-sqlserver` (its SQL Server cases) and
+  `apply-rest`.
+- `sync / dotnet-integration`: the two slowest TaskRunner classes (`DrainOnTheRunnerTests` and `ReplicationPairsTests`, about 9 minutes)
+  run in `runner-pairs`, every other integration test in `rest`. Both start every engine.
+- The Sandbox wslc check's step Discover (an inventory of the runner image, about 7 minutes) runs only in a full run.
 
 ### Retries and the retry report
 

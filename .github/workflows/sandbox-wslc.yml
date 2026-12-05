@@ -43,14 +43,18 @@ jobs:
   wslc:
     name: wslc on Windows Server 2025
     runs-on: windows-2025
-    # about 6 minutes for the probes and the launcher, and about 6 more to build the Runner's execution tests and run the hosted task
-    timeout-minutes: 40
+    # about 6 minutes for the probes and the launcher, and about 6 more to build the Runner's execution tests and run the hosted task; 7 more
+    # for Discover in a full run
+    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 40 }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "10.0.x"
+      # What the runner image holds (WSL's version, features, packages, services): about 7 minutes, mostly the Win32_Product query, and it
+      # checks nothing, so a pull request leaves it out and the full run and a run started by hand keep it.
       - name: Discover
+        if: ${{ inputs.selection == '' }}
         shell: pwsh
         continue-on-error: true
         run: |

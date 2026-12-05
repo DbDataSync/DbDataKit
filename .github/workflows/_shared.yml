@@ -57,7 +57,7 @@ jobs:
         os: ${{ fromJSON(inputs.windows && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
         part: [state, rest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 30 }}
     env:
       # the test projects of the part `state`; tested in scripts/tests/test_solution_part.py
       STATE_TESTS: '^DbDataKit\.(State|Scheduling|Runner)(\.|$)'

@@ -258,7 +258,11 @@ public sealed class PackagePublishOnRealRunnerTests : IDisposable
     private static string? NuGetFeed() =>
         Environment.GetEnvironmentVariable("NUGET_PACKAGES") is { Length: > 0 } set ? set : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
 
+    // Resolving and compiling the library's NuGet closure takes 6 minutes on a Windows runner; the other tests of this class cover the
+    // Windows paths of a publish. A pull request runs it on Linux only, the full run on both.
+    // Design: docs/ci-lessons.md#how-long-a-pull-requests-jobs-may-take
     [Fact]
+    [Trait("Category", "FullRunOnWindows")]
     public async Task ARepositoryWithALibraryItsLockAndACsxScriptStagesWithTheLockedClosureInTheVersion()
     {
         var packages = Path.Combine(NuGetFeed()!, "microsoft.data.sqlite");
