@@ -1,0 +1,762 @@
+{
+  "about": "placeholder",
+  "goldens": {
+    "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "a0bcab46cba11c88f59fd6ae9fee248223e7af00c5e1861479af53ea859711e0"
+  },
+  "tools": [
+    {
+      "route": "gateway-mcp",
+      "remote": "semantic_model_list",
+      "tool": {
+        "name": "semantic_model_list",
+        "description": "Lists the semantic models you may query: those whose data sources your home groups reach.",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "semantic_model_describe",
+      "tool": {
+        "name": "semantic_model_describe",
+        "description": "Shows the measures and attributes of a semantic model, as you may see them.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "semantic_model_query",
+      "tool": {
+        "name": "semantic_model_query",
+        "description": "Runs a read-only semantic query (measures, attributes, filters, limit) with your own access rules.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The semantic model's name."
+            },
+            "request": {
+              "type": "object",
+              "description": "The semantic request, e.g. {\"spec_version\":\"0.3\",\"kind\":\"query\",\"query\":{\"measures\":[\"orders.net_revenue\"],\"attributes\":[\"customers.region\"],\"limit\":20}}."
+            }
+          },
+          "required": [
+            "model",
+            "request"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "semantic_model_explain",
+      "tool": {
+        "name": "semantic_model_explain",
+        "description": "Plans a semantic query without running it, with your own access rules: the scans it would make and why.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The semantic model's name."
+            },
+            "query": {
+              "type": "object",
+              "description": "The query to plan without running it, as a semantic query's \"query\" part, e.g. {\"measures\":[\"orders.net_revenue\"],\"attributes\":[\"customers.region\"],\"limit\":20}."
+            }
+          },
+          "required": [
+            "model",
+            "query"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "semantic_model_members",
+      "tool": {
+        "name": "semantic_model_members",
+        "description": "Lists the values of an attribute of a semantic model that you may see, to choose a filter's or a parameter's value from.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The semantic model's name."
+            },
+            "attribute": {
+              "type": "string",
+              "description": "The attribute whose values are listed, e.g. customers.region."
+            },
+            "search": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Only the values that contain these letters."
+            },
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How many values at most (100 when left out)."
+            }
+          },
+          "required": [
+            "model",
+            "attribute"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "view_list",
+      "tool": {
+        "name": "view_list",
+        "description": "Lists the dashboards and reports published to this group, with the version served.",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "entity_model_list",
+      "tool": {
+        "name": "entity_model_list",
+        "description": "Lists the master data models published to this group, with their entities.",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "entity_model_describe",
+      "tool": {
+        "name": "entity_model_describe",
+        "description": "Shows the entities of a published master data model (attributes, keys, rules), as your column rules leave them.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "entity_row_list",
+      "tool": {
+        "name": "entity_row_list",
+        "description": "Reads a page of rows of an entity of a published master data model, through your row and column rules.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            },
+            "entity": {
+              "type": "string",
+              "description": "The entity's name."
+            },
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "default": null,
+              "description": "How many rows at most (100 when left out)."
+            }
+          },
+          "required": [
+            "model",
+            "entity"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "entity_row_show",
+      "tool": {
+        "name": "entity_row_show",
+        "description": "Reads one row of an entity by its key, as it is now or as it was at a time, through your row and column rules.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            },
+            "entity": {
+              "type": "string",
+              "description": "The entity's name."
+            },
+            "key": {
+              "type": "object",
+              "description": "The row's key: each attribute of the entity's key and its value, e.g. {\"customer_id\": 42}."
+            },
+            "as_of": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "A time (ISO 8601, e.g. 2026-06-30T00:00:00Z): the version of the row that held then; leave out for the row as it is now."
+            }
+          },
+          "required": [
+            "model",
+            "entity",
+            "key"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "entity_row_history",
+      "tool": {
+        "name": "entity_row_history",
+        "description": "Reads every version of one row of an entity, oldest first, through your row and column rules.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            },
+            "entity": {
+              "type": "string",
+              "description": "The entity's name."
+            },
+            "key": {
+              "type": "object",
+              "description": "The row's key: each attribute of the entity's key and its value, e.g. {\"customer_id\": 42}."
+            }
+          },
+          "required": [
+            "model",
+            "entity",
+            "key"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "entity_row_write",
+      "tool": {
+        "name": "entity_row_write",
+        "description": "Writes a batch of inserts, updates and deletes to a published master data model; the model's own approval still applies. It does NOT run now: it asks a person, who sees it and answers; use approval_status with the id you get.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            },
+            "changes": {
+              "type": "array",
+              "description": "The changes, as the store module's changes route takes them: {action: insert|update|delete, entity, key, values, expected_version, effective_from}."
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Why, in a sentence."
+            }
+          },
+          "required": [
+            "model",
+            "changes"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "entity_draft_list",
+      "tool": {
+        "name": "entity_draft_list",
+        "description": "Lists the drafts of a master data model in this group: writes kept apart from the data until they are submitted.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "entity_draft_show",
+      "tool": {
+        "name": "entity_draft_show",
+        "description": "Shows one draft of a master data model: each write with its changes through your row and column rules, and whether it still applies on top of the data.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as entity-draft list gives it."
+            }
+          },
+          "required": [
+            "model",
+            "draft"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "entity_draft_discard",
+      "tool": {
+        "name": "entity_draft_discard",
+        "description": "Removes a draft of a master data model; the data and the other drafts are not touched. It does NOT run now: it asks a person, who sees it and answers; use approval_status with the id you get.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as entity-draft list gives it."
+            }
+          },
+          "required": [
+            "model",
+            "draft"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "entity_draft_submit",
+      "tool": {
+        "name": "entity_draft_submit",
+        "description": "Submits a draft of a master data model as one change request for the model's approver; the draft is removed. It does NOT run now: it asks a person, who sees it and answers; use approval_status with the id you get.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft's id, as entity-draft list gives it."
+            },
+            "description": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "Why, in a sentence; the change request carries it."
+            }
+          },
+          "required": [
+            "model",
+            "draft"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "change_request_list",
+      "tool": {
+        "name": "change_request_list",
+        "description": "Lists the change requests of a master data model, and who may decide them.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            },
+            "state": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "pending, approved or rejected; leave out for every state."
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "change_request_show",
+      "tool": {
+        "name": "change_request_show",
+        "description": "Shows one change request of a master data model with the changes it proposes, through your row and column rules.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "description": "The model's name."
+            },
+            "id": {
+              "type": "string",
+              "description": "The change request's id, as change-request list gives it."
+            }
+          },
+          "required": [
+            "model",
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "view_validate",
+      "tool": {
+        "name": "view_validate",
+        "description": "Checks a dashboard or report document you wrote, without saving it, against the semantic models you may read.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "document": {
+              "type": "object",
+              "description": "The document as JSON (dashboard/1 or report/1)."
+            },
+            "kind": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": null,
+              "description": "The kind you mean it to be, dashboard or report; leave out to accept either."
+            }
+          },
+          "required": [
+            "document"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "dashboard_draft",
+      "tool": {
+        "name": "dashboard_draft",
+        "description": "Saves a dashboard you wrote as a draft of your own (a dashboard/1 document as data); check it with view validate first. It does NOT run now: it asks a person, who sees it and answers; use approval_status with the id you get.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The document's name: lower case letters, digits, '_' and '-'."
+            },
+            "document": {
+              "type": "object",
+              "description": "The document as JSON: widgets whose encodings name the fields of a model, and their layouts; no URLs, no code, no raw HTML, no sql."
+            }
+          },
+          "required": [
+            "name",
+            "document"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "report_draft",
+      "tool": {
+        "name": "report_draft",
+        "description": "Saves a report you wrote as a draft of your own (a report/1 document as data); check it with view validate first. It does NOT run now: it asks a person, who sees it and answers; use approval_status with the id you get.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The document's name: lower case letters, digits, '_' and '-'."
+            },
+            "document": {
+              "type": "object",
+              "description": "The document as JSON: widgets whose encodings name the fields of a model, and their layouts; no URLs, no code, no raw HTML, no sql."
+            }
+          },
+          "required": [
+            "name",
+            "document"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "layout_add",
+      "tool": {
+        "name": "layout_add",
+        "description": "Adds a layout to a dashboard or report of yours (a print layout for a dashboard, a phone canvas for a report); it is never the default. It does NOT run now: it asks a person, who sees it and answers; use approval_status with the id you get.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "description": "The document's kind: dashboard or report."
+            },
+            "name": {
+              "type": "string",
+              "description": "The document's name."
+            },
+            "layout": {
+              "type": "object",
+              "description": "The layout as JSON."
+            }
+          },
+          "required": [
+            "kind",
+            "name",
+            "layout"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "view_pin",
+      "tool": {
+        "name": "view_pin",
+        "description": "Pins one widget to a dashboard of yours, placed in the default layout below what is there. It does NOT run now: it asks a person, who sees it and answers; use approval_status with the id you get.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "dashboard": {
+              "type": "string",
+              "description": "The dashboard's name."
+            },
+            "widget_id": {
+              "type": "string",
+              "description": "The id the widget gets."
+            },
+            "widget": {
+              "type": "object",
+              "description": "The widget as JSON, as a dashboard writes it."
+            }
+          },
+          "required": [
+            "dashboard",
+            "widget_id",
+            "widget"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": true,
+          "idempotentHint": false
+        }
+      }
+    },
+    {
+      "route": "gateway-mcp",
+      "remote": "approval_status",
+      "tool": {
+        "name": "approval_status",
+        "description": "Where a request for a person's approval stands: waiting, approved (with what the run gave), denied or expired. Ask with the id you were given.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": false
+        }
+      }
+    }
+  ]
+}
