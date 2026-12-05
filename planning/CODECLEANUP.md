@@ -63,33 +63,6 @@ server as current; what the deleted plans decided and is still true is in the pr
 - SANDBOX-26: the package manifest key `built_against.kit` is the last bare "kit" in code; `scripts/kit_name_baseline.txt` tolerates it in the
   files that read, write, show or test it, and `scripts/check_kit_name.py` asks for each of those lines to go once the key is `jobs`.
 
-## Proposed decisions
-
-### CODECLEANUP-P8: the CI suite of the control service is named `console` (default, awaiting the owner)
-
-**Scenario.** A pull request that changes `DbDataKit/` runs the jobs `console / test (ubuntu-latest)`, `console / servers` and
-`console / playwright`, and `scripts/affected.py` answers under `console`; they were `kit / ...`. **Options.** (a) `console`: the id the code
-already gives the `dbdatakit` service (its state login `dbdatakit_console`, the install member `console`, the workflows' "the console's jobs");
-(b) `control`, the word of the Terms in `docs/architecture.md` ("Control service"), which no id uses yet; (c) `dbdatakit`, the program's name,
-which reads as the whole suite in a list of suites. **Recommendation:** (a), built; (b) is a rename of the same files if the owner prefers the
-Terms' word.
-
-### CODECLEANUP-P9: "DbKit" counts as DbDataKit (default, awaiting the owner)
-
-**Scenario.** The test engines' password `DbKit_Test_Pw1`, the containers `dbkit-test-mssql` and the Oracle user `dbkit` pass
-`scripts/check_kit_name.py`, which reads "DbKit" as a short form of DbDataKit, as it reads `DbDataKit`, `dbdatakit` and Build's agent kit.
-**Options.** (a) keep them, as built; (b) rename them to `DbDataKit_Test_Pw1`, `dbdatakit-test-*` and `dbdatakit`, which changes every
-testenv profile, the CI variables, the docs that print the password and the containers a developer has running (they are made again).
-**Recommendation:** (a): "DbKit" says which kit it is.
-
-### CODECLEANUP-P10: the pages that state the rule are exempt from the check (default, awaiting the owner)
-
-**Scenario.** `docs/architecture.md` ("'Kit' is not a name on its own ... not 'Kit's tests'") and the `product-docs` skill's "Never write" list
-quote the word to state the rule, so `scripts/check_kit_name.py` exempts both files for good, as it exempts the release notes. A bare "kit"
-written elsewhere in `docs/architecture.md` would then pass. **Options.** (a) exempt the two files, as built; (b) keep them in the baseline at
-their counts (2 and 1), so a new bare "kit" in either file fails, at the cost of a baseline that can never be emptied; (c) reword the rule
-so it does not quote the word (owner-only files). **Recommendation:** (a).
-
 ## Open designs
 
 ### A manual review of the ids the old-plan check does not count
