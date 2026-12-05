@@ -360,7 +360,7 @@ through `/mcp` or in the console's chat. Each reads definitions and needs `viewe
 
 An agent definition names them as commands. Example: an agent whose `tools:` has `- command: knowledge check` passes `agent check`, and in a
 conversation with Vic it checks the knowledge as Vic. `knowledge_orphans` needs the catalog of what exists, which the Knowledge page's subjects
-tab makes; without it the tool's error says so.
+tab makes. Without it the tool fails with an error that says how to make the catalog, rather than answering an empty list, because an empty list would read as "nothing is orphaned" when nothing could be checked.
 
 The console's other command-line verbs, such as `bundle show` and the `service` verbs, describe the console's machine, not the work, and an agent
 is not offered them.
