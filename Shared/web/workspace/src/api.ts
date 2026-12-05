@@ -115,6 +115,10 @@ export interface ProvisioningPlan { replication: string; cache_generated_at: str
 export interface EntitySample { table: string; file: string | null; count: number; columns: { name: string; type: string; nullable: boolean }[]; rows: (string | null)[][] }
 /** What a store project's Sample answered: every entity's rows, or why the run stopped (naming its file). */
 export interface StoreSampleResult { ok: boolean; error: string | null; seed: number; scale: number; entities: EntitySample[] }
+/** A replication's source table as its sample filled it: the connection it is read on and the mappings that read it, then the rows as an entity's. */
+export interface SyncSampleTable extends EntitySample { connection: string; mappings: string[] }
+/** What a sync project's Sample answered for one replication: each source table's rows, the mappings with no table to fill, or why the run stopped (naming its file). */
+export interface SyncSampleResult { ok: boolean; error: string | null; seed: number; scale: number; replication: string; skipped: string[]; tables: SyncSampleTable[] }
 /** A column of a table a seed fills, as the model declares it (the type DuckDB runs the seed in). */
 export interface SeedColumn { name: string; type: string; nullable: boolean }
 /** A table of a draft's model a seed can fill: its columns and key, the connections a build project loads it on, and the file of its seed (null: none yet). */
@@ -152,6 +156,7 @@ export const workspaceApi = {
   sample: (project: string, id: string, options: SampleOptions = {}) => request<SampleResult>(`${ws(project, id)}/sample`, json(options)),
   /** A store project's sample rows per entity (its `samples/` queries and table files, the generator for the rest), offline, the draft untouched: the same seed gives the same rows. */
   storeSample: (project: string, id: string, options: { seed?: number; scale?: number; limit?: number } = {}) => request<StoreSampleResult>(`${ws(project, id)}/store-sample`, json(options)),
+  syncSample: (project: string, id: string, options: { replication: string; seed?: number; scale?: number; limit?: number }) => request<SyncSampleResult>(`${ws(project, id)}/sync-sample`, json(options)),
   /** A build or store draft's seeds run as a deploy would run them, offline: each seed's first `limit` rows, its guard, and what a deploy would refuse; the draft untouched and no target opened. */
   seeds: (project: string, id: string, limit = 50) => request<SeedsResult>(`${ws(project, id)}/seeds`, json({ limit })),
   /** The scripts of a Sync draft with the slot each fills (read with Sync's own reader on the server). */

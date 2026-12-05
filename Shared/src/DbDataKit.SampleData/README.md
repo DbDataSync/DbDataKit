@@ -116,6 +116,28 @@ mdm.territory: 2 rows, from samples/mdm/territory.yaml
 mdm.customer: 20 rows, generated from its attributes
 ```
 
+## Sync projects
+
+The source tables of a sync project's replications have sample rows too. Each table that a mapping of a replication reads is the table
+`<schema>.<table>`, with the schema and name as the draft's `catalog-cache.yaml` spells them. Its columns are the cached columns, each in the DuckDB
+type that holds what the source engine's reader reads from the native type, NOT NULL for a key column or a column the cache marks so, and the
+cache's key columns are its key. `samples/<schema>/<table>.sql` or `.yaml` fills a table as it fills a build project's source, and the generator
+fills a table that has neither, `scale` rows of it.
+
+- `ModelSamples.Run(root, shapes, seed, scale, limit, only)` runs the samples of any tables given as shapes, with the same settings and answer as a
+  store project's run. With `only`, the files of the other declared tables are not refused and do not run, so `samples/` can hold the files of
+  every replication while one is sampled.
+- The Workspace reads the tables with `SyncSampleSources` (`DbDataKit.Authoring.Server`) and runs them in its own process, on the draft as it is,
+  writing nothing (`DbDataWorkspace/README.md`, "A sync project's sample source tables").
+
+For a replication `orders` whose mappings read `dbo.orders` (cached as `id int` key, `status nvarchar(20)`) and `dbo.customers`, with the file
+`samples/dbo/customers.yaml`, seed 7 and scale 20 give:
+
+```
+dbo.customers: 2 rows, from samples/dbo/customers.yaml
+dbo.orders: 20 rows, generated from its columns (id INTEGER NOT NULL, status VARCHAR)
+```
+
 ## Data files
 
 A query can read a data file of any format DuckDB reads (CSV, JSON, Parquet and the rest) kept under `samples/files/`, by a path relative to the

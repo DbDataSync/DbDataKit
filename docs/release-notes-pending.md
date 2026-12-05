@@ -721,3 +721,10 @@ example the variable names of plan 33 SC31a).
 ## A refused call's audit entry names what it was about
 
 - **Changed: an operation's audit entry names its target when the call was refused.** The console, the Workspace, the Runner, the Gateway and the identity home read the value of the input that names what a call acts on before they decide, and record that value and nothing else of the input, so a refusal for a role, an input that does not fit, an agent data rule or the person's answer is recorded with the same target as a call that ran. Example: Vic, a viewer, presses Forget on `runner-1`; the console's audit holds `server.forget`, refused, naming `runner-1`, where it named nothing before. What to do: nothing; a search of the audit by target now finds refusals too.
+
+## Sample source tables of a sync project
+
+- **New: the Sample tab of a sync project.** The tab fills the source tables of one replication, typed by the draft's `catalog-cache.yaml`, from
+  `samples/<schema>/<table>.sql` or `.yaml`, generates rows for a table with neither, and shows each table's rows; the same seed shows the same rows.
+  The Workspace server makes them in its own process (`POST .../sync-sample`), and the console relays the call for a viewer of the project. What
+  to do: refresh the catalog of a replication's source connection before you sample it.
