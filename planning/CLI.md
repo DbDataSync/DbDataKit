@@ -235,7 +235,6 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 | CLI-13 | Build: a Runner task for each connection verb that has none: `connection inspect`, `monitor`, `check` and `key-map show` as view tasks of the build package (beside `status` and `compare`); `connection init` (with `--upgrade`), `connection publish` and `key-map repair` as tasks of the operations package (beside `apply_plan`, `ack` and `seed`), each started by a person and recorded under their name | none | M | Build's conformance tests run each task on a Runner in the `dev` channel and the run's result holds what the verb prints; the verbs' own tests pass unchanged |
 | CLI-16 | Remove the adapter of CLI-3 (Sync's libraries and a replication set's packaging moved to `Shared/src/DbDataKit.Sync.*`) and the adapter of CLI-14 (Sync's library and driver installs moved to the same libraries): the empty project `DbDataSync.Libraries`, which only passes on its reference to the shared library, is deleted; the types moved with their old namespaces take the namespace of their library (`DbDataSync.Libraries` becomes `DbDataKit.Sync.Libraries`; `ReplicationSetPackage`, its records and `RunnerTaskNames` become `DbDataKit.Sync.Packaging`; `CompiledDriverManifest` becomes `DbDataKit.Sync.Drivers.Descriptor`); `BuiltInDriverLibraries.CatalogManifestsFor`, `ProvisioningCommand.Plan` and `ScriptCommand.List`, which only call the shared code, are deleted; the libraries' tests move to `Shared/tests` | none | S | Sync's and the Workspace's tests pass with `DbDataSync.Libraries` gone and no type of `Shared/src/DbDataKit.Sync.*` in a `DbDataSync.*` namespace, in CI |
 | CLI-17 | The Workspace's Build tests that run a stand-in (what is refused, copied and passed back for compile, lower, sample, lineage, import and the build) use an in-process fake `IBuildEngine` that answers the same documents, in place of the shell script `FakeBuild` behind `ScriptBuildEngine`, which starts it with `ChildProgram`; the script and `ScriptBuildEngine` are deleted. The tests' bodies do not change, they run on Windows too, and no test starts a program for Build | CLI-8 | S | the Workspace's Build tests pass with no `FakeBuild` and no `ScriptBuildEngine`, on Linux and Windows, in CI |
-| CLI-18 | Three tidy-ups in the Workspace server: `Seed` writes the sample data file (`sample-data.duckdb`) to the Workspace's scratch folder for the draft, removed with the draft, never inside the draft's files, so no project can commit it; `InProcessBuildEngine` becomes internal, its tests reaching it through `InternalsVisibleTo` like the Workspace's other internals; `WorkspaceSettings.SyncKind` becomes internal, visible to the test assemblies only, so the console's deploy tests keep their stand-in sync kind | none | S | the Workspace's tests show the sample file outside the draft and gone with it; the Workspace's and the console's suites pass, in CI |
 
 ## Needs from other subjects
 
@@ -304,6 +303,22 @@ ODBC worker stay separate programs: one isolates each task, the other loads 32-b
 - Rules keyed on the program file: Windows Firewall, AppLocker and EDR rules by program path can no longer tell the roles apart; whether the install
   writes rules by service SID instead.
 - Container images: one image with the role in an environment variable, or one image per role with only that role's plugins.
+- The identity home's listeners, moved from ENDPOINTS: they wait for the answer above on how the identity home runs. Each keeps its task text and test.
+
+  **The identity home behind the firewall.** The identity home behind the firewall: the public listener forwards the identity paths to a home that runs on its own (`identity.forward_to`)
+  
+  *Its test was:* the sign-in test passes with the home in another process reached only through the Gateway's public listener
+  
+  *Why here:* It touches how the identity home runs, whose program is an open design in `planning/CLI.md` ("One program for every service, or one per service").
+
+  **The identity home on its own.** The identity home on its own (`dbdatakit identity run`) gets a settings file; with it `--listen` takes a list of addresses, and its issuer, pages and calls move under `/identity` like the Gateway's home
+  
+  *Its test was:* a home on its own listens on two addresses; its discovery document is at `<address>/identity/.well-known/openid-configuration`
+  
+  *Why here:* The identity home's own program is an open design in `planning/CLI.md` ("One program for every service, or one per service").
+  
+  *Open questions:* the order against INSTALLER-18, INSTALLER-20, INSTALLER-26 and CLI's open design on the identity home's program; whether
+  each still applies once those land.
 
 ## Shared areas touched
 
