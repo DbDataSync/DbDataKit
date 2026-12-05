@@ -9,7 +9,8 @@ namespace DbDataKit.Web.Auth;
 /// <summary>
 /// How a controller that keeps its own routes runs an operation as the signed-in person: the caller from the session, the call through <see cref="OperationPipeline"/>, and a refusal or failure as the
 /// status and <c>{ error }</c> body the controller answered before it called operations: 400 for an input or a refusal of the handler, 403 for the role, 404 when what the input names is not there, 409 when it
-/// clashes with what is there; a failure with a code (<see cref="OperationFailedException.Code"/>) carries it as <c>code</c>.
+/// clashes with what is there, 422 for a failure that found problems in what the input gave. A failure's data is in the body beside the sentence (<see cref="OperationError.Answer"/>): its <c>code</c>
+/// (<see cref="OperationFailedException.Code"/>) and its <c>diagnostics</c>, each with its line (<see cref="OperationFailedException.Diagnostics"/>).
 /// </summary>
 public static class OperationActions
 {
@@ -40,7 +41,7 @@ public static class OperationActions
     public static IActionResult Refused(OperationError error)
     {
         ArgumentNullException.ThrowIfNull(error);
-        object body = error.Code is { } code ? new { error = error.Message, code } : new { error = error.Message };
+        var body = error.Answer();
         return error.Kind switch
         {
             OperationErrorKinds.Input => new BadRequestObjectResult(body),
@@ -49,6 +50,7 @@ public static class OperationActions
                 OperationFailures.NotFound => new NotFoundObjectResult(body),
                 OperationFailures.Conflict => new ConflictObjectResult(body),
                 OperationFailures.Forbidden => new ObjectResult(body) { StatusCode = StatusCodes.Status403Forbidden },
+                _ when error.Diagnostics.Count > 0 => new UnprocessableEntityObjectResult(body),
                 _ => new BadRequestObjectResult(body),
             },
             _ => new ObjectResult(body) { StatusCode = StatusCodes.Status403Forbidden },

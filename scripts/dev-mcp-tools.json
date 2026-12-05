@@ -3240,7 +3240,7 @@
       "remote": "connection_write",
       "tool": {
         "name": "connection_write",
-        "description": "Saves a connection's file when it reads; a file with errors is not saved and its problems come back [Repo files only (no target connection)]",
+        "description": "Saves a connection's file when it reads; a file with errors is not saved and the call fails with its problems, each on its line [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -3262,9 +3262,6 @@
         "outputSchema": {
           "type": "object",
           "properties": {
-            "saved": {
-              "type": "boolean"
-            },
             "diagnostics": {
               "type": "array",
               "items": {
@@ -3309,7 +3306,6 @@
             }
           },
           "required": [
-            "saved",
             "diagnostics"
           ],
           "additionalProperties": false
@@ -10147,7 +10143,7 @@
       "operation": "data_source_write",
       "tool": {
         "name": "data_source_write_on_gateway",
-        "description": "Adds or changes a data source from its whole connection file; a file that would make the configuration invalid is refused with the reasons, and nothing is written, on the development gateway [Repo files only (no target connection)]",
+        "description": "Adds or changes a data source from its whole connection file; a file that would make the configuration invalid fails with the reasons, each on its line, and nothing is written, on the development gateway [Repo files only (no target connection)]",
         "inputSchema": {
           "type": "object",
           "properties": {

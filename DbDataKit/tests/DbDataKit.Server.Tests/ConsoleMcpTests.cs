@@ -242,6 +242,34 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_agents_connection_file_with_a_typed_key_fails_with_the_error_on_its_line_and_the_audit_says_the_write_failed()
+    {
+        var (ana, session) = SignIn("Ana", UserRole.Admin);
+        var token = await TokenFor(session, "claude-desktop");
+        const string Typed = "schema: connection/2\nkind: http\nname: crm\nendpoint: https://api.example.com/v1\nsign_in:\n  method: api_key\n  name: X-Api-Key\n  key_secret: sk-typed-into-the-file\n";
+
+        // the write waits in Ana's inbox; once she approves it, it runs and fails with the problem on its line
+        var asked = await Call(token, "connection_write", new JsonObject { ["name"] = "crm", ["yaml"] = Typed });
+        Assert.Contains("waits for", Text(asked));
+        var request = (string)Assert.Single((await Send(HttpMethod.Get, "/api/agents/approvals", session)).Body!.AsArray())!["id"]!;
+        var (_, answer, _) = await Send(HttpMethod.Post, $"/api/agents/approvals/{request}", session, new AnswerBody(true));
+        Assert.False((bool)answer!["ran"]!, answer.ToJsonString());
+        Assert.False(File.Exists(Path.Combine(directory, "connections", "crm.yml")));
+
+        // the agent reads the sentence, then the problem with its file and line
+        var status = (await Call(token, "approval_status", new JsonObject { ["id"] = request }))["result"]!["structuredContent"]!;
+        Assert.False((bool)status["ran"]!);
+        var error = (string)status["error"]!;
+        Assert.StartsWith("connections/crm.yml has errors, so it was not saved.", error);
+        Assert.Contains("connections/crm.yml:8:", error);
+        Assert.Contains("secret reference", error);
+
+        // the install's audit holds the agent's write as failed, naming the connection
+        var entry = Assert.Single(app.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: "connection.write")).Select(r => r.Entry));
+        Assert.Equal((ana.Id, AuditEvent.Failed, "mcp_client", "crm"), (entry.ActorId, entry.Outcome, entry.ViaKind, entry.TargetId));
+    }
+
+    [Fact]
     public async Task A_persons_list_of_subscriptions_is_not_recorded_and_an_agents_same_call_is_and_an_agent_is_offered_a_persons_own_and_everyones_apart()
     {
         var (ana, session) = SignIn("Ana", UserRole.Admin);

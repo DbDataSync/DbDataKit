@@ -97,6 +97,27 @@ public sealed class FourAdaptersTests
     }
 
     [Fact]
+    public async Task A_failure_with_a_code_and_diagnostics_gives_them_through_every_adapter()
+    {
+        var answers = await EachAsync("note remove", new JsonObject { ["id"] = "x9" }, ["--id", "x9"], OperationCaller.Of("ana", ["author"], OperationConnection.Web), () => new RecordingApprover());
+
+        // a reader of text reads the sentence, then each problem on its line
+        const string Line = "input:1:8: error NOTE-001: An id is n and a number. note list gives the ids.";
+        Assert.All(answers.Where(a => a.Answer.Adapter != "web"), a => Assert.Equal($"That is not a note's id, so nothing was removed.\n{Line}", a.Answer.Error!.ReplaceLineEndings("\n")));
+        Assert.Equal(["exit 1", "422", "isError", "isError"], answers.Select(a => a.Answer.Code));
+
+        // the web answers the sentence, the code and the diagnostics as data, 422
+        var web = answers.Single(a => a.Answer.Adapter == "web").Answer.Body!;
+        Assert.Equal("""{"error":"That is not a note\u0027s id, so nothing was removed.","code":"bad_id","diagnostics":[{"code":"NOTE-001","severity":"error","file":"input","line":1,"column":8,"message":"An id is n and a number.","fix":"note list gives the ids."}],"kind":"failed"}""", web.ToJsonString());
+
+        // the body reads back into the same failure, as the console reads another server's answer
+        var back = OperationFailedException.FromAnswer(web, "fallback", prefix: "edge: ");
+        Assert.Equal(("edge: That is not a note's id, so nothing was removed.", "bad_id"), (back.Message, back.Code));
+        Assert.Equal(new OperationDiagnostic("An id is n and a number.", "NOTE-001", "error", "input", 1, 8, "note list gives the ids."), Assert.Single(back.Diagnostics));
+        Assert.Equal("fallback", OperationFailedException.FromAnswer(null, "fallback").Message);
+    }
+
+    [Fact]
     public async Task The_output_of_every_adapter_fits_the_operations_closed_output_schema()
     {
         var notes = new Notes();

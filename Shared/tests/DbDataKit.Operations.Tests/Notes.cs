@@ -38,6 +38,13 @@ public sealed class Notes
 
     public Operation<NoteRemoveInput, Removed> Remove => new("note", "remove", "Removes a note for good", EffectClass.RepoFilesOnly, (_, input, _) =>
     {
+        // an id that is not one in form fails with the failure's data: a code and the problem on its line of the input
+        if (!System.Text.RegularExpressions.Regex.IsMatch(input.Id, "^n[0-9]+$"))
+            throw new OperationFailedException("That is not a note's id, so nothing was removed.")
+            {
+                Code = "bad_id",
+                Diagnostics = [new OperationDiagnostic("An id is n and a number.", "NOTE-001", "error", "input", 1, 8, "note list gives the ids.")],
+            };
         if (All.RemoveAll(n => n.Id == input.Id) == 0) throw new OperationFailedException($"There is no note '{input.Id}'.");
         return Task.FromResult(new Removed(input.Id));
     }) { Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes, TargetInput = ["id"] };

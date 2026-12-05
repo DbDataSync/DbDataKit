@@ -30,8 +30,8 @@ public sealed record ConnectionFileInput(
 /// <summary>What the console's reading of a file found, each with its line.</summary>
 public sealed record ConnectionChecked(IReadOnlyList<DiagnosticView> Diagnostics);
 
-/// <summary>Whether the file was saved; when it was not, the diagnostics say why.</summary>
-public sealed record ConnectionWritten(bool Saved, IReadOnlyList<DiagnosticView> Diagnostics);
+/// <summary>A file that was saved, with the warnings its reading gave (a file with errors is not saved: the call fails with them).</summary>
+public sealed record ConnectionWritten(IReadOnlyList<DiagnosticView> Diagnostics);
 
 /// <summary>A connection that was removed, by its name.</summary>
 public sealed record ConnectionRemoved(string Name);
@@ -92,11 +92,18 @@ public sealed class ConnectionOperations(ConsoleConnections connections, McpClie
         (_, input, _) => Task.FromResult(new ConnectionChecked(connections.ViewOf(Named(input.Name), input.Yaml ?? "", ConsoleConnections.Check(input.Name, input.Yaml ?? "")).Diagnostics)))
     { Needs = Admin, TargetInput = ["name"] };
 
-    public Operation<ConnectionFileInput, ConnectionWritten> Write => new("connection", "write", "Saves a connection's file when it reads; a file with errors is not saved and its problems come back", EffectClass.RepoFilesOnly,
+    public Operation<ConnectionFileInput, ConnectionWritten> Write => new("connection", "write", "Saves a connection's file when it reads; a file with errors is not saved and the call fails with its problems, each on its line", EffectClass.RepoFilesOnly,
         (_, input, _) =>
         {
-            var (saved, diagnostics) = connections.Save(Named(input.Name), input.Yaml ?? "");
-            return Task.FromResult(new ConnectionWritten(saved, diagnostics));
+            var name = Named(input.Name);
+            var (saved, diagnostics) = connections.Save(name, input.Yaml ?? "");
+            // the problems go back as the failure's diagnostics, so the screen shows each on its line, an agent reads them, and the audit says the call failed; the sentence repeats nothing the file holds
+            if (!saved)
+                throw new OperationFailedException($"connections/{name}.yml has errors, so it was not saved.")
+                {
+                    Diagnostics = [.. diagnostics.Select(d => new OperationDiagnostic(d.Message, d.Code, d.Severity, d.File, d.Line, d.Column, d.Fix))],
+                };
+            return Task.FromResult(new ConnectionWritten(diagnostics));
         })
     { Needs = Admin, TargetInput = ["name"], Traits = Writes };
 

@@ -30,7 +30,7 @@ public static class OperationTools
         return [.. operations.Select(operation => Tool(operation, async (arguments, cancellation) =>
         {
             var result = await pipeline.InvokeAsync(operation, caller(operation), arguments, approver, session, cancellation).ConfigureAwait(false);
-            return result.Error is { } error ? new ToolOutcome(error.Message, true) : new ToolOutcome(result.Output!.ToJsonString(), false);
+            return result.Error is { } error ? new ToolOutcome(error.Text, true) : new ToolOutcome(result.Output!.ToJsonString(), false);
         }))];
     }
 
