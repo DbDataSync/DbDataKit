@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using DbDataKit.Config.Yaml;
 
@@ -13,7 +14,10 @@ public sealed record EvaluationCheck(string Kind, IReadOnlyList<string> Values, 
     public string Describe() => Values.Count > 0 ? $"{Kind}: {string.Join(", ", Values)}" : $"{Kind}: {Text}";
 }
 
-/// <summary>A case of an agent's evaluation set (plan 27a AG23): the task it is given, the fixtures that go with it and what a good result is. <see cref="PassAt"/> is the score at which it counts as passed.</summary>
+/// <summary>
+/// A case of an agent's evaluation set (plan 27a AG23): the task it is given, what each tool returns when the agent calls it (<see cref="Fixtures"/>, by tool name, as the text the tool gives back) and what
+/// a good result is. <see cref="PassAt"/> is the score at which it counts as passed.
+/// </summary>
 public sealed record EvaluationCase(string Name, string File, string Task, IReadOnlyList<KeyValuePair<string, string>> Fixtures, IReadOnlyList<EvaluationCheck> Expect, double PassAt);
 
 public sealed class EvaluationCaseResult(EvaluationCase? evaluation, IReadOnlyList<ConfigDiagnostic> diagnostics)
@@ -27,17 +31,21 @@ public sealed class EvaluationCaseResult(EvaluationCase? evaluation, IReadOnlyLi
 
 /// <summary>
 /// Strict reader of a case of an evaluation set, <c>evaluation/1</c> (plan 27a AG23), the files <c>tests/evaluation/*.yml</c> of an agent: <c>evaluation: 1</c>, <c>name</c> (the file's name when left out), <c>task</c> (what the agent is asked),
-/// <c>fixtures</c> (named texts that go with the task), <c>pass-at</c> (a score from 0 to 1, 1 by default) and <c>expect</c>, a list of one-key entries: <c>tools-called</c>, <c>tools-not-called</c>, <c>answer-contains</c>, <c>answer-matches</c>
+/// <c>fixtures</c> (what each tool returns, by the tool's name: a text, or a mapping or list given back as JSON), <c>pass-at</c> (a score from 0 to 1, 1 by default) and <c>expect</c>, a list of one-key entries: <c>tools-called</c>, <c>tools-not-called</c>, <c>answer-contains</c>, <c>answer-matches</c>
 /// (a regular expression), <c>rows-match-verified-query</c> (the id of a verified query: the rows of the agent's query and the verified one are compared), <c>check</c> (a check the host knows by name, such as that the workspace compiles) and
 /// <c>rubric</c> (free text judged by the judge model, the only thing that is). Every problem is a diagnostic with file, line and column (<c>DBD-EVL-001</c>); a newer format is refused naming the file and both numbers.
 /// </summary>
-public static class EvaluationCaseLoader
+public static partial class EvaluationCaseLoader
 {
+    [GeneratedRegex("^[A-Za-z0-9_.:-]+$")]
+    private static partial Regex ToolName();
+
     public const string BadCase = "DBD-EVL-001";
-    public const int Version = 1;
+    public const int Version = 2;
     public const string Kind = "evaluation";
     public const int MaximumTask = 4000;
     public const int MaximumChecks = 50;
+    public const int MaximumFixtures = 50;
 
     public static readonly string[] CaseKeys = ["evaluation", "name", "task", "fixtures", "pass-at", "expect"];
 
@@ -52,7 +60,9 @@ public static class EvaluationCaseLoader
 
     public static string Refusal(string file, int format) => format > Version
         ? $"the {Kind} case '{file}' is in format {format}, and this program reads format {Version} of {Kind}. Upgrade this program; the file was written by a newer version."
-        : $"the {Kind} case '{file}' is in format {format}, which this program does not read (it reads format {Version} of {Kind}).";
+        : format == 1
+            ? $"the {Kind} case '{file}' is in format 1, which this program does not read (it reads format {Version} of {Kind}). In format {Version}, `fixtures` says what each tool returns, by the tool's name, and the case's tools run nothing; move the texts of a format-1 fixture into `task`, then write `evaluation: {Version}`."
+            : $"the {Kind} case '{file}' is in format {format}, which this program does not read (it reads format {Version} of {Kind}).";
 
     public static EvaluationCaseResult Load(string text, string file)
     {
@@ -88,13 +98,15 @@ public static class EvaluationCaseLoader
             var fixtures = new List<KeyValuePair<string, string>>();
             if (map.Get("fixtures") is { } fixturesNode)
             {
-                if (fixturesNode is YamlMapping fm && fm.Entries.Count <= 20)
+                if (fixturesNode is YamlMapping fm && fm.Entries.Count <= MaximumFixtures)
                     foreach (var e in fm.Entries)
                     {
-                        if (e.Value is YamlScalar { Value.Length: > 0 } v) fixtures.Add(new(e.Key.Value, v.Value));
-                        else Bad(e.Value, $"The fixture `{e.Key.Value}` is text.");
+                        if (!ToolName().IsMatch(e.Key.Value)) Bad(e.Key, $"`{e.Key.Value}` is not a tool's name: a fixture is named after the tool it answers, as the agent's tools are named (`user_list`).");
+                        else if (e.Value is YamlScalar { Value.Length: > 0 } v) fixtures.Add(new(e.Key.Value, v.Value));
+                        else if (e.Value is YamlMapping or YamlSequence) fixtures.Add(new(e.Key.Value, ToJson(e.Value)?.ToJsonString() ?? "null"));
+                        else Bad(e.Value, $"The fixture `{e.Key.Value}` is what the tool returns: a text, or a mapping or a list.");
                     }
-                else Bad(fixturesNode, "`fixtures` is a mapping of up to twenty named texts that go with the task.");
+                else Bad(fixturesNode, $"`fixtures` is a mapping of up to {MaximumFixtures} tools, each to what it returns when the agent calls it.", "Example: `user_list: { users: [{ name: Ana }] }`.");
             }
 
             var passAt = 1.0;
@@ -137,7 +149,7 @@ public static class EvaluationCaseLoader
                     var names = new List<string>();
                     foreach (var item in value is YamlSequence seq ? seq.Items : [value])
                     {
-                        if (item is YamlScalar { Value.Length: > 0 } s && Regex.IsMatch(s.Value, "^[A-Za-z0-9_.:-]+$")) names.Add(s.Value);
+                        if (item is YamlScalar { Value.Length: > 0 } s && ToolName().IsMatch(s.Value)) names.Add(s.Value);
                         else { Bad(item, $"`{key.Value}` names tools: words, as the agent's tools are named."); return null; }
                     }
                     return names.Count == 0 ? Fail(value, $"`{key.Value}` names at least one tool.") : new EvaluationCheck(key.Value, names, null, key.Line);
@@ -156,6 +168,20 @@ public static class EvaluationCaseLoader
         }
 
         private EvaluationCheck? Fail(YamlNode at, string message) { Bad(at, message); return null; }
+
+        /// <summary>A fixture as the text a tool gives back: a mapping or a list as JSON, where a plain scalar is a boolean, a number or null when it reads as one and a quoted one is always text.</summary>
+        private static JsonNode? ToJson(YamlNode node) => node switch
+        {
+            YamlScalar { Quoted: true } s => JsonValue.Create(s.Value),
+            YamlScalar s when s.Value is "true" or "false" => JsonValue.Create(s.Value == "true"),
+            YamlScalar s when s.Value is "null" or "~" or "" => null,
+            YamlScalar s when long.TryParse(s.Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n) => JsonValue.Create(n),
+            YamlScalar s when double.TryParse(s.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && double.IsFinite(d) => JsonValue.Create(d),
+            YamlScalar s => JsonValue.Create(s.Value),
+            YamlSequence q => new JsonArray([.. q.Items.Select(ToJson)]),
+            YamlMapping m => new JsonObject(m.Entries.Select(e => KeyValuePair.Create(e.Key.Value, ToJson(e.Value)))),
+            _ => null,
+        };
 
         private bool CheckFormat(YamlMapping map)
         {

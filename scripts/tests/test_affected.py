@@ -52,6 +52,13 @@ class TheRepositoryTests(unittest.TestCase):
         self.assertEqual({"repo"}, runs(result))
         self.assertFalse(any(result["suites"]["repo"][leg] for leg in affected.LEGS))
 
+    def test_the_data_of_the_repository_checks_selects_tier_1_only(self):
+        # a planning change that lowers a check's baseline (fewer quoted names) must not run a product suite
+        for f in ["scripts/kit_name_baseline.txt", "scripts/old_plan_refs_baseline.txt", "scripts/branches-to-delete.txt"]:
+            result = affected.affected(REPO, [f, "planning/CI.md"])
+            self.assertFalse(result["tier2"], f)
+            self.assertEqual({"repo"}, runs(result), f)
+
     def test_a_web_package_selects_its_dependents_and_the_browser_stories_and_no_dotnet(self):
         result = affected.affected(REPO, ["Shared/web/sync-ui/src/RefreshPanel.tsx"])
         self.assertIn("sync-ui", result["web"])

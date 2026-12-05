@@ -184,10 +184,10 @@
     {
       "id": "evaluation",
       "title": "Case of an agent's evaluation set (agents/<name>/tests/evaluation/*.yml, evaluation: N)",
-      "current": 1,
+      "current": 2,
       "previous": 1,
       "status": "open",
-      "note": "new with plan 27a AG23: name, task, fixtures, pass-at and expect, a list of checks (tools-called, tools-not-called, answer-contains, answer-matches, rows-match-verified-query, check, rubric); a newer number is refused naming the file",
+      "note": "new with plan 27a AG23: name, task, fixtures, pass-at and expect, a list of checks (tools-called, tools-not-called, answer-contains, answer-matches, rows-match-verified-query, check, rubric); a newer number is refused naming the file. Version 2: fixtures say what each tool returns, by the tool's name (a text, or a mapping or a list given back as JSON), and an evaluation answers the tools from them; version 1 (fixtures were texts given with the task) is refused naming the file and saying to move those texts into task",
       "version_source": { "file": "Shared/src/DbDataKit.Agents/Evaluation/EvaluationCase.cs", "pattern": "public const int Version = (\\d+);" },
       "files": [ { "path": "Shared/src/DbDataKit.Agents/Evaluation/EvaluationCase.cs", "sha256": null } ]
     },

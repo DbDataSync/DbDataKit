@@ -16,8 +16,8 @@ public sealed record EvaluationCaseListing(string Name, string File, string Task
 public sealed record RunningEvaluation(DateTimeOffset StartedAt, int Total, int Done, string Trigger);
 
 /// <summary>
-/// The evaluation sets of the console's back-end agents (plan 27a AG23, AG24): the cases are the files <c>agents/&lt;name&gt;/tests/evaluation/*.yml</c>, a run puts each case to the agent as a conversation of its own (the agent's own tools, which only
-/// read; the model its slot is bound to) and checks it with <see cref="EvaluationRunner"/>, and the run is kept in the <c>agents</c> module with the agent version, the knowledge versions it was given, the model, the score per case and the cost.
+/// The evaluation sets of the console's back-end agents (plan 27a AG23, AG24): the cases are the files <c>agents/&lt;name&gt;/tests/evaluation/*.yml</c>, a run puts each case to the agent as a conversation of its own (the agent's own tools,
+/// answered from the case's fixtures so that nothing runs on the console and the result does not depend on who started the run; the model its slot is bound to) and checks it with <see cref="EvaluationRunner"/>, and the run is kept in the <c>agents</c> module with the agent version, the knowledge versions it was given, the model, the score per case and the cost.
 /// <b>It is a record, never a gate of a pull request.</b> A judge model is the slot <c>judge</c> (its own, not the agent's): with none bound a rubric is not judged and the run says so. The console has no semantic session of its own, so a case that
 /// compares rows with a verified query is not decided here (it says there is nothing to compare with); a serving host that has one decides it.
 /// </summary>
@@ -110,10 +110,11 @@ public sealed class ConsoleEvaluation(ConsoleAgents agents, TimeProvider? time =
         private async Task<EvaluationAgentRun> RunOne(EvaluationCase evaluation, CancellationToken cancellation)
         {
             var calls = new List<RecordedToolCall>();
-            var (row, problem) = await agents.StartAsync(agent, "evaluation", "Evaluation", $"Evaluation: {evaluation.Name}", null, cancellation, (call, outcome) => { lock (calls) calls.Add(new RecordedToolCall(call.Tool, call.Arguments.ToJsonString(), outcome.Text, outcome.IsError)); }).ConfigureAwait(false);
+            var fixtures = new EvaluationFixtures(evaluation);
+            var (row, problem) = await agents.StartAsync(agent, "evaluation", "Evaluation", $"Evaluation: {evaluation.Name}", null, cancellation,
+                (call, outcome) => { lock (calls) calls.Add(new RecordedToolCall(call.Tool, call.Arguments.ToJsonString(), outcome.Text, outcome.IsError)); }, answer: fixtures.Answer).ConfigureAwait(false);
             if (row is null) throw new InvalidOperationException(problem);
-            var text = evaluation.Task + string.Concat(evaluation.Fixtures.Select(f => $"\n\n[{f.Key}]\n{f.Value}"));
-            var (accepted, why) = agents.Send(row.Id, "evaluation", text);
+            var (accepted, why) = agents.Send(row.Id, "evaluation", evaluation.Task);
             if (!accepted) throw new InvalidOperationException(why);
             string? stuck = null;
             using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
@@ -136,7 +137,7 @@ public sealed class ConsoleEvaluation(ConsoleAgents agents, TimeProvider? time =
                         if (part?["layer"]?.GetValue<string>() is { } layer && layer != "platform" && part["id"]?.GetValue<string>() is { } id) knowledge.Add($"{id}@{part["version"]?.GetValue<string>()}");
                 }
                 catch (JsonException) { }
-            var failed = stuck ?? (view.Conversation.Status == "failed" ? $"The run failed: {view.Conversation.StopReason}" : null);
+            var failed = stuck ?? fixtures.Problem ?? (view.Conversation.Status == "failed" ? $"The run failed: {view.Conversation.StopReason}" : null);
             return new EvaluationAgentRun(answer, calls, view.Turns.Sum(t => t.InputTokens), view.Turns.Sum(t => t.OutputTokens), view.Turns.Sum(t => t.Cost), view.Turns.FirstOrDefault(t => t.Model is not null)?.Model, [.. knowledge], failed);
         }
 

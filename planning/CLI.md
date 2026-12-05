@@ -72,8 +72,8 @@ Operation:
 - `release list|show` [person]: AGENTTOOLS-7, releases (the Releases screen).
 - `identity client-list|user-list|assign|map-group|service-account-add|service-account-list|service-account-remove|token-create|token-list|token-revoke`
   (10) [person, tests]: AGENTTOOLS-7, users and invitations, on the identity home through the relay (its screens in the console).
-- `knowledge check|orphans|context` [person, tests; the Knowledge page prints `knowledge check`]: the console's Knowledge page; an area
-  AGENTTOOLS-7 does not list yet.
+- `knowledge check|orphans|context` [person, tests; the Knowledge page prints `knowledge check`]: the console's Knowledge page; the operations
+  are built (`KnowledgeOperations` in the console), and the verbs run them with CLI-5.
 
 ### dbdataworkspace: keep 35, operation 3, remove 0
 
@@ -240,7 +240,6 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 
 - PUBLISHING-2: the per-kind routes removed and every caller on the shared route, before CLI-9.
 - AGENTTOOLS-7 to AGENTTOOLS-9: the operations, built area by area in the order "The commands" gives (its last part), for CLI-5.
-- AGENTTOOLS-31: the console's knowledge (`knowledge check`, `orphans`, `context`) as operations.
 - AGENTTOOLS-7: the identity home's administration is an area its row does not name yet.
 - INSTALLER-7: the admin commands on the local API; CLI keeps what it moves.
 - SAMPLEDATA: the names of `project seed` and `connection seed` follow the owner's answer there.
