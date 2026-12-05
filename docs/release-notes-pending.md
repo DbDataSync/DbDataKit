@@ -764,3 +764,9 @@ example the variable names of plan 33 SC31a).
 ## An evaluation run's memories are its own
 
 - **Changed: during an evaluation, an agent that keeps memories starts each case with none and forgets what it wrote when the case ends.** The memory tools work within the run as the person `evaluation` and do not ask anyone; before, they wrote to the console's memories, so one case could read what an earlier one remembered, and `memory_remember` waited for an approval nobody gave. What to do: nothing. A case that expects the agent to remember something from another case must give it in its `task`.
+
+## How the console and the Gateway answer about operations
+
+- **Changed: `dbdatakit knowledge check` and `dbdatakit knowledge context` count the console's own operations in an agent's fixed part.** They used to count no tool, so an agent that names `user update` could pass on the command line and be over its budget on the Knowledge page. The operations of the servers the console manages are still left out on the command line, and a line in the output says so (`budget_note` with `--json`). What to do: nothing; an agent near its budget may now fail the command-line check.
+- **New: `change-request list` says whether you may decide the change requests it lists.** Its answer has `can_decide` beside `decision_needs`, on the Gateway's `mcp` module and on the console's `/mcp`. Example: Bo, an author, lists the change requests of a model only an administrator decides and gets `can_decide: false`. What to do: nothing.
+- **Changed: a paired server that has not answered since the console started is asked for its operations every five minutes until it answers.** The console used to stop after five more tries, so a server that came back later was listed only when an agent's call needed it. What to do: nothing.

@@ -62,12 +62,16 @@ public sealed class ConsoleAgentOperations(IServiceProvider services) : IAgentOp
         new(services.GetRequiredService<OperationPipelineOptions>() with { Prompting = prompting });
 }
 
-/// <summary>No operations: the console's command line, which reads the agents' files with no console running.</summary>
-public sealed class NoAgentOperations : IAgentOperations
+/// <summary>
+/// The console's own operations, described with no console running: the console's command line, which reads the agents' files, counts them in an agent's fixed part as the running console does
+/// (<see cref="ConsoleOperations.Described"/>) and runs none of them. The operations of the servers the console manages are known only to a running console, so they are left out here.
+/// </summary>
+public sealed class DescribedConsoleOperations : IAgentOperations
 {
+    // nothing runs from the command line: an agent is offered no operation here
     public Task<IReadOnlyList<Operation>> OfferedAsync(CancellationToken cancellation) => Task.FromResult<IReadOnlyList<Operation>>([]);
 
-    public IReadOnlyList<Operation> Known() => [];
+    public IReadOnlyList<Operation> Known() => ConsoleOperations.Described();
 
     public OperationCaller CallerOn(Operation operation, OperationCaller caller) => caller;
 

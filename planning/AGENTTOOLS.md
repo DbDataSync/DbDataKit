@@ -149,7 +149,6 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-26 | A failure reason for "another server failed": `OperationFailures.Upstream`, answered 502 on the web and recorded as `failed`, used by every operation that calls another server (`server link`, `server join` and the others). Example: Ana links `runner-1` with `gateway-1` while `gateway-1` is stopped, and the console answers 502 with "runner-1 could not pair with gateway-1: no answer" | none | S | a web endpoint test answers 502 for `Upstream`; the console's tests of `server link` and `server join` with a server that does not answer get 502 and a `failed` entry; in CI |
 | AGENTTOOLS-27 | `project list` on the Workspace lets in a person with a role on the server or in any project, and a result stage of the pipeline (R6) drops the projects the caller may not view, so the screen and an agent's `project_list_on_workspace` list the same projects. Example: Cy holds no role on the Workspace and is an author in `sales`; both list `sales` | none | M | an operation test and a console relay test: Cy's call lists `sales` only, a caller with no role anywhere is refused; in CI |
 | AGENTTOOLS-33 | Remove the command tools: once AGENTTOOLS-7 to AGENTTOOLS-9 have made operations of the last commands an agent uses, the rule of which commands an agent is offered (`Shared/src/DbDataKit.Cli/OfferedCommands.cs`), `McpOptions` and what serves the rule (`CommandTools.From`, the command tools of `AgentCatalog.Of`, `CommandSurface.Golden`) go, with the command lines of the goldens of MCP tools | AGENTTOOLS-7, AGENTTOOLS-8, AGENTTOOLS-9 | S | no code path offers a command to an agent; the goldens list operations only; the agents' tests pass; in CI |
-| AGENTTOOLS-34 | Three fixes to how the console knows and answers operations: `dbdatakit knowledge check` counts the console's own operations in an agent's fixed part, as the running console does, and says that servers' operations are left out; `change-request list` answers `can_decide` beside each list, added from the caller's roles by a result stage after the handler, not in it; a paired server that has never answered since the console started is asked again every five minutes, after the first tries, until it answers | none | S | tests: the command line and the console report the same fixed part for an agent naming `user update`; Bo, an author, lists change requests needing an administrator and sees `can_decide: false`; a server that answers on the sixth try is listed without an agent's call; in CI |
 | AGENTTOOLS-36 | An operation can fail with diagnostics: a field of `OperationFailedException` carries the problems and their lines, the web route answers 422 with them and MCP returns them, and the audit entry says `failed`; `connection write` with errors uses it instead of `saved: false`, and the Gateway's `data-source write` the same | none | M | tests: saving `crm.yml` with a typed key shows the error on its line on the Connections screen and the audit holds `connection.write crm failed`; the same through `/mcp`; a data source with errors likewise; in CI |
 
 ## Needs from other subjects
@@ -160,7 +159,24 @@ keep that model from being a rework (R1 to R8).
 
 ## Proposed decisions
 
-None open.
+### AGENTTOOLS-P126: what `can_decide` says when an agent lists change requests (default, awaiting the owner)
+
+**Context.** `change-request list` answers `can_decide` beside `decision_needs`. A result stage adds it after the handler, from the roles the person
+the call is made as holds on the Gateway. The store module's own route answers `can_decide: false` to an agent's token, whatever its person's roles.
+
+**Scenario.** Ada, an administrator of the Gateway, asks her agent which change requests of `territories` wait. Through the `mcp` module or the
+console's `/mcp`, the answer says `can_decide: true`: Ada may approve them on the console's Approvals page. The agent still has no tool that decides
+one. Through the store module's route with an agent's token, the same list says `can_decide: false`.
+
+**Options.**
+
+1. As built (the default): `can_decide` says whether the person may decide, for a person's call and an agent's alike. The agent can tell Ada "you
+   can approve these on the Approvals page", and tell Bo, an author, that an administrator must.
+2. `can_decide` is false for every agent's call, as the store module's route answers. On the console's `/mcp` the Gateway cannot tell an agent's
+   call from its person's (the console relays it as the person), so the console would add a second stage of its own.
+
+**Recommendation.** Option 1: the field answers the question an agent is asked ("may I approve these?"), and `decision_needs` already says an agent
+never may.
 
 ## The first version of permissions
 

@@ -328,7 +328,7 @@ public static class GatewayManagementHost
         var adminOperations = GatewayAdminOperations.FromToken(dataSources, () => http.HttpContext?.ManagementTokenOrNull());
         var publishOperations = GatewayPublishOperations.FromToken(management, () => http.HttpContext?.ManagementTokenOrNull());
         app.MapServerOperations(new DbDataKit.Operations.OperationCatalog([.. GatewayMcpManagement.Operations(app.Services, () => http.HttpContext?.ManagementTokenOrNull()).All, .. adminOperations.All, .. publishOperations.All, .. identityAdmin?.Operations.All ?? []]),
-            new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) }));
+            new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http), Results = [Serving.ChangeRequestDecisionStage.Instance] }));
         app.MapMethods($"{GatewayManagement.Prefix}/{{**rest}}", ["GET", "POST", "PUT", "DELETE"], async (HttpContext context) =>
         {
             var caller = new ManagementCaller(context.ManagementToken());

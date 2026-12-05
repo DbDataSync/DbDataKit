@@ -46,6 +46,9 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
         return answered;
     }
 
+    /// <summary>Whether the server has answered a request for its operations since this console started, with its list or with none to offer.</summary>
+    public bool HasAnswered(string instanceId) => _listed.ContainsKey(instanceId);
+
     /// <summary>
     /// The operations each paired server listed last, without asking any server: what an agent's definition is checked against and its screens describe. A server not asked yet in this process offers
     /// nothing here.
@@ -140,13 +143,17 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
 
 /// <summary>
 /// Lists every paired server's operations when the console starts, and a server's again as soon as it is paired or joins (<see cref="InstanceRegistry.Recorded"/>), so <c>agent check</c> and the Agents
-/// page know a server's operations whatever was done before. A server that does not answer is asked again later, waiting longer each time, a few times; after that it is asked when an agent's call needs
-/// its list, as before. Design: docs/agent-tools.md#the-consoles-mcp-endpoint
+/// page know a server's operations whatever was done before. A server that does not answer is asked again later, waiting longer each time (<see cref="Waits"/>). After those tries, a server that has
+/// never answered since the console started is asked every five minutes until it answers or is no longer paired, so a definition's check does not pass or fail by when a server came back; one that
+/// answered before is asked when an agent's call needs its list. Design: docs/agent-tools.md#the-consoles-mcp-endpoint
 /// </summary>
 public sealed class ConsoleServerOperationsListing(InstanceRegistry registry, ConsoleServerOperations operations, ILogger<ConsoleServerOperationsListing> log, TimeProvider? clock = null) : BackgroundService
 {
     /// <summary>The waits before each further try of a server that did not answer; a server that joins is listed before it serves, so the first waits are short.</summary>
     public static readonly IReadOnlyList<TimeSpan> Waits = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5)];
+
+    /// <summary>The wait between the further tries of a server that has never answered since the console started, once <see cref="Waits"/> are spent.</summary>
+    public static readonly TimeSpan NeverAnsweredWait = TimeSpan.FromMinutes(5);
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -184,8 +191,9 @@ public sealed class ConsoleServerOperationsListing(InstanceRegistry registry, Co
             {
                 log.LogWarning(ex, "Listing the operations of {Server} failed", instance.Name);
             }
-            if (tries >= Waits.Count) return;
-            try { await Task.Delay(Waits[tries], _clock, _stopping); }
+            // past the first tries, only a server still paired that has never answered is asked again: one that answered before keeps its list until an agent's call needs a newer one
+            if (tries >= Waits.Count && (operations.HasAnswered(instance.InstanceId) || registry.Find(instance.InstanceId) is null)) return;
+            try { await Task.Delay(tries < Waits.Count ? Waits[tries] : NeverAnsweredWait, _clock, _stopping); }
             catch (OperationCanceledException) { return; }
         }
     }

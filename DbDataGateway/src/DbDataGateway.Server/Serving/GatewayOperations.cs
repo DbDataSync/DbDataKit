@@ -216,7 +216,8 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
     private const string RequestsSchema =
         """{"type":"object","additionalProperties":false,"required":["requests"],"properties":{"requests":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["id","state"],"properties":{"""
         + RequestProperties
-        + """}}},"decision_needs":{"type":"string","description":"Who may approve or reject them: an administrator, or an author or an administrator. An agent never may."}}}""";
+        + """}}},"decision_needs":{"type":"string","description":"Who may approve or reject them: an administrator, or an author or an administrator. An agent never may."},"""
+        + """ "can_decide":{"type":"boolean","description":"Whether you, the person the call is made as, may approve or reject them, on the console's Approvals page. An agent never decides one."}}}""";
 
     private const string RequestSchema = """{"type":"object","additionalProperties":false,"required":["id","state"],"properties":{""" + RequestProperties + ""","changes":{"type":"array","items":""" + ChangeSchema + "}," + Withheld + "}}";
 
@@ -564,4 +565,32 @@ public sealed class GatewayOperations(IServingServices serving, SemanticModels s
 
     private static JsonObject Document(JsonObject input, string name) =>
         input[name] as JsonObject ?? throw new OperationFailedException($"The argument '{name}' is needed, as a JSON object.");
+}
+
+/// <summary>
+/// Adds <c>can_decide</c> to the answer of <c>change-request list</c>: whether the person the call is made as may approve or reject the model's change requests, from the roles they hold on this
+/// server and who the model lets decide (<c>decision_needs</c>). It runs after the handler, so the handler checks no role; the role check is the one the store's own list of change requests makes.
+/// Every other operation's output passes unchanged.
+/// Design: docs/serving-layer.md#the-mcp-module
+/// </summary>
+public sealed class ChangeRequestDecisionStage : IOperationResultStage
+{
+    public static readonly ChangeRequestDecisionStage Instance = new();
+
+    public ValueTask<JsonObject> ShapeAsync(Operation operation, OperationCaller caller, JsonObject output, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(caller);
+        ArgumentNullException.ThrowIfNull(output);
+        if (operation.Name != "change-request list") return ValueTask.FromResult(output);
+        var role = output["decision_needs"] is JsonValue value && value.TryGetValue<string>(out var needs) ? needs switch
+        {
+            GroupStoreApi.AdministratorDecides => OperationRoles.Admin,
+            GroupStoreApi.AuthorDecides => OperationRoles.Author,
+            _ => null,
+        } : null;
+        // an answer that does not say who decides is left as it is, rather than guessed
+        if (role is not null) output["can_decide"] = OperationRoles.Satisfies(OperationRoles.Held(caller, null, null, null), role);
+        return ValueTask.FromResult(output);
+    }
 }
