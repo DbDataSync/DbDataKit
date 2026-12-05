@@ -1,8 +1,9 @@
 name: Status page
 
-# Writes STATUS.md to the branch `status`: each plan's and subject's tasks by status, the totals, the tests retried in the last week, and charts of
-# tasks opened and closed per day and of the backlog since the first commit of planning/ (scripts/status_page.py; docs/ci-lessons.md, "The status
-# page"). It counts on `next`, which holds all planning (main's planning reaches it by "Merge main into next").
+# Writes STATUS.md to the branch `status`: each plan's and subject's tasks by status, the totals, the tests retried in the last week, charts of
+# tasks opened and closed per day and of the backlog since the first commit of planning/, and the weekly measures of how the work goes
+# (scripts/status_page.py, scripts/status_measures.py; docs/ci-lessons.md, "The status page"). It counts on `next`, which holds all planning
+# (main's planning reaches it by "Merge main into next").
 #
 # It runs on every push to next, once a day when nothing moves, and by hand. A push runs the copy of this file on next; the schedule and the
 # dispatch from the Actions page use the copy on main, the default branch. Every run counts on next, whichever copy started it. A push made with a
@@ -37,10 +38,11 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write   # the push to the branch status
-      actions: read     # the retry reports (artifacts)
+      actions: read     # the retry reports (artifacts), and the Promotion and pull request runs the measures count
+      pull-requests: read   # the pull requests into next the measures count
     steps:
-      # The whole history of next (the trend reads every commit that changed planning/) and the task branches (in progress or ready), but only
-      # the files the script reads.
+      # The whole history of next (the trend reads every commit that changed planning/), main (the lead time of a task pushed straight to it)
+      # and the task branches (in progress or ready), but only the files the script reads.
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.COUNT_ON }}
@@ -48,8 +50,10 @@ jobs:
           sparse-checkout: |
             planning
             scripts
-      - name: Fetch next and the task branches
-        run: git fetch --quiet origin "+refs/heads/$COUNT_ON:refs/remotes/origin/$COUNT_ON" '+refs/heads/backup/*:refs/remotes/origin/backup/*'
+      - name: Fetch next, main and the task branches
+        run: |
+          git fetch --quiet origin "+refs/heads/$COUNT_ON:refs/remotes/origin/$COUNT_ON" '+refs/heads/main:refs/remotes/origin/main' \
+            '+refs/heads/backup/*:refs/remotes/origin/backup/*'
       - name: Write the page
         env:
           GH_TOKEN: ${{ github.token }}
