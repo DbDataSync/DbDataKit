@@ -961,6 +961,29 @@ retry setup.
 | `vstest: the run failed (exit code 1) and its results name no failed test` | the build failed, the test host crashed, or no test matched the filter; nothing can be run again by name | read the log above the line; a crash names the test that was running in the host's own output |
 | the report step prints `no Playwright report at ...` | the browser stories did not run, or the run stopped before writing its report (a `webServer` that never started) | read the step that ran `npx playwright test` |
 
+### A test run many times: the workflow Test loop
+
+A fix for a test that fails now and then, often on Windows only, is confirmed by running the test many times where it failed, not inferred from
+one green run. The workflow **Test loop** (`.github/workflows/test-loop.yml`), started by hand, builds one test project and runs one named test 20
+times in a row on a Windows runner (the count and the system are inputs), each run on its own and with no retry, through `scripts/test_loop.py`.
+The job's summary has a row for each run (passed, failed or no test ran, the tests run, the seconds), and the output of each run that did not pass
+is in the artifact `test-loop-<run id>-<attempt>`. A name that matches no test is a failed run, so a typo never reports 20 passes. The `engines`
+input starts the test SQL Server and PostgreSQL first, on Linux only.
+
+Example: a fix for `ConsoleDeployTests.A_build_is_staged_in_prod...` is pushed to `backup/ci-38`. Then:
+
+```
+gh workflow run test-loop.yml --ref backup/ci-38 -f project=DbDataKit/tests/DbDataKit.Server.Tests -f test='*A_build_is_staged_in_prod_as_Build_and_stage*'
+```
+
+The run's summary says "20 of 20 runs passed", and the fix's flake entry names the run. The test is given as xunit v3 takes it (a fully
+qualified name, or a pattern with `*`), or for a VSTest project (Sync, Build) as a part of the fully qualified name. The workflow can be started on
+any branch once its file is on `main`.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| every row of a Test loop run says `no test ran` | the name matches no test of the project: a VSTest project was given a pattern with `*`, or the class's namespace is missing from a fully qualified name | give the name as the log of the failure prints it, or a pattern such as `*ClassName.Method_name*` for an xunit v3 project |
+
 ### The next branch
 
 Code reaches `main` through `next` (CLAUDE.md, "Branches"). A subject's pull request from `work/<slug>` goes into `next` and merges when its checks
