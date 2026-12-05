@@ -304,6 +304,22 @@ ODBC worker stay separate programs: one isolates each task, the other loads 32-b
 - Rules keyed on the program file: Windows Firewall, AppLocker and EDR rules by program path can no longer tell the roles apart; whether the install
   writes rules by service SID instead.
 - Container images: one image with the role in an environment variable, or one image per role with only that role's plugins.
+- The identity home's listeners, moved from ENDPOINTS: they wait for the answer above on how the identity home runs. Each keeps its task text and test.
+
+  **The identity home behind the firewall.** The identity home behind the firewall: the public listener forwards the identity paths to a home that runs on its own (`identity.forward_to`)
+  
+  *Its test was:* the sign-in test passes with the home in another process reached only through the Gateway's public listener
+  
+  *Why here:* It touches how the identity home runs, whose program is an open design in `planning/CLI.md` ("One program for every service, or one per service").
+
+  **The identity home on its own.** The identity home on its own (`dbdatakit identity run`) gets a settings file; with it `--listen` takes a list of addresses, and its issuer, pages and calls move under `/identity` like the Gateway's home
+  
+  *Its test was:* a home on its own listens on two addresses; its discovery document is at `<address>/identity/.well-known/openid-configuration`
+  
+  *Why here:* The identity home's own program is an open design in `planning/CLI.md` ("One program for every service, or one per service").
+  
+  *Open questions:* the order against INSTALLER-18, INSTALLER-20, INSTALLER-26 and CLI's open design on the identity home's program; whether
+  each still applies once those land.
 
 ## Shared areas touched
 
