@@ -2,7 +2,6 @@
 # The list only shrinks: a count that no longer matches the file fails the check, so lower it or delete the line.
 
 # CLAUDE.md changes only with the owner's approval ("Kit's ODBC projects").
-CLAUDE.md: 1
 
 # The former name of DbDataKit.Jobs, which the packaging step refuses with a message naming the new one.
 Shared/src/DbDataKit.Runner.Packaging/CsxPackageBuilder.cs: 1
