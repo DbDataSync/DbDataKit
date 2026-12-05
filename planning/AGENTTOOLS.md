@@ -46,7 +46,7 @@ keep that model from being a rework (R1 to R8).
   leaves their routes to the operations. `connection secret-set` and `connection webhook-split` run through the pipeline for the screen only and are
   not offered to an agent (`docs/agent-tools.md`, the connections' tools). A release's approval still checks `admin` on each item's target inside the release store, since no need
   names another server yet. The consent page of an authorization-code connection stays two routes of the screen.
-- **The console's delivery** (`DeliveryOperations` in `DbDataKit.Server`, `docs/agent-tools.md`, "The console's delivery"): `delivery show`, `delivery-channel test`, `message list|show|requeue`, `alert list|set` and `subscription list|create|update|remove|pause|resume|run|runs`. A person's own messages and subscriptions and everyone's are separate operations: `message list-all`, `message show-any`, `subscription list-all`, `subscription create-for` and the `-any` forms of a subscription's changes need `admin`, and the others compare the subscriber or owner with the person in the handler (AGENTTOOLS-P120). `DeliveryController` runs them as the signed-in person, choosing the operation by the person's console role; the trail leaves its routes to the operations. A failure may carry a short code beside its message (`OperationFailedException.Code`, answered as `{error, code}` by `OperationActions`; AGENTTOOLS-P121), which the page reads.
+- **The console's delivery** (`DeliveryOperations` in `DbDataKit.Server`, `docs/agent-tools.md`, "The console's delivery"): `delivery show`, `delivery-channel test`, `message list|show|requeue`, `alert list|set` and `subscription list|create|update|remove|pause|resume|run|runs`. A person's own messages and subscriptions and everyone's are separate operations: `message list-all`, `message show-any`, `subscription list-all`, `subscription create-for` and the `-any` forms of a subscription's changes need `admin`, and the others compare the subscriber or owner with the person in the handler. `DeliveryController` runs them as the signed-in person, choosing the operation by the person's console role; the trail leaves its routes to the operations. A failure may carry a short code beside its message (`OperationFailedException.Code`, answered as `{error, code}` by `OperationActions`; it moves into AGENTTOOLS-36's failure that carries data), which the page reads.
 - **The console's knowledge operations** (`KnowledgeOperations`, `docs/agent-tools.md`, "The console's knowledge"): `knowledge check|orphans|context`,
   each needing `viewer`; the Knowledge page's Check tab and context preview call them, and the console's golden lists them.
 - **The identity home's operations** (`IdentityOperations` in `DbDataKit.Identity`, `docs/agent-tools.md`, "The identity home's tools"): `person
@@ -91,7 +91,7 @@ keep that model from being a rework (R1 to R8).
   own operations and the identity home's, and left out of the `mcp` module. `AgentOperatesRunnerAndGatewayTests` (the console's servers suite):
   through `/mcp` an agent publishes the sample package to `dev`, runs its task and reads the run, and adds a data source, each change approved in the
   console's inbox.
-- **The Gateway's publishing operations** (`GatewayPublishOperations`, `docs/agent-tools.md`, "The Gateway's tools"): `semantic-model definitions|definition|publish|rollback|remove`, `app list|show|publish|rollback|remove`, `app-instance list|save|remove`, `mask-key show|rotate`, `data-source schema|adopt` and `lineage show`, over the management API's own handlers (`GatewayManagement.HandleAsync`) through a delegate made from the call's token (`GatewayManagementRequest`), so a publish is checked and recorded as the screen's is; the handlers keep their role checks until the rest of AGENTTOOLS-9 removes them (AGENTTOOLS-P123).
+- **The Gateway's publishing operations** (`GatewayPublishOperations`, `docs/agent-tools.md`, "The Gateway's tools"): `semantic-model definitions|definition|publish|rollback|remove`, `app list|show|publish|rollback|remove`, `app-instance list|save|remove`, `mask-key show|rotate`, `data-source schema|adopt` and `lineage show`, over the management API's own handlers (`GatewayManagement.HandleAsync`) through a delegate made from the call's token (`GatewayManagementRequest`), so a publish is checked and recorded as the screen's is; the handlers keep their role checks until the rest of AGENTTOOLS-9 removes them.
 - **The Workspace's operations** (`WorkspaceOperations` in `DbDataKit.Authoring.Server`, `docs/agent-tools.md`, "The Workspace's tools"): `project
   list|create`, `workspace list|create|abandon|changes|commit|merge|check`, `file list|read|write|delete`, `build start|show`, over the same code as
   the management routes (a draft's events recorded by `WorkspaceManagement.Recorder` for both), every input naming its project first
@@ -160,89 +160,6 @@ keep that model from being a rework (R1 to R8).
 - AGENTS-4 builds on the Gateway's operations (`GatewayOperations`) and its `mcp` module; AUTHORING's tasks for the build-helper and for agents authoring through MCP moved into AGENTTOOLS-8.
 
 ## Proposed decisions
-
-### AGENTTOOLS-P120: a person's own messages and subscriptions and everyone's are separate operations (default, awaiting the owner)
-
-**Context.** The Delivery page shows an administrator everyone's messages and subscriptions and anyone else their own. As operations, a need names a
-role and never "the role, or the owner": a check of the role inside the handler would fail `OperationSurface.Audit`.
-
-**Scenario.** Bo, a viewer, asks his agent to pause his weekly sales report: the agent calls `subscription_pause` and the console pauses it, since Bo
-is its subscriber. He asks it to pause Ana's: `subscription_pause` answers that it is not his, and `subscription_pause_any` is refused, since it needs
-`admin`. Ana's agent lists everyone's with `subscription_list_all`.
-
-**Options.**
-
-1. As built (the default): two operations each, a person's own (`subscription list`, `message show`, `subscription pause`, ...) needing `viewer`
-   with the subscriber or owner compared with the person in the handler, and everyone's (`-all`, `-any`, `create-for`) needing `admin`; the page's
-   routes pick the operation by the person's console role.
-2. One operation each with a need on the subscription as an object (an owner's role on it), so the pipeline decides. It needs subscriptions to be
-   objects that hold roles, a change to the delivery store, so it would be a task of its own.
-
-**Recommendation.** Option 1: an agent's tool list says plainly what it may do on others' subscriptions, and the store does not change.
-
-### AGENTTOOLS-P121: a failure carries a short code beside its message (default, awaiting the owner)
-
-**Context.** The Delivery page reads a code in an error answer (`not_bound`, `stale`, `not_parked`, ...) to show the right hint. A refusal of an
-operation had only a reason (not found, conflict, forbidden) and a message.
-
-**Scenario.** Ana requeues a message that was already sent again. The page gets `409 {error: "...", code: "not_parked"}` as before, and an agent's
-`message_requeue` gets the same message; the code is in the HTTP answer only.
-
-**Options.**
-
-1. As built (the default): `OperationFailedException.Code`, carried by the pipeline's error and answered by `OperationActions` as `{error, code}`; MCP
-   answers the message only.
-2. No code: the controller maps each message back to a code. It keeps the Operations library as it was, but ties the page to the wording.
-
-**Recommendation.** Option 1. It is a part of AGENTTOOLS-36 (a failure that carries data): when that is built, the code moves into it.
-
-### AGENTTOOLS-P122: `subscription create` names the subscription beside the request (default, awaiting the owner)
-
-**Context.** An operation that changes something names the input that says what it acts on, and its audit entry records that value. A new
-subscription has no id until it is made; the request it subscribes to is a JSON object, which the entry never records.
-
-**Scenario.** Bo's agent subscribes him to the sales dashboard with `name: "Weekly sales"`. The audit holds `subscription.create Weekly sales` with
-Bo as the actor.
-
-**Options.**
-
-1. As built (the default): an optional `name` beside the request, the target input; the page sends the name it shows.
-2. The entry records the dashboard or report the request names. It needs a target taken from inside the request, which `TargetInput` does not do.
-
-**Recommendation.** Option 1: the name is what the person sees on the page and in the audit.
-
-### AGENTTOOLS-P123: the Gateway's publishing operations run the management API's handlers (default, awaiting the owner)
-
-**Context.** Publishing a semantic model or an app, the mask key, a data source's schema and adopt and lineage are management routes whose handlers
-check the caller's role and write the audit's details themselves. Written again as operations, a publish could be checked and recorded differently
-from the screen's.
-
-**Scenario.** Ana's agent publishes the app `notes`: `app_publish_on_edge_gateway` waits in her inbox; approved, the Gateway runs the same handler as
-the Apps screen, as her, and its answer becomes the operation's typed output.
-
-**Options.**
-
-1. As built (the default): the operations call `GatewayManagement.HandleAsync` through a delegate made from the call's token
-   (`GatewayManagementRequest`) and read its JSON answer into closed types; the handlers keep their role checks until the screens call the operations
-   and the checks go (the rest of AGENTTOOLS-9), as the data sources did.
-2. Move each handler's code into a service the route and the operation share first. It is the same end state, reached area by area, with more
-   change in this task.
-
-**Recommendation.** Option 1, adapter first: the screens' tests stay unchanged, and the delegate goes when the checks do.
-
-### AGENTTOOLS-P124: `label list` and `label set` act on the Runner that answers when no instance is named (default, awaiting the owner)
-
-**Context.** A Runner's group shares one state; each instance has its labels, and the route names the instance in its path.
-
-**Scenario.** Ana's agent calls `label_set_on_plant` with `labels: ["gpu"]` and no instance: the Runner the console reaches as `plant` gets the
-label. With `instance: "plant-2"` the other instance does, and an unknown instance answers not found.
-
-**Options.**
-
-1. As built (the default): `instance` is optional and defaults to the instance that answers the call.
-2. `instance` is required, so an agent always says which.
-
-**Recommendation.** Option 1: a Runner alone, the usual case, needs no instance id.
 
 ## The first version of permissions
 
