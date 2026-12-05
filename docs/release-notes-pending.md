@@ -760,3 +760,18 @@ example the variable names of plan 33 SC31a).
 ## The console lists its servers' operations when it starts
 
 - **Changed: the console asks each paired server for its operations when it starts, and a server again as soon as it is paired or joins.** `agent check` and the Agents page used to know a server's operations only after an agent's call had asked for them, so after a restart a definition that names `file write on workspace` failed its check until someone talked to an agent. A server that does not answer is asked again a few times, up to five minutes after. What to do: nothing.
+
+## The Gateway's names and certificates are one list for the group
+
+- **Changed: the names a Gateway group answers for are its host-name list, kept in the group's state.** Each entry is a name (`data.example.com`) or a
+  wildcard (`*.apps.example.com`) with, optionally, the secrets of its certificate; two names can be marked as the sign-in host (the identity home's
+  address) and the default app host (where links to apps point), and `publicPort` sets the port of those addresses. The public, Flight SQL and module
+  listeners serve each name its certificate; the management listener keeps the Gateway's own, so a paired console keeps trusting it. Edit the list on
+  the console's Gateway Server settings screen (Host names) or with `PUT /api/v1/host-names` (`docs/serving-layer.md`, "Host names").
+- **Removed: `tls.hostnames`, `apps.domain`, `identity.publicUrl` and `apps.publicUrl` in `server.yaml`.** A Gateway whose `server.yaml` (or
+  environment, as `DBDATAKIT_Gateway__Identity__PublicUrl` and the like) still has one does not start, and the message names the file, the setting and
+  the list. What to do: remove the setting, put its names on the list and mark them. Keep the name of `identity.publicUrl` as the sign-in host: passkeys
+  are tied to it. `apps.domain: apps.example.com` becomes the entry `*.apps.example.com`. Until a sign-in host is marked, the identity home's issuer is
+  `https://localhost:<port>/identity`, which every client signed in through the old address refuses.
+- **New: the console's Gateway overview lists every listener with its addresses**, and the public listener with the host-name list
+  (`GET /api/v1/overview` gives `public`, `flightsql`, `management` and each module with a `listen` of its own).
