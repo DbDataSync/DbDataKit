@@ -45,7 +45,7 @@ jobs:
     uses: ./.github/workflows/_changes.yml
     with:
       selection: ${{ inputs.selection }}
-      suite: kit
+      suite: console
       paths: '^(DbDataKit/|Shared/|DbDataBuild/|DbDataSync/|DbDataGateway/|DbDataStore/|DbDataWorkspace/|dist/compose/|Directory\.(Build|Packages)\.props|global\.json|scripts/apt-install\.sh|\.github/(workflows/(dbdatakit-|_)|actions/(setup-product|apt-cache|playwright-chromium)))'
 
   # The host, its sign-in and its command line run on both systems; the Windows service registration is only exercised here against fakes.
@@ -83,7 +83,7 @@ jobs:
         if: ${{ always() }}
         uses: ./.github/actions/retry-report
         with:
-          name: kit-test-${{ matrix.os }}
+          name: console-test-${{ matrix.os }}
 
   # The real programs in one run (plan 13a, T12): Gateways, a runner and a Workspace started from their built output, a console in the test between them (the Build and Sync servers' tests went with them,
   # plan 33 SC23); a SQL Server and a PostgreSQL from testenv/ are up for that job.
@@ -138,7 +138,7 @@ jobs:
         if: ${{ always() }}
         uses: ./.github/actions/retry-report
         with:
-          name: kit-servers
+          name: console-servers
 
   # The web app in a real browser against a real console: the first-run invitation, a passkey made in a virtual authenticator, signing out and back in with it, the users list,
   # pairing a real runner, and (M12) the Monitoring page with a Gateway that locked a user out.
@@ -260,7 +260,7 @@ jobs:
       - name: Install the browser
         uses: ./.github/actions/playwright-chromium
         with:
-          name: kit-playwright
+          name: console-playwright
           working-directory: DbDataKit/tests/DbDataKit.Server.Web.Tests
       - name: Run the browser tests
         working-directory: DbDataKit/tests/DbDataKit.Server.Web.Tests
@@ -272,7 +272,7 @@ jobs:
         if: ${{ always() }}
         uses: ./.github/actions/retry-report
         with:
-          name: kit-playwright
+          name: console-playwright
           playwright: DbDataKit/tests/DbDataKit.Server.Web.Tests/results/playwright.json
 
   # The image the console is delivered as: it builds, becomes healthy, serves its web app, and does not run as root.

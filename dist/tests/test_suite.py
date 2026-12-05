@@ -17,7 +17,7 @@ REPO_ROOT = DIST.parent
 sys.path.insert(0, str(DIST))
 import suite_services  # noqa: E402
 PWSH = shutil.which("pwsh")     # the parse check runs only where PowerShell is installed (CI has it)
-REPO = "acme/kit"
+REPO = "acme/dbdatakit"
 VERSION = "2026.2.2.0200"
 
 
@@ -79,9 +79,9 @@ def member(product, exe=None, service=None, vc=False, win=True, env=None):
 
 
 MEMBERS = [
-    ("dbdatakit", "console", member("dbdatakit", service={"register": "service install"}, env=[{"name": "DBDATAKIT_DATA", "programData": "DbDataKit"}, {"name": "KIT_DIR", "programData": "Kit\\console"}])),
+    ("dbdatakit", "console", member("dbdatakit", service={"register": "service install"}, env=[{"name": "DBDATAKIT_DATA", "programData": "DbDataKit"}, {"name": "CONSOLE_DIR", "programData": "DbDataKit\\console"}])),
     ("dbdatagateway", "gateway", member("dbdatagateway", service={"register": "service install --name {name}"}, vc=True, env=[{"name": "DBDATAKIT_DATA", "programData": "DbDataKit"}])),
-    ("dbdatarunner", "runner", member("dbdatarunner", env=[{"name": "DBDATAKIT_DATA", "programData": "DbDataKit"}, {"name": "RUNNER_DIR", "programData": "Kit\\runner"}])),          # no service: it is paired but not registered
+    ("dbdatarunner", "runner", member("dbdatarunner", env=[{"name": "DBDATAKIT_DATA", "programData": "DbDataKit"}, {"name": "RUNNER_DIR", "programData": "DbDataKit\\runner"}])),          # no service: it is paired but not registered
 ]
 
 
@@ -295,11 +295,11 @@ class SuiteManifestTests(unittest.TestCase):
     def test_the_variables_are_every_members_global_env_in_order(self):
         m = self.manifest()
         script = "\n".join(m["post_install"])
-        self.assertLess(script.index("KIT_DIR"), script.index("RUNNER_DIR"))
-        self.assertIn("Kit\\console", script)
-        self.assertIn("Kit\\runner", script)
+        self.assertLess(script.index("CONSOLE_DIR"), script.index("RUNNER_DIR"))
+        self.assertIn("DbDataKit\\console", script)
+        self.assertIn("DbDataKit\\runner", script)
         undo = "\n".join(m["pre_uninstall"])
-        self.assertIn("KIT_DIR", undo)
+        self.assertIn("CONSOLE_DIR", undo)
         self.assertIn("RUNNER_DIR", undo)
         self.assertIn("Open a new terminal", m["notes"])
 
@@ -311,7 +311,7 @@ class SuiteManifestTests(unittest.TestCase):
         self.assertEqual(post.count("SetEnvironmentVariable('DBDATAKIT_DATA'"), 1)
         self.assertEqual(m["notes"].count("DBDATAKIT_DATA=%ProgramData%\\DbDataKit"), 1)
         self.assertNotIn("SetEnvironmentVariable('DBDATAKIT_DATA'", undo)
-        self.assertIn("KIT_DIR", undo)
+        self.assertIn("CONSOLE_DIR", undo)
         self.assertIn("DBDATAKIT_DATA is left in place", m["notes"])
 
     def test_members_that_disagree_on_a_variable_are_refused_naming_it(self):

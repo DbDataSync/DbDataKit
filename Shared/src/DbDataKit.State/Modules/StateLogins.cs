@@ -22,8 +22,9 @@ public static partial class StateLogins
     public static string Name(string? service, string? group, string program)
     {
         var name = Slug(string.IsNullOrWhiteSpace(service) ? program : service);
+        if (name == "dbdatakit") name = "console";
         if (name.StartsWith("dbdata", StringComparison.Ordinal)) name = name["dbdata".Length..];
-        if (name is "" or "kit") name = "console";
+        if (name == "") name = "console";
         // the console is never one of a group's instances: the group its own modules are kept under (its join tokens) does not name another login
         if (name == "console") return Prefix + name;
         return Prefix + name + (string.IsNullOrWhiteSpace(group) ? "" : "_" + Slug(group));

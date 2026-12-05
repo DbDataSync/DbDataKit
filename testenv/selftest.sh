@@ -23,11 +23,11 @@ check "gateway: the PostgreSQL string, and it is required when it was started" '
 
 # Shared libraries mapping
 out="$(t "mssql postgres" dbdatakit --dotenv)"
-check "kit: a full connection string and separate parts" '[[ "$out" == *"DBDATAKIT_TEST_SQLSERVER=Server=127.0.0.1,14330;"* && "$out" == *"DBDATAKIT_TEST_MSSQL_SERVER=127.0.0.1,14330"* && "$out" == *"DBDATAKIT_TEST_MSSQL_USER=sa"* ]]'
-check "kit: ODBC and PostgreSQL" '[[ "$out" == *"DBDATAKIT_TEST_MSSQL_ODBC=Driver={ODBC Driver 18"* && "$out" == *"DBDATAKIT_TEST_POSTGRES=Host=127.0.0.1;Port=15432;"* ]]'
-check "kit: SQL Server required" '[[ "$out" == *"DBDATAKIT_TEST_REQUIRE_SQLSERVER=true"* ]]'
+check "dbdatakit: a full connection string and separate parts" '[[ "$out" == *"DBDATAKIT_TEST_SQLSERVER=Server=127.0.0.1,14330;"* && "$out" == *"DBDATAKIT_TEST_MSSQL_SERVER=127.0.0.1,14330"* && "$out" == *"DBDATAKIT_TEST_MSSQL_USER=sa"* ]]'
+check "dbdatakit: ODBC and PostgreSQL" '[[ "$out" == *"DBDATAKIT_TEST_MSSQL_ODBC=Driver={ODBC Driver 18"* && "$out" == *"DBDATAKIT_TEST_POSTGRES=Host=127.0.0.1;Port=15432;"* ]]'
+check "dbdatakit: SQL Server required" '[[ "$out" == *"DBDATAKIT_TEST_REQUIRE_SQLSERVER=true"* ]]'
 out="$(t postgres dbdatakit --dotenv)"
-check "kit: only PostgreSQL when only it runs" '[[ "$out" == *"DBDATAKIT_TEST_POSTGRES="* && "$out" != *SQLSERVER* && "$out" != *ODBC* ]]'
+check "dbdatakit: only PostgreSQL when only it runs" '[[ "$out" == *"DBDATAKIT_TEST_POSTGRES="* && "$out" != *SQLSERVER* && "$out" != *ODBC* ]]'
 
 # DbDataBuild mapping
 out="$(t "mssql postgres" dbdatabuild --dotenv)"
@@ -75,7 +75,7 @@ check "postgres-logical: port 15433, user dbdatasync, a JDBC URL, and nothing of
 out="$(t postgres --dotenv)"
 check "postgres: the logical server's variables stay out when only the plain one runs" '[[ "$out" != *LOGICAL* ]]'
 out="$(t "mssql postgres postgres-logical" dbdatakit --dotenv)"
-check "kit: the plain PostgreSQL is still the shared one when the logical one runs too" '[[ "$out" == *"DBDATAKIT_TEST_POSTGRES=Host=127.0.0.1;Port=15432;"* ]]'
+check "dbdatakit: the plain PostgreSQL is still the shared one when the logical one runs too" '[[ "$out" == *"DBDATAKIT_TEST_POSTGRES=Host=127.0.0.1;Port=15432;"* ]]'
 
 # The previous releases of the state engines (N-1, plan 29b U01)
 out="$(t mssql2022 --dotenv)"

@@ -54,7 +54,7 @@ SUITES = {
     "build": "DbDataBuild CI",
     "build-conformance": "DbDataBuild conformance (full)",
     "gateway": "DbDataGateway CI",
-    "kit": "DbDataKit CI (the console)",
+    "console": "DbDataKit CI (the console)",
     "runner": "DbDataRunner CI",
     "store": "DbDataStore CI",
     "sync": "DbDataSync CI",

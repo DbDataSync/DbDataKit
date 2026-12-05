@@ -28,7 +28,7 @@ class CheckSecretNames(unittest.TestCase):
         }))
 
     def test_every_form_of_an_old_name_is_found_with_its_file_and_line(self):
-        for text in ("dbdata:sync:connection:x", "secret:dbdata:build:git:sales", "dbdata:console:state:x", "dbdata:proxy:datasource:erp", "dbdata:kit:console:signing-key",
+        for text in ("dbdata:sync:connection:x", "secret:dbdata:build:git:sales", "dbdata:console:state:x", "dbdata:proxy:datasource:erp",
                      "$\"dbdata:{Product}:{Kind}:\"", "\"dbdata:\"", "dbdata:<product>:<kind>", "dbdata:&lt;product&gt;", "dbdata:a:b",
                      "DBDATAKIT_SECRET_DBDATA_SYNC_CONNECTION_ORDERS", "dbdata_gateway_datasource_erp_password", 'public const string Root = "dbdata";'):
             with self.subTest(text):

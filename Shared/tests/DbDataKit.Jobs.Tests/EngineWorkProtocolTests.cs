@@ -18,7 +18,7 @@ public sealed class EngineWorkProtocolTests
     private static string OwnerOf(string task) => $"{Harness.Package}/{Harness.Channel}/{task}";
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_job_queues_claims_starts_and_finishes_items_of_its_own_owner(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -36,7 +36,7 @@ public sealed class EngineWorkProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_token_for_one_task_cannot_claim_start_finish_release_or_ask_about_an_item_of_another(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -94,7 +94,7 @@ public sealed class EngineWorkProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public void An_item_one_run_holds_cannot_be_finished_by_another_run_of_the_same_task(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -112,7 +112,7 @@ public sealed class EngineWorkProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public void What_a_run_still_holds_goes_back_to_the_queue_when_it_ends_or_its_token_is_withdrawn(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -148,7 +148,7 @@ public sealed class EngineWorkProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public void A_run_the_runner_asked_to_stop_claims_nothing_more_and_a_cancel_of_an_item_is_seen(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -171,7 +171,7 @@ public sealed class EngineWorkProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public void The_work_state_says_when_each_subject_was_last_queued_and_what_is_in_flight_for_the_owner_only(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -200,7 +200,7 @@ public sealed class EngineWorkProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public void The_work_state_says_when_the_runs_task_is_paused_on_the_runner_and_not_for_another_task(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -221,7 +221,7 @@ public sealed class EngineWorkProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public void An_unknown_outcome_and_a_missing_name_are_refused(string engine)
     {
         using var h = new Harness(engine, remote: true);

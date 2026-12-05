@@ -153,12 +153,12 @@ public static class CliApp
                         o, e, environment ?? Environment.GetEnvironmentVariable)));
                     break;
                 case "project agent-kit":
-                    var kitProject = new Option<DirectoryInfo>("--project") { Description = "Project root", DefaultValueFactory = _ => new DirectoryInfo(".") };
-                    var kitDir = new Option<string?>("--dir") { Description = "Where to install the agent kit, relative to the project (default: .claude/skills/dbdatabuild)" };
-                    var kitWrite = new Option<bool>("--write") { Description = "Install the files (default: list them and write nothing)" };
-                    var kitCheck = new Option<bool>("--check") { Description = "CI: fail if the installed agent kit differs from this version's; writes nothing" };
-                    cmd.Options.Add(kitProject); cmd.Options.Add(kitDir); cmd.Options.Add(kitWrite); cmd.Options.Add(kitCheck);
-                    cmd.SetAction(pr => Reported(pr, spec, (o, e) => AgentKitCommand.Run(spec, pr.GetValue(kitProject)!.FullName, pr.GetValue(kitDir), pr.GetValue(kitWrite), pr.GetValue(kitCheck), o, e)));
+                    var agentKitProject = new Option<DirectoryInfo>("--project") { Description = "Project root", DefaultValueFactory = _ => new DirectoryInfo(".") };
+                    var agentKitDir = new Option<string?>("--dir") { Description = "Where to install the agent kit, relative to the project (default: .claude/skills/dbdatabuild)" };
+                    var agentKitWrite = new Option<bool>("--write") { Description = "Install the files (default: list them and write nothing)" };
+                    var agentKitCheck = new Option<bool>("--check") { Description = "CI: fail if the installed agent kit differs from this version's; writes nothing" };
+                    cmd.Options.Add(agentKitProject); cmd.Options.Add(agentKitDir); cmd.Options.Add(agentKitWrite); cmd.Options.Add(agentKitCheck);
+                    cmd.SetAction(pr => Reported(pr, spec, (o, e) => AgentKitCommand.Run(spec, pr.GetValue(agentKitProject)!.FullName, pr.GetValue(agentKitDir), pr.GetValue(agentKitWrite), pr.GetValue(agentKitCheck), o, e)));
                     break;
                 case "ui terminal":
                     var tuiProject = new Option<DirectoryInfo>("--project") { Description = "Project root", DefaultValueFactory = _ => new DirectoryInfo(".") };

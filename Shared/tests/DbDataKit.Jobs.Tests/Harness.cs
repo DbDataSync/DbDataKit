@@ -9,11 +9,11 @@ namespace DbDataKit.Jobs.Tests;
 /// <summary>One test's state database on an engine, a <see cref="World"/>, and a way to run jobs against them as attempts of a chain.</summary>
 public sealed class Harness : IDisposable
 {
-    public const string Package = "kit-tests";
+    public const string Package = "jobs-tests";
     public const string Channel = "prod";
     public const string Chain = "0197f0e0-0000-7000-8000-00000000c0de";
 
-    private readonly KitEngines _engines = new();
+    private readonly JobsEngines _engines = new();
 
     private readonly RunnerProtocolHost? _host;
 

@@ -1,16 +1,22 @@
 #!/usr/bin/env python3
-"""The job library is `DbDataKit.Jobs`, and no text calls it "the kit": the name `DbDataKit.Runner.Kit` and the words "the kit" are gone, so a
-reader never wonders which kit is meant. This check fails, naming the file and the line, for any tracked text file that holds `Runner.Kit` or
-the words "the kit" (in any case), except:
+r"""'Kit' is not a name on its own: DbDataKit is the whole suite, `dbdatakit` is the control service's program, `DbDataKit.Jobs` is the job library,
+and a bare "kit" leaves the reader guessing which one is meant (docs/architecture.md, "Terms"). This check fails, naming the file and the line, for
+any tracked text file that uses "kit" alone as a name, in prose or in code, in any case: a word ("the kit", "Kit's tests"), a part of an id
+separated by a dot, a dash, an underscore, a slash or a backslash (`Runner.Kit`, `kit-tests`, `kit_name`, `KIT_DIR`, `Kit\console`, `kit / test`),
+or the first or a later part of a camel-case name (`KitEngines`, `kitDir`). Allowed:
 
-  * the files that name them on purpose and are exempt for good (`EXEMPT_FILES`, `EXEMPT_PREFIXES`): the history files (`docs/ci-lessons.md`,
-    `docs/releases.md`, `docs/release-notes-pending.md`, `docs/release-notes/`) and this check with its test;
+  * a kit that says which kit it is: DbDataKit in any spelling (`DbDataKit`, `dbdatakit`, `DBDATAKIT_`) and its short form DbKit (the test
+    engines' password `DbKit_Test_Pw1`), Build's agent kit ("agent kit", `agent-kit`, `agent_kit`, `AgentKit`), Slack's Block Kit, WebKit and
+    Docker's BuildKit; a longer word (a toolkit, a kitchen, the kits) is not "kit";
+  * the names of this check and its baseline (`check_kit_name`, `kit_name_baseline`);
+  * the files that name the old ids on purpose and are exempt for good (`EXEMPT_FILES`, `EXEMPT_PREFIXES`): the history files
+    (`docs/ci-lessons.md`, `docs/releases.md`, `docs/release-notes-pending.md`, `docs/release-notes/`), the list of remote branches to delete, the
+    two pages that state the rule and quote the word (`docs/architecture.md`, the `product-docs` skill), and this check with its test;
   * the files in `scripts/kit_name_baseline.txt`, one `path: count` per line, up to that many occurrences. The baseline only shrinks: a count
     that is higher than what is left, or an entry for a file with none, fails the check, so lower or delete the line.
 
-Write the library's name (`DbDataKit.Jobs`, `DbDataKit.Jobs.Http`, ...) or the class meant (`OutsideHttp`, `RunSimulator`) instead; another
-kit keeps its own name ("the agent kit"). Binary files are skipped. Tracked files come from `git ls-files`; a folder that is not a repository
-is walked.
+Write the name meant instead: "the control service" or `console` for the `dbdatakit` service, `DbDataKit.Jobs` (or the class meant) for the job
+library, DbDataKit for the suite. Binary files are skipped. Tracked files come from `git ls-files`; a folder that is not a repository is walked.
 Run from anywhere: python3 -I scripts/check_kit_name.py [root]
 """
 import os
@@ -18,7 +24,13 @@ import re
 import subprocess
 import sys
 
-OLD_NAME = re.compile(r"Runner\.Kit\b|\bthe kit\b", re.IGNORECASE)
+# "kit" alone: at the start of a word or id part in any case (kit, Kit, KIT, kitDir, KitEngines, KIT_DIR), or a later camel-case part (RunnerKit).
+# Not followed by a lower-case letter or a digit, so "kits", "kitchen" and "toolkit" are other words.
+BARE = re.compile(r"(?<![A-Za-z0-9])(?:[Kk]it|KIT)(?![a-z0-9])|(?<=[a-z0-9])Kit(?![a-z0-9])")
+# The kits that say which kit they are, by the text right before "kit".
+NAMED_BEFORE = re.compile(r"(?i:db(?:data)?|agent[ _-]?|block[ _-]?)$|(?:Web|Build)$")
+# This check's own names, which other files cite.
+OWN_NAMES = re.compile(r"check_kit_name|kit_name_baseline")
 BASELINE = "scripts/kit_name_baseline.txt"
 
 # Files that name the old words on purpose and stay so: path (relative, '/') -> why.
@@ -26,6 +38,9 @@ EXEMPT_FILES = {
     "docs/ci-lessons.md": "CI lessons quote the errors and names of the day they were learnt",
     "docs/releases.md": "the release history names the libraries of its time",
     "docs/release-notes-pending.md": "release notes: old and new names, on purpose",
+    "docs/architecture.md": "its Terms state the rule and quote the word",
+    ".claude/skills/product-docs/SKILL.md": "its list of what never goes in quotes the word",
+    "scripts/branches-to-delete.txt": "the names of remote branches as they were pushed",
     "scripts/check_kit_name.py": "this script holds the patterns",
     "scripts/tests/test_check_kit_name.py": "the test of this script",
 }
@@ -67,6 +82,12 @@ def load_baseline(root):
     return result
 
 
+def bare_kits(line):
+    """The number of times `line` uses "kit" alone as a name."""
+    line = OWN_NAMES.sub(" ", line)
+    return sum(1 for m in BARE.finditer(line) if not NAMED_BEFORE.search(line[:m.start()]))
+
+
 def hits(root):
     """{path: [(line number, shortened line, occurrences)]} for every tracked text file that is not exempt for good."""
     found = {}
@@ -81,8 +102,9 @@ def hits(root):
         if b"\0" in data:
             continue
         for number, line in enumerate(data.decode("utf-8", "replace").splitlines(), 1):
-            if OLD_NAME.search(line):
-                found.setdefault(rel, []).append((number, line.strip()[:160], len(OLD_NAME.findall(line))))
+            count = bare_kits(line)
+            if count:
+                found.setdefault(rel, []).append((number, line.strip()[:160], count))
     return found
 
 
@@ -96,15 +118,15 @@ def check(root):
         count = sum(n for _, _, n in lines)
         if allowed == 0:
             for number, text, _ in lines:
-                problems.append(f"{rel}:{number}: says 'the kit' or Runner.Kit; write DbDataKit.Jobs (or the class meant): {text}")
+                problems.append(f"{rel}:{number}: uses 'kit' alone as a name; name the one meant (the control service, DbDataKit.Jobs, DbDataKit): {text}")
         elif count > allowed:
-            problems.append(f"{rel}: {count} occurrences, the baseline allows {allowed}; write DbDataKit.Jobs (or the class meant)")
+            problems.append(f"{rel}: {count} occurrences, the baseline allows {allowed}; name the one meant (the control service, DbDataKit.Jobs, DbDataKit)")
         elif count < allowed:
             problems.append(f"{rel}: {count} occurrences left, the baseline says {allowed}; lower it in {BASELINE}")
         else:
             warnings.append(f"{rel}: {count} (baseline)")
     for rel in sorted(set(baseline) - set(found)):
-        problems.append(f"{rel}: in {BASELINE} but says neither any more (or is not tracked); delete the line")
+        problems.append(f"{rel}: in {BASELINE} but has no bare 'kit' any more (or is not tracked); delete the line")
     return problems, warnings
 
 
@@ -115,7 +137,7 @@ def main(argv):
         print(f"warning (baseline): {w}")
     for p in problems:
         print(p)
-    print(f"{len(problems)} problem(s)" if problems else "no text says \"the kit\" or Runner.Kit")
+    print(f"{len(problems)} problem(s)" if problems else "no text uses \"kit\" alone as a name")
     return 1 if problems else 0
 
 
