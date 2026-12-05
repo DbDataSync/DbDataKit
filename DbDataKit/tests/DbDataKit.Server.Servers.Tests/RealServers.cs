@@ -150,7 +150,8 @@ internal sealed class RealProcess : IAsyncDisposable
     /// <summary>True once the address answers; false when the program ended first (its output read to the end). A program that neither answers nor ends within <paramref name="timeout"/> fails the test.</summary>
     private async Task<bool> AnswersAsync(Uri url, TimeSpan timeout)
     {
-        using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true });
+        // a request is given a few seconds: whatever holds the port may take the connection and never answer, and the program's end is seen between requests
+        using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true }) { Timeout = TimeSpan.FromSeconds(5) };
         var until = DateTime.UtcNow + timeout;
         while (DateTime.UtcNow < until)
         {
@@ -162,6 +163,7 @@ internal sealed class RealProcess : IAsyncDisposable
 
             try { if ((await http.GetAsync(url)).IsSuccessStatusCode) return true; }
             catch (HttpRequestException) { }
+            catch (TaskCanceledException unanswered) when (unanswered.InnerException is TimeoutException) { }
             await Task.Delay(250);
         }
         Assert.Fail($"The server did not answer at {url} within {timeout.TotalSeconds:0} s:\n{Output}");
