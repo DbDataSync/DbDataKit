@@ -206,8 +206,15 @@ public static class McpTools
         ("view pin", arguments => $"Pin the widget '{arguments["widget_id"]}' to the dashboard '{arguments["dashboard"]}'."),
     ];
 
-    /// <summary>The module's pipeline: no agent data rules yet, and every operation that changes something asks, so it waits in the module's inbox.</summary>
-    public static OperationPipeline Pipeline() => new(new OperationPipelineOptions { Prompting = (operation, _) => operation.Traits.Changes() ? Prompting.Ask : Prompting.DoNotAsk });
+    /// <summary>
+    /// The module's pipeline: no agent data rules yet, every operation that changes something asks, so it waits in the module's inbox, and a list of change requests says whether the person may decide
+    /// them (<see cref="ChangeRequestDecisionStage"/>).
+    /// </summary>
+    public static OperationPipeline Pipeline() => new(new OperationPipelineOptions
+    {
+        Prompting = (operation, _) => operation.Traits.Changes() ? Prompting.Ask : Prompting.DoNotAsk,
+        Results = [ChangeRequestDecisionStage.Instance],
+    });
 
     /// <summary>The module's caller of an operation: the person or service account the token signed in, with the roles the home gives them here, as an agent's call through the module.</summary>
     public static OperationCaller CallerOf(StoreCaller caller)

@@ -9794,6 +9794,10 @@
             "decision_needs": {
               "type": "string",
               "description": "Who may approve or reject them: an administrator, or an author or an administrator. An agent never may."
+            },
+            "can_decide": {
+              "type": "boolean",
+              "description": "Whether you, the person the call is made as, may approve or reject them, on the console's Approvals page. An agent never decides one."
             }
           }
         },

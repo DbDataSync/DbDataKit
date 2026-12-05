@@ -14,6 +14,19 @@ public static class ConsoleOperations
     public static IReadOnlyList<Operation> All(IServiceProvider services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        return [.. services.GetRequiredService<UserOperations>().All, .. services.GetRequiredService<ServerAreaOperations>().All, .. services.GetRequiredService<KnowledgeOperations>().All, .. services.GetRequiredService<ReleaseOperations>().All, .. services.GetRequiredService<ConnectionOperations>().All, .. services.GetRequiredService<DeliveryOperations>().All, services.GetRequiredService<ConsoleMcp>().Status];
+        return Of(services.GetRequiredService<UserOperations>(), services.GetRequiredService<ServerAreaOperations>(), services.GetRequiredService<KnowledgeOperations>(), services.GetRequiredService<ReleaseOperations>(),
+            services.GetRequiredService<ConnectionOperations>(), services.GetRequiredService<DeliveryOperations>(), services.GetRequiredService<ConsoleMcp>());
     }
+
+    /// <summary>
+    /// The same operations as <see cref="All"/>, in the same order, for describing them with no console running: their names, summaries, schemas and traits, which is what an agent is given of a tool.
+    /// The console's command line counts them in an agent's fixed part as the running console does (<c>dbdatakit knowledge check</c>). They hold none of the console's services, so none of them may be
+    /// run; a handler called anyway fails.
+    /// </summary>
+    public static IReadOnlyList<Operation> Described() =>
+        Of(new UserOperations(null!, null!, null!, null!), new ServerAreaOperations(null!, null!, null!, null!, null!, null!, null!), new KnowledgeOperations(null!, null!), new ReleaseOperations(null!, null!),
+            new ConnectionOperations(null!, null!), new DeliveryOperations(null!), new ConsoleMcp(null!, null!, null!, null!, null!, null!, null!));
+
+    private static List<Operation> Of(UserOperations users, ServerAreaOperations servers, KnowledgeOperations knowledge, ReleaseOperations releases, ConnectionOperations connections, DeliveryOperations delivery, ConsoleMcp mcp) =>
+        [.. users.All, .. servers.All, .. knowledge.All, .. releases.All, .. connections.All, .. delivery.All, mcp.Status];
 }

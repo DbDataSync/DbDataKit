@@ -40,6 +40,12 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
     /// <summary>The model's default copy is the one the group serves; models with copies of their own (instances) are not served by the group yet.</summary>
     public const string DefaultCopy = "default";
 
+    /// <summary>What <c>decision_needs</c> says of a model whose owner decides its change requests: only an administrator may.</summary>
+    public const string AdministratorDecides = "an administrator";
+
+    /// <summary>What <c>decision_needs</c> says of every other model: an author or an administrator may decide.</summary>
+    public const string AuthorDecides = "an author or an administrator";
+
     private static StoreAnswer? Needs(StoreCaller caller, ServerRole role) =>
         caller.Holds(role) || caller.Holds(ServerRole.Admin) ? null : StoreAnswer.Error(403, $"This needs the {role.ToString().ToLowerInvariant()} role on this group.");
 
@@ -338,7 +344,7 @@ public sealed class GroupStoreApi(Func<GatewayOptions> options, SecretsRuntime s
         return StoreAnswer.Ok(new JsonObject
         {
             ["requests"] = new JsonArray([.. requests.List(name, state is { Length: > 0 } ? state : null).Select(r => (JsonNode)r.ToJson(withChanges: false))]),
-            ["decision_needs"] = served is not null && ChangeApproval.AdministratorDecides(served.Model) ? "an administrator" : "an author or an administrator",
+            ["decision_needs"] = served is not null && ChangeApproval.AdministratorDecides(served.Model) ? AdministratorDecides : AuthorDecides,
         });
     }
 
