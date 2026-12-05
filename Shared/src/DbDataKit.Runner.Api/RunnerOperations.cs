@@ -200,7 +200,7 @@ public sealed record RunnerBindings(string Package, string Channel, IReadOnlyLis
 /// <param name="RequireSignatures">Whether a version must be signed by a trusted key to be published.</param>
 /// <param name="RequireTrialRun">Whether a version must have run in a non-production channel before it is served in production.</param>
 /// <param name="MaxArtifactBytes">The largest file a version may hold.</param>
-public sealed record RunnerSettings(bool RequireSignatures, bool RequireTrialRun, long MaxArtifactBytes);
+public sealed record RunnerPublishSettings(bool RequireSignatures, bool RequireTrialRun, long MaxArtifactBytes);
 
 /// <summary>The input of <c>setting set</c>.</summary>
 public sealed record RunnerSettingSetInput(
@@ -489,10 +489,10 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         Text = b => b.Removed ? $"{b.Slot} of {b.Package} in {b.Channel} is unbound." : $"{b.Slot} of {b.Package} in {b.Channel} was not bound.",
     };
 
-    public Operation<RunnerNoInput, RunnerSettings> SettingShow => new("setting", "show", "Shows the Runner's publishing settings: whether versions must be signed, whether production needs a trial run, the largest file", EffectClass.OfflineOnly,
-        (_, _, _) => Task.FromResult(new RunnerSettings(publishing.RequireSignatures, publishing.RequireTrialRun, publishing.MaxArtifactBytes)));
+    public Operation<RunnerNoInput, RunnerPublishSettings> SettingShow => new("setting", "show", "Shows the Runner's publishing settings: whether versions must be signed, whether production needs a trial run, the largest file", EffectClass.OfflineOnly,
+        (_, _, _) => Task.FromResult(new RunnerPublishSettings(publishing.RequireSignatures, publishing.RequireTrialRun, publishing.MaxArtifactBytes)));
 
-    public Operation<RunnerSettingSetInput, RunnerSettings> SettingSet => new("setting", "set", "Sets require_signatures or require_trial_run on this Runner", EffectClass.RepoFilesOnly,
+    public Operation<RunnerSettingSetInput, RunnerPublishSettings> SettingSet => new("setting", "set", "Sets require_signatures or require_trial_run on this Runner", EffectClass.RepoFilesOnly,
         (caller, input, _) =>
         {
             switch (input.Setting)
@@ -501,7 +501,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
                 case RunnerPublishing.RequireTrialRunSetting: publishing.SetRequireTrialRun(input.Value, callers.Actor(caller)); break;
                 default: throw new OperationFailedException($"setting is {RunnerPublishing.RequireSignaturesSetting} or {RunnerPublishing.RequireTrialRunSetting}.");
             }
-            return Task.FromResult(new RunnerSettings(publishing.RequireSignatures, publishing.RequireTrialRun, publishing.MaxArtifactBytes));
+            return Task.FromResult(new RunnerPublishSettings(publishing.RequireSignatures, publishing.RequireTrialRun, publishing.MaxArtifactBytes));
         })
     {
         Needs = [Need.OnServer(OperationRoles.Admin)],

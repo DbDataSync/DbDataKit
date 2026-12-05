@@ -9,3 +9,10 @@ task_resume  writes-data
 run_list  reads-definitions
 run_show  reads-definitions
 run_cancel  writes-data
+binding_set  reads-definitions,writes-definitions
+binding_remove  reads-definitions,writes-definitions,deletes
+setting_show  reads-definitions
+setting_set  reads-definitions,writes-definitions
+posture_list  reads-definitions
+posture_choose  reads-definitions,writes-definitions
+posture_revoke  reads-definitions,writes-definitions
