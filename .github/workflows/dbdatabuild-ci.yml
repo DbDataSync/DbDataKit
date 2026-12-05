@@ -141,10 +141,13 @@ jobs:
         shell: bash
         working-directory: .
         run: scripts/fetch-duckdb.sh
+      # One compile of every project: the tests' build compiles everything the tool references, so the publish compiles only the tool for the
+      # platform (--no-dependencies) instead of walking and checking the ~80 projects again. Analyzers are off here: the unit job of the same run
+      # builds the same projects with them (docs/ci-lessons.md, "Build's runtime package job").
+      - run: dotnet build tests/DbDataBuild.Tests.Conformance -c Release -p:RunAnalyzers=false
       - name: Publish the runtime package
         shell: bash
-        run: scripts/publish-runtime.sh ${{ matrix.rid }} "$RUNNER_TEMP/runtime"
-      - run: dotnet build tests/DbDataBuild.Tests.Conformance -c Release
+        run: scripts/publish-runtime.sh ${{ matrix.rid }} "$RUNNER_TEMP/runtime" --no-dependencies
       - name: Runtime package tests
         shell: bash
         env:
