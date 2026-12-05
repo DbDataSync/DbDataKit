@@ -293,6 +293,42 @@ Windows legs run on `next` after the merge. A pull request that bumps `Microsoft
 **Recommendation.** Option 1: the owner's rule keeps Windows legs for Windows-sensitive changes, and a package bump is the same on both systems in
 almost every case; the label `ci:full` runs every leg when a bump is in doubt.
 
+### CI-P37: Build's runtime package job builds with the analyzers off (default, awaiting the owner)
+
+**Context.** The job `build / runtime package` compiles about 125 projects. It now builds them with `-p:RunAnalyzers=false`, because the `unit`
+job of the same run builds the same projects with the analyzers on and runs whenever this job runs. Together with compiling each project once,
+its build and publish steps went from 107 to 140 s to 69 s on Linux and from 123 to 222 s to 131 s on Windows; the analyzers are part of that
+gain, not measured apart.
+
+**Scenario.** A pull request adds code to `Shared/src/DbDataKit.Runner` that an analyzer warns about. The `unit` jobs fail on it, with warnings as
+errors; the runtime package job passes and does not report it a second time.
+
+**Options.**
+
+1. As built: the analyzers run in the `unit` jobs only.
+2. Analyzers on in this job too: the same check twice, and a slower job.
+
+**Recommendation.** Option 1: the check stays in every run that has this job, once.
+
+### CI-P38: the Windows runtime package leg on a pull request (awaiting the owner)
+
+**Context.** The `win-x64` leg of `build / runtime package` runs on a pull request when a Windows-sensitive change reaches Build (the `windows`
+leg of `scripts/affected.py`). It takes about 4 minutes on a normal runner and reached 20 on a slow one (run 47457335443, a change to the
+workflow's Windows jobs). What it proves on Windows is the publish of the single file, its unpacking under the runner's cache and the Runner's
+start of it. A Windows-sensitive change to a shared library that Build references is already tested on Windows by `build / unit (windows-latest)`.
+
+**Scenario.** A pull request changes a path separator in `Shared/src/DbDataKit.Config.Yaml`. Today the Build unit tests and the runtime package
+job both run on Windows. With option 2, only the unit tests run on Windows, and the runtime package runs on Windows in the promotion run.
+
+**Options.**
+
+1. As built: the leg runs for every Windows-sensitive change that reaches Build.
+2. The leg runs on a pull request only when the change is Windows-sensitive and Build's own files changed (the `windows` and `own` legs), or
+   with the label `ci:full`; every full run keeps it.
+
+**Recommendation.** Option 1 for now: with each project compiled once the leg takes about 4 minutes, under the 10-minute target. Option 2 if it
+again comes near its limit.
+
 ## Shared areas touched
 
 - `.github/workflows/` (every CI workflow's triggers), `scripts/` (the affected-project script and its tests), `docs/ci-lessons.md`,
