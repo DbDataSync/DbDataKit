@@ -21,14 +21,14 @@ Branching and releases are in [releases.md](releases.md).
   (Linux, Windows, `dotnet-integration` on six engines, Playwright), `dbdataproxy-ci.yml` (Linux with SQL Server and the ODBC driver,
   Windows without an engine), `dbdatabuild-ci.yml` (unit on Linux and Windows, runtime package on Linux and Windows, conformance groups on
   SQL Server and PostgreSQL), `dbdatakit-ci.yml`, `dbdatarunner-ci.yml` and `dbdatastore-ci.yml` (SQLite plus an engines job; Linux
-  only), `_changes.yml` (a job skipped by it still reports success), `repo-checks.yml`. Every job has a timeout; superseded pull request runs
-  are cancelled.
+  only), `_changes.yml` (a job skipped by it still reports success), `repo-checks.yml`. Every job has a timeout, and every job a pull request
+  runs stops within 20 minutes (`ci-lessons.md`, "How long a pull request's jobs may take"); superseded pull request runs are cancelled.
 - **Twice a day:** `promotion.yml` runs every suite with every leg on `next` (Build's full conformance included), and fast-forwards `main`
   when they all pass (`ci-lessons.md`, "The promotion run"). `dbdatabuild-conformance-full.yml` is also called by `dbdatabuild-release.yml`,
   which `suite-release.yml` calls.
 - **The MSI install tests run only by hand.** `dist-msi-ci.yml` installs, upgrades and removes each product's MSI on a Windows runner and pairs
-  the console with a Runner. Pull request and Promotion do not call it; Distribution files still builds the MSIs and tests `dist/msi.py` on
-  Linux. After a change to how an MSI is made or installed, start it on the branch with `gh workflow run dist-msi-ci.yml --ref <branch>`
+  the console with a Runner. Nothing starts it automatically: Pull request and Promotion do not call it, and a pull request that changes an MSI file
+  prints no reminder. Distribution files still builds the MSIs and tests `dist/msi.py` on Linux. After a change to how an MSI is made or installed, start it on the branch with `gh workflow run dist-msi-ci.yml --ref <branch>`
   (`ci-lessons.md`, "Workflow files").
 - **Playwright:** the console's suite (`DbDataKit.Server.Web.Tests`, 12 specs, which also walks Build and Proxy through the console) and Sync's
   (`DbDataSync.Web.Tests`, 24 specs). Build's own suite (`DbDataBuild.Web.Tests`, 4 specs) is not run in CI: no command starts Build's page. Specs run one at a time in the order of their file names.

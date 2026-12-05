@@ -299,7 +299,11 @@ public sealed class RunMetricsStoreTests : IDisposable
     /// seek and a full scan is the difference between this being usable at scale and not. Asserted
     /// against what SQLite says it will do, not assumed from the presence of an index.
     /// </summary>
+    // Writing its 2,000 runs one at a time takes 5 minutes on a Windows runner; the query plan it reads is the same on both systems.
+    // A pull request runs it on Linux only, the full run on both.
+    // Design: docs/ci-lessons.md#how-long-a-pull-requests-jobs-may-take
     [Fact]
+    [Trait("Category", "FullRunOnWindows")]
     public void TheAggregate_SeeksTheIndexRatherThanScanningTheTable()
     {
         // Enough rows that the planner is choosing rather than shrugging at an empty table.
