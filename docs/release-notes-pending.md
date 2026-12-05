@@ -760,3 +760,7 @@ example the variable names of plan 33 SC31a).
 ## The console lists its servers' operations when it starts
 
 - **Changed: the console asks each paired server for its operations when it starts, and a server again as soon as it is paired or joins.** `agent check` and the Agents page used to know a server's operations only after an agent's call had asked for them, so after a restart a definition that names `file write on workspace` failed its check until someone talked to an agent. A server that does not answer is asked again a few times, up to five minutes after. What to do: nothing.
+
+## An evaluation run's memories are its own
+
+- **Changed: during an evaluation, an agent that keeps memories starts each case with none and forgets what it wrote when the case ends.** The memory tools work within the run as the person `evaluation` and do not ask anyone; before, they wrote to the console's memories, so one case could read what an earlier one remembered, and `memory_remember` waited for an approval nobody gave. What to do: nothing. A case that expects the agent to remember something from another case must give it in its `task`.

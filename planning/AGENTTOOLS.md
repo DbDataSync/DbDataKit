@@ -150,7 +150,6 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-27 | `project list` on the Workspace lets in a person with a role on the server or in any project, and a result stage of the pipeline (R6) drops the projects the caller may not view, so the screen and an agent's `project_list_on_workspace` list the same projects. Example: Cy holds no role on the Workspace and is an author in `sales`; both list `sales` | none | M | an operation test and a console relay test: Cy's call lists `sales` only, a caller with no role anywhere is refused; in CI |
 | AGENTTOOLS-33 | Remove the command tools: once AGENTTOOLS-7 to AGENTTOOLS-9 have made operations of the last commands an agent uses, the rule of which commands an agent is offered (`Shared/src/DbDataKit.Cli/OfferedCommands.cs`), `McpOptions` and what serves the rule (`CommandTools.From`, the command tools of `AgentCatalog.Of`, `CommandSurface.Golden`) go, with the command lines of the goldens of MCP tools | AGENTTOOLS-7, AGENTTOOLS-8, AGENTTOOLS-9 | S | no code path offers a command to an agent; the goldens list operations only; the agents' tests pass; in CI |
 | AGENTTOOLS-34 | Three fixes to how the console knows and answers operations: `dbdatakit knowledge check` counts the console's own operations in an agent's fixed part, as the running console does, and says that servers' operations are left out; `change-request list` answers `can_decide` beside each list, added from the caller's roles by a result stage after the handler, not in it; a paired server that has never answered since the console started is asked again every five minutes, after the first tries, until it answers | none | S | tests: the command line and the console report the same fixed part for an agent naming `user update`; Bo, an author, lists change requests needing an administrator and sees `can_decide: false`; a server that answers on the sixth try is listed without an agent's call; in CI |
-| AGENTTOOLS-35 | An evaluation run's memories are its own: each run of a case starts with no memories, the memory tools of an agent that keeps them work within the run as the person `evaluation`, and what the run wrote is forgotten when it ends, so one run's result never depends on another's | none | S | a test runs a case of an agent with memories twice; the second run reads nothing the first wrote, and a case that checks remembering within a run passes; in CI |
 | AGENTTOOLS-36 | An operation can fail with diagnostics: a field of `OperationFailedException` carries the problems and their lines, the web route answers 422 with them and MCP returns them, and the audit entry says `failed`; `connection write` with errors uses it instead of `saved: false`, and the Gateway's `data-source write` the same | none | M | tests: saving `crm.yml` with a typed key shows the error on its line on the Connections screen and the audit holds `connection.write crm failed`; the same through `/mcp`; a data source with errors likewise; in CI |
 
 ## Needs from other subjects
@@ -160,6 +159,24 @@ keep that model from being a rework (R1 to R8).
 - AGENTS-4 builds on the Gateway's operations (`GatewayOperations`) and its `mcp` module; AUTHORING's tasks for the build-helper and for agents authoring through MCP moved into AGENTTOOLS-8.
 
 ## Proposed decisions
+
+### AGENTTOOLS-P125: an evaluation's memory tools ask nobody (default, awaiting the owner)
+
+**Context.** During an evaluation an agent that keeps memories remembers and forgets in the run's own memories, as the person `evaluation`, and
+they are dropped when the run ends (`docs/agent-tools.md`, "Evaluation sets"). In a conversation `memory_remember` asks once and `memory_forget`
+asks every time, and an install or the agent may only make that stricter. An evaluation has nobody to ask.
+
+**Scenario.** `people-helper`'s case asks it to remember that Bo prefers short answers. The agent calls `memory_remember`.
+
+**Options.**
+
+1. As built (the default): during an evaluation the memory tools run without asking, whatever the install policy or the agent says, since what
+   they write lives only as long as the run. The case passes `tools-called: memory_remember`.
+2. They ask as in a conversation: the step waits in the console's inbox, nobody answers, and the case fails after three minutes as stuck.
+3. They ask, and an evaluation answers every ask with no: the model reads that the step did not run, and a case cannot test remembering.
+
+**Recommendation.** Option 1: a case can test that the agent remembers within a run, which is what the evaluation's memories are for, and nothing
+outside the run changes.
 
 ## The first version of permissions
 
