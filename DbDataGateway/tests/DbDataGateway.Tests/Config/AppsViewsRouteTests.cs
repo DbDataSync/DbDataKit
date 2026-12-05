@@ -98,7 +98,7 @@ public sealed class AppsViewsRouteTests : IAsyncLifetime
         {
             ["Gateway:DataDirectory"] = dataDirectory, ["Gateway:Management:Enabled"] = "false", ["Gateway:Modules:0"] = "apps", ["Gateway:Modules:1"] = "identity",
             ["Gateway:Apps:Listen"] = $"https://127.0.0.1:{appsPort}", ["Gateway:Apps:Home:ClientId"] = client.ClientId,
-            ["Gateway:Identity:Listen"] = $"https://127.0.0.1:{identityPort}", ["Gateway:Identity:PublicUrl"] = $"https://localhost:{identityPort}",
+            ["Gateway:Identity:Listen"] = $"https://127.0.0.1:{identityPort}",
             ["Gateway:DataSources:warehouse:Provider"] = "duckdb", ["Gateway:DataSources:warehouse:ConnectionString"] = $"Data Source={warehouse}",
             ["Gateway:DataSources:other:Provider"] = "duckdb", ["Gateway:DataSources:other:ConnectionString"] = "Data Source=:memory:",
             ["Gateway:Semantic:Models:0:Catalog"] = Path.Combine(AppContext.BaseDirectory, "semantic", "catalog.yaml"),
@@ -116,7 +116,6 @@ public sealed class AppsViewsRouteTests : IAsyncLifetime
                 new OidcClients(database).SetRedirectUris(client.ClientId, [$"https://localhost:{appsPort}{AppsEndpoints.CallbackPath}"]);
                 settings["Gateway:Apps:Listen"] = $"https://127.0.0.1:{appsPort}";
                 settings["Gateway:Identity:Listen"] = $"https://127.0.0.1:{identityPort}";
-                settings["Gateway:Identity:PublicUrl"] = $"https://localhost:{identityPort}";
             }
             first = false;
             return GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));

@@ -122,6 +122,13 @@ public static class GatewayConfig
             return new GatewayConfigLoad(null, diags, Result(null));
         }
 
+        // the host settings are the group's host-name list now: `tls.hostnames`, `apps.domain` and the two `publicUrl` are refused naming the list, before the binder calls the key unknown
+        if (section == GatewayOptions.SectionName && GatewayRetiredHostSettings.Find(configuration) is { } oldHost)
+        {
+            diags.Add(oldHost);
+            return new GatewayConfigLoad(null, diags, Result(null));
+        }
+
         var bound = new ConfigBinder(Catalog, tree.FileOf).Bind<GatewayOptions>(root, section);
         var value = bound.Value;
         diags.AddRange(bound.Diagnostics);

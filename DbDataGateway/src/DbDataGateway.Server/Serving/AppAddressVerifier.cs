@@ -8,10 +8,10 @@ namespace DbDataGateway.Server.Serving;
 
 /// <summary>
 /// Whether a name may be bound to an instance (plan 26 AP08): a name is verified before it is accepted, so an address that would never reach this host, or whose certificate is not for the name, is refused when the administrator adds it
-/// and not found by the first person who opens it. A subdomain is <c>&lt;instance&gt;.&lt;apps.domain&gt;</c> and nothing else (the host's own certificate is the wildcard for it). A custom domain is not under the apps domain, resolves to an
+/// and not found by the first person who opens it. A subdomain is <c>&lt;instance&gt;.&lt;domain&gt;</c> under a wildcard entry <c>*.&lt;domain&gt;</c> of the group's host-name list, and nothing else (the wildcard's certificate serves it). A custom domain is not under such a wildcard, resolves to an
 /// address of this machine or one listed in <c>apps.addresses</c> (a balancer's, a public one) or else proves it is the administrator's with the DNS challenge (<see cref="AppDomainChallenge"/>), and has a certificate that holds the name, has a private key and has not expired. Every refusal says what to change.
 /// </summary>
-public sealed class AppAddressVerifier(Func<GatewayOptions> options, Func<string, string?> secret, Func<string, CancellationToken, Task<IReadOnlyList<IPAddress>>>? resolve = null, Func<IReadOnlyList<IPAddress>>? local = null, TimeProvider? clock = null, Func<string, CancellationToken, Task<IReadOnlyList<string>>>? resolveTxt = null)
+public sealed class AppAddressVerifier(Func<GatewayOptions> options, Func<DbDataGateway.Server.Tls.HostNameList> names, Func<string, string?> secret, Func<string, CancellationToken, Task<IReadOnlyList<IPAddress>>>? resolve = null, Func<IReadOnlyList<IPAddress>>? local = null, TimeProvider? clock = null, Func<string, CancellationToken, Task<IReadOnlyList<string>>>? resolveTxt = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -19,18 +19,18 @@ public sealed class AppAddressVerifier(Func<GatewayOptions> options, Func<string
     public async Task<string?> VerifyAsync(AppInstance instance, CancellationToken ct)
     {
         var current = options().Apps;
-        var domain = string.IsNullOrWhiteSpace(current.Domain) ? null : AppAddresses.NormalizeHost(current.Domain);
+        var domains = Domains();
         foreach (var address in instance.Addresses)
         {
             var host = AppAddresses.NormalizeHost(address.Host ?? "");
-            var under = domain is not null && host.EndsWith("." + domain, StringComparison.Ordinal);
+            var domain = DomainOf(host, domains);
             if (address.Kind == AppAddressKind.Subdomain)
             {
-                if (domain is null) return $"The subdomain {host} cannot be accepted: this host has no apps domain (`apps.domain` in server.yaml, such as apps.example.com, with a wildcard DNS name and certificate for *.apps.example.com). Add the name as a custom domain, or set the domain.";
-                if (host != $"{instance.Name}.{domain}") return $"A subdomain of this host is {instance.Name}.{domain}; {host} is not it.";
+                if (domains.Count == 0) return $"The subdomain {host} cannot be accepted: the host-name list has no wildcard entry (such as *.apps.example.com, with a wildcard DNS name and certificate). Add one to {DbDataGateway.Server.Tls.HostNames.WhereEdited}, or add the name as a custom domain.";
+                if (domain is null || host != $"{instance.Name}.{domain}") return $"A subdomain of this host is {instance.Name}.{domain ?? domains[0]}; {host} is not it.";
                 continue;
             }
-            if (under) return $"{host} is under this host's apps domain ({domain}): bind it as a subdomain, which is served with the host's own certificate.";
+            if (domain is not null) return $"{host} is under the wildcard *.{domain} of the host-name list: bind it as a subdomain, which is served with the wildcard's certificate.";
             if (!await ChallengeHeldAsync(instance.Name, host, ct) && await ProblemOfResolutionAsync(host, current, ct) is { } resolution) return resolution + " " + ChallengeHint(instance.Name, host);
             if (CertificateProblem(host, address) is { } certificate) return certificate;
         }
@@ -68,14 +68,18 @@ public sealed class AppAddressVerifier(Func<GatewayOptions> options, Func<string
         var normal = AppAddresses.NormalizeHost(host);
         var record = Challenge(instance, normal);
         var current = options().Apps;
-        var domain = string.IsNullOrWhiteSpace(current.Domain) ? null : AppAddresses.NormalizeHost(current.Domain);
-        if (domain is not null && normal.EndsWith("." + domain, StringComparison.Ordinal))
-            return new(normal, record, false, null, $"{normal} is under this host's apps domain ({domain}): bind it as a subdomain, which needs no proof.");
+        if (DomainOf(normal, Domains()) is { } domain)
+            return new(normal, record, false, null, $"{normal} is under the wildcard *.{domain} of the host-name list: bind it as a subdomain, which needs no proof.");
         if (await ChallengeHeldAsync(instance, normal, ct)) return new(normal, record, true, "challenge", null);
         var problem = await ProblemOfResolutionAsync(normal, current, ct);
         return problem is null ? new(normal, record, true, "address", null)
             : new(normal, record, false, null, $"The TXT record {record.Name} does not hold {record.Value}, and {char.ToLowerInvariant(problem[0])}{problem[1..]}");
     }
+
+    // the domains whose subdomains serve instances: the wildcard entries of the host-name list, without their `*.`
+    private List<string> Domains() => [.. names().Names.Where(n => n.IsWildcard).Select(n => n.Name[2..])];
+
+    private static string? DomainOf(string host, IReadOnlyList<string> domains) => domains.FirstOrDefault(d => host.EndsWith("." + d, StringComparison.Ordinal));
 
     private async Task<string?> ProblemOfResolutionAsync(string host, AppsOptions current, CancellationToken ct)
     {

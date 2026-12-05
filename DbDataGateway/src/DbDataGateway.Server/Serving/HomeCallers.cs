@@ -48,6 +48,6 @@ public sealed class HomeCallers(IOptionsMonitor<GatewayOptions> options, StateDa
         if (held is null) return null;
         var users = new IdentityUserStore(state);
         return new OpenIdProvider(state, users, new HomeDirectory(state), new OidcClients(state), new SigningKeys(state, KeySigningKeyProtector.FromBase64(held.RevealString())),
-            GatewayIdentityModule.PublicUrlOf(current).AbsoluteUri);
+            GatewayIdentityModule.PublicUrlOf(current, new DbDataGateway.Server.Tls.GatewayHostNames(state)).AbsoluteUri);
     }
 }

@@ -749,7 +749,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
     {
         Seed();
         var txt = new Dictionary<string, string[]>();
-        var verifier = new DbDataGateway.Server.Serving.AppAddressVerifier(() => new DbDataGateway.Server.Configuration.GatewayOptions { InstanceId = "gw-1" }, _ => null,
+        var verifier = new DbDataGateway.Server.Serving.AppAddressVerifier(() => new DbDataGateway.Server.Configuration.GatewayOptions { InstanceId = "gw-1" }, () => DbDataGateway.Server.Tls.HostNameList.Empty, _ => null,
             (_, _) => throw new System.Net.Sockets.SocketException(11001), () => [], resolveTxt: (name, _) => Task.FromResult<IReadOnlyList<string>>(txt.GetValueOrDefault(name) ?? []));
         var routes = new GatewayApps(Definitions, () => new InMemoryApprovers(), new StateAuditLog(State), appsAddress: () => new Uri("https://apps.example.test:8818/"), addressVerifier: verifier);
         var publisher = ManagementCaller.Local("publisher");

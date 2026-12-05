@@ -136,9 +136,11 @@ sales app at `/data/-/apps/sales/`, and a bound name's app at `/data/`.
 
 Built, before the design: every module under a `path` setting (`/identity`, `/store`, `/views`, `/feeds`, `/mcp`, `/apps`) on the public listener;
 health at `/health/live`; app instances at `/apps/<instance>/` with the frame's calls at `/_token`, `/_data`, `/_storage` and `/_about` under it;
-app addresses of kind `subdomain` (under `apps.domain`) and `custom` (with its own certificate secret and a DNS-TXT check), with `primary`, SNI
-certificates and redirect URIs for them (`docs/apps.md`, `docs/serving-layer.md`, "The public listener"); `tls.hostnames`, `identity.publicUrl`,
-`apps.publicUrl` and `apps.trustedProxies`. Cookies are already host-only per name and there is one issuer. On a bound name, which module paths
+app addresses of kind `subdomain` (under a wildcard entry of the host-name list) and `custom` (with its own certificate secret and a DNS-TXT
+check), with `primary`, SNI certificates and redirect URIs for them (`docs/apps.md`, `docs/serving-layer.md`, "The public listener");
+`apps.trustedProxies`. The host-name list is built (`docs/serving-layer.md`, "Host names"): names and wildcards in the group's state, a
+certificate per name on the public, Flight SQL and module listeners, the sign-in host and default app host marks, `publicPort`, warnings on save,
+the console's Host names card; `tls.hostnames`, `apps.domain`, `identity.publicUrl` and `apps.publicUrl` are refused at start. Cookies are already host-only per name and there is one issuer. On a bound name, which module paths
 answer depends on the order the modules start in. App code runs in the apps module's process. Windows sign-in on a domain-joined host and Entra
 sign-in on a tenant run with fakes in CI only (`Shared/src/DbDataKit.Identity/README.md`, "Not yet run on a real host"); Windows sign-in on Linux
 with a keytab is untested.
@@ -147,10 +149,9 @@ with a keytab is untested.
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| APPHOSTING-1 | The host-name list: one list for the group replacing `tls.hostnames`, `apps.domain`, `identity.publicUrl` and `apps.publicUrl`; wildcard entries; a certificate per name, the self-signed certificate covering every name by default; the sign-in host and default app host marks; a warning when an added name does not resolve to this Gateway or its certificate does not cover it; the public and Flight SQL listeners choose each name's certificate, the management listener keeps its own; the console's Gateway settings edit the list (`docs/ui-editors.md` row) | none | M | a TLS client sees each name's certificate on the public and Flight SQL listeners and the management certificate on the management listener; a name and a wildcard each get theirs; the old settings are refused at start naming the list; the editor's test |
 | APPHOSTING-2 | Modules under `/-/`: every module at `/-/<module>` with a fixed name; health at `/-/health/live` and `/-/health/ready` on the public listener; one base path for the whole listener; the identity home's API at `/-/identity/api/v1/...`; the per-module `path` settings go; every caller moves (the console's relay, the `health check` commands, install scripts, Compose files, docs) | none | L | each module answers under `/-/` on every name and under a base path; an old `path` setting is refused at start naming it; the console reaches every module; in CI |
 | APPHOSTING-3 | Apps under `/-/apps/`: instances at `/-/apps/<instance>/`, the frame's calls at `/-/apps/<instance>/api/v1/token`, `/data/...`, `/storage`, `/about`, the app's files at `/-/apps/<instance>/_app/...`, the module's own paths at `/-/apps/-/`; the session cookie limited to the instance's path | APPHOSTING-2 | M | an app and a portal with a mounted instance work end to end at the new paths (the apps browser stories); the old paths answer 404 |
-| APPHOSTING-4 | Host bindings: an instance bound to a name on the list, or one a wildcard covers, answers at that name's root, and only `/-/` stays the Gateway's there; an unbound name's root redirects to the default app host, otherwise 404 (HTML or JSON); the address kinds `subdomain` and `custom`, the DNS-TXT check and `primary` go; a portal manifest with `addresses` is refused naming the field; `app-instance` gets its `docs/formats.json` entry | APPHOSTING-1, APPHOSTING-3 | M | two names reach two instances, every `/-/` path answers on both, an unbound name redirects or answers 404 as configured, a name not on the list is refused when bound, an old manifest is refused; a person signed in on one name is not asked again on another; in CI |
+| APPHOSTING-4 | Host bindings: an instance bound to a name on the list, or one a wildcard covers, answers at that name's root, and only `/-/` stays the Gateway's there; an unbound name's root redirects to the default app host, otherwise 404 (HTML or JSON); the address kinds `subdomain` and `custom`, the DNS-TXT check and `primary` go; a portal manifest with `addresses` is refused naming the field; `app-instance` gets its `docs/formats.json` entry | APPHOSTING-3 | M | two names reach two instances, every `/-/` path answers on both, an unbound name redirects or answers 404 as configured, a name not on the list is refused when bound, an old manifest is refused; a person signed in on one name is not asked again on another; in CI |
 | APPHOSTING-5 | Trusted proxies on the public listener: `public.trustedProxies`, applied once before routing by host name, so every module sees the real host name, scheme and client address; `apps.trustedProxies` goes | none | S | a request through a listed proxy is routed by its forwarded host and keeps the client address and scheme; the same headers from another address are ignored |
 | APPHOSTING-6 | Sign-in return addresses: each bound name's `https://<name>/-/apps/-/callback`, registered at this Gateway's identity home whenever bindings change; with the identity home on another server, the console lists each address to add there and warns while any is missing | APPHOSTING-4 | S | binding and unbinding a name adds and removes its return address at this home; with a home elsewhere the console shows the missing address until it is registered |
 | APPHOSTING-7 | App code in child processes, and the apps module's calls to `semantic` in process as the signed-in user | none | L | a crash of one app's process does not stop another app; a semantic call from an app runs as the person |
@@ -160,6 +161,80 @@ with a keytab is untested.
 
 - SANDBOX: the child processes of APPHOSTING-7 run app code, which is author code; SANDBOX's open design "Later" runs them in a process sandbox.
 - CERTIFICATES: renewing the certificate of a name on the list is CERTIFICATES-8; importing one uses CERTIFICATES-3's importer.
+
+## Proposed decisions
+
+### APPHOSTING-P1: the port of the sign-in host's and default app host's addresses is `publicPort` of the list (default, awaiting the owner)
+
+**Context.** The issuer and the apps address were `identity.publicUrl` and `apps.publicUrl`, full addresses with a port. The marks name a host only.
+
+**Scenario.** A group of two Gateways sits behind a balancer that listens on 443; each instance's public listener is on 7820. The administrator marks
+`data.example.com` as the sign-in host and sets `publicPort: 443` on the list (the Public port field of the Host names card). Both instances give the
+issuer `https://data.example.com/identity`. Without `publicPort`, each would give `https://data.example.com:7820/identity`, which a browser coming
+through the balancer does not match, and two instances on one machine with different ports would give different issuers.
+
+**Options.**
+
+1. As built (the default): one optional `publicPort` on the list for both addresses; unset, the listener's own port.
+2. Always the listener's port, no setting: a group behind a balancer on another port cannot sign in.
+3. A port per mark (`signInPort`, `appsPort`), for a balancer that publishes the two on different ports.
+
+**Recommendation.** Option 1: one port covers a balancer in front of the group, and a second field can be added if a site needs two.
+
+### APPHOSTING-P2: with no sign-in host marked, the issuer is `localhost` (default, awaiting the owner)
+
+**Scenario.** An administrator adds `data.example.com` and `*.apps.example.com` to the list and marks nothing. The identity home's issuer stays
+`https://localhost:<port>/identity`, and the Host names card and the answer of `PUT /api/v1/host-names` warn that no sign-in host is marked. Reordering
+the list never moves the issuer.
+
+**Options.**
+
+1. As built (the default): `localhost` until a name is marked, with a warning.
+2. The first name of the list that is not a wildcard: a list in a new order moves the issuer and people's passkeys stop working.
+3. A Gateway with the identity module on refuses to start until a sign-in host is marked: a fresh install could not start without the console.
+
+**Recommendation.** Option 1: the issuer moves only when an administrator marks a name.
+
+### APPHOSTING-P3: a change of a mark or of `publicPort` reaches the issuer and the apps host's sign-in at the next start (default, awaiting the owner)
+
+**Scenario.** An administrator marks `home.example.com` as the sign-in host in place of `data.example.com`. Certificates and the subdomain check use
+the new list within seconds; the identity home keeps issuing tokens as `https://data.example.com/identity` until each instance starts again, and the
+Host names card says so under Save.
+
+**Options.**
+
+1. As built (the default): at the next start of each instance.
+2. At once: the identity home and the apps host's OpenID client read the issuer on every request. This changes the identity module's start-up and the
+   apps host's client registration, more than this task's size, so it would be a task of its own.
+
+**Recommendation.** Option 1 for now: moving the sign-in host is rare and makes every person register their passkeys again, so a restart is a small
+part of that change.
+
+### APPHOSTING-P4: the list holds DNS names only; an IP address is refused (default, awaiting the owner)
+
+**Scenario.** An administrator types `10.0.0.5` on the list. The card says "10.0.0.5 is an IP address; the list holds DNS names." and Save stays off;
+`PUT /api/v1/host-names` answers 400 with the same words and adds that a client that connects by address gets the Gateway's own certificate. A client that connects by IP address gets the Gateway's own certificate, which covers the
+loopback addresses and the machine's names.
+
+**Options.**
+
+1. As built (the default): DNS names and wildcards only.
+2. IP addresses too, each with a certificate whose subject alternative names hold the address.
+
+**Recommendation.** Option 1: a passkey and a cookie are tied to a name, and public certificates are issued for names.
+
+### APPHOSTING-P5: how a wildcard entry is checked on save (default, awaiting the owner)
+
+**Scenario.** An administrator adds `*.apps.example.com`. The Gateway resolves `dbdatakit-check.apps.example.com` (a name nobody binds) and warns when it
+does not resolve to this Gateway (a local address or one of `apps.addresses`); with a wildcard DNS record it resolves, without one it does not. The
+check waits at most 3 seconds per name.
+
+**Options.**
+
+1. As built (the default): resolve one made-up name under the wildcard.
+2. Do not check wildcards: a missing wildcard DNS record is found only when an instance is bound.
+
+**Recommendation.** Option 1: it finds a missing wildcard record when the list is saved, and a warning never stops the save.
 
 ## Open designs
 

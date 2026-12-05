@@ -68,7 +68,57 @@ A module with a `listen` of its own (`store: { listen: https://127.0.0.1:9443 }`
 
 Example, with `modules: [identity, store, feeds]`, no module `listen` and the public listener on 7820: an OData client reads `https://gateway:7820/feeds/api/v1/queries/sales/orders`, a script reads `https://gateway:7820/store/api/v1/models`, and the identity home's issuer is `https://gateway:7820/identity`.
 
-Each module is still a web application of its own with its own pipeline and sign-in; the listener hands it the request with the prefix moved to `PathBase`, so a module never sees another module's paths. The identity home's issuer is the public listener's address and the home's path, and the apps host's redirect address is the listener's address and the apps path, unless `identity.publicUrl` or `apps.publicUrl` says another address. The listener's ports are checked against every other port of the Gateway at start (`public.listen` in the diagnostics).
+Each module is still a web application of its own with its own pipeline and sign-in; the listener hands it the request with the prefix moved to `PathBase`, so a module never sees another module's paths. The identity home's issuer is the sign-in host of the host-name list with the home's path, and the apps host's redirect address is the default app host with the apps path (below, "Host names"). The listener's ports are checked against every other port of the Gateway at start (`public.listen` in the diagnostics).
+
+The console's Gateway overview lists every listener with its addresses: the public listener with the host-name list, Flight SQL, management, and each module that has a `listen` of its own. The management API gives the same in `GET /api/v1/overview`, named like the settings (`public`, `flightsql`, `management`, `identity`, `apps`, `store`, `views`, `rest` for feeds, `mcp`), each with its `listen` addresses.
+
+## Host names
+
+The host-name list is the set of names a Gateway group answers for on its public listener, its Flight SQL listener and every module listener. It is kept in the group's state, so every instance of the group reads the same list and picks up a change within a few seconds, without a restart. An administrator edits it on the console's Gateway **Server settings** screen, in the **Host names** card, or with the management API (`GET` and `PUT /api/v1/host-names`). A save is recorded in the audit as `host-names set`.
+
+An entry of the list is one of:
+- A DNS name, such as `data.example.com`.
+- A wildcard, such as `*.apps.example.com`. It covers every name exactly one label under it: `sales.apps.example.com`, but not `apps.example.com` or `a.b.apps.example.com`. A wildcard needs at least two labels after `*.`.
+
+IP addresses are refused, and a name is on the list once (names are compared in lower case, without a trailing dot).
+
+Each entry may name its certificate: `certificate` is a secret reference that holds the certificate as a base64 PFX, and `certificatePassword` a secret reference to its password when it has one. The certificate a client gets depends on the name it asks for (its TLS server name):
+- The name is an entry with a certificate, or is under a wildcard entry with one: that certificate.
+- The name is on the list without a certificate, and `tls.mode` is `selfSigned`: a self-signed certificate the Gateway makes for every name on the list. It is kept in `dbdatagateway-public-selfsigned.pfx` in the data directory, or in the group's state when the group shares one, and made again when the list gains a name it does not cover or when it nears expiry.
+- Any other name: the Gateway's own certificate (`tls:`).
+
+The management listener always serves the Gateway's own certificate, whatever name is asked for. A console that paired with the Gateway keeps trusting it when the list changes.
+
+Two names of the list can be marked. A wildcard is never marked:
+- The **sign-in host** is the identity home's address: its issuer is `https://<sign-in host>/identity`. Passkeys are tied to this name, so people register their passkeys again after it changes.
+- The **default app host** is where links to apps point when no request gives a name: `https://<default app host>/apps/<instance>/`.
+
+With no mark, the address uses `localhost`. The port of both addresses is `publicPort` of the list when it is set, and the listener's own port otherwise. Set `publicPort` when a balancer in front of the group listens on another port than the instances, such as 443, so that every instance gives the same issuer. A change of a mark or of `publicPort` reaches the issuer and the apps host's sign-in at the next start of each instance.
+
+The wildcard entries are also the domains whose names serve app instances: a subdomain address of an instance is `<instance>.<a wildcard's domain>` (`sales.apps.example.com` under `*.apps.example.com`). A subdomain under no wildcard entry is refused when the instance is saved ([apps.md](apps.md), "Names bound to an instance").
+
+When a list is saved, the Gateway checks each name and answers with warnings, without refusing the save:
+- The name does not resolve, or resolves to an address that is not this Gateway's (a wildcard is checked as `dbdatakit-check.<domain>`). The addresses of `apps.addresses` count as this Gateway's.
+- The entry's certificate cannot be read, or does not cover the name.
+- No name is marked as the sign-in host.
+
+Example: a group behind a balancer that listens on 443, with its own certificates.
+
+```json
+{
+  "names": [
+    { "name": "data.example.com", "certificate": "secret:dbdatakit:gateway:data-cert", "certificatePassword": "secret:dbdatakit:gateway:data-cert-password" },
+    { "name": "*.apps.example.com", "certificate": "secret:dbdatakit:gateway:apps-cert" }
+  ],
+  "signInHost": "data.example.com",
+  "defaultAppHost": "data.example.com",
+  "publicPort": 443
+}
+```
+
+With this list, people sign in at `https://data.example.com/identity`, an app instance `sales` is at `https://data.example.com/apps/sales/` and, bound as a subdomain, at `https://sales.apps.example.com/`.
+
+The settings `tls.hostnames`, `apps.domain`, `identity.publicUrl` and `apps.publicUrl` no longer exist. A `server.yaml` that still has one of them stops the start, naming the file, the setting and the list that replaces it. Remove the setting and put its names on the list.
 
 ## What keeps working when a back-end is down
 

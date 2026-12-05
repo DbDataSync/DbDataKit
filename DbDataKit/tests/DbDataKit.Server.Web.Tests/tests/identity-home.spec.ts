@@ -73,9 +73,9 @@ test.beforeAll(async () => {
   fs.mkdirSync(path.join(gatewayDirectory, 'config'), { recursive: true })
   fs.writeFileSync(path.join(gatewayDirectory, 'config', 'server.yaml'), [
     'schemaVersion: 2',
-    'tls: { mode: selfSigned, hostnames: [localhost] }',
+    'tls: { mode: selfSigned }',
     `flightsql: { listen: https://127.0.0.1:${flightPort} }`,
-    `identity: { enabled: true, listen: https://127.0.0.1:${homePort}, publicUrl: '${homeUrl}' }`,
+    `identity: { enabled: true, listen: https://127.0.0.1:${homePort} }`,
     '',
   ].join('\n'))
   const gateway = start([gatewayDll, 'server', 'run', `--Gateway:DataDirectory=${gatewayDirectory}`])

@@ -168,15 +168,12 @@ public sealed class TlsKeyProtectionTests : IDisposable
     }
 
     [Fact]
-    public void Host_names_and_validity_behaviour_are_unchanged()
+    public void Validity_behaviour_is_unchanged()
     {
         var options = Options();
-        options.Tls.Hostnames = ["gateway.example.com", "10.1.2.3"];
         options.Tls.SelfSignedValidityDays = 100;
         using var cert = CertificateProvider.Load(options, _root, NullLogger.Instance)!;
         var san = cert.Extensions.OfType<X509SubjectAlternativeNameExtension>().Single();
-        Assert.Contains("gateway.example.com", san.EnumerateDnsNames());
-        Assert.Contains("10.1.2.3", san.EnumerateIPAddresses().Select(i => i.ToString()));
         Assert.Contains("::1", san.EnumerateIPAddresses().Select(i => i.ToString()));
         Assert.InRange((cert.NotAfter.ToUniversalTime() - DateTime.UtcNow).TotalDays, 99, 101);
         Assert.True(cert.HasPrivateKey);

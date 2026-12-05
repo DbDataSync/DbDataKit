@@ -23,7 +23,7 @@ namespace DbDataGateway.Server.Hosting;
 /// </para>
 /// </summary>
 public sealed class GatewayIdentityModule(
-    IOptionsMonitor<GatewayOptions> options, StateDatabase state, TlsCertificateHolder certificate, SecretsRuntime secrets, ILoggerFactory loggers, GroupCertificate? group = null, PublicMounts? mounts = null) : IHostedService, IServingModule, IAsyncDisposable
+    IOptionsMonitor<GatewayOptions> options, StateDatabase state, TlsCertificateHolder certificate, SecretsRuntime secrets, ILoggerFactory loggers, GroupCertificate? group = null, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null, GatewayHostNames? hostNames = null) : IHostedService, IServingModule, IAsyncDisposable
 {
     /// <summary>The secret that holds the key the signing keys are protected with.</summary>
     public const string SigningKeySecret = "dbdatakit:gateway:identity:signing-keys";
@@ -51,16 +51,18 @@ public sealed class GatewayIdentityModule(
     private volatile bool _draining;
 
     /// <summary>
-    /// The address people reach the home at, which is its issuer: the setting (an address without a path), or the first TLS host name (localhost when there is none) on the module's port, and the home's path on the public listener
-    /// (<c>https://gateway:7820/identity</c>; <c>identity.path</c> moves it). A home with a <c>listen</c> of its own has no path.
+    /// The address people reach the home at, which is its issuer: the sign-in host of the group's host-name list (localhost when none is marked) on the list's public port (the module's port when it has none), and the home's path on the public listener
+    /// (<c>https://data.example.com:7820/identity</c>; <c>identity.path</c> moves it). A home with a <c>listen</c> of its own has no path.
+    /// Design: docs/serving-layer.md#host-names
     /// </summary>
-    public static Uri PublicUrlOf(GatewayOptions options)
+    public static Uri PublicUrlOf(GatewayOptions options, HostNameList names)
     {
-        var origin = !string.IsNullOrWhiteSpace(options.Identity.PublicUrl)
-            ? new Uri(options.Identity.PublicUrl.TrimEnd('/') + "/")
-            : new UriBuilder(Uri.UriSchemeHttps, options.Tls.Hostnames.FirstOrDefault(h => !string.IsNullOrWhiteSpace(h)) ?? "localhost", GatewayListeners.PortOf(options.Identity.Listen, options)).Uri;
+        var origin = new UriBuilder(Uri.UriSchemeHttps, names.SignInHost ?? "localhost", names.PublicPort ?? GatewayListeners.PortOf(options.Identity.Listen, options)).Uri;
         return PublicPaths.Of(options, GatewayModules.Identity) is { Length: > 0 } prefix ? new Uri(origin.GetLeftPart(UriPartial.Authority) + prefix + "/") : origin;
     }
+
+    /// <inheritdoc cref="PublicUrlOf(GatewayOptions, HostNameList)"/>
+    public static Uri PublicUrlOf(GatewayOptions options, GatewayHostNames names) => PublicUrlOf(options, names.Current());
 
     /// <summary>The home's own path for one of the browser's under its prefix: the pages and the provider's endpoints are the home's <c>/identity/...</c>, the sign-in API, the invitations and the discovery document its root paths.</summary>
     internal static string HomePath(string rest) =>
@@ -72,7 +74,7 @@ public sealed class GatewayIdentityModule(
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         var current = options.CurrentValue;
-        var publicUrl = PublicUrlOf(current);
+        var publicUrl = PublicUrlOf(current, hostNames?.Current() ?? HostNameList.Empty);
         var protector = await ProtectorAsync(current, cancellationToken);
 
         // the Flight listener loads the certificate when Kestrel starts, which is after the hosted services: the home may be first
@@ -83,7 +85,7 @@ public sealed class GatewayIdentityModule(
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
         builder.Logging.AddProvider(new ForwardingLoggerProvider(loggers));
-        var inProcess = ModuleListener.Configure(builder, current.Identity.Listen, (_, _) => certificate.Current);
+        var inProcess = ModuleListener.Configure(builder, current.Identity.Listen, (_, name) => publicCertificates?.Select(name) ?? certificate.Current);
         var directory = DirectoryOf(current);
         Directory.CreateDirectory(directory);
         // the upstreams people may sign in through besides a passkey (O06b)

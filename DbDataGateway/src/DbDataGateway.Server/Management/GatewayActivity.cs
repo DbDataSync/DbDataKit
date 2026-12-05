@@ -11,7 +11,7 @@ namespace DbDataGateway.Server.Management;
 /// and the login throttle (and a way to let a locked-out client try again). Nothing here is a secret: a session is named by the front of its token's hash, which is not a token, and a statement's text is shown only when the gateway
 /// is set to log SQL.
 /// </summary>
-public sealed class GatewayActivity(SessionStore sessions, ActiveQueries queries, QueryLimits limits, LoginThrottle throttle, Func<GatewayOptions> options, IAuditLog audit, DbDataKit.Monitoring.INotificationFeed? notifications = null, RecentFailures? failures = null, string instanceId = "", string version = "", TimeProvider? clock = null)
+public sealed class GatewayActivity(SessionStore sessions, ActiveQueries queries, QueryLimits limits, LoginThrottle throttle, Func<GatewayOptions> options, IAuditLog audit, DbDataKit.Monitoring.INotificationFeed? notifications = null, RecentFailures? failures = null, string instanceId = "", string version = "", TimeProvider? clock = null, Func<DbDataGateway.Server.Tls.HostNameList>? hostNames = null)
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
@@ -58,17 +58,22 @@ public sealed class GatewayActivity(SessionStore sessions, ActiveQueries queries
 
     private readonly DateTimeOffset _started = (clock ?? TimeProvider.System).GetUtcNow();
 
-    /// <summary>Everything a first screen needs in one call: who this is, how long it has been up, and how busy and how troubled it is.</summary>
+    /// <summary>
+    /// Everything a first screen needs in one call: who this is, how long it has been up, how busy and how troubled it is, and every listener with its addresses, each named like its setting (<c>public</c> with the
+    /// host-name list, <c>management</c>, <c>flightsql</c>, and a module with a listener of its own).
+    /// </summary>
     private JsonObject Overview()
     {
         var o = options();
         var now = _clock.GetUtcNow();
         var gates = limits.Gates.Values;
-        return new JsonObject
+        var overview = new JsonObject
         {
             ["product"] = "dbdatagateway", ["version"] = version, ["instance_id"] = instanceId,
             ["started"] = _started, ["uptime_seconds"] = (long)(now - _started).TotalSeconds,
-            ["flightsql"] = new JsonObject { ["listen"] = new JsonArray([.. o.FlightSql.Listen.Select(a => (JsonNode)a)]) },
+            ["public"] = new JsonObject { ["listen"] = Addresses(o.Public.Listen), ["hostNames"] = (hostNames?.Invoke() ?? DbDataGateway.Server.Tls.HostNameList.Empty).ToJson() },
+            ["management"] = new JsonObject { ["listen"] = Addresses(o.Management.Enabled ? o.Management.Listen : []) },
+            ["flightsql"] = new JsonObject { ["listen"] = Addresses(GatewayModules.Has(o, GatewayModules.FlightSql) ? o.FlightSql.Listen : []) },
             ["data_sources"] = o.DataSources.Count, ["users"] = 0, ["windows_accounts"] = 0,
             ["pass_through"] = o.Auth.AllowPassThrough, ["jwt"] = o.Auth.Jwt.Enabled,
             ["sessions"] = sessions.List().Count, ["running_queries"] = queries.List().Count,
@@ -76,7 +81,17 @@ public sealed class GatewayActivity(SessionStore sessions, ActiveQueries queries
             ["locked_out_clients"] = throttle.List().Count(t => t.LockedUntil is not null),
             ["failures_last_hour"] = failures?.Newest(200).Count(f => now - f.At <= TimeSpan.FromHours(1)) ?? 0,
         };
+        // a module that is on and has a listener of its own, named like its setting (`rest` for feeds)
+        foreach (var (setting, module, listen) in new (string, string, List<string>)[]
+        {
+            ("identity", GatewayModules.Identity, o.Identity.Listen), ("apps", GatewayModules.Apps, o.Apps.Listen), ("store", GatewayModules.Store, o.Store.Listen),
+            ("views", GatewayModules.Views, o.Views.Listen), ("rest", GatewayModules.Feeds, o.Rest.Listen), ("mcp", GatewayModules.Mcp, o.Mcp.Listen),
+        })
+            if (GatewayModules.Has(o, module) && listen.Count > 0) overview[setting] = new JsonObject { ["listen"] = Addresses(listen) };
+        return overview;
     }
+
+    private static JsonArray Addresses(IEnumerable<string> listen) => new([.. listen.Select(a => (JsonNode)a)]);
 
     private JsonObject Sessions() => new()
     {
