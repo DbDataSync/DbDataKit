@@ -304,6 +304,7 @@ They are never stored in the list, and the card shows them labelled "added by th
 | `state.db` | the state database on SQLite (the default); `DBDATAKIT_STATE_WORKSPACE_ENGINE` and `DBDATAKIT_STATE_WORKSPACE_CONNECTION`, or the `state:` section, name SQL Server or PostgreSQL |
 | `projects/<id>/` | a project the server made (a git repository); a project added by path stays where it is |
 | `workspaces/<project>/<id>/` and `<id>.json` | a workspace's worktree and the record that says whose it is (the layout Build's server has always had; `DbDataKit.Authoring`) |
+| `workspaces/<project>/<id>.scratch/` | the draft's scratch folder: files the server makes for the draft that are not the project's, such as the sample data of a build project (`sample-data.duckdb`, which Build's engine writes from the project's `samples/`); outside the worktree, so no commit of the draft takes them, and removed when the draft is abandoned or merged |
 | `builds/<project>/<id>/` | a build: `app/` (the built folder) or `artifact/`, and `result.json` |
 | `secrets/` | the server's own secret store: the login of its state connection, when the state is on SQL Server or PostgreSQL |
 | `management-audit.log` | who made a project, requested a build or changed a draft, and each connection the outbound list refused; never a value |
