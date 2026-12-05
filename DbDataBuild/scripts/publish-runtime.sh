@@ -34,7 +34,8 @@ else
   [ -d "native/$RID" ] || { echo "native/$RID is missing: run scripts/fetch-native.sh $RID first." >&2; exit 1; }
   ../scripts/fetch-duckdb.sh "$RID"
   dotnet publish src/DbDataBuild.Cli -c Release -r "$RID" --no-self-contained -p:PublishSingleFile=false \
-    -p:Version="${VERSION}" -p:DebugType=none -p:DebugSymbols=false $NODEPS -o "$OUT/files/bin"
+    -p:Version="${VERSION}" -p:DebugType=none -p:DebugSymbols=false \
+    ${NODEPS:+--no-dependencies -p:BuildProjectReferences=false -p:AllowedReferenceRelatedFileExtensions=.xml} -o "$OUT/files/bin"
 fi
 printf '%s\n' "$MANIFEST" > "$OUT/package.yaml"
 scripts/runtime-sizes.sh "$OUT/files" 400 | tee "$OUT/sizes.txt"

@@ -3,7 +3,8 @@
 # unpacks on first start into DOTNET_BUNDLE_EXTRACT_BASE_DIR (default ~/.net).
 #   scripts/publish.sh [rid] [outdir] [--no-dependencies]      rid defaults to linux-x64, outdir to ./publish/<rid>
 # --no-dependencies compiles only the tool: the projects it references must already be built in Release (a `dotnet build -c Release` of a project
-# that references them, as the CI job of the runtime package does first), which saves walking and checking every one of them again.
+# that references them, as the CI job of the runtime package does first), which saves walking and checking every one of them again. Their .pdb
+# files are left out (their .xml documentation stays), as in a full publish; their assemblies keep the debug entry of that build, so a release is published without the option.
 # The polyglot library for the rid must exist in native/<rid>/ (scripts/fetch-native.sh); the DuckDB engine is fetched from the repository's pin. VERSION=1.2.3 stamps the build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -12,7 +13,8 @@ OUT="${2:-publish/$RID}"
 NODEPS=""
 case "${3:-}" in
   "") ;;
-  --no-dependencies) NODEPS="--no-dependencies" ;;
+  # `dotnet publish --no-dependencies` only restores the tool alone; BuildProjectReferences=false is what skips building the references
+  --no-dependencies) NODEPS="--no-dependencies -p:BuildProjectReferences=false -p:AllowedReferenceRelatedFileExtensions=.xml" ;;
   *) echo "publish: unknown option '$3'." >&2; exit 2 ;;
 esac
 [ $# -le 3 ] || { echo "publish: too many arguments." >&2; exit 2; }
