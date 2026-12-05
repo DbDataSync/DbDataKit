@@ -18,7 +18,7 @@ public sealed record Workspace(string Id, string Project, string Owner, string O
 /// <summary>
 /// Workspaces of a server (plan 13, W02; plan 22a, GP30): authoring happens in a git worktree per person and name, never in the checkout the scheduler and the deploys read, so a draft cannot change what runs. A workspace
 /// starts at the commit the project's checkout is at; it is listed, and abandoned (the worktree and its branch removed) by its owner. What is in <c>workspaces/&lt;project&gt;/</c> of the server's directory: the worktree
-/// folder <c>&lt;id&gt;</c> and a record <c>&lt;id&gt;.json</c> beside it that says whose it is. The store knows nothing of what a project is (a Build project, an app, an agent); it needs a git repository and a folder.
+/// folder <c>&lt;id&gt;</c>, a record <c>&lt;id&gt;.json</c> beside it that says whose it is, and, once something needs it, the draft's scratch folder <c>&lt;id&gt;.scratch</c> (<see cref="ScratchOf"/>). The store knows nothing of what a project is (a Build project, an app, an agent); it needs a git repository and a folder.
 /// </summary>
 public sealed partial class Workspaces(string serverDirectory, TimeProvider clock)
 {
@@ -32,6 +32,14 @@ public sealed partial class Workspaces(string serverDirectory, TimeProvider cloc
     /// <summary>The folder commands run in for this workspace.</summary>
     public string RootOf(Workspace workspace) => Path.Combine(FolderOf(workspace.Project), workspace.Id);
 
+    /// <summary>
+    /// The draft's scratch folder: files the server makes for the draft that are not the project's own (Build's sample data, say), kept beside the worktree so that no commit of the draft can take them,
+    /// and removed with the draft (<see cref="Abandon"/>). It is not made here; whoever writes into it makes it.
+    /// </summary>
+    public string ScratchOf(Workspace workspace) => Path.Combine(FolderOf(workspace.Project), workspace.Id + ScratchSuffix);
+
+    private const string ScratchSuffix = ".scratch";
+
     /// <summary>Makes the workspace. Throws <see cref="ArgumentException"/> for a name that is not valid or already taken and <see cref="GitWorktreeException"/> when git cannot make it (the project is not a repository, say).</summary>
     public Workspace Create(string project, string projectRoot, string ownerId, string ownerName, string name)
     {
@@ -42,6 +50,8 @@ public sealed partial class Workspaces(string serverDirectory, TimeProvider cloc
         var branch = $"ws/{id}";
         var folder = Path.Combine(FolderOf(project), id);
         var start = GitWorktrees.Add(projectRoot, branch, folder);
+        var scratch = folder + ScratchSuffix;
+        if (Directory.Exists(scratch)) Directory.Delete(scratch, recursive: true);   // left by an earlier draft of the same name whose removal stopped part way
         var workspace = new Workspace(id, project, ownerId, ownerName, name, branch, start, clock.GetUtcNow());
         File.WriteAllText(RecordOf(project, id), JsonSerializer.Serialize(workspace));
         return workspace;
@@ -65,9 +75,12 @@ public sealed partial class Workspaces(string serverDirectory, TimeProvider cloc
 
     public Workspace? Find(string project, string id) => List(project).FirstOrDefault(w => w.Id == id);
 
-    /// <summary>Removes the worktree, its branch and its record. Whatever was committed there and not merged is gone with the branch.</summary>
+    /// <summary>Removes the scratch folder, the worktree, its branch and its record. Whatever was committed there and not merged is gone with the branch.</summary>
+    /// <remarks>The scratch folder goes first, so a file in it that cannot be deleted stops the removal with the draft still whole.</remarks>
     public void Abandon(Workspace workspace, string projectRoot)
     {
+        var scratch = ScratchOf(workspace);
+        if (Directory.Exists(scratch)) Directory.Delete(scratch, recursive: true);
         GitWorktrees.Remove(projectRoot, workspace.Branch, RootOf(workspace));
         var record = RecordOf(workspace.Project, workspace.Id);
         if (File.Exists(record)) File.Delete(record);

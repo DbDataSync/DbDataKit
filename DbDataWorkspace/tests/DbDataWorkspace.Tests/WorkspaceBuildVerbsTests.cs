@@ -21,7 +21,12 @@ public sealed class WorkspaceBuildVerbsTests : IDisposable
         Assert.True(created.Exit == 0, created.Document);
     }
 
-    public void Dispose() => Directory.Delete(folder, recursive: true);
+    public void Dispose()
+    {
+        // git keeps its object files read-only, which Windows will not delete
+        foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+        Directory.Delete(folder, recursive: true);
+    }
 
     private static JsonObject Read(BuildAnswer answer, int exit = 0)
     {
@@ -76,10 +81,22 @@ public sealed class WorkspaceBuildVerbsTests : IDisposable
     }
 
     [Fact]
-    public void The_sample_data_is_written_into_a_duckdb_file_of_the_project()
+    public void The_sample_data_is_written_into_the_drafts_scratch_folder_and_goes_with_the_draft()
     {
-        var seeded = Read(engine.Seed(root, seed: 7, scale: 20, file: null, CancellationToken.None));
-        Assert.Equal(".dbdatabuild/sample-data.duckdb", (string)seeded["data"]!["file"]!);
-        Assert.True(File.Exists(Path.Combine(root, ".dbdatabuild", "sample-data.duckdb")));
+        LibGit2Sharp.Repository.Init(root);
+        DbDataKit.Config.Git.GitWorkspaceOperations.Commit(root, "first", new DbDataKit.Config.Git.GitAuthor("t", "t@x"));
+        var workspaces = new DbDataKit.Authoring.Workspaces(Path.Combine(folder, "server"), TimeProvider.System);
+        var draft = workspaces.Create("orders", root, "ada", "Ada", "samples");
+        var draftRoot = workspaces.RootOf(draft);
+        var scratch = workspaces.ScratchOf(draft);
+
+        Read(engine.Seed(draftRoot, scratch, seed: 7, scale: 20, CancellationToken.None));
+        Assert.True(File.Exists(Path.Combine(scratch, IBuildEngine.SampleDataFile)));
+        Assert.False(Path.GetFullPath(scratch).StartsWith(Path.GetFullPath(draftRoot) + Path.DirectorySeparatorChar, StringComparison.Ordinal));
+        Assert.Empty(Directory.EnumerateFiles(draftRoot, "*.duckdb", SearchOption.AllDirectories));
+
+        workspaces.Abandon(draft, root);
+        Assert.False(Directory.Exists(scratch));
+        Assert.False(Directory.Exists(draftRoot));
     }
 }
