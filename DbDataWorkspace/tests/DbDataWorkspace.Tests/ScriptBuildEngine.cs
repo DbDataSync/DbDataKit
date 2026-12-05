@@ -62,8 +62,11 @@ public sealed class ScriptBuildEngine(string script) : IBuildEngine
     public BuildAnswer NewView(string view, string root, string name, string? title, CancellationToken cancellationToken) =>
         Run(cancellationToken, root, [view, "new", name, .. title is null ? Array.Empty<string>() : ["--title", title], "--project", root]);
     public BuildAnswer ValidateViews(string view, string root, IReadOnlyList<string> files, CancellationToken cancellationToken) => Run(cancellationToken, root, [view, "validate", .. files, "--project", root]);
-    public BuildAnswer Seed(string root, int seed, int? scale, string? file, CancellationToken cancellationToken) =>
-        Run(cancellationToken, root, ["project", "sample-data", "--seed", $"{seed}", .. scale is null ? Array.Empty<string>() : ["--scale", $"{scale}"], .. file is null ? Array.Empty<string>() : ["--out", file], "--project", root]);
+    public BuildAnswer Seed(string root, string scratch, int seed, int? scale, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(scratch);
+        return Run(cancellationToken, root, ["project", "sample-data", "--seed", $"{seed}", .. scale is null ? Array.Empty<string>() : ["--scale", $"{scale}"], "--out", Path.Combine(scratch, IBuildEngine.SampleDataFile), "--project", root]);
+    }
 
     private static string[] Kind(string? kind) => kind is null ? [] : ["--kind", kind];
     private static string[] Updating(string? answers, bool acceptInferred) => [.. answers is null ? Array.Empty<string>() : ["--answers", answers], .. acceptInferred ? new[] { "--accept-inferred" } : []];

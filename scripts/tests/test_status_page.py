@@ -108,7 +108,7 @@ class StatusPageOfAPlanningFolder(PlanRepo, unittest.TestCase):
             ("2026-01-07", 0, 3, 1), ("2026-01-08", 0, 0, 1), ("2026-01-09", 0, 0, 1)], [(d.isoformat(), o, c, b) for d, o, c, b in days])
         page = self.page()
         self.assertIn("From 2026-01-03, the first commit of `planning/`, to 2026-01-09", page)
-        charts = re.findall(r"```mermaid\n(.*?)```", page, re.S)
+        charts = re.findall(r"```mermaid\n(.*?)```", page.split("\n## Trend\n", 1)[1].split("\n## How the work goes\n", 1)[0], re.S)
         self.assertEqual(2, len(charts))
         for chart in charts:
             labels = re.search(r"x-axis \[(.*)\]", chart).group(1).split(", ")
@@ -152,7 +152,7 @@ class StatusPageOfThisRepository(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.page = status_page.page(REPO, base="next", now=datetime.datetime.now(datetime.timezone.utc), retried=False)
+        cls.page = status_page.page(REPO, base="next", now=datetime.datetime.now(datetime.timezone.utc), retried=False, measures=False)
 
     def test_each_subject_row_counts_the_rows_of_its_file(self):
         planning = os.path.join(REPO, "planning")
