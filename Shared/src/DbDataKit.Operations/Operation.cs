@@ -206,6 +206,12 @@ public sealed class OperationFailedException(string message, Exception? inner = 
 {
     /// <summary>Why it failed, when a web caller is answered with a status of its own: <see cref="OperationFailures.NotFound"/>, <see cref="OperationFailures.Conflict"/> or <see cref="OperationFailures.Forbidden"/>; null for any other failure.</summary>
     public string? Reason { get; init; }
+
+    /// <summary>
+    /// A short word for the failure that a screen or a test tells failures apart by (<c>stale</c>, <c>unknown_channel</c>), when the API the operation replaced answered with one: the web adapter answers it
+    /// beside the message as <c>code</c>. Null for a failure the message alone describes.
+    /// </summary>
+    public string? Code { get; init; }
 }
 
 /// <summary>The reasons a handler may give a failure (<see cref="OperationFailedException.Reason"/>), so a web endpoint answers 404, 409 or 403 as an API of the same thing did before it was an operation.</summary>

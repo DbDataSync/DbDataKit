@@ -191,7 +191,7 @@ public static class RunnerServer
         RunnerPublishApi.Map(app, publishing);
         // the Runner's operations for the console's MCP endpoint, as the person the console's token names, recorded in the management audit as the Workspace records its own
         var http = app.Services.GetRequiredService<IHttpContextAccessor>();
-        var operations = new RunnerOperations(state, publishing, () => app.Services.GetRequiredService<RunnerEngine>(), RunnerOperationCallers.FromToken(() => http.HttpContext?.ManagementTokenOrNull()));
+        var operations = new RunnerOperations(state, publishing, () => app.Services.GetRequiredService<RunnerEngine>(), RunnerOperationCallers.FromToken(() => http.HttpContext?.ManagementTokenOrNull())) { ConnectionOf = CatalogOf(settings, state).Find };
         app.MapServerOperations(new DbDataKit.Operations.OperationCatalog(operations.All),
             new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(new FileAuditLog(Path.Combine(settings.Directory, "management-audit.log")), http) }));
         RunnerSecretsApi.Map(app, state, () => groupSecrets.Store, "/api/v1", RunnerCallers.TokenResolver,

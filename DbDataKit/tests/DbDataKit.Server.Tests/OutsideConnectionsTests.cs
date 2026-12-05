@@ -59,6 +59,21 @@ public sealed class OutsideConnectionsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_click_on_the_connections_screen_is_one_entry_written_by_the_operation_with_the_connections_name_and_never_the_secret()
+    {
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/outside-connections/crm", admin, new YamlBody(Crm))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Get, "/api/outside-connections", viewer)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/outside-connections/crm/secrets/key", admin, new SecretBody(Canary))).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(HttpMethod.Delete, "/api/outside-connections/crm", admin)).Status);
+
+        var (_, audit) = await Call(HttpMethod.Get, "/api/audit", admin);
+        var entries = audit!["entries"]!.AsArray().Where(e => ((string)e!["verb"]!).StartsWith("connection.", StringComparison.Ordinal) || (string)e["verb"]! == "console.write")
+            .Select(e => ((string)e!["verb"]!, (string?)e["targetId"])).ToList();
+        Assert.Equal([("connection.remove", "crm"), ("connection.secret_set", "crm"), ("connection.write", "crm")], entries);
+        Assert.DoesNotContain(Canary, audit.ToJsonString());
+    }
+
+    [Fact]
     public async Task A_connection_of_kind_http_is_saved_listed_with_its_kind_and_its_secret_is_kept_in_the_store_never_in_the_file()
     {
         Assert.Empty((await Call(HttpMethod.Get, "/api/outside-connections", admin)).Body!["connections"]!.AsArray());

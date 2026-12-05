@@ -258,6 +258,22 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_click_on_the_delivery_page_is_one_entry_written_by_the_operation_and_a_persons_list_is_not_recorded()
+    {
+        var (_, created) = await Call(HttpMethod.Post, "/api/delivery/subscriptions", viewer, Sub());
+        var id = (string)created!["subscription"]!["id"]!;
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Post, $"/api/delivery/subscriptions/{id}/pause", viewer)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Get, "/api/delivery/subscriptions?all=true", admin)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Get, "/api/delivery/messages", admin)).Status);
+
+        var (_, audit) = await Call(HttpMethod.Get, "/api/audit", admin);
+        var entries = audit!["entries"]!.AsArray()
+            .Where(e => ((string)e!["verb"]!).StartsWith("subscription.", StringComparison.Ordinal) || ((string)e["verb"]!).StartsWith("message.", StringComparison.Ordinal) || (string)e["verb"]! == "console.write")
+            .Select(e => ((string)e!["verb"]!, (string?)e["targetId"], (string)e["actor"]!)).ToList();
+        Assert.Equal([("subscription.pause", id, viewerId), ("subscription.create", "Weekly sales", viewerId)], entries);
+    }
+
+    [Fact]
     public async Task A_person_subscribes_with_a_strict_request_and_sees_their_own_and_an_administrator_sees_everyones()
     {
         var (created, body) = await Call(HttpMethod.Post, "/api/delivery/subscriptions", viewer, Sub());
