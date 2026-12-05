@@ -38,6 +38,6 @@ docs/integrations.md: 1
 planning/SANDBOX.md: 4
 
 # The proposed decisions about this rename quote the old names; the line goes when the owner has answered them.
-planning/CODECLEANUP.md: 8
+planning/CODECLEANUP.md: 2
 
 # A row of another subject names the CI job `kit / test (windows-latest)`, now `console / test (windows-latest)`; its subject renames it.
