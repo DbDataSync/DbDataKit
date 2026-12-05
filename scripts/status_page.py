@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The status page: where every plan and subject stands, and how the backlog moves.
 
-  python3 -I scripts/status_page.py [--root <checkout>] [--base next] [--repo owner/name] [--days 7] [--no-retried] [--out STATUS.md]
+  python3 -I scripts/status_page.py [--root <checkout>] [--base next] [--repo owner/name] [--days 7] [--no-retried] [--no-measures]
+                                    [--out STATUS.md]
 
 It reads the checkout at `--root` (its HEAD and its `planning/`) and writes Markdown that GitHub draws, with Mermaid charts:
 
@@ -9,6 +10,8 @@ It reads the checkout at `--root` (its HEAD and its `planning/`) and writes Mark
   plans      for each plan of planning/plans/, its tasks counted by status
   subjects   for each subject, in the order of planning/README.md, its open tasks by status and its open proposed decisions
   trend      tasks opened and closed per day and the open tasks at the end of each day, from the first commit of planning/ to today
+  measures   how the work goes: five weekly measures and the 14 days before and after each change of the working instructions
+             (scripts/status_measures.py; the git history, and the GitHub API with `gh` and `--repo`; `--no-measures` leaves it out)
   retried    the tests retried in the last `--days` days, from the jobs' retry reports (scripts/promotion.py; needs `gh` and `--repo`)
 
 A task's status is the one scripts/plan_status.py gives, with merged meaning named by a commit on `origin/<base>`, and "in progress" split in two:
@@ -17,7 +20,7 @@ A task's status is the one scripts/plan_status.py gives, with merged meaning nam
 planning/: a task is opened on the day its row first appears in a subject and closed on the day the row leaves it. The rows of the first commit of
 planning/ are the backlog it started with, not tasks opened that day.
 
-CI runs it on `next` (.github/workflows/status.yml) and commits the page to the branch `status`. Standard library only.
+CI runs it on `next` (.github/workflows/status.yml), with `main` fetched, and commits the page to the branch `status`. Standard library only.
 Design: docs/ci-lessons.md#the-status-page
 """
 import argparse

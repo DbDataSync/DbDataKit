@@ -4,8 +4,9 @@ scripts/status_page.py calls `section(...)`; nothing here is a command of its ow
 from the GitHub REST API (`gh api`), never from anything a person fills in:
 
   origin     each new task row, by the commit that added it to a subject file: an owner's answer ("answered by the owner" in the message), CI
-             (a row of the subject CI added by a commit about a flake or CI, or a row naming docs/ci-flakes.md), a follow-up of a task (the
-             message starts with a task id), new work (a "Planning:" commit, or one that starts with a subject's slug and a colon), unknown
+             (a row of the subject CI added by a commit that names a flake or a fix, or a row naming docs/ci-flakes.md), a follow-up of a
+             task (the message starts with another task's id), new work (the message starts with "Planning:", a subject's slug and a colon,
+             or the row's own id), unknown
   rework     each answered proposal (a commit "<ids>: answered by the owner: <answer>"): confirmed when the answer says confirmed, as built,
              agreed or as it is, or names the option the proposal said was built; changed when it names another option or says something else;
              unknown when it gives no answer, or names an option and the proposal's built option cannot be read
@@ -16,15 +17,14 @@ from the GitHub REST API (`gh api`), never from anything a person fills in:
   lead time  each task (the commits whose message starts with its id): days from its first commit to the moment main held it (the merge of a
              pull request into main, or the promotion run that brought a merge into next; API)
 
-Design: docs/ci-lessons.md#the-status-page
+Design: docs/ci-lessons.md#how-the-work-goes
 """
 import concurrent.futures
 import datetime
-import os
-import threading
 import re
 import statistics
 import subprocess
+import threading
 import urllib.parse
 import zipfile
 
@@ -127,7 +127,7 @@ def rows_of(text, slug):
 def proposal_sections(text):
     """{proposal id: its section's text} of one subject's text."""
     out, heads = {}, list(re.finditer(r"^(#{2,6})\s+([A-Z][A-Z0-9]*-P\d+)\b.*$", text, re.M))
-    for i, head in enumerate(heads):
+    for head in heads:
         end = len(text)
         for later in re.finditer(r"^#{1,6}\s", text[head.end():], re.M):
             end = head.end() + later.start()
@@ -236,7 +236,7 @@ QUOTED = re.compile(r"[\"\u201c]([^\"\u201d]+)[\"\u201d]")
 def verdict(text, section):
     """confirmed, changed or unknown: the answer text against the proposal's section (empty when it was not found). The owner's own words
     are the first quoted text when there is one."""
-    plain = re.sub(r"^[^:]*\banswered by the owner\b", "", PROPOSAL_REF.sub("", text), flags=re.I).strip(" :,.\"'-")
+    plain = re.sub(r"^.*?\banswered by the owner\b", "", PROPOSAL_REF.sub("", text), flags=re.I).strip(" :,.\"'-")
     quoted = QUOTED.search(plain)
     plain = (quoted.group(1) if quoted else plain).strip(" :,.\"'-")
     if not re.search(r"[A-Za-z0-9]", plain):
