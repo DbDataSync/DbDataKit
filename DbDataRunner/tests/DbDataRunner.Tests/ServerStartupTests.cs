@@ -158,15 +158,28 @@ public sealed class ServerStartupTests : IDisposable
     [Fact]
     public async Task A_listen_setting_that_is_a_list_makes_the_server_listen_on_every_address_of_it()
     {
-        // two free ports: held for a moment to be named, then given back
+        // two ports named before the server starts, from TestPorts.Free; a start whose ports step found one taken in the meantime is tried again on new ones
         int first, second;
-        using (var a = Hold(out first)) using (var b = Hold(out second)) { }
-        File.WriteAllText(Path.Combine(_directory, "server.yaml"), $"listen: [https://127.0.0.1:{first}, https://127.0.0.1:{second}]\n");
-        var written = new StringWriter();
-        var output = TextWriter.Synchronized(written);
-        using var stop = new CancellationTokenSource();
-        var run = RunnerCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory], new CliContext(output, TextWriter.Null, TextReader.Null, stop.Token));
-        await Until(() => Text(output, written).Contains("Serving on", StringComparison.Ordinal) || run.IsCompleted);
+        StringWriter written;
+        TextWriter output;
+        CancellationTokenSource stop;
+        Task<int> run;
+        for (var attempt = 1; ; attempt++)
+        {
+            (first, second) = (TestPorts.Free(), TestPorts.Free());
+            File.WriteAllText(Path.Combine(_directory, "server.yaml"), $"listen: [https://127.0.0.1:{first}, https://127.0.0.1:{second}]\n");
+            written = new StringWriter();
+            var synchronized = output = TextWriter.Synchronized(written);
+            var started = written;
+            stop = new CancellationTokenSource();
+            run = RunnerCli.Router(_ => null).RunAsync(["server", "run", "--repo", _directory], new CliContext(output, TextWriter.Null, TextReader.Null, stop.Token));
+            var running = run;
+            await Until(() => Text(synchronized, started).Contains("Serving on", StringComparison.Ordinal) || running.IsCompleted);
+            if (!run.IsCompleted || attempt == TestPorts.Attempts || !File.Exists(FailureFile) || !File.ReadAllText(FailureFile).Contains("ports step", StringComparison.Ordinal)) break;
+            await run;
+            stop.Dispose();
+        }
+        using var stopping = stop;
         Assert.False(run.IsCompleted, "the server stopped instead of serving " + (File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : ""));
         foreach (var port in new[] { first, second })
         {

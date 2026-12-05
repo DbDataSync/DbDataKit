@@ -592,6 +592,35 @@ The full conformance run is a job of the promotion run, twice a day on `next`; i
 | --- | --- | --- |
 | dispatching `suite-release.yml` fails at once with `failed to parse workflow: error parsing called workflow ... dbdatabuild-release.yml (Line: 192, Col: 14): Unexpected value ''`, `Unexpected value 'rids'`; no run starts | a step's `with:` has its input at the same indent (`rids:` under `with:` in the `duckdb-cache` step), so the input is not under it; a called workflow that does not parse stops every release that calls it, and nothing runs the file until a release is cut | indent the input under `with:`; `scripts/tests/test_workflow_with_blocks.py` fails for any `with:` whose next line is not indented under it |
 
+### The workflows
+
+Every workflow of `.github/workflows/`, by the tier it belongs to. Tier 1 is the fast checks every pull request runs, tier 2 is what a pull
+request's change can break, tier 3 is everything, run on `next` by the promotion run ("Which changes start which workflow" and "The promotion
+run", below). `scripts/check_workflow_list.py` fails when a workflow file is missing from this table or the table names one that is gone.
+
+| Workflow (file) | Starts on | What it does |
+| --- | --- | --- |
+| **Pull request** (`pull-request.yml`) | a pull request into `main` or `next` | the one workflow a pull request starts: tier 1, then the tier 2 suites `scripts/affected.py` chooses, and the check **Pull request passed** |
+| **Repository checks** (`repo-checks.yml`) | tier 1 of a pull request; a push to `main` or `next`; by hand | every `scripts/check_*.py` and the script tests (`scripts/checks.py --tests`), and the solution build check |
+| **Planning work in progress** (`planning-wip.yml`) | tier 1 of a pull request into `next`; the promotion run; a push to `main` or `next` | fails while a file exists under `planning/wip/` |
+| **Shared CI** (`shared-ci.yml`), which runs **Shared tests** (`_shared.yml`) | tier 2; tier 3; a push to `main` or `next` that changes `Shared/` or `testenv/`; `_shared.yml` by hand on any branch | the shared libraries' suite on Linux and Windows, as two jobs per system (`state` and `rest`), and its engine legs |
+| **DbDataBuild CI** (`dbdatabuild-ci.yml`), **DbDataGateway CI** (`dbdatagateway-ci.yml`), **DbDataKit CI** (`dbdatakit-ci.yml`, the console), **DbDataRunner CI** (`dbdatarunner-ci.yml`), **DbDataStore CI** (`dbdatastore-ci.yml`), **DbDataSync CI** (`dbdatasync-ci.yml`), **DbDataWorkspace CI** (`dbdataworkspace-ci.yml`) | tier 2; tier 3; a push to `main` or `next`; by hand | each product's build, tests and legs (engines, Windows, browser stories, images) |
+| **Changed paths** (`_changes.yml`) | called by each product's CI | which of a product's jobs run on a push: from the hand-kept path lists, or from the pull request's answer |
+| **Distribution files CI** (`dist-ci.yml`) | tier 2 when `dist/` changed; tier 3; a push to `main` or `next` | the install scripts and the Scoop manifest generator against a fake releases API, and the MSIs built with wixl |
+| **Sandbox wslc check** (`sandbox-wslc.yml`) | tier 2 when its files changed; tier 3 (not on the schedule); a push to `main` or `next` | the sandbox's container runs through wslc on Windows Server 2025 |
+| **DbDataBuild conformance (full)** (`dbdatabuild-conformance-full.yml`) | tier 3; inside Build's release; by hand | every Build conformance group with every engine, in one job |
+| **Promotion** (`promotion.yml`) | twice a day on `next`; by hand | tier 3: every suite with every leg; the report of the suites that failed, the tests retried in the last week and the open entries of `docs/ci-flakes.md`; then moves `main` to the tested commit when it is green |
+| **Merge main into next** (`merge-main-into-next.yml`) | a push to `main`; by hand | merges `main` into `next`, or fast-forwards it; a conflict fails the run and leaves `next` as it was |
+| **Status page** (`status.yml`) | a push to `next`; once a day; by hand | writes `STATUS.md` to the branch `status` |
+| **Test loop** (`test-loop.yml`) | by hand only | one named test run N times on Windows or Linux, each run reported ("A test run many times", below) |
+| **Installer (MSI) CI** (`dist-msi-ci.yml`) | by hand only | each product's MSI installed, upgraded, refused as a downgrade and removed on a Windows runner |
+| **DbDataSync benchmarks** (`dbdatasync-benchmarks.yml`) | by hand only | the staging benchmark of Sync's staging providers; a measurement, not a gate |
+| **DbDataBuild release**, **DbDataGateway release**, **DbDataRunner release**, **DbDataStore release**, **DbDataSync release**, **DbDataWorkspace release** (`dbdatabuild-release.yml`, `dbdatagateway-release.yml`, `dbdatarunner-release.yml`, `dbdatastore-release.yml`, `dbdatasync-release.yml`, `dbdataworkspace-release.yml`) and **Suite release** (`suite-release.yml`) | by hand on `main` (`docs/releases.md`) | a product's or the suite's release; a stable one needs a green tier 3 run of its commit |
+| **Republish install files** (`dist-republish.yml`) | by hand | rebuilds a product's fixed `<product>/dist` release from its newest stable release |
+| **Delete merged branch** (`delete-merged-branch.yml`) | a pull request that merges | deletes its branch |
+| **Delete listed branches** (`delete-listed-branches.yml`) | by hand | deletes the branches in `scripts/branches-to-delete.txt` (`docs/branch-cleanup.md`) |
+| **Backup branch cleanup** (`backup-branch-cleanup.yml`) | a push to `main`; hourly; by hand | deletes the `backup/*` branches `main` contains (`docs/agent-workflow.md`, "Backups") |
+
 ### Which changes start which workflow
 
 **A pull request** into `main` or `next` starts one workflow, **Pull request** (`.github/workflows/pull-request.yml`). Its first job,

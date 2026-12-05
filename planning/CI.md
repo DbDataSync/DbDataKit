@@ -38,7 +38,9 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
   a green tier 3 run. A push to `main` or `next` still runs every leg; the repository variable `DBDATAKIT_CI_PUSH_AFFECTED` switches pushes to what their pull request ran.
 - **Windows legs** run on every push in five workflows: the Gateway, Runner, Sync, Shared and `dist`. On a pull request they
   run only when a Windows-sensitive change reaches the suite (`docs/ci-lessons.md`, "Windows legs on a pull request").
-- **Flakes:** recorded in `docs/ci-lessons.md` and rerun by the reviewer; `docs/ci-flakes.md` starts the tracked list.
+- **Flakes:** `docs/ci-flakes.md` is the tracked list, and the reviewer reruns a job only for a failure it names; the promotion run's report
+  marks each retried test by whether the list names it and lists the entries without a merged fix. The workflow **Test loop** runs one test N
+  times by hand, to confirm a fix on the system where the test failed.
 - **The status page** (`docs/ci-lessons.md`, "The status page"): the workflow **Status page** writes `STATUS.md` to the branch `status` on each
   push to `next` and once a day: each plan and subject by status, the totals, the tests retried in the last week, and charts of the backlog since
   the first commit of `planning/`, counted on `next`.
