@@ -722,3 +722,23 @@ example the variable names of plan 33 SC31a).
 ## A refused call's audit entry names what it was about
 
 - **Changed: an operation's audit entry names its target when the call was refused.** The console, the Workspace, the Runner, the Gateway and the identity home read the value of the input that names what a call acts on before they decide, and record that value and nothing else of the input, so a refusal for a role, an input that does not fit, an agent data rule or the person's answer is recorded with the same target as a call that ran. Example: Vic, a viewer, presses Forget on `runner-1`; the console's audit holds `server.forget`, refused, naming `runner-1`, where it named nothing before. What to do: nothing; a search of the audit by target now finds refusals too.
+
+## The console's audit leaves out a store project's Sample tab
+
+- **Changed: a run of a store project's Sample tab, relayed by the console to the Workspace (`POST .../store-sample`), writes no `relay.write` entry in the console's audit.** It changes nothing in the draft, like the other checks and previews the audit leaves out; commits and merges are recorded as before. What to do: nothing.
+
+## An agent data rule on `reads-data` no longer stops a Runner's run
+
+- **Changed: the Runner's `task run`, `task pause`, `task resume` and `run cancel` carry the trait `writes-data` only, no longer `reads-data`.** They give the caller none of the task's rows, so an agent data rule `actions: { reads-data: refuse }` no longer refuses them, and an agent's call waits for the person's approval as any change does. The Runner's list of operations (`GET /api/v1/operations`) and the console's MCP tools say `writes-data` for the four. What to do: nothing. To keep agents from starting runs, give the person a role below `operator` on the Runner.
+
+## The knowledge checks are an agent's tools again
+
+- **New: `knowledge check`, `knowledge orphans` and `knowledge context` are operations of the console.** The Knowledge page's Check tab and its context preview call them as the signed-in person, and an agent calls the same tools (`knowledge_check`, `knowledge_orphans`, `knowledge_context`) through `/mcp` or in the console's chat, as its person. Each needs `viewer`. An agent definition that names `command: knowledge check` passes `agent check` again. An agent's call is in the console's audit (`knowledge.check`, `knowledge.orphans`, `knowledge.context`); a person's is not, since they read definitions, and the context preview is no longer recorded as `console.write`. `bundle show` and the `service` verbs stay out of the agents' tools. What to do: nothing. The `dbdatakit knowledge` command line is unchanged.
+
+## An evaluation case says what each tool returns
+
+- **Changed: an agent's evaluation cases are in format `evaluation/2`, and their `fixtures` answer the agent's tools.** `fixtures` maps a tool's name to what it returns: a text, or a mapping or a list given back as JSON. During an evaluation the console answers each tool call from the case's fixture, so nothing runs on the console or its servers and a run gives the same result whoever starts it. A call of a tool the case gives no fixture for fails the case, naming the tool. A case in format 1 is refused with its file named. What to do: in each `agents/<name>/tests/evaluation/*.yml`, move the texts under `fixtures` into `task`, add a fixture for each tool the agent should call, and write `evaluation: 2`.
+
+## The console lists its servers' operations when it starts
+
+- **Changed: the console asks each paired server for its operations when it starts, and a server again as soon as it is paired or joins.** `agent check` and the Agents page used to know a server's operations only after an agent's call had asked for them, so after a restart a definition that names `file write on workspace` failed its check until someone talked to an agent. A server that does not answer is asked again a few times, up to five minutes after. What to do: nothing.

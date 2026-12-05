@@ -21,8 +21,8 @@ moves `main` to that commit. This script does the parts of it in Python:
 
   promote --sha COMMIT --target-ref origin/main [--target main] [--result FILE]
       How `main` takes the tested commit: a fast-forward when it can; a merge of the tested commit and `main` when every commit `main` has that
-      the tested commit lacks changes only planning, documentation or Markdown (PRODUCT_IGNORE), so planning pushed during the run does not
-      block it; otherwise a refusal that names the commits that change code. It makes the merge commit in the checkout and writes
+      the tested commit lacks changes only planning, documentation, Markdown or the checks' data (PRODUCT_IGNORE), so planning pushed during
+      the run does not block it; otherwise a refusal that names the commits that change code. It makes the merge commit in the checkout and writes
       `<action> <commit>` to FILE; it never pushes: the workflow does, so scripts/check_branches.py still sees every push to `main` there.
 
 It needs `gh` (GH_TOKEN) and, for require-green and promote, `git` with the history. Standard library only.
@@ -311,10 +311,10 @@ def require_green(sha, repo, get=gh_json, checks_green=None, changed_between=Non
         print(f"{sha} has a successful '{WORKFLOW_NAME}' run (tier 3).", file=out)
         return 0
     if not checks_green(sha):
-        print(f"::error::{sha} changes only planning, documentation or Markdown since {found}, which has a successful '{WORKFLOW_NAME}' run, but "
-              f"{sha} has no successful '{ci_paths.CHECKS_WORKFLOW}' run. Wait for it or dispatch it.", file=out)
+        print(f"::error::{sha} changes only planning, documentation, Markdown or the checks' data since {found}, which has a successful "
+              f"'{WORKFLOW_NAME}' run, but {sha} has no successful '{ci_paths.CHECKS_WORKFLOW}' run. Wait for it or dispatch it.", file=out)
         return 1
-    print(f"{sha} changes only planning, documentation or Markdown since {found}, which has a successful '{WORKFLOW_NAME}' run (tier 3); "
+    print(f"{sha} changes only planning, documentation, Markdown or the checks' data since {found}, which has a successful '{WORKFLOW_NAME}' run (tier 3); "
           f"its '{ci_paths.CHECKS_WORKFLOW}' run is green.", file=out)
     return 0
 

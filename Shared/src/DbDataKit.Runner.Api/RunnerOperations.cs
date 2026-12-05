@@ -290,6 +290,12 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         Text = list => list.Tasks.Count == 0 ? "No task is scheduled." : string.Join('\n', list.Tasks.Select(t => $"{t.Package}/{t.Channel}/{t.Task}{(t.Paused ? " (paused)" : "")}")),
     };
 
+    /// <summary>
+    /// The traits of starting, pausing, resuming and cancelling a run: they change what runs on the Runner's data, and hand the caller no row of it, so they write data and read none
+    /// (an agent data rule on <c>reads-data</c> leaves them alone; the approval of a change still asks).
+    /// </summary>
+    private const Traits DataWrite = Traits.WritesData;
+
     public Operation<RunnerTaskRunInput, RunnerTaskStarted> TaskRun => new("task", "run", "Starts a run of a task now, apart from its schedule; run show tells how it went", EffectClass.TargetDataWrites,
         async (caller, input, cancellation) =>
         {
@@ -312,6 +318,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
                 : throw new OperationFailedException($"{task} is queued or running already.") { Reason = OperationFailures.Conflict };
         })
     {
+        Traits = DataWrite,
         Needs = [Need.OnServer(OperationRoles.Operator)],
         TargetInput = ["package"],
         ChannelInput = "channel",
@@ -335,6 +342,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
             return Task.FromResult(new RunnerTaskPaused(task.ToString(), paused));
         })
     {
+        Traits = DataWrite,
         Needs = [Need.OnServer(OperationRoles.Operator)],
         TargetInput = ["package"],
         ChannelInput = "channel",
@@ -387,6 +395,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
             };
         })
     {
+        Traits = DataWrite,
         Needs = [Need.OnServer(OperationRoles.Operator)],
         TargetInput = ["run"],
         Text = done => $"The run {done.Run} is {done.State}.",

@@ -675,9 +675,10 @@ what their pull request ran, and every leg then runs only in the promotion run:
   `gh variable set DBDATAKIT_CI_PUSH_AFFECTED --body true`, or in Settings, Secrets and variables, Actions, Variables. Delete it to go back.
   Distribution files and the Sandbox wslc check keep their own path lists either way.
 
-A push starts the product workflows as before: a push that changes **only** planning, documentation or Markdown starts no
-product suite. The list is `PRODUCT_IGNORE` in `scripts/ci_paths.py`, written as the `paths-ignore` of the `push` trigger of every product CI
-(`scripts/tests/test_ci_paths.py` keeps the workflows and the list equal). Every push to `next` also starts **Status page**, whatever it changed: a
+A push starts the product workflows as before: a push that changes **only** planning, documentation, Markdown or the data of the
+repository checks (their baselines, the list of branches to delete) starts no product suite. The list is `PRODUCT_IGNORE` in
+`scripts/ci_paths.py`, written as the `paths-ignore` of the `push` trigger of every product CI (`scripts/tests/test_ci_paths.py` keeps the
+workflows and the list equal). Every push to `next` also starts **Status page**, whatever it changed: a
 run of about 15 seconds with no build ("The status page"). The table:
 
 | Changed path in a push | Product CIs (Build incl. its conformance groups, Gateway, Kit, Runner, Store, Sync, Workspace) | Shared CI, Distribution files | Repository checks | Planning work in progress |
@@ -685,6 +686,7 @@ run of about 15 seconds with no build ("The status page"). The table:
 | `planning/**`, `.claude/**`, `docs/**` (`docs/formats.json` included) | not started | not started | runs; its solution build and pin downloads are skipped | runs |
 | any `*.md` (READMEs, `CLAUDE.md`, `DESIGN.md`, the agent kit's `SKILL.md`, template READMEs) | not started | not started (`!**.md` last in their `paths`) | as above | runs |
 | `DbDataKit/docs/**`, `DbDataSync/docs/**` (the console's module docs, `order.txt` included), `DbDataBuild/docs/**`, `DbDataGateway/docs/**` | not started | not started | as above | runs |
+| the data of the repository checks (`CHECK_DATA` in `scripts/ci_paths.py`): `scripts/*_baseline.txt`, `scripts/branches-to-delete.txt` | not started | not started (not in their `paths`) | runs (`scripts/**`) | runs |
 | anything else, or any of the above together with anything else | started; the first job (`changes`, `_changes.yml`) decides per product from its path list, and every leg runs, Windows included | as before | runs everything | runs |
 
 Some of those files are read by a build or a test (the console's build turns `DbDataKit/docs` and `DbDataSync/docs` into `/docs/<module>/` and a
@@ -715,6 +717,7 @@ with the subfolders its `order.txt` names (`reference/`), and a Playwright story
 | a push with more than 300 changed files does not start a product CI it should | GitHub evaluates path filters on the first 300 changed files only; if those are all planning and docs, the code beyond them is not seen | dispatch the product's CI on the branch (`gh workflow run <product>-ci.yml --ref <branch>`, which runs everything) |
 | a required status check stays "Expected — Waiting for status to be reported" and the pull request cannot merge | branch protection requires a check under a name **Pull request** does not report: a suite's checks are named `Pull request / <suite> / <job>`, and a skipped suite reports only its calling job | require `Pull request / Pull request passed`, which every pull request reports. Branch protection is not on yet; whoever turns it on picks that check |
 | a new workflow runs its suite on every planning merge | it triggers on `push` to `main` without a path filter | give it `PRODUCT_IGNORE` as `paths-ignore` and add it to `PRODUCT_WORKFLOWS` in `scripts/ci_paths.py` (or, if it is fast, to the list in `scripts/tests/test_ci_paths.py`); the test fails until one is done |
+| a push that changes only a check's baseline (`scripts/kit_name_baseline.txt` lowered when a planning change removed quoted names) starts every product CI on `main`: each run's `changes` job finds nothing of its product and skips the suites, but seven workflows still queue and use runners | the baselines were not in the product CIs' `paths-ignore`; `scripts/affected.py` already left them to tier 1 on a pull request | the data of the repository checks is `CHECK_DATA` in `scripts/ci_paths.py`, part of `PRODUCT_IGNORE`, so a push of it alone starts Repository checks and no product CI. A new file that only checks read (a baseline, an allow list) goes there when its name does not already match; `scripts/tests/test_ci_paths.py` fails when a build, a product test or a product workflow's job names a file of that list, since a change to it would then go untested |
 | `test_affected.py` fails naming a workflow with a `pull_request` trigger | a workflow other than **Pull request** starts on a pull request | remove the trigger and give the workflow a `workflow_call` with a `selection` input; add the suite to `SUITES` in `scripts/affected.py` and a job that calls it to `pull-request.yml` |
 
 ### Windows legs on a pull request
@@ -1096,7 +1099,7 @@ Sessions push planning and docs to `main` while tier 3 runs, so `main` often has
 **Fast-forward main** (`scripts/promotion.py promote`) looks at each of those commits and chooses:
 
 - `main` is an ancestor of the tested commit: it fast-forwards `main`, as above.
-- Every commit `main` has that the tested commit lacks changes only planning, documentation or Markdown (`PRODUCT_IGNORE` in
+- Every commit `main` has that the tested commit lacks changes only planning, documentation, Markdown or the checks' data (`PRODUCT_IGNORE` in
   `scripts/ci_paths.py`, the same list that keeps such pushes from starting a product suite): it makes a merge whose first parent is the tested
   commit and whose second is `main`, checks that the merge differs from the tested commit only in those paths, and pushes it to `main`. The
   code on `main` is then exactly the code tier 3 tested. A merge commit among them is judged by the merge's result.
