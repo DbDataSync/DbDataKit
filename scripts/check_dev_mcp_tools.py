@@ -7,6 +7,10 @@ golden changed since (an operation added, renamed or removed in a product), and 
 not a line of its service's golden. To fix it: `scripts/dev-instance.sh start` on the changed code, then `python3 -I scripts/dev-mcp.py --write-tools`,
 and commit the list.
 
+The development Gateway MCP proxy's list (`scripts/dev-gateway-mcp-tools.json`, the tools of the Gateway's `mcp` module, made with
+`python3 -I scripts/dev-gateway-mcp.py --write-tools`) is checked the same way against the Gateway's golden: it fails when that golden changed since,
+and when a tool of the list other than `approval_status` (the module's own) is not a line of it.
+
 Run from anywhere: python3 -I scripts/check_dev_mcp_tools.py [root]
 """
 import hashlib
@@ -23,10 +27,36 @@ GOLDENS = {
 }
 LIST = "scripts/dev-mcp-tools.json"
 FIX = "start the development instance on this code (scripts/dev-instance.sh start), then run python3 -I scripts/dev-mcp.py --write-tools and commit " + LIST
+GATEWAY_LIST = "scripts/dev-gateway-mcp-tools.json"
+GATEWAY_FIX = ("start the development instance on this code (scripts/dev-instance.sh start), then run python3 -I scripts/dev-gateway-mcp.py "
+               "--write-tools and commit " + GATEWAY_LIST)
+MODULE_OWN = {"approval_status"}  # the mcp module's own tool, not one of the Gateway's operations
+
+
+def gateway_problems(root: Path) -> list[str]:
+    try:
+        listing = json.loads((root / GATEWAY_LIST).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        return [f"{GATEWAY_LIST} does not read: {error}"]
+    path = GOLDENS["gateway"]
+    file = root / path
+    if not file.exists():
+        return []  # said by problems()
+    found = []
+    if (listing.get("goldens") or {}).get(path) != hashlib.sha256(file.read_bytes()).hexdigest():
+        found.append(f"{path} changed since {GATEWAY_LIST} was made: {GATEWAY_FIX}")
+    names = {line.split()[0] for line in file.read_text(encoding="utf-8").splitlines() if line.strip()}
+    for entry in listing.get("tools") or []:
+        remote = entry.get("remote") or ""
+        if entry.get("route") != "gateway-mcp":
+            found.append(f"{GATEWAY_LIST} offers '{entry['tool']['name']}' on the route '{entry.get('route')}': the proxy calls only the Gateway's mcp module")
+        elif remote not in names and remote not in MODULE_OWN:
+            found.append(f"{GATEWAY_LIST} offers '{entry['tool']['name']}', but '{remote}' is not a line of {path}: {GATEWAY_FIX}")
+    return found
 
 
 def problems(root: Path) -> list[str]:
-    found = []
+    found = gateway_problems(root)
     try:
         listing = json.loads((root / LIST).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
@@ -58,7 +88,7 @@ def main(argv: list[str]) -> int:
         print(f"check_dev_mcp_tools: {line}", file=sys.stderr)
     if found:
         return 1
-    print("the development MCP forwarder's tools agree with the goldens of MCP tools")
+    print("the development MCP forwarder's and Gateway MCP proxy's tools agree with the goldens of MCP tools")
     return 0
 
 

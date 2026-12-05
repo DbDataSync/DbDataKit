@@ -1,8 +1,9 @@
 # Developing the suite in a Claude Code session
 
 A Claude Code session on this repository builds the four services (the console, the Gateway, the Runner and the Workspace) from the checkout and runs
-them as one development instance. The session shows the console in its preview pane and calls the instance's MCP tools through a development MCP
-server. The instance and the MCP server work the same in a cloud session and on a developer's own machine. None of it ships in a release.
+them as one development instance. The session shows the console in its preview pane and calls the instance's MCP tools through two development MCP
+servers: the console's tools as its administrator, and the Gateway's `mcp` module as an end user. The instance and the MCP servers work the same in a
+cloud session and on a developer's own machine. None of it ships in a release.
 
 ## The loop
 
@@ -83,8 +84,10 @@ describes it.
 - `.dev/console-token`: a token of the development administrator's MCP client `development-session` on the console, which the development MCP server
   uses (below). `start` registers the client through the external model connection `development-agents`, which it writes to
   `.dev/server/connections/development-agents.yml`, and makes the token again when it is missing or the console refuses it.
+- `.dev/gateway-end-user-token`: a token of the Gateway's service account `development-end-user`, which the development Gateway MCP server uses
+  (below). `start` makes it with the Gateway's own commands, and makes it again when it is missing or the Gateway refuses it.
 
-Both files are readable by their owner only.
+The three files are readable by their owner only.
 
 ## The preview
 
@@ -115,10 +118,17 @@ The console listens only on https, with its own self-signed certificate.
 
 ## The development MCP server
 
-`.mcp.json` gives the session the MCP server `dbdatakit-dev`: `scripts/dev-mcp.py`, a Python script with no dependencies that forwards each tool
-call to the running instance. Claude Code asks before it uses the servers of a project's `.mcp.json`; answer yes to get these tools.
+`.mcp.json` gives the session two MCP servers, each a Python script with no dependencies that forwards each tool call to the running instance:
 
-The development instance's MCP configuration is the console's, as its administrator: the `<operation>_on_<service>` tools and nothing of the Gateway's `mcp` module. The Gateway gets its own MCP configuration later, a separate proxy that signs in to the Gateway's module as an end user, never mixed with the console's.
+| Server | Script | What the session sees |
+| --- | --- | --- |
+| `dbdatakit-dev` | `scripts/dev-mcp.py` | the console's tools, as the development administrator (this section) |
+| `dbdatakit-dev-gateway` | `scripts/dev-gateway-mcp.py` | the Gateway's `mcp` module, as an end user ([below](#the-development-gateway-mcp-server)) |
+
+Claude Code asks before it uses the servers of a project's `.mcp.json`; answer yes to get these tools.
+
+`dbdatakit-dev` is the console's MCP configuration, as its administrator: the console's operations and the `<operation>_on_<service>` tools, and
+nothing of the Gateway's `mcp` module.
 
 It lists its tools from the session's start, before the instance runs. They come from the file `scripts/dev-mcp-tools.json`:
 
@@ -166,6 +176,49 @@ dev-mcp: 48 tools written to scripts/dev-mcp-tools.json
 The file records the SHA-256 of each golden it was made with. The session's MCP server reads the list when it starts, so a new list shows in the
 next session.
 
+## The development Gateway MCP server
+
+`dbdatakit-dev-gateway` (`scripts/dev-gateway-mcp.py`) is the Gateway's own MCP configuration. It signs in to the Gateway's `mcp` module as an end
+user, so the session sees what an end user's agent sees on the Gateway, under the module's names (`semantic_model_list`, `entity_row_write`,
+`approval_status`). None of the console's tools are in its list, and none of its calls go to the console. The module's tools are described in
+[serving-layer.md](serving-layer.md#the-mcp-module).
+
+The end user is the Gateway's service account `development-end-user`, with the roles viewer and author on the Gateway. It reads the semantic and
+master data models, and drafts dashboards, reports and changes. It cannot answer an approval, and it never holds the administrator's token
+(`.dev/token`). `start` makes the account the first time with the Gateway's own commands, gives it its roles again each time it makes a token, and
+writes the token to `.dev/gateway-end-user-token`:
+
+```
+dotnet DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatagateway.dll identity service-account-add --name development-end-user --repo .dev/gateway
+dotnet DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatagateway.dll identity assign --user <its id> --server <the Gateway's instanceId> --roles viewer,author --repo .dev/gateway
+dotnet DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatagateway.dll identity token-create --account development-end-user --name "development Gateway MCP proxy" --days 365 --repo .dev/gateway
+```
+
+A read runs at once. A tool that changes something waits in the Gateway's own inbox, which the console's Approvals page shows. You approve it there
+in the preview, as the development administrator, and the agent asks `approval_status` with the request's id.
+
+Example:
+
+```
+view_list {}
+-> {"views":[]}
+dashboard_draft {"name": "notes", "document": {"schemaVersion": 1, "kind": "dashboard", "title": "Notes", "widgets": {...}, "layouts": [...]}}
+-> pending approval 01a24776-7fba-7f8a-...
+approval_status {"id": "01a24776-7fba-7f8a-..."}
+-> {"id": "01a24776-...", "status": "pending", "tool": "dashboard_draft", "summary": "Save a dashboard 'notes' ('Notes') as a draft of the one who asked."}
+```
+
+A call goes to `/mcp` on the Gateway's public listener, the address the Gateway pinned in `.dev/gateway/config/server.yaml`, and only when it is a
+loopback address. The server trusts only the instance's own certificates, as `dbdatakit-dev` does, and never starts the instance.
+
+Its list of tools is the file `scripts/dev-gateway-mcp-tools.json`, so the tools show from the session's start. When the Gateway's golden of MCP
+tools changes, `scripts/check_dev_mcp_tools.py` names this file too. Start the instance on the changed code and make the list again:
+
+```
+$ python3 -I scripts/dev-gateway-mcp.py --write-tools
+dev-gateway-mcp: 24 tools written to scripts/dev-gateway-mcp-tools.json
+```
+
 ## When a step fails
 
 - **The instance is not built yet.** A tool call answers "the development instance is not running; run `scripts/dev-instance.sh start`". In a cloud
@@ -190,3 +243,7 @@ next session.
   console's certificate again and joins the servers again.
 - **The development MCP server has no token for the console.** `start` prints why, for example that `openssl` or `python3` is not on the PATH.
   Install the missing program and run `start` again.
+- **The development Gateway MCP server has no end user's token.** `start` prints `the development Gateway MCP proxy has no end user's token:` and
+  the Gateway command that failed. Run `start` again once the Gateway runs.
+- **A Gateway tool says the module refused the proxy's token.** The token expired or was revoked. Run `start`, which makes
+  `.dev/gateway-end-user-token` again.
