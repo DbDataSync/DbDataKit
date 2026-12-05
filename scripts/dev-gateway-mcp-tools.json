@@ -1,5 +1,5 @@
 {
-  "about": "placeholder",
+  "about": "The tools of the development Gateway MCP proxy (scripts/dev-gateway-mcp.py), made by `python3 -I scripts/dev-gateway-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when the Gateway's golden of MCP tools changed since.",
   "goldens": {
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "a0bcab46cba11c88f59fd6ae9fee248223e7af00c5e1861479af53ea859711e0"
   },
