@@ -320,6 +320,33 @@ secret into the secret store, and pasting a webhook address to split into its te
 authorization-code connection is a step in the browser, so the screen's Authorize button stays the only way to give consent. The install's audit
 has one entry for each change, written by the operation, with the connection's name as its target and never a secret.
 
+### The console's delivery
+
+The Delivery page's channels, outbox, alert rules and subscriptions are operations of the console. The page calls them as the signed-in person, and
+an agent calls the same tools through `/mcp`. A person's own messages and subscriptions and everyone's are separate tools, so the role decides who
+may call each.
+
+| Tool | What it does | Role on the console |
+| --- | --- | --- |
+| `delivery_show` | each channel with the connection each release channel binds and whether it can be used, the outbox's counts and the retry policy | viewer |
+| `delivery_channel_test` | sends a marked test message through a channel's connection in a release channel (`prod` when none is given) and gives what the far side answered | admin |
+| `message_list`, `message_show` | your messages in the outbox, without their words, and one with each try | viewer |
+| `message_list_all`, `message_show_any` | everyone's messages, and anyone's one | admin |
+| `message_requeue` | sends a parked message again | admin |
+| `alert_list`, `alert_set` | the alert rules with what is failing now, and one rule changed | admin |
+| `subscription_list`, `subscription_create` | your subscriptions to dashboards, reports and pages, and a new one for you | viewer |
+| `subscription_update`, `subscription_remove`, `subscription_pause`, `subscription_resume`, `subscription_run`, `subscription_runs` | changes, removes, pauses, resumes or sends now a subscription that is for you or that you made, or lists its runs | viewer |
+| `subscription_list_all`, `subscription_create_for` | everyone's subscriptions, and a new one for another person | admin |
+| the same tools ending in `_any` | the same steps on anyone's subscription | admin |
+
+The Delivery page of an administrator calls the tools for everyone's; a viewer's page calls the tools for their own. A subscription or a message
+that is someone else's is not found for a viewer. A refusal carries the word the page tells refusals apart by, such as `stale` for a subscription
+changed since it was read or `not_bound` for a release channel the channel has no connection in. Example: Bo's agent calls `subscription_pause`
+with the id of Ana's subscription and is told there is no such subscription.
+
+`delivery_channel_test`, `message_requeue` and `subscription_run` send a message (the trait `outward`). The install's audit has one entry for each
+change, written by the operation, with the channel, message or subscription as its target (the subscription's name for `subscription_create`).
+
 ### The console's knowledge
 
 The checks of the Knowledge page are operations of the console. The page calls them as the signed-in person, and an agent calls the same tools
