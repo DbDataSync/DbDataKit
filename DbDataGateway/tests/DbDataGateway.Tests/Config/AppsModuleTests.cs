@@ -103,6 +103,18 @@ public sealed class AppsModuleTests : IAsyncLifetime
         return cookie[(AppsEndpoints.SessionCookie.Length + 1)..].Split(';')[0];
     }
 
+    /// <summary>The status of a request asked again until it is <paramref name="wanted"/> (the change reaches the host at its next refresh), for at most 30 seconds; the last status otherwise.</summary>
+    private static async Task<HttpStatusCode> StatusOnceItIsAsync(HttpClient http, string path, string session, HttpStatusCode wanted)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        while (true)
+        {
+            var status = (await GetAsync(http, path, session)).StatusCode;
+            if (status == wanted || DateTime.UtcNow > deadline) return status;
+            await Task.Delay(100);
+        }
+    }
+
     private static async Task<HttpResponseMessage> GetAsync(HttpClient http, string path, string? session = null)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, path);
@@ -189,14 +201,12 @@ public sealed class AppsModuleTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, (await GetAsync(apps, "/apps/acme/", session)).StatusCode);
 
         new HomeDirectory(database).AssignApp(AssignmentSubject.User(ada), "acme", ServerRole.None);
-        await Task.Delay(TimeSpan.FromSeconds(1.5));
 
-        // the host asks the home again, with the refresh token, and the home no longer gives her the role
-        Assert.Equal(HttpStatusCode.Forbidden, (await GetAsync(apps, "/apps/acme/", session)).StatusCode);
+        // the host asks the home again, with the refresh token, once the interval (a second here) has passed, and the home no longer gives her the role
+        Assert.Equal(HttpStatusCode.Forbidden, await StatusOnceItIsAsync(apps, "/apps/acme/", session, HttpStatusCode.Forbidden));
 
         new HomeDirectory(database).AssignApp(AssignmentSubject.User(ada), "acme", ServerRole.Viewer);
-        await Task.Delay(TimeSpan.FromSeconds(1.5));
-        Assert.Equal(HttpStatusCode.OK, (await GetAsync(apps, "/apps/acme/", session)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, await StatusOnceItIsAsync(apps, "/apps/acme/", session, HttpStatusCode.OK));
     }
 
     [Fact]

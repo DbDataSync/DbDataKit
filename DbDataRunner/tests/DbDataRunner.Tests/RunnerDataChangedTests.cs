@@ -93,7 +93,7 @@ public sealed class RunnerDataChangedTests : IDisposable
         await h.StartAsync();
 
         await RunReports(h);
-        await Task.Delay(500);       // long enough for a message that should not come
+        await h.TicksAsync();       // the runner looked again after the run: a message that should not come would be on its way
         await notifier.FlushAsync();
         Assert.Empty(bodies);
 

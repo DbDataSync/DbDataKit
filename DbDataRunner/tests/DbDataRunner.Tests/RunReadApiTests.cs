@@ -62,7 +62,7 @@ public sealed class RunReadApiTests
         var (_, first) = await h.GetAsync($"/api/v1/runs/{runId}/logs", ServerRole.Viewer);
         var ids = first!["lines"]!.AsArray().Select(l => (long)l!["id"]!).ToList();
         Assert.Contains(first["lines"]!.AsArray(), l => Text(l, "message").StartsWith("The process exited with code", StringComparison.Ordinal));
-        await Task.Delay(1500);
+        await h.TicksAsync();
         var (_, later) = await h.GetAsync($"/api/v1/runs/{runId}/logs", ServerRole.Viewer);
         Assert.Equal(ids, later!["lines"]!.AsArray().Select(l => (long)l!["id"]!).ToList());
 

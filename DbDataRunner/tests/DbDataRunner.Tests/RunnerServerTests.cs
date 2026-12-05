@@ -154,7 +154,7 @@ public sealed class RunnerServerTests
         Assert.Equal(HttpStatusCode.OK, (await h.PostAsync("/api/v1/tasks/sample/dev/ok/pause")).Status);
         await h.WaitAsync(async () => (await h.GetAsync("/api/v1/status")).Body!["tasks"]![0]!["running"]!.GetValue<int>() == 0 ? "idle" : null, "the run in flight to end");
         var count = (await h.RunsAsync("?package=sample")).Count;
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await h.TicksAsync(due: DateTimeOffset.UtcNow.AddSeconds(1.5));   // the task, due every second, was due again and the loop looked
         Assert.Equal(count, (await h.RunsAsync("?package=sample")).Count);
 
         Assert.Equal(HttpStatusCode.OK, (await h.PostAsync("/api/v1/tasks/sample/dev/ok/resume")).Status);

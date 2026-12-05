@@ -28,7 +28,7 @@ public sealed class SandboxRuleTests
         Assert.Equal(HttpStatusCode.Accepted, status);
         var id = Text(body, "run_id");
         var run = await h.WaitAsync(async () => (await h.RunsAsync("?package=sample&channel=dev")).FirstOrDefault(r => Text(r, "id") == id && r!["finished"] is not null), $"the run {id} to end", seconds: 60);
-        await Task.Delay(1500);
+        await h.TicksAsync();   // the scheduler lets go of the task's run lock a moment after the run record is written
         return run!;
     }
 

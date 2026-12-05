@@ -1223,6 +1223,34 @@ Every suite takes the ports of the hosts its tests start the same way, through `
 | `check_test_ports.py` names a line that `binds port 0` | a test finds a port by binding port 0 and letting it go, or keeps a listener without saying so | let the host bind port 0 itself, or use `TestPorts.Free()` with `TestPorts.StartAsync`; a fake service or a port held on purpose says `held` or `kept` in a comment on the line or the three above |
 | a test host fails to start with `address already in use` on a port from `TestPorts.Free()` five times in a row | something on the machine holds many ports between 20000 and 30000, or the host was given the same fixed port by every attempt | `build` must take its ports from `TestPorts.Free()` again on each call; a port written into a file or a setting before `StartAsync` is not taken again |
 
+### Waits in tests
+
+A test waits on what it waits for, never on a fixed time: a sleep long enough on a fast machine is too short on a loaded runner, and on the
+fast machine it is time the job spends doing nothing. The ways to wait:
+
+- **A counter the host exposes.** The Runner counts its scheduler's ticks and its staging follower's passes (`RunnerHost.SchedulerTicks`,
+  `RunnerHost.StagingPasses`); `RunnerHarness.TicksAsync(2)` waits until both have moved twice, so whatever the next tick would do has been
+  done, and `TicksAsync(2, due: when)` waits for the time a schedule names first. The console's tests wait the same way on a paired Runner
+  (`PairedRunner.StagingPassesAsync`).
+- **A status read again until it changes**, every 100 ms or so, under a deadline that only a failure reaches (30 to 90 s): a role refreshed at
+  the identity home, a file the service writes, a run's outcome.
+- **A fake clock.** A store whose expiry or lease reads the state database's clock is opened with a `FakeTimeProvider`, and the test advances it
+  (`GatewayState.Open(dir, time: clock)` for the MCP approvals' expiry).
+- **A task or a signal the test controls**: a `TaskCompletionSource` the fake work sets when it starts, a file the test creates to let a task end.
+
+A sleep that is the point of the test says so in a comment with the words `on purpose`: a check that something does not happen within a short
+time (a waiter still waiting while no slot is free, a service still serving), where no event says it never will; fake work that takes time; a
+pause that lets another thread go first in a test that passes either way.
+
+`scripts/check_test_waits.py` counts the fixed sleeps of every C# test file (a `Thread.Sleep` or `Task.Delay` that is not the body of a loop,
+not infinite and not marked `on purpose`). The files that had sleeps when the check was added are in `scripts/test_waits_baseline.txt` with
+their counts, and that list only shrinks.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| `check_test_waits.py` says a file has more fixed sleeps than the baseline allows | a new `Task.Delay` or `Thread.Sleep` in a test that waits for something to happen | wait on a counter, a status read again until it changes, a fake clock or a task; when the sleep is the point of the test, say why in a comment with `on purpose` on its line or the three above |
+| `check_test_waits.py` says a file has fewer sleeps than the baseline, or none | sleeps were replaced | lower or delete the file's line in `scripts/test_waits_baseline.txt` in the same commit |
+
 ### Windows services
 
 | Signature | Cause | Fix |

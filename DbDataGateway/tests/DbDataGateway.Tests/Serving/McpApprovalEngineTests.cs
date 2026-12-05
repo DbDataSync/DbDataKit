@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Time.Testing;
 using System.Text.Json.Nodes;
 using DbDataKit.Identity;
 using DbDataKit.State;
@@ -41,7 +42,8 @@ public sealed class McpApprovalEngineTests : IDisposable
         try
         {
             var connection = engine == "mssql" ? new SqlConnectionStringBuilder(server) { InitialCatalog = name }.ConnectionString : new Npgsql.NpgsqlConnectionStringBuilder(server) { Database = name }.ConnectionString;
-            var state = GatewayState.Open(_dir, new StateSettings(engine, connection));
+            var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+            var state = GatewayState.Open(_dir, new StateSettings(engine, connection), time: clock);
             var callers = new StoreCallers(state, "srv", null);
             var runs = 0;
             var tool = new McpTool("touch", "Changes something.", new JsonObject(), true, _ => { Interlocked.Increment(ref runs); return Task.FromResult<JsonNode>(new JsonObject { ["done"] = true }); }, Summary: _ => "Touch.");
@@ -70,7 +72,7 @@ public sealed class McpApprovalEngineTests : IDisposable
             Assert.Equal(409, (await approvals.DecideAsync(bea, second, true, null, default)).Status);
 
             var third = approvals.Request(ada, tool, []);
-            await Task.Delay(200);
+            clock.Advance(TimeSpan.FromSeconds(1));
             Assert.Equal(409, (await expiring.DecideAsync(bea, third, true, null, default)).Status);
             Assert.Equal("expired", approvals.Get(third)!.Status);
             Assert.Equal(1, runs);

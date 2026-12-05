@@ -162,6 +162,19 @@ public sealed class RunnerHarness : IAsyncDisposable
         throw new TimeoutException($"Waited {seconds} seconds for {what}. The server said:\n{string.Join('\n', _log)}");
     }
 
+    /// <summary>
+    /// Waits until the scheduler's loop has ended <paramref name="ticks"/> more ticks, and the staging follower (when it runs) as many passes, than when it was called; with <paramref name="due"/>, the ticks
+    /// are counted from that moment on (a schedule that would be due then). A test that says nothing happens waits for the loop to have looked, not for a length of time.
+    /// </summary>
+    public async Task TicksAsync(int ticks = 2, DateTimeOffset? due = null)
+    {
+        if (due is { } at)
+            while (DateTimeOffset.UtcNow < at) await Task.Delay(at - DateTimeOffset.UtcNow);
+        var (scheduler, staging) = (Engine.SchedulerTicks, Engine.StagingPasses);
+        await WaitAsync(() => Task.FromResult(Engine.SchedulerTicks >= scheduler + ticks && (!Settings.Staging || Engine.StagingPasses >= staging + ticks) ? "ticked" : null),
+            $"{ticks} more ticks of the scheduler (at {Engine.SchedulerTicks}, from {scheduler}) and passes of the staging follower (at {Engine.StagingPasses}, from {staging})");
+    }
+
     /// <summary>The runs a client reads with <c>GET /api/v1/runs</c> and the query given.</summary>
     public async Task<JsonArray> RunsAsync(string query = "")
     {

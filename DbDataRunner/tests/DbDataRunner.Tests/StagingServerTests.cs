@@ -127,7 +127,7 @@ public sealed class StagingServerTests
         Assert.True((bool)described["staging"]!.AsArray().Single()!["needs_confirmation"]!);
 
         // and it does not activate on its own
-        await Task.Delay(1500);
+        await h.TicksAsync();
         Assert.Equal(1, Active((await h.GetAsync("/api/v1/definitions/integration/sample")).Body!));
         Assert.Equal("1", ProjectionVersion(h));
 
@@ -179,7 +179,7 @@ public sealed class StagingServerTests
 
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal("stage", (string)body!["mode"]!);                                  // no mode named: the kind's default
-        await Task.Delay(2500);
+        await h.TicksAsync(due: DateTimeOffset.UtcNow.AddSeconds(1.5));
         Assert.Empty(await h.RunsAsync("?package=fresh"));                             // due every second, never scheduled
         Assert.Empty(new TaskProjections(h.State).ListByChannel(Dev, "fresh"));
         var (_, described) = await h.GetAsync("/api/v1/definitions/integration/fresh");
@@ -257,7 +257,8 @@ public sealed class StagingServerTests
         var failed = Instances(described, staged.Version).Single(i => (string)i!["state"]! == "failed")!;
         Assert.Equal(twoId, (string)failed["instance"]!);                                // the status names the instance
         Assert.Contains("DbDataKit.Jobs contract 0", (string)failed["error"]!);                      // and why
-        await Task.Delay(1500);
+        await one.TicksAsync();
+        await two.TicksAsync();
         Assert.Equal(1, Active((await one.GetAsync("/api/v1/definitions/integration/sample")).Body!));    // the group stays on the old version
 
         // an administrator's activation does not go through silently
@@ -305,7 +306,7 @@ public sealed class StagingServerTests
         var holds = new ActivationHolds(h.State);
         await h.WaitAsync(() => System.Threading.Tasks.Task.FromResult(holds.IsHeld(RunnerPublishing.Kind, "sample", Dev) ? "held" : null), "the hold on new runs");
         Assert.Equal(HttpStatusCode.Accepted, (await h.PostAsync($"/api/v1/tasks/sample/{Dev}/tally/run")).Status);   // asked for during the wait
-        await Task.Delay(1500);
+        await h.TicksAsync();
         Assert.False(activation.IsCompleted);
         Assert.Equal(2, await TalliesAsync(h));                                                     // the new run has not started
         Assert.Equal(1, Active((await h.GetAsync("/api/v1/definitions/integration/sample")).Body!));

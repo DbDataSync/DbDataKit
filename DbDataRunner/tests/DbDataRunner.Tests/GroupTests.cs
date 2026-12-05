@@ -113,7 +113,8 @@ public sealed class GroupTests
         Assert.Equal(HttpStatusCode.Accepted, accepted);
         var waiting = await StatusWhenAsync(one, s => Task(s, "waits")!["waiting_reason"] is not null, "the reason");
         Assert.Contains("'gpu'", Text(Task(waiting, "waits"), "waiting_reason"));
-        await System.Threading.Tasks.Task.Delay(1500);
+        await one.TicksAsync();
+        await two.TicksAsync();   // both runners looked at the queue again
         var still = Task((await one.GetAsync("/api/v1/status")).Body, "waits")!;
         Assert.Equal((0, 1), (still["running"]!.GetValue<int>(), still["queued"]!.GetValue<int>()));       // pending: neither runner took it
 
