@@ -316,7 +316,7 @@ every other tool needs `admin`.
 | `connection_revoke` | ask the provider to revoke an authorization-code connection's refresh token, and forget it here |
 
 An agent's `connection_remove` asks you every time. Two steps of the screen are not offered to an agent, because their input is a secret: typing a
-secret into the secret store, and pasting a webhook address to split into its template and its secret parts. The consent page of an
+secret into the secret store, and pasting a webhook address to split into its template and its secret parts. A secret told to an agent has already passed through its model provider and the conversation, so the agent tells its person to type it on the Connections screen instead. The consent page of an
 authorization-code connection is a step in the browser, so the screen's Authorize button stays the only way to give consent. The install's audit
 has one entry for each change, written by the operation, with the connection's name as its target and never a secret.
 
