@@ -79,7 +79,7 @@ jobs:
           RUNS: ${{ inputs.runs }}
         run: |
           py=$(command -v python3 || command -v python)
-          "$py" -I scripts/test_loop.py run --project "$PROJECT" --test "$TEST" --runs "$RUNS" --out "$RUNNER_TEMP/test-loop"
+          "$py" -u -I scripts/test_loop.py run --project "$PROJECT" --test "$TEST" --runs "$RUNS" --out "$RUNNER_TEMP/test-loop"
       - name: Upload the output of the runs that did not pass
         if: ${{ always() }}
         uses: actions/upload-artifact@v7

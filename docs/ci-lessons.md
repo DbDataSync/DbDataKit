@@ -1016,6 +1016,7 @@ any branch once its file is on `main`.
 | Signature | Cause | Fix |
 | --- | --- | --- |
 | every row of a Test loop run says `no test ran` | the name matches no test of the project: a VSTest project was given a pattern with `*`, or the class's namespace is missing from a fully qualified name | give the name as the log of the failure prints it, or a pattern such as `*ClassName.Method_name*` for an xunit v3 project |
+| a Test loop job that ran out of its 60 minutes shows no run at all in its log (the step ends `The operation was canceled.`), so how far it got is unknown | Python buffers its standard output when it is not a terminal, and the job was cancelled before the buffer was written (the whole State suite on Windows, 20 times) | the workflow runs `test_loop.py` with `-u`, so each run's line reaches the log when it ends; a suite that takes more than about 3 minutes a run is looped in several jobs of fewer runs (four jobs of 5 runs make the 20) |
 
 ### The next branch
 
