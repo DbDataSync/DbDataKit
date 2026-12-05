@@ -212,6 +212,7 @@ API (`management.listen`, on the loopback address). None has a fixed port. A lis
 7839, at the first start, in that order, and the Gateway writes it to `config/server.yaml` once it listens on it. A Gateway started with no settings therefore listens
 on 7820, 7821 and 7822, or the next free ports, and on the same three after every restart. A module (`apps`, `identity`, `store`, `views`, `feeds`, `mcp`)
 has a `listen` of its own only when the administrator writes one (`apps.listen`, `rest.listen` for feeds); without it the module answers on the public listener.
+The console's Gateway overview lists each listener with the addresses it took, so the ports a first start chose are read there.
 The PostgreSQL wire listener (`pgwire.listen`) is reserved the same way: it has no fixed port, 5432 included, and takes a free port of the block once
 its protocol is built. Its address is written like the others, such as `https://0.0.0.0:7823`. The wire protocol negotiates TLS on its own port, so
 `https` there means the listener requires TLS. Until the protocol is built, `pgwire` in `modules` is a configuration error:
