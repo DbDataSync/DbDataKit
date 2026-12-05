@@ -145,6 +145,8 @@ public static class ConsoleHost
         // the connections of outside systems (plan 27a IX01): connections/ in the console's directory
         builder.Services.AddSingleton<ServerAreaOperations>();
         builder.Services.AddSingleton<KnowledgeOperations>();
+        builder.Services.AddSingleton<ReleaseOperations>();
+        builder.Services.AddSingleton<ConnectionOperations>();
         builder.Services.AddSingleton(sp => new ConsoleConfigRepository(settings.Directory, sp.GetService<ILogger<ConsoleConfigRepository>>()));
         builder.Services.AddSingleton(sp => new ConsoleConnections(settings, sp.GetRequiredService<EncryptedFileSecretStore>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
         builder.Services.AddSingleton(sp => new ConsoleBindings(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<AuditLog>(), sp.GetRequiredService<StateDatabase>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });

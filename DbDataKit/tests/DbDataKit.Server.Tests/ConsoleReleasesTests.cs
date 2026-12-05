@@ -131,6 +131,23 @@ public sealed class ConsoleReleasesTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_click_on_the_releases_screen_is_one_entry_written_by_the_operation_and_a_persons_list_is_not_recorded()
+    {
+        async Task<List<(string Verb, string Target)>> Entries()
+        {
+            var (_, body) = await Call(HttpMethod.Get, "/api/audit", admin);
+            return [.. body!["entries"]!.AsArray().Where(e => ((string)e!["verb"]!).StartsWith("release.", StringComparison.Ordinal) || (string)e["verb"]! == "console.write")
+                .Select(e => ((string)e!["verb"]!, (string?)e["targetId"] ?? ""))];
+        }
+
+        var id = await Draft(Item("orders", 4));
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Get, "/api/releases", viewer)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Post, $"/api/releases/{id}/abandon", admin)).Status);
+
+        Assert.Equal([("release.abandon", id), ("release.create", "november")], await Entries());
+    }
+
+    [Fact]
     public async Task A_draft_names_real_servers_and_items_the_console_can_run()
     {
         Assert.Equal(HttpStatusCode.BadRequest, (await Call(HttpMethod.Post, "/api/releases", admin, new { name = "x", items = new[] { new { target = "nowhere", name = "orders", version = 1, fromChannel = "test", toChannel = "prod" } } })).Status);
