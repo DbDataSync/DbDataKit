@@ -153,33 +153,10 @@ public static partial class RunnerPublishApi
             if (Deny(caller, ServerRole.Admin, publishing, PostureGuard.ChooseVerb, PostureGuard.SettingKind, "-") is { } denied) return denied;
             var body = await ReadBodyAsync(context);
             if (body.Error is { } bad) return bad;
-            if (Text(body.Json!, "setting") is not { } settingName || PostureSetting.Find(settingName) is not { } setting)
-                return Error(400, $"setting is one of: {string.Join(", ", PostureSetting.All.Select(x => x.Name))}.");
-            var scope = Text(body.Json!, "scope");
-            if (setting == PostureSetting.Unsandboxed)
-            {
-                // one version at a time: a new version of the package starts refused until an administrator allows it too
-                var at = scope?.LastIndexOf('@') ?? -1;
-                if (scope is null || at <= 0 || !PackageManifestValidator.NameRule.IsMatch(scope[..at]) || !VersionText().IsMatch(scope[(at + 1)..]))
-                    return Error(400, $"The scope of '{setting.Name}' is one version of one package, written <package>@<version> (supplier-orders@4); a package as a whole or '{RunnerModule.AllPackages}' cannot be allowed.");
-            }
-            else if (scope is null || (scope != RunnerModule.AllPackages && !PackageManifestValidator.NameRule.IsMatch(scope)))
-                return Error(400, $"scope is a package name or '{RunnerModule.AllPackages}' for every package.");
-            if (setting == PostureSetting.ProductionBindingOnNonProduction)
-                return Error(400, $"'{setting.Name}' is confirmed where the binding is made (a bind that shares a production connection names it), not here.");
-            var revoke = body.Json!["revoke"] is JsonValue r && r.TryGetValue<bool>(out var wanted) && wanted;
-            var note = Text(body.Json!, "note");
-            try
-            {
-                if (revoke)
-                    return publishing.Posture.Revoke(setting, scope, caller.Actor.Id, note)
-                        ? Results.Json(new JsonObject { ["setting"] = setting.Name, ["scope"] = scope, ["revoked"] = true })
-                        : Error(404, $"There is no choice of '{setting.Name}' for '{scope}'.");
-                var confirmed = body.Json!["confirm"] is JsonValue c && c.TryGetValue<bool>(out var yes) && yes;
-                var choice = publishing.Posture.Choose(setting, scope, caller.Actor.Id, note, confirmed);
-                return Results.Json(Choice(choice));
-            }
-            catch (PostureRefusedException ex) { return Error(409, ex.Message); }
+            var json = body.Json!;
+            var (status, answer) = ChoosePosture(publishing, Text(json, "setting"), Text(json, "scope"), json["revoke"] is JsonValue r && r.TryGetValue<bool>(out var wanted) && wanted,
+                json["confirm"] is JsonValue c && c.TryGetValue<bool>(out var yes) && yes, Text(json, "note"), caller.Actor.Id);
+            return Results.Json(answer, statusCode: status);
         });
 
         app.MapPut($"{root}/settings/require_signatures", async (HttpContext context) =>
@@ -219,17 +196,56 @@ public static partial class RunnerPublishApi
         app.MapGet($"{root}/posture-choices", (HttpContext context) =>
         {
             if (Deny(caller(context), ServerRole.Viewer) is { } denied) return denied;
-            return Results.Json(new JsonObject
-            {
-                ["all_packages"] = RunnerModule.AllPackages,
-                ["settings"] = new JsonArray([.. PostureSetting.All.Select(x => (JsonNode)new JsonObject { ["name"] = x.Name, ["default"] = x.Default, ["effect"] = x.Effect })]),
-                ["choices"] = new JsonArray([.. publishing.Posture.Choices.List().Select(Choice)]),
-            });
+            return Results.Json(PostureChoices(publishing));
         });
 
         app.MapGet($"{root}/settings", (HttpContext context) =>
             Deny(caller(context), ServerRole.Viewer) is { } denied ? denied
                 : Results.Json(new JsonObject { [RunnerPublishing.RequireSignaturesSetting] = publishing.RequireSignatures, [RunnerPublishing.RequireTrialRunSetting] = publishing.RequireTrialRun, ["max_artifact_bytes"] = publishing.MaxArtifactBytes }));
+    }
+
+    /// <summary>
+    /// Chooses (or with <paramref name="revoke"/> takes back) a posture setting loosened on purpose for a scope: a package, every package (<c>*</c>), or for running outside the sandbox one version
+    /// written <c>package@version</c>. The answer is the status and the body the route gives; the caller has been allowed already.
+    /// </summary>
+    public static (int Status, JsonObject Body) ChoosePosture(RunnerPublishing publishing, string? settingName, string? scope, bool revoke, bool confirm, string? note, string actorId)
+    {
+        ArgumentNullException.ThrowIfNull(publishing);
+        static (int, JsonObject) Bad(int status, string message) => (status, new JsonObject { ["error"] = message });
+        if (settingName is null || PostureSetting.Find(settingName) is not { } setting)
+            return Bad(400, $"setting is one of: {string.Join(", ", PostureSetting.All.Select(x => x.Name))}.");
+        if (setting == PostureSetting.Unsandboxed)
+        {
+            // one version at a time: a new version of the package starts refused until an administrator allows it too
+            var at = scope?.LastIndexOf('@') ?? -1;
+            if (scope is null || at <= 0 || !PackageManifestValidator.NameRule.IsMatch(scope[..at]) || !VersionText().IsMatch(scope[(at + 1)..]))
+                return Bad(400, $"The scope of '{setting.Name}' is one version of one package, written <package>@<version> (supplier-orders@4); a package as a whole or '{RunnerModule.AllPackages}' cannot be allowed.");
+        }
+        else if (scope is null || (scope != RunnerModule.AllPackages && !PackageManifestValidator.NameRule.IsMatch(scope)))
+            return Bad(400, $"scope is a package name or '{RunnerModule.AllPackages}' for every package.");
+        if (setting == PostureSetting.ProductionBindingOnNonProduction)
+            return Bad(400, $"'{setting.Name}' is confirmed where the binding is made (a bind that shares a production connection names it), not here.");
+        try
+        {
+            if (revoke)
+                return publishing.Posture.Revoke(setting, scope, actorId, note)
+                    ? (200, new JsonObject { ["setting"] = setting.Name, ["scope"] = scope, ["revoked"] = true })
+                    : Bad(404, $"There is no choice of '{setting.Name}' for '{scope}'.");
+            return (200, (JsonObject)Choice(publishing.Posture.Choose(setting, scope, actorId, note, confirm)));
+        }
+        catch (PostureRefusedException ex) { return Bad(409, ex.Message); }
+    }
+
+    /// <summary>The posture settings with their defaults and effects, and the choices made.</summary>
+    public static JsonObject PostureChoices(RunnerPublishing publishing)
+    {
+        ArgumentNullException.ThrowIfNull(publishing);
+        return new JsonObject
+        {
+            ["all_packages"] = RunnerModule.AllPackages,
+            ["settings"] = new JsonArray([.. PostureSetting.All.Select(x => (JsonNode)new JsonObject { ["name"] = x.Name, ["default"] = x.Default, ["effect"] = x.Effect })]),
+            ["choices"] = new JsonArray([.. publishing.Posture.Choices.List().Select(Choice)]),
+        };
     }
 
     /// <summary>A version as the scope of an allowance writes it: the version a run records (<c>4</c>, <c>2.3.0</c>).</summary>

@@ -207,6 +207,26 @@ public sealed record RunnerSettingSetInput(
     [property: Description("require_signatures or require_trial_run.")] string Setting,
     [property: Description("true to require it, false not to.")] bool Value);
 
+/// <summary>A posture setting: a default that may be loosened on purpose, and what loosening it does.</summary>
+public sealed record RunnerPostureSetting(string Name, string? Default, string? Effect);
+
+/// <summary>A loosened default chosen for a scope, by whom and why.</summary>
+public sealed record RunnerPostureChoice(string Setting, string Scope, string? ChosenBy, string? ChosenAt, string? Note);
+
+/// <summary>The posture settings and the choices made.</summary>
+/// <param name="AllPackages">The scope that names every package.</param>
+public sealed record RunnerPosture(string AllPackages, IReadOnlyList<RunnerPostureSetting> Settings, IReadOnlyList<RunnerPostureChoice> Choices);
+
+/// <summary>The input of <c>posture choose</c> and <c>posture revoke</c>.</summary>
+public sealed record RunnerPostureInput(
+    [property: Description("The setting, as posture list names it.")] string Setting,
+    [property: Description("A package's name, '*' for every package, or for running outside the sandbox one version written package@version.")] string Scope,
+    [property: Description("Why: kept with the choice.")] string? Note = null,
+    [property: Description("For posture choose: true to confirm the effect posture list states; a choice not confirmed is refused naming the effect.")] bool Confirm = false);
+
+/// <summary>A posture choice made or taken back.</summary>
+public sealed record RunnerPostureChanged(string Setting, string Scope, bool Revoked);
+
 /// <summary>
 /// How the Runner's operations see the person who calls: the actor its audit and its runs name, and the caller its publishing API decides by. The host makes both from the management token of the
 /// call, as its routes do, so a call through an operation is recorded as the same call made on a route.
@@ -490,6 +510,33 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         Text = s => $"require_signatures: {s.RequireSignatures}; require_trial_run: {s.RequireTrialRun}",
     };
 
+    public Operation<RunnerNoInput, RunnerPosture> PostureList => new("posture", "list", "Lists the defaults this Runner may loosen on purpose, what each does, and the choices made", EffectClass.OfflineOnly,
+        (_, _, _) =>
+        {
+            var json = RunnerPublishApi.PostureChoices(publishing);
+            return Task.FromResult(new RunnerPosture(Text(json, "all_packages") ?? "*",
+                [.. (json["settings"] as JsonArray ?? []).OfType<JsonObject>().Select(x => new RunnerPostureSetting(Text(x, "name") ?? "", x["default"]?.ToString(), Text(x, "effect")))],
+                [.. (json["choices"] as JsonArray ?? []).OfType<JsonObject>().Select(Choice)]));
+        });
+
+    public Operation<RunnerPostureInput, RunnerPostureChanged> PostureChoose => Posture("choose", "Loosens a default on purpose for a package, every package, or one version; recorded with who chose it and why", revoke: false);
+
+    public Operation<RunnerPostureInput, RunnerPostureChanged> PostureRevoke => Posture("revoke", "Takes back a loosened default, so the default holds again for that scope", revoke: true);
+
+    private Operation<RunnerPostureInput, RunnerPostureChanged> Posture(string verb, string summary, bool revoke) => new("posture", verb, summary, EffectClass.RepoFilesOnly,
+        (caller, input, _) =>
+        {
+            var (status, body) = RunnerPublishApi.ChoosePosture(publishing, input.Setting, input.Scope, revoke, input.Confirm, input.Note, callers.Actor(caller).Id);
+            Answered(status, body);
+            return Task.FromResult(new RunnerPostureChanged(input.Setting, input.Scope, revoke));
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        TargetInput = ["setting"],
+        AsksEveryTime = !revoke,
+        Text = done => done.Revoked ? $"{done.Setting} for {done.Scope} is back to its default." : $"{done.Setting} is loosened for {done.Scope}.",
+    };
+
     /// <summary>Every operation of the Runner, in the order of its golden list.</summary>
     public IReadOnlyList<Operation> All =>
     [
@@ -499,6 +546,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         RunList, RunShow, RunCancel,
         BindingSet, BindingRemove,
         SettingShow, SettingSet,
+        PostureList, PostureChoose, PostureRevoke,
     ];
 
     private RunnerControl Control() =>
@@ -526,6 +574,8 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
 
     private static RunnerBindings Bindings(string package, string channel, JsonObject answer) => new(package, channel,
         [.. (answer["bindings"] as JsonArray ?? []).OfType<JsonObject>().Select(b => new RunnerBindingSlot(Text(b, "slot") ?? "", Text(b, "bound_to") ?? "", Number(b, "revision") ?? 0))]);
+
+    private static RunnerPostureChoice Choice(JsonObject c) => new(Text(c, "setting") ?? "", Text(c, "scope") ?? "", Text(c, "chosen_by"), Text(c, "chosen_at"), Text(c, "note"));
 
     private static RunnerPackageSummary Summary(JsonObject row) => new(Text(row, "name") ?? "", Number(row, "latest_version") ?? 0, Text(row, "owner"), Channels(row),
         [.. (row["waiting_versions"] as JsonArray ?? []).OfType<JsonValue>().Select(v => v.GetValue<int>())]);

@@ -63,7 +63,7 @@ public sealed record ConnectionRevoked(bool Ok, string Message);
 /// The connections of outside systems the console keeps (<c>connections/</c> in its directory), as operations: list them, make a starting file, check and
 /// save a file, remove one, test one, keep a secret of one in the secret store, split a webhook address into its template and secrets, and revoke an
 /// authorization-code connection's refresh token. The Connections screen (<see cref="OutsideConnectionsController"/>) and an agent call these through
-/// the pipeline as the signed-in person. Listing needs <c>viewer</c> and never shows a secret; every other step needs <c>admin</c>. A secret's value goes
+/// the pipeline as the signed-in person (an agent all but the two that take a secret). Listing needs <c>viewer</c> and never shows a secret; every other step needs <c>admin</c>. A secret's value goes
 /// into the store and is in no answer and no audit entry, whose target is the connection's name. Starting and finishing a provider's consent page are
 /// the browser's steps and stay routes of the screen.
 /// Design: docs/agent-tools.md#the-consoles-connections
@@ -136,8 +136,12 @@ public sealed class ConnectionOperations(ConsoleConnections connections, McpClie
             : throw new OperationFailedException($"`{input.Name}` is not a saved connection with `sign_in.method: oauth2_authorization_code`."))
     { Needs = Admin, TargetInput = ["name"], Traits = Writes | Traits.Deletes };
 
-    /// <summary>Every operation of the connections, in the order the golden list of tools has them.</summary>
-    public IReadOnlyList<Operation> All => [List, Template, Check, Write, Remove, Test, SecretSet, Webhook, Revoke];
+    /// <summary>
+    /// Every operation of the connections an agent is offered, in the order the golden list of tools has them. Keeping a secret and splitting a webhook
+    /// address are left out: an agent's step that waits for its person keeps its input in the inbox, and these inputs are secrets. The screen runs them
+    /// through the pipeline as the person, who is never asked.
+    /// </summary>
+    public IReadOnlyList<Operation> All => [List, Template, Check, Write, Remove, Test, Revoke];
 
     private static string Named(string? name) =>
         name is { } n && ConsoleConnections.IsName(n) ? n : throw new OperationFailedException("That is not a connection's name: it starts with a letter and has letters, digits, '-', '_' and '.'.");

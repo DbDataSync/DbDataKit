@@ -108,7 +108,7 @@ public sealed class OutsideConnectionsTests : IAsyncLifetime
 
         // the canary: in no answer, no file of the console but the secret store, no row of the record
         var (_, audit) = await Call(HttpMethod.Get, "/api/agents/audit?limit=1000", admin);
-        Assert.Contains(audit!.AsArray(), a => (string)a!["kind"]! == "connection.secret_set");
+        Assert.Contains(audit!.AsArray(), a => (string)a!["kind"]! == "connection-secret-set");
         Assert.DoesNotContain(Canary, audit.ToJsonString());
         Assert.DoesNotContain(Canary, string.Join('\n', bodies));
         foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith("secrets.yaml", StringComparison.Ordinal) && !f.Contains("keys") && !f.EndsWith(".db", StringComparison.Ordinal) && !f.Contains(".db-")))

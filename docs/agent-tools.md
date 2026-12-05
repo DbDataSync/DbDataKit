@@ -282,6 +282,44 @@ An agent's `server_confirm`, `server_pair`, `server_join`, `server_forget` and `
 role ceiling, the most the console may do on the server that joins, so it is marked as storing roles. The install's audit has one entry for each
 call, written by the operation, with the server's id, the address given to `server_pair` or the token's product as its target.
 
+### The console's releases
+
+The releases of the Releases screen are operations of the console. The screen calls them as the signed-in person, and an agent calls the same tools
+through `/mcp`. Reading needs `viewer` on the console; every change needs `admin`.
+
+| Tool | What it does |
+| --- | --- |
+| `release_list`, `release_show` | the releases with their items and each item's state |
+| `release_create` | a draft: packages on Runners and definitions on Gateways, each moved from one channel to the next, in order |
+| `release_approve` | the one approval of a draft; the approver needs `admin` on every item's target server, and a refusal names each item that lacks it |
+| `release_start`, `release_resume` | promote the items in order as the person, stopping at the first that fails; resume starts again at that item |
+| `release_abandon` | stop a release that has not finished; the items that ran stay promoted |
+
+An agent's `release_approve`, `release_start` and `release_resume` ask you every time. Example: Ana asks her agent to ship `november`; the agent
+makes the draft, and its approval waits in her inbox until she answers. The install's audit has one entry for each change, written by the
+operation, with the release's id (the name for `release_create`) as its target.
+
+### The console's connections
+
+The connections of outside systems that the Connections screen keeps (the files in `connections/`) are operations of the console. The screen calls
+them as the signed-in person, and an agent calls the same tools through `/mcp`. Listing needs `viewer` on the console and never shows a secret;
+every other tool needs `admin`.
+
+| Tool | What it does |
+| --- | --- |
+| `connection_list` | the connections with their kind, endpoint and sign-in, each secret's reference and whether it can be read, and the file's problems |
+| `connection_template` | a starting file for a kind (`http`, `model-provider`, `smtp`, `sftp`, `s3` and the others), its secrets written as references |
+| `connection_check` | what is wrong with a file, each problem with its line; it saves nothing |
+| `connection_write` | save a file that reads; a file with errors is not saved, and its problems come back |
+| `connection_remove` | remove a connection; an external model connection takes its MCP clients and their tokens with it |
+| `connection_test` | sign in as the file says and call the system once: whether it was reached and accepted the sign-in |
+| `connection_revoke` | ask the provider to revoke an authorization-code connection's refresh token, and forget it here |
+
+An agent's `connection_remove` asks you every time. Two steps of the screen are not offered to an agent, because their input is a secret: typing a
+secret into the secret store, and pasting a webhook address to split into its template and its secret parts. The consent page of an
+authorization-code connection is a step in the browser, so the screen's Authorize button stays the only way to give consent. The install's audit
+has one entry for each change, written by the operation, with the connection's name as its target and never a secret.
+
 ### The console's knowledge
 
 The checks of the Knowledge page are operations of the console. The page calls them as the signed-in person, and an agent calls the same tools

@@ -40,6 +40,12 @@ keep that model from being a rework (R1 to R8).
   into the install's audit with the target's value only, a person's click included; the console's audit trail leaves those routes out. `invite
   create` carries the trait `outward` and `user update` asks every time, so an agent's change to people waits for the person each time. The console's MCP endpoint offers them to an outside agent, and the
   built-in agent calls them as its person (below).
+- **The console's releases and connections** (`ReleaseOperations`, `ConnectionOperations` in `DbDataKit.Server`, `docs/agent-tools.md`, "The
+  console's releases" and "The console's connections"): `release list|show|create|approve|start|resume|abandon` and `connection
+  list|template|check|write|remove|test|revoke`, which `ReleasesController` and `OutsideConnectionsController` run as the signed-in person; the trail
+  leaves their routes to the operations. `connection secret-set` and `connection webhook-split` run through the pipeline for the screen only and are
+  not offered to an agent (AGENTTOOLS-P119). A release's approval still checks `admin` on each item's target inside the release store, since no need
+  names another server yet. The consent page of an authorization-code connection stays two routes of the screen.
 - **The console's knowledge operations** (`KnowledgeOperations`, `docs/agent-tools.md`, "The console's knowledge"): `knowledge check|orphans|context`,
   each needing `viewer`; the Knowledge page's Check tab and context preview call them, and the console's golden lists them.
 - **The identity home's operations** (`IdentityOperations` in `DbDataKit.Identity`, `docs/agent-tools.md`, "The identity home's tools"): `person
@@ -133,7 +139,7 @@ keep that model from being a rework (R1 to R8).
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| AGENTTOOLS-7 | Console operations, area by area (one task branch each; the console's own users and invitations, the identity home's administration and the console's servers with their join tokens are built: "What exists today"): connections and secrets references, delivery, releases, written as operations (`DbDataKit.Operations`); each operation names the input properties that identify what it acts on (its target, for example a note's id), and its audit entry records the first one the call gives, as the management API does; nothing else of the input is recorded; when an area calls operations, the console's audit trail stops recording its routes (`DbDataKit/README.md`, "The audit trail"); with the delivery area, the console's approval of an agent's `task run` of a task that declares `ddl` shows the task's statements and signs them, as the Workspace's Runs tab does, and the Runner then starts the task (today the Runner refuses it: `docs/agent-tools.md`, "The Runner's tools") | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; in each area, a test sees a person's click on its screen recorded as one entry written by the operation and none by the trail, and a person's `reads-definitions` call not recorded while an agent's same call is; an operation that stores roles passes `OperationSurface.Audit` with the mark and is listed by `OperationSurface.RoleStoring` |
+| AGENTTOOLS-7 | Console operations, area by area (one task branch each; the console's own users and invitations, the identity home's administration, the console's servers with their join tokens, the releases and the connections of outside systems are built: "What exists today"): delivery (the Delivery page: channels, the outbox, alerts and subscriptions; the deploys), the copy of a connection between servers and the state connections, written as operations (`DbDataKit.Operations`); each operation names the input properties that identify what it acts on (its target, for example a note's id), and its audit entry records the first one the call gives, as the management API does; nothing else of the input is recorded; when an area calls operations, the console's audit trail stops recording its routes (`DbDataKit/README.md`, "The audit trail"); with the delivery area, the console's approval of an agent's `task run` of a task that declares `ddl` shows the task's statements and signs them, as the Workspace's Runs tab does, and the Runner then starts the task (today the Runner refuses it: `docs/agent-tools.md`, "The Runner's tools") | none | L | each area's controller calls its operations and its tests pass unchanged; each operation is in the console's golden of MCP tools; an audit entry of a console operation holds its target's value and no other input; in each area, a test sees a person's click on its screen recorded as one entry written by the operation and none by the trail, and a person's `reads-definitions` call not recorded while an agent's same call is; an operation that stores roles passes `OperationSurface.Audit` with the mark and is listed by `OperationSurface.RoleStoring` |
 | AGENTTOOLS-8 | The rest of the Workspace's operations (the project's life from a draft to a build is built: "What exists today"): publishing a build of a project of every kind through the console's `/mcp` (the console's deploy, `POST /api/deploys`, becomes an operation of the delivery area of AGENTTOOLS-7, since the Workspace never calls a Runner or a Gateway; no Workspace action is written again as a console operation); preview (an app's built page, a Build draft's compile, lowered text, lineage and sample, a Sync draft's scripts, provisioning plan and Designer questions); Build's `project model update` and `project update` as operations whose finding carries an open question (a column's type that cannot be inferred), which the Workspace's screen or the agent's person answers, and the operation runs again with the answer (today the engine stops on the question with a finding, and the caller gives an answers file or `acceptInferred: true`) and the other calls of the Workspace's screens as operations; the rest of the Workspace's screens calling the operations as they are built, with no role check of their own (the project list, a draft's changes, merge, history, move and push, builds, and the Build and Sync previews; "The first version of permissions"), the console's relay then forwarding each unchecked; the command line's `project create`, `project list` and `workspace list` calling them (planning/CLI.md: they become the operations' verbs, run on the server's directory as the machine's operator holding `admin`, so `project create <id>` becomes `project create --project <id>`, named in the release notes); the build-helper agent on a Workspace build project (`InstallBuildHelperAsync` through the Workspace's relay, its tools the Workspace's operations on one draft; the relay to the deleted Build server goes) | AGENTTOOLS-7 | L | `AgentAuthorsOnWorkspaceTests` also publishes the build of a build, a sync and a store project through `/mcp` as the person, the deploy waiting in the console's inbox; the Workspace's screens' tests pass unchanged on the operations; `WorkspaceServerTests` pass with the command line on the operations; `ConsoleAgentsTests`: the helper works on a Workspace build project and no code path names a Build server |
 | AGENTTOOLS-9 | The rest of the Runner's and the Gateway's own operations (the Runner's packages, channels, tasks and runs and the Gateway's data sources are built: "What exists today"): the Runner's slot bindings, settings (`require_signatures`, the posture choices), labels and lineage; the Gateway's apps, views, semantic models, access (`access explain`, the mask key) and lineage, and a data source's test, schema and adopt. Then the Runner's and the Gateway's screens and command lines call the operations, with no role check of their own, and the role checks inside `RunnerPublishApi`'s shared caller and `GatewayDataSources` go, so the operations call them directly instead of through `RunnerOperationCallers` and `GatewayDataSourceCall`. No server action is written again as a console operation | none | L | an MCP test through the console's `/mcp` publishes an app and a semantic model to a Gateway and binds a package's slot on a Runner, each as the person, each change waiting in the console's inbox; the Runner's and the Gateway's screens' tests pass unchanged on the operations; `OperationSurface.Audit` passes for operations that call the publish API and the data sources directly |
 | AGENTTOOLS-12 | Docs: `docs/agent-tools.md` rewritten around the four cases, operations and data rules; `docs/architecture.md` says Control hosts the administrators' and authors' agent tools | none | S | `check_doc_inputs.py` passes |
@@ -283,6 +289,40 @@ set reads it back, so the second run's result depends on the first.
 3. Each run starts with no memories and forgets what it wrote when it ends.
 
 **Recommendation.** Option 3: a case can still test that the agent remembers within a run, and runs stay independent.
+
+### AGENTTOOLS-P118: a connection file with errors is a call that succeeded (default, awaiting the owner)
+
+**Context.** `connection write` saves a file that reads. When the file has errors it saves nothing and answers `saved: false` with the problems and
+their lines, so the Connections screen shows each on its line (422, as before). The pipeline counts that as a call that went through.
+
+**Scenario.** Ana saves `crm.yml` with a key typed into the file. The screen shows the error on line 7; the install's audit holds
+`connection.write crm ok`.
+
+**Options.**
+
+1. As built (the default): `saved: false` and the diagnostics in the output; the entry says `ok`.
+2. A failure that carries the diagnostics (a field of `OperationFailedException` that the web adapter answers with and MCP returns), so the entry
+   says `failed`. It changes the Operations library and its adapters, which this task does not change, so it would be a task of its own.
+
+**Recommendation.** Option 2, as its own task: the audit then says what happened, and the Gateway's `data-source write` can use it too.
+
+### AGENTTOOLS-P119: an agent is not offered the console's steps that take a secret (default, awaiting the owner)
+
+**Context.** Typing a secret into the secret store (`connection secret-set`) and pasting a webhook address to split (`connection webhook-split`) are
+operations the Connections screen runs as the person. An agent's call that waits for its person keeps its input in the inbox
+(`IOperationApprovalQueue`), and the inbox shows it, so a secret given to an agent would be kept and shown there.
+
+**Scenario.** Bo tells his agent the new key of `crm`. The console offers the agent no tool for it, and the agent tells Bo to type it on the
+Connections screen.
+
+**Options.**
+
+1. As built (the default): the two operations are left out of the console's tools; the screen runs them through the pipeline.
+2. An operation marks the input properties that are secrets; the inbox keeps and shows them masked and the approved call takes the value from the
+   pending request, never from a log; the two operations are then offered, asking every time. It changes the Operations library and the approval
+   queue, which this task does not change, so it would be a task of its own.
+
+**Recommendation.** Option 2, as its own task, so an agent can rotate a key its person gives it.
 
 ## The first version of permissions
 
