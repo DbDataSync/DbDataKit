@@ -472,11 +472,10 @@ DbDataKit/src/DbDataKit.Server/IdentityHost.cs: 13
 DbDataKit/src/DbDataKit.Server/InstancesController.cs: 2
 DbDataKit/src/DbDataKit.Server/KnowledgeController.cs: 16
 DbDataKit/src/DbDataKit.Server/LineageController.cs: 3
-DbDataKit/src/DbDataKit.Server/OutsideConnectionsController.cs: 4
+DbDataKit/src/DbDataKit.Server/OutsideConnectionsController.cs: 1
 DbDataKit/src/DbDataKit.Server/PendingInstances.cs: 1
 DbDataKit/src/DbDataKit.Server/PromotionsController.cs: 2
 DbDataKit/src/DbDataKit.Server/QualityController.cs: 1
-DbDataKit/src/DbDataKit.Server/ReleasesController.cs: 1
 DbDataKit/src/DbDataKit.Server/RemovedEmbeddedRunner.cs: 3
 DbDataKit/src/DbDataKit.Server/RenamedProducts.cs: 1
 DbDataKit/src/DbDataKit.Server/RunnerBindingsController.cs: 1
