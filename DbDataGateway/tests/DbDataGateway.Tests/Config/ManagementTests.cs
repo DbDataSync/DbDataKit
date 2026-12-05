@@ -19,6 +19,10 @@ namespace DbDataGateway.Tests.Config;
 
 /// <summary>The Gateway's management API (plan 13, P03): its own listener, pairing, the token and the roles, the effective configuration without a secret in it, validation of a candidate, the local channel.</summary>
 [Collection(ProcessStateCollection.Name)]
+// The management API over HTTP behaves the same on both systems, and these 246 tests take 4 minutes of a Windows job: a pull request runs them
+// on Linux only, the full run on both.
+// Design: docs/ci-lessons.md#how-long-a-pull-requests-jobs-may-take
+[Trait("Category", "FullRunOnWindows")]
 public sealed partial class ManagementTests : IAsyncLifetime
 {
     private const string Sentinel = "SENTINEL-6f1c-do-not-leak";

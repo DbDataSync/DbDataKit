@@ -37,7 +37,7 @@ Example: Ana changes a method in `DbDataKit.Connections.Http`.
   commit and `main` instead, and brings that merge into `next`; when `main` gained code, it refuses. A stable release refuses a commit without
   a green tier 3 run. A push to `main` or `next` still runs every leg; the repository variable `DBDATAKIT_CI_PUSH_AFFECTED` switches pushes to what their pull request ran.
 - **Windows legs** run on every push in five workflows: the Gateway, Runner, Sync, Shared and `dist`. On a pull request they
-  run only when a Windows-specific project or file changed.
+  run only when a Windows-sensitive change reaches the suite (`docs/ci-lessons.md`, "Windows legs on a pull request").
 - **Flakes:** recorded in `docs/ci-lessons.md` and rerun by the reviewer; `docs/ci-flakes.md` starts the tracked list.
 - **The status page** (`docs/ci-lessons.md`, "The status page"): the workflow **Status page** writes `STATUS.md` to the branch `status` on each
   push to `next` and once a day: each plan and subject by status, the totals, the tests retried in the last week, and charts of the backlog since
@@ -130,7 +130,6 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-27 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-27" (first seen 2026-12-02, on the pull request of `work/runner`, #543, which does not change the Gateway): Gateway `ViewsModuleTests.A_gateway_with_no_delivery_channels_enqueues_by_the_kind_the_console_stored_and_sends_nothing_itself` (Windows) creates two subscriptions already due, calls `RunPassAsync` and finds the first one's `LastOutcome` still null where `sent` is expected. Cause not known; one guess to check first is that the gateway's own scheduled pass claimed the subscription in the same moment, so the test's pass saw nothing due and the other pass had not recorded its outcome yet. Find where the outcome goes (the log, the subscription's row, the delivery store) and make the test wait on the outcome it means rather than on one pass; a worker with high reasoning effort does it | none | S | the cause is named in the fix's commit; the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the fix is explained from the log; its entry says "fix merged" |
 | CI-28 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-28" (first seen 2026-12-02, on the pull request of `work/sandbox`, #552): in the job `sandbox-wslc`, the wslc probe run as the service `WslcProbe` under a local account with its session storage in the account's profile stopped writing after its container timings, so `session.Terminate()` of the wslc SDK (`Program.cs` of `DbDataKit.Sandbox.WslcProbe`) is the first step to suspect; the service ran until `Wait-Service` gave up at 600 s. Windows servicing (Windows Modules Installer) ran on the runner at the same time. Find whether `Terminate` hangs, give the step a timeout of its own that writes what it was waiting on into the report, and make the check fail with that line rather than after 600 s | none | S | the cause is named in the fix's commit, or the probe reports the step that hung; its entry says "fix merged" |
 | CI-32 | GitHub has started none of this repository's scheduled workflows since 2026-12-02 04:23 UTC (Promotion, Status page, Backup branch cleanup, the Build conformance run), and turning each workflow off and on again did not help. Until it is fixed, a Claude scheduled task ("DbDataKit: start promotion, status and branch cleanup", 03:41 and 15:41 UTC) starts Promotion with the same check as its `start` job, and dispatches Status page and Backup branch cleanup. Find why the schedules stopped (the default branch's workflow files, the repository's Actions settings, GitHub's own notices on inactive or throttled schedules) and fix it; then remove the scheduled task, and say in `docs/ci-lessons.md` what stopped the schedules | none | S | each scheduled workflow has started on its own schedule for two days in a row (the runs' `event` is `schedule`), and the Claude scheduled task is deleted |
-| CI-37 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-37" (first seen 2026-12-04): `kit / test (windows-latest)` (`.github/workflows/dbdatakit-ci.yml`, `timeout-minutes: 15`) is cancelled at its limit while `DbDataKit.Server.Tests` is still testing, on the push to `next` of `6bf61c25f` (run 47309642447, Test step 12.5 minutes) and on the pull request #586 (run 47377062048, Test step 10.7 minutes after a 3.5-minute build); the four green runs before took 9 to 11 minutes in all. Measure which test classes take the time on Windows, then make the job fit with room to spare, as the Shared suite was split into `state` and `rest` jobs (split it, or a limit the owner agrees to), and say in `docs/ci-lessons.md` what the job takes now | none | S | five runs of `kit / test (windows-latest)` pass inside the limit with at least a quarter of it to spare, named in the commit; the flake's entry says "fix merged" |
 | CI-38 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-38" (first seen 2026-12-04, on the pull request #586, which does not change the console): `ConsoleDeployTests.A_build_is_staged_in_prod_as_Build_and_stage_asks_like_in_any_channel_and_nothing_is_served_or_checked` (Windows) found version 1 active and nothing staged, `(1, null)`, where staging it in prod should leave `(null, 1)`. Find what activates a version staged in prod (a deploy pass or a second request racing the stage on a loaded runner is a guess to check first), fix it in the product or the test, and add a lesson to `docs/ci-lessons.md` | none | S | the test passes in five runs of `kit / test (windows-latest)`, named in the commit; the flake's entry says "fix merged" |
 | CI-40 | Promotion is blocked: `build-conformance / conformance-full` failed twice on `next` 86b75c6f8 (runs 47391133794, 47440847377) in seven SQL Server tests of `ApplyConformanceTests` whose hooks pause with `WAITFOR DELAY` (a second apply was not refused, Ctrl-C came after the apply had finished, the parallel loads did not overlap). Find the cause and fix it without skipping the tests | none | S | the conformance-full job passes on a run of the branch |
 
@@ -151,18 +150,17 @@ Open questions:
 
 ### Windows legs for projects with Windows-only code paths
 
-**Later** (the owner, 2026-12-02: take the short Windows list now, and revisit if these areas cause problems). A pull request runs a suite's Windows
-leg only when it changes a file on the `WINDOWS` list in `scripts/affected.py` (Windows service hosting, Windows certificates, the Gateway's 32-bit
-ODBC worker and its package script, the MSI, PowerShell and batch files). Four projects have code paths that only a Windows machine tests and are not
-on it: `DbDataKit.Runner.Limits` (job objects), `DbDataKit.Runner.TaskHost`, `DbDataKit.Hosting.Children`, and the Gateway server (DPAPI, ACLs, the
-text ODBC driver). A change to one of them runs its Windows tests only on `next`, after the merge. Example: a change to the job-object code in
-`Runner.Limits` passes its pull request on Linux and fails the Windows leg on `next` an hour later.
+**Later.** The four projects this design was about now run their Windows legs on a pull request: `DbDataKit.Runner.Limits`,
+`DbDataKit.Runner.TaskHost` and `DbDataKit.Hosting.Children` are on the `WINDOWS` list in `scripts/affected.py`, and a changed line in the Gateway
+server that carries a platform mark (DPAPI, a native call, an operating-system check) runs the Gateway's Windows leg (`docs/ci-lessons.md`,
+"Windows legs on a pull request"). The Gateway server as a whole is not on the list: a change to its ACL or text ODBC driver code with no mark on the
+changed line runs its Windows tests only on `next`. Example: a change to how the Gateway builds an ODBC connection string for the text driver passes its
+pull request on Linux and fails the Windows leg on `next` an hour later.
 
-Open questions:
+Open question:
 
-- Do failures on `next` that a pull request's Windows leg would have caught come from these four projects often enough to add them to `WINDOWS`?
-  The retry reports and the promotion run show where Windows failures appear.
-- Which of the four, if not all?
+- Do failures on `next` that a pull request's Windows leg would have caught still come from the Gateway server often enough to put its folders on
+  `WINDOWS`? The retry reports and the promotion run show where Windows failures appear.
 
 ### How fresh the package cache must be for a release
 
@@ -279,25 +277,22 @@ tested commit and `main`.
 
 **Recommendation.** Option 1: the summary says which way it went, and the old name finds every row that helps.
 
-### CI-P35: what still runs after a change to the MSI files, now that the install tests are off (default, awaiting the owner)
+### CI-P36: a change to the root build settings runs no Windows leg (default, awaiting the owner)
 
-**Context.** Pull request and Promotion no longer call `dist-msi-ci.yml`. As built, the workflow keeps only its `workflow_dispatch` trigger
-(its `workflow_call` trigger and `selection` input are gone, since nothing calls it), and `scripts/affected.py` has no rule for the files only the
-install tests used: `dist/msi.py` and `dist/tests/**` now select Distribution files (with its Windows leg), and `DbDataKit/scripts/**` and
-`DbDataRunner/scripts/**` select the console's and the Runner's suites, as any other file in those folders does.
+**Context.** A change to a file every build reads (`Directory.Build.props`, `Directory.Packages.props`, `global.json`, `scripts/affected.py`) selects
+every suite. Before, it also ran every Windows leg; now it runs the Windows legs only when the changed lines are Windows-sensitive (a SQLite package,
+a platform mark).
 
-**Scenario.** Ana changes `dist/msi.py` so the MSI writes a new registry value. Her pull request runs Distribution files (`test_msi.py` on Linux
-and Windows checks what `msi.py` writes) and passes; no MSI is installed. Nothing reminds her or the reviewer to run
-`gh workflow run dist-msi-ci.yml --ref <branch>`, so the first install on Windows may be a user's.
+**Scenario.** A pull request bumps `Microsoft.Extensions.Logging` in `Directory.Packages.props`. Every Linux job runs; no Windows leg runs, and the
+Windows legs run on `next` after the merge. A pull request that bumps `Microsoft.Data.Sqlite` runs every Windows leg.
 
 **Options.**
 
-1. As built: nothing starts the install tests; `docs/ci-lessons.md` ("Workflow files") tells an author to start them by hand.
-2. As 1, and the pull request's summary (`scripts/affected.py`) prints a line when an MSI file changed: "the MSI install tests are off; start
-   `dist-msi-ci.yml` on this branch by hand".
-3. Run the install tests in the release workflows' dry run only, so a release is the one place they gate.
+1. As built: Windows legs only for Windows-sensitive lines of those files; a package bump that matters on Windows is caught on `next`.
+2. Every change to `Directory.Packages.props` or `global.json` runs every Windows leg (about 2 hours of Windows job time per such pull request).
 
-**Recommendation.** Option 2: it costs nothing on a run and puts the reminder where the reviewer reads.
+**Recommendation.** Option 1: the owner's rule keeps Windows legs for Windows-sensitive changes, and a package bump is the same on both systems in
+almost every case; the label `ci:full` runs every leg when a bump is in doubt.
 
 ## Shared areas touched
 

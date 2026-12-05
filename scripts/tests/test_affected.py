@@ -88,15 +88,81 @@ class TheRepositoryTests(unittest.TestCase):
             self.assertTrue(result["suites"][suite]["engines"], suite)
             self.assertFalse(result["suites"][suite]["windows"], suite)
 
-    def test_root_build_settings_select_everything(self):
-        result = affected.affected(REPO, ["Directory.Packages.props"])
+    def test_root_build_settings_select_everything_but_the_windows_legs(self):
+        bump = {"Directory.Packages.props": ['    <PackageVersion Include="Npgsql" Version="9.0.3" />', '    <PackageVersion Include="Npgsql" Version="9.0.4" />']}
+        result = affected.affected(REPO, ["Directory.Packages.props"], changed_lines=bump)
         self.assertTrue(result["everything"])
+        windows_only = {name for name, suite in affected.SUITES.items() if suite.windows_only}
+        self.assertEqual(set(affected.SUITES) - windows_only, runs(result))
+        self.assertFalse(any(legs["windows"] for legs in result["suites"].values()))
+
+    def test_a_root_change_to_a_windows_sensitive_line_runs_every_windows_leg(self):
+        bump = {"Directory.Packages.props": ['    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.1" />']}
+        result = affected.affected(REPO, ["Directory.Packages.props"], changed_lines=bump)
         self.assertTrue(all(legs["run"] and legs["windows"] for legs in result["suites"].values()))
 
-    def test_the_label_ci_full_selects_everything(self):
+    def test_the_label_ci_full_selects_everything_with_the_windows_legs(self):
         result = affected.affected(REPO, ["docs/ci-lessons.md"], labels=["ci:full"])
         self.assertTrue(result["tier2"])
         self.assertIn("ci:full", result["everything"])
+        self.assertTrue(all(legs["run"] and legs["windows"] for legs in result["suites"].values()))
+
+    def test_a_platform_check_runs_the_windows_legs_of_the_suites_that_build_the_code_only(self):
+        path = "DbDataGateway/src/DbDataGateway.Server/Program.cs"
+        result = affected.affected(REPO, [path], changed_lines={path: ["        if (OperatingSystem.IsWindows())"]})
+        self.assertTrue(result["suites"]["gateway"]["windows"])
+        self.assertIn("OperatingSystem.IsWindows", result["suites"]["gateway"]["windows_why"])
+        self.assertTrue(result["suites"]["kit"]["run"])        # the console's jobs build the Gateway
+        self.assertFalse(result["suites"]["sync"]["windows"])
+        quiet = affected.affected(REPO, [path], changed_lines={path: ["        var port = 5000;"]})
+        self.assertFalse(quiet["windows"])
+
+    def test_a_platform_check_in_a_test_project_only_linux_runs_runs_no_windows_leg(self):
+        path = "DbDataKit/tests/DbDataKit.Server.Servers.Tests/SyncOnRunner.cs"
+        result = affected.affected(REPO, [path], changed_lines={path: ['        var exe = OperatingSystem.IsWindows() ? "a.exe" : "a";']})
+        self.assertTrue(result["suites"]["kit"]["run"])
+        self.assertFalse(result["windows"])
+
+    def test_windows_sensitive_libraries_run_the_windows_legs_of_their_dependents(self):
+        for path in ("Shared/src/DbDataKit.Config.Yaml/YamlConfig.cs", "Shared/src/DbDataKit.State/SqliteStateDialect.cs",
+                     "Shared/src/DbDataKit.Runner.Limits/JobObject.cs", "Shared/src/DbDataKit.Sandbox.Wslc/Session.cs"):
+            result = affected.affected(REPO, [path], changed_lines={path: ["// a comment"]})
+            self.assertTrue(result["suites"]["shared"]["windows"], path)
+            self.assertIn("Windows-sensitive", result["suites"]["shared"]["windows_why"], path)
+
+    def test_the_wslc_check_runs_only_for_its_windows_sensitive_files(self):
+        relay = "Shared/src/DbDataKit.Runner/Execution/SocketRelay.cs"
+        result = affected.affected(REPO, [relay], changed_lines={relay: ["// a comment"]})
+        self.assertTrue(result["suites"]["sandbox-wslc"]["run"] and result["suites"]["sandbox-wslc"]["windows"])
+        other = "Shared/src/DbDataKit.Runner/RunnerHost.cs"
+        self.assertFalse(affected.affected(REPO, [other], changed_lines={other: ["// a comment"]})["suites"]["sandbox-wslc"]["run"])
+
+    def test_a_change_to_a_workflows_windows_job_runs_its_suites_windows_leg_and_a_change_to_its_linux_job_does_not(self):
+        path = ".github/workflows/dbdatarunner-ci.yml"
+        with open(os.path.join(REPO, path), encoding="utf-8") as f:
+            rows = f.read().split("\n")
+        windows_job = next(i for i, row in enumerate(rows) if row == "  windows:") + 1
+        linux_job = next(i for i, row in enumerate(rows) if row == "  test:") + 1
+
+        def change(at):
+            lines = affected.ChangedLines({path: ["      - run: echo changed"]})
+            lines.at[path] = [at + 3]
+            return affected.affected(REPO, [path], changed_lines=lines)
+
+        self.assertTrue(change(windows_job)["suites"]["runner"]["windows"])
+        self.assertFalse(change(windows_job)["suites"]["sync"]["windows"])
+        self.assertFalse(change(linux_job)["suites"]["runner"]["windows"])
+        # with no line numbers, the whole workflow counts
+        self.assertTrue(affected.affected(REPO, [path], changed_lines={path: ["    timeout-minutes: 15"]})["suites"]["runner"]["windows"])
+
+    def test_a_workflow_with_no_windows_job_runs_no_windows_leg(self):
+        path = ".github/workflows/pull-request.yml"
+        self.assertFalse(affected.affected(REPO, [path], changed_lines={path: ["    timeout-minutes: 5"]})["windows"])
+
+    def test_with_no_diff_a_file_is_judged_by_its_whole_text(self):
+        # Directory.Packages.props names Microsoft.Data.Sqlite, so without its changed lines every Windows leg runs
+        result = affected.affected(REPO, ["Directory.Packages.props"])
+        self.assertTrue(result["suites"]["shared"]["windows"])
 
     def test_a_test_that_reads_another_products_sources_runs_when_they_change(self):
         result = affected.affected(REPO, ["DbDataGateway/src/DbDataGateway.Server/Data/GatewaySources.cs"])
@@ -212,7 +278,27 @@ class RulesTests(unittest.TestCase):
     def test_a_file_no_rule_places_selects_everything(self):
         result = self.run_on("somewhere/new.txt")
         self.assertIn("somewhere/new.txt", result["everything"])
-        self.assertTrue(all(legs["run"] for legs in result["suites"].values()))
+        self.assertTrue(all(legs["run"] for name, legs in result["suites"].items() if not affected.SUITES[name].windows_only))
+        self.assertFalse(result["windows"])
+
+    def test_the_changed_lines_come_from_the_diff_of_each_file(self):
+        sys.path.insert(0, os.path.dirname(__file__))
+        from gitenv import clean_env, run_git
+        from pathlib import Path
+        repo = Path(self.root)
+        run_git(repo, "init", "-q")
+        run_git(repo, "add", "-A")
+        run_git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "base")
+        with open(os.path.join(self.root, "Shared/src/DbDataKit.A/A.cs"), "w", encoding="utf-8") as f:
+            f.write("class A { bool W => OperatingSystem.IsWindows(); }\n")
+        os.remove(os.path.join(self.root, "DbDataGateway/build/package.ps1"))
+        run_git(repo, "add", "-A")
+        run_git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "change")
+        lines = affected.changed_lines_of("HEAD~1", "HEAD", cwd=self.root, env=clean_env())
+        self.assertEqual(["class A { bool W => OperatingSystem.IsWindows(); }"], lines["Shared/src/DbDataKit.A/A.cs"])
+        self.assertIn(1, lines.at["Shared/src/DbDataKit.A/A.cs"])
+        result = affected.affected(self.root, ["Shared/src/DbDataKit.A/A.cs", "DbDataGateway/build/package.ps1"], changed_lines=lines)
+        self.assertTrue(result["suites"]["gateway"]["windows"])
 
     def test_a_file_of_a_suite_outside_its_projects_selects_that_suite(self):
         result = self.run_on("DbDataSync/tests/fixtures/a.yaml")
@@ -284,6 +370,12 @@ class WorkflowTests(unittest.TestCase):
             text = self.read(suite.workflow)
             if "_changes.yml" in text:
                 self.assertIn("      selection: ${{ inputs.selection }}\n", text, suite.workflow)
+
+
+class DpapiMark(unittest.TestCase):
+    def test_a_dpapi_call_in_the_gateway_runs_its_windows_leg(self):
+        line = "        var bytes = ProtectedData.Protect(data, null, DataProtectionScope.LocalMachine);"
+        self.assertTrue(affected.PLATFORM_LINE.search(line))
 
 
 if __name__ == "__main__":

@@ -109,6 +109,10 @@ public class EndToEndTests(GatewayFixture gateway) : IClassFixture<GatewayFixtur
     }
 }
 
+// Two handshakes racing over the network take 3 minutes on a Windows runner and seconds on Linux: a pull request runs them on Linux only,
+// the full run on both.
+// Design: docs/ci-lessons.md#how-long-a-pull-requests-jobs-may-take
+[Trait("Category", "FullRunOnWindows")]
 public class HandshakeRaceTests(GatewayFixture gateway) : IClassFixture<GatewayFixture>
 {
     // The server answers from the Basic header and may finish the call before the client's handshake write returns;
