@@ -607,6 +607,14 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
 
         Assert.True(staged.Status == HttpStatusCode.OK, staged.Body?.ToJsonString());
         Assert.Equal(("prod", "stage", 1), ((string?)staged.Body!["deployed"]!["channel"], (string?)staged.Body["deployed"]!["mode"], (int)staged.Body["deployed"]!["version"]!));
+        // the Runner activates a staged version by itself once it has prepared it, unless the version is held: the console holds what it stages in prod without serving it
+        var hold = runner.Publishing.Publisher.HoldOf("integration", "orders", "prod");
+        Assert.NotNull(hold);
+        Assert.Equal((1, "an administrator: Ada Admin staged it in prod through the console without serving it"), (hold.Version, hold.Reason));
+        // the Runner has prepared the version (its staging pass reported it ready, then left it held), and it is still staged, not served
+        using (var waited = new CancellationTokenSource(TimeSpan.FromSeconds(60)))
+            while (!runner.Publishing.Publisher.Status.List("integration", "orders", "prod").Any(s => s is { Version: 1, State: "ready" }))
+                await Task.Delay(50, waited.Token);
         var head = runner.Publishing.Publisher.Head("integration", "orders", "prod")!;
         Assert.Equal((null, 1), (head.Active, head.Staged));
         Assert.Contains(runner.Publishing.Publisher.EventsOf("integration", "orders"), e => e.Action == "stage" && e.Version == 1);

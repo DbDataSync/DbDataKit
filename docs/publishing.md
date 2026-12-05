@@ -187,6 +187,13 @@ version stays staged until an administrator activates it.
 A package that declares no `preflight` is served at once, as before. The answer's steps say that nothing was checked. A deploy to any other channel,
 or one that stages, runs no preflight.
 
+A deploy that stages a Runner package in `prod` without `serve` (the Designer's **Build and stage for prod**) is staged with a hold too. The Runner
+activates a staged version by itself once every instance has prepared it, so without the hold the version would be served in `prod` a moment later,
+with no preflight. Held, it stays staged: the set's own tasks run in it, and an administrator activates it on the Runner, or a deploy with `serve`
+runs its preflight. In any other channel a staged version is activated by the Runner once it is ready, as any staged version is. Example: Ana builds
+and stages `plant-sync` in `prod` to read a connection there; the Runner's package lists `prod` as `held` with "an administrator: Ana staged it in
+prod through the console without serving it", and `prod` serves the version it served before.
+
 Example: Ana serves build `9c2e...` of the Build project `sales` on the Runner `jobs` in `prod`. The preflight finds that `marts.dim_region` is missing
 on the connection `warehouse`:
 
