@@ -201,6 +201,8 @@ public sealed class OperationInputException(string message, Exception? inner = n
 /// <summary>
 /// Thrown by a handler when it ran and the answer is no, or it could not do what was asked (the note is not there, the server did not answer): the caller is told the message and the call counts as failed, as a
 /// command that exits with 1. Any other exception is a fault and goes on to the adapter's host.
+/// A failure may carry data beside its message, which every adapter passes on (<see cref="OperationError.Answer"/>, <see cref="OperationError.Text"/>): a short word (<see cref="Code"/>) and the problems
+/// found in what the input gave, each with its line (<see cref="Diagnostics"/>).
 /// </summary>
 public sealed class OperationFailedException(string message, Exception? inner = null) : Exception(message, inner)
 {
@@ -208,10 +210,62 @@ public sealed class OperationFailedException(string message, Exception? inner = 
     public string? Reason { get; init; }
 
     /// <summary>
-    /// A short word for the failure that a screen or a test tells failures apart by (<c>stale</c>, <c>unknown_channel</c>), when the API the operation replaced answered with one: the web adapter answers it
+    /// A short word for the failure that a screen or a test tells failures apart by (<c>stale</c>, <c>unknown_channel</c>), when the API the operation replaced answered with one: the adapters give it
     /// beside the message as <c>code</c>. Null for a failure the message alone describes.
     /// </summary>
     public string? Code { get; init; }
+
+    /// <summary>
+    /// The problems found in what the input gave (a file that does not read), each with its file and line, so a screen shows each on its line and an agent reads where to fix it. A web call is answered
+    /// 422 with them unless <see cref="Reason"/> says otherwise. Empty for a failure the message alone describes.
+    /// </summary>
+    public IReadOnlyList<OperationDiagnostic> Diagnostics { get; init; } = [];
+
+    /// <summary>
+    /// The failure another server answered, as the JSON body of its web answer (<see cref="OperationError.Answer"/>): its <c>error</c> sentence prefixed with <paramref name="prefix"/>, its <c>code</c>
+    /// and its <c>diagnostics</c>; <paramref name="fallback"/> when the body gives no sentence.
+    /// </summary>
+    public static OperationFailedException FromAnswer(JsonNode? body, string fallback, string? prefix = null, string? reason = null)
+    {
+        string? Text(JsonNode? node, string name) => node?[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+        int? Number(JsonNode node, string name) => node[name] is JsonValue value && value.TryGetValue<int>(out var number) ? number : null;
+        var message = Text(body, "error") is { } error ? prefix + error : fallback;
+        return new OperationFailedException(message)
+        {
+            Reason = reason,
+            Code = Text(body, "code"),
+            Diagnostics = [.. (body?["diagnostics"] as JsonArray ?? []).OfType<JsonObject>().Where(d => Text(d, "message") is not null)
+                .Select(d => new OperationDiagnostic(Text(d, "message")!, Text(d, "code"), Text(d, "severity"), Text(d, "file"), Number(d, "line"), Number(d, "column"), Text(d, "fix")))],
+        };
+    }
+}
+
+/// <summary>
+/// One problem a failed operation found in what its input gave: the sentence, and where it is when that is known. It is written as JSON with these names in every answer
+/// (<c>{"code":"DBD-CONN-006","severity":"error","file":"connections/crm.yml","line":8,"column":3,"message":"...","fix":"..."}</c>).
+/// </summary>
+/// <param name="Message">What is wrong.</param>
+/// <param name="Code">The diagnostic's code (<c>DBD-CONN-006</c>), when it has one.</param>
+/// <param name="Severity"><c>error</c> or <c>warning</c>, when it is said.</param>
+/// <param name="File">The file, as the input names it.</param>
+/// <param name="Line">The line, from 1.</param>
+/// <param name="Column">The column, from 1.</param>
+/// <param name="Fix">What to do about it, when the reader of the file knows.</param>
+public sealed record OperationDiagnostic(string Message, string? Code = null, string? Severity = null, string? File = null, int? Line = null, int? Column = null, string? Fix = null)
+{
+    /// <summary>The problem on one line, as a command line and an agent read it: <c>connections/crm.yml:8:3: error DBD-CONN-006: ... Use secret:...</c>.</summary>
+    public override string ToString()
+    {
+        var where = File is null && Line is null ? "" : $"{File ?? "line"}{(Line is { } line ? (File is null ? " " : ":") + line : "")}{(Line is not null && Column is { } column ? ":" + column : "")}: ";
+        var what = string.Join(' ', new[] { Severity, Code }.Where(p => !string.IsNullOrWhiteSpace(p)));
+        return $"{where}{(what.Length > 0 ? what + ": " : "")}{Message}{(string.IsNullOrWhiteSpace(Fix) ? "" : " " + Fix)}";
+    }
+
+    /// <summary>The problem as JSON, every name present (a value not known is null).</summary>
+    public JsonObject ToJson() => new()
+    {
+        ["code"] = Code, ["severity"] = Severity, ["file"] = File, ["line"] = Line, ["column"] = Column, ["message"] = Message, ["fix"] = Fix,
+    };
 }
 
 /// <summary>The reasons a handler may give a failure (<see cref="OperationFailedException.Reason"/>), so a web endpoint answers 404, 409 or 403 as an API of the same thing did before it was an operation.</summary>

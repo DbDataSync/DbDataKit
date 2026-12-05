@@ -186,9 +186,9 @@ test.beforeAll(async () => {
   // the Gateway: the identity home and the apps host, with the apps host's client registered at the home before it starts
   fs.mkdirSync(path.join(gatewayDirectory, 'config'), { recursive: true })
   fs.writeFileSync(path.join(gatewayDirectory, 'config', 'server.yaml'), [
-    'schemaVersion: 2', 'tls: { mode: selfSigned, hostnames: [localhost] }', 'modules: [identity, apps]', 'definitionPollSeconds: 1',
+    'schemaVersion: 2', 'tls: { mode: selfSigned }', 'modules: [identity, apps]', 'definitionPollSeconds: 1',
     `management: { enabled: true, listen: https://127.0.0.1:${managementPort} }`,
-    `identity: { listen: https://127.0.0.1:${homePort}, publicUrl: '${homeUrl}' }`,
+    `identity: { listen: https://127.0.0.1:${homePort} }`,
     `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
   ].join('\n'))
   const registered = run(gatewayDll, gatewayDirectory, ['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `${appsUrl}/apps/-/callback`])
@@ -224,7 +224,7 @@ test.beforeAll(async () => {
   const code = /Pairing code: (\S+)/.exec(execFileSync('dotnet', ['exec', gatewayDll, 'server', 'pair', '--repo', gatewayDirectory, '--max-role', 'publisher'], { encoding: 'utf8' }))![1]
   run(storeDll, storeDirectory, ['gateway', 'add', 'edge', '--url', managementUrl, '--code', code])
   run(storeDll, storeDirectory, ['model', 'publish', 'territories', '--proxy', 'edge'], env)
-  await new Promise((resolve) => setTimeout(resolve, 3000))   // the instance reads the group's definitions every second
+  // the publish went through this instance's management API, and the instance that answers a publish serves what it published before it answers: nothing to wait for
 })
 
 test.afterAll(async () => {
@@ -378,10 +378,12 @@ test('a person signs in and the sandboxed app reads and writes the published mod
   run(gatewayDll, gatewayDirectory, ['apps', 'publish', '--dir', trustedDirectory])
   run(gatewayDll, gatewayDirectory, ['apps', 'approval-revoke', '--id', first.id, '--by', 'grace'])
   run(gatewayDll, gatewayDirectory, ['apps', 'instance-save', '--name', 'trusted', '--app', 'portal-trusted'])
-  await page.waitForTimeout(3000)   // the instance reads the group's definitions every second
-  // AP16: the trusted portal is not run without an approval: the person gets the default portal, and the reason
-  await page.goto(`${appsUrl}/apps/trusted/`)
-  await expect(page.locator('p.notice')).toContainText('Showing the default portal instead.')
+  // AP16: the trusted portal is not run without an approval: the person gets the default portal, and the reason. The command wrote the instance to the group's
+  // definitions, which the host reads every second, so the page is opened again until the host serves it
+  await expect(async () => {
+    await page.goto(`${appsUrl}/apps/trusted/`)
+    await expect(page.locator('p.notice')).toContainText('Showing the default portal instead.', { timeout: 5_000 })
+  }).toPass({ timeout: 60_000 })
   await expect(page.locator('p.notice')).toContainText('asks to be trusted')
   await expect(page.locator('#portal-out')).toHaveCount(0)
   expect((await page.goto(`${appsUrl}/apps/trusted/_app/`))!.status()).toBe(403)

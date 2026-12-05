@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json.Nodes;
+using DbDataKit.Operations;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
 using DbDataGateway.Server.Configuration;
@@ -41,12 +42,12 @@ public sealed class GatewayStoreManagementTests : IDisposable
         return new ValidatedToken(new PairedClient("console-1", "console", [], ServerRole.Admin | ServerRole.Approver), id, name, true, roles, new Dictionary<string, ServerRole>(), "t", now, now.AddMinutes(5));
     }
 
-    private GroupStoreApi Api(bool requests = false)
+    private GroupStoreApi Api(bool requests = false, string model = Model)
     {
         var layout = StateLayout.Create(StateEngineIds.Sqlite, requests ? [DefinitionsModule.Module, ServingModule.Module] : [DefinitionsModule.Module], new StateScope(Group: "main"));
         var state = new StateDatabase(file, layout);
         var models = new PublishedEntityModels(new DefinitionStore(state));
-        models.Publish("sales", Model, "mdm_sql", null, "ada", format: 2);
+        models.Publish("sales", model, "mdm_sql", null, "ada", format: 2);
         return new GroupStoreApi(() => new GatewayOptions(), null!, models, requests ? new GroupChangeRequests(state) : null!);
     }
 
@@ -87,5 +88,29 @@ public sealed class GatewayStoreManagementTests : IDisposable
         var unknown = await Call(api, ada, "PUT", "/sales/schema");
         Assert.Equal(404, unknown.Status);
         Assert.Contains("There is no store route PUT /api/v1/store/models/sales/schema", (string)unknown.Body["error"]!);
+    }
+
+    [Fact]
+    public async Task An_agents_list_of_change_requests_says_whether_its_person_may_decide_them()
+    {
+        // only an administrator decides the change requests of a model whose owner approves its changes
+        var api = Api(requests: true, model: Model.Replace("storage:", "approval: {changes: owner}\nstorage:", StringComparison.Ordinal));
+        var operations = new GatewayOperations(null!, null!, api, () => null, null!, null!);
+        var pipeline = McpTools.Pipeline();
+        var input = new JsonObject { ["model"] = "sales" };
+
+        // Bo, an author, lists them through his agent on the mcp module; Ada, an administrator, through hers
+        var asBo = await pipeline.InvokeAsync(operations.ChangeRequestListing, McpTools.CallerOf(new StoreCaller("u-bo", "Bo", false, ServerRole.Author)), (JsonObject)input.DeepClone());
+        var asAda = await pipeline.InvokeAsync(operations.ChangeRequestListing, McpTools.CallerOf(new StoreCaller("u-ada", "Ada", false, ServerRole.Admin)), (JsonObject)input.DeepClone());
+
+        Assert.True(asBo.Ok, asBo.Error?.Message);
+        Assert.Equal((GroupStoreApi.AdministratorDecides, false), ((string)asBo.Output!["decision_needs"]!, (bool)asBo.Output["can_decide"]!));
+        Assert.True((bool)asAda.Output!["can_decide"]!);
+        Assert.Empty(operations.ChangeRequestListing.CheckOutput(asBo.Output));
+
+        // on a model an author decides, Bo may
+        var authorDecides = new GatewayOperations(null!, null!, Api(requests: true), () => null, null!, null!);
+        var asBoThere = await pipeline.InvokeAsync(authorDecides.ChangeRequestListing, McpTools.CallerOf(new StoreCaller("u-bo", "Bo", false, ServerRole.Author)), (JsonObject)input.DeepClone());
+        Assert.Equal((GroupStoreApi.AuthorDecides, true), ((string)asBoThere.Output!["decision_needs"]!, (bool)asBoThere.Output["can_decide"]!));
     }
 }

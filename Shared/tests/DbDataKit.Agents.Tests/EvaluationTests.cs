@@ -356,4 +356,26 @@ public sealed class EvaluationTests
         Assert.False(result.Passed);
         Assert.Contains("stopped before an answer", result.Problem, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_runs_memories_start_empty_are_kept_within_the_run_ask_nobody_and_are_not_given_to_the_next_run()
+    {
+        var context = new AgentRunContext(EvaluationMemories.Person, "people-helper", "1");
+        var switches = new MemorySwitches(true, false);
+        // a person who would say no to every step: the run's memory tools never ask
+        var approver = new ScriptedApprover();
+        var gate = new ApprovalGate(approver, new PromptingPolicy(new Dictionary<Traits, Prompting> { [Traits.WritesData] = Prompting.Ask }, new Dictionary<string, Prompting>()));
+        var first = new EvaluationMemories();
+        var client = new ScriptedChatClient(ScriptStep.Call("memory_remember", new { text = "Bo prefers short answers" }), ScriptStep.Say("Noted."));
+
+        var result = await new AgentRunner(client, first.Tools(context, switches, null)).RunAsync([new ChatMessage(ChatRole.User, "Remember that Bo prefers short answers.")], context, new AgentRunOptions { Gate = gate });
+
+        Assert.Equal(AgentStop.Completed, result.Stop);
+        Assert.Empty(approver.Asked);
+        Assert.Contains("Bo prefers short answers", Assert.Single(first.Service.Inputs(EvaluationMemories.Person, null, switches, 500)).Text, StringComparison.Ordinal);
+        var second = new EvaluationMemories();
+        Assert.Empty(second.Service.Inputs(EvaluationMemories.Person, null, switches, 500));
+        Assert.Equal(["memory_remember", "memory_forget"], second.Tools(context, switches, null).Select(t => t.Name));
+        Assert.Empty(second.Tools(context, MemorySwitches.Off, null));
+    }
 }

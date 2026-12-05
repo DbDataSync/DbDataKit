@@ -101,6 +101,14 @@ When the agent calls a tool the case gives no fixture for, the model reads an er
 The agent called user_update, and the case gives no fixture for it: add each under `fixtures` with what it returns.
 ```
 
+An agent that keeps memories (`memory:` in its `agent.yml`) remembers and forgets during an evaluation as the person `evaluation`. Each run of a
+case starts with no memories, and the console forgets what the run wrote when the run ends, so a case's result never depends on another case or
+an earlier run. The memories never reach the console's own memory store. During an evaluation the memory tools run without asking, whatever the install's policy or the agent says:
+nobody is there to answer, and what they write lives only as long as the run. Example:
+`people-helper` keeps memories about people, and its case `short.yml` asks it to remember that Bo prefers short answers. The agent calls
+`memory_remember`, and its next step in that run is given the memory. The next case of the set, and the same case in the next run, start without
+it. A case can check the call with `tools-called: memory_remember`; it needs no fixture for the memory tools.
+
 A case in the earlier format, `evaluation: 1`, is refused with its file named. Its `fixtures` were texts given with the task; move them into
 `task`.
 
@@ -234,7 +242,10 @@ tools](#the-runners-tools), [The Gateway's tools](#the-gateways-tools), [The ide
   output schemas and its traits are the ones the server lists. Two servers whose names give the same words are told apart by their ids.
 - **Where the list comes from**: the console asks each paired server for its operations through its relay, as itself. It asks every server when
   the console starts, and a server again as soon as it is paired or joins. A server that does not answer then is asked again a few times, after 2
-  seconds, then 5, 15, 60 and 300. The console keeps each server's list for five minutes, and an agent's call asks again for a list that is
+  seconds, then 5, 15, 60 and 300. After those tries, a server that has not answered once since the console started is asked every five minutes
+  until it answers or is forgotten. Example: Ana restarts the console while the Workspace is down for a ten-minute upgrade; the Workspace's tools
+  are listed at the first try after it is back, and nobody has to talk to an agent first. A server that answered before keeps its list after those
+  tries. The console keeps each server's list for five minutes, and an agent's call asks again for a list that is
   older. A server that does not answer keeps the tools it listed last. A server that has never answered is not listed. `agent check` and the
   Agents page check a definition against the lists the console holds, so a definition that names `file write on workspace` passes right after
   the console starts, before anyone has talked to an agent. An operation the console cannot
@@ -243,7 +254,7 @@ tools](#the-runners-tools), [The Gateway's tools](#the-gateways-tools), [The ide
   you hold on that server and on the project the input names, the same roles the relay gives you there: the roles the identity home gives you on
   that server and on its projects, or your role in the console, each limited by what the server lets the console grant. Then the agent data rules apply, and a change waits in your inbox on the console, as for the console's own tools. When the call may run, the console sends it to the server as you, and the server
   checks the needs again with its own copy of the operation. A refusal or failure from the server is the tool's error, starting with the server's
-  name. The install's audit has one entry for the call, with the server in the operation's name (`package.publish.on.runner_east`).
+  name. When the server's failure lists problems, each with its line (a file that does not read), the agent reads each one on a line after the sentence. The install's audit has one entry for the call, with the server in the operation's name (`package.publish.on.runner_east`).
 - **What the server records**: the server records the call as yours, as it records a call you make on its screens. The console sends the name of
   the MCP client the agent called through with the call, and the server adds it to the details of its entry (`MCP client 'claude-desktop'`). The name travels in the header `X-DbData-Mcp-Client`. The
   server reads the client's name for its record only: it decides the call as yours. A call the console's built-in agent makes names the model
@@ -310,7 +321,7 @@ every other tool needs `admin`.
 | `connection_list` | the connections with their kind, endpoint and sign-in, each secret's reference and whether it can be read, and the file's problems |
 | `connection_template` | a starting file for a kind (`http`, `model-provider`, `smtp`, `sftp`, `s3` and the others), its secrets written as references |
 | `connection_check` | what is wrong with a file, each problem with its line; it saves nothing |
-| `connection_write` | save a file that reads; a file with errors is not saved, and its problems come back |
+| `connection_write` | save a file that reads; a file with errors is not saved, and the call fails with its problems, each on its line |
 | `connection_remove` | remove a connection; an external model connection takes its MCP clients and their tokens with it |
 | `connection_test` | sign in as the file says and call the system once: whether it was reached and accepted the sign-in |
 | `connection_revoke` | ask the provider to revoke an authorization-code connection's refresh token, and forget it here |
@@ -319,6 +330,16 @@ An agent's `connection_remove` asks you every time. Two steps of the screen are 
 secret into the secret store, and pasting a webhook address to split into its template and its secret parts. A secret told to an agent has already passed through its model provider and the conversation, so the agent tells its person to type it on the Connections screen instead. The consent page of an
 authorization-code connection is a step in the browser, so the screen's Authorize button stays the only way to give consent. The install's audit
 has one entry for each change, written by the operation, with the connection's name as its target and never a secret.
+
+Example: Ana saves `crm.yml` with a key typed into the file, on the Connections screen or through her agent's `connection_write`. The file is not
+saved. The screen shows the error on line 8. Her agent reads:
+
+```
+connections/crm.yml has errors, so it was not saved.
+connections/crm.yml:8:3: error DBD-CONN-006: `sign_in.key_secret` is not a secret reference: Unknown secret reference scheme; expected secret:, env:, file: or dpapi:. Use secret:, env:, file:, keyring: or dpapi: (a key is never written in the file).
+```
+
+The install's audit has the entry `connection.write` for `crm` with the outcome `failed`.
 
 ### The console's delivery
 
@@ -361,6 +382,11 @@ through `/mcp` or in the console's chat. Each reads definitions and needs `viewe
 An agent definition names them as commands. Example: an agent whose `tools:` has `- command: knowledge check` passes `agent check`, and in a
 conversation with Vic it checks the knowledge as Vic. `knowledge_orphans` needs the catalog of what exists, which the Knowledge page's subjects
 tab makes. Without it the tool fails with an error that says how to make the catalog, rather than answering an empty list, because an empty list would read as "nothing is orphaned" when nothing could be checked.
+
+`dbdatakit knowledge check` and `dbdatakit knowledge context` on the command line count an agent's tools as the running console counts the
+console's own operations. The command line runs without the console, so it does not know the operations of the servers the console manages: it leaves
+them out of an agent's fixed part and prints a line that says so. Example: for an agent whose `tools:` names `user update` and `file write on
+workspace`, the command line counts the description of `user update` only; the Knowledge page's Check tab counts both.
 
 The console's other command-line verbs, such as `bundle show` and the `service` verbs, describe the console's machine, not the work, and an agent
 is not offered them.
@@ -539,8 +565,9 @@ An administrator's agent also manages the Gateway's data sources with these tool
 | `data_source_remove_on_edge_gateway` | removes a data source | admin |
 | `data_source_test_on_edge_gateway` | connects to the data source's database once and says whether it was reached and accepted the sign-in; it reads no row | admin |
 
-These tools run the same code as the Data sources screen. The Gateway checks a file before writing it, and a file that would make the
-configuration invalid is refused with the validator's reasons. The file is committed in your name. A change or a removal names the version that
+These tools run the same code as the Data sources screen. The Gateway checks a file before writing it. A file that would make the
+configuration invalid is not written: the call fails with the validator's reasons, each with its line, and the Gateway's audit has the entry
+`data-source.write` with the outcome `failed`. The file is committed in your name. A change or a removal names the version that
 `data_source_show` gave (`expected_version`), so a change someone made since is refused instead of overwritten. A secret is named by reference in
 the file (`password_secret: 'env:SALES_READER_PASSWORD'`), never written in it.
 

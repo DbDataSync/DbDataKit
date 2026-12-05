@@ -334,17 +334,12 @@ public sealed class GatewayPublishOperations(GatewayManagementRequest management
 
     private static JsonObject Map(IReadOnlyDictionary<string, string> map) => new([.. map.Select(p => KeyValuePair.Create(p.Key, (JsonNode?)JsonValue.Create(p.Value)))]);
 
-    // the answer's body when it succeeded; else its sentence, with the validator's reasons when the file was refused for them
+    // the answer's body when it succeeded; else a failure with its sentence and, when the file was refused for them, the validator's reasons as its diagnostics, each with its line
     private static JsonObject Answered(ManagementResult answer)
     {
         if (answer.Status is >= 200 and < 300 && answer.Body is JsonObject body) return body;
-        var error = answer.Body is JsonObject o && Text(o, "error") is { } e ? e : $"The answer was {answer.Status}.";
-        if (answer.Body is JsonObject withReasons && withReasons["diagnostics"] is JsonArray reasons && reasons.Count > 0)
-            error += " " + string.Join(" ", reasons.OfType<JsonObject>().Select(r => Text(r, "message")).Where(m => m is not null));
-        throw new OperationFailedException(error)
-        {
-            Reason = answer.Status switch { 403 => OperationFailures.Forbidden, 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, _ => null },
-        };
+        throw OperationFailedException.FromAnswer(answer.Body, $"The answer was {answer.Status}.",
+            reason: answer.Status switch { 403 => OperationFailures.Forbidden, 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, _ => null });
     }
 
     private static string? Text(JsonObject node, string name) => node[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;

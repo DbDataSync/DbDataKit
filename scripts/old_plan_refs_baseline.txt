@@ -196,7 +196,7 @@ DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayConfigDirectory.cs: 
 DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayConfigFile.cs: 3
 DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayConnectionFile.cs: 4
 DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayModules.cs: 1
-DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayOptions.cs: 38
+DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayOptions.cs: 37
 DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayRetiredUsers.cs: 2
 DbDataGateway/src/DbDataGateway.Server/Configuration/GatewayStateConfig.cs: 1
 DbDataGateway/src/DbDataGateway.Server/Data/ActiveQueries.cs: 1

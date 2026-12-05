@@ -35,10 +35,10 @@ test('an API connection is started from a template, a key written as itself is r
     const { yaml } = route.request().postDataJSON() as { yaml: string }
     // the key must be a reference (`key_secret: secret:...`); a bare `key_secret:` line contains the text `secret:` too, so the test is on what follows it
     if (!/key_secret:\s*(secret|env|file|keyring|dpapi):/.test(yaml)) {
-      return json(route, { saved: false, diagnostics: [{ code: 'DBD-CONN-006', severity: 'error', file: 'connections/crm.yml', line: 8, column: 3, message: '`sign_in.key_secret` is not a secret reference: a key is never written in the file.', fix: 'Use secret:, env:, file:, keyring: or dpapi:.' }] }, 422)
+      return json(route, { error: 'connections/crm.yml has errors, so it was not saved.', diagnostics: [{ code: 'DBD-CONN-006', severity: 'error', file: 'connections/crm.yml', line: 8, column: 3, message: '`sign_in.key_secret` is not a secret reference: a key is never written in the file.', fix: 'Use secret:, env:, file:, keyring: or dpapi:.' }] }, 422)
     }
     saved = yaml
-    return json(route, { saved: true, diagnostics: [] })
+    return json(route, { diagnostics: [] })
   })
 
   await page.goto('/connections')

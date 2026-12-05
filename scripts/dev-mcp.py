@@ -233,6 +233,13 @@ def endpoint(root: Path, route: str) -> tuple[str, str | None]:
 class Forwarder:
     """Answers the MCP messages of one stdio session."""
 
+    NAME = "dbdatakit-dev"
+    WHAT = "forwarder"  # how an error names this server
+    INSTRUCTIONS = ("The tools of the development instance this checkout runs (scripts/dev-instance.sh), as the development administrator. "
+                    "A tool ending '_on_<service>' is a server's operation called through the console. "
+                    "A tool that changes something waits for approval in the console's inbox (Agents page, Approvals, in the preview); ask "
+                    "approval_status with the id you are given. If the instance is not running, run scripts/dev-instance.sh start.")
+
     def __init__(self, root: Path = ROOT, tools_file: Path = TOOLS_FILE):
         self.root = root
         listing = json.loads(tools_file.read_text(encoding="utf-8"))
@@ -249,11 +256,8 @@ class Forwarder:
             return self.result(mid, {
                 "protocolVersion": asked if asked in PROTOCOLS else PROTOCOLS[0],
                 "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": "dbdatakit-dev", "version": VERSION},
-                "instructions": "The tools of the development instance this checkout runs (scripts/dev-instance.sh), as the development administrator. "
-                                "A tool ending '_on_<service>' is a server's operation called through the console. "
-                                "A tool that changes something waits for approval in the console's inbox (Agents page, Approvals, in the preview); ask "
-                                "approval_status with the id you are given. If the instance is not running, run scripts/dev-instance.sh start.",
+                "serverInfo": {"name": self.NAME, "version": VERSION},
+                "instructions": self.INSTRUCTIONS,
             })
         if method == "ping":
             return self.result(mid, {})
@@ -277,14 +281,19 @@ class Forwarder:
             return f"{entry['operation']}_on_{server_of(self.root, entry['service'])}"
         return entry["remote"]
 
+    def target(self, entry: dict) -> tuple[str, str | None, str, str]:
+        """Where a tool's call goes: the MCP endpoint, the token to send, the tool's name there, and what the errors call that endpoint."""
+        url, bearer = endpoint(self.root, entry["route"])
+        return url, bearer, self.remote_name(entry), entry["route"]
+
     def call(self, name, arguments) -> dict:
         entry = self.entries.get(name)
         if entry is None:
             return self.tool_error(f"There is no tool '{name}'.")
+        who = entry.get("route", "")
         try:
-            url, bearer = endpoint(self.root, entry["route"])
+            url, bearer, remote, who = self.target(entry)
             known = fingerprints(self.root)
-            remote = self.remote_name(entry)
             self.next_id += 1
             status, answer = post(url, {"jsonrpc": "2.0", "id": self.next_id, "method": "tools/call", "params": {"name": remote, "arguments": arguments}},
                                   bearer, known)
@@ -294,14 +303,14 @@ class Forwarder:
             return self.tool_error(f"{refused}. If the instance was made again, run `scripts/dev-instance.sh start`.")
         if status in (401, 403):
             why = (answer or {}).get("error") if isinstance(answer, dict) else None
-            return self.tool_error(f"The {entry['route']} refused the forwarder's token ({status}{': ' + why if why else ''}); run `scripts/dev-instance.sh start`, which makes it again.")
+            return self.tool_error(f"The {who} refused the {self.WHAT}'s token ({status}{': ' + why if why else ''}); run `scripts/dev-instance.sh start`, which makes it again.")
         if not isinstance(answer, dict):
-            return self.tool_error(f"The {entry['route']} answered {status} with no MCP answer.")
+            return self.tool_error(f"The {who} answered {status} with no MCP answer.")
         if "error" in answer and isinstance(answer["error"], dict):
-            return self.tool_error(f"The {entry['route']} answered: {answer['error'].get('message')}")
+            return self.tool_error(f"The {who} answered: {answer['error'].get('message')}")
         if "result" in answer:
             return answer["result"]
-        return self.tool_error(f"The {entry['route']} answered {status}: {json.dumps(answer)[:500]}")
+        return self.tool_error(f"The {who} answered {status}: {json.dumps(answer)[:500]}")
 
 
 def serve(forwarder: Forwarder, stdin=sys.stdin, stdout=sys.stdout) -> None:

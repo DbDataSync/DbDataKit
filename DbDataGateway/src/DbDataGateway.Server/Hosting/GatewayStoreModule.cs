@@ -21,7 +21,7 @@ namespace DbDataGateway.Server.Hosting;
 /// which the apps host answers an app's data calls with too (O08c).
 /// </summary>
 public sealed class GatewayStoreModule(IOptionsMonitor<GatewayOptions> options, StateDatabase state, TlsCertificateHolder certificate, SecretsRuntime secrets, PublishedEntityModels models, ILoggerFactory loggers,
-    HomeCallers homeCallers, GroupCertificate? group = null, GatewayCache? servingCache = null, PublicMounts? mounts = null) : IHostedService, IServingModule, IAsyncDisposable
+    HomeCallers homeCallers, GroupCertificate? group = null, GatewayCache? servingCache = null, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null) : IHostedService, IServingModule, IAsyncDisposable
 {
     private WebApplication? _app;
 
@@ -49,7 +49,7 @@ public sealed class GatewayStoreModule(IOptionsMonitor<GatewayOptions> options, 
 
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
-        var inProcess = ModuleListener.Configure(builder, current.Store.Listen, (_, _) => certificate.Current);
+        var inProcess = ModuleListener.Configure(builder, current.Store.Listen, (_, name) => publicCertificates?.Select(name) ?? certificate.Current);
         var app = builder.Build();
         app.MapGet("/health/live", () => Results.Text("Healthy"));
         Map(app, ApiOf(options, state, secrets, models, servingCache));

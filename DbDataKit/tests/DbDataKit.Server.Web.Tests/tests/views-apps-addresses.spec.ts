@@ -55,10 +55,10 @@ test.beforeAll(async ({ browser, baseURL }) => {
   fs.mkdirSync(path.join(gatewayDirectory, 'config'), { recursive: true })
   const config = path.join(gatewayDirectory, 'config', 'server.yaml')
   fs.writeFileSync(config, [
-    'schemaVersion: 2', 'tls: { mode: selfSigned, hostnames: [localhost, "*.localhost"] }', 'modules: [identity, apps]', 'definitionPollSeconds: 1',
+    'schemaVersion: 2', 'tls: { mode: selfSigned }', 'modules: [identity, apps]', 'definitionPollSeconds: 1',
     `management: { enabled: true, listen: https://127.0.0.1:${managementPort} }`,
-    `identity: { listen: https://127.0.0.1:${homePort}, publicUrl: 'https://localhost:${homePort}' }`,
-    `apps: { listen: https://127.0.0.1:${appsPort}, domain: localhost, home: { clientId: '__CLIENT__' } }`, '',
+    `identity: { listen: https://127.0.0.1:${homePort} }`,
+    `apps: { listen: https://127.0.0.1:${appsPort}, home: { clientId: '__CLIENT__' } }`, '',
   ].join('\n'))
   const registered = run(['identity', 'client-add', '--name', 'Apps host', '--public', '--redirect', `https://localhost:${appsPort}/apps/-/callback`])
   fs.writeFileSync(config, fs.readFileSync(config, 'utf8').replace('__CLIENT__', registered.client_id))
@@ -84,6 +84,17 @@ test.beforeAll(async ({ browser, baseURL }) => {
   const row = screen.getByTestId('instance-row-Addresses gateway')
   await expect(row.getByTestId('instance-status')).toHaveText('Ready', { timeout: 30_000 })
   await row.getByTestId('instance-open-link').click()
+  // the group's host-name list, edited on the server settings screen: localhost and the wildcard whose names serve instances
+  await screen.getByTestId('rail-settings').click()
+  await expect(screen.getByTestId('host-names-empty')).toBeVisible({ timeout: 20_000 })
+  await screen.getByTestId('host-names-add').click()
+  await screen.getByTestId('host-name-0-name').fill('localhost')
+  await screen.getByTestId('host-names-add').click()
+  await screen.getByTestId('host-name-1-name').fill('*.apps.localhost')
+  await expect(screen.getByTestId('host-name-1-sign-in')).toBeDisabled()          // a wildcard is never the sign-in host
+  await screen.getByTestId('host-names-save').click()
+  await expect(screen.getByTestId('host-names-save')).toBeDisabled()               // saved: nothing differs from what the Gateway answered
+  await expect(screen.getByTestId('host-name-1-name')).toHaveValue('*.apps.localhost')
   await screen.getByTestId('rail-apps').click()
   await expect(screen.getByTestId('gateway-apps')).toBeVisible()
 })
@@ -92,8 +103,8 @@ test.afterAll(async () => { await screen?.context().close(); gateway?.kill() })
 
 test('a subdomain is added in the instance editor and routes by name, a name that is not the instance\'s is refused in the Gateway\'s words, and removing it stops the routing', async () => {
   // before: the name is nobody's, the apps host answers with its own words (and the path form works)
-  expect((await asked('sales.localhost')).body).toContain(fallbackWords)
-  await expect.poll(async () => (await asked('sales.localhost', '/apps/sales/')).status, { timeout: 20_000 }).not.toBe(404)
+  expect((await asked('sales.apps.localhost')).body).toContain(fallbackWords)
+  await expect.poll(async () => (await asked('sales.apps.localhost', '/apps/sales/')).status, { timeout: 20_000 }).not.toBe(404)
 
   // 1. the name the instance owns: added in the Addresses section, saved, routed by Host within the poll interval
   await expect(screen.getByTestId('instance-row-sales')).toBeVisible({ timeout: 20_000 })
@@ -101,28 +112,28 @@ test('a subdomain is added in the instance editor and routes by name, a name tha
   await expect(screen.getByTestId('instance-editor-addresses-none')).toBeVisible()
   await screen.getByTestId('instance-editor-address-add').click()
   await expect(screen.getByTestId('instance-editor-address-host-0')).toHaveValue('sales.')
-  await screen.getByTestId('instance-editor-address-host-0').fill('wrong.localhost')
+  await screen.getByTestId('instance-editor-address-host-0').fill('wrong.apps.localhost')
   await screen.getByTestId('instance-editor-save').click()
-  await expect(screen.getByTestId('error-banner')).toContainText("The subdomain wrong.localhost is not the instance's: a subdomain's first label is the instance name")   // the instance library's words, which come before the host's own check of the domain
-  expect((await asked('wrong.localhost')).body).toContain(fallbackWords)   // nothing was saved: the name is still nobody's
+  await expect(screen.getByTestId('error-banner')).toContainText("The subdomain wrong.apps.localhost is not the instance's: a subdomain's first label is the instance name")   // the instance library's words, which come before the host's own check of the domain
+  expect((await asked('wrong.apps.localhost')).body).toContain(fallbackWords)   // nothing was saved: the name is still nobody's
 
-  await screen.getByTestId('instance-editor-address-host-0').fill('sales.localhost')
+  await screen.getByTestId('instance-editor-address-host-0').fill('sales.apps.localhost')
   await screen.getByTestId('instance-editor-address-primary-0').check()
   await screen.getByTestId('instance-editor-save').click()
   await expect(screen.getByTestId('apps-notice')).toContainText('sales is saved')
-  await expect.poll(async () => (await asked('sales.localhost')).status, { timeout: 20_000 }).toBe(302)   // the instance's page: no session, so the identity home's sign-in
-  const routed = await asked('sales.localhost')
+  await expect.poll(async () => (await asked('sales.apps.localhost')).status, { timeout: 20_000 }).toBe(302)   // the instance's page: no session, so the identity home's sign-in
+  const routed = await asked('sales.apps.localhost')
   expect(routed.body).not.toContain(fallbackWords)
-  expect((await asked('other.localhost')).body).toContain(fallbackWords)                                   // a name nobody bound is still nobody's
+  expect((await asked('other.apps.localhost')).body).toContain(fallbackWords)                                   // a name nobody bound is still nobody's
 
   // 2. removed: the editor shows it, the save drops it and the name goes back to nobody's
   await screen.getByTestId('instance-edit-sales').click()
-  await expect(screen.getByTestId('instance-editor-address-host-0')).toHaveValue('sales.localhost')
+  await expect(screen.getByTestId('instance-editor-address-host-0')).toHaveValue('sales.apps.localhost')
   await screen.getByTestId('instance-editor-address-remove-0').click()
   await expect(screen.getByTestId('instance-editor-addresses-none')).toBeVisible()
   await screen.getByTestId('instance-editor-save').click()
   await expect(screen.getByTestId('apps-notice')).toContainText('sales is saved')
-  await expect.poll(async () => (await asked('sales.localhost')).body, { timeout: 20_000 }).toContain(fallbackWords)
+  await expect.poll(async () => (await asked('sales.apps.localhost')).body, { timeout: 20_000 }).toContain(fallbackWords)
 
   // 3. a custom domain is proved with a DNS record (AP08): Verify shows the TXT record to create, and a name that is nobody's here (`.invalid` never resolves) is not accepted
   await screen.getByTestId('instance-edit-sales').click()

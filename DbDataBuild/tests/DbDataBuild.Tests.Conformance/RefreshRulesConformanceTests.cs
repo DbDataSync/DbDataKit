@@ -291,9 +291,14 @@ public partial class ApplyConformanceTests
             Assert.False((bool)plans["relaxed"]["slow"]! || (bool)plans["relaxed"]["overdue"]!);                     // within a day, and it did not take a day
             Assert.DoesNotContain("relaxed is meant", monitor.Out);
 
-            // overdue: it is meant to run every 2s and the last run began longer ago than that
-            await Task.Delay(2500);
+            // overdue: it is meant to run every 2s and the last run began longer ago than that. The run took over 2s, so that is so as soon as it ended;
+            // the status is read again until it says so, in case the clocks that stamped the run and that read it differ by a moment
             var late = run.Cli("connection", "status", name);
+            for (var deadline = DateTime.UtcNow.AddSeconds(30); !late.Out.Contains("OVERDUE: plan e", StringComparison.Ordinal) && DateTime.UtcNow < deadline;)
+            {
+                await Task.Delay(200);
+                late = run.Cli("connection", "status", name);
+            }
             Assert.Contains("OVERDUE: plan e is meant to run every 2s", late.Out);
             Assert.DoesNotContain("OVERDUE: plan relaxed", late.Out);
         }

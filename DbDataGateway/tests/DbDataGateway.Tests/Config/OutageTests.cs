@@ -64,7 +64,7 @@ public sealed class OutageTests : IAsyncLifetime
             app = GatewayHost.Build([
                 $"--Gateway:DataDirectory={dataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0", "--Gateway:Management:Enabled=false",
                 "--Gateway:Modules:0=flightsql", "--Gateway:Modules:1=identity", $"--Gateway:Identity:Listen=https://127.0.0.1:{identityPort}",
-                $"--Gateway:Identity:PublicUrl=https://localhost:{identityPort}", "--Gateway:DefinitionPollSeconds=1",
+                "--Gateway:DefinitionPollSeconds=1",
             ]);
             try { await app.StartAsync(); return; }
             catch (IOException ex) when (attempt < 5 && ex.Message.Contains("address already in use", StringComparison.OrdinalIgnoreCase)) { await app.DisposeAsync(); }

@@ -76,6 +76,16 @@ offers the running instance's MCP endpoints to the session through a development
   the forwarder answered `user_list`, `project_list_on_workspace`, `view_list_on_gateway` and `gateway_list_views`, and `project_create_on_workspace`
   waited in the console's inbox. The Runner did not start in a worktree under the session's scratchpad folder: its socket path
   (`.dev/runner/run/runner.sock`) was 114 characters, over the limit of about 108; from `/home/user/DbDataKit` it is far shorter.
+- The development Gateway MCP proxy: `scripts/dev-gateway-mcp.py`, the stdio MCP server `dbdatakit-dev-gateway` of `.mcp.json`, a configuration of its
+  own beside the console's. It lists the 24 tools of the Gateway's `mcp` module under the module's names (`scripts/dev-gateway-mcp-tools.json`, made
+  by `--write-tools`; `scripts/check_dev_mcp_tools.py` checks it against the Gateway's golden) and calls the module's `/mcp` on the Gateway's public
+  listener as the end user, the service account `development-end-user` (viewer, author), with `.dev/gateway-end-user-token`. `start` makes that
+  token while the Gateway runs (the Gateway's `identity service-account-add`, `assign` and `token-create` on `.dev/gateway`), silent while the module
+  takes it. It reuses the forwarder's helpers (addresses, the pinned TLS, the stdio loop). Described in `docs/cloud-dev.md`, "The development
+  Gateway MCP server"; tests `scripts/tests/test_dev_gateway_mcp.py`. Checked in a cloud session (2026-12-05, console and Gateway only): `start` made
+  the account and token, a second `start` printed nothing, a lost token was made again; `view_list` and `semantic_model_list` answered as the end user,
+  `dashboard_draft` answered `pending approval <id>`, the request was listed by the Gateway's approvals through the console's relay (what the
+  Approvals page reads), and `approval_status` said pending. It was not approved in that check.
 - Each service has `server run` with `--repo` and `--listen` (the console, Workspace and Runner take a port of their block of 7800 to 7899, pinned as the `listen:`
   line of their settings file; the Gateway's listeners take free ports of 7820 to 7839 and pin them as `listen` settings).
 - Pairing today is by code, announcement or the bundle token, and by the command the console generates (`dbdatakit setup invite` prints the servers' `pair` command, which replaces the bundle; `docs/install.md`, "Pairing"); INSTALLER's design removes the first three. (The startup sequence, its failure file and the suite ports are built: `DbDataKit.Hosting.Startup`.)
@@ -102,7 +112,6 @@ offers the running instance's MCP endpoints to the session through a development
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CLOUDDEV-4 | The preview, checked by hand: what is left of the task is the check in the Claude app. `start` prints the console's port for the preview and `DBDATAKIT_DEV_PUBLIC_URL` sets the console's public address (What exists today); the check finds out what the preview opens (a plain http or an https connection to the port, and its address), and CLOUDDEV-P15 decides what changes if it is plain http | none | S | by hand: the console's page in the preview of the Claude app, as the development administrator, with the development mode banner |
-| CLOUDDEV-11 | The Gateway's own MCP configuration for the development instance: a separate proxy, apart from the console's, that signs in to the Gateway's `mcp` module as an end user, so a session can try what an end user's agent sees, its changes waiting in the Gateway's inbox. Not started until the owner asks for it | none | S | the proxy's tests: it lists the module's tools and calls one as the end user, with no console tool in its list; in CI |
 
 ## Needs from other subjects
 
@@ -125,7 +134,22 @@ Recommendation: option 2 if the check shows plain http (no product change, devel
 
 The by-hand check was tried from a phone: the Claude app on a phone shows no preview pane, so the check needs the desktop app or the web.
 
+### CLOUDDEV-P20: who the end user of the development Gateway MCP proxy is (default, awaiting the owner)
+
+A session calls `dashboard_draft` through `dbdatakit-dev-gateway`. The Gateway sees the call from the service account `development-end-user`, with
+the roles viewer and author, and the draft waits in the Gateway's inbox under that account's name. An end user's own agent usually signs in with that
+person's personal access token, so the Gateway sees a person, with that person's home groups.
+
+- Option 1 (built): a service account, made by `start` with the Gateway's `identity` commands on `.dev/gateway`. No product code changes. It
+  is not a person: it is not put in a home group by `start`, so the data sources and row rules a group gives cannot be tried through it as made.
+- Option 2: a second person, "Development end user", which the Gateway makes in development mode beside the development administrator (in
+  `GatewayDevelopment`), with viewer and author and a personal access token written to its data folder; `start` copies it. It is what an end user's
+  agent really sends, and a person can be put in a home group. It changes the Gateway's development mode (Gateway code and its tests), which this
+  task does not change, so it would be a task of its own.
+
+Recommendation: option 1 for now; option 2 as its own task when a session needs to try group rules as an end user.
+
 ## Shared areas touched
 
-`.claude/settings.json` (new), `.mcp.json` (new), `.gitignore` (`.dev/`), `scripts/` (the scripts, the forwarder's tool list, their tests and check),
+`.claude/settings.json` (new), `.mcp.json` (new; two servers), `.gitignore` (`.dev/`), `scripts/` (the scripts, the forwarder's tool list, their tests and check),
 `Shared/src/DbDataKit.Web` (the development mode, shared by the four services), `CLAUDE.md`, `docs/` (a new page).

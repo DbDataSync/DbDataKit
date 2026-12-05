@@ -100,10 +100,9 @@ public sealed class IdentityModuleTests : IAsyncLifetime
         Assert.Contains(Load("tls: { mode: none }\nflightsql: { listen: http://127.0.0.1:9000 }\nidentity: { enabled: true }\n"), d => d.KeyPath == "Identity.Enabled");
         Assert.Contains(Load("flightsql: { listen: https://127.0.0.1:8817 }\nidentity: { enabled: true, listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
         Assert.Contains(Load("management: { enabled: true, listen: https://127.0.0.1:8817 }\nidentity: { enabled: true, listen: https://127.0.0.1:8817 }\n"), d => d.KeyPath == "Identity.Listen");
-        Assert.Contains(Load("identity: { enabled: true, publicUrl: 'http://identity.example' }\n"), d => d.KeyPath == "Identity.PublicUrl");
-        Assert.Contains(Load("identity: { enabled: true, publicUrl: 'https://identity.example/home' }\n"), d => d.KeyPath == "Identity.PublicUrl");
         Assert.Contains(Load("identity: { enabled: true, address: 'everywhere' }\n"), d => d.KeyPath == "Identity.Address");
-        Assert.DoesNotContain(Load("identity: { enabled: true, publicUrl: 'https://identity.example' }\n"), d => d.KeyPath?.StartsWith("Identity", StringComparison.Ordinal) == true);
+        // the home's address is the sign-in host of the host-name list: the old setting is refused naming the list
+        Assert.Contains(Load("identity: { enabled: true, publicUrl: 'https://identity.example' }\n"), d => d.KeyPath == "Identity.PublicUrl" && d.Message.Contains("sign-in host", StringComparison.Ordinal));
 
         // personal access tokens (U20): an install may lower the maximum, never past a year
         Assert.Contains(Load("identity: { enabled: true, accessTokenMaxDays: 400 }\n"), d => d.KeyPath == "Identity.AccessTokenMaxDays");

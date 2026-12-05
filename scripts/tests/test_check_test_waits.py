@@ -40,6 +40,33 @@ ON_PURPOSE = """    [Fact]
     }
 """
 TEST = "Shared/tests/A.Tests/WaitTests.cs"
+STORY_FIXED = """test('the instance opens', async ({ page }) => {
+  save()
+  await new Promise((resolve) => setTimeout(resolve, 3000))   // the host reads it every second
+  await page.waitForTimeout(3000)
+  await page.goto(url)
+})
+"""
+STORY_WAITS = """test.setTimeout(120_000)
+
+async function waitFor(url: string) {
+  for (let i = 0; i < 120; i++) {
+    if (await answers(url)) return
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+}
+
+test('the instance opens', async ({ page }) => {
+  for (let i = 0; i < 120 && !(await answers(url)); i++) await new Promise((r) => setTimeout(r, 500))
+  await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 15_000))])
+  const timer = setTimeout(() => controller.abort(), 5000)
+  await expect(async () => {
+    await page.goto(url)
+    await expect(page.locator('p.notice')).toContainText('served', { timeout: 5_000 })
+  }).toPass({ timeout: 60_000 })
+})
+"""
+STORY = "DbDataKit/tests/A.Web.Tests/tests/instance.spec.ts"
 
 
 class CheckTestWaits(unittest.TestCase):
@@ -65,6 +92,14 @@ class CheckTestWaits(unittest.TestCase):
 
     def test_a_sleep_that_says_it_is_on_purpose_is_not_counted_and_product_code_is_not_read(self):
         self.assertEqual(([], []), self.check({TEST: ON_PURPOSE, "Shared/src/A/Host.cs": FIXED}))
+
+    def test_a_browser_story_that_sleeps_is_named_and_one_that_polls_bounds_or_retries_is_not(self):
+        problems, _ = self.check({STORY: STORY_FIXED})
+        self.assertEqual(3, len(problems))
+        self.assertIn(f"{STORY}:3:", problems[1])
+        self.assertIn(f"{STORY}:4:", problems[2])
+        self.assertEqual(([], []), self.check({STORY: STORY_WAITS, "DbDataKit/web/src/app.ts": STORY_FIXED,
+                                               "Shared/web/node_modules/x/tests/a.spec.ts": STORY_FIXED}))
 
     def test_the_baseline_tolerates_its_count_and_fails_when_the_file_has_fewer(self):
         problems, tolerated = self.check({TEST: FIXED}, f"# sleeps\n{TEST}: 1\n")

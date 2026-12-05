@@ -7,6 +7,7 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.Testing.Extensions.Retry" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <Using Include="Xunit" />
     <Using Include="DbDataKit.Testing" />
     <DbDataKitReference Include="Testing.Ports" />

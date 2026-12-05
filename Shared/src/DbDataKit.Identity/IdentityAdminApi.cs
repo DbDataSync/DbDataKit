@@ -96,7 +96,12 @@ public sealed class IdentityAdminApi(StateDatabase state, string publicUrl, Acce
         if (caller is null) return IdentityAdminResult.Problem(401, "Sign in first.");
 
         var result = await pipeline.InvokeAsync(found.Operation, caller, found.Input, cancellation: cancellation);
-        if (result.Error is { } error) return new IdentityAdminResult(StatusOf(error), new JsonObject { ["error"] = error.Message, ["kind"] = error.Kind });
+        if (result.Error is { } error)
+        {
+            var answer = error.Answer();
+            answer["kind"] = error.Kind;
+            return new IdentityAdminResult(StatusOf(error), answer);
+        }
         return found.Empty ? IdentityAdminResult.NoContent() : IdentityAdminResult.Ok(result.Output!);
     }
 

@@ -206,8 +206,15 @@ public static class McpTools
         ("view pin", arguments => $"Pin the widget '{arguments["widget_id"]}' to the dashboard '{arguments["dashboard"]}'."),
     ];
 
-    /// <summary>The module's pipeline: no agent data rules yet, and every operation that changes something asks, so it waits in the module's inbox.</summary>
-    public static OperationPipeline Pipeline() => new(new OperationPipelineOptions { Prompting = (operation, _) => operation.Traits.Changes() ? Prompting.Ask : Prompting.DoNotAsk });
+    /// <summary>
+    /// The module's pipeline: no agent data rules yet, every operation that changes something asks, so it waits in the module's inbox, and a list of change requests says whether the person may decide
+    /// them (<see cref="ChangeRequestDecisionStage"/>).
+    /// </summary>
+    public static OperationPipeline Pipeline() => new(new OperationPipelineOptions
+    {
+        Prompting = (operation, _) => operation.Traits.Changes() ? Prompting.Ask : Prompting.DoNotAsk,
+        Results = [ChangeRequestDecisionStage.Instance],
+    });
 
     /// <summary>The module's caller of an operation: the person or service account the token signed in, with the roles the home gives them here, as an agent's call through the module.</summary>
     public static OperationCaller CallerOf(StoreCaller caller)
@@ -238,7 +245,7 @@ public static class McpTools
             async call =>
             {
                 var result = await pipeline.InvokeAsync(operation, CallerOf(call.Caller), call.Arguments, Approved.Instance, null, call.CancellationToken).ConfigureAwait(false);
-                return result.Error is { } error ? throw new McpArgumentException(error.Message) : result.Output!;
+                return result.Error is { } error ? throw new McpArgumentException(error.Text) : result.Output!;
             },
             Summary: summary,
             Check: effect ? (caller, arguments) => Refusal(operation, operations, pipeline, caller, arguments) : null);
@@ -255,7 +262,7 @@ public static class McpTools
         {
             var result = pipeline.InvokeAsync(operation, who, arguments, new Probe(operation, operations, who)).GetAwaiter().GetResult();
             return result.Error is { Kind: OperationErrorKinds.Pending } ? null
-                : result.Error?.Message ?? throw new InvalidOperationException($"'{operation.Name}' ran when it was only checked; an operation that changes something asks on the mcp module.");
+                : result.Error?.Text ?? throw new InvalidOperationException($"'{operation.Name}' ran when it was only checked; an operation that changes something asks on the mcp module.");
         }
         catch (ProbeRefusal refusal) { return refusal.Message; }
     }

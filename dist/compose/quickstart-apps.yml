@@ -12,8 +12,6 @@ services:
       DBDATAKIT_Gateway__Modules__2: apps
       DBDATAKIT_Gateway__Identity__Listen: https://0.0.0.0:7823
       DBDATAKIT_Gateway__Apps__Listen: https://0.0.0.0:7824
-      DBDATAKIT_Gateway__Identity__PublicUrl: https://localhost:7823
-      DBDATAKIT_Gateway__Apps__PublicUrl: https://localhost:7824
     ports:
       - "127.0.0.1:7822:7822"   # the management API (on loopback of the host only: it is the admin API), so `apps publish --to https://localhost:7822` can be tried from the host as from another machine (docs/apps-testing.md, step 9a)
       - "7823:7823"

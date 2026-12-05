@@ -38,7 +38,7 @@ public static class OperationVerbs
             var result = await pipeline.InvokeAsync(operation, caller(context), input, approver?.Invoke(context), null, context.Cancellation);
             if (result.Error is { } error)
             {
-                await context.Error.WriteLineAsync(error.Message);
+                await context.Error.WriteLineAsync(error.Text);
                 return error.Kind == OperationErrorKinds.Input ? CliExit.Usage : CliExit.Failure;
             }
             foreach (var (name, node) in result.Output!) context.Data[name] = node?.DeepClone();

@@ -423,7 +423,7 @@ public static class ConsoleCli
         var directory = new AsyncLocal<string?>();
         string Directory_() => directory.Value ?? ConsoleSettings.DefaultDirectory(environment);
         ConsoleKnowledge Knowledge() => new(ConsoleDirectory(Directory_()));
-        ConsoleAgents Agents(ConsoleKnowledge knowledge) => new(ConsoleDirectory(Directory_()), null!, new NoAgentModels(), new NoAgentOperations(), knowledge);
+        ConsoleAgents Agents(ConsoleKnowledge knowledge) => new(ConsoleDirectory(Directory_()), null!, new NoAgentModels(), new DescribedConsoleOperations(), knowledge);
         var host = new DbDataKit.Knowledge.Cli.KnowledgeHost
         {
             Projects = () => [.. new[] { "install", "project" }.Select(n => Knowledge().Folder(n)!).Where(f => Directory.Exists(f.Path)).Select(f => new DbDataKit.Knowledge.Cli.CheckTarget(f.Project, f.Name))],
@@ -431,6 +431,7 @@ public static class ConsoleCli
             Catalog = () => Knowledge() is { HasCatalog: true } k ? k.Catalog : null,
             Agents = () => { var k = Knowledge(); return Agents(k).BudgetInputs(); },
             Context = (agent, inPlay) => { var k = Knowledge(); return Agents(k).ContextFor(agent, inPlay); },
+            BudgetNote = "An agent's tools are counted as the console's own operations; the operations of the servers it manages are known only to the running console, so they are left out here. The Knowledge page's Check tab counts them.",
         };
         var noun = DbDataKit.Knowledge.Cli.KnowledgeNoun.Create(host);
         // every verb takes --repo, the console's directory, as the other nouns of this command line do

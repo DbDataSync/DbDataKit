@@ -74,6 +74,28 @@ public sealed class OutsideConnectionsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_file_with_a_typed_key_fails_with_the_error_on_its_line_and_the_audit_says_the_write_failed()
+    {
+        var typed = Crm.Replace("secret:dbdatakit:server:connection:crm:key", Canary);
+
+        var (status, refused) = await Call(HttpMethod.Put, "/api/outside-connections/crm", admin, new YamlBody(typed));
+
+        // the screen reads the sentence and each problem with its file and line
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, status);
+        Assert.Equal("connections/crm.yml has errors, so it was not saved.", (string)refused!["error"]!);
+        var problem = refused["diagnostics"]!.AsArray().Single(d => ((string)d!["message"]!).Contains("secret reference", StringComparison.Ordinal))!;
+        Assert.Equal(("error", "connections/crm.yml", typed.Split('\n').ToList().FindIndex(l => l.Contains(Canary, StringComparison.Ordinal)) + 1), ((string)problem["severity"]!, (string)problem["file"]!, (int)problem["line"]!));
+        Assert.False(File.Exists(Path.Combine(directory, "connections", "crm.yml")));
+
+        // the install's audit holds the write as failed, naming the connection, and never the key
+        var (_, audit) = await Call(HttpMethod.Get, "/api/audit", admin);
+        var entry = audit!["entries"]!.AsArray().Single(e => (string)e!["verb"]! == "connection.write")!;
+        Assert.Equal(("crm", "failed"), ((string?)entry["targetId"], (string?)entry["outcome"]));
+        Assert.DoesNotContain(Canary, audit.ToJsonString());
+        Assert.DoesNotContain(Canary, refused.ToJsonString());
+    }
+
+    [Fact]
     public async Task A_connection_of_kind_http_is_saved_listed_with_its_kind_and_its_secret_is_kept_in_the_store_never_in_the_file()
     {
         Assert.Empty((await Call(HttpMethod.Get, "/api/outside-connections", admin)).Body!["connections"]!.AsArray());

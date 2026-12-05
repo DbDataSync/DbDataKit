@@ -250,6 +250,7 @@ class TheCheck(unittest.TestCase):
             shutil.copy(ROOT / path, self.root / path)
         (self.root / "scripts").mkdir(exist_ok=True)
         shutil.copy(LIST, self.root / "scripts" / "dev-mcp-tools.json")
+        shutil.copy(ROOT / "scripts" / "dev-gateway-mcp-tools.json", self.root / "scripts" / "dev-gateway-mcp-tools.json")
 
     def check(self):
         return subprocess.run([sys.executable, "-I", str(CHECK), str(self.root)], capture_output=True, text=True, timeout=60)

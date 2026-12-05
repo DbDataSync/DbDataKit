@@ -29,7 +29,9 @@
 # by its owner only), the token an agent sends to the Gateway's mcp module.
 #
 # start also makes what the development MCP forwarder (scripts/dev-mcp.py) signs in to the console with: .dev/console-token, a token of the
-# development administrator's MCP client, and .dev/run/console.sha256, the console's certificate it trusts.
+# development administrator's MCP client, and .dev/run/console.sha256, the console's certificate it trusts. And what the development Gateway MCP
+# proxy (scripts/dev-gateway-mcp.py) signs in to the Gateway's mcp module with, as an end user: .dev/gateway-end-user-token, a token of the Gateway's
+# service account development-end-user (roles viewer and author).
 #
 # The services' output is in .dev/run/<service>.log, their logs and startup-failure files under .dev/logs.
 #
@@ -339,6 +341,23 @@ console_mcp() {
   fi
 }
 
+# The development Gateway MCP proxy (scripts/dev-gateway-mcp.py, in .mcp.json) signs in to the Gateway's mcp module as an end user with
+# .dev/gateway-end-user-token, which it makes with the Gateway's own `identity` commands. start makes sure of it while the Gateway runs; with the
+# token current it prints nothing.
+gateway_mcp() {
+  local out
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "dev-instance: python3 is not on the PATH, so the development Gateway MCP proxy has no end user's token (.dev/gateway-end-user-token)" >&2
+    return 0
+  fi
+  if ! out="$(python3 -I "$ROOT/scripts/dev-gateway-mcp.py" --end-user-token dotnet "$(dll_of gateway)" 2>&1)"; then
+    echo "dev-instance: the development Gateway MCP proxy has no end user's token:" >&2
+    echo "$out" >&2
+  elif [ -n "$out" ]; then
+    echo "$out"
+  fi
+}
+
 start_service() { # service: starts it unless it runs, and waits until it answers
   local s=$1 pid mark="" args
   if pid="$(pid_of "$s")"; then
@@ -440,6 +459,7 @@ start() {
     fi
   done
   if pid_of console >/dev/null; then console_mcp; fi
+  if pid_of gateway >/dev/null; then gateway_mcp; fi
   if [ -n "$failed" ]; then
     echo "dev-instance: start failed for:$failed" >&2
     exit 1

@@ -172,6 +172,47 @@ public sealed class ConsoleEvaluationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Each_run_of_a_case_starts_with_no_memories_remembers_within_itself_and_forgets_what_it_wrote_when_it_ends()
+    {
+        var folder = Path.Combine(directory, "agents", "memo-helper");
+        Directory.CreateDirectory(Path.Combine(folder, "tests", "evaluation"));
+        File.WriteAllText(Path.Combine(folder, "agent.yml"), "agent: 1\nname: memo-helper\naudience: back-end\nmodel: { slot: default }\nmemory: { person: true }\n");
+        File.WriteAllText(Path.Combine(folder, "tests", "evaluation", "remember.yml"), "evaluation: 2\ntask: Remember that Bo prefers short answers.\nexpect:\n  - tools-called: memory_remember\n  - answer-contains: short answers\n");
+        // the same case twice in one set: the second run must not find what the first wrote
+        File.WriteAllText(Path.Combine(folder, "tests", "evaluation", "remember-again.yml"), "evaluation: 2\ntask: Remember that Bo prefers short answers.\nexpect:\n  - tools-called: memory_remember\n");
+        static ScriptStep[] Remembering() => [ScriptStep.Call("memory_remember", new { text = "Bo prefers short answers" }), ScriptStep.Say("I will remember that Bo prefers short answers.")];
+        var evaluation = app.Services.GetRequiredService<ConsoleEvaluation>();
+        ScriptedChatClient client = null!;
+        // two runs of the set, each with remember-again first (the order of the files), then remember
+        foreach (var _ in new[] { 1, 2 })
+        {
+            client = new ScriptedChatClient([.. Remembering(), .. Remembering()]);
+            models.Agent = client;
+            var (started, why) = evaluation.Start("memo-helper");
+            Assert.True(started, why);
+            await evaluation.WhenIdle("memo-helper");
+        }
+
+        var state = (await Call(HttpMethod.Get, "/api/agents/memo-helper/evaluation", viewer)).Body!;
+        Assert.Equal(2, state["runs"]!.AsArray().Count);
+        foreach (var run in state["runs"]!.AsArray())
+        {
+            var (_, detail) = await Call(HttpMethod.Get, $"/api/agents/memo-helper/evaluation/runs/{(string)run!["id"]!}", viewer);
+            Assert.All(detail!["cases"]!.AsArray(), c => Assert.True((bool)c!["passed"]!, c.ToJsonString()));
+        }
+        // the second run: within a case's run the memory is given to the model's next step; the next case, and this run after the first, start without it
+        var requests = client.Requests.Select(r => string.Join("\n", r.Where(m => m.Role == Microsoft.Extensions.AI.ChatRole.System).Select(m => m.Text))).ToList();
+        Assert.Equal(4, requests.Count);
+        Assert.DoesNotContain("Bo prefers short answers", requests[0], StringComparison.Ordinal);
+        Assert.Contains("Bo prefers short answers", requests[1], StringComparison.Ordinal);
+        Assert.DoesNotContain("Bo prefers short answers", requests[2], StringComparison.Ordinal);
+        Assert.Contains("Bo prefers short answers", requests[3], StringComparison.Ordinal);
+        // nothing reached the console's memories, and nothing waits for a person
+        Assert.Empty(app.Services.GetRequiredService<ConsoleAgents>().Memories.Visible("evaluation", null, new MemorySwitches(true, true)));
+        Assert.Empty((await Call(HttpMethod.Get, "/api/agents/approvals", admin)).Body!.AsArray());
+    }
+
+    [Fact]
     public async Task With_no_judge_bound_a_rubric_is_not_judged_and_does_not_count()
     {
         models.Agent = new ScriptedChatClient(Right());

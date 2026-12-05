@@ -162,9 +162,10 @@ public sealed class InProcessServer : IServer
 
 /// <summary>
 /// The Gateway's public HTTPS listener (<c>public:</c>): one port for the modules that have none of their own, routed by path. Each module mounts itself (<see cref="PublicMounts"/>) when it starts; a request for a path that
-/// no running module is mounted at, a module that is off included, is a 404. The certificate is the Gateway's, looked up at each handshake, or the one a mounted module chooses by name (the apps host's custom domains).
+/// no running module is mounted at, a module that is off included, is a 404. The certificate is looked up at each handshake by the name the client asks for: the one a mounted module chooses (the apps host's custom domains),
+/// else the one the host-name list gives the name (<see cref="PublicCertificates"/>).
 /// </summary>
-public sealed class PublicListener(IOptionsMonitor<GatewayOptions> options, PublicMounts mounts, TlsCertificateHolder certificate, SecretsRuntime secrets, ILoggerFactory loggers, GroupCertificate? group = null) : IHostedService, IAsyncDisposable
+public sealed class PublicListener(IOptionsMonitor<GatewayOptions> options, PublicMounts mounts, TlsCertificateHolder certificate, SecretsRuntime secrets, ILoggerFactory loggers, GroupCertificate? group = null, PublicCertificates? certificates = null) : IHostedService, IAsyncDisposable
 {
     private WebApplication? _app;
 
@@ -195,7 +196,7 @@ public sealed class PublicListener(IOptionsMonitor<GatewayOptions> options, Publ
                     listen.Protocols = HttpProtocols.Http1AndHttp2;
                     listen.UseHttps(https =>
                     {
-                        https.ServerCertificateSelector = (_, name) => mounts.Snapshot.Select(m => m.Certificate?.Invoke(name)).FirstOrDefault(c => c is not null) ?? certificate.Current;
+                        https.ServerCertificateSelector = (_, name) => mounts.Snapshot.Select(m => m.Certificate?.Invoke(name)).FirstOrDefault(c => c is not null) ?? certificates?.Select(name) ?? certificate.Current;
                         https.SslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13;
                     });
                 });

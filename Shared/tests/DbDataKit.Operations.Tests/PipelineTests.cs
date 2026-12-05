@@ -159,6 +159,21 @@ public sealed class PipelineTests
     }
 
     [Fact]
+    public async Task A_failure_with_diagnostics_is_audited_as_failed_with_its_target_and_carries_them_to_the_caller()
+    {
+        var audit = new OperationAuditLog();
+        var pipeline = new OperationPipeline(new OperationPipelineOptions { Audit = audit });
+
+        var result = await pipeline.InvokeAsync(new Notes().Remove, OperationCaller.Of("ana", ["author"], OperationConnection.Web), new JsonObject { ["id"] = "x9" });
+
+        var error = result.Error!;
+        Assert.Equal((OperationErrorKinds.Failed, "bad_id", 1), (error.Kind, error.Code, error.Diagnostics.Count));
+        Assert.Equal(8, error.Diagnostics[0].Column);
+        var entry = Assert.Single(audit.Entries);
+        Assert.Equal((OperationErrorKinds.Failed, "x9", "That is not a note's id, so nothing was removed."), (entry.Outcome, entry.Target, entry.Message));
+    }
+
+    [Fact]
     public async Task A_person_never_reaches_the_rule_stage()
     {
         var pipeline = new OperationPipeline(new OperationPipelineOptions { Rules = [new Always(OperationRuleDecision.Refuse("the rule 'refuse' set for everyone"))] });

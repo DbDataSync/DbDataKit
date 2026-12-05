@@ -302,15 +302,6 @@ public sealed class AppsOptions
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
 
-    /// <summary>The https address people reach the apps host at, without a path. Empty: <c>https://&lt;the first TLS host name, or localhost&gt;:&lt;Port&gt;</c>. The home's redirect URI for it is this plus <c>/apps/-/callback</c>.</summary>
-    public string? PublicUrl { get; set; }
-
-    /// <summary>
-    /// The domain whose subdomains serve instances (<c>apps.domain</c>, plan 26 AP08), such as <c>apps.example.com</c>: an instance <c>acme</c> may be bound at <c>acme.apps.example.com</c>, with this host's own certificate (it should hold
-    /// <c>*.apps.example.com</c>) and a wildcard DNS name. Empty: no subdomain can be bound; a custom domain can.
-    /// </summary>
-    public string? Domain { get; set; }
-
     /// <summary>The addresses a custom domain may resolve to besides this machine's own (<c>apps.addresses</c>): a balancer's or a public address in front of it. A name is verified before it is bound.</summary>
     public List<string> Addresses { get; set; } = [];
 
@@ -503,12 +494,6 @@ public sealed class IdentityOptions
     [ConfigKey(ScalarOrList = true)]
     public List<string> Listen { get; set; } = [];
 
-    /// <summary>
-    /// The https address every console, app and browser reaches the home at (a balancer's name for a group), without a path. It is the token issuer and the origin passkeys are bound to, so it must not change once
-    /// people have signed in. Empty: <c>https://&lt;the first TLS host name, or localhost&gt;:&lt;Port&gt;</c>.
-    /// </summary>
-    public string? PublicUrl { get; set; }
-
     /// <summary>The longest a person's personal access token may last here, in days (plan 13a U20): at most 365, and a token lasts 90 days, or this when it is lower, unless the person asks for less.</summary>
     [ConfigKey(Min = 1, Max = 365)]
     public int AccessTokenMaxDays { get; set; } = 365;
@@ -521,7 +506,7 @@ public sealed class IdentityOptions
 }
 
 /// <summary>
-/// The home as a client of an Entra tenant: an app registered there for it, with the redirect URI <c>&lt;PublicUrl&gt;/identity/upstream/entra/callback</c> and the <c>groups</c> claim in its id token. The groups map to roles with
+/// The home as a client of an Entra tenant: an app registered there for it, with the redirect URI <c>&lt;the home's address&gt;/identity/upstream/entra/callback</c> and the <c>groups</c> claim in its id token. The groups map to roles with
 /// <c>dbdatagateway identity map-group --source entra</c>.
 /// </summary>
 [ConfigSchema(Naming = KeyNaming.Verbatim)]
@@ -668,9 +653,6 @@ public sealed class TlsOptions
     public string? CertificatePath { get; set; }
     [Secret]
     public string? CertificatePassword { get; set; }
-
-    /// <summary>Extra DNS names / IPs for the self-signed certificate. localhost and the machine name are always included.</summary>
-    public List<string> Hostnames { get; set; } = [];
 
     [ConfigKey(Min = 1)]
     public int SelfSignedValidityDays { get; set; } = 825;

@@ -226,8 +226,9 @@ public sealed class RunnerServerTests
         await using var h = new RunnerHarness(StateEngineIds.Sqlite);
         // the state of a process that died in the middle of a run: a run still marked running and an instance still marked live
         var stale = new RunStore(h.State, RunnerState.EngineService).Start("sample/dev/ok", package: "sample", packageVersion: "1", channel: "dev", attempt: 1);
-        var old = new RunnerInstances(h.State).Register(RunnerState.ServiceId, "gone-host", "0.0.1");
-        await Task.Delay(h.Settings.InstanceLease + TimeSpan.FromMilliseconds(500));   // a live row would refuse the start: SQLite is one runner's; this one's lease ran out
+        // the dead process last wrote its row longer ago than the lease (a live row would refuse the start: SQLite is one runner's): written through the state on a clock that far behind
+        var then = RunnerState.Open(h.Directory, h.Settings.State, null, h.Settings.Group, new Behind(h.Settings.InstanceLease + TimeSpan.FromMinutes(1)));
+        var old = new RunnerInstances(then).Register(RunnerState.ServiceId, "gone-host", "0.0.1");
 
         await h.StartAsync();
 
@@ -277,5 +278,11 @@ public sealed class RunnerServerTests
         var refused = Assert.Throws<ArgumentException>(() => RunnerServer.Build(h.Settings with { Listen = new Uri("http://127.0.0.1:0") }, RunnerServer.Certificate(h.Directory), _ => { }, h.State));
 
         Assert.Contains("HTTPS", refused.Message);
+    }
+
+    /// <summary>The system clock, a fixed span behind.</summary>
+    private sealed class Behind(TimeSpan by) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => TimeProvider.System.GetUtcNow() - by;
     }
 }

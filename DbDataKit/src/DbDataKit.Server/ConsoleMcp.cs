@@ -138,7 +138,7 @@ public sealed class ConsoleMcp(IServiceProvider services, OperationPipeline pipe
             return Outcome(AgentEventKinds.ToolFailed, false, $"'{operation.Name}' failed. The console's log has the details.");
         }
         if (result.Error is { } error)
-            return Outcome(error.Kind == OperationErrorKinds.Failed ? AgentEventKinds.ToolFailed : AgentEventKinds.ToolRefused, false, error.Message);
+            return Outcome(error.Kind == OperationErrorKinds.Failed ? AgentEventKinds.ToolFailed : AgentEventKinds.ToolRefused, false, error.Text);
         DropStaleOutputs();
         _outputs[row.Id] = (result.Output!.ToJsonString(), _time.GetUtcNow());
         return Outcome(AgentEventKinds.ToolCalled, true, null);

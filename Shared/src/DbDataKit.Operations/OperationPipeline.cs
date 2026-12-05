@@ -59,6 +59,27 @@ public sealed record OperationError(string Kind, string Message)
     /// <summary>For a failure, the short word the handler gave it (<see cref="OperationFailedException.Code"/>); null otherwise.</summary>
     public string? Code { get; init; }
 
+    /// <summary>For a failure, the problems the handler found in what the input gave, each with its line (<see cref="OperationFailedException.Diagnostics"/>); empty otherwise.</summary>
+    public IReadOnlyList<OperationDiagnostic> Diagnostics { get; init; } = [];
+
+    /// <summary>
+    /// What a reader of text is given: the <see cref="Message"/>, then each of the <see cref="Diagnostics"/> on a line of its own (<see cref="OperationDiagnostic.ToString"/>). The command line, the MCP
+    /// tool and the built-in agent's tool give this.
+    /// </summary>
+    public string Text => Diagnostics.Count == 0 ? Message : string.Join('\n', [Message, .. Diagnostics.Select(d => d.ToString())]);
+
+    /// <summary>
+    /// The answer's JSON body every web adapter gives: <c>{"error": "...", "code": "stale", "diagnostics": [...]}</c>, <c>code</c> only when the failure has one and <c>diagnostics</c> only when there are
+    /// any. <see cref="OperationFailedException.FromAnswer"/> reads it back.
+    /// </summary>
+    public JsonObject Answer()
+    {
+        var body = new JsonObject { ["error"] = Message };
+        if (Code is not null) body["code"] = Code;
+        if (Diagnostics.Count > 0) body["diagnostics"] = new JsonArray([.. Diagnostics.Select(d => (JsonNode)d.ToJson())]);
+        return body;
+    }
+
     /// <summary>For a step that waits for the person (<see cref="OperationErrorKinds.Pending"/>), the id of the approval request; null otherwise.</summary>
     public string? Request { get; init; }
 }
@@ -288,7 +309,7 @@ public sealed class OperationPipeline
         catch (OperationFailedException ex)
         {
             Record(call, OperationErrorKinds.Failed, ex.Message);
-            return new OperationResult(null, null, new OperationError(OperationErrorKinds.Failed, ex.Message) { Reason = ex.Reason, Code = ex.Code });
+            return new OperationResult(null, null, new OperationError(OperationErrorKinds.Failed, ex.Message) { Reason = ex.Reason, Code = ex.Code, Diagnostics = ex.Diagnostics });
         }
         catch (Exception ex)
         {

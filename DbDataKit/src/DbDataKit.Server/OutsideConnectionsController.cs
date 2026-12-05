@@ -51,7 +51,7 @@ public sealed class OutsideConnectionsController(ConsoleConnections connections,
 
     [HttpPut("{name}")]
     public Task<IActionResult> Save(string name, [FromBody] YamlBody body, CancellationToken ct) =>
-        RunAsync(operations.Write, OperationActions.Input(("name", name), ("yaml", body.Yaml)), v => v is ConnectionWritten { Saved: false } w ? UnprocessableEntity(w) : Recorded("connection-saved", name, "the connection's file was saved", v), ct);
+        RunAsync(operations.Write, OperationActions.Input(("name", name), ("yaml", body.Yaml)), v => Recorded("connection-saved", name, "the connection's file was saved", v), ct);
 
     [HttpDelete("{name}")]
     public Task<IActionResult> Delete(string name, CancellationToken ct) => RunAsync(operations.Remove, OperationActions.Input(("name", name)), _ => { Audit("connection-removed", name, "the connection's file was removed"); return NoContent(); }, ct);
