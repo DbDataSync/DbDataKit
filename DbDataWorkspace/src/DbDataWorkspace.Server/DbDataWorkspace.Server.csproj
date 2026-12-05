@@ -34,6 +34,10 @@
     <DbDataKitReference Include="Sandbox" />   <!-- the sandbox: section of server.yaml, and the client of the sandbox launcher -->
     <DbDataKitReference Include="SampleData" />   <!-- a store draft's sample rows per entity, run in DuckDB in this process (WorkspaceStoreSamples) -->
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="DbDataWorkspace.Tests" />   <!-- Build's engine in this process (InProcessBuildEngine) and the stand-in sync kind (WorkspaceSettings.SyncKind) -->
+    <InternalsVisibleTo Include="DbDataKit.Server.Tests" />   <!-- the console's deploy tests give the Workspace a stand-in sync kind (WorkspaceSettings.SyncKind) -->
+  </ItemGroup>
   <!-- dbdatakit-sandbox, the sandbox launcher's program, in sandbox/ beside this one -->
   <Import Project="$(MSBuildThisFileDirectory)../../../DbDataSandbox/sandbox-beside.targets" />
   <Import Project="$(DbDataKitRoot)build/DuckDb.Native.targets" />   <!-- the DuckDB engine a store draft's sample rows are made in, shipped beside the program -->

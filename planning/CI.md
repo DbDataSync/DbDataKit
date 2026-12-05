@@ -129,98 +129,12 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-27 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-27" (first seen 2026-12-02, on the pull request of `work/runner`, #543, which does not change the Gateway): Gateway `ViewsModuleTests.A_gateway_with_no_delivery_channels_enqueues_by_the_kind_the_console_stored_and_sends_nothing_itself` (Windows) creates two subscriptions already due, calls `RunPassAsync` and finds the first one's `LastOutcome` still null where `sent` is expected. Cause not known; one guess to check first is that the gateway's own scheduled pass claimed the subscription in the same moment, so the test's pass saw nothing due and the other pass had not recorded its outcome yet. Find where the outcome goes (the log, the subscription's row, the delivery store) and make the test wait on the outcome it means rather than on one pass; a worker with high reasoning effort does it | none | S | the cause is named in the fix's commit; the test passes 20 runs in a row in the Windows loop job (`test-loop.yml`) or, before that exists, the fix is explained from the log; its entry says "fix merged" |
 | CI-28 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-28" (first seen 2026-12-02, on the pull request of `work/sandbox`, #552): in the job `sandbox-wslc`, the wslc probe run as the service `WslcProbe` under a local account with its session storage in the account's profile stopped writing after its container timings, so `session.Terminate()` of the wslc SDK (`Program.cs` of `DbDataKit.Sandbox.WslcProbe`) is the first step to suspect; the service ran until `Wait-Service` gave up at 600 s. Windows servicing (Windows Modules Installer) ran on the runner at the same time. Find whether `Terminate` hangs, give the step a timeout of its own that writes what it was waiting on into the report, and make the check fail with that line rather than after 600 s | none | S | the cause is named in the fix's commit, or the probe reports the step that hung; its entry says "fix merged" |
 | CI-32 | GitHub has started none of this repository's scheduled workflows since 2026-12-02 04:23 UTC (Promotion, Status page, Backup branch cleanup, the Build conformance run), and turning each workflow off and on again did not help. Until it is fixed, a Claude scheduled task ("DbDataKit: start promotion, status and branch cleanup", 03:41 and 15:41 UTC) starts Promotion with the same check as its `start` job, and dispatches Status page and Backup branch cleanup. Find why the schedules stopped (the default branch's workflow files, the repository's Actions settings, GitHub's own notices on inactive or throttled schedules) and fix it; then remove the scheduled task, and say in `docs/ci-lessons.md` what stopped the schedules | none | S | each scheduled workflow has started on its own schedule for two days in a row (the runs' `event` is `schedule`), and the Claude scheduled task is deleted |
-| CI-43 | The status page measures how the work goes, so a change to the working instructions can be judged: (1) where each new task row comes from, by the commit that added it (an owner's answer, a CI or flake fix, a task's own follow-up, a planning commit for new work); (2) the share of answered proposals whose answer was what was built ("confirmed", "as built") against another option; (3) for each batch pull request into `next`, the time from its branch's first push to its merge and the number of CI runs it took; (4) the time a commit of `next` waits for `main`, and the promotion runs that failed; (5) each task's lead time from the first commit on its branch to `main`, and the tasks per batch. Each is a weekly number with a chart, from git history and the GitHub API only (nothing anyone fills in). Every commit that changes the working instructions (`CLAUDE.md`, `planning/ROLES.md`, `.claude/agents/*.md`) is marked, with each measure for the 14 days before and after it | none | M | a script test with a fixture history gives the expected weekly numbers and the before/after table for a marked commit; the status page run on `next` shows the five measures |
 | CI-44 | After `test-loop.yml` reaches `main`, run the loop on Windows for the console's `ConsoleDeployTests` (the console's prod hold and the wait for the Runner's `ready`), CI-17's port helpers (`TestPorts` in the changed suites: Delivery, XmlaForwarder, Web, Config.Git, Identity `OpenIdFlowTests`, Hosting.Startup, Upgrade, the console's, Runner's and Workspace's `ServerStartupTests`, the Gateway's `DevelopmentModeTests` and `GroupStateTests`) and the waits that replaced fixed sleeps (the Runner's `RunnerHarness.TicksAsync` classes, the Gateway's `McpApprovalTests` and `AppsModuleTests`, the Sync `DrainPlanningGapsTests`, `RunExecutorTests` and `MsSqlChangeTrackingVersionTimeTests`, Build's `RefreshRulesConformanceTests` and the Runner's `RunnerServerTests`), 20 runs each; a failure reopens its cause. First, a run on a passing test and one on a test made to fail every other run show that the loop reports N passes and the failures with their output | none | S | each named class passes 20 runs in the loop on `windows-latest`, the runs named in the commit that records them; a class that fails has an entry in `docs/ci-flakes.md` naming the task that fixes it |
 | CI-45 | **The flakes found in the month's reruns, fixed by cause.** The entries of `docs/ci-flakes.md` that name CI-45, grouped by what looks like one cause each: (1) a fake recorder read while it is written: Delivery `EmailChannelTests` (as the `DataChangeNotifierTests` entry); (2) telemetry on Windows: Hosting `OutboundHostTests.The_telemetry_endpoint_is_added...` finds no export; (3) the Runner scheduler on SQLite on Windows: `SchedulerTests` "Gave up waiting for N runs" (check against CI-18's SQLite setting first); (4) the Gateway on Windows: `AppsModuleTests` (500), `ViewsModuleTests` (a widget stopped at 30 s; a statement's record), `HostingEndpointTests` (access denied to a path), `EndToEndTests.Many_handshakes...` (socket buffer space); (5) one cause each: Build `ApplyConformanceTests` and `PlanLowererTests`, the Build templates conformance's testenv start, Apps.Bundling `SandboxedBuildTests`, Config.Git `GitRemotePusherTests`, Runner.Execution `TaskExecutorTests` (exit 137), Secrets.Windows `DpapiKeyProtectorTests`, the console's `ConsoleFederationTests`, Views `WidgetSchemaTests`, Runner `RunnerMetadataTests`, Sync `FlightSqlIntegrationTests`; (6) two jobs near their limits, not flaky tests: Build's runtime package on Windows (20 minutes, the conformance build) and the console's browser stories (30 minutes): a pull-request job never gets a raised limit, so what they build or run is pruned or split. Each cause is found and fixed, never skipped or given a longer wait without a reason; a worker with high reasoning effort does it, one group per branch | none | L | each entry that names CI-45 says "fix merged" with its cause, and each Windows one passes 20 runs in `test-loop.yml` |
 
 ## Proposed decisions
 
-### CI-P39: one shared helper for test ports, handing out ports from 20000 to 29999 (default, awaiting the owner)
-
-**Context.** Tests that need a port before their host starts took one by binding port 0 and letting it go. On Windows an outgoing connection takes
-its local port from 49152 up, so it could take that port before the host bound it. The Gateway and the console each had a `TestPorts` of their own.
-
-**Scenario.** A Runner test needs a known port for a setting. It adds `<DbDataKitReference Include="Testing.Ports" />` and calls
-`TestPorts.Free()`, which hands out a port between 20000 and 29999 that this test process has not handed out before and that nothing listens on;
-a host whose ports are in its settings starts through `TestPorts.StartAsync`, which builds it again on new ports when one is taken.
-
-**Options.**
-
-1. As built (the default): one project, `Shared/src/DbDataKit.Testing.Ports`, used by every suite, the Gateway's included; ports from 20000 to
-   29999 (the console's former range), never twice in one process.
-2. A copy of the helper in each product's tests, each with its own range.
-3. One shared helper that binds port 0 and lets it go, as before, with the retry of `StartAsync` as the only defence.
-
-**Recommendation.** Option 1: CLAUDE.md keeps shared code in `Shared/`, and a range below the outgoing ports removes the commonest way a port is
-taken on Windows.
-
-### CI-P40: a comment marks a test listener that is kept on purpose (default, awaiting the owner)
-
-**Context.** `scripts/check_test_ports.py` fails on a test source that binds port 0, since that is how a port was found and then let go.
-
-**Scenario.** `ServerStartupTests.Hold` binds a port and keeps its listener, so the test sees the server refuse that port. The line carries a
-comment with the word `held` (or `kept`), and the check lets it through. A new test that binds port 0 to read a number and closes the listener
-has no such comment and fails the check, naming the file and line.
-
-**Options.**
-
-1. As built (the default): the mark is a comment beside the listener.
-2. A list of allowed files and lines in `scripts/`, which a reviewer sees change.
-
-**Recommendation.** Option 1: the reason stays beside the code it explains, and moves with it.
-
-### CI-P41: how the check of fixed sleeps in tests decides what is a wait (default, awaiting the owner)
-
-**Context.** `scripts/check_test_waits.py` counts the `Thread.Sleep` and `Task.Delay` calls of the C# tests that stand for "long enough", and
-in the browser stories (`*.spec.ts`) a `new Promise((resolve) => setTimeout(resolve, ...))` or a `waitForTimeout(...)`. The files that still hold
-some would be in `scripts/test_waits_baseline.txt`, which only shrinks and is now empty.
-
-**Scenario.** A test polls a run's status every 100 ms until a deadline: the sleep is the body of a loop, so it is a wait on the event and is not
-counted. A test races `Task.Delay(30s)` against the event in `Task.WhenAny`: the delay is a bound, not counted. A fake job sleeps 2 s because
-the test needs a job that takes time: the line says `// on purpose: ...` and is not counted. A new `await Task.Delay(500)` before an assert is
-counted, and the check fails for its file. In a story, `await page.waitForTimeout(3000)` after a command is counted; opening the page again
-until it shows the change (`expect(async () => { await page.goto(...); ... }).toPass()`) is not, and neither is a timer raced in `Promise.race`.
-
-**Options.**
-
-1. As built (the default): a sleep in a loop or raced in `Task.WhenAny` or `Promise.race` is not counted; an allowed sleep says `on purpose` and why, beside it;
-   the sleeps not yet replaced are a shrinking baseline of counts per file.
-2. A list of allowed sleeps in a file of `scripts/`, and no baseline: the check runs only once every sleep is replaced.
-
-**Recommendation.** Option 1: the check guards new code now, and the baseline shows what is left by suite.
-
-### CI-P42: what the flake list takes in, and what the promotion report counts as listed (default, awaiting the owner)
-
-**Context.** `docs/ci-flakes.md` is filled from reruns and from the retry reports; the promotion run's report (`scripts/promotion.py report`)
-marks each retried test by whether the list names it.
-
-**Scenario.** `ModuleReferenceRulesTests(module: "Views")` failed twice in one job in four runs, on a branch that broke it: it is not a flake and
-gets no entry. A retried `A_plan_run_with_parallel_3_ends_with_the_same_data...` counts as listed, because the entry shortens it to
-`A_plan_run_with_parallel_3...`. The report goes with the promotion run, twice a day, which stands for the "weekly run" of the flake rules.
-
-**Options.**
-
-1. As built (the default): an entry only for a failure that passed on its retry or rerun; a test counts as listed when its method name is in the
-   list, or begins with a name the list shortens with `...`; the promotion run's report is the weekly report.
-2. Entries for every failure a rerun followed, flaky or not, and an exact name match.
-
-**Recommendation.** Option 1: the list stays the list of flakes, and shortened names keep its rows readable.
-
-### CI-P43: the console holds a build it stages in `prod` without serving it (default, awaiting the owner)
-
-**Context.** The Runner activates every staged version that nothing holds once each live instance has prepared it. A console deploy to `prod`
-without `serve` (the Designer's **Build and stage for prod**) was therefore served a moment later, with no preflight. The console now stages it
-with a hold; `docs/publishing.md` and `docs/authoring-metadata.md` describe that as built.
-
-**Scenario.** Ana presses **Build and stage for prod**: the version stays staged and held until an administrator activates it or a deploy with
-`serve` runs its preflight. She presses **Build and stage for dev**: the Runner activates it in `dev` once it is prepared, as before.
-
-**Options.**
-
-1. As built (the default): the hold in `prod` only.
-2. The hold in every channel, so a staged build reaches no channel until someone activates it.
-
-**Recommendation.** Option 1: the preflight rule is about `prod`, and option 2 would change how every staged build reaches `dev`.
+None open.
 
 ## Open designs
 

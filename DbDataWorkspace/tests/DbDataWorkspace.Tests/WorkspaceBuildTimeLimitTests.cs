@@ -120,6 +120,6 @@ public sealed class WorkspaceBuildTimeLimitTests : IDisposable
         public BuildAnswer ShowPlan(string root, string? plan, string? connection, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer NewView(string view, string root, string name, string? title, CancellationToken cancellationToken) => throw new NotSupportedException();
         public BuildAnswer ValidateViews(string view, string root, IReadOnlyList<string> files, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public BuildAnswer Seed(string root, int seed, int? scale, string? file, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public BuildAnswer Seed(string root, string scratch, int seed, int? scale, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }
