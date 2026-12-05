@@ -57,9 +57,7 @@ public sealed class ChannelConnectionOnRunnerTests
             var package = WritePackage(Path.Combine(root, "package"));
             await RealProcess.RunAsync(runner, "package", "install", Path.Combine(package, "package.yaml"), Path.Combine(package, "files"), "--channel", Channel, "--repo", runnerDirectory);
             var code = Programs.CodeIn(await RealProcess.RunAsync(runner, "server", "pair", "--repo", runnerDirectory, "--max-role", "admin"));
-            var runnerUrl = new Uri($"https://127.0.0.1:{Programs.FreePort()}");
-            runnerProcess = RealProcess.Start(runner, ["server", "run", "--repo", runnerDirectory, "--listen", runnerUrl.AbsoluteUri.TrimEnd('/'), "--channels", "prod,dev,test"]);
-            await runnerProcess.WaitUntilAsync(new Uri(runnerUrl, "/health"), TimeSpan.FromSeconds(90));
+            (runnerProcess, var runnerUrl) = await RealProcess.StartRunnerAsync(runner, runnerDirectory, ["--channels", "prod,dev,test"]);
 
             var consoleDirectory = Path.Combine(root, "console");
             console = ConsoleHost.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));

@@ -25,21 +25,17 @@ public sealed class ConnectionsAcrossServersTests : IAsyncLifetime
     private string edgeDirectory = null!;
     private string coreDirectory = null!;
 
-    /// <summary>A Gateway of its own directory with a management listener, a certificate of its own and the data sources given (file name and text); its pairing code and the address of its management API.</summary>
-    private async Task<(string Code, Uri Url, RealProcess Process)> StartGatewayAsync(string directory, IReadOnlyDictionary<string, string>? environment, params (string Name, string Text)[] sources)
+    /// <summary>A Gateway of its own directory with a management listener, a certificate of its own and the data sources given (file name and text), answering; its pairing code and the address of its management API.</summary>
+    private static async Task<(string Code, Uri Url, RealProcess Process)> StartGatewayAsync(string directory, IReadOnlyDictionary<string, string>? environment, params (string Name, string Text)[] sources)
     {
-        var gateway = Programs.Gateway;
         Directory.CreateDirectory(Path.Combine(directory, "config", "connections"));
         Directory.CreateDirectory(Path.Combine(directory, "config", "gateway"));
         File.WriteAllText(Path.Combine(directory, "config", "server.yaml"), "schemaVersion: 2\ntls: { mode: selfSigned }\n");
         File.WriteAllText(Path.Combine(directory, "config", "gateway", "auth.yaml"), "jwt:\n  signingKey: servers-e2e-signing-key-0123456789abcdef\n  audience: api://servers-e2e\n");
         foreach (var (name, text) in sources) File.WriteAllText(Path.Combine(directory, "config", "connections", name + ".yaml"), text);
-        var management = Programs.FreePort();
-        var code = Programs.CodeIn(await RealProcess.RunAsync(gateway, "server", "pair", "--repo", directory, "--max-role", "admin"));
-        var process = RealProcess.Start(gateway, ["server", "run", $"--Gateway:DataDirectory={directory}", $"--Gateway:FlightSql:Listen=https://127.0.0.1:{Programs.FreePort()}", $"--Gateway:Public:Listen=https://127.0.0.1:{Programs.FreePort()}",
-            "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{management}", "--Gateway:Management:LocalChannel=false"], environment: environment);
-        started.Add(process);
-        return (code, new Uri($"https://127.0.0.1:{management}"), process);
+        var code = Programs.CodeIn(await RealProcess.RunAsync(Programs.Gateway, "server", "pair", "--repo", directory, "--max-role", "admin"));
+        var (process, url) = await RealProcess.StartGatewayAsync(directory, environment);
+        return (code, url, process);
     }
 
     public async ValueTask InitializeAsync()
@@ -48,11 +44,18 @@ public sealed class ConnectionsAcrossServersTests : IAsyncLifetime
         var consoleDirectory = Path.Combine(root, "console");
 
         // two Gateways: the edge one has a data source made by hand, the core one has none
-        var edge = await StartGatewayAsync(edgeDirectory, null, ("erp",
+        var startingEdge = StartGatewayAsync(edgeDirectory, null, ("erp",
             "# the ERP reader\nschema: connection/1\nname: erp\nengine: sqlserver\naddress: { host: localhost, database: Erp }\nauth: { mode: sql, user: reader, password_secret: 'env:ERP_DB_PASSWORD' }\nextensions:\n  gateway:\n    allow_writes: false\n"));
         // the core one has the variable the data source's login names, so an administrator can bind it there (plan 30 PB02)
-        var core = await StartGatewayAsync(coreDirectory, new Dictionary<string, string> { ["ERP_DB_PASSWORD"] = "not-a-real-password" });
-        await Task.WhenAll(edge.Process.WaitUntilAsync(new Uri(edge.Url, "/health/live"), TimeSpan.FromSeconds(90)), core.Process.WaitUntilAsync(new Uri(core.Url, "/health/live"), TimeSpan.FromSeconds(90)));
+        var startingCore = StartGatewayAsync(coreDirectory, new Dictionary<string, string> { ["ERP_DB_PASSWORD"] = "not-a-real-password" });
+        try { await Task.WhenAll(startingEdge, startingCore); }
+        finally
+        {
+            // a Gateway that answered is ended with the test even when the other did not
+            foreach (var starting in new[] { startingEdge, startingCore })
+                if (starting.IsCompletedSuccessfully) started.Add(starting.Result.Process);
+        }
+        var (edge, core) = (startingEdge.Result, startingCore.Result);
 
         console = ConsoleHost.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
         await console.StartAsync();

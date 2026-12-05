@@ -42,33 +42,48 @@ public sealed class ConsoleOneAccountTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(root);
-        var homePort = FreePort();
-        homeUrl = $"http://127.0.0.1:{homePort}";
         var db = StateDatabase.OpenModules(Path.Combine(root, "home.db"), DbDataKit.Identity.IdentityHomeState.Modules);
         homeUsers = new IdentityUserStore(db);
         directory = new HomeDirectory(db);
         var clients = new OidcClients(db);
         var keys = new SigningKeys(db, new Mask());
-        var provider = new OpenIdProvider(db, homeUsers, directory, clients, keys, homeUrl);
-        var builder = WebApplication.CreateSlimBuilder();
-        builder.WebHost.UseUrls(homeUrl);
-        var homeApp = builder.Build();
-        homeApp.MapOpenIdProvider(provider, keys, new OpenIdHostOptions(c => c.Request.Headers["X-Signed-In-User"].FirstOrDefault()));
-        await homeApp.StartAsync();
+        var homeApp = await TestPorts.StartAsync(() =>
+        {
+            homeUrl = $"http://127.0.0.1:{FreePort()}";
+            var provider = new OpenIdProvider(db, homeUsers, directory, clients, keys, homeUrl);
+            var builder = WebApplication.CreateSlimBuilder();
+            builder.WebHost.UseUrls(homeUrl);
+            var built = builder.Build();
+            built.MapOpenIdProvider(provider, keys, new OpenIdHostOptions(c => c.Request.Headers["X-Signed-In-User"].FirstOrDefault()));
+            return built;
+        });
         started.Add(homeApp);
         home = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
 
-        var port = FreePort();
-        var made = clients.Register("Console", [$"https://localhost:{port}" + ConsoleFederation.CallbackPath], confidential: true);
         server = await PairableServer.StartAsync(instanceId: ServerId);
         var consoleDirectory = Path.Combine(root, "console");
         Directory.CreateDirectory(consoleDirectory);
-        app = ConsoleHost.Build(
-            new ConsoleSettings(consoleDirectory, new Uri($"https://localhost:{port}"), Home: new IdentityHomeSettings(new Uri(homeUrl), made.Client.ClientId, made.Secret, "console-a")),
-            ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
-        await app.StartAsync();
+        // the console's client is registered at the home for the console's address: a start that loses its port to another program removes that client,
+        // so the home keeps one, and starts again on a new port with a new one
+        var consoleStart = await TestPorts.StartAsync(
+            () =>
+            {
+                var port = FreePort();
+                var made = clients.Register("Console", [$"https://localhost:{port}" + ConsoleFederation.CallbackPath], confidential: true);
+                var built = ConsoleHost.Build(
+                    new ConsoleSettings(consoleDirectory, new Uri($"https://localhost:{port}"), Home: new IdentityHomeSettings(new Uri(homeUrl), made.Client.ClientId, made.Secret, "console-a")),
+                    ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
+                return (App: built, Port: port, made.Client.ClientId);
+            },
+            attempt => attempt.App.StartAsync(),
+            async attempt =>
+            {
+                clients.Remove(attempt.ClientId);
+                await attempt.App.DisposeAsync();
+            });
+        app = consoleStart.App;
         started.Add(app);
-        console = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, ServerCertificateCustomValidationCallback = (_, _, _, _) => true }) { BaseAddress = new Uri($"https://localhost:{port}") };
+        console = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, ServerCertificateCustomValidationCallback = (_, _, _, _) => true }) { BaseAddress = new Uri($"https://localhost:{consoleStart.Port}") };
         await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(ServerRole.Admin | ServerRole.Operator | ServerRole.Author | ServerRole.Approver), "Server A", default);
         users = app.Services.GetRequiredService<IUserAccounts>();
         sessions = app.Services.GetRequiredService<ISessionStore>();

@@ -71,6 +71,50 @@ internal sealed class RealProcess : IAsyncDisposable
         return started;
     }
 
+    /// <summary>
+    /// A Runner server on a port of its own (<c>server run --repo &lt;directory&gt; --listen https://127.0.0.1:&lt;port&gt;</c> and <paramref name="more"/>),
+    /// started through <see cref="StartOnFreePortsAsync"/> and answering at <c>/health</c>; returns it and its address.
+    /// </summary>
+    public static async Task<(RealProcess Process, Uri Url)> StartRunnerAsync(string dll, string directory, IEnumerable<string>? more = null, IReadOnlyDictionary<string, string>? environment = null, TimeSpan? timeout = null) =>
+        await StartOnFreePortsAsync(
+            () => new Uri($"https://127.0.0.1:{Programs.FreePort()}"),
+            url => Start(dll, ["server", "run", "--repo", directory, "--listen", url.AbsoluteUri.TrimEnd('/'), .. more ?? []], environment: environment),
+            url => new Uri(url, "/health"),
+            timeout ?? TimeSpan.FromSeconds(90));
+
+    /// <summary>
+    /// A Gateway server of its own data folder with its three listeners on ports of their own and its management API on (<c>server run</c> with the
+    /// listeners on the command line), started through <see cref="StartOnFreePortsAsync"/> and answering at <paramref name="health"/> on the
+    /// management listener; returns it and the management listener's address.
+    /// </summary>
+    public static async Task<(RealProcess Process, Uri Management)> StartGatewayAsync(string directory, IReadOnlyDictionary<string, string>? environment = null, string health = "/health/live", TimeSpan? timeout = null)
+    {
+        var (process, ports) = await StartOnFreePortsAsync(
+            () => (Flight: Programs.FreePort(), Public: Programs.FreePort(), Management: new Uri($"https://127.0.0.1:{Programs.FreePort()}")),
+            ports => Start(Programs.Gateway, ["server", "run", $"--Gateway:DataDirectory={directory}", $"--Gateway:FlightSql:Listen=https://127.0.0.1:{ports.Flight}",
+                $"--Gateway:Public:Listen=https://127.0.0.1:{ports.Public}", "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen={ports.Management.AbsoluteUri.TrimEnd('/')}",
+                "--Gateway:Management:LocalChannel=false"], environment: environment),
+            ports => new Uri(ports.Management, health),
+            timeout ?? TimeSpan.FromSeconds(90));
+        return (process, ports.Management);
+    }
+
+    /// <summary>
+    /// Starts a server that the test expects to end (a start refused at its join step, say) and waits for its end; when it ended because a port it
+    /// was given was held by another program (<see cref="LostAPort"/>), <paramref name="start"/> starts it again on new ports, up to
+    /// <see cref="DbDataKit.Testing.TestPorts.Attempts"/> times. Returns the program and its exit code (-1 when it still runs after <paramref name="timeout"/>).
+    /// </summary>
+    public static async Task<(RealProcess Process, int Exit)> StartUntilItEndsAsync(Func<RealProcess> start, TimeSpan timeout)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var started = start();
+            var exit = await started.WaitForExitAsync(timeout);
+            if (exit == -1 || !started.LostAPort || attempt == DbDataKit.Testing.TestPorts.Attempts) return (started, exit);
+            await started.DisposeAsync();
+        }
+    }
+
     /// <summary>Runs a command of the program to its end and returns what it printed; a command that does not exit 0 fails the test with its output.</summary>
     public static async Task<string> RunAsync(string dll, params string[] arguments) => await RunWithInputAsync(dll, null, arguments);
 
@@ -100,16 +144,68 @@ internal sealed class RealProcess : IAsyncDisposable
     /// <summary>Waits until the address answers (a server's health), or fails with what the program printed.</summary>
     public async Task WaitUntilAsync(Uri url, TimeSpan timeout)
     {
+        if (!await AnswersAsync(url, timeout)) Assert.Fail($"The server exited with {process.ExitCode} before it answered at {url}:\n{Output}");
+    }
+
+    /// <summary>True once the address answers; false when the program ended first (its output read to the end). A program that neither answers nor ends within <paramref name="timeout"/> fails the test.</summary>
+    private async Task<bool> AnswersAsync(Uri url, TimeSpan timeout)
+    {
         using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true });
         var until = DateTime.UtcNow + timeout;
         while (DateTime.UtcNow < until)
         {
-            if (process.HasExited) Assert.Fail($"The server exited with {process.ExitCode} before it answered at {url}:\n{Output}");
-            try { if ((await http.GetAsync(url)).IsSuccessStatusCode) return; }
+            if (process.HasExited)
+            {
+                process.WaitForExit();   // lets the output readers finish
+                return false;
+            }
+
+            try { if ((await http.GetAsync(url)).IsSuccessStatusCode) return true; }
             catch (HttpRequestException) { }
             await Task.Delay(250);
         }
         Assert.Fail($"The server did not answer at {url} within {timeout.TotalSeconds:0} s:\n{Output}");
+        return false;
+    }
+
+    /// <summary>
+    /// What a program of the suite prints when a port it was given is held by another program: its startup sequence's summary of a failed ports step
+    /// ("The start failed at the ports step: Port 21043 cannot be bound"), or the listener's own error where no startup sequence reports it (Kestrel's
+    /// "address already in use", the socket's message on Windows).
+    /// </summary>
+    private static readonly Regex PortTaken = new(@"start failed at the ports step|address already in use|Only one usage of each socket address", RegexOptions.IgnoreCase);
+
+    /// <summary>The program ended because a port it was given was held by another program (<see cref="PortTaken"/>).</summary>
+    public bool LostAPort => process.HasExited && PortTaken.IsMatch(Output);
+
+    /// <summary>
+    /// Starts a server on ports from <see cref="Programs.FreePort"/> and waits until it answers. A port is free only when it is handed out, so another
+    /// program can bind it before the server does; the server then ends at its ports step, and this starts it again on new ports, up to
+    /// <see cref="DbDataKit.Testing.TestPorts.Attempts"/> times. <paramref name="ports"/> takes the ports each time it is called (and writes again
+    /// anything that names them, such as a settings file), <paramref name="start"/> starts the program on them and <paramref name="answersAt"/> is the
+    /// address that answers once it is up. Any other end, and the last lost port, fails the test with what the program printed.
+    /// </summary>
+    public static async Task<(RealProcess Process, T Ports)> StartOnFreePortsAsync<T>(Func<T> ports, Func<T, RealProcess> start, Func<T, Uri> answersAt, TimeSpan timeout)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var chosen = ports();
+            var started = start(chosen);
+            var url = answersAt(chosen);
+            bool answered;
+            try { answered = await started.AnswersAsync(url, timeout); }
+            catch (Exception)
+            {
+                await started.DisposeAsync();
+                throw;
+            }
+
+            if (answered) return (started, chosen);
+            var (code, output, lost) = (started.process.ExitCode, started.Output, started.LostAPort);
+            await started.DisposeAsync();
+            if (lost && attempt < DbDataKit.Testing.TestPorts.Attempts) continue;
+            Assert.Fail($"The server exited with {code} before it answered at {url}{(lost ? $", on new ports {attempt} times" : "")}:\n{output}");
+        }
     }
 
     /// <summary>Ends the program and what it started, and waits for it to be gone, so its ports are free again.</summary>
@@ -201,7 +297,8 @@ internal static class Programs
 
     /// <summary>
     /// A free port that no other test of this process was given (<see cref="DbDataKit.Testing.TestPorts.Free"/>): it is below the range the system
-    /// takes the local ports of outgoing connections from, so a client connection never holds it before the program started on it binds it.
+    /// takes the local ports of outgoing connections from, so a client connection never holds it before the program started on it binds it. Another
+    /// program can still bind it first, so a server started on it starts through <see cref="RealProcess.StartOnFreePortsAsync"/>.
     /// </summary>
     public static int FreePort() => DbDataKit.Testing.TestPorts.Free();
 

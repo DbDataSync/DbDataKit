@@ -1245,6 +1245,14 @@ Every suite takes the ports of the hosts its tests start the same way, through `
   times. An `HttpListener`, which cannot bind port 0, starts through `TestPorts.StartHttpListener`.
 - A test of a call to an address that does not answer uses `TestPorts.Unanswered(out port)`: a socket bound to port 0 that never listens, kept
   until the test ends.
+- A host whose start registers its address somewhere else first (a console's client at an identity home, with the console's address as its
+  redirect address) registers it inside `build` and removes it in the `dispose` of `TestPorts.StartAsync(build, start, dispose)`. A start that
+  loses its port then leaves nothing behind, and the next attempt registers the new address.
+- A program of the suite that a test starts as a process of its own (`DbDataKit.Server.Servers.Tests`) starts through
+  `RealProcess.StartOnFreePortsAsync`, or `StartRunnerAsync` and `StartGatewayAsync` for a Runner or a Gateway. When the program ends at its
+  ports step ("The start failed at the ports step: Port 21043 cannot be bound"), the helper starts it again on new ports, up to five times. A
+  program the test expects to end, such as a start refused at its join step, starts through `RealProcess.StartUntilItEndsAsync`, which does the
+  same for an end at the ports step.
 - `TestPorts.Free()` hands out ports between 20000 and 30000, below the range the system gives outgoing connections and port-0 binds (32768 and up
   on Linux, 49152 and up on Windows), each once per test process.
 
@@ -1254,6 +1262,7 @@ Every suite takes the ports of the hosts its tests start the same way, through `
 | --- | --- | --- |
 | `check_test_ports.py` names a line that `binds port 0` | a test finds a port by binding port 0 and letting it go, or keeps a listener without saying so | let the host bind port 0 itself, or use `TestPorts.Free()` with `TestPorts.StartAsync`; a fake service or a port held on purpose says `held` or `kept` in a comment on the line or the three above |
 | `error CS0234: The type or namespace name 'Testing' does not exist in the namespace 'DbDataKit'` in a project that compiles a test file of another project (`<Compile Include="..." Link="..." />`) | the linked file takes its ports through `TestPorts`, and the project that links it does not reference the helper | add `<DbDataKitReference Include="Testing.Ports" />` to the project that links the file (Build's unit tests link the Config.Git tests' `AuthenticatedGitServer.cs`) |
+| a test of `DbDataKit.Server.Servers.Tests` fails with `The server exited with 1 before it answered at https://127.0.0.1:<port>/health` and the program's output says `The start failed at the ports step` | the program was started with `RealProcess.Start` on a port from `Programs.FreePort()`, and another program bound the port first | start it through `RealProcess.StartOnFreePortsAsync` (or `StartRunnerAsync`, `StartGatewayAsync`), whose `ports` takes new ports and writes again any settings file that names them on each call |
 | a test host fails to start with `address already in use` on a port from `TestPorts.Free()` five times in a row | something on the machine holds many ports between 20000 and 30000, or the host was given the same fixed port by every attempt | `build` must take its ports from `TestPorts.Free()` again on each call; a port written into a file or a setting before `StartAsync` is not taken again |
 
 ### Waits in tests
