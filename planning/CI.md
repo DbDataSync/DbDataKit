@@ -130,7 +130,6 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-27 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-27" (first seen 2026-12-02, on the pull request of `work/runner`, #543, which does not change the Gateway): Gateway `ViewsModuleTests.A_gateway_with_no_delivery_channels_enqueues_by_the_kind_the_console_stored_and_sends_nothing_itself` (Windows) creates two subscriptions already due, calls `RunPassAsync` and finds the first one's `LastOutcome` still null where `sent` is expected. Cause not known; one guess to check first is that the gateway's own scheduled pass claimed the subscription in the same moment, so the test's pass saw nothing due and the other pass had not recorded its outcome yet. Find where the outcome goes (the log, the subscription's row, the delivery store) and make the test wait on the outcome it means rather than on one pass; a worker with high reasoning effort does it | none | S | the cause is named in the fix's commit; the test passes 20 runs in a row in the Windows loop job (`test-loop.yml`) or, before that exists, the fix is explained from the log; its entry says "fix merged" |
 | CI-28 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-28" (first seen 2026-12-02, on the pull request of `work/sandbox`, #552): in the job `sandbox-wslc`, the wslc probe run as the service `WslcProbe` under a local account with its session storage in the account's profile stopped writing after its container timings, so `session.Terminate()` of the wslc SDK (`Program.cs` of `DbDataKit.Sandbox.WslcProbe`) is the first step to suspect; the service ran until `Wait-Service` gave up at 600 s. Windows servicing (Windows Modules Installer) ran on the runner at the same time. Find whether `Terminate` hangs, give the step a timeout of its own that writes what it was waiting on into the report, and make the check fail with that line rather than after 600 s | none | S | the cause is named in the fix's commit, or the probe reports the step that hung; its entry says "fix merged" |
 | CI-32 | GitHub has started none of this repository's scheduled workflows since 2026-12-02 04:23 UTC (Promotion, Status page, Backup branch cleanup, the Build conformance run), and turning each workflow off and on again did not help. Until it is fixed, a Claude scheduled task ("DbDataKit: start promotion, status and branch cleanup", 03:41 and 15:41 UTC) starts Promotion with the same check as its `start` job, and dispatches Status page and Backup branch cleanup. Find why the schedules stopped (the default branch's workflow files, the repository's Actions settings, GitHub's own notices on inactive or throttled schedules) and fix it; then remove the scheduled task, and say in `docs/ci-lessons.md` what stopped the schedules | none | S | each scheduled workflow has started on its own schedule for two days in a row (the runs' `event` is `schedule`), and the Claude scheduled task is deleted |
-| CI-43 | The status page measures how the work goes, so a change to the working instructions can be judged: (1) where each new task row comes from, by the commit that added it (an owner's answer, a CI or flake fix, a task's own follow-up, a planning commit for new work); (2) the share of answered proposals whose answer was what was built ("confirmed", "as built") against another option; (3) for each batch pull request into `next`, the time from its branch's first push to its merge and the number of CI runs it took; (4) the time a commit of `next` waits for `main`, and the promotion runs that failed; (5) each task's lead time from the first commit on its branch to `main`, and the tasks per batch. Each is a weekly number with a chart, from git history and the GitHub API only (nothing anyone fills in). Every commit that changes the working instructions (`CLAUDE.md`, `planning/ROLES.md`, `.claude/agents/*.md`) is marked, with each measure for the 14 days before and after it | none | M | a script test with a fixture history gives the expected weekly numbers and the before/after table for a marked commit; the status page run on `next` shows the five measures |
 | CI-44 | After `test-loop.yml` reaches `main`, run the loop on Windows for the console's `ConsoleDeployTests` (the console's prod hold and the wait for the Runner's `ready`), CI-17's port helpers (`TestPorts` in the changed suites: Delivery, XmlaForwarder, Web, Config.Git, Identity `OpenIdFlowTests`, Hosting.Startup, Upgrade, the console's, Runner's and Workspace's `ServerStartupTests`, the Gateway's `DevelopmentModeTests` and `GroupStateTests`) and CI-19's changed waits (the Runner's `RunnerHarness.TicksAsync` classes, the Gateway's `McpApprovalTests` and `AppsModuleTests`, and each class whose sleeps left `scripts/test_waits_baseline.txt`), 20 runs each; a failure reopens its cause. First, a run on a passing test and one on a test made to fail every other run show that the loop reports N passes and the failures with their output | none | S | each named class passes 20 runs in the loop on `windows-latest`, the runs named in the commit that records them; a class that fails has an entry in `docs/ci-flakes.md` naming the task that fixes it |
 | CI-45 | **The flakes found in the month's reruns, fixed by cause.** The entries of `docs/ci-flakes.md` that name CI-45, grouped by what looks like one cause each: (1) a fake recorder read while it is written: Delivery `EmailChannelTests` (as the `DataChangeNotifierTests` entry); (2) telemetry on Windows: Hosting `OutboundHostTests.The_telemetry_endpoint_is_added...` finds no export; (3) the Runner scheduler on SQLite on Windows: `SchedulerTests` "Gave up waiting for N runs" (check against CI-18's SQLite setting first); (4) the Gateway on Windows: `AppsModuleTests` (500), `ViewsModuleTests` (a widget stopped at 30 s; a statement's record), `HostingEndpointTests` (access denied to a path), `EndToEndTests.Many_handshakes...` (socket buffer space); (5) one cause each: Build `ApplyConformanceTests` and `PlanLowererTests`, the Build templates conformance's testenv start, Apps.Bundling `SandboxedBuildTests`, Config.Git `GitRemotePusherTests`, Runner.Execution `TaskExecutorTests` (exit 137), Secrets.Windows `DpapiKeyProtectorTests`, the console's `ConsoleFederationTests`, Views `WidgetSchemaTests`, Runner `RunnerMetadataTests`, Sync `FlightSqlIntegrationTests`; (6) two jobs near their limits, not flaky tests: Build's runtime package on Windows (20 minutes, the conformance build) and the console's browser stories (30 minutes): a pull-request job never gets a raised limit, so what they build or run is pruned or split. Each cause is found and fixed, never skipped or given a longer wait without a reason; a worker with high reasoning effort does it, one group per branch | none | L | each entry that names CI-45 says "fix merged" with its cause, and each Windows one passes 20 runs in `test-loop.yml` |
 
@@ -220,6 +219,78 @@ with a hold; `docs/publishing.md` and `docs/authoring-metadata.md` describe that
 2. The hold in every channel, so a staged build reaches no channel until someone activates it.
 
 **Recommendation.** Option 1: the preflight rule is about `prod`, and option 2 would change how every staged build reaches `dev`.
+
+### CI-P44: which pull requests the status page counts as review pull requests, and what a CI round is (default, awaiting the owner)
+
+**Context.** The status page's "Review pull requests" measure (`docs/ci-lessons.md`, "How the work goes") was asked for the pull requests of
+`work/batch-*` and the runs of the workflow "Pull request". Both exist only since 2026-12-02, so they give no "before" weeks.
+
+**Scenario.** The reviewer merged `work/agenttools` into `main` on 2026-11-25 and `work/batch-16` into `next` on 2026-12-05. With the batch
+branches only, the 14 days before a change of the instructions made on 2026-12-01 hold no review pull request at all.
+
+**Options.**
+
+1. As built (the default): every merged pull request from a branch `work/*`, into `next` or into `main`, counts; a CI round is a head commit CI
+   ran on for the pull request (any workflow, event pull_request) plus each rerun.
+2. Only `work/batch-*` into `next`, and only the runs of "Pull request" (plus reruns); the measure starts on 2026-12-02.
+
+**Recommendation.** Option 1: it gives the baseline the owner asked for, and for a batch pull request it counts the same as option 2 (one
+"Pull request" run per push).
+
+### CI-P45: the origins of a task row beyond the four rules asked for (default, awaiting the owner)
+
+**Context.** The rules asked for were: an owner's answer, CI-found, a follow-up of another task, a `Planning:` commit, and unknown for the rest.
+Two kinds of commit fell into unknown: a session's planning commit that starts with the subject's slug (`APPHOSTING: the goal is ...`), and a
+commit that starts with the id of the row it adds (`<SLUG>-<n>: add the task row`). CI-found was read as a row of CI added by a message that
+names a flake or a fix (`Planning: two more CI flakes listed, fixed by ...`), so the planning commit that added this status page task to CI is new
+work.
+
+**Scenario.** On 2026-12-04 a session commits `APPHOSTING: one list of host names for the group` with a new row. With the asked rules alone it is
+unknown; as built it is new work.
+
+**Options.**
+
+1. As built (the default): both kinds count as new work; unknown is 2 of the 377 rows added up to 2026-12-05.
+2. Keep the four rules exactly; unknown grows to every slug-prefixed planning commit.
+3. Count a row moved from another subject under a new id (two INSTALLER rows moved to CI) as its own origin, "moved", instead of new work or
+   CI.
+
+**Recommendation.** Option 1, with option 3 if the owner wants moves kept out of new work.
+
+### CI-P46: how an answer is read against what was built (default, awaiting the owner)
+
+**Context.** The rework rate compares each answered proposal with the option it said was built. Proposals mark that option in different ways, and
+answers come in many forms (`"Confirmed" for P5, P6 ...; P11 "2"`, a body of bullets when the first line has none, `B`, `yes, as recommended`).
+
+**Scenario.** The owner answers `A` to a design question of SYNCAUTHORING whose options A and B were not built yet. As built, it counts as
+unknown, not as confirmed or changed. An answer "Go with your recommendations" counts the recommended option, compared with the built one.
+
+**Options.**
+
+1. As built (the default): the option marked "As built", "(the default)", "is built" or "(built)" is the built one; "as recommended", "your
+   recommendation(s)", "as proposed" and "yes" stand for the **Recommendation** option; "fine" and "as it is" count as confirmed; an answer that
+   names an option where none is marked built is unknown. Up to 2026-12-05: 194 confirmed, 79 changed, 93 unknown.
+2. Count a design question answered with its recommended option as confirmed, so fewer answers are unknown.
+
+**Recommendation.** Option 1: a design question changes nothing that was built, so it is not rework.
+
+### CI-P47: when a task's lead time starts and ends, and which time an event counts at (default, awaiting the owner)
+
+**Context.** Lead time is from the first commit on a task's branch to the commit on `main` that holds it. The branches are deleted when they merge,
+and the promotion run fast-forwards `main`, so neither shows in git alone.
+
+**Scenario.** A CI task's first commit was authored on 2026-12-05 at 01:39 UTC; `work/batch-16` merged it into `next` at 03:06; the Promotion
+run on that commit ended at 03:55. As built, its lead time is 2.3 hours, counted in the week of 2026-11-30.
+
+**Options.**
+
+1. As built (the default): the start is the author time of the first commit whose message starts with the task id; the end is the merge of a
+   pull request into `main`, the end of the first Promotion run that held a merge into `next`, or the commit itself when it was pushed to `main`.
+   Every event counts at its own commit time (a row at the commit that added it, a change of the instructions at its commit time), not at the
+   time it reached `next`.
+2. End at the merge into `next` (no API needed), and count the next-to-main wait only in its own measure.
+
+**Recommendation.** Option 1: it is what the row asked for, and option 2's number is already "Hours from first push to merge" plus the wait.
 
 ## Open designs
 

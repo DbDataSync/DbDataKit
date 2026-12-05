@@ -679,7 +679,7 @@ A push starts the product workflows as before: a push that changes **only** plan
 repository checks (their baselines, the list of branches to delete) starts no product suite. The list is `PRODUCT_IGNORE` in
 `scripts/ci_paths.py`, written as the `paths-ignore` of the `push` trigger of every product CI (`scripts/tests/test_ci_paths.py` keeps the
 workflows and the list equal). Every push to `next` also starts **Status page**, whatever it changed: a
-run of about 15 seconds with no build ("The status page"). The table:
+run of under a minute with no build ("The status page"). The table:
 
 | Changed path in a push | Product CIs (Build incl. its conformance groups, Gateway, Kit, Runner, Store, Sync, Workspace) | Shared CI, Distribution files | Repository checks | Planning work in progress |
 | --- | --- | --- | --- | --- |
@@ -1168,7 +1168,8 @@ push made with a workflow's token starts no workflow, so their pushes start no r
 the page at the next push to `next` or the next daily run.
 
 Each run checks out `next` with its history, runs `scripts/status_page.py` (Python, standard library
-only; no build and no engine) and adds one commit with the new `STATUS.md` on top of `status`. The run takes about 15 seconds. Runs never
+only; no build and no engine) and adds one commit with the new `STATUS.md` on top of `status`. The run takes under a minute, most of it in
+GitHub API calls. Runs never
 overlap: the concurrency group `status-page` lets one run at a time and cancels none. While one runs, GitHub keeps only the newest waiting run, so
 five pull requests merged in a minute cost two runs, and the second counts on the last of them. The checkout
 leaves out the contents of old files (`--filter=blob:none`, which `sparse-checkout` turns on), and the script fetches the old subject files the
@@ -1182,6 +1183,8 @@ branches merge into it. The page shows:
 - **Subjects:** each subject in the order of `planning/README.md`, with its index status, its open tasks by status and its open proposed decisions.
 - **Trend:** two Mermaid charts with one point per day, from the first commit of `planning/` to today. The first shows the tasks opened and closed
   each day. The second shows the open tasks at the end of each day. A table under them holds the same numbers.
+- **How the work goes:** five measures, one number per week with a chart each, and the 14 days before and after each change of the working
+  instructions ("How the work goes", below).
 - **Tests retried in the last 7 days:** the table the Tier 3 report shows ("The promotion run"), read from the retry reports.
 
 A task's status is the one `scripts/plan_status.py` prints, with two differences:
@@ -1193,6 +1196,50 @@ A task's status is the one `scripts/plan_status.py` prints, with two differences
 The trend reads every first-parent commit of `next` that changed `planning/`, dated by when it landed. A task is opened on the day its row first
 appears in a subject's task table and closed on the day the row leaves it. A row leaves when the task merges, when it moves to another subject under
 a new id, or when it is dropped. The rows of the first commit of `planning/` are the backlog the trend starts with, not tasks opened that day.
+
+#### How the work goes
+
+This section shows whether a change to the working instructions (`CLAUDE.md`, `planning/ROLES.md`, `.claude/agents/*.md`) made the work go
+better. `scripts/status_measures.py` reads every number from the git history of `next` and from the GitHub REST API (`gh api`). Nobody fills
+anything in. The weeks start on Monday (UTC), from the week of the first commit of `planning/`.
+
+- **Where new task rows come from.** Each task row counts once, in the week of the commit that first added it to a subject file. The commit
+  decides its origin:
+  - The message says "answered by the owner": an owner's answer.
+  - The row is in `planning/CI.md` and the message names a flake or a fix, or the row names `docs/ci-flakes.md`: CI.
+  - The message starts with another task's id (`AGENTTOOLS-12: ...`): a follow-up of that task.
+  - The message starts with `Planning:`, with a subject's slug and a colon (`SANDBOX: ...`), or with the row's own id: new work.
+  - Anything else: unknown. The table shows how many, so a new kind of commit message shows up there.
+- **Answers that changed what was built.** Each proposal named by a commit `<ids>: answered by the owner: <answer>` counts once. Ranges such as
+  `CI-P4 to P12` count the proposals the commit removed. When the first line has no answer, the body is read part by part. The page compares
+  the answer with the proposal's text as it was before the commit:
+  - The answer names the option the proposal marked as built ("As built", "the default"), or says confirmed, as built, agreed or as it is:
+    confirmed.
+  - The answer names another option, or says something else: changed.
+  - The commit gives no answer, or the answer names an option and the proposal marks none as built: unknown.
+
+  "As recommended" and "yes" stand for the option under the proposal's **Recommendation**. The rate is changed against confirmed and changed.
+- **Review pull requests.** Each merged pull request from a branch `work/*` counts in the week it merged. Before `next` existed these went into
+  `main`. Three numbers come from each:
+  - The hours from the first commit of the branch to the merge.
+  - The CI rounds it took: each head commit CI ran on for the pull request, plus each rerun (API).
+  - The tasks it brought: the task ids at the start of its commits' messages.
+- **From next to main.** Each Promotion run on `next` that moved `main` gives the hours from the oldest pull request merge into `next` it
+  brought to the end of the run (API). The first run in the history is left out, because what `main` held before it is not known. The
+  Promotion runs on `next` that failed are counted in the week they started.
+- **Lead time of a task.** A task's commits are the ones whose message starts with its id. Its lead time is the days from its first commit to
+  the moment `main` held it:
+  - A pull request into `main` brought it: the merge.
+  - A pull request into `next` brought it: the end of the first Promotion run whose commit holds that merge.
+  - It was pushed straight to `main`: the commit itself.
+
+Under the weekly tables, each commit that changed the working instructions has a row with each measure for the 14 days before it and the 14
+days after it. A recent change has fewer days after it, and the row says how many. Changes that are close together share their days, so their
+rows overlap.
+
+The API reads are cached within a run and stop at 300 calls. A run makes about a hundred. When the API cannot be read, or `--repo` is not given,
+the page says so, and the numbers that need the API show –. The measures read from git still show. `python3 -I scripts/status_page.py
+--no-measures` leaves the section out.
 
 To see the page of your own checkout, without the retried tests:
 
