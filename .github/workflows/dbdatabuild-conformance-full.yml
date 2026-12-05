@@ -27,19 +27,27 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.ref }}
-      - name: Clock diagnostic
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: ./.github/actions/native-cache
+      - name: Prebuilt polyglot library
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/fetch-native.sh
+      - uses: ./.github/actions/duckdb-cache
+      - name: Pinned DuckDB engine
+        shell: bash
         working-directory: .
+        run: scripts/fetch-duckdb.sh
+      - run: dotnet build -c Release
+      - name: Start every engine (shared test engines)
+        working-directory: .
+        run: testenv/testenv.sh up mssql postgres mssql2025 oracle spark bigquery flight flight-tls
+      - name: Conformance tests
         run: |
-          lscpu | head -20; nproc; free -g; uname -a
-          cat /sys/devices/system/clocksource/clocksource0/current_clocksource || true
-          q(){ docker exec "$1" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P DbKit_Test_Pw1 -h -1 -Q "$2"; }
-          m(){ for i in 1 2 3; do s=$(date +%s%N); q "$1" "SET NOCOUNT ON; DECLARE @t DATETIME2=SYSUTCDATETIME(); WAITFOR DELAY '00:00:06'; SELECT DATEDIFF(ms,@t,SYSUTCDATETIME());"; e=$(date +%s%N); echo "$1 waitfor6 wall_ms $(( (e-s)/1000000 ))"; done
-             s=$(date +%s%N); q "$1" "SET NOCOUNT ON; DECLARE @t DATETIME2=SYSUTCDATETIME(); DECLARE @u DATETIME2=DATEADD(MILLISECOND,6000,SYSUTCDATETIME()); WHILE SYSUTCDATETIME() < @u WAITFOR DELAY '00:00:00.050'; SELECT DATEDIFF(ms,@t,SYSUTCDATETIME());"; e=$(date +%s%N); echo "$1 loop6 wall_ms $(( (e-s)/1000000 ))"; }
-          testenv/testenv.sh up mssql
-          m dbkit-test-mssql
-          testenv/testenv.sh up mssql postgres mssql2025 oracle spark bigquery flight flight-tls
-          m dbkit-test-mssql; m dbkit-test-mssql2025
-          docker logs dbkit-test-mssql 2>&1 | head -40
+          eval "$(../testenv/testenv.sh env dbdatabuild)"
+          bash "$GITHUB_WORKSPACE/scripts/test_retry.sh" vstest --results "${{ runner.temp }}/retry-results" -- dotnet test tests/DbDataBuild.Tests.Conformance -c Release --no-build
       - name: Stop the engines
         if: always()
         working-directory: .
