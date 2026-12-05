@@ -42,21 +42,7 @@ sync definition. The same sample data stands in for real data where an agent or 
 | SAMPLEDATA-5 | Sample deployments: deploying a version can choose "with sample data", a seed number and a scale; it loads the version's `samples/` into the source tables and the seeds as usual, and when the tables already hold rows it warns plainly and asks for a second confirmation, in every channel. | none | M | a test deploys a demo build project with sample data, and a browser story sees the warning and the second confirmation, in CI |
 | SAMPLEDATA-10 | The paste button of a Store entity's grid (`Shared/web/store-ui/README.md`, "The grid and pasted rows") also counts the values the paste clears: an empty cell of a row that is updated clears its value, and the button says so before anything is sent ("Update 3 rows, clearing 2 values") | none | S | a vitest of the paste grid: a paste of `EU \| Europe \| (empty) \| TRUE` over `EU \| Europe \| gold \| TRUE` shows "clearing 1 value"; the browser story of pasted rows checks the button's text, in CI |
 | SAMPLEDATA-11 | A pasted row whose key the Store cannot fill is marked before sending: when a key attribute has no default and is not generated, a row that leaves it empty (or a grid that does not show it) has its key cell marked "the key is needed to add or update a row", and the button does not send it; a key the Store fills is sent as it is now (`Shared/web/store-ui/README.md`, "The grid and pasted rows") | none | S | a vitest of the paste grid: an empty key with no default is marked and not sent, an empty key with a default is sent as an insert; in CI |
-
-## Proposed decisions
-
-### SAMPLEDATA-P16: whether the console's audit records a Sample tab's run (awaiting the owner)
-
-**Context.** The console records every write a person relays to a server as `relay.write`, except a POST whose last segment says it only checks or
-previews (`check`, `preview`, `sample` and the like, `ConsoleAuditTrail`). The Sample tab of a store project calls `POST .../store-sample`, which
-changes nothing (the draft is untouched), but its last segment is `store-sample`, so each run is recorded.
-
-**Scenario.** Ada opens the Sample tab of the store project `mdm` and tries seeds 1, 2 and 3. The console's Audit page shows three `relay.write`
-entries for her on the Workspace server, beside her commits and merges.
-
-**Options.** (a) Add `store-sample` to the segments that are not recorded, as `sample` is; (b) record it, as now.
-
-**Recommendation.** (a): it is a read, like the Build project's `sample` call, and an audit full of previews hides the changes.
+| SAMPLEDATA-12 | The console's audit trail does not record a store project's Sample tab: `store-sample` joins the last segments of a POST that only checks or previews (`check`, `preview`, `sample` and the others, `ConsoleAuditTrail`), so a run of `POST .../store-sample` relayed to the Workspace, which changes nothing in the draft, writes no `relay.write`; the list in `DbDataKit/README.md`, "The audit trail", names it. Example: Ada tries seeds 1, 2 and 3 on the Sample tab of the store project `mdm`, and the console's Audit page shows no entry for them, while her commits and merges are listed | none | S | a console test: a relayed `POST .../store-sample` writes no audit entry and a relayed commit still writes `relay.write`; in CI |
 
 ## Open designs
 
