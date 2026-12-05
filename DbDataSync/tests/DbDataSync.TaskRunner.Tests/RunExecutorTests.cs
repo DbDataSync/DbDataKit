@@ -32,6 +32,7 @@ public sealed class RunExecutorTests : IDisposable
     private readonly WorkQueueStore _workQueueStore;
     private readonly LogWriter _logWriter;
     private readonly RunExecutor _executor;
+    private readonly SecretStore _secretStore;
 
     public RunExecutorTests()
     {
@@ -46,14 +47,22 @@ public sealed class RunExecutorTests : IDisposable
         _workQueueStore = new WorkQueueStore(_stateDatabase);
         _logWriter = new LogWriter(_stateDatabase);
 
+        _secretStore = secretStore;
+        _executor = CreateExecutor(LocalState());
+    }
+
+    private LocalRunnerState LocalState() =>
+        new(_taskRunStore, _workQueueStore, _runLockStore,
+            new ChangeWatermarkStore(_stateDatabase), new VerificationResultStore(_stateDatabase), _logWriter,
+            new BulkLoadBatchStore(_stateDatabase), new Lazy<IInitialLoadEnqueuer>(() => new NeverCalledInitialLoadEnqueuer()));
+
+    private RunExecutor CreateExecutor(IRunnerState state)
+    {
         var driverRegistry = new DriverRegistry();
         driverRegistry.Register(new MsSqlDriver());
-
-        _executor = new RunExecutor(
-            _configRepository, driverRegistry, secretStore, new LibraryRegistry(_repoRoot).LoadAll(), _repoRoot,
-            new LocalRunnerState(_taskRunStore, _workQueueStore, _runLockStore,
-                new ChangeWatermarkStore(_stateDatabase), new VerificationResultStore(_stateDatabase), _logWriter,
-                new BulkLoadBatchStore(_stateDatabase), new Lazy<IInitialLoadEnqueuer>(() => new NeverCalledInitialLoadEnqueuer())),
+        return new RunExecutor(
+            _configRepository, driverRegistry, _secretStore, new LibraryRegistry(_repoRoot).LoadAll(), _repoRoot,
+            state,
             new LocalRunnerConfig(_configRepository, Author),
             Scripting.ForTests(_configRepository, _repoRoot),
             Path.Combine(_repoRoot, "state.db"));
@@ -590,10 +599,12 @@ public sealed class RunExecutorTests : IDisposable
             Targets = [new TableSpec { ConnectionName = "tgt", Database = "DW", Table = "Orders" }],
         }, Author);
 
+        var state = new WatchedRunnerState(LocalState());
         using var cancellation = new CancellationTokenSource();
-        var worker = _executor.ExecuteWorkerAsync("responsive", WorkerLanes.Uniform(1), cancellation.Token);
+        var worker = CreateExecutor(state).ExecuteWorkerAsync("responsive", WorkerLanes.Uniform(1), cancellation.Token);
 
-        await Task.Delay(TimeSpan.FromSeconds(1));
+        // the worker found its queue empty and is waiting out the interval: what is enqueued now only that wait can pick up
+        await state.ChangeLaneIdle.WaitAsync(TimeSpan.FromSeconds(30));
         var runId = _workQueueStore.Enqueue("responsive", RunKind.Primary, "main");
 
         // Claimed and finished well inside the 30s interval it was enqueued into — the run fails for

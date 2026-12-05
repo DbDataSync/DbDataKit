@@ -26,8 +26,12 @@ public sealed class ReplicationPlanner(
     ChangePollingGate gate,
     DriverRegistry driverRegistry,
     IScheduledReconcileEnqueuer reconciles,
-    ILogger logger) : IReplicationPlanner
+    ILogger logger,
+    TimeProvider? clock = null) : IReplicationPlanner
 {
+    // what "due" is measured against: the system clock, or a test's own so a cadence is crossed without waiting for it
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
     public async Task<bool> PlanAsync(string name, ReplicationTaskConfig task, IReadOnlyList<string> mappingNames, CancellationToken cancellationToken)
     {
         var enqueuedAny = task.Scheduling.Mode == ScheduleMode.Periodic
@@ -44,7 +48,7 @@ public sealed class ReplicationPlanner(
         string name, ReplicationTaskConfig task, IReadOnlyList<string> mappingNames, CancellationToken cancellationToken)
     {
         var lastStarts = state.GetLastPrimaryEnqueueByMapping(name);
-        var now = DateTimeOffset.UtcNow;
+        var now = _clock.GetUtcNow();
         var due = new List<string>();
 
         foreach (var mappingName in mappingNames)
@@ -64,7 +68,7 @@ public sealed class ReplicationPlanner(
         var lastStarts = state.GetLastPrimaryEnqueueByMapping(name);
         var lastAny = lastStarts.Count > 0 ? lastStarts.Values.Max() : (DateTimeOffset?)null;
 
-        if (!SchedulingEvaluator.IsDue(task.Scheduling, lastAny, DateTimeOffset.UtcNow))
+        if (!SchedulingEvaluator.IsDue(task.Scheduling, lastAny, _clock.GetUtcNow()))
             return false;
 
         return await EnqueueAsync(name, task, mappingNames, cancellationToken);
@@ -152,7 +156,7 @@ public sealed class ReplicationPlanner(
             return false;
 
         var lastReconcile = state.GetLastReconcileEnqueueByMapping(name);
-        var now = DateTimeOffset.UtcNow;
+        var now = _clock.GetUtcNow();
 
         // "Since forever" (DateTimeOffset.MinValue) for a mapping that has never been swept — the same
         // "never run before, due immediately" posture SchedulingEvaluator.IsDue takes for a null last-run.

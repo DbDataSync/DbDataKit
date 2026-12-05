@@ -1272,16 +1272,36 @@ fast machine it is time the job spends doing nothing. The ways to wait:
 - **A fake clock.** A store whose expiry or lease reads the state database's clock is opened with a `FakeTimeProvider`, and the test advances it
   (`GatewayState.Open(dir, time: clock)` for the MCP approvals' expiry). Two stamps that must differ come from a clock the test moves too:
   Sync's state tests open the state database on a `SteppingClock`, which moves on one microsecond at each read and by `Advance(...)` where the
-  test means a gap, so "newest first" and "claimed after it was queued" hold on any machine.
+  test means a gap, so "newest first" and "claimed after it was queued" hold on any machine. Sync's planner takes a `TimeProvider` as its last
+  argument (`new ReplicationPlanner(..., logger, clock)`), so a test crosses a reconcile cadence by moving the clock ahead instead of waiting it out.
+- **The engine's own clock.** Two commits whose times must differ are not separated by a sleep: Sync's `MsSqlChangeTrackingVersionTimeTests`
+  commits again until the engine stamps a later time than the first commit's.
 - **A task or a signal the test controls**: a `TaskCompletionSource` the fake work sets when it starts, a file the test creates to let a task end.
+  Sync's `RunExecutorTests` wrap the runner state in `WatchedRunnerState`, which completes a task when the worker's change lane first finds its
+  queue empty, so work enqueued after that can only be claimed by the wait between passes.
+- **A row written in the past.** A test that needs a row older than a lease writes it through a second handle on the state opened on a clock that
+  far behind: the Runner's restart test registers the dead process's instance through `RunnerState.Open(..., time: behind)`.
+- **The page, in a browser story.** A story waits on what the page shows: an assertion that retries (`await expect(locator).toHaveText(...)`), or,
+  when a command wrote something the server reads on its next poll (a Gateway reads the group's definitions every second), the page opened again
+  until it shows it:
+
+  ```ts
+  await expect(async () => {
+    await page.goto(`${appsUrl}/apps/trusted/`)
+    await expect(page.locator('p.notice')).toContainText('Showing the default portal instead.', { timeout: 5_000 })
+  }).toPass({ timeout: 60_000 })
+  ```
+
+  What a publish through a Gateway's management API sends is served by that instance before the call returns, so nothing is waited for after it.
 
 A sleep that is the point of the test says so in a comment with the words `on purpose`: a check that something does not happen within a short
 time (a waiter still waiting while no slot is free, a service still serving), where no event says it never will; fake work that takes time; a
 pause that lets another thread go first in a test that passes either way.
 
 `scripts/check_test_waits.py` counts the fixed sleeps of every C# test file (a `Thread.Sleep` or `Task.Delay` that is not the body of a loop,
-not infinite and not marked `on purpose`). The files that had sleeps when the check was added are in `scripts/test_waits_baseline.txt` with
-their counts, and that list only shrinks.
+not infinite and not marked `on purpose`) and of every browser story, `*.spec.ts` (a `new Promise((resolve) => setTimeout(resolve, ...))` or a
+`waitForTimeout(...)` that is not the body of a loop, not raced in a `Promise.race` and not marked `on purpose`). The files that had sleeps when the
+check was added are in `scripts/test_waits_baseline.txt` with their counts, and that list only shrinks.
 
 | Signature | Cause | Fix |
 | --- | --- | --- |

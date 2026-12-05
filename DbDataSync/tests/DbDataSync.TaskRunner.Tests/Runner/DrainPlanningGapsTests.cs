@@ -82,6 +82,16 @@ public sealed class DrainPlanningGapsTests : IDisposable
         public Task<DateTimeOffset?> MapSourceTimeAsync(string connectionName, string sourceDatabase, string readerKind, string value, CancellationToken cancellationToken) => Task.FromResult<DateTimeOffset?>(null);
     }
 
+    /// <summary>The planner's clock: the system's until the test moves it ahead, so a cadence is crossed without waiting for it.</summary>
+    private sealed class Clock : TimeProvider
+    {
+        public TimeSpan Ahead { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow + Ahead;
+    }
+
+    private readonly Clock _clock = new();
+
     private (ReplicationPlanner Planner, ProtocolPlannerState State, FakeDrainQueue Queue, FakeLedger Ledger, Divides Divides) Create(bool withLedger = true)
     {
         var queue = new FakeDrainQueue();
@@ -89,7 +99,7 @@ public sealed class DrainPlanningGapsTests : IDisposable
         var divides = new Divides();
         var state = new ProtocolPlannerState(queue, ledger, withLedger ? ledger : null);
         var gate = new ChangePollingGate(new ChangeSourceResolver(_config, _drivers), new NoCounters(), state, NullLogger.Instance);
-        return (new ReplicationPlanner(_config, state, gate, _drivers, new EngineReconcileEnqueuer(_config, state, divides), NullLogger.Instance), state, queue, ledger, divides);
+        return (new ReplicationPlanner(_config, state, gate, _drivers, new EngineReconcileEnqueuer(_config, state, divides), NullLogger.Instance, _clock), state, queue, ledger, divides);
     }
 
     private static readonly SchedulingConfig NeverDue = new() { Mode = ScheduleMode.Continuous, FrequencySeconds = 3600 };
@@ -155,7 +165,7 @@ public sealed class DrainPlanningGapsTests : IDisposable
         // the sweep ends; no new rows, so no new sweep
         foreach (var row in queue.Rows) row.Status = "Done";
         await state.RefreshAsync(CancellationToken.None);
-        await Task.Delay(1100);
+        _clock.Ahead = TimeSpan.FromMinutes(1);    // the one-second cadence has passed many times over
         Assert.False(await planner.TickReconcileAsync("afterchange", task, ["orders"], CancellationToken.None));
     }
 
