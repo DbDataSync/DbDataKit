@@ -238,7 +238,7 @@ public static class McpTools
             async call =>
             {
                 var result = await pipeline.InvokeAsync(operation, CallerOf(call.Caller), call.Arguments, Approved.Instance, null, call.CancellationToken).ConfigureAwait(false);
-                return result.Error is { } error ? throw new McpArgumentException(error.Message) : result.Output!;
+                return result.Error is { } error ? throw new McpArgumentException(error.Text) : result.Output!;
             },
             Summary: summary,
             Check: effect ? (caller, arguments) => Refusal(operation, operations, pipeline, caller, arguments) : null);
@@ -255,7 +255,7 @@ public static class McpTools
         {
             var result = pipeline.InvokeAsync(operation, who, arguments, new Probe(operation, operations, who)).GetAwaiter().GetResult();
             return result.Error is { Kind: OperationErrorKinds.Pending } ? null
-                : result.Error?.Message ?? throw new InvalidOperationException($"'{operation.Name}' ran when it was only checked; an operation that changes something asks on the mcp module.");
+                : result.Error?.Text ?? throw new InvalidOperationException($"'{operation.Name}' ran when it was only checked; an operation that changes something asks on the mcp module.");
         }
         catch (ProbeRefusal refusal) { return refusal.Message; }
     }

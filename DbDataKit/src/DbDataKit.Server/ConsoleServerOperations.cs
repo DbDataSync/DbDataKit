@@ -117,7 +117,7 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
 
     /// <summary>
     /// Sends one call that the console's pipeline let through to the server, as the person the caller names, as that person is now, with the name of the MCP client an outside agent's call came
-    /// through, or the model provider of the built-in agent's. The server's refusal or failure comes back as a failure of the operation, in the server's words.
+    /// through, or the model provider of the built-in agent's. The server's refusal or failure comes back as a failure of the operation, in the server's words, with its code and diagnostics.
     /// </summary>
     private async Task<JsonObject> SendAsync(string instanceId, string noun, string verb, OperationCaller caller, JsonObject input, CancellationToken cancellation)
     {
@@ -130,11 +130,9 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
         var provider = caller.Connection == OperationConnection.EmbeddedAgent ? caller.Via : null;
         var (status, body) = await relay.CallOperationAsync(instance, user.Id, user.DisplayName, user.Role, noun, verb, input, cancellation, client, provider);
         if (status == 200 && body is JsonObject output) return output;
-        var error = body?["error"] is JsonValue value && value.TryGetValue<string>(out var text) ? text : $"{instance.Name} answered {status}.";
-        throw new OperationFailedException(status == 502 ? error : $"{instance.Name}: {error}")
-        {
-            Reason = status switch { 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, _ => null },
-        };
+        // the server's sentence, with the code and the diagnostics its failure carried, so the agent reads each problem on its line as on the server's own screen
+        throw OperationFailedException.FromAnswer(body, $"{instance.Name} answered {status}.", prefix: status == 502 ? null : $"{instance.Name}: ",
+            reason: status switch { 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, _ => null });
     }
 }
 
