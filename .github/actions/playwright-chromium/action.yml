@@ -9,7 +9,7 @@ description: >
 
 inputs:
   name:
-    description: The job's name for its packages (kit-playwright, build-playwright); the Playwright release is added to it.
+    description: The job's name for its packages (console-playwright, build-playwright); the Playwright release is added to it.
     required: true
   working-directory:
     description: The test folder whose node_modules holds Playwright (after npm ci).

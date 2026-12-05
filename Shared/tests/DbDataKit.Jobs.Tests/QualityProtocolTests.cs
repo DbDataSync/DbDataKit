@@ -40,7 +40,7 @@ namespace DbDataKit.Jobs.Tests
         private const string Dataset = QualityRecorder.Dataset;
 
         [Theory]
-        [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+        [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
         public async Task A_task_records_its_results_in_the_runners_quality_module_under_its_own_run_and_the_block_rules_are_the_stores(string engine)
         {
             using var h = new Harness(engine, remote: true);
@@ -66,7 +66,7 @@ namespace DbDataKit.Jobs.Tests
         }
 
         [Theory]
-        [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+        [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
         public void A_result_the_module_does_not_know_is_refused_and_nothing_is_written(string engine)
         {
             using var h = new Harness(engine, remote: true);

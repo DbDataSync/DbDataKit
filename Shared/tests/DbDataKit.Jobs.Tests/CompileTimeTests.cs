@@ -168,7 +168,7 @@ public sealed class CompileTimeTests
     }
 
     [Fact]
-    public async Task The_sample_jobs_of_the_kit_pass_the_analyzer_and_the_compiler()
+    public async Task The_sample_jobs_of_DbDataKit_Jobs_pass_the_analyzer_and_the_compiler()
     {
         var path = Path.Combine(Path.GetDirectoryName(Here())!, "SampleJobs.cs");
         var source = (await File.ReadAllTextAsync(path)).Replace("namespace DbDataKit.Jobs.Tests.Samples;", "namespace SampleJobsCheck;\nusing DbDataKit.Jobs;");

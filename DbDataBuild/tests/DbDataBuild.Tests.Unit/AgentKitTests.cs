@@ -69,12 +69,12 @@ public partial class AgentKitTests
     }
 
     [Fact]
-    public void The_kit_includes_every_schema_in_the_repository_unchanged()
+    public void The_agent_kit_includes_every_schema_in_the_repository_unchanged()
     {
         var repo = Directory.EnumerateFiles(Path.Combine(RepoRoot(), "schemas"), "*.json").Select(f => Path.GetFileName(f)).Order().ToList();
-        var kit = AgentKitCommand.Files().Where(f => f.Path.StartsWith("schemas/")).ToList();
-        Assert.Equal(repo, kit.Select(f => Path.GetFileName(f.Path)).Order());
-        foreach (var (path, content) in kit) Assert.Equal(File.ReadAllText(Path.Combine(RepoRoot(), path)).Replace("\r\n", "\n"), content);
+        var agentKit = AgentKitCommand.Files().Where(f => f.Path.StartsWith("schemas/")).ToList();
+        Assert.Equal(repo, agentKit.Select(f => Path.GetFileName(f.Path)).Order());
+        foreach (var (path, content) in agentKit) Assert.Equal(File.ReadAllText(Path.Combine(RepoRoot(), path)).Replace("\r\n", "\n"), content);
     }
 
     [Fact]

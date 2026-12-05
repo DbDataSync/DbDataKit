@@ -114,10 +114,10 @@ public class SourceAndCheckTests
     {
         using var t = new TempDir();
         var k = new KeyPair("k1");
-        var zip = TestKit.MakeZip(("a.txt", "x"));
-        TestKit.WriteRelease(t.Path, k, "1.0.0", zip);
-        TestKit.WriteRelease(t.Path, k, "1.2.0", zip);
-        TestKit.WriteRelease(t.Path, k, "2.0.0-beta.1", zip);
+        var zip = TestReleases.MakeZip(("a.txt", "x"));
+        TestReleases.WriteRelease(t.Path, k, "1.0.0", zip);
+        TestReleases.WriteRelease(t.Path, k, "1.2.0", zip);
+        TestReleases.WriteRelease(t.Path, k, "2.0.0-beta.1", zip);
         var d = await Checker(k).CheckAsync(new FolderReleaseSource(t.Path), ReleaseVersion.Parse("1.0.0"), new());
         Assert.Equal("1.2.0", d.Manifest!.Version);
         Assert.Equal(UpdateDecisionKind.UpdateAvailable, d.Kind);
@@ -130,7 +130,7 @@ public class SourceAndCheckTests
     {
         using var t = new TempDir();
         var k = new KeyPair("k1");
-        var (_, dir) = TestKit.WriteRelease(t.Path, k, "1.2.0", TestKit.MakeZip(("a", "x")));
+        var (_, dir) = TestReleases.WriteRelease(t.Path, k, "1.2.0", TestReleases.MakeZip(("a", "x")));
         var p = Path.Combine(dir, "release.json");
         File.WriteAllText(p, File.ReadAllText(p).Replace("\"revoked\": false", "\"revoked\": false ") + " ");
         var ex = await Assert.ThrowsAsync<UpdateVerificationException>(() => Checker(k).CheckAsync(new FolderReleaseSource(t.Path), ReleaseVersion.Parse("1.0.0"), new()));
@@ -143,7 +143,7 @@ public class SourceAndCheckTests
         using var t = new TempDir();
         var k = new KeyPair("k1");
         // A validly signed old release copied into the 9.0.0 folder (replay/rollback attempt).
-        var (_, dir) = TestKit.WriteRelease(t.Path, k, "1.0.0", TestKit.MakeZip(("a", "x")));
+        var (_, dir) = TestReleases.WriteRelease(t.Path, k, "1.0.0", TestReleases.MakeZip(("a", "x")));
         Directory.Move(dir, Path.Combine(t.Path, "9.0.0"));
         var ex = await Assert.ThrowsAsync<UpdateVerificationException>(() => Checker(k).CheckAsync(new FolderReleaseSource(t.Path), ReleaseVersion.Parse("1.0.0"), new()));
         Assert.Equal(VerificationFailure.VersionMismatch, ex.Failure);
@@ -154,7 +154,7 @@ public class SourceAndCheckTests
     {
         using var t = new TempDir();
         var k = new KeyPair("k1");
-        TestKit.WriteRelease(t.Path, k, "1.0.0", TestKit.MakeZip(("a", "x")));
+        TestReleases.WriteRelease(t.Path, k, "1.0.0", TestReleases.MakeZip(("a", "x")));
         var d = await Checker(k).CheckAsync(new FolderReleaseSource(t.Path), ReleaseVersion.Parse("1.4.0"), new());
         Assert.Equal(BlockReason.Downgrade, d.Reason);
     }
@@ -222,7 +222,7 @@ public class SourceAndCheckTests
     {
         using var t = new TempDir();
         var k = new KeyPair("k1");
-        var (_, dir) = TestKit.WriteRelease(t.Path, k, "1.2.0", TestKit.MakeZip(("a", "x")));
+        var (_, dir) = TestReleases.WriteRelease(t.Path, k, "1.2.0", TestReleases.MakeZip(("a", "x")));
         var d = await Checker(k).CheckAsync(new UrlReleaseSource(new Uri(Path.Combine(dir, "release.json"))), ReleaseVersion.Parse("1.0.0"), new());
         Assert.Equal("1.2.0", d.Manifest!.Version);
     }

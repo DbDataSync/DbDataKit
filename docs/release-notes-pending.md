@@ -155,6 +155,19 @@ release moves the entries into its notes and empties this file.
   | `dbdata:kit:console:signing-key` and `signing-key-next` (the console's identity) | `dbdatakit:server:identity:signing-key` and `signing-key-next` |
   | `secret list` with no prefix lists `dbdata:` | it lists `dbdatakit:` |
 <!-- secret-names:end -->
+- **Changed: `kit` is no longer a name of the control service.** The id goes wherever it was still read or written:
+  - CI: the suite `kit` is `console`. The pull request's and the promotion run's job `kit` is `console`, so its jobs show as `console / test
+    (ubuntu-latest)` where they showed `kit / test (ubuntu-latest)`; `scripts/affected.py` answers under `console`; the artifacts `kit-test-<os>`,
+    `kit-servers` and `kit-playwright` are `console-test-<os>`, `console-servers` and `console-playwright`. What to do: a filter, a saved search or a
+    script that names the old jobs or artifacts uses the new names.
+  - State: the login of a state database is `dbdatakit_console` for the program `dbdatakit` (or a scope with no service), as before; a scope that
+    records the service as `kit` is no longer read as the console and gets a login of its own (`dbdatakit_kit`). What to do: nothing for an installed
+    console, which records `dbdatakit`.
+  - Secrets: `scripts/rename_secret_names.py` no longer rewrites `dbdata:kit:console:signing-key` (the rename is done; the table above has the name),
+    and `scripts/check_secret_names.py` no longer looks for `DBDATAKIT_SECRET_DBDATA_KIT_`.
+  - `scripts/check_kit_name.py` fails on any tracked text that uses "kit" alone as a name ("Kit's tests", `kit-tests`, `KIT_DIR`, `KitEngines`,
+    `Kit\console`), and allows the kits that say which kit they are (DbDataKit, Build's agent kit, Slack's Block Kit). Test names changed with it:
+    the Jobs test package is `jobs-tests` (was `kit-tests`), the helper `JobsEngines` (was `KitEngines`).
 - **Changed: the Gateway's Windows service is `DbDataGateway`, and the four services have new descriptions.** `dbdatagateway service install` registers `DbDataGateway`, running as `NT SERVICE\DbDataGateway` (it was `dbdatagateway`). Windows compares service names without case and makes the account's SID from the upper-case name, so a Gateway registered by an earlier release is the same service with the same account, and `Start-Service dbdatagateway` still works. An MSI upgrade keeps the registration as it is; `dbdatagateway service install` from an elevated prompt updates its description, and `dbdatakit-full` registers it again under the new spelling on `scoop update`. The console, Gateway, Runner and Workspace services carry the descriptions listed in `docs/install.md`, "Service names, accounts and descriptions"; run each product's `service install` again to update an existing service. `dist.json` gives no service name for these four products any more: the installers read it from the suite's table.
 - **Changed: each service's systemd unit carries the same description as its Windows service, and each Windows service's display name is its
   service name (`DbDataGateway`, where an earlier Gateway showed `dbdatagateway`).** `systemctl status dbdatarunner` shows `DbDataKit runner: runs

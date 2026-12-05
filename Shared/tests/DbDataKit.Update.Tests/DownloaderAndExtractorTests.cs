@@ -111,7 +111,7 @@ public class DownloaderTests
     public async Task FolderSourceRelativeUrlResolvesUnderManifestFolder()
     {
         using var t = new TempDir();
-        var data = TestKit.MakeZip(("a", "b"));
+        var data = TestReleases.MakeZip(("a", "b"));
         var dir = Directory.CreateDirectory(Path.Combine(t.Path, "rel")).FullName;
         File.WriteAllBytes(Path.Combine(dir, "app.zip"), data);
         var manifestLoc = new Uri(Path.Combine(dir, "release.json"));
@@ -138,7 +138,7 @@ public class ExtractorTests
     {
         using var t = new TempDir();
         var zip = Path.Combine(t.Path, "z.zip");
-        File.WriteAllBytes(zip, TestKit.MakeZip(("ok.txt", "fine"), (name, "bad")));
+        File.WriteAllBytes(zip, TestReleases.MakeZip(("ok.txt", "fine"), (name, "bad")));
         var dest = Path.Combine(t.Path, "out");
         AssertUnsafe(() => ArchiveExtractor.Extract(zip, dest));
         Assert.False(File.Exists(Path.Combine(dest, "ok.txt")));
@@ -150,7 +150,7 @@ public class ExtractorTests
     {
         using var t = new TempDir();
         var zip = Path.Combine(t.Path, "z.bin");
-        File.WriteAllBytes(zip, TestKit.MakeZip(("app.exe", "x"), ("lib/a.dll", "y")));
+        File.WriteAllBytes(zip, TestReleases.MakeZip(("app.exe", "x"), ("lib/a.dll", "y")));
         ArchiveExtractor.Extract(zip, Path.Combine(t.Path, "out"));
         Assert.Equal("y", File.ReadAllText(Path.Combine(t.Path, "out", "lib", "a.dll")));
     }
@@ -160,7 +160,7 @@ public class ExtractorTests
     {
         using var t = new TempDir();
         var zip = Path.Combine(t.Path, "z.zip");
-        File.WriteAllBytes(zip, TestKit.MakeZip(("big.txt", new string('a', 100_000))));
+        File.WriteAllBytes(zip, TestReleases.MakeZip(("big.txt", new string('a', 100_000))));
         AssertUnsafe(() => ArchiveExtractor.ExtractZip(zip, Path.Combine(t.Path, "out"), new ExtractionLimits(MaxTotalBytes: 1000)));
         AssertUnsafe(() => ArchiveExtractor.ExtractZip(zip, Path.Combine(t.Path, "out"), new ExtractionLimits(MaxEntries: 0)));
     }

@@ -30,14 +30,14 @@ class TheRepositoryTests(unittest.TestCase):
         self.assertIn("Shared/src/DbDataKit.Jobs.Http/DbDataKit.Jobs.Http.csproj", projects)      # DbDataKit.Jobs
         self.assertIn("DbDataKit/src/DbDataKit.Server/DbDataKit.Server.csproj", projects)                     # the console
         self.assertIn("DbDataGateway/src/DbDataGateway.Server/DbDataGateway.Server.csproj", projects)         # the Gateway
-        for suite in ("shared", "kit", "gateway", "runner"):
+        for suite in ("shared", "console", "gateway", "runner"):
             self.assertTrue(self.http["suites"][suite]["run"], suite)
             self.assertTrue(self.http["suites"][suite]["dotnet"], suite)
 
     def test_engine_tests_run_only_for_the_projects_whose_own_files_changed(self):
         suites = self.http["suites"]
         self.assertTrue(suites["shared"]["engines"])
-        for suite in ("kit", "gateway", "runner", "sync", "workspace", "build"):
+        for suite in ("console", "gateway", "runner", "sync", "workspace", "build"):
             self.assertFalse(suites[suite]["engines"], suite)      # no SQL Server, Oracle or MySQL container for Sync's engine tests
             self.assertFalse(suites[suite]["own"], suite)
         self.assertFalse(suites["store"]["run"])
@@ -57,10 +57,10 @@ class TheRepositoryTests(unittest.TestCase):
         self.assertIn("sync-ui", result["web"])
         self.assertIn("console", result["web"])
         self.assertEqual([], result["projects"])
-        self.assertEqual({"repo", "kit"}, runs(result))
-        kit = result["suites"]["kit"]
-        self.assertTrue(kit["web"])
-        self.assertFalse(kit["dotnet"] or kit["engines"] or kit["windows"])
+        self.assertEqual({"repo", "console"}, runs(result))
+        console = result["suites"]["console"]
+        self.assertTrue(console["web"])
+        self.assertFalse(console["dotnet"] or console["engines"] or console["windows"])
 
     def test_a_windows_specific_project_runs_the_windows_legs(self):
         result = affected.affected(REPO, ["Shared/src/DbDataKit.Hosting.WindowsService/WindowsServiceHost.cs"])
@@ -112,7 +112,7 @@ class TheRepositoryTests(unittest.TestCase):
         result = affected.affected(REPO, [path], changed_lines={path: ["        if (OperatingSystem.IsWindows())"]})
         self.assertTrue(result["suites"]["gateway"]["windows"])
         self.assertIn("OperatingSystem.IsWindows", result["suites"]["gateway"]["windows_why"])
-        self.assertTrue(result["suites"]["kit"]["run"])        # the console's jobs build the Gateway
+        self.assertTrue(result["suites"]["console"]["run"])        # the console's jobs build the Gateway
         self.assertFalse(result["suites"]["sync"]["windows"])
         quiet = affected.affected(REPO, [path], changed_lines={path: ["        var port = 5000;"]})
         self.assertFalse(quiet["windows"])
@@ -120,7 +120,7 @@ class TheRepositoryTests(unittest.TestCase):
     def test_a_platform_check_in_a_test_project_only_linux_runs_runs_no_windows_leg(self):
         path = "DbDataKit/tests/DbDataKit.Server.Servers.Tests/SyncOnRunner.cs"
         result = affected.affected(REPO, [path], changed_lines={path: ['        var exe = OperatingSystem.IsWindows() ? "a.exe" : "a";']})
-        self.assertTrue(result["suites"]["kit"]["run"])
+        self.assertTrue(result["suites"]["console"]["run"])
         self.assertFalse(result["windows"])
 
     def test_windows_sensitive_libraries_run_the_windows_legs_of_their_dependents(self):

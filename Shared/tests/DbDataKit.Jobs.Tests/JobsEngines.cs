@@ -9,7 +9,7 @@ namespace DbDataKit.Jobs.Tests;
 /// A throwaway state database per test on SQLite and, when the shared engines are up (<c>testenv/testenv.sh up mssql postgres</c>), on SQL Server and PostgreSQL (<c>DBDATAKIT_TEST_SQLSERVER</c> and
 /// <c>DBDATAKIT_TEST_POSTGRES</c>): the same arrangement as the state suite's. An engine whose variable is not set skips its theory rows, unless <c>DBDATAKIT_TEST_REQUIRE_SQLSERVER</c> / <c>DBDATAKIT_TEST_REQUIRE_POSTGRES</c> is true.
 /// </summary>
-public sealed class KitEngines : IDisposable
+public sealed class JobsEngines : IDisposable
 {
     private static readonly object Registration = new();
     private readonly List<Action> _cleanups = [];
@@ -39,7 +39,7 @@ public sealed class KitEngines : IDisposable
         var layout = StateLayout.Create(engine, [ProgressModule.Module, RunsModule.Module, DbDataKit.Scheduling.SchedulingModule.Module, DbDataKit.Tracking.Build.BuildTrackingModule.Module, DbDataKit.State.Tracking.TrackingModule.Module, QualityModule.Module], StateScope.Standalone);
         if (engine == StateEngineIds.Sqlite)
         {
-            var dir = Directory.CreateTempSubdirectory("dbdatakit-kit-");
+            var dir = Directory.CreateTempSubdirectory("dbdatakit-jobs-");
             _cleanups.Add(() => Directory.Delete(dir.FullName, recursive: true));
             return new StateDatabase(Path.Combine(dir.FullName, "state.db"), layout, null, time);
         }
@@ -52,7 +52,7 @@ public sealed class KitEngines : IDisposable
         }
 
         lock (Registration) StateDialectRegistry.Default.RegisterLibraryBackedEngines(Factory);
-        var name = $"dbdatakit_kit_{Guid.NewGuid():N}";
+        var name = $"dbdatakit_jobs_{Guid.NewGuid():N}";
         Execute(engine, server!, engine == StateEngineIds.MsSql ? $"CREATE DATABASE [{name}];" : $"CREATE DATABASE {name};");
         _cleanups.Add(() =>
         {

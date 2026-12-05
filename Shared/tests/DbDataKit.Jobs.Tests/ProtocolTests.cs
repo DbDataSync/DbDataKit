@@ -114,7 +114,7 @@ public sealed class ProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_call_without_a_live_run_token_is_refused_on_every_method_of_the_service(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -163,7 +163,7 @@ public sealed class ProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task One_runs_token_reaches_nothing_of_another_run(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -218,7 +218,7 @@ public sealed class ProtocolTests
     // ---- the first call, and the version
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_client_of_an_unsupported_protocol_version_is_refused_naming_the_version(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -239,7 +239,7 @@ public sealed class ProtocolTests
     // ---- progress through the protocol
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task Progress_is_read_once_at_start_and_written_with_the_version_it_was_read_at(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -283,7 +283,7 @@ public sealed class ProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task An_end_message_that_contradicts_itself_is_refused_and_the_run_goes_on(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -302,7 +302,7 @@ public sealed class ProtocolTests
     // ---- streams
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task Twenty_mebibytes_cross_the_socket_in_chunks_of_at_most_one_mebibyte_both_ways(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -324,7 +324,7 @@ public sealed class ProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task The_runner_refuses_a_chunk_over_one_mebibyte_and_an_upload_nobody_begun(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -362,7 +362,7 @@ public sealed class ProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task An_upload_that_is_not_completed_keeps_no_payload(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -384,7 +384,7 @@ public sealed class ProtocolTests
     // ---- one-way messages
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task Counts_the_status_line_lineage_and_log_lines_reach_the_runner(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -406,7 +406,7 @@ public sealed class ProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public void A_unit_reports_its_progress_and_a_rejected_record_becomes_a_dead_letter_through_the_protocol(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -431,7 +431,7 @@ public sealed class ProtocolTests
     // ---- the answer of a run: held in the runner's memory, never in the state
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task An_answer_reaches_the_runners_memory_once_and_nothing_of_it_is_in_the_state(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -482,7 +482,7 @@ public sealed class ProtocolTests
     // ---- cancellation
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task The_runner_can_cancel_a_run_the_job_sees_its_token_fire_and_the_run_is_stopped(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -502,7 +502,7 @@ public sealed class ProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_job_that_ignores_the_cancel_is_ended_by_the_task_when_the_grace_period_is_over(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -521,7 +521,7 @@ public sealed class ProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_cancel_reaches_a_task_that_polls_with_its_heartbeat_and_one_that_watches_with_a_stream(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -621,7 +621,7 @@ public sealed class ProtocolTests
         var ex = Assert.Throws<ArgumentException>(() => h.Host.Register(new RunGrant(start, Chain(), h.Environment())));
 
         Assert.Contains("another-package/prod/orders", ex.Message, StringComparison.Ordinal);
-        Assert.Contains("kit-tests/prod", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("jobs-tests/prod", ex.Message, StringComparison.Ordinal);
         var other = start with { Task = new TaskRef(Harness.Package, Harness.Channel, "orders"), ProtocolVersion = "dbdatakit.runner.v7" };
         Assert.Contains("dbdatakit.runner.v7", Assert.Throws<ArgumentException>(() => h.Host.Register(new RunGrant(other, Chain(), h.Environment()))).Message, StringComparison.Ordinal);
     }

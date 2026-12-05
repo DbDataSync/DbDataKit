@@ -46,7 +46,7 @@ public sealed class ConnectionSlotProtocolTests
     };
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_job_opens_its_slot_through_the_runner_and_gets_the_connection_the_channel_binds(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -65,7 +65,7 @@ public sealed class ConnectionSlotProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task An_http_grant_carries_the_definition_and_the_secrets_the_runner_resolved_and_a_dry_run_reaches_the_task(string engine)
     {
         // plan 27a IX10: additive fields of ResolveConnectionReply; the values travel for this run only and ToString never shows them
@@ -87,7 +87,7 @@ public sealed class ConnectionSlotProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_database_grant_carries_the_connections_definition_for_what_the_grant_has_no_field_for(string engine)
     {
         // plan 33 SC24: an additive field of ResolveConnectionReply; a task that opens the connection itself reads TLS and timeouts from it (secret references only)
@@ -106,7 +106,7 @@ public sealed class ConnectionSlotProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_run_for_another_task_than_the_jobs_is_refused_unless_the_host_says_one_job_serves_many_tasks(string engine)
     {
         // plan 28c E07: a published Build project has one task per refresh plan, named for it, and one job runs them all
@@ -123,7 +123,7 @@ public sealed class ConnectionSlotProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_slot_typed_for_something_else_needs_a_factory(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -145,7 +145,7 @@ public sealed class ConnectionSlotProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task The_runner_refuses_a_slot_the_run_was_not_given_a_bad_role_and_a_missing_binding(string engine)
     {
         using var h = new Harness(engine, remote: true);
@@ -170,7 +170,7 @@ public sealed class ConnectionSlotProtocolTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_runner_without_bindings_and_an_ended_token_answer_nothing(string engine)
     {
         using var h = new Harness(engine, remote: true);

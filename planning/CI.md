@@ -130,7 +130,7 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
 | CI-27 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-27" (first seen 2026-12-02, on the pull request of `work/runner`, #543, which does not change the Gateway): Gateway `ViewsModuleTests.A_gateway_with_no_delivery_channels_enqueues_by_the_kind_the_console_stored_and_sends_nothing_itself` (Windows) creates two subscriptions already due, calls `RunPassAsync` and finds the first one's `LastOutcome` still null where `sent` is expected. Cause not known; one guess to check first is that the gateway's own scheduled pass claimed the subscription in the same moment, so the test's pass saw nothing due and the other pass had not recorded its outcome yet. Find where the outcome goes (the log, the subscription's row, the delivery store) and make the test wait on the outcome it means rather than on one pass; a worker with high reasoning effort does it | none | S | the cause is named in the fix's commit; the test passes 20 runs in a row in the Windows loop job (CI-15) or, before that exists, the fix is explained from the log; its entry says "fix merged" |
 | CI-28 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-28" (first seen 2026-12-02, on the pull request of `work/sandbox`, #552): in the job `sandbox-wslc`, the wslc probe run as the service `WslcProbe` under a local account with its session storage in the account's profile stopped writing after its container timings, so `session.Terminate()` of the wslc SDK (`Program.cs` of `DbDataKit.Sandbox.WslcProbe`) is the first step to suspect; the service ran until `Wait-Service` gave up at 600 s. Windows servicing (Windows Modules Installer) ran on the runner at the same time. Find whether `Terminate` hangs, give the step a timeout of its own that writes what it was waiting on into the report, and make the check fail with that line rather than after 600 s | none | S | the cause is named in the fix's commit, or the probe reports the step that hung; its entry says "fix merged" |
 | CI-32 | GitHub has started none of this repository's scheduled workflows since 2026-12-02 04:23 UTC (Promotion, Status page, Backup branch cleanup, the Build conformance run), and turning each workflow off and on again did not help. Until it is fixed, a Claude scheduled task ("DbDataKit: start promotion, status and branch cleanup", 03:41 and 15:41 UTC) starts Promotion with the same check as its `start` job, and dispatches Status page and Backup branch cleanup. Find why the schedules stopped (the default branch's workflow files, the repository's Actions settings, GitHub's own notices on inactive or throttled schedules) and fix it; then remove the scheduled task, and say in `docs/ci-lessons.md` what stopped the schedules | none | S | each scheduled workflow has started on its own schedule for two days in a row (the runs' `event` is `schedule`), and the Claude scheduled task is deleted |
-| CI-38 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-38" (first seen 2026-12-04, on the pull request #586, which does not change the console): `ConsoleDeployTests.A_build_is_staged_in_prod_as_Build_and_stage_asks_like_in_any_channel_and_nothing_is_served_or_checked` (Windows) found version 1 active and nothing staged, `(1, null)`, where staging it in prod should leave `(null, 1)`. Find what activates a version staged in prod (a deploy pass or a second request racing the stage on a loaded runner is a guess to check first), fix it in the product or the test, and add a lesson to `docs/ci-lessons.md` | none | S | the test passes in five runs of `kit / test (windows-latest)`, named in the commit; the flake's entry says "fix merged" |
+| CI-38 | Fix the flake `docs/ci-flakes.md` lists with "fix task: CI-38" (first seen 2026-12-04, on the pull request #586, which does not change the console): `ConsoleDeployTests.A_build_is_staged_in_prod_as_Build_and_stage_asks_like_in_any_channel_and_nothing_is_served_or_checked` (Windows) found version 1 active and nothing staged, `(1, null)`, where staging it in prod should leave `(null, 1)`. Find what activates a version staged in prod (a deploy pass or a second request racing the stage on a loaded runner is a guess to check first), fix it in the product or the test, and add a lesson to `docs/ci-lessons.md` | none | S | the test passes in five runs of `console / test (windows-latest)`, named in the commit; the flake's entry says "fix merged" |
 
 ## Open designs
 
@@ -292,6 +292,42 @@ Windows legs run on `next` after the merge. A pull request that bumps `Microsoft
 
 **Recommendation.** Option 1: the owner's rule keeps Windows legs for Windows-sensitive changes, and a package bump is the same on both systems in
 almost every case; the label `ci:full` runs every leg when a bump is in doubt.
+
+### CI-P37: Build's runtime package job builds with the analyzers off (default, awaiting the owner)
+
+**Context.** The job `build / runtime package` compiles about 125 projects. It now builds them with `-p:RunAnalyzers=false`, because the `unit`
+job of the same run builds the same projects with the analyzers on and runs whenever this job runs. Together with compiling each project once,
+its build and publish steps went from 107 to 140 s to 69 s on Linux and from 123 to 222 s to 131 s on Windows; the analyzers are part of that
+gain, not measured apart.
+
+**Scenario.** A pull request adds code to `Shared/src/DbDataKit.Runner` that an analyzer warns about. The `unit` jobs fail on it, with warnings as
+errors; the runtime package job passes and does not report it a second time.
+
+**Options.**
+
+1. As built: the analyzers run in the `unit` jobs only.
+2. Analyzers on in this job too: the same check twice, and a slower job.
+
+**Recommendation.** Option 1: the check stays in every run that has this job, once.
+
+### CI-P38: the Windows runtime package leg on a pull request (awaiting the owner)
+
+**Context.** The `win-x64` leg of `build / runtime package` runs on a pull request when a Windows-sensitive change reaches Build (the `windows`
+leg of `scripts/affected.py`). It takes about 4 minutes on a normal runner and reached 20 on a slow one (run 47457335443, a change to the
+workflow's Windows jobs). What it proves on Windows is the publish of the single file, its unpacking under the runner's cache and the Runner's
+start of it. A Windows-sensitive change to a shared library that Build references is already tested on Windows by `build / unit (windows-latest)`.
+
+**Scenario.** A pull request changes a path separator in `Shared/src/DbDataKit.Config.Yaml`. Today the Build unit tests and the runtime package
+job both run on Windows. With option 2, only the unit tests run on Windows, and the runtime package runs on Windows in the promotion run.
+
+**Options.**
+
+1. As built: the leg runs for every Windows-sensitive change that reaches Build.
+2. The leg runs on a pull request only when the change is Windows-sensitive and Build's own files changed (the `windows` and `own` legs), or
+   with the label `ci:full`; every full run keeps it.
+
+**Recommendation.** Option 1 for now: with each project compiled once the leg takes about 4 minutes, under the 10-minute target. Option 2 if it
+again comes near its limit.
 
 ## Shared areas touched
 

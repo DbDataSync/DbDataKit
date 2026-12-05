@@ -243,7 +243,7 @@ public sealed class StagingServerTests
     {
         await using var one = new RunnerHarness(engine, staging: true, lease: TimeSpan.FromSeconds(30));
         await using var two = new RunnerHarness(engine, sharedState: one.Settings.State, staging: true, lease: TimeSpan.FromSeconds(30),
-            stagingContracts: _ => "this runner is older: it serves DbDataKit.Jobs contract 0 and cannot load a package built for the current kit; upgrade it or publish the package again.");
+            stagingContracts: _ => "this runner is older: it serves DbDataKit.Jobs contract 0 and cannot load a package built for the current DbDataKit.Jobs; upgrade it or publish the package again.");
         one.Install(Tally(V1()));
         await one.StartAsync();
         await two.StartAsync();
