@@ -728,3 +728,11 @@ example the variable names of plan 33 SC31a).
   `samples/<schema>/<table>.sql` or `.yaml`, generates rows for a table with neither, and shows each table's rows; the same seed shows the same rows.
   The Workspace server makes them in its own process (`POST .../sync-sample`), and the console relays the call for a viewer of the project. What
   to do: refresh the catalog of a replication's source connection before you sample it.
+
+## A sample load asks before it replaces rows
+
+- **Changed: `dbdatabuild connection sample-data --apply --replace` stops at sample tables that hold rows unless `--confirm-replace` names them.**
+  It counts the rows of each sample table that exists before it changes anything, lists the tables that hold rows with their counts, and exits with
+  findings. The operations package's task `sample_data` takes the same confirmation as its input `confirm_replace` (comma separated). What to do: add
+  `--confirm-replace raw.customers` (one per table) to a script that replaces sample tables holding rows, after checking those rows may be lost;
+  republish a build project so its `sample_data` task offers the input.
