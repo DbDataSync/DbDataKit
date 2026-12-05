@@ -76,7 +76,8 @@ jobs:
         run: |
           testenv/testenv.sh up mssql postgres
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
-      - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+      # On Windows a pull request leaves out the tests marked FullRunOnWindows (docs/ci-lessons.md, "How long a pull request's jobs may take").
+      - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" ${{ matrix.os == 'windows-latest' && github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && '--filter-not-trait "Category=FullRunOnWindows"' || '' }}
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
       - name: Report the retried tests
         if: ${{ always() }}

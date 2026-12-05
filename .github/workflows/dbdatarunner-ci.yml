@@ -110,11 +110,23 @@ jobs:
   # their long paths, the job object limits, the executor's task host); the program published as it ships (framework-dependent, and once single-file, the layout the IL3000 analyzer checks), and the real Service
   # Control Manager through `service install|start|restart|stop|uninstall` under the virtual account NT SERVICE\DbDataRunner (DbDataRunner/tools/service-e2e.ps1, the runner's counterpart of Sync's).
   # Not here: a replication on the runner (SyncOnRunner needs SQL Server and PostgreSQL, which a Windows runner has no container for; plan 28a R27d).
+  # Four jobs side by side, so each stays under 15 minutes: the server suite runs one test at a time (about 20 to 33 minutes on Windows), so it is
+  # three jobs by test class, the third taking every class the first two do not name; the fourth runs the shared suites, the publish and the
+  # service. A class added to the suite runs in the third job.
   windows:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.windows == 'true' }}
     runs-on: windows-latest
     timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 45 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: servers-1, classes: "--filter-class DbDataRunner.Tests.RunnerServerTests --filter-class DbDataRunner.Tests.StagingServerTests --filter-class DbDataRunner.Tests.RunnerMetadataTests --filter-class DbDataRunner.Tests.WebhookTests --filter-class DbDataRunner.Tests.ServerStartupTests --filter-class DbDataRunner.Tests.GroupTests" }
+          - { part: servers-2, classes: "--filter-class DbDataRunner.Tests.RunReadApiTests --filter-class DbDataRunner.Tests.RunnerBindingTestTests --filter-class DbDataRunner.Tests.PublishApiTests --filter-class DbDataRunner.Tests.DdlRunApprovalTests --filter-class DbDataRunner.Tests.RunnerCliTests --filter-class DbDataRunner.Tests.DryRunAndSandboxTests --filter-class DbDataRunner.Tests.ConnectionInventoryTests --filter-class DbDataRunner.Tests.OwnershipApiTests" }
+          - { part: servers-3, classes: "--filter-not-class DbDataRunner.Tests.RunnerServerTests --filter-not-class DbDataRunner.Tests.StagingServerTests --filter-not-class DbDataRunner.Tests.RunnerMetadataTests --filter-not-class DbDataRunner.Tests.WebhookTests --filter-not-class DbDataRunner.Tests.ServerStartupTests --filter-not-class DbDataRunner.Tests.GroupTests --filter-not-class DbDataRunner.Tests.RunReadApiTests --filter-not-class DbDataRunner.Tests.RunnerBindingTestTests --filter-not-class DbDataRunner.Tests.PublishApiTests --filter-not-class DbDataRunner.Tests.DdlRunApprovalTests --filter-not-class DbDataRunner.Tests.RunnerCliTests --filter-not-class DbDataRunner.Tests.DryRunAndSandboxTests --filter-not-class DbDataRunner.Tests.ConnectionInventoryTests --filter-not-class DbDataRunner.Tests.OwnershipApiTests" }
+          - { part: host,      classes: "" }
+    name: windows (${{ matrix.part }})
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-product
@@ -137,35 +149,36 @@ jobs:
       - name: Build the runner
         run: dotnet build DbDataRunner.slnf -c Release
       - name: Server tests (real servers and task processes, SQLite)
-        run: dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --minimum-expected-tests 12 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
+        if: ${{ matrix.part != 'host' }}
+        run: dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --minimum-expected-tests 12 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" ${{ matrix.classes }}
       # The shared libraries have their own global.json (the Microsoft Testing Platform runner), so these run from their folder, one project per step so a failure names its suite.
       - name: Engine tests (artifact cache and hard-link views, scheduler, runtimes)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'host' }}
         working-directory: Shared
         run: dotnet test --project tests/DbDataKit.Runner.Tests -c Release --minimum-expected-tests 50 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Executor tests (the task host, real processes)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'host' }}
         working-directory: Shared
         run: dotnet test --project tests/DbDataKit.Runner.Execution.Tests -c Release --minimum-expected-tests 15 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Limit tests (job object, watchdog)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'host' }}
         working-directory: Shared
         run: dotnet test --project tests/DbDataKit.Runner.Limits.Tests -c Release --minimum-expected-tests 10 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results"
       - name: Publish the program as it ships (framework-dependent, win-x64)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'host' }}
         run: dotnet publish src/DbDataRunner.Server -c Release -r win-x64 --self-contained false -p:DebugType=none -p:DebugSymbols=false -o "$env:RUNNER_TEMP\runner-install"
       # Warnings are errors, and the single-file analyzers (IL3000: a program that finds itself by Assembly.Location) only run when the publish is single-file.
       - name: Publish single-file (the analyzers for code that locates itself)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'host' }}
         run: dotnet publish src/DbDataRunner.Server -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o "$env:RUNNER_TEMP\runner-single"
       - name: The program starts and finds its task host
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'host' }}
         run: |
           & "$env:RUNNER_TEMP\runner-install\dbdatarunner.exe" help
           if (-not (Test-Path "$env:RUNNER_TEMP\runner-install\taskhost\dbdatakit-taskhost.dll")) { throw 'the published program has no taskhost\dbdatakit-taskhost.dll' }
           if (-not (Test-Path "$env:RUNNER_TEMP\runner-install\runtimes\win-x64\native\polyglot_sql_ffi.dll")) { throw 'the published program has no runtimes\win-x64\native\polyglot_sql_ffi.dll' }
       - name: Service end-to-end (install, start, restart, stop, uninstall, as NT SERVICE\DbDataRunner)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.part == 'host' }}
         shell: pwsh
         run: ./tools/service-e2e.ps1 -Exe "$env:RUNNER_TEMP\runner-install\dbdatarunner.exe"
       # the tests this job ran twice, in the artifact retry-report-...: docs/ci-lessons.md, "Retries and the retry report"
@@ -173,4 +186,4 @@ jobs:
         if: ${{ always() }}
         uses: ./.github/actions/retry-report
         with:
-          name: runner-windows
+          name: runner-windows-${{ matrix.part }}

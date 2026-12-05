@@ -170,7 +170,10 @@ jobs:
       matrix:
         include:
           - { group: quick,     filter: "Group!=apply&Group!=templates&Group!=release&Group!=runtime-package" }
-          - { group: apply,     filter: "Group=apply" }
+          # the apply group runs one test at a time for about 17 minutes, so it is two jobs: its SQL Server cases, and the rest (PostgreSQL and
+          # the tests with no engine in their name); the two filters together are Group=apply
+          - { group: apply-sqlserver, filter: "Group=apply&DisplayName~sqlserver" }
+          - { group: apply-rest,      filter: "Group=apply&DisplayName!~sqlserver" }
           - { group: templates, filter: "Group=templates&Group!=release" }
     name: conformance (${{ matrix.group }})
     steps:

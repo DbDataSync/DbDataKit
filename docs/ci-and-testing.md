@@ -21,8 +21,8 @@ Branching and releases are in [releases.md](releases.md).
   (Linux, Windows, `dotnet-integration` on six engines, Playwright), `dbdataproxy-ci.yml` (Linux with SQL Server and the ODBC driver,
   Windows without an engine), `dbdatabuild-ci.yml` (unit on Linux and Windows, runtime package on Linux and Windows, conformance groups on
   SQL Server and PostgreSQL), `dbdatakit-ci.yml`, `dbdatarunner-ci.yml` and `dbdatastore-ci.yml` (SQLite plus an engines job; Linux
-  only), `_changes.yml` (a job skipped by it still reports success), `repo-checks.yml`. Every job has a timeout; superseded pull request runs
-  are cancelled.
+  only), `_changes.yml` (a job skipped by it still reports success), `repo-checks.yml`. Every job has a timeout, and every job a pull request
+  runs stops within 20 minutes (`ci-lessons.md`, "How long a pull request's jobs may take"); superseded pull request runs are cancelled.
 - **Twice a day:** `promotion.yml` runs every suite with every leg on `next` (Build's full conformance included), and fast-forwards `main`
   when they all pass (`ci-lessons.md`, "The promotion run"). `dbdatabuild-conformance-full.yml` is also called by `dbdatabuild-release.yml`,
   which `suite-release.yml` calls.
