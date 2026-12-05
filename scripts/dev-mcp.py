@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 """The development MCP forwarder: a stdio MCP server, for a Claude Code session on this checkout, that forwards each tool call to the MCP endpoints of
-the development instance `scripts/dev-instance.sh` runs (the console's `/mcp` and the Gateway's `mcp` module). Development only: it ships in no release.
+the development instance `scripts/dev-instance.sh` runs: the console's `/mcp`, as the console's administrator. Development only: it ships in no release.
 
 The tools it lists are the committed list `scripts/dev-mcp-tools.json`, so a session sees them from its start, before the instance runs:
 
   * the console's own operations under their names (`user_list`, `approval_status`);
   * the operations of a server the console manages, as `<operation>_on_<service>` (`project_list_on_workspace`, `semantic_model_list_on_gateway`):
     the console names them after the server's name, which in the development instance is the machine's, so the forwarder finds the server of that
-    service in the console's `instances.yaml` and calls the console's own name for the tool;
-  * the tools of the Gateway's `mcp` module as `gateway_<tool>` (`gateway_semantic_model_list`), called on the Gateway's public listener.
+    service in the console's `instances.yaml` and calls the console's own name for the tool.
+
+Nothing of the Gateway's `mcp` module is listed: that module is what an end user's agent sees, and it is not mixed with the console's tools.
 
 A call goes to the address the service pinned in its settings file under `.dev/`, which must be a loopback address, over TLS that trusts only the
 instance's own certificates: the console's (its SHA-256 in `.dev/run/console.sha256`, written by `start`) and those the console pinned when the
-servers joined it (`.dev/server/instances.yaml`). It signs in with the token `start` wrote: `.dev/console-token` (an MCP client of the development
-administrator) for the console, `.dev/token` (the development administrator's personal access token) for the Gateway. When the instance does not
+servers joined it (`.dev/server/instances.yaml`). It signs in with the token `start` wrote, `.dev/console-token` (an MCP client of the development
+administrator). When the instance does not
 answer, the call returns the tool error "the development instance is not running; run `scripts/dev-instance.sh start`". The forwarder never starts
 the instance.
 
@@ -223,10 +224,10 @@ def token(root: Path, name: str) -> str | None:
 
 
 def endpoint(root: Path, route: str) -> tuple[str, str | None]:
-    """The MCP endpoint of a route (`console` or `gateway`) and the token to send."""
-    if route == "console":
-        return address(root, "console") + "/mcp", token(root, "console-token")
-    return address(root, "gateway") + "/mcp", token(root, "token")
+    """The MCP endpoint of a route and the token to send. The one route is the console's."""
+    if route != "console":
+        raise Refused(f"the forwarder calls only the console's MCP endpoint, not the {route}'s")
+    return address(root, "console") + "/mcp", token(root, "console-token")
 
 
 class Forwarder:
@@ -250,7 +251,7 @@ class Forwarder:
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": "dbdatakit-dev", "version": VERSION},
                 "instructions": "The tools of the development instance this checkout runs (scripts/dev-instance.sh), as the development administrator. "
-                                "A tool ending '_on_<service>' is a server's operation called through the console; 'gateway_' tools are the Gateway's mcp module. "
+                                "A tool ending '_on_<service>' is a server's operation called through the console. "
                                 "A tool that changes something waits for approval in the console's inbox (Agents page, Approvals, in the preview); ask "
                                 "approval_status with the id you are given. If the instance is not running, run scripts/dev-instance.sh start.",
             })
@@ -406,7 +407,7 @@ def tools_of(root: Path, route: str) -> list[dict]:
 
 
 def write_tools(root: Path = ROOT, out: Path = TOOLS_FILE) -> int:
-    """The list of tools, made from the running instance: the console's tools (a server's under its service's name) and the Gateway's mcp module's."""
+    """The list of tools, made from the running instance: the console's tools, a server's under its service's name."""
     words = {}
     for service in ("gateway", "runner", "workspace"):
         try:
@@ -425,8 +426,6 @@ def write_tools(root: Path = ROOT, out: Path = TOOLS_FILE) -> int:
             entries.append({"route": "console", "service": service, "operation": operation, "tool": tool})
         else:
             entries.append({"route": "console", "remote": name, "tool": tool})
-    for tool in tools_of(root, "gateway"):
-        entries.append({"route": "gateway", "remote": tool["name"], "tool": {**tool, "name": "gateway_" + tool["name"]}})
     listing = {
         "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running "
                  "development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
