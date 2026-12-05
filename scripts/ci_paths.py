@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Which changes start a product's CI, and the release guard that follows from it.
 
-A product's CI workflow (`.github/workflows/<product>-ci.yml`) does not start for a push that changes only planning, documentation or Markdown: its
-`push` trigger carries the `paths-ignore` list PRODUCT_IGNORE below (a test in scripts/tests keeps the workflows and this list equal). A pull request
+A product's CI workflow (`.github/workflows/<product>-ci.yml`) does not start for a push that changes only planning, documentation, Markdown or the
+data of the repository checks (CHECK_DATA): its `push` trigger carries the `paths-ignore` list PRODUCT_IGNORE below (a test in scripts/tests keeps
+the workflows and this list equal). A pull request
 does not start it at all: the workflow Pull request calls it, and scripts/affected.py, which chooses what that runs, reads PRODUCT_IGNORE too. What a
 build reads from those files is checked without a build by scripts/check_doc_inputs.py, in Repository checks.
 
@@ -21,6 +22,13 @@ import re
 import subprocess
 import sys
 
+# The data of the repository checks: files that only scripts read (the checks' baselines, the list of branches to delete), never a build or a
+# product's test. A change to one alone starts Repository checks and no product suite (scripts/tests/test_ci_paths.py checks who reads each).
+CHECK_DATA = [
+    "scripts/*_baseline.txt",
+    "scripts/branches-to-delete.txt",
+]
+
 # The paths whose change alone does not start a product's CI. `**` crosses folders, `*` does not; `**.md` is every Markdown file, at the root too.
 PRODUCT_IGNORE = [
     "planning/**",
@@ -31,6 +39,7 @@ PRODUCT_IGNORE = [
     "DbDataSync/docs/**",
     "DbDataBuild/docs/**",
     "DbDataGateway/docs/**",
+    *CHECK_DATA,
 ]
 
 # The product CI workflows that carry PRODUCT_IGNORE on their push trigger.

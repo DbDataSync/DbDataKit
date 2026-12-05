@@ -25,7 +25,7 @@ public static partial class ConsoleAuditTrail
     /// <summary>The last segment of a POST that asks a question and changes nothing, so a screen that asks as the person types does not fill the audit.</summary>
     public static readonly IReadOnlySet<string> ReadingSegments = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
-        "check", "diagnostics", "validate", "preview", "sample", "dry-run", "dryrun", "test", "query", "search", "lint", "explain",
+        "check", "diagnostics", "validate", "preview", "sample", "store-sample", "dry-run", "dryrun", "test", "query", "search", "lint", "explain",
     };
 
     /// <summary>What a call is, as the audit says it: <paramref name="Verb"/> is <c>noun.verb</c>, <paramref name="Target"/> the id the route names.</summary>

@@ -7,7 +7,8 @@ name: DbDataRunner CI
 on:
   # A pull request does not start this workflow: the workflow Pull request (pull-request.yml) calls it with the legs scripts/affected.py chose.
   # Planning, documentation and Markdown alone start nothing on a push (scripts/ci_paths.py, PRODUCT_IGNORE): scripts/check_doc_inputs.py in
-  # Repository checks reads what the build takes from them.
+  # Repository checks reads what the build takes from them. Nor does the data of the repository checks (their baselines, the list of branches to
+  # delete; CHECK_DATA there), which no build or test reads.
   push:
     branches: [main, next]
     paths-ignore:
@@ -19,6 +20,8 @@ on:
       - 'DbDataSync/docs/**'
       - 'DbDataBuild/docs/**'
       - 'DbDataGateway/docs/**'
+      - 'scripts/*_baseline.txt'
+      - 'scripts/branches-to-delete.txt'
   # Everything, whatever changed.
   workflow_dispatch:
   workflow_call:
