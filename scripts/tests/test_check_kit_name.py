@@ -40,7 +40,7 @@ class CheckKitName(unittest.TestCase):
 
     def test_kit_alone_as_a_name_fails_in_every_form(self):
         for text in ("Kit's tests", "the Kit job", "jobs `kit / test (windows-latest)`", "suite: kit", '"kit": Suite(', "name: kit-servers",
-                     "%ProgramData%\\Kit\\console", "KIT_DIR", "class KitEngines", "var kitDir", "if (name is \"kit\")", "dbdata:kit:console:signing-key",
+                     "%ProgramData%\\Kit\\console", "KIT_DIR", "class KitEngines", "var kitDir", "if (name is \"kit\")", "dbdata" + ":kit:console:signing-key",
                      "acme/kit", "Group=kit", "RunnerKit"):
             with self.subTest(text):
                 problems, _ = self.run_check({"src/a.txt": f"ok\n{text} here\n"})

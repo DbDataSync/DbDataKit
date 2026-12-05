@@ -306,7 +306,7 @@ public static class PackageManifestReader
             if (version != PackageManifest.FormatVersion)
             {
                 Report(version > PackageManifest.FormatVersion ? SharedCodes.SchemaVersionNewer : SharedCodes.SchemaVersionInvalid, "schema", any.Value,
-                    $"{file} is format '{text}', and this reader understands only `{PackageManifest.FormatId}`." + (version > PackageManifest.FormatVersion ? " The file was written by a newer version; upgrade the tool." : " Build the package again with the current tools and publish it."));
+                    $"{file} is format '{text}', and this reader understands only `{PackageManifest.FormatId}`." + (version > PackageManifest.FormatVersion ? " The file was written by a newer version; upgrade the tool." : " Republish the package with a current kit."));
                 return false;
             }
 

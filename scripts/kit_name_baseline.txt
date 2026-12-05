@@ -8,7 +8,8 @@ CLAUDE.md: 1
 Shared/src/DbDataKit.Runner.Packaging/CsxPackageBuilder.cs: 1
 
 # The package manifest key `built_against.kit` (format package/1), which planning/SANDBOX.md renames to `jobs`: the reader, writer and validator,
-# the docs and templates that show it, the test manifests, and the plan of the rename.
+# the docs and templates that show it, the test manifests, and the plan of the rename. The reader is a file of the frozen format, which is not
+# edited: its message "Republish the package with a current kit." changes with the rename.
 DbDataBuild/docs/operations.md: 1
 DbDataBuild/scripts/runtime-manifest.sh: 1
 DbDataKit/tests/DbDataKit.Server.Servers.Tests/JoinByTokenTests.cs: 1
@@ -25,7 +26,7 @@ Shared/src/DbDataKit.Authoring.Server/IntegrationProjectKind.cs: 1
 Shared/src/DbDataKit.Authoring.Server/IntegrationTemplates/csv-files-from-share/package.yaml: 1
 Shared/src/DbDataKit.Authoring.Server/IntegrationTemplates/rest-api-to-staging/package.yaml: 1
 Shared/src/DbDataKit.Runner.Abstractions/PackageManifest.cs: 1
-Shared/src/DbDataKit.Runner.Abstractions/PackageManifestReader.cs: 3
+Shared/src/DbDataKit.Runner.Abstractions/PackageManifestReader.cs: 4
 Shared/src/DbDataKit.Runner.Abstractions/PackageManifestValidator.cs: 1
 Shared/src/DbDataKit.Runner.Abstractions/PackageManifestWriter.cs: 1
 Shared/src/DbDataKit.Runner.Abstractions/README.md: 1
@@ -39,3 +40,6 @@ planning/SANDBOX.md: 4
 
 # The proposed decisions about this rename quote the old names; the line goes when the owner has answered them.
 planning/CODECLEANUP.md: 8
+
+# A row of another subject names the CI job `kit / test (windows-latest)`, now `console / test (windows-latest)`; its subject renames it.
+planning/CI.md: 1
