@@ -1,9 +1,9 @@
 {
   "about": "The tools of the development MCP forwarder (scripts/dev-mcp.py), made by `python3 -I scripts/dev-mcp.py --write-tools` from a running development instance; scripts/check_dev_mcp_tools.py fails when a golden of MCP tools changed since.",
   "goldens": {
-    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "7d4dcbe6d330e26984b4d07b67036a9703e7511336fa7f64aea09a07c4bcea5a",
+    "DbDataKit/tests/DbDataKit.Server.Tests/golden/mcp-tools.txt": "29a0def66cb54ec89902ba2f6220cb7213d0e6892cd7fb0e2c51aa5051add3f5",
     "DbDataGateway/tests/DbDataGateway.Tests/Hosting/Golden/mcp-tools.txt": "a4580ebc08ac7f74965fca2ce1226354aaacdc7ba77bef2af84c0cce2732ee7f",
-    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "b0b6564d160774b43fb95dc68b1e45e1ab616907c4a768a2dcee399946ca3a31",
+    "DbDataRunner/tests/DbDataRunner.Tests/golden/mcp-tools.txt": "71b4760a5de8e6e68d5ca39d7f614106a33aa654f3641664737712c928d6b7f0",
     "DbDataWorkspace/tests/DbDataWorkspace.Tests/golden/mcp-tools.txt": "f43371348d301ea6638a973039bfd63a8aebc760e3970855ddbfd1c5513031bd"
   },
   "tools": [
@@ -1275,6 +1275,343 @@
             "reads-definitions",
             "writes-definitions",
             "deletes"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "knowledge_check",
+      "tool": {
+        "name": "knowledge_check",
+        "description": "Checks the console's knowledge projects as a publish would: the format with file and line, every subject against what exists, and the budget of each agent an item reaches [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "projects": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "ok": {
+                    "type": "boolean"
+                  },
+                  "items": {
+                    "type": "integer"
+                  },
+                  "diagnostics": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "file": {
+                          "type": "string"
+                        },
+                        "line": {
+                          "type": "integer"
+                        },
+                        "column": {
+                          "type": "integer"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "fix": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "severity",
+                        "file",
+                        "line",
+                        "column",
+                        "message",
+                        "fix"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "reaches": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "agent": {
+                          "type": "string"
+                        },
+                        "adds": {
+                          "type": "integer"
+                        },
+                        "used": {
+                          "type": "integer"
+                        },
+                        "budget": {
+                          "type": "integer"
+                        },
+                        "pushes_over": {
+                          "type": "boolean"
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "agent",
+                        "adds",
+                        "used",
+                        "budget",
+                        "pushes_over",
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "ok",
+                  "items",
+                  "diagnostics",
+                  "reaches"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "projects"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "knowledge_orphans",
+      "tool": {
+        "name": "knowledge_orphans",
+        "description": "Lists the knowledge items whose subjects are all gone, so they reach no agent [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "orphans": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "project": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "file": {
+                    "type": "string"
+                  },
+                  "owner": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "subjects": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "project",
+                  "id",
+                  "file",
+                  "owner",
+                  "subjects"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "orphans"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
+          ]
+        }
+      }
+    },
+    {
+      "route": "console",
+      "remote": "knowledge_context",
+      "tool": {
+        "name": "knowledge_context",
+        "description": "Says what an agent would be given, in order, with each part's tokens against its budget, for the subjects in play [Offline only]",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "agent": {
+              "type": "string",
+              "description": "The agent's name, as its folder under agents/ names it."
+            },
+            "in_play": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "default": null,
+              "description": "The subjects in play, each as type:name, for example semantic-model:Sales or semantic-model:Sales/measure:revenue; none when left out."
+            }
+          },
+          "required": [
+            "agent"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "agent": {
+              "type": "string"
+            },
+            "parts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "layer": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "tokens": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "layer",
+                  "kind",
+                  "id",
+                  "version",
+                  "tokens"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "total_tokens": {
+              "type": "integer"
+            },
+            "window": {
+              "type": "integer"
+            },
+            "budget_tokens": {
+              "type": "integer"
+            },
+            "over_budget": {
+              "type": "boolean"
+            },
+            "basis": {
+              "type": "string"
+            },
+            "in_play": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "shares": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "layer": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "tokens": {
+                    "type": "integer"
+                  },
+                  "share_of_budget": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "layer",
+                  "id",
+                  "version",
+                  "tokens",
+                  "share_of_budget"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "agent",
+            "parts",
+            "total_tokens",
+            "window",
+            "budget_tokens",
+            "over_budget",
+            "basis",
+            "in_play",
+            "shares"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "traits": [
+            "reads-definitions"
           ]
         }
       }
@@ -4517,7 +4854,6 @@
         "annotations": {
           "readOnlyHint": false,
           "traits": [
-            "reads-data",
             "writes-data"
           ]
         }
@@ -4572,7 +4908,6 @@
         "annotations": {
           "readOnlyHint": false,
           "traits": [
-            "reads-data",
             "writes-data"
           ]
         }
@@ -4627,7 +4962,6 @@
         "annotations": {
           "readOnlyHint": false,
           "traits": [
-            "reads-data",
             "writes-data"
           ]
         }
@@ -4962,7 +5296,6 @@
         "annotations": {
           "readOnlyHint": false,
           "traits": [
-            "reads-data",
             "writes-data"
           ]
         }

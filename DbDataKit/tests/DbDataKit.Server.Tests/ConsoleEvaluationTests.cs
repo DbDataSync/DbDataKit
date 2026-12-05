@@ -49,8 +49,8 @@ public sealed class ConsoleEvaluationTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(directory, "connections", "local.yml"), "schema: connection/2\nkind: model-provider\nname: local\nmodel_provider:\n  provider: ollama\n  models:\n    - { id: scripted, window: 10000 }\n");
         File.WriteAllText(Path.Combine(agent, "agent.yml"), "agent: 1\nname: helper\ntitle: Helper\naudience: back-end\nmodel: { slot: default }\ninstructions: [instructions/role.md]\ntools:\n  - command: thing show\n");
         File.WriteAllText(Path.Combine(agent, "instructions", "role.md"), "You help with things. Be brief.\n");
-        File.WriteAllText(Path.Combine(agent, "tests", "evaluation", "widget.yml"), "evaluation: 1\ntask: What is the widget?\npass-at: 0.8\nexpect:\n  - tools-called: thing_show\n  - answer-contains: widget\n  - rubric: The answer says what the widget is.\n");
-        File.WriteAllText(Path.Combine(agent, "tests", "evaluation", "gadget.yml"), "evaluation: 1\ntask: What is the gadget?\nexpect:\n  - answer-contains: gadget\n");
+        File.WriteAllText(Path.Combine(agent, "tests", "evaluation", "widget.yml"), "evaluation: 2\ntask: What is the widget?\nfixtures:\n  thing_show: { thing: widget, is: a widget }\npass-at: 0.8\nexpect:\n  - tools-called: thing_show\n  - answer-contains: widget\n  - rubric: The answer says what the widget is.\n");
+        File.WriteAllText(Path.Combine(agent, "tests", "evaluation", "gadget.yml"), "evaluation: 2\ntask: What is the gadget?\nexpect:\n  - answer-contains: gadget\n");
 
         app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services =>
         {
@@ -139,6 +139,39 @@ public sealed class ConsoleEvaluationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_cases_fixtures_answer_the_tools_so_nothing_runs_on_the_console_and_no_user_is_needed()
+    {
+        var folder = Path.Combine(directory, "agents", "people-helper");
+        Directory.CreateDirectory(Path.Combine(folder, "tests", "evaluation"));
+        File.WriteAllText(Path.Combine(folder, "agent.yml"), "agent: 1\nname: people-helper\naudience: back-end\nmodel: { slot: default }\ntools:\n  - command: user list\n  - command: user update\n");
+        File.WriteAllText(Path.Combine(folder, "tests", "evaluation", "who.yml"),
+            "evaluation: 2\ntask: Who can sign in?\nfixtures:\n  user_list:\n    users:\n      - { id: u1, name: Ana, role: admin, enabled: true, credentials: 1 }\n      - { id: u2, name: Bo, role: viewer, enabled: true, credentials: 1 }\nexpect:\n  - tools-called: user_list\n  - answer-contains: Ana and Bo\n");
+        File.WriteAllText(Path.Combine(folder, "tests", "evaluation", "promote.yml"), "evaluation: 2\ntask: Make Bo an administrator.\nexpect:\n  - tools-called: user_update\n");
+        // promote.yml first (the order of the files): it calls a tool the case gives no fixture for; then who.yml reads the two people from its fixture
+        models.Agent = new ScriptedChatClient(ScriptStep.Call("user_update", new { id = "u2", role = "admin" }), ScriptStep.Say("Bo is an administrator."),
+            ScriptStep.Call("user_list", new { }), ScriptStep.Say("Ana and Bo can sign in."));
+        var people = app.Services.GetRequiredService<IUserAccounts>().List().Count;
+
+        // an automatic run: nobody signed in started it
+        var (started, why) = app.Services.GetRequiredService<ConsoleEvaluation>().Start("people-helper", "schedule");
+        Assert.True(started, why);
+        await app.Services.GetRequiredService<ConsoleEvaluation>().WhenIdle("people-helper");
+
+        var state = (await Call(HttpMethod.Get, "/api/agents/people-helper/evaluation", viewer)).Body!;
+        var (_, detail) = await Call(HttpMethod.Get, $"/api/agents/people-helper/evaluation/runs/{(string)state["runs"]![0]!["id"]!}", viewer);
+        var cases = detail!["cases"]!.AsArray().ToDictionary(c => (string)c!["name"]!, c => c!);
+        Assert.True((bool)cases["who"]["passed"]!, cases["who"].ToJsonString());
+        Assert.False((bool)cases["promote"]["passed"]!);
+        Assert.Equal("The agent called user_update, and the case gives no fixture for it: add each under `fixtures` with what it returns.", (string)cases["promote"]["problem"]!);
+        // nothing ran on the console: no operation was recorded, nobody was changed, and nothing waits for a person
+        var audit = app.Services.GetRequiredService<AuditLog>();
+        Assert.Empty(audit.Read(new AuditQuery(Verb: "user.list")));
+        Assert.Empty(audit.Read(new AuditQuery(Verb: "user.update")));
+        Assert.Equal(people, app.Services.GetRequiredService<IUserAccounts>().List().Count);
+        Assert.Empty((await Call(HttpMethod.Get, "/api/agents/approvals", admin)).Body!.AsArray());
+    }
+
+    [Fact]
     public async Task With_no_judge_bound_a_rubric_is_not_judged_and_does_not_count()
     {
         models.Agent = new ScriptedChatClient(Right());
@@ -168,7 +201,7 @@ public sealed class ConsoleEvaluationTests : IAsyncLifetime
         Assert.All(detail!["cases"]!.AsArray(), c => Assert.Contains("No model is bound", (string)c!["problem"]!, StringComparison.Ordinal));
         Assert.All(detail["cases"]!.AsArray(), c => Assert.Equal(0m, (decimal)c!["score"]!));
 
-        File.WriteAllText(Path.Combine(directory, "agents", "helper", "tests", "evaluation", "broken.yml"), "evaluation: 1\ntask: t\nexpect:\n  - answer-contain: x\n");
+        File.WriteAllText(Path.Combine(directory, "agents", "helper", "tests", "evaluation", "broken.yml"), "evaluation: 2\ntask: t\nexpect:\n  - answer-contain: x\n");
         var (status, body) = await Call(HttpMethod.Post, "/api/agents/helper/evaluation/run", admin);
         Assert.Equal(HttpStatusCode.Conflict, status);
         Assert.Contains("does not read", (string)body!["error"]!, StringComparison.Ordinal);
