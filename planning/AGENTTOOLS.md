@@ -119,7 +119,7 @@ keep that model from being a rework (R1 to R8).
   records each call in the state's audit (`ServerOperationAudit`, an agent's MCP client in the details); the Gateway's golden lists them. A change request and a draft are shown through the reader's rules (Open designs, "What a reader with row and column rules sees of change requests and drafts"). `AgentReadsOnGatewayTests`
   (the console's servers suite): through `/mcp` an agent reads and writes on a Gateway as the person, the write waiting in the console's inbox, and a
   rule that refuses data stops its query on the console, naming the rule. `StoreAccessConformanceTests` reads one row and a change request through
-  the module as each person of the home, through their row and column rules, on SQL Server and PostgreSQL (AGENTTOOLS-P95).
+  the module as each person of the home, through their row and column rules, on SQL Server and PostgreSQL (open design "A console account and the identity home's person").
 - **The Gateway's `mcp` module** (`POST /mcp`, `docs/serving-layer.md`, "The mcp module"): as the signed-in person by an identity-home token; each
   tool runs one of the Gateway's operations under the operation's own tool name (`semantic_model_query` runs `semantic-model query`) through the Gateway's
   pipeline, as an agent's call through the module (`McpTools.Via`); changes wait in the module's own inbox (`McpApprovals`), a draft is checked
@@ -149,6 +149,7 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-26 | A failure reason for "another server failed": `OperationFailures.Upstream`, answered 502 on the web and recorded as `failed`, used by every operation that calls another server (`server link`, `server join` and the others). Example: Ana links `runner-1` with `gateway-1` while `gateway-1` is stopped, and the console answers 502 with "runner-1 could not pair with gateway-1: no answer" | none | S | a web endpoint test answers 502 for `Upstream`; the console's tests of `server link` and `server join` with a server that does not answer get 502 and a `failed` entry; in CI |
 | AGENTTOOLS-27 | `project list` on the Workspace lets in a person with a role on the server or in any project, and a result stage of the pipeline (R6) drops the projects the caller may not view, so the screen and an agent's `project_list_on_workspace` list the same projects. Example: Cy holds no role on the Workspace and is an author in `sales`; both list `sales` | none | M | an operation test and a console relay test: Cy's call lists `sales` only, a caller with no role anywhere is refused; in CI |
 | AGENTTOOLS-33 | Remove the command tools: once AGENTTOOLS-7 to AGENTTOOLS-9 have made operations of the last commands an agent uses, the rule of which commands an agent is offered (`Shared/src/DbDataKit.Cli/OfferedCommands.cs`), `McpOptions` and what serves the rule (`CommandTools.From`, the command tools of `AgentCatalog.Of`, `CommandSurface.Golden`) go, with the command lines of the goldens of MCP tools | AGENTTOOLS-7, AGENTTOOLS-8, AGENTTOOLS-9 | S | no code path offers a command to an agent; the goldens list operations only; the agents' tests pass; in CI |
+| AGENTTOOLS-34 | Three fixes to how the console knows and answers operations: `dbdatakit knowledge check` counts the console's own operations in an agent's fixed part, as the running console does, and says that servers' operations are left out; `change-request list` answers `can_decide` beside each list, added from the caller's roles by a result stage after the handler, not in it; a paired server that has never answered since the console started is asked again every five minutes, after the first tries, until it answers | none | S | tests: the command line and the console report the same fixed part for an agent naming `user update`; Bo, an author, lists change requests needing an administrator and sees `can_decide: false`; a server that answers on the sixth try is listed without an agent's call; in CI |
 
 ## Needs from other subjects
 
@@ -157,91 +158,6 @@ keep that model from being a rework (R1 to R8).
 - AGENTS-4 builds on the Gateway's operations (`GatewayOperations`) and its `mcp` module; AUTHORING's tasks for the build-helper and for agents authoring through MCP moved into AGENTTOOLS-8.
 
 ## Proposed decisions
-
-### AGENTTOOLS-P88: what the console's command line counts in an agent's budget (default, awaiting the owner)
-
-**Context.** `dbdatakit knowledge check` reports each agent's fixed part (instructions, skills and the description of its tools) against its
-budget. The command line runs without the console's services, so it knows no operation and counts no operation tool.
-
-**Scenario.** The agent `people` names `user update` and `invite create`. The running console counts their descriptions in the agent's fixed part;
-`dbdatakit knowledge check` on the same directory reports a smaller fixed part and passes a budget the console would warn about.
-
-**Options.**
-
-1. As built (the default): the command line counts no operation tools.
-2. The command line counts the console's own operations (they need no running service to be described) and says that a server's are left out.
-
-**Recommendation.** Option 2: the console's own operations are known without a running console.
-
-### AGENTTOOLS-P90: `change-request list` does not say whether the caller may decide (default, awaiting the owner)
-
-**Context.** The store module's route answers `can_decide` beside each list of change requests. The operation leaves it out: working it out
-is a role check in the handler, which the audit of operations refuses. It gives `decision_needs` instead ("an administrator", "an author or an
-administrator").
-
-**Scenario.** Bo, an author, lists the change requests of `territories` through his agent. The answer says `decision_needs: an administrator`,
-and nothing says that Bo himself may not decide.
-
-**Options.**
-
-1. As built (the default): `decision_needs` only.
-2. A result stage that adds `can_decide` from the caller's roles, outside the handler.
-3. Wait for roles to become permissions, and add a need of the kind "may decide".
-
-**Recommendation.** Option 2: the screens need the answer, and a result stage keeps the handler free of role checks.
-
-### AGENTTOOLS-P95: testing the row and column rules through the console's `/mcp` (awaiting the owner)
-
-**Context.** The task that brought the Gateway's rows and change requests to agents asked for `AgentReadsOnGatewayTests` to read a row and a change request through the console's `/mcp`
-as the person, through their row and column rules. The console relays a call by its own account id. A Gateway refuses master data to anyone who
-is not a person of its identity home ("Master data is for the people and service accounts of the identity home."), and nothing links a console
-account to a home person yet (Open designs, "A console account and the identity home's person").
-
-**Scenario.** Ana, a console administrator, reads `territories` row E1 through her agent. The console relays the call; the Gateway does not know
-Ana as a home person and gives her no rows, whatever the rules say.
-
-**Options.**
-
-1. Accept the test as split: the Gateway's `StoreAccessConformanceTests` reads one row and a change request through the `mcp` module as each
-   person of the home, on SQL Server and PostgreSQL, through their row and column rules; `AgentReadsOnGatewayTests` shows the console offers the
-   same operations and relays them as the person.
-2. A new task links a console account to the home's person by the account's verified address, as the open design says, and then extends
-   `AgentReadsOnGatewayTests` through the rules.
-
-**Recommendation.** Option 2 as its own task, after the owner settles the open design; option 1 meanwhile.
-
-### AGENTTOOLS-P113: how long the console keeps asking a server that does not list its operations (default, awaiting the owner)
-
-**Context.** The console lists every paired server's operations when it starts, and a server's again when it is paired or joins, so `agent check`
-knows them before any call. A server that does not answer is asked again after 2, 5, 15, 60 and 300 seconds, and then not again until an agent's
-call needs the list or the console restarts. A server paired with `dbdatakit server pair` on the console's machine while the console runs is
-written to `instances.yaml` by another process, so the running console lists it only at that next call or restart.
-
-**Scenario.** Ana restarts the console while the Workspace is down for an upgrade that takes ten minutes. The five tries fail. Until someone talks
-to an agent or calls `/mcp`, the definition that names `file write on workspace` fails `agent check` with "not a tool".
-
-**Options.**
-
-1. As built (the default): five tries, then the list waits for a call or a restart.
-2. Keep trying every five minutes for as long as a server has never answered since the start.
-3. Also watch `instances.yaml`, so a pairing by another process is listed at once.
-
-**Recommendation.** Option 2: a check that passes or fails by when a server came back is confusing, and a try every five minutes costs nothing.
-
-### AGENTTOOLS-P114: `knowledge orphans` with no catalog of what exists (default, awaiting the owner)
-
-**Context.** `knowledge orphans` says which knowledge items have lost all their subjects. That needs the catalog of what exists
-(`knowledge-subjects.json`, made by the Knowledge page's subjects tab). The operation fails without it, as `dbdatakit knowledge orphans` does.
-
-**Scenario.** A new install has knowledge items and no catalog yet. Vic's agent calls `knowledge_orphans` and gets the error "This console has no
-catalog of what exists ... so no subject can be said to be gone."
-
-**Options.**
-
-1. As built (the default): an error that says how to make the catalog.
-2. An empty list with `catalog: false`, so an agent reads "nothing is orphaned, and nothing could be checked" without an error.
-
-**Recommendation.** Option 1: an empty list reads as "nothing is wrong", which is not known.
 
 ### AGENTTOOLS-P115: an evaluation case's `fixtures` replace the texts that went with the task (default, awaiting the owner)
 
@@ -595,6 +511,7 @@ The console relays a call as its own person, by the console's account id. A Gate
 caller who reaches no data source: Ana, a console administrator who is not a person of the home, lists no semantic models and cannot save a draft
 that names one. Once a console and a Gateway share people, the console's account and the home's person are linked (the home's person found by the
 console account's verified address), and Ana's agent reads what Ana reads on the Gateway.
+Until then, the row and column rules are tested on the Gateway (`StoreAccessConformanceTests`, through its `mcp` module, as each person of the home, on SQL Server and PostgreSQL), and `AgentReadsOnGatewayTests` shows the console offers the same operations and relays them as the person. Once the link is settled, a task extends `AgentReadsOnGatewayTests` to read a row and a change request through the rules from the console's `/mcp`.
 
 ### MCP connections: how outside agents get in, and what they are offered
 
