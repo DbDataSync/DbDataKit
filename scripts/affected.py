@@ -176,9 +176,16 @@ WINDOWS = [f"Shared/src/DbDataKit.{name}/**" for name in WINDOWS_PROJECTS] + [f"
     "**.bat",
 ]
 
+# Test projects only Linux jobs run: a platform mark in them runs no Windows leg.
+LINUX_ONLY = [
+    "DbDataKit/tests/DbDataKit.Server.Servers.Tests/**",  # the console's servers job
+    "DbDataKit/tests/DbDataKit.Server.Web.Tests/**",      # the browser stories
+]
+
 # A changed line (added or removed) with one of these makes its file's change Windows-sensitive: an operating-system check or attribute, a native
-# call, SQLite's own connection, a path separator, a named pipe or mutex, the Windows registry or services; in a workflow or action, a Windows
-# runner or shell.
+# call, SQLite's own connection, a path separator, a named pipe or mutex, the Windows registry or services; in an action, a Windows condition or
+# a PowerShell shell. A workflow change is Windows-sensitive when a job it changes names a Windows runner, a Windows condition or a PowerShell
+# shell.
 PLATFORM_LINE = re.compile(
     r"OperatingSystem\.IsWindows|RuntimeInformation\.IsOSPlatform|OSPlatform\.Windows|SupportedOSPlatform|#if\s+WINDOWS|DllImport|LibraryImport"
     r"|Microsoft\.Data\.Sqlite|Sqlite(Connection|OpenMode)|journal_mode|busy_timeout|FileShare\.|DirectorySeparatorChar|NamedPipe|\bMutex\b"
@@ -421,14 +428,17 @@ def _file_text(root, path):
         return ""
 
 
-def windows_sensitive(path, lines):
-    """Why a changed file needs the Windows legs, or None: it is in WINDOWS, or one of its changed lines has a platform mark (PLATFORM_LINE)."""
+def windows_sensitive(path, lines, whole=False):
+    """Why a changed file needs the Windows legs, or None: it is in WINDOWS, or one of its lines (its changed lines, or all of them when `whole`)
+    has a platform mark (PLATFORM_LINE)."""
     if _matches(WINDOWS, path):
         return f"{path} is Windows-sensitive"
+    if _matches(LINUX_ONLY, path):
+        return None
     for line in lines:
         mark = PLATFORM_LINE.search(line)
         if mark:
-            return f"{path} changes a line with {mark.group(0)}"
+            return f"{path} {'has' if whole else 'changes'} a line with {mark.group(0)}"
     return None
 
 
@@ -451,8 +461,19 @@ def affected(root, files, labels=(), changed_lines=None):
         if ci_paths.matches(ci_paths.PRODUCT_IGNORE, path) or _matches(TIER1_ONLY, path):
             continue
         tier2_files.append(path)
-        lines = changed_lines[path] if changed_lines is not None and path in changed_lines else _file_text(root, path).splitlines()
-        sensitive = windows_sensitive(path, lines)
+        # A changed workflow is judged by the whole of each job it changes: a changed step of a Windows job names no Windows runner on its own
+        # line. A change outside every job (the triggers, the inputs) is judged by the whole workflow.
+        whole = changed_lines is None or path not in changed_lines
+        if whole:
+            lines = _file_text(root, path).splitlines()
+        elif path.startswith(".github/workflows/"):
+            at = getattr(changed_lines, "at", {}).get(path)
+            text = _file_text(root, path)
+            lines = changed_lines[path] + (workflow_jobs_at(text, at) if at else text.splitlines())
+            whole = True
+        else:
+            lines = changed_lines[path]
+        sensitive = windows_sensitive(path, lines, whole)
         if _matches(EVERYTHING, path):
             everything = everything or f"{path} is read by every build or CI job"
             if sensitive:
@@ -615,11 +636,22 @@ def changed_files(base, head):
     return [line for line in out.splitlines() if line]
 
 
+class ChangedLines(dict):
+    """{file: [each added or removed line]} of a change; `at[file]` holds the line numbers in the new file where its hunks start or add lines."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.at = {}
+
+
+HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+
+
 def changed_lines_of(base, head, cwd=None, env=None):
-    """{file: [each added or removed line]} of the change, from `git diff -U0`; a file renamed or deleted keeps its lines under its new or old name."""
+    """The ChangedLines of the change, from `git diff -U0`; a file renamed or deleted keeps its lines under its new or old name."""
     out = subprocess.run(["git", "diff", "-U0", "--no-color", "--no-ext-diff", f"{base}...{head}"], check=True, capture_output=True,
                          text=True, errors="replace", cwd=cwd, env=env).stdout
-    lines, current, old = {}, None, None
+    lines, current, old, number = ChangedLines(), None, None, 0
     for line in out.splitlines():
         if line.startswith("--- "):
             old = line[6:] if line.startswith("--- a/") else None
@@ -627,9 +659,38 @@ def changed_lines_of(base, head, cwd=None, env=None):
             current = line[6:] if line.startswith("+++ b/") else old
             if current is not None:
                 lines.setdefault(current, [])
+                lines.at.setdefault(current, [])
+        elif current is not None and line.startswith("@@"):
+            m = HUNK.match(line)
+            number = int(m.group(1)) if m else 0
+            lines.at[current].append(max(number, 1))
         elif current is not None and line[:1] in ("+", "-"):
             lines[current].append(line[1:])
+            if line[:1] == "+":
+                lines.at[current].append(number)
+                number += 1
     return lines
+
+
+def workflow_jobs_at(text, numbers):
+    """The lines of each job of a workflow that holds one of the line numbers (1-based); the whole text when one lies outside every job."""
+    rows = text.split("\n")
+    jobs_start = next((i for i, row in enumerate(rows) if re.match(r"^jobs:\s*$", row)), None)
+    if jobs_start is None:
+        return rows
+    starts = [i for i in range(jobs_start + 1, len(rows)) if re.match(r"^  [A-Za-z0-9_-]+:\s*$", rows[i])]
+    if not starts:
+        return rows
+    bounds = list(zip(starts, starts[1:] + [len(rows)]))
+    picked = []
+    for number in numbers:
+        index = number - 1
+        job = next(((a, b) for a, b in bounds if a <= index < b), None)
+        if job is None:
+            return rows
+        if job not in picked:
+            picked.append(job)
+    return [row for a, b in picked for row in rows[a:b]]
 
 
 def main(argv=None):

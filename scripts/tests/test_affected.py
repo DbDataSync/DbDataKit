@@ -117,6 +117,12 @@ class TheRepositoryTests(unittest.TestCase):
         quiet = affected.affected(REPO, [path], changed_lines={path: ["        var port = 5000;"]})
         self.assertFalse(quiet["windows"])
 
+    def test_a_platform_check_in_a_test_project_only_linux_runs_runs_no_windows_leg(self):
+        path = "DbDataKit/tests/DbDataKit.Server.Servers.Tests/SyncOnRunner.cs"
+        result = affected.affected(REPO, [path], changed_lines={path: ['        var exe = OperatingSystem.IsWindows() ? "a.exe" : "a";']})
+        self.assertTrue(result["suites"]["kit"]["run"])
+        self.assertFalse(result["windows"])
+
     def test_windows_sensitive_libraries_run_the_windows_legs_of_their_dependents(self):
         for path in ("Shared/src/DbDataKit.Config.Yaml/YamlConfig.cs", "Shared/src/DbDataKit.State/SqliteStateDialect.cs",
                      "Shared/src/DbDataKit.Runner.Limits/JobObject.cs", "Shared/src/DbDataKit.Sandbox.Wslc/Session.cs"):
@@ -131,11 +137,27 @@ class TheRepositoryTests(unittest.TestCase):
         other = "Shared/src/DbDataKit.Runner/RunnerHost.cs"
         self.assertFalse(affected.affected(REPO, [other], changed_lines={other: ["// a comment"]})["suites"]["sandbox-wslc"]["run"])
 
-    def test_a_workflow_change_on_a_windows_runner_runs_its_suites_windows_leg(self):
+    def test_a_change_to_a_workflows_windows_job_runs_its_suites_windows_leg_and_a_change_to_its_linux_job_does_not(self):
         path = ".github/workflows/dbdatarunner-ci.yml"
-        result = affected.affected(REPO, [path], changed_lines={path: ["    runs-on: windows-latest"]})
-        self.assertTrue(result["suites"]["runner"]["windows"])
-        self.assertFalse(affected.affected(REPO, [path], changed_lines={path: ["    timeout-minutes: 15"]})["suites"]["runner"]["windows"])
+        with open(os.path.join(REPO, path), encoding="utf-8") as f:
+            rows = f.read().split("\n")
+        windows_job = next(i for i, row in enumerate(rows) if row == "  windows:") + 1
+        linux_job = next(i for i, row in enumerate(rows) if row == "  test:") + 1
+
+        def change(at):
+            lines = affected.ChangedLines({path: ["      - run: echo changed"]})
+            lines.at[path] = [at + 3]
+            return affected.affected(REPO, [path], changed_lines=lines)
+
+        self.assertTrue(change(windows_job)["suites"]["runner"]["windows"])
+        self.assertFalse(change(windows_job)["suites"]["sync"]["windows"])
+        self.assertFalse(change(linux_job)["suites"]["runner"]["windows"])
+        # with no line numbers, the whole workflow counts
+        self.assertTrue(affected.affected(REPO, [path], changed_lines={path: ["    timeout-minutes: 15"]})["suites"]["runner"]["windows"])
+
+    def test_a_workflow_with_no_windows_job_runs_no_windows_leg(self):
+        path = ".github/workflows/pull-request.yml"
+        self.assertFalse(affected.affected(REPO, [path], changed_lines={path: ["    timeout-minutes: 5"]})["windows"])
 
     def test_with_no_diff_a_file_is_judged_by_its_whole_text(self):
         # Directory.Packages.props names Microsoft.Data.Sqlite, so without its changed lines every Windows leg runs
@@ -274,6 +296,7 @@ class RulesTests(unittest.TestCase):
         run_git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "change")
         lines = affected.changed_lines_of("HEAD~1", "HEAD", cwd=self.root, env=clean_env())
         self.assertEqual(["class A { bool W => OperatingSystem.IsWindows(); }"], lines["Shared/src/DbDataKit.A/A.cs"])
+        self.assertIn(1, lines.at["Shared/src/DbDataKit.A/A.cs"])
         result = affected.affected(self.root, ["Shared/src/DbDataKit.A/A.cs", "DbDataGateway/build/package.ps1"], changed_lines=lines)
         self.assertTrue(result["suites"]["gateway"]["windows"])
 
