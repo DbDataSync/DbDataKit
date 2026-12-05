@@ -14,6 +14,9 @@ server_forget  reads-definitions,writes-definitions,deletes
 join_token_list  reads-definitions
 join_token_create  reads-definitions,writes-definitions,outward
 join_token_cancel  reads-definitions,writes-definitions,deletes
+knowledge_check  reads-definitions
+knowledge_orphans  reads-definitions
+knowledge_context  reads-definitions
 approval_status  reads-definitions
 person_list  reads-definitions
 person_invite  reads-definitions,writes-definitions,outward

@@ -65,6 +65,7 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     [InlineData("DELETE", "/api/instances/pending/p1", null)]
     [InlineData("DELETE", "/api/instances/s1", null)]
     [InlineData("POST", "/api/invites", null)]
+    [InlineData("POST", "/api/knowledge/context", null)]
     [InlineData("POST", "/api/invites/complete-registration", "invite.redeem")]
     [InlineData("POST", "/api/invites/begin-registration", null)]
     [InlineData("POST", "/api/auth/passkey/begin", null)]
