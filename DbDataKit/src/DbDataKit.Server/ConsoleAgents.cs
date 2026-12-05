@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using DbDataKit.Agents;
+using DbDataKit.Agents.Evaluation;
 using DbDataKit.Cli;
 using DbDataKit.Config.Yaml;
 using DbDataKit.Knowledge;
@@ -419,10 +420,10 @@ public sealed class ConsoleAgents
 
     /// <summary>
     /// Starts a conversation of an agent as a person. <paramref name="answer"/>, for an evaluation, answers the agent's operations instead of running them (the case's fixtures): the operations are then
-    /// the ones the console knows now, and no server is asked for its list.
+    /// the ones the console knows now, and no server is asked for its list. <paramref name="memories"/>, for an evaluation, are the run's own memories in place of the console's.
     /// </summary>
     public async Task<(ConversationRow? Conversation, string? Problem)> StartAsync(string agentName, string person, string personName, string? title, BuildTarget? build = null, CancellationToken cancellation = default, Action<ToolCall, ToolOutcome>? observe = null,
-        Func<AgentTool, AgentTool>? answer = null)
+        Func<AgentTool, AgentTool>? answer = null, EvaluationMemories? memories = null)
     {
         if (PolicyProblem() is { } unreadable) return (null, unreadable);
         // an agent that works on a Build project asks the server for what it may use, as the person, before its definition is read (a tool it names is checked against that list)
@@ -478,7 +479,9 @@ public sealed class ConsoleAgents
         // memories (AG19): the tools only when a kind is on, and what is remembered is read again every turn, so a forgotten one is not given again
         var switches = MemorySwitches.For(definition.Memory, policy);
         var workRef = build?.Workspace is { } ws ? $"{build.Server}/{build.Project}/{ws}" : null;
-        tools.AddRange(Memories.Tools(context, switches, workRef));
+        // an evaluation's run remembers only within itself: it starts with no memories and what it wrote goes when the run ends
+        var memoryService = memories?.Service ?? Memories;
+        tools.AddRange(memories is null ? Memories.Tools(context, switches, workRef) : memories.Tools(context, switches, workRef));
         var memoryRoom = Math.Max(200, model.WindowTokens / 20);
         // a view in an answer (AG22) is checked against the view schemas before it is shown
         if (definition.Output.Count > 0)
@@ -503,7 +506,7 @@ public sealed class ConsoleAgents
             Model = model.Model,
             Ledger = new StateUsageLedger(_store),
             AfterCall = (call, outcome) => { tracker.Observe(call, outcome); observe?.Invoke(call, outcome); },
-            Inputs = _ => new ContextInputs(Knowledge.PolicyItems(), instructions, BoundKnowledgeProvider.Bind(definition, sources, tracker.Current, Knowledge.Catalog), Memories.Inputs(person, workRef, switches, memoryRoom), BoundKnowledgeProvider.AlwaysGiven(definition, sources), skills.Offers),
+            Inputs = _ => new ContextInputs(Knowledge.PolicyItems(), instructions, BoundKnowledgeProvider.Bind(definition, sources, tracker.Current, Knowledge.Catalog), memoryService.Inputs(person, workRef, switches, memoryRoom), BoundKnowledgeProvider.AlwaysGiven(definition, sources), skills.Offers),
         });
         _live[id] = new Live(session, agentName);
         return (_store.Find(id), null);

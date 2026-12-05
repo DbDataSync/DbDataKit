@@ -101,6 +101,13 @@ When the agent calls a tool the case gives no fixture for, the model reads an er
 The agent called user_update, and the case gives no fixture for it: add each under `fixtures` with what it returns.
 ```
 
+An agent that keeps memories (`memory:` in its `agent.yml`) remembers and forgets during an evaluation as the person `evaluation`. Each run of a
+case starts with no memories, and the console forgets what the run wrote when the run ends, so a case's result never depends on another case or
+an earlier run. The memories never reach the console's own memory store, and the memory tools do not ask anyone during an evaluation. Example:
+`people-helper` keeps memories about people, and its case `short.yml` asks it to remember that Bo prefers short answers. The agent calls
+`memory_remember`, and its next step in that run is given the memory. The next case of the set, and the same case in the next run, start without
+it. A case can check the call with `tools-called: memory_remember`; it needs no fixture for the memory tools.
+
 A case in the earlier format, `evaluation: 1`, is refused with its file named. Its `fixtures` were texts given with the task; move them into
 `task`.
 

@@ -17,7 +17,7 @@ public sealed record RunningEvaluation(DateTimeOffset StartedAt, int Total, int 
 
 /// <summary>
 /// The evaluation sets of the console's back-end agents (plan 27a AG23, AG24): the cases are the files <c>agents/&lt;name&gt;/tests/evaluation/*.yml</c>, a run puts each case to the agent as a conversation of its own (the agent's own tools,
-/// answered from the case's fixtures so that nothing runs on the console and the result does not depend on who started the run; the model its slot is bound to) and checks it with <see cref="EvaluationRunner"/>, and the run is kept in the <c>agents</c> module with the agent version, the knowledge versions it was given, the model, the score per case and the cost.
+/// answered from the case's fixtures so that nothing runs on the console and the result does not depend on who started the run; memories of the case's run only, <see cref="EvaluationMemories"/>; the model its slot is bound to) and checks it with <see cref="EvaluationRunner"/>, and the run is kept in the <c>agents</c> module with the agent version, the knowledge versions it was given, the model, the score per case and the cost.
 /// <b>It is a record, never a gate of a pull request.</b> A judge model is the slot <c>judge</c> (its own, not the agent's): with none bound a rubric is not judged and the run says so. The console has no semantic session of its own, so a case that
 /// compares rows with a verified query is not decided here (it says there is nothing to compare with); a serving host that has one decides it.
 /// </summary>
@@ -77,7 +77,7 @@ public sealed class ConsoleEvaluation(ConsoleAgents agents, TimeProvider? time =
         _done[agent] = 0;
         var task = Task.Run(async () =>
         {
-            var host = new Host(agents, agent, () => _done.AddOrUpdate(agent, 1, (_, n) => n + 1));
+            var host = new Host(agents, agent, () => _done.AddOrUpdate(agent, 1, (_, n) => n + 1), _time);
             var result = await EvaluationRunner.RunAsync(cases, host, agent, version, Channel, trigger, _time).ConfigureAwait(false);
             agents.Evaluations.Save(Row(result));
         });
@@ -99,7 +99,7 @@ public sealed class ConsoleEvaluation(ConsoleAgents agents, TimeProvider? time =
     }
 
     /// <summary>Runs a case as a conversation of the agent and gives what happened.</summary>
-    private sealed class Host(ConsoleAgents agents, string agent, Action caseDone) : IEvaluationHost
+    private sealed class Host(ConsoleAgents agents, string agent, Action caseDone, TimeProvider time) : IEvaluationHost
     {
         public async Task<EvaluationAgentRun> RunAsync(EvaluationCase evaluation, CancellationToken cancellation)
         {
@@ -111,10 +111,12 @@ public sealed class ConsoleEvaluation(ConsoleAgents agents, TimeProvider? time =
         {
             var calls = new List<RecordedToolCall>();
             var fixtures = new EvaluationFixtures(evaluation);
-            var (row, problem) = await agents.StartAsync(agent, "evaluation", "Evaluation", $"Evaluation: {evaluation.Name}", null, cancellation,
-                (call, outcome) => { lock (calls) calls.Add(new RecordedToolCall(call.Tool, call.Arguments.ToJsonString(), outcome.Text, outcome.IsError)); }, answer: fixtures.Answer).ConfigureAwait(false);
+            // the run's memories: none at the start, and forgotten with this run, so no case depends on another
+            var memories = new EvaluationMemories(time);
+            var (row, problem) = await agents.StartAsync(agent, EvaluationMemories.Person, "Evaluation", $"Evaluation: {evaluation.Name}", null, cancellation,
+                (call, outcome) => { lock (calls) calls.Add(new RecordedToolCall(call.Tool, call.Arguments.ToJsonString(), outcome.Text, outcome.IsError)); }, answer: fixtures.Answer, memories: memories).ConfigureAwait(false);
             if (row is null) throw new InvalidOperationException(problem);
-            var (accepted, why) = agents.Send(row.Id, "evaluation", evaluation.Task);
+            var (accepted, why) = agents.Send(row.Id, EvaluationMemories.Person, evaluation.Task);
             if (!accepted) throw new InvalidOperationException(why);
             string? stuck = null;
             using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
@@ -124,7 +126,7 @@ public sealed class ConsoleEvaluation(ConsoleAgents agents, TimeProvider? time =
                 catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
                 {
                     stuck = $"The agent did not finish in {CaseTimeout.TotalMinutes:0} minutes (a step may be waiting for a person's approval, which an evaluation has nobody to ask).";
-                    agents.Cancel(row.Id, "evaluation");
+                    agents.Cancel(row.Id, EvaluationMemories.Person);
                 }
             }
             var view = agents.View(row.Id)!;
