@@ -256,9 +256,6 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
         }
         else if (!Uri.TryCreate(o.Apps.Home.Authority, UriKind.Absolute, out var home) || home.Scheme != Uri.UriSchemeHttps)
             cx.Error("Apps.Home.Authority", $"`Authority` is `{o.Apps.Home.Authority}`, which is not an https address.", "Use the home's address, such as https://identity.example.com.");
-        if (!string.IsNullOrWhiteSpace(o.Apps.PublicUrl)
-            && (!Uri.TryCreate(o.Apps.PublicUrl, UriKind.Absolute, out var pub) || pub.Scheme != Uri.UriSchemeHttps || pub.AbsolutePath != "/" || pub.Query.Length > 0 || pub.Fragment.Length > 0))
-            cx.Error("Apps.PublicUrl", $"`PublicUrl` is `{o.Apps.PublicUrl}`, which is not an https address without a path.", "Use the address people reach the apps host at, such as https://apps.example.com.");
         if (o.Tls.Mode == TlsMode.None)
             cx.Error("Modules", "The apps host is https only (a sandboxed app and its sign-in need a secure origin), and `Tls.Mode` is None.", "Use SelfSigned, File or Store, or leave `apps` out of `Modules`.");
     }
@@ -269,9 +266,6 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
         ParseListen(cx, "Identity.Listen", o.Identity.Listen);
         if (o.Tls.Mode == TlsMode.None)
             cx.Error("Identity.Enabled", "The identity home is https only (a passkey needs a secure origin), and `Tls.Mode` is None.", "Use SelfSigned, File or Store, or leave the identity home off.");
-        if (!string.IsNullOrWhiteSpace(o.Identity.PublicUrl)
-            && (!Uri.TryCreate(o.Identity.PublicUrl, UriKind.Absolute, out var url) || url.Scheme != Uri.UriSchemeHttps || url.AbsolutePath != "/" || url.Query.Length > 0 || url.Fragment.Length > 0))
-            cx.Error("Identity.PublicUrl", $"`PublicUrl` is `{o.Identity.PublicUrl}`, which is not an https address without a path.", "Use the address people reach the home at, such as https://identity.example.com.");
         var entra = o.Identity.Entra;
         if (!string.IsNullOrWhiteSpace(entra.Authority))
         {
@@ -310,9 +304,6 @@ public sealed class GatewayConfigValidator(IReadOnlyList<string>? sourcesWithout
                     cx.Warning("Tls.CertificatePath", "A certificate is configured but `Tls.Mode` is None, so it is not used.");
                 break;
         }
-        for (int i = 0; i < o.Tls.Hostnames.Count; i++)
-            if (string.IsNullOrWhiteSpace(o.Tls.Hostnames[i]))
-                cx.Error($"Tls.Hostnames[{i}]", "A host name is empty.", "Remove the entry or give a DNS name or IP address.");
     }
 
     private static void ValidateCompression(CompressionOptions c, string path, IConfigValidationContext cx)

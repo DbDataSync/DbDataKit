@@ -9,8 +9,9 @@ using DbDataKit.Security.Acl;
 namespace DbDataGateway.Server.Tls;
 
 /// <summary>
-/// Supplies the server's TLS certificate: a configured PFX, or a self-signed certificate that is generated on first
-/// start, saved next to the service's data and reused until it nears expiry or the host names change.
+/// Supplies the Gateway's own TLS certificate: a configured PFX, a certificate from the store, or a self-signed certificate that is generated on first
+/// start, saved next to the service's data and reused until it nears expiry. The self-signed one covers the machine's names, localhost and the loopback addresses; the names of the
+/// host-name list are covered by the public certificates (<see cref="PublicCertificates"/>), so a change of the list never replaces the certificate a console pinned.
 /// The generated PFX is encrypted with a random password kept in a protected file (see
 /// <see cref="ProtectedPasswordFile"/>), restricted to the service identities, and rotated before it expires.
 /// </summary>
@@ -27,7 +28,7 @@ public static class CertificateProvider
         if (secrets is not null && !string.IsNullOrEmpty(tls.CertificatePassword))
             tls = new TlsOptions
             {
-                Mode = tls.Mode, CertificatePath = tls.CertificatePath, Hostnames = tls.Hostnames, SelfSignedValidityDays = tls.SelfSignedValidityDays,
+                Mode = tls.Mode, CertificatePath = tls.CertificatePath, SelfSignedValidityDays = tls.SelfSignedValidityDays,
                 CertificatePassword = secrets.ResolveSecret("Gateway:Tls:CertificatePassword", tls.CertificatePassword),
             };
         switch (tls.Mode)
@@ -69,7 +70,8 @@ public static class CertificateProvider
     /// <summary>Everything the shared certificate provider and the <c>cert</c> command need for the self-signed mode.</summary>
     public sealed record SelfSignedSetup(CertificateOptions Options, ICertificateSecretSource Secrets, DbDataKit.Hosting.Certificates.CertificateProvider Provider, string PfxPath, string PasswordFile, bool PasswordConfigured);
 
-    public static SelfSignedSetup CreateSetup(TlsOptions tls, string dataDirectory, string serviceName, TimeProvider? time = null)
+    /// <param name="hostNames">Names the self-signed certificate covers besides the machine's names, localhost and the loopback addresses.</param>
+    public static SelfSignedSetup CreateSetup(TlsOptions tls, string dataDirectory, string serviceName, TimeProvider? time = null, IEnumerable<string>? hostNames = null)
     {
         string path = tls.CertificatePath ?? Path.Combine(dataDirectory, SelfSignedFileName);
         var identities = GatewayAcl.KeyFileIdentities(serviceName);
@@ -89,7 +91,7 @@ public static class CertificateProvider
             ValidityDays = tls.SelfSignedValidityDays,
             RenewBeforeDays = RenewBeforeDays,
         };
-        foreach (var host in tls.Hostnames.Where(h => !string.IsNullOrWhiteSpace(h))) options.AdditionalHostNames.Add(host.Trim());
+        foreach (var host in (hostNames ?? []).Where(h => !string.IsNullOrWhiteSpace(h))) options.AdditionalHostNames.Add(host.Trim());
 
         var provider = new DbDataKit.Hosting.Certificates.CertificateProvider(
             secrets, time: time, restrictFileAccess: file => AclHelper.Restrict(file, identities));

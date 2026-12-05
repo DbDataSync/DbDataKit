@@ -20,7 +20,7 @@ namespace DbDataGateway.Server.Hosting;
 /// Like the identity home it is a web application of its own inside the process, so its pipeline never touches the Flight or management listeners. It serves an instance's bundle with the egress policy of its manifest
 /// (<see cref="AppSite"/>); an app's data calls (<c>/apps/&lt;instance&gt;/_data/...</c>) are answered by the group's published entity models in this process (<see cref="GroupAppData"/>, plan 20 O08c), and its semantic calls (<c>_data/api/v1/semantic/...</c>) by the semantic module as the signed-in person (<see cref="GroupAppSemantic"/>, plan 22a GP35c), so the store module's listener need not be on. A person is signed in through the identity home (<see cref="OpenIdClient"/>) and needs a role on <c>app:&lt;instance&gt;</c> to see the shell page; the token broker is the next slice (AP05c).
 /// </summary>
-public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, StateDatabase state, TlsCertificateHolder certificate, SecretsRuntime secrets, PublishedEntityModels models, DbDataKit.Serving.IServingServices serving, DbDataKit.Serving.Semantic.SemanticModels semanticModels, HomeCallers homeCallers, GroupSessionKey sessionKey, ILoggerFactory loggers, GroupCertificate? group = null, GatewayCache? servingCache = null, PublicMounts? mounts = null) : IHostedService, IServingModule, IAsyncDisposable
+public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, StateDatabase state, TlsCertificateHolder certificate, SecretsRuntime secrets, PublishedEntityModels models, DbDataKit.Serving.IServingServices serving, DbDataKit.Serving.Semantic.SemanticModels semanticModels, HomeCallers homeCallers, GroupSessionKey sessionKey, ILoggerFactory loggers, GroupCertificate? group = null, GatewayCache? servingCache = null, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null, GatewayHostNames? hostNames = null) : IHostedService, IServingModule, IAsyncDisposable
 {
     /// <summary>The folder next to the program that holds the runtime for apps of views only (<c>views-app.js</c>, <c>views-app.css</c>; plan 26, AP25), copied there by the build from <c>Shared/web/view-app/dist</c>.</summary>
     public const string ViewsRuntimeFolder = "apps-views";
@@ -55,22 +55,24 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
 
         var instances = new AppInstanceStore(ServingKinds.StoreOf(state));
         var bindings = new AppBindings(instances);
-        Certificates = new AppCertificates(bindings, () => certificate.Current, reference => secrets.ResolveSecret("Gateway:Apps:Addresses", reference), message => loggers.CreateLogger("Apps").LogWarning("{Problem}", message));
+        // a name with no custom certificate gets null here, so the listener asks the host-name list next
+        Certificates = new AppCertificates(bindings, () => null, reference => secrets.ResolveSecret("Gateway:Apps:Addresses", reference), message => loggers.CreateLogger("Apps").LogWarning("{Problem}", message));
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
         var inProcess = ModuleListener.Configure(builder, current.Apps.Listen,
             // by the name the client asks for (SNI): a custom domain's own certificate, the host's for everything else (plan 26 AP08)
-            (_, name) => Certificates?.Select(name) ?? certificate.Current);
+            (_, name) => Certificates?.Select(name) ?? publicCertificates?.Select(name) ?? certificate.Current);
 
         var approvals = new AppApprovalStore(new DefinitionStore(state));
         var home = HomeOf(current);
         var local = string.IsNullOrWhiteSpace(current.Apps.Home.Authority);
         // a home this instance serves itself has the certificate this instance has; any other home is checked as usual
         var handler = new HttpClientHandler();
-        if (local) handler.ServerCertificateCustomValidationCallback = (_, cert, _, _) => cert is not null && certificate.Current is { } own && cert.Thumbprint == own.Thumbprint;
+        if (local) handler.ServerCertificateCustomValidationCallback = (_, cert, _, _) => cert is not null
+            && ((certificate.Current is { } own && cert.Thumbprint == own.Thumbprint) || (publicCertificates?.Select(home.Host) is { } served && cert.Thumbprint == served.Thumbprint));
         var secret = string.IsNullOrWhiteSpace(current.Apps.Home.ClientSecret) ? null : secrets.ResolveSecret(SecretsRuntime.AppsHomeSecretKey, current.Apps.Home.ClientSecret);
         var client = new OpenIdClient(
-            new OpenIdClientOptions(home.AbsoluteUri, current.Apps.Home.ClientId!, secret, AppInstanceClients.CallbackOf(PublicUrlOf(current))),
+            new OpenIdClientOptions(home.AbsoluteUri, current.Apps.Home.ClientId!, secret, AppInstanceClients.CallbackOf(PublicUrlOf(current, Names()))),
             new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) });
         // the tokens of an app are the identity home's: the host trades a person's refresh token for one at the home (the home's client for this host must be one the home lets exchange, plan 26 AP19) and checks the home's signature
         // against the keys the home publishes; it holds no signing key of its own
@@ -79,7 +81,7 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
         // an instance the home has no client for yet (saved with the offline command, or at another instance of the group) gets one now
         try
         {
-            foreach (var made in AppInstanceClients.Reconcile(state, instances, AppInstanceClients.CallbackOf(PublicUrlOf(current)), current.Apps.Home.ClientId))
+            foreach (var made in AppInstanceClients.Reconcile(state, instances, AppInstanceClients.CallbackOf(PublicUrlOf(current, Names())), current.Apps.Home.ClientId))
                 loggers.CreateLogger("Apps").LogInformation("Registered an OpenID client for the app instance {Instance} at the identity home.", made);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -93,7 +95,7 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
             catch (OpenIdClientException e) when (local && e.Error == "invalid_target")
             {
                 var name = DbDataKit.Apps.AppInstanceName.Split(instance).Name;
-                if (!AppInstanceClients.Reconcile(state, instances, AppInstanceClients.CallbackOf(PublicUrlOf(options.CurrentValue)), options.CurrentValue.Apps.Home.ClientId).Contains(name)) throw;
+                if (!AppInstanceClients.Reconcile(state, instances, AppInstanceClients.CallbackOf(PublicUrlOf(options.CurrentValue, Names())), options.CurrentValue.Apps.Home.ClientId).Contains(name)) throw;
                 loggers.CreateLogger("Apps").LogInformation("Registered an OpenID client for the app instance {Instance} at the identity home when its first token was asked for.", name);
                 return await client.ExchangeForAppAsync(refreshToken, instance, ct);
             }
@@ -134,18 +136,21 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
         });
     }
 
-    /// <summary>The address people reach the apps host at: the setting, or the first TLS host name (localhost when there is none) on the module's port.</summary>
-    public static Uri PublicUrlOf(GatewayOptions options)
+    /// <summary>The address people reach the apps host at: the default app host of the group's host-name list (localhost when none is marked) on the module's port, with the host's path.</summary>
+    public static Uri PublicUrlOf(GatewayOptions options, HostNameList names)
     {
-        var origin = !string.IsNullOrWhiteSpace(options.Apps.PublicUrl)
-            ? new Uri(options.Apps.PublicUrl.TrimEnd('/') + "/")
-            : new UriBuilder(Uri.UriSchemeHttps, options.Tls.Hostnames.FirstOrDefault(h => !string.IsNullOrWhiteSpace(h)) ?? "localhost", GatewayListeners.PortOf(options.Apps.Listen, options)).Uri;
+        var origin = new UriBuilder(Uri.UriSchemeHttps, names.DefaultAppHost ?? "localhost", GatewayListeners.PortOf(options.Apps.Listen, options)).Uri;
         // the host's path rides on the address: the callback and the links of an instance are under it
         return new Uri(origin.GetLeftPart(UriPartial.Authority) + PublicPaths.Apps(options) + "/");
     }
 
-    private static Uri HomeOf(GatewayOptions options) =>
-        new((string.IsNullOrWhiteSpace(options.Apps.Home.Authority) ? GatewayIdentityModule.PublicUrlOf(options).AbsoluteUri : options.Apps.Home.Authority).TrimEnd('/'));
+    /// <inheritdoc cref="PublicUrlOf(GatewayOptions, HostNameList)"/>
+    public static Uri PublicUrlOf(GatewayOptions options, GatewayHostNames names) => PublicUrlOf(options, names.Current());
+
+    private Uri HomeOf(GatewayOptions options) =>
+        new((string.IsNullOrWhiteSpace(options.Apps.Home.Authority) ? GatewayIdentityModule.PublicUrlOf(options, Names()).AbsoluteUri : options.Apps.Home.Authority).TrimEnd('/'));
+
+    private HostNameList Names() => hostNames?.Current() ?? HostNameList.Empty;
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {

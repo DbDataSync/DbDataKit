@@ -17,7 +17,7 @@ namespace DbDataGateway.Server.Hosting;
 /// The same routes answer a console on the management API (<c>GatewayViewsManagement</c>), as the person the console vouches for. An app's narrowed token reaches the module in process, through the apps host (<c>ViewsApi</c> with a <c>ViewsAppScope</c>): not built.
 /// </summary>
 public sealed class GatewayViewsModule(IOptionsMonitor<GatewayOptions> options, GatewayViews views, IServingServices services, TlsCertificateHolder certificate, SecretsRuntime secrets, ILoggerFactory loggers,
-    GroupCertificate? group = null, PublicMounts? mounts = null) : IHostedService, IAsyncDisposable
+    GroupCertificate? group = null, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null) : IHostedService, IAsyncDisposable
 {
     private WebApplication? _app;
 
@@ -33,7 +33,7 @@ public sealed class GatewayViewsModule(IOptionsMonitor<GatewayOptions> options, 
 
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
-        var inProcess = ModuleListener.Configure(builder, current.Views.Listen, (_, _) => certificate.Current);
+        var inProcess = ModuleListener.Configure(builder, current.Views.Listen, (_, name) => publicCertificates?.Select(name) ?? certificate.Current);
         var app = builder.Build();
         views.Module.Map(app);
         await app.StartAsync(cancellationToken);

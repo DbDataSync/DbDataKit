@@ -10,9 +10,13 @@ namespace DbDataGateway.Server.Tls;
 /// keeps the certificate it made in the state, encrypted with the group's key (<see cref="GroupSessionKey"/>); every other instance serves that one, and the instance that renews it first replaces it there, so the others
 /// take the renewed one at their next check. A certificate from a file or the certificate store is the operator's to give every instance, and is not kept here.
 /// </summary>
-public sealed class GroupCertificate(StateDatabase state, GroupSessionKey key)
+public sealed class GroupCertificate(StateDatabase state, GroupSessionKey key, string setting = GroupCertificate.Setting)
 {
+    /// <summary>The group setting of the Gateway's own certificate, which the management listener serves and a console pins.</summary>
     public const string Setting = "tls-certificate";
+
+    /// <summary>The group setting of the self-signed certificate the public and Flight SQL listeners serve for the names of the host-name list.</summary>
+    public const string PublicSetting = "public-tls-certificate";
 
     /// <summary>
     /// Whether this instance serves the group's certificate: it is one of a group (a SQL Server or PostgreSQL state) and holds the group's key. An instance that waits for the key from the console it joins at this
@@ -27,11 +31,11 @@ public sealed class GroupCertificate(StateDatabase state, GroupSessionKey key)
     public X509Certificate2 Choose(Func<X509Certificate2> local, Func<X509Certificate2, bool> needsRenewal)
     {
         var settings = new GroupSettings(state);
-        var stored = settings.Get(Setting);
+        var stored = settings.Get(setting);
         if (stored is not null && Read(stored) is { } group && !needsRenewal(group)) return group;
         var mine = local();
         var ours = Write(mine);
-        var written = settings.Put(Setting, ours, stored);
+        var written = settings.Put(setting, ours, stored);
         // another instance put its own there first: the group serves that one
         return written == ours || Read(written) is not { } theirs ? mine : theirs;
     }
@@ -41,7 +45,7 @@ public sealed class GroupCertificate(StateDatabase state, GroupSessionKey key)
     {
         var settings = new GroupSettings(state);
         var ours = Write(renewed);
-        for (var attempt = 0; attempt < 5 && settings.Put(Setting, ours, settings.Get(Setting)) != ours; attempt++) { }
+        for (var attempt = 0; attempt < 5 && settings.Put(setting, ours, settings.Get(setting)) != ours; attempt++) { }
     }
 
     private X509Certificate2? Read(string stored)

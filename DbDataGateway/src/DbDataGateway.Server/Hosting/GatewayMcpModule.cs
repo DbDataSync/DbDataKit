@@ -17,7 +17,7 @@ namespace DbDataGateway.Server.Hosting;
 /// (<see cref="McpApprovals"/>) and runs only after a person answers it on <c>POST /api/v1/mcp/approvals/{id}/approve</c> (or <c>deny</c>); <c>GET /api/v1/mcp/approvals</c> lists them for an approver. Every request, answer and run is an audit row naming the person and the agent.
 /// </summary>
 public sealed class GatewayMcpModule(IOptionsMonitor<GatewayOptions> options, StateDatabase state, TlsCertificateHolder certificate, SecretsRuntime secrets, McpServices mcp,
-    HomeCallers homeCallers, ILoggerFactory loggers, GroupCertificate? group = null, PublicMounts? mounts = null) : IHostedService, IServingModule, IAsyncDisposable
+    HomeCallers homeCallers, ILoggerFactory loggers, GroupCertificate? group = null, PublicMounts? mounts = null, PublicCertificates? publicCertificates = null) : IHostedService, IServingModule, IAsyncDisposable
 {
     private WebApplication? _app;
     private volatile bool _draining;
@@ -49,7 +49,7 @@ public sealed class GatewayMcpModule(IOptionsMonitor<GatewayOptions> options, St
 
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = ["--hostBuilder:reloadConfigOnChange=false"], ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
-        var inProcess = ModuleListener.Configure(builder, current.Mcp.Listen, (_, _) => certificate.Current);
+        var inProcess = ModuleListener.Configure(builder, current.Mcp.Listen, (_, name) => publicCertificates?.Select(name) ?? certificate.Current);
         var app = builder.Build();
         app.MapGet("/health/live", () => Results.Text("Healthy"));
         Map(app, server, approvals, endpoint: inProcess is null ? "/mcp" : "/");
