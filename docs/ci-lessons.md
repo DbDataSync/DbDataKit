@@ -1292,7 +1292,8 @@ python3 -I scripts/status_page.py --no-retried > /tmp/STATUS.md
 
 ### Ports of test hosts
 
-Every suite takes the ports of the hosts its tests start the same way, through `DbDataKit.Testing.TestPorts` (`Shared/src/DbDataKit.Testing.Ports`):
+Every suite takes the ports of the hosts its tests start the same way, through `DbDataKit.Testing.TestPorts` (`Shared/src/DbDataKit.Testing.Ports`).
+A test project adds `<DbDataKitReference Include="Testing.Ports" />`; a product's tests never keep a port helper of their own.
 
 - A host whose port the test does not need before it starts binds port 0 itself, and the test reads the port back (`app.Urls`,
   `IServerAddressesFeature`, a `TcpListener`'s `LocalEndpoint`).
@@ -1304,7 +1305,10 @@ Every suite takes the ports of the hosts its tests start the same way, through `
 - `TestPorts.Free()` hands out ports between 20000 and 30000, below the range the system gives outgoing connections and port-0 binds (32768 and up
   on Linux, 49152 and up on Windows), each once per test process.
 
-`scripts/check_test_ports.py` fails on a test that binds port 0 and lets it go, unless a comment says the listener is held or kept.
+`scripts/check_test_ports.py` fails on a test that binds port 0 and lets it go, unless a comment says the listener is held or kept. The comment
+sits beside the listener, so the reason moves with the code. Example: `ServerStartupTests.Hold` binds a port and keeps its listener, so the test
+sees the server refuse that port; its line has a comment with the word `held`, and the check lets it through. A new test that binds port 0 to
+read a number and then closes the listener has no such comment, and the check fails naming its file and line.
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
@@ -1337,7 +1341,12 @@ pause that lets another thread go first in a test that passes either way.
 
 `scripts/check_test_waits.py` counts the fixed sleeps of every C# test file (a `Thread.Sleep` or `Task.Delay` that is not the body of a loop,
 not infinite and not marked `on purpose`). The files that had sleeps when the check was added are in `scripts/test_waits_baseline.txt` with
-their counts, and that list only shrinks.
+their counts, and that list only shrinks. Examples:
+
+- A test polls a run's status every 100 ms until a deadline: the sleep is the body of a loop, a wait on the event, and is not counted.
+- A test races `Task.Delay(30s)` against the event in `Task.WhenAny`: the delay is a bound and is not counted.
+- A fake job sleeps 2 s because the test needs a job that takes time: the line says `// on purpose: ...` and is not counted.
+- A new `await Task.Delay(500)` before an assert is counted, and the check fails for its file.
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
