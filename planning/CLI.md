@@ -235,6 +235,7 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 | CLI-13 | Build: a Runner task for each connection verb that has none: `connection inspect`, `monitor`, `check` and `key-map show` as view tasks of the build package (beside `status` and `compare`); `connection init` (with `--upgrade`), `connection publish` and `key-map repair` as tasks of the operations package (beside `apply_plan`, `ack` and `seed`), each started by a person and recorded under their name | none | M | Build's conformance tests run each task on a Runner in the `dev` channel and the run's result holds what the verb prints; the verbs' own tests pass unchanged |
 | CLI-16 | Remove the adapter of CLI-3 (Sync's libraries and a replication set's packaging moved to `Shared/src/DbDataKit.Sync.*`) and the adapter of CLI-14 (Sync's library and driver installs moved to the same libraries): the empty project `DbDataSync.Libraries`, which only passes on its reference to the shared library, is deleted; the types moved with their old namespaces take the namespace of their library (`DbDataSync.Libraries` becomes `DbDataKit.Sync.Libraries`; `ReplicationSetPackage`, its records and `RunnerTaskNames` become `DbDataKit.Sync.Packaging`; `CompiledDriverManifest` becomes `DbDataKit.Sync.Drivers.Descriptor`); `BuiltInDriverLibraries.CatalogManifestsFor`, `ProvisioningCommand.Plan` and `ScriptCommand.List`, which only call the shared code, are deleted; the libraries' tests move to `Shared/tests` | none | S | Sync's and the Workspace's tests pass with `DbDataSync.Libraries` gone and no type of `Shared/src/DbDataKit.Sync.*` in a `DbDataSync.*` namespace, in CI |
 | CLI-17 | The Workspace's Build tests that run a stand-in (what is refused, copied and passed back for compile, lower, sample, lineage, import and the build) use an in-process fake `IBuildEngine` that answers the same documents, in place of the shell script `FakeBuild` behind `ScriptBuildEngine`, which starts it with `ChildProgram`; the script and `ScriptBuildEngine` are deleted. The tests' bodies do not change, they run on Windows too, and no test starts a program for Build | CLI-8 | S | the Workspace's Build tests pass with no `FakeBuild` and no `ScriptBuildEngine`, on Linux and Windows, in CI |
+| CLI-18 | Three tidy-ups in the Workspace server: `Seed` writes the sample data file (`sample-data.duckdb`) to the Workspace's scratch folder for the draft, removed with the draft, never inside the draft's files, so no project can commit it; `InProcessBuildEngine` becomes internal, its tests reaching it through `InternalsVisibleTo` like the Workspace's other internals; `WorkspaceSettings.SyncKind` becomes internal, visible to the test assemblies only, so the console's deploy tests keep their stand-in sync kind | none | S | the Workspace's tests show the sample file outside the draft and gone with it; the Workspace's and the console's suites pass, in CI |
 
 ## Needs from other subjects
 
@@ -245,43 +246,6 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 - SAMPLEDATA: the names of `project seed` and `connection seed` follow the owner's answer there.
 
 ## Proposed decisions
-
-### CLI-P13: where the sample data file is written (default, awaiting the owner)
-
-**Scenario.** `Seed(root, 7, 20, null)` writes `.dbdatabuild/sample-data.duckdb` inside the draft; the starter's `.gitignore` keeps it out of a
-commit.
-
-**Options.**
-
-1. Inside the draft (built as the default).
-2. In a scratch folder of the Workspace, removed with the draft.
-
-**Recommendation.** Option 2, so a project whose `.gitignore` lacks the line cannot commit a database file.
-
-### CLI-P15: `InProcessBuildEngine` is public (default, awaiting the owner)
-
-**Scenario.** The Workspace server's `InProcessBuildEngine` is public so that `WorkspaceBuildVerbsTests` can construct it.
-
-**Options.**
-
-1. Public (built as the default).
-2. Internal, with `InternalsVisibleTo` for the test project.
-
-**Recommendation.** Option 2, the way the Workspace's other internals are tested.
-
-### CLI-P28: how the console's tests give the Workspace a stand-in sync kind (default, awaiting the owner)
-
-**Scenario.** The console's deploy tests used to give the Workspace server a fake `dbdatasync` program. With Sync in process they set
-`WorkspaceSettings.SyncKind` to a stand-in kind (`StandInSyncKind`) that writes a small package and downloads nothing. The setting is public on the
-server's settings, and no configuration file sets it.
-
-**Options.**
-
-1. A public init property of `WorkspaceSettings` (built as the default).
-2. An internal property, visible to the test assemblies.
-3. The deploy tests use the real kind and reach nuget.org, as the tests that build a sync draft into a package do (`WorkspaceKindBuildTests`, `AgentAuthorsOnWorkspaceTests`).
-
-**Recommendation.** Option 2.
 
 ## Open designs
 
