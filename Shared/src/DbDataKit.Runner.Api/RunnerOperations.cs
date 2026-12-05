@@ -172,6 +172,41 @@ public sealed record RunnerRunInput([property: Description("The run's id.")] str
 /// <summary>A run stopped: cancelled when it had not started, stopping when it runs.</summary>
 public sealed record RunnerRunCancelled(string Run, string? Task, string State);
 
+/// <summary>The input of <c>binding set</c>.</summary>
+public sealed record RunnerBindingSetInput(
+    [property: Description("The package whose slots are bound.")] string Package,
+    [property: Description("The channel the binding is for (dev, prod or another the Runner serves).")] string Channel,
+    [property: Description("Each slot and the connection it is bound to, by name.")] IReadOnlyDictionary<string, string> Slots,
+    [property: Description("The revision of the bindings you read; the bind is refused when they changed since. Leave out to bind regardless.")] int? ExpectedRevision = null,
+    [property: Description("The scopes a refused bind named, to confirm them (a production connection shared with another channel).")] IReadOnlyList<string>? Confirm = null,
+    [property: Description("A note kept with the choice the bind confirms.")] string? Note = null);
+
+/// <summary>The input of <c>binding remove</c>.</summary>
+public sealed record RunnerBindingRemoveInput(
+    [property: Description("The package.")] string Package,
+    [property: Description("The channel.")] string Channel,
+    [property: Description("The slot to unbind.")] string Slot);
+
+/// <summary>A slot unbound: whether it was bound.</summary>
+public sealed record RunnerBindingRemoved(string Package, string Channel, string Slot, bool Removed);
+
+/// <summary>One slot's binding.</summary>
+public sealed record RunnerBindingSlot(string Slot, string BoundTo, int Revision);
+
+/// <summary>What a package's slots are bound to in a channel, after the change.</summary>
+public sealed record RunnerBindings(string Package, string Channel, IReadOnlyList<RunnerBindingSlot> Bindings);
+
+/// <summary>The Runner's publishing settings.</summary>
+/// <param name="RequireSignatures">Whether a version must be signed by a trusted key to be published.</param>
+/// <param name="RequireTrialRun">Whether a version must have run in a non-production channel before it is served in production.</param>
+/// <param name="MaxArtifactBytes">The largest file a version may hold.</param>
+public sealed record RunnerSettings(bool RequireSignatures, bool RequireTrialRun, long MaxArtifactBytes);
+
+/// <summary>The input of <c>setting set</c>.</summary>
+public sealed record RunnerSettingSetInput(
+    [property: Description("require_signatures or require_trial_run.")] string Setting,
+    [property: Description("true to require it, false not to.")] bool Value);
+
 /// <summary>
 /// How the Runner's operations see the person who calls: the actor its audit and its runs name, and the caller its publishing API decides by. The host makes both from the management token of the
 /// call, as its routes do, so a call through an operation is recorded as the same call made on a route.
@@ -401,6 +436,60 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         Text = done => $"The run {done.Run} is {done.State}.",
     };
 
+    public Operation<RunnerBindingSetInput, RunnerBindings> BindingSet => new("binding", "set",
+        "Binds a package's slots to connections in a channel; a production connection shared with another channel is refused until the bind confirms it", EffectClass.RepoFilesOnly,
+        async (caller, input, cancellation) =>
+        {
+            var body = new JsonObject { ["slots"] = new JsonObject([.. input.Slots.Select(s => KeyValuePair.Create(s.Key, (JsonNode?)JsonValue.Create(s.Value)))]) };
+            if (input.ExpectedRevision is { } revision) body["expected_revision"] = revision;
+            if (input.Confirm is { Count: > 0 } confirm) body["confirm"] = new JsonArray([.. confirm.Select(c => (JsonNode?)JsonValue.Create(c))]);
+            if (input.Note is { } note) body["note"] = note;
+            var answer = await publishing.Api.HandleAsync("PUT", $"bindings/{Uri.EscapeDataString(input.Channel)}/{RunnerPublishing.Kind}/{Uri.EscapeDataString(input.Package)}", body.ToJsonString(), callers.Publishing(caller), cancellation).ConfigureAwait(false);
+            return Bindings(input.Package, input.Channel, Answered(answer.Status, answer.Body));
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        TargetInput = ["package"],
+        ChannelInput = "channel",
+        Text = b => $"{b.Package} in {b.Channel}: {string.Join(", ", b.Bindings.Select(x => $"{x.Slot} -> {x.BoundTo}"))}",
+    };
+
+    public Operation<RunnerBindingRemoveInput, RunnerBindingRemoved> BindingRemove => new("binding", "remove", "Unbinds one slot of a package in a channel", EffectClass.RepoFilesOnly,
+        async (caller, input, cancellation) =>
+        {
+            var answer = await publishing.Api.HandleAsync("DELETE", $"bindings/{Uri.EscapeDataString(input.Channel)}/{RunnerPublishing.Kind}/{Uri.EscapeDataString(input.Package)}/{Uri.EscapeDataString(input.Slot)}", null, callers.Publishing(caller), cancellation).ConfigureAwait(false);
+            var removed = Answered(answer.Status, answer.Body);
+            return new RunnerBindingRemoved(input.Package, input.Channel, input.Slot, removed["removed"] is JsonValue r && r.TryGetValue<bool>(out var was) && was);
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        TargetInput = ["package"],
+        ChannelInput = "channel",
+        Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes,
+        Text = b => b.Removed ? $"{b.Slot} of {b.Package} in {b.Channel} is unbound." : $"{b.Slot} of {b.Package} in {b.Channel} was not bound.",
+    };
+
+    public Operation<RunnerNoInput, RunnerSettings> SettingShow => new("setting", "show", "Shows the Runner's publishing settings: whether versions must be signed, whether production needs a trial run, the largest file", EffectClass.OfflineOnly,
+        (_, _, _) => Task.FromResult(new RunnerSettings(publishing.RequireSignatures, publishing.RequireTrialRun, publishing.MaxArtifactBytes)));
+
+    public Operation<RunnerSettingSetInput, RunnerSettings> SettingSet => new("setting", "set", "Sets require_signatures or require_trial_run on this Runner", EffectClass.RepoFilesOnly,
+        (caller, input, _) =>
+        {
+            switch (input.Setting)
+            {
+                case RunnerPublishing.RequireSignaturesSetting: publishing.SetRequireSignatures(input.Value, callers.Actor(caller)); break;
+                case RunnerPublishing.RequireTrialRunSetting: publishing.SetRequireTrialRun(input.Value, callers.Actor(caller)); break;
+                default: throw new OperationFailedException($"setting is {RunnerPublishing.RequireSignaturesSetting} or {RunnerPublishing.RequireTrialRunSetting}.");
+            }
+            return Task.FromResult(new RunnerSettings(publishing.RequireSignatures, publishing.RequireTrialRun, publishing.MaxArtifactBytes));
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        TargetInput = ["setting"],
+        AsksEveryTime = true,
+        Text = s => $"require_signatures: {s.RequireSignatures}; require_trial_run: {s.RequireTrialRun}",
+    };
+
     /// <summary>Every operation of the Runner, in the order of its golden list.</summary>
     public IReadOnlyList<Operation> All =>
     [
@@ -408,6 +497,8 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         ChannelList,
         TaskList, TaskRun, TaskPause, TaskResume,
         RunList, RunShow, RunCancel,
+        BindingSet, BindingRemove,
+        SettingShow, SettingSet,
     ];
 
     private RunnerControl Control() =>
@@ -432,6 +523,9 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
             Reason = status switch { 403 => OperationFailures.Forbidden, 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, _ => null },
         };
     }
+
+    private static RunnerBindings Bindings(string package, string channel, JsonObject answer) => new(package, channel,
+        [.. (answer["bindings"] as JsonArray ?? []).OfType<JsonObject>().Select(b => new RunnerBindingSlot(Text(b, "slot") ?? "", Text(b, "bound_to") ?? "", Number(b, "revision") ?? 0))]);
 
     private static RunnerPackageSummary Summary(JsonObject row) => new(Text(row, "name") ?? "", Number(row, "latest_version") ?? 0, Text(row, "owner"), Channels(row),
         [.. (row["waiting_versions"] as JsonArray ?? []).OfType<JsonValue>().Select(v => v.GetValue<int>())]);
