@@ -102,6 +102,8 @@ offers the running instance's MCP endpoints to the session through a development
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CLOUDDEV-4 | The preview, checked by hand: what is left of the task is the check in the Claude app. `start` prints the console's port for the preview and `DBDATAKIT_DEV_PUBLIC_URL` sets the console's public address (What exists today); the check finds out what the preview opens (a plain http or an https connection to the port, and its address), and CLOUDDEV-P15 decides what changes if it is plain http | none | S | by hand: the console's page in the preview of the Claude app, as the development administrator, with the development mode banner |
+| CLOUDDEV-10 | The development MCP forwarder offers only the console's MCP configuration, as its administrator: the `gateway_<tool>` tools leave `scripts/dev-mcp.py` and `scripts/dev-mcp-tools.json`, and so does the forwarder's call to the Gateway's public listener with `.dev/token`; the Gateway's operations stay reachable as `<operation>_on_gateway` through the console, a change waiting in the console's inbox. `docs/cloud-dev.md`, "The development MCP server", then says: "The development instance's MCP configuration is the console's, as its administrator: the `<operation>_on_<service>` tools and nothing of the Gateway's `mcp` module. The Gateway gets its own MCP configuration later, a separate proxy that signs in to the Gateway's module as an end user, never mixed with the console's." | none | S | `scripts/tests/test_dev_mcp.py`: the tool list has no `gateway_` tool and no call goes to the Gateway's listener; `check_dev_mcp_tools.py` passes on the new list; in CI |
+| CLOUDDEV-11 | The Gateway's own MCP configuration for the development instance: a separate proxy, apart from the console's, that signs in to the Gateway's `mcp` module as an end user, so a session can try what an end user's agent sees, its changes waiting in the Gateway's inbox. Not started until the owner asks for it | CLOUDDEV-10 | S | the proxy's tests: it lists the module's tools and calls one as the end user, with no console tool in its list; in CI |
 
 ## Needs from other subjects
 
@@ -122,24 +124,7 @@ it does not trust, the pane shows an error: in a cloud session a plain http requ
 
 Recommendation: option 2 if the check shows plain http (no product change, development only); nothing if the preview opens https.
 
-### CLOUDDEV-P19: the forwarder's tool names (default, awaiting the owner)
-
-The console names a managed server's tools after the server, which in the development instance is the machine (`project_list_on_vm`, then the
-Workspace by its id because the Gateway took the name first). The Gateway's operations are reachable two ways: through the console
-(`view_list_on_gateway`, a change waiting in the console's inbox) and through the Gateway's own `mcp` module (`list_views`, a change waiting in the
-Gateway's inbox).
-
-- Option 1 (built as the default): stable names `<operation>_on_<service>` for the console's relay, mapped to the console's names at each call, and
-  the module's tools as `gateway_<tool>`; both ways are listed.
-- Option 2: the same names, without the module's tools: one way to the Gateway, one inbox.
-- Option 3: the console's own names as they are (the machine's name in them); the list then differs per machine and cannot be committed.
-
-A change through the module waits in the Gateway's inbox, which takes an approval only from another person than the requester, signed in through the
-Gateway's identity home (`McpApprovals.DecideAsync`, read in the code, not tried): in the development instance, where the development administrator is
-the only person, such a change can never be approved, while reads through the module work.
-
-Recommendation: option 1, since the module's reads are what an end user's agent sees and are worth trying in development; option 2 if listing tools
-whose changes cannot be approved confuses more than it helps.
+The by-hand check was tried from a phone: the Claude app on a phone shows no preview pane, so the check needs the desktop app or the web.
 
 ## Shared areas touched
 
