@@ -153,7 +153,7 @@ public static class WorkspaceServer
         var http = app.Services.GetRequiredService<IHttpContextAccessor>();
         var operations = new WorkspaceOperations(store, projects, workspaces, builds, caller => http.HttpContext?.ManagementTokenOrNull()?.SubjectName ?? caller.Person, WorkspaceManagement.Recorder(store, log));
         var pipeline = new OperationPipeline(new OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) });
-        WorkspaceManagement.Map(app, instanceId, WorkspaceSettings.Product, Version, store, projects, audit, log, workspaces, builds, operations, pipeline, outbound, WorkspaceStoreSamples.Runner, WorkspaceSeeds.Runner);
+        WorkspaceManagement.Map(app, instanceId, WorkspaceSettings.Product, Version, store, projects, audit, log, workspaces, builds, operations, pipeline, outbound, WorkspaceStoreSamples.Runner, WorkspaceSeeds.Runner, WorkspaceSyncSamples.Runner);
         app.MapServerOperations(new OperationCatalog(operations.All), pipeline);
         return app;
     }

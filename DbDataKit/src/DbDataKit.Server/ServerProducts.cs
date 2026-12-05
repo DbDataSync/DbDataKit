@@ -212,6 +212,7 @@ public static class ServerProducts
         ("POST", "api/v1/projects/{p}/workspaces/{id}/lowered", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/sample", ServerRole.Viewer),
         ("POST", "api/v1/projects/{p}/workspaces/{id}/store-sample", ServerRole.Viewer),   // a store draft's sample rows per entity (the Sample tab), made on a copy, read only
+        ("POST", "api/v1/projects/{p}/workspaces/{id}/sync-sample", ServerRole.Viewer),   // a sync draft's sample source tables of one replication (the Sample tab), read only
         ("POST", "api/v1/projects/{p}/workspaces/{id}/import-preview", ServerRole.Viewer),   // plan 33 SC20k: the mapped models the catalog cache would make, on a copy
         ("POST", "api/v1/projects/{p}/workspaces/{id}/lineage", ServerRole.Viewer),   // plan 33 SC20h: the column lineage of a Build draft, read only
         ("POST", "api/v1/projects/{p}/workspaces/{id}/seeds", ServerRole.Viewer),   // a build or store draft's seeds run as a deploy would run them, read only, no target opened

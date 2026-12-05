@@ -107,7 +107,7 @@ public static class WorkspaceManagement
     /// <paramref name="pipeline"/>, the server's pipeline.
     /// </summary>
     public static void Map(IEndpointRouteBuilder app, string instanceId, string product, string version, WorkspaceStore store, WorkspaceProjects projects, IAuditLog audit, Action<string> log, Workspaces workspaces, WorkspaceBuilds builds,
-        WorkspaceOperations operations, DbDataKit.Operations.OperationPipeline pipeline, DbDataKit.Outbound.OutboundGate? outbound = null, StoreSampleRunner? storeSample = null, SeedPreviewRunner? seedPreview = null)
+        WorkspaceOperations operations, DbDataKit.Operations.OperationPipeline pipeline, DbDataKit.Outbound.OutboundGate? outbound = null, StoreSampleRunner? storeSample = null, SeedPreviewRunner? seedPreview = null, SyncSampleRunner? syncSample = null)
     {
         app.MapGet("/api/v1/info", () => Results.Json(new JsonObject
         {
@@ -350,6 +350,24 @@ public static class WorkspaceManagement
             if (scale is < 1 or > 10000 || limit is < 1 or > 500) return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest);
             var root = workspaces.RootOf(workspace);
             return Results.Json(await Task.Run(() => storeSample(root, seed, scale, limit), context.RequestAborted));
+        });
+
+        // a replication's sample source tables: each table its mappings read, typed by the draft's catalog cache and filled from samples/ or by the generator, run in process by the host's SyncSampleRunner (DuckDB runs in the host, never in this library), the draft untouched
+        app.MapPost("/api/v1/projects/{project}/workspaces/{id}/sync-sample", async (string project, string id, HttpContext context) =>
+        {
+            if (InProject(project, context, ServerRole.Viewer, out var hosted) is { } refused) return refused;
+            if (workspaces.Find(hosted.Id, id) is not { } workspace) return Results.NotFound();
+            if (store.FindProject(hosted.Id)!.Kind != "sync") return Results.Json(new { error = "Sample source tables are for a sync project." }, statusCode: StatusCodes.Status409Conflict);
+            if (syncSample is null) return Results.Json(new { error = "This server does not make the sample source tables of a sync project." }, statusCode: StatusCodes.Status409Conflict);
+            var body = await Body(context);
+            const string Shape = "The body is a JSON object with \"replication\" (the folder name under config/replications/) and optional \"seed\" (default 1), \"scale\" (1 to 10000, default 100) and \"limit\" (1 to 500, default 50).";
+            string? replication;
+            int seed, scale, limit;
+            try { (replication, seed, scale, limit) = (body?["replication"]?.GetValue<string>(), body?["seed"]?.GetValue<int>() ?? 1, body?["scale"]?.GetValue<int>() ?? 100, body?["limit"]?.GetValue<int>() ?? 50); }
+            catch (Exception ex) when (ex is InvalidOperationException or FormatException) { return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest); }
+            if (!SyncSampleSources.IsReplicationName(replication) || scale is < 1 or > 10000 || limit is < 1 or > 500) return Results.Json(new { error = Shape }, statusCode: StatusCodes.Status400BadRequest);
+            var root = workspaces.RootOf(workspace);
+            return Results.Json(await Task.Run(() => syncSample(root, replication!, seed, scale, limit), context.RequestAborted));
         });
 
         // a build or store draft's seeds run as a deploy would run them, in process by the host's SeedPreviewRunner (DuckDB runs in the host, never in this library), the draft untouched and no target opened

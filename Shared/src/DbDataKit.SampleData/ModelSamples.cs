@@ -64,18 +64,26 @@ public static class ModelSamples
     };
 
     /// <summary>Runs a store project's samples: every entity, the first <paramref name="limit"/> rows of each in a fixed order.</summary>
-    public static ModelSampleResult Run(string root, int seed, int scale, int limit)
+    public static ModelSampleResult Run(string root, int seed, int scale, int limit) => Run(root, Shapes(root), seed, scale, limit);
+
+    /// <summary>
+    /// Runs the samples of the project at <paramref name="root"/> for the tables <paramref name="shapes"/> name (any project's tables: a store model's entities, a
+    /// replication's source tables): <c>samples/&lt;schema&gt;/&lt;table&gt;.sql</c> or <c>.yaml</c> where there is one, the generator for the rest, and the first
+    /// <paramref name="limit"/> rows of each in a fixed order. With <paramref name="only"/>, only the files of those tables (and of the tables they read) run, so
+    /// <c>samples/</c> may hold files for other tables.
+    /// </summary>
+    public static ModelSampleResult Run(string root, IReadOnlyList<TableShape> shapes, int seed, int scale, int limit, IReadOnlyCollection<string>? only = null)
     {
-        var shapes = Shapes(root);
         var set = Directory.Exists(Path.Combine(root, TableQueryLoader.SamplesFolder)) ? TableQueryLoader.Load(root) : TableQuerySet.Empty(TableQueryLoader.SamplesFolder);
         using var db = new DuckDBConnection("DataSource=:memory:");
         db.Open();
         try
         {
             foreach (var setting in TableQueryRunner.SettingsFor(set)) Exec(db, setting);
-            var loaded = TableQueryRunner.Load(db, shapes, set, null, seed, scale).ToDictionary(t => t.Name, StringComparer.OrdinalIgnoreCase);
+            var loaded = TableQueryRunner.Load(db, shapes, set, only, seed, scale).ToDictionary(t => t.Name, StringComparer.OrdinalIgnoreCase);
             var entities = new List<EntitySample>();
-            foreach (var shape in shapes)
+            // with only, a table outside it is declared (its file is not refused) but neither generated nor shown unless a file of the run read it
+            foreach (var shape in shapes.Where(s => only == null || only.Contains(s.Name, StringComparer.OrdinalIgnoreCase) || loaded.ContainsKey(s.Name)))
             {
                 string? file = null;
                 if (loaded.TryGetValue(shape.Name, out var table)) file = table.File;

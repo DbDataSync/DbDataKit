@@ -709,6 +709,7 @@ Usage: `dbdatabuild connection sample-data [connection] [options]`
 | `--apply` | Create and fill the tables on the write login (default: print what would happen and connect to nothing) |
 | `--project` `<path>` | Project root |
 | `--replace` | Drop and recreate a sample table that already exists (default: stop at the first table that exists) |
+| `--confirm-replace <schema.table>` | With `--replace`: a sample table whose rows may be replaced by generated ones; repeat it per table. A table that holds rows and is not named stops the load before anything changes |
 | `--scale` `<number>` | The variable `scale` the sample queries read, usually how many of the main entity (default: the project's own) |
 | `--seed` `<number>` | The variable `seed` the sample queries read: the same seed and scale give the same rows |
 

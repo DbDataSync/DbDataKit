@@ -722,6 +722,21 @@ example the variable names of plan 33 SC31a).
 
 - **Changed: an operation's audit entry names its target when the call was refused.** The console, the Workspace, the Runner, the Gateway and the identity home read the value of the input that names what a call acts on before they decide, and record that value and nothing else of the input, so a refusal for a role, an input that does not fit, an agent data rule or the person's answer is recorded with the same target as a call that ran. Example: Vic, a viewer, presses Forget on `runner-1`; the console's audit holds `server.forget`, refused, naming `runner-1`, where it named nothing before. What to do: nothing; a search of the audit by target now finds refusals too.
 
+## Sample source tables of a sync project
+
+- **New: the Sample tab of a sync project.** The tab fills the source tables of one replication, typed by the draft's `catalog-cache.yaml`, from
+  `samples/<schema>/<table>.sql` or `.yaml`, generates rows for a table with neither, and shows each table's rows; the same seed shows the same rows.
+  The Workspace server makes them in its own process (`POST .../sync-sample`), and the console relays the call for a viewer of the project
+  and, as for a store project's Sample tab, writes no `relay.write` entry for it in its audit. What to do: refresh the catalog of a replication's source connection before you sample it.
+
+## A sample load asks before it replaces rows
+
+- **Changed: `dbdatabuild connection sample-data --apply --replace` stops at sample tables that hold rows unless `--confirm-replace` names them.**
+  It counts the rows of each sample table that exists before it changes anything, lists the tables that hold rows with their counts, and exits with
+  findings. The operations package's task `sample_data` takes the same confirmation as its input `confirm_replace` (comma separated). What to do: add
+  `--confirm-replace raw.customers` (one per table) to a script that replaces sample tables holding rows, after checking those rows may be lost;
+  republish a build project so its `sample_data` task offers the input.
+
 ## The console's audit leaves out a store project's Sample tab
 
 - **Changed: a run of a store project's Sample tab, relayed by the console to the Workspace (`POST .../store-sample`), writes no `relay.write` entry in the console's audit.** It changes nothing in the draft, like the other checks and previews the audit leaves out; commits and merges are recorded as before. What to do: nothing.
