@@ -26,6 +26,7 @@ POLLED = """    [Fact]
         }
         for (var i = 0; i < 100 && Status() != "done"; i++) await Task.Delay(100);
         await Task.Delay(Timeout.Infinite, token);
+        if (await Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(30))) != done.Task) throw new TimeoutException();
         Assert.Equal("done", Status());
     }
 """
@@ -59,7 +60,7 @@ class CheckTestWaits(unittest.TestCase):
         self.assertEqual(2, len(problems))
         self.assertIn(f"{TEST}:5:", problems[1])
 
-    def test_a_sleep_between_two_reads_of_a_condition_and_a_wait_forever_are_not_counted(self):
+    def test_a_sleep_between_two_reads_of_a_condition_a_bound_and_a_wait_forever_are_not_counted(self):
         self.assertEqual(([], []), self.check({TEST: POLLED}))
 
     def test_a_sleep_that_says_it_is_on_purpose_is_not_counted_and_product_code_is_not_read(self):

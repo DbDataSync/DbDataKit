@@ -7,8 +7,8 @@ a counter the host exposes (the Runner's scheduler ticks and staging passes, `Ru
 changes (bounded by a deadline that only a failure reaches), a fake clock it advances (`FakeTimeProvider`), or a task it awaits.
 
 This reads every tracked C# test source (a `.cs` file in a folder named `tests` or ending `.Tests`) and counts the fixed sleeps in it: a
-`Thread.Sleep(...)` or `Task.Delay(...)` that is not the body of a loop (a sleep between two reads of a condition is how a bounded wait polls)
-and is not `Timeout.Infinite`, `Timeout.InfiniteTimeSpan` or `0`. A sleep that is the point of the test says why in a comment with the words
+`Thread.Sleep(...)` or `Task.Delay(...)` that is not the body of a loop (a sleep between two reads of a condition is how a bounded wait polls),
+is not raced against the awaited task in a `Task.WhenAny` (a bound, not a sleep) and is not `Timeout.Infinite`, `Timeout.InfiniteTimeSpan` or `0`. A sleep that is the point of the test says why in a comment with the words
 `on purpose` on its line or one of the three lines above it, and is not counted:
 
   * a check that something does not happen within a short time (`the waiter is still waiting`), where no event says it never will;
@@ -79,7 +79,7 @@ def sleeps_in(text):
         match = SLEEP.search(line)
         if not match or re.match(r"\s*(?://|\*)", line):
             continue
-        if FOREVER.match(match.group("arg").strip()):
+        if FOREVER.match(match.group("arg").strip()) or "WhenAny(" in line:
             continue
         if any(MARK.search(l) for l in lines[max(0, i - LOOK_BACK):i + 1]):
             continue
