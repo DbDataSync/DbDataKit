@@ -13,8 +13,8 @@ public partial class ApplyConformanceTests
     {
         // a hook that fails while the table staging.flag has a row (division by zero on both engines), and one that pauses
         run.Write("hooks/gate.sql", "SELECT 1 / (SELECT 1 - COUNT(*) FROM staging.flag);\n");
-        run.Write("hooks/pause.sql", name == "postgres" ? "SELECT pg_sleep(6);\n" : "WAITFOR DELAY '00:00:06';\n");
-        run.Write("hooks/pause3.sql", name == "postgres" ? "SELECT pg_sleep(3);\n" : "WAITFOR DELAY '00:00:03';\n");
+        run.Write("hooks/pause.sql", PauseSql(name, 6));
+        run.Write("hooks/pause3.sql", PauseSql(name, 3));
         return name;
     }
 

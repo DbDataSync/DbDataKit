@@ -79,8 +79,8 @@ public partial class ApplyConformanceTests
             Assert.Equal(1, (int)oneDoc["parallel"]!);
             Assert.Equal(1, (int)oneDoc["parallel_effective"]!);
             Assert.Equal("completed", (string)oneDoc["outcome"]!);
-            // The engine's WAITFOR DELAY can return early (SQL Server 2025 on Linux measured 1.6 s for a 3 s delay in a micro-VM, and about 2.4 s on a CI runner; the run_log's own clock says the same), so the baseline is what the three hooks
-            // really took, from the record, not 9 s: one at a time means the load took at least the sum of its pauses, and the overlap check below says they did not overlap.
+            // The baseline is what the three hooks really took, from the record, not 9 s (a single WAITFOR DELAY can end early on SQL Server, which is why the hooks
+            // wait on the engine's clock, see PauseSql): one at a time means the load took at least the sum of its pauses, and the overlap check below says they did not overlap.
             var pauses = await PauseTotalAsync(run, name, (string)oneDoc["plan_id"]!);
             Assert.True(pauses >= TimeSpan.FromSeconds(1), $"the three pre_load hooks ran for {pauses} in all: a pause of 3 s that returns at once is not a pause");
             Assert.True(oneTime >= pauses, $"three pauses of {pauses} in all one after another took {oneTime}");
