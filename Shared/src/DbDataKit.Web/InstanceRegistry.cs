@@ -47,13 +47,25 @@ public sealed class InstanceRegistry(string path, TimeProvider? clock = null)
 
     public IReadOnlyList<string> Problems => _file.Problems;
 
+    /// <summary>
+    /// Raised after a server is recorded by a pairing or a join (<see cref="Add(PairedServer, string?, string?)"/>, <see cref="Add(JoinedServer, string?)"/>), on the thread that recorded it, so what
+    /// the console keeps about each server (the operations it lists) is asked again at once. A handler only starts work; it never runs it on that thread.
+    /// </summary>
+    public event Action<RegisteredInstance>? Recorded;
+
     /// <summary>Records a pairing; pairing the same server again replaces its entry (a renewed certificate, a new address).</summary>
     public RegisteredInstance Add(PairedServer server, string? name = null, string? keyFingerprint = null) =>
-        Write(new RegisteredInstance(server.InstanceId, string.IsNullOrWhiteSpace(name) ? server.Name : name, server.Url, server.CertificateFingerprint, server.ApiVersion, _clock.GetUtcNow(), keyFingerprint, server.Ceiling, server.Generation));
+        Announce(Write(new RegisteredInstance(server.InstanceId, string.IsNullOrWhiteSpace(name) ? server.Name : name, server.Url, server.CertificateFingerprint, server.ApiVersion, _clock.GetUtcNow(), keyFingerprint, server.Ceiling, server.Generation)));
 
     /// <summary>Records a server that joined this console (<see cref="JoinService"/>): its address and the certificate it presented there, pinned for every later call. A server that joins again replaces its entry.</summary>
     public RegisteredInstance Add(JoinedServer server, string? keyFingerprint = null) =>
-        Write(new RegisteredInstance(server.InstanceId, server.Name, server.Address, server.CertificateFingerprint, ManagementApi.Version, server.JoinedAt, keyFingerprint, server.Ceiling, server.Generation));
+        Announce(Write(new RegisteredInstance(server.InstanceId, server.Name, server.Address, server.CertificateFingerprint, ManagementApi.Version, server.JoinedAt, keyFingerprint, server.Ceiling, server.Generation)));
+
+    private RegisteredInstance Announce(RegisteredInstance instance)
+    {
+        Recorded?.Invoke(instance);
+        return instance;
+    }
 
     /// <summary>Records that the server now has the console key with this fingerprint.</summary>
     public RegisteredInstance SetKey(string instanceId, string keyFingerprint) =>

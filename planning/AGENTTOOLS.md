@@ -40,6 +40,8 @@ keep that model from being a rework (R1 to R8).
   into the install's audit with the target's value only, a person's click included; the console's audit trail leaves those routes out. `invite
   create` carries the trait `outward` and `user update` asks every time, so an agent's change to people waits for the person each time. The console's MCP endpoint offers them to an outside agent, and the
   built-in agent calls them as its person (below).
+- **The console's knowledge operations** (`KnowledgeOperations`, `docs/agent-tools.md`, "The console's knowledge"): `knowledge check|orphans|context`,
+  each needing `viewer`; the Knowledge page's Check tab and context preview call them, and the console's golden lists them.
 - **The identity home's operations** (`IdentityOperations` in `DbDataKit.Identity`, `docs/agent-tools.md`, "The identity home's tools"): `person
   list|invite|disable|enable`, `group list|create|remove|member-add|member-remove`, `role-assignment list|set|remove`, `app-client
   list|register|remove`, `group-mapping list|set|remove`, `attribute-mapping list|add|remove`, `access-token list|revoke`, `service-account
@@ -67,7 +69,7 @@ keep that model from being a rework (R1 to R8).
   token, as the person through the client. The console's `OperationPipeline` is registered with `AgentDataRuleStage` and the install policy's
   prompting, read again on every call. A step that asks for the person's approval waits in their inbox (`IOperationApprovalQueue`: the call ends
   `pending` with the request's id) and runs once when they approve it there, as they are then; `approval status` tells the agent what came of it.
-  The endpoint also offers the operations of every paired server: a server maps them with `MapServerOperations` (`DbDataKit.Web`, a listing and
+  The endpoint also offers the operations of every paired server (listed when the console starts and when a server is paired or joins, `ConsoleServerOperationsListing`): a server maps them with `MapServerOperations` (`DbDataKit.Web`, a listing and
   one route per operation under the management API), the console reads each server's listing through `ConsoleRelay.OperationsOfAsync` into
   `RelayedOperation`s named after the server (`package_publish_on_runner_east`, `ConsoleServerOperations`), runs an agent's call through its own
   pipeline with the person's roles on that server and its projects (the description lists the needs), and sends it with `ConsoleRelay.CallOperationAsync` as the person. The Workspace, the Runner and
@@ -138,10 +140,6 @@ keep that model from being a rework (R1 to R8).
 | AGENTTOOLS-23 | The other services' configuration files kept in git as the console's are (the console's are built: `DbDataKit/README.md`, "Configuration history"): which services' files, and on which screen their history is, are still to be planned | none | M | a test on each service changes a file through its API and sees a commit with its author; a hand edit shows as uncommitted; reverting a commit restores the file |
 | AGENTTOOLS-26 | A failure reason for "another server failed": `OperationFailures.Upstream`, answered 502 on the web and recorded as `failed`, used by every operation that calls another server (`server link`, `server join` and the others). Example: Ana links `runner-1` with `gateway-1` while `gateway-1` is stopped, and the console answers 502 with "runner-1 could not pair with gateway-1: no answer" | none | S | a web endpoint test answers 502 for `Upstream`; the console's tests of `server link` and `server join` with a server that does not answer get 502 and a `failed` entry; in CI |
 | AGENTTOOLS-27 | `project list` on the Workspace lets in a person with a role on the server or in any project, and a result stage of the pipeline (R6) drops the projects the caller may not view, so the screen and an agent's `project_list_on_workspace` list the same projects. Example: Cy holds no role on the Workspace and is an author in `sales`; both list `sales` | none | M | an operation test and a console relay test: Cy's call lists `sales` only, a caller with no role anywhere is refused; in CI |
-| AGENTTOOLS-29 | The Runner's `task run`, `task pause`, `task resume` and `run cancel` carry the trait `writes-data` alone, not the effect class's `reads-data` beside it, since the agent is handed no row by them: an agent data rule on `reads-data` no longer refuses them. Example: with the rule `match: { model-provider: outside-agents }`, `actions: { reads-data: refuse }`, Ana's agent through a client on `outside-agents` is not refused `task_run_on_plant`; the call waits in her inbox as any change does. The Runner's golden of MCP tools and `docs/agent-tools.md` change with it | none | S | the Runner's golden lists the four with `writes-data` and no `reads-data`; a console test: the rule above refuses `run_show_on_plant` and lets `task_run_on_plant` through to the inbox; in CI |
-| AGENTTOOLS-30 | The console lists each paired server's operations when it starts, and again when a server is paired with it (by a pairing code or by confirming a server that announced itself), so `agent check` and the Agents page's reports know a server's operations whatever was done before. Example: right after a restart of the console, Ana opens the definition that names `file write on workspace`, and its check passes without anyone having started a conversation. A server that does not answer keeps the tools it listed last, as today (`docs/agent-tools.md`, "The console's MCP endpoint") | none | S | a console test: after a start with a paired Workspace and no conversation or MCP call, `agent check` of a definition naming `file write on workspace` passes; after a new pairing, an operation of the new server is known without a call; in CI |
-| AGENTTOOLS-31 | The console's three knowledge verbs, `knowledge check`, `knowledge orphans` and `knowledge context`, become console operations (`DbDataKit.Operations`) that need `viewer` and read definitions, so an agent definition that names `command: knowledge check` works again, now as the person, under the agent data rules and the audit. `bundle show` and the `service` verbs stay out of the agents' tools: they describe the machine, not the work. The Knowledge page calls the operations | none | S | the console's golden of MCP tools lists the three; a console test: an agent definition naming `knowledge check` passes `agent check` and its call runs as the person; a viewer's call runs, a call with no sign-in is refused; in CI |
-| AGENTTOOLS-32 | An evaluation case's fixtures answer the tools: a case of an agent's evaluation set (`evaluation/1`, `Shared/src/DbDataKit.Agents/Evaluation/EvaluationCase.cs`) lists what each tool returns, and the evaluation run answers the model's tool calls from that list, so nothing runs on the console and the result does not depend on who started the run. Example: a case of `people-helper` gives `user_list` a fixture of two people and expects `tools-called: user_list`; the model calls it, gets the two people, and the case passes, run by anyone or by an automatic run. The format's entry in `docs/formats.json` (a new version) and its row in `docs/ui-editors.md` change with it | none | M | an evaluation test: a case with a fixture for `user_list` passes with no console call made and no user behind the run; in CI |
 | AGENTTOOLS-33 | Remove the command tools: once AGENTTOOLS-7 to AGENTTOOLS-9 have made operations of the last commands an agent uses, the rule of which commands an agent is offered (`Shared/src/DbDataKit.Cli/OfferedCommands.cs`), `McpOptions` and what serves the rule (`CommandTools.From`, the command tools of `AgentCatalog.Of`, `CommandSurface.Golden`) go, with the command lines of the goldens of MCP tools | AGENTTOOLS-7, AGENTTOOLS-8, AGENTTOOLS-9 | S | no code path offers a command to an agent; the goldens list operations only; the agents' tests pass; in CI |
 
 ## Needs from other subjects
@@ -203,6 +201,88 @@ Ana as a home person and gives her no rows, whatever the rules say.
    `AgentReadsOnGatewayTests` through the rules.
 
 **Recommendation.** Option 2 as its own task, after the owner settles the open design; option 1 meanwhile.
+
+### AGENTTOOLS-P113: how long the console keeps asking a server that does not list its operations (default, awaiting the owner)
+
+**Context.** The console lists every paired server's operations when it starts, and a server's again when it is paired or joins, so `agent check`
+knows them before any call. A server that does not answer is asked again after 2, 5, 15, 60 and 300 seconds, and then not again until an agent's
+call needs the list or the console restarts. A server paired with `dbdatakit server pair` on the console's machine while the console runs is
+written to `instances.yaml` by another process, so the running console lists it only at that next call or restart.
+
+**Scenario.** Ana restarts the console while the Workspace is down for an upgrade that takes ten minutes. The five tries fail. Until someone talks
+to an agent or calls `/mcp`, the definition that names `file write on workspace` fails `agent check` with "not a tool".
+
+**Options.**
+
+1. As built (the default): five tries, then the list waits for a call or a restart.
+2. Keep trying every five minutes for as long as a server has never answered since the start.
+3. Also watch `instances.yaml`, so a pairing by another process is listed at once.
+
+**Recommendation.** Option 2: a check that passes or fails by when a server came back is confusing, and a try every five minutes costs nothing.
+
+### AGENTTOOLS-P114: `knowledge orphans` with no catalog of what exists (default, awaiting the owner)
+
+**Context.** `knowledge orphans` says which knowledge items have lost all their subjects. That needs the catalog of what exists
+(`knowledge-subjects.json`, made by the Knowledge page's subjects tab). The operation fails without it, as `dbdatakit knowledge orphans` does.
+
+**Scenario.** A new install has knowledge items and no catalog yet. Vic's agent calls `knowledge_orphans` and gets the error "This console has no
+catalog of what exists ... so no subject can be said to be gone."
+
+**Options.**
+
+1. As built (the default): an error that says how to make the catalog.
+2. An empty list with `catalog: false`, so an agent reads "nothing is orphaned, and nothing could be checked" without an error.
+
+**Recommendation.** Option 1: an empty list reads as "nothing is wrong", which is not known.
+
+### AGENTTOOLS-P115: an evaluation case's `fixtures` replace the texts that went with the task (default, awaiting the owner)
+
+**Context.** In `evaluation/1`, `fixtures` were named texts added to the task the agent is given. `evaluation/2` uses `fixtures` for what each
+tool returns, by the tool's name, and refuses a format-1 case naming its file and saying to move the texts into `task`.
+
+**Scenario.** Ana's case `revenue.yml` has `fixtures: { note: Use the Sales model. }`. After the upgrade, the Agents page shows the case as not
+read, with the message to move `note` into `task`; she does, adds `semantic_model_query_on_edge_gateway:` with the rows it should return, and
+writes `evaluation: 2`.
+
+**Options.**
+
+1. As built (the default): `fixtures` are the tools' answers; the texts go into `task`.
+2. Keep `fixtures` for the texts and add a key `tools:` for the answers; a format-1 case still reads.
+
+**Recommendation.** Option 1: one key for what goes with the case, and the texts were only ever words of the task.
+
+### AGENTTOOLS-P116: a fixture answers every call of its tool, whatever the arguments (default, awaiting the owner)
+
+**Context.** A case gives one fixture per tool. The console returns it for every call of that tool, and does not compare the arguments the agent
+passed.
+
+**Scenario.** A case of `people-helper` gives `user_list` the people Ana and Bo. The agent calls `user_list` twice, once with a filter it
+invented; both calls get Ana and Bo, and nothing in the case checks the filter.
+
+**Options.**
+
+1. As built (the default): one answer per tool.
+2. A fixture may be a list of `{ when: <arguments>, returns: <answer> }`, the first whose `when` the arguments contain answering; a call no
+   entry matches fails the case like a tool with no fixture.
+
+**Recommendation.** Option 1 now, option 2 when a case needs it: most cases check which tools are called and what the answer says.
+
+### AGENTTOOLS-P117: an agent's memories during an evaluation (default, awaiting the owner)
+
+**Context.** During an evaluation the agent's operations are answered from the case's fixtures. Its other tools are the console's own and still
+run: its skills, the check of a view in its answer, its subagents (whose operations are answered too) and, when its definition turns memories on,
+the memory tools, which write and read memories as the person `evaluation`.
+
+**Scenario.** `people-helper` keeps memories. A case's run remembers "Bo prefers short answers" as the person `evaluation`; the next run of the
+set reads it back, so the second run's result depends on the first.
+
+**Options.**
+
+1. As built (the default): memory tools run, as the person `evaluation`.
+2. An evaluation gives the agent no memory tools and no memories.
+3. Each run starts with no memories and forgets what it wrote when it ends.
+
+**Recommendation.** Option 3: a case can still test that the agent remembers within a run, and runs stay independent.
 
 ## The first version of permissions
 

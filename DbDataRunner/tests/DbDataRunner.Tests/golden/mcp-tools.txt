@@ -3,9 +3,9 @@ package_show  reads-definitions
 package_publish  reads-definitions,writes-definitions
 channel_list  reads-definitions
 task_list  reads-definitions
-task_run  reads-data,writes-data
-task_pause  reads-data,writes-data
-task_resume  reads-data,writes-data
+task_run  writes-data
+task_pause  writes-data
+task_resume  writes-data
 run_list  reads-definitions
 run_show  reads-definitions
-run_cancel  reads-data,writes-data
+run_cancel  writes-data

@@ -1,6 +1,6 @@
 """scripts/dev-mcp.py, the development MCP forwarder, driven over stdio as Claude Code drives it: the tools it lists with no instance, the error a call
-gets while no instance runs, and calls forwarded to fake HTTPS endpoints that stand for the console's and the Gateway's MCP endpoints, trusted by their
-certificates' fingerprints. And scripts/check_dev_mcp_tools.py, which fails when a golden of MCP tools changed and the list did not."""
+gets while no instance runs, and calls forwarded to a fake HTTPS endpoint that stands for the console's MCP endpoint, trusted by its certificate's
+fingerprint, with a fake Gateway listener beside it that no call reaches. And scripts/check_dev_mcp_tools.py, which fails when a golden of MCP tools changed and the list did not."""
 import hashlib
 import http.server
 import json
@@ -67,6 +67,13 @@ class WithoutAnInstance(unittest.TestCase):
             with self.subTest(tool["name"]):
                 self.assertIn("inputSchema", tool)
 
+    def test_the_list_is_the_consoles_with_nothing_of_the_gateways_mcp_module(self):
+        committed = json.loads(LIST.read_text(encoding="utf-8"))
+        self.assertEqual({"console"}, {entry["route"] for entry in committed["tools"]})
+        self.assertEqual([], [entry["tool"]["name"] for entry in committed["tools"] if entry["tool"]["name"].startswith("gateway_")])
+        self.assertIn("semantic_model_list_on_gateway", [entry["tool"]["name"] for entry in committed["tools"]],
+                      "the Gateway's operations stay, called through the console")
+
     def test_a_call_says_the_instance_is_not_running(self):
         name = json.loads(LIST.read_text(encoding="utf-8"))["tools"][0]["tool"]["name"]
         answers = converse(self.root, *initialize(), call(1, name, {}))
@@ -105,8 +112,8 @@ class Fake(http.server.BaseHTTPRequestHandler):
 
 @unittest.skipUnless(shutil.which("openssl"), "openssl makes the fake endpoints' certificates")
 class Forwarding(unittest.TestCase):
-    """A development instance of fake endpoints: the console on one port, the Gateway's public listener on another, with the settings files, the
-    console's instances.yaml and the tokens start writes."""
+    """A development instance of fake endpoints: the console on one port, the Gateway's public listener on another (which no call may reach), with the
+    settings files, the console's instances.yaml and the tokens start writes."""
 
     @classmethod
     def setUpClass(cls):
@@ -168,6 +175,8 @@ class Forwarding(unittest.TestCase):
             {"route": "console", "remote": "user_list", "tool": {"name": "user_list", "description": "d", "inputSchema": {"type": "object"}}},
             {"route": "console", "service": "workspace", "operation": "project_list",
              "tool": {"name": "project_list_on_workspace", "description": "d", "inputSchema": {"type": "object"}}},
+            {"route": "console", "service": "gateway", "operation": "semantic_model_list",
+             "tool": {"name": "semantic_model_list_on_gateway", "description": "d", "inputSchema": {"type": "object"}}},
             {"route": "gateway", "remote": "semantic_model_list",
              "tool": {"name": "gateway_semantic_model_list", "description": "d", "inputSchema": {"type": "object"}}},
         ]}
@@ -191,11 +200,18 @@ class Forwarding(unittest.TestCase):
         self.assertEqual("console ran project_list_on_server_9f8e7d with {}", self.text(answers[1]),
                          "the Workspace is the third server named after the machine: the console names it by its id, which starts with a digit")
 
-    def test_a_gateway_tool_goes_to_the_gateway_with_its_token(self):
-        answers = converse(self.root, *initialize(), call(1, "gateway_semantic_model_list", {"x": 1}))
-        self.assertEqual('gateway ran semantic_model_list with {"x": 1}', self.text(answers[1]))
-        self.assertEqual("Bearer ddk_gateway", self.gateway.seen[-1]["authorization"])
-        self.assertEqual("/mcp", self.gateway.seen[-1]["path"])
+    def test_a_gateway_operation_goes_through_the_console_and_never_to_the_gateway(self):
+        answers = converse(self.root, *initialize(), call(1, "semantic_model_list_on_gateway", {"x": 1}))
+        self.assertEqual('console ran semantic_model_list_on_dev_box with {"x": 1}', self.text(answers[1]))
+        self.assertEqual("Bearer ddka_console", self.console.seen[-1]["authorization"])
+        self.assertEqual([], self.gateway.seen)
+
+    def test_a_tool_of_the_gateways_mcp_module_in_an_old_list_is_refused_and_nothing_reaches_the_gateway(self):
+        answers = converse(self.root, *initialize(), call(1, "gateway_semantic_model_list", {}))
+        self.assertTrue(answers[1]["result"]["isError"])
+        self.assertIn("only the console's MCP endpoint", self.text(answers[1]))
+        self.assertEqual([], self.gateway.seen)
+        self.assertEqual([], self.console.seen)
 
     def test_a_certificate_that_is_not_the_instances_is_refused_before_anything_is_sent(self):
         (self.root / ".dev" / "run" / "console.sha256").write_text(self.fingerprint("stranger") + "\n", encoding="utf-8")
@@ -218,9 +234,9 @@ class Forwarding(unittest.TestCase):
         self.assertIn("scripts/dev-instance.sh start", self.text(answers[1]))
 
     def test_a_stopped_service_is_the_not_running_error(self):
-        self.gateway.shutdown()
-        self.gateway.server_close()
-        answers = converse(self.root, *initialize(), call(1, "gateway_semantic_model_list", {}))
+        self.console.shutdown()
+        self.console.server_close()
+        answers = converse(self.root, *initialize(), call(1, "user_list", {}))
         self.assertEqual(NOT_RUNNING, self.text(answers[1]))
 
 

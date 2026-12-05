@@ -32,8 +32,16 @@ public sealed record SubjectBody(string Type, string Name, string Status, string
 /// </summary>
 [ApiController]
 [Route("api/knowledge")]
-public sealed class KnowledgeController(ConsoleKnowledge knowledge, ConsoleAgents agents, ConsoleLineage lineage, ConsoleKnowledgeIndex index, ConsoleModels models) : ControllerBase
+public sealed class KnowledgeController(ConsoleKnowledge knowledge, ConsoleAgents agents, ConsoleLineage lineage, ConsoleKnowledgeIndex index, ConsoleModels models,
+    KnowledgeOperations operations, DbDataKit.Operations.OperationPipeline pipeline, CurrentUser currentUser) : ControllerBase
 {
+    /// <summary>Runs one of the knowledge operations as the signed-in person, the same operation an agent calls.</summary>
+    private async Task<IActionResult> RunAsync(DbDataKit.Operations.Operation operation, JsonObject input, Func<object?, IActionResult> answer, CancellationToken cancellation)
+    {
+        var result = await OperationActions.RunAsync(pipeline, operation, currentUser, input, cancellation);
+        return result.Error is { } error ? OperationActions.Refused(error) : answer(result.Value);
+    }
+
     private bool IsAdmin => User.IsInRole(nameof(UserRole.Admin));
 
     /// <summary>The overview of the files with the index's state in it (the first line of the screen).</summary>
@@ -159,18 +167,7 @@ public sealed class KnowledgeController(ConsoleKnowledge knowledge, ConsoleAgent
     /// </summary>
     [HttpGet("check")]
     [Authorize(Policies.Viewer)]
-    public IActionResult Check() =>
-        Ok(new
-        {
-            projects = knowledge.Check(agents.BudgetInputs()).Select(p => new
-            {
-                name = p.Name,
-                ok = p.Report.Ok,
-                items = p.Report.Project.Items.Count,
-                diagnostics = p.Report.Diagnostics.Select(DiagnosticView.Of),
-                reaches = p.Report.Reaches,
-            }),
-        });
+    public Task<IActionResult> Check(CancellationToken cancellation) => RunAsync(operations.Check, OperationActions.Input(), Ok, cancellation);
 
     /// <summary>How the item as typed would be split, what changed against the saved version, and which agents it would reach and whether it would push one over its budget (KN36, KN38).</summary>
     [HttpPost("preview/chunks")]
@@ -261,6 +258,6 @@ public sealed class KnowledgeController(ConsoleKnowledge knowledge, ConsoleAgent
 
     [HttpPost("context")]
     [Authorize(Policies.Viewer)]
-    public IActionResult Context([FromBody] ContextBody body) =>
-        agents.ContextFor(body.Agent, body.InPlay ?? []) is { } report ? Ok(report) : NotFound(new { error = $"There is no agent named '{body.Agent}' that reads." });
+    public Task<IActionResult> Context([FromBody] ContextBody body, CancellationToken cancellation) =>
+        RunAsync(operations.Context, new JsonObject { ["agent"] = body.Agent, ["in_play"] = new JsonArray([.. (body.InPlay ?? []).Select(s => (JsonNode)JsonValue.Create(s)!)]) }, Ok, cancellation);
 }

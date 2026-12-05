@@ -118,21 +118,18 @@ The console listens only on https, with its own self-signed certificate.
 `.mcp.json` gives the session the MCP server `dbdatakit-dev`: `scripts/dev-mcp.py`, a Python script with no dependencies that forwards each tool
 call to the running instance. Claude Code asks before it uses the servers of a project's `.mcp.json`; answer yes to get these tools.
 
+The development instance's MCP configuration is the console's, as its administrator: the `<operation>_on_<service>` tools and nothing of the Gateway's `mcp` module. The Gateway gets its own MCP configuration later, a separate proxy that signs in to the Gateway's module as an end user, never mixed with the console's.
+
 It lists its tools from the session's start, before the instance runs. They come from the file `scripts/dev-mcp-tools.json`:
 
 | Tool name | What it calls |
 | --- | --- |
 | an operation of the console (`user_list`, `invite_create`, `approval_status`) | the console's MCP endpoint (`/mcp`) |
 | `<operation>_on_<service>` (`project_list_on_workspace`, `semantic_model_list_on_gateway`) | that service's operation, through the console's MCP endpoint |
-| `gateway_<tool>` (`gateway_semantic_model_list`, `gateway_approval_status`) | the Gateway's `mcp` module, on its public listener |
 
-Every tool runs as the development administrator. A tool that changes something does not run at once:
-
-- A tool called through the console waits in the console's inbox: the Agents page, Approvals, in the preview. You approve it there as the development
-  administrator, and the agent asks `approval_status` with the request's id.
-- A `gateway_` tool waits in the Gateway's own inbox. The Gateway takes an approval only from another person than the one who asked, signed in
-  through its identity home, and the development instance has only the development administrator, so such a change cannot be approved there. Use
-  the same operation through the console instead: `dashboard_draft_on_gateway` rather than `gateway_dashboard_draft`.
+Every tool runs as the development administrator. A tool that changes something does not run at once: it waits in the console's inbox, the
+Agents page, Approvals, in the preview. You approve it there as the development administrator, and the agent asks `approval_status` with the
+request's id. A Gateway operation such as `dashboard_draft_on_gateway` waits there too.
 
 Example:
 

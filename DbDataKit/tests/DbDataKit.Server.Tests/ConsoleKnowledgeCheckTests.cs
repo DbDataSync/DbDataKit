@@ -26,6 +26,8 @@ public sealed class ConsoleKnowledgeCheckTests : IAsyncLifetime
         Write("agents/helper/agent.yml", "agent: 1\nname: helper\naudience: back-end\nmodel: { slot: default }\ninstructions: [role.md]\nscopes: { semantic-models: [Sales] }\n");
         Write("agents/helper/role.md", "You help with the Sales model. Be brief.");
         Write("knowledge/small.md", Item("Small", "Revenue means net revenue.", "about:\n  - semantic-model: Sales"));
+        // the external model connection an outside agent's MCP client is registered through
+        Write("connections/outside-agents.yml", McpClientsTests.OutsideAgents);
         app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
@@ -89,6 +91,58 @@ public sealed class ConsoleKnowledgeCheckTests : IAsyncLifetime
         Assert.Equal("big.md", (string?)over["file"]);
         Assert.Contains("'helper'", (string?)over["message"]);
         Assert.True((bool)project["reaches"]!.AsArray().Single()!["pushesOver"]!);
+    }
+
+    private async Task<(System.Net.HttpStatusCode Status, JsonNode? Body)> Send(HttpMethod method, string path, string? session, object? body = null, string? bearer = null)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (session is not null) request.Headers.Add("Cookie", $"{ConsoleHost.Auth.SessionCookie}={session}");
+        if (bearer is not null) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearer);
+        if (body is not null) request.Content = JsonContent.Create(body);
+        using var response = await http.SendAsync(request);
+        var text = await response.Content.ReadAsStringAsync();
+        return (response.StatusCode, text.Length > 0 && text[0] is '{' or '[' ? JsonNode.Parse(text) : null);
+    }
+
+    [Fact]
+    public async Task The_knowledge_checks_are_operations_a_viewer_runs_and_nobody_signed_out_does()
+    {
+        var operations = app.Services.GetRequiredService<KnowledgeOperations>();
+        Assert.Equal(["knowledge check", "knowledge orphans", "knowledge context"], operations.All.Select(o => o.Name));
+        Assert.All(operations.All, o => Assert.Equal(["viewer"], o.Needs.Select(n => n.Role)));
+        Assert.All(operations.All, o => Assert.Equal(Traits.ReadsDefinitions, o.Traits));
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await Send(HttpMethod.Get, "/api/knowledge/check", viewer)).Status);
+        Assert.Equal(System.Net.HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, "/api/knowledge/check", null)).Status);
+        var (status, context) = await Send(HttpMethod.Post, "/api/knowledge/context", viewer, new ContextBody("helper", ["semantic-model:Sales"]));
+        Assert.Equal(System.Net.HttpStatusCode.OK, status);
+        Assert.Equal("helper", (string?)context!["agent"]);
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await Send(HttpMethod.Post, "/api/knowledge/context", viewer, new ContextBody("nobody", []))).Status);
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await Send(HttpMethod.Post, "/api/knowledge/context", viewer, new ContextBody("helper", ["Sales"]))).Status);
+    }
+
+    [Fact]
+    public async Task An_agent_definition_naming_knowledge_check_passes_and_its_call_runs_as_the_person()
+    {
+        var admin = app.Services.GetRequiredService<ISessionStore>().Create(app.Services.GetRequiredService<IUserAccounts>().CreateUser("Ana", "ana@example.com", UserRole.Admin, emailVerified: true).Id).Id;
+        var yaml = "agent: 1\nname: librarian\naudience: back-end\nmodel: { slot: default }\ntools:\n  - command: knowledge check\n  - command: knowledge orphans\n  - command: knowledge context\n";
+
+        var (_, checkedDefinition) = await Send(HttpMethod.Post, "/api/agents/definitions/librarian/check", admin, new YamlBody(yaml));
+
+        Assert.DoesNotContain(checkedDefinition!["diagnostics"]!.AsArray(), d => ((string)d!["message"]!).Contains("knowledge", StringComparison.Ordinal));
+
+        // Vic's outside agent calls it through the console's MCP endpoint, as Vic
+        var client = (string)(await Send(HttpMethod.Post, "/api/agents/clients", viewer, new McpClientBody("claude-desktop", Connection: "outside-agents"))).Body!["id"]!;
+        var token = (string)(await Send(HttpMethod.Post, $"/api/agents/clients/{client}/tokens", viewer, new McpClientTokenBody())).Body!["token"]!;
+        var message = new JsonObject { ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "tools/call", ["params"] = new JsonObject { ["name"] = "knowledge_check", ["arguments"] = new JsonObject() } };
+        var (_, answer) = await Send(HttpMethod.Post, "/mcp", null, message, token);
+
+        var result = answer!["result"]!;
+        Assert.False((bool)result["isError"]!, result.ToJsonString());
+        Assert.Equal("project", (string?)result["structuredContent"]!["projects"]![0]!["name"]);
+        var vic = app.Services.GetRequiredService<IUserAccounts>().List().Single(u => u.DisplayName == "Vic").Id;
+        var entry = Assert.Single(app.Services.GetRequiredService<AuditLog>().Read(new AuditQuery(Verb: "knowledge.check")).Select(r => r.Entry));
+        Assert.Equal((vic, AuditEvent.Ok, "mcp_client", "claude-desktop"), (entry.ActorId, entry.Outcome, entry.ViaKind, entry.ViaId));
     }
 
     [Fact]
