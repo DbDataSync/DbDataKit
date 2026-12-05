@@ -90,7 +90,7 @@ public sealed class SqliteStateDialect : StateDialect
     public override void OnConnectionOpened(DbConnection connection)
     {
         using var pragma = connection.CreateCommand();
-        pragma.CommandText = "PRAGMA busy_timeout = 5000;";
+        pragma.CommandText = "PRAGMA busy_timeout = 5000;" + (StateDatabase.SqliteMeasure?.Pragmas ?? "");
         pragma.ExecuteNonQuery();
     }
 

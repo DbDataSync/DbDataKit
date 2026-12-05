@@ -166,8 +166,13 @@ public partial class StateDatabase
         if (!string.IsNullOrEmpty(dir))
             Directory.CreateDirectory(dir);
 
-        return new SqliteConnectionStringBuilder { DataSource = sqliteFilePath, Pooling = false }.ToString();
+        return new SqliteConnectionStringBuilder { DataSource = sqliteFilePath, Pooling = SqliteMeasure?.Pooling ?? false }.ToString();
     }
+
+    // MEASUREMENT ONLY: the variants a Windows measurement compares; removed before the branch is ready
+    public sealed record SqliteVariant(string Name, bool Pooling, string Pragmas, bool CheckSchemaOnce);
+    public static SqliteVariant? SqliteMeasure { get; set; }
+    private bool _schemaChecked;
 
     /// <summary>
     /// Opens a connection and re-verifies the schema exists on *every* call, not just once at
@@ -190,8 +195,11 @@ public partial class StateDatabase
         var connection = OpenRawConnection();
         // A server engine is verified once, when the database is opened (a pooled connection to a server is not subject to the file problem described above);
         // the older structure keeps re-checking on every open on every engine.
-        if (_migrate && (Layout is null || Dialect.Engine == StateEngineIds.Sqlite))
+        if (_migrate && (Layout is null || Dialect.Engine == StateEngineIds.Sqlite) && !(SqliteMeasure?.CheckSchemaOnce == true && _schemaChecked))
+        {
             EnsureSchema(connection);
+            _schemaChecked = true;
+        }
         return connection;
     }
 
