@@ -103,7 +103,8 @@ The agent called user_update, and the case gives no fixture for it: add each und
 
 An agent that keeps memories (`memory:` in its `agent.yml`) remembers and forgets during an evaluation as the person `evaluation`. Each run of a
 case starts with no memories, and the console forgets what the run wrote when the run ends, so a case's result never depends on another case or
-an earlier run. The memories never reach the console's own memory store, and the memory tools do not ask anyone during an evaluation. Example:
+an earlier run. The memories never reach the console's own memory store. During an evaluation the memory tools run without asking, whatever the install's policy or the agent says:
+nobody is there to answer, and what they write lives only as long as the run. Example:
 `people-helper` keeps memories about people, and its case `short.yml` asks it to remember that Bo prefers short answers. The agent calls
 `memory_remember`, and its next step in that run is given the memory. The next case of the set, and the same case in the next run, start without
 it. A case can check the call with `tools-called: memory_remember`; it needs no fixture for the memory tools.

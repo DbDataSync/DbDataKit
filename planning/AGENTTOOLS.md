@@ -160,23 +160,7 @@ keep that model from being a rework (R1 to R8).
 
 ## Proposed decisions
 
-### AGENTTOOLS-P125: an evaluation's memory tools ask nobody (default, awaiting the owner)
-
-**Context.** During an evaluation an agent that keeps memories remembers and forgets in the run's own memories, as the person `evaluation`, and
-they are dropped when the run ends (`docs/agent-tools.md`, "Evaluation sets"). In a conversation `memory_remember` asks once and `memory_forget`
-asks every time, and an install or the agent may only make that stricter. An evaluation has nobody to ask.
-
-**Scenario.** `people-helper`'s case asks it to remember that Bo prefers short answers. The agent calls `memory_remember`.
-
-**Options.**
-
-1. As built (the default): during an evaluation the memory tools run without asking, whatever the install policy or the agent says, since what
-   they write lives only as long as the run. The case passes `tools-called: memory_remember`.
-2. They ask as in a conversation: the step waits in the console's inbox, nobody answers, and the case fails after three minutes as stuck.
-3. They ask, and an evaluation answers every ask with no: the model reads that the step did not run, and a case cannot test remembering.
-
-**Recommendation.** Option 1: a case can test that the agent remembers within a run, which is what the evaluation's memories are for, and nothing
-outside the run changes.
+None open.
 
 ## The first version of permissions
 
