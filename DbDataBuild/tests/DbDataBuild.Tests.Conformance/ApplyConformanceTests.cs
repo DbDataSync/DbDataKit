@@ -106,6 +106,16 @@ public partial class ApplyConformanceTests
         return run;
     }
 
+    /// <summary>
+    /// The text of a hook that pauses for <paramref name="seconds"/> of real time. On SQL Server one <c>WAITFOR DELAY</c> can end long before its time
+    /// on some hosts (a 6 s delay ended after 1 s on a CI runner, while <c>SYSUTCDATETIME</c> kept real time), so the hook waits in short steps until the
+    /// engine's clock has moved on that far. A test that needs an apply to be "still running" relies on this.
+    /// Design: docs/ci-lessons.md#timing-two-core-runners
+    /// </summary>
+    private static string PauseSql(string name, double seconds) => name == "postgres"
+        ? $"SELECT pg_sleep({seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)});\n"
+        : $"DECLARE @pause_until DATETIME2 = DATEADD(MILLISECOND, {(int)(seconds * 1000)}, SYSUTCDATETIME());\nWHILE SYSUTCDATETIME() < @pause_until WAITFOR DELAY '00:00:00.050';\n";
+
     private static void Ok((int Exit, string Out, string Err) r, string what) => Assert.True(r.Exit == 0, $"{what} failed ({r.Exit}):\n{r.Out}\n{r.Err}");
     private static void Refused((int Exit, string Out, string Err) r, string code, string what)
     {
@@ -342,7 +352,7 @@ public partial class ApplyConformanceTests
         {
             var pg = name == "postgres";
             // the first plan builds a table and then waits two seconds in a hook, which keeps its application lock; the second is an unrelated view
-            run.Write("hooks/pause.sql", pg ? "SELECT pg_sleep(2.5);\n" : "WAITFOR DELAY '00:00:02.500';\n");
+            run.Write("hooks/pause.sql", PauseSql(name, 2.5));
             run.Write("models/marts/fct_orders.yml", FctYaml + "hooks:\n  - {name: pause, event: post_create, script: hooks/pause.sql}\n");
             run.Write("models/marts/other.yml", "name: marts.other\nkind: view\ncolumns:\n  - {name: order_id, type: BIGINT, nullable: false}\n");
             run.Write("models/marts/other.sql", "SELECT order_id FROM staging.orders\n");
@@ -374,7 +384,7 @@ public partial class ApplyConformanceTests
         try
         {
             // the drivers give up on a command after 30 seconds unless told otherwise; a load of a large model takes longer
-            run.Write("hooks/slow.sql", name == "postgres" ? "SELECT pg_sleep(32);\n" : "WAITFOR DELAY '00:00:32';\n");
+            run.Write("hooks/slow.sql", PauseSql(name, 32));
             run.Write("models/marts/fct_orders.yml", FctYaml + "hooks:\n  - {name: slow, event: post_create, script: hooks/slow.sql}\n");
             Ok(run.Cli("connection", "init", "--apply"), "init");
             Ok(run.Cli("project", "compile"), "render");
@@ -573,7 +583,7 @@ public partial class ApplyConformanceTests
         try
         {
             var pg = name == "postgres";
-            run.Write("hooks/pause.sql", pg ? "SELECT pg_sleep(6);\n" : "WAITFOR DELAY '00:00:06';\n");
+            run.Write("hooks/pause.sql", PauseSql(name, 6));
             run.Write($"connections/{name}.yaml", $"schema: connection/1\nname: {name}\nengine: {name}\ntls:\n  encrypt: false\n  trust_server_certificate: true\n");      // this test runs the executable, which does not have the harness's TLS default: the test engines say so in the connection file, as a user of a development server does
             run.Write("models/marts/fct_orders.yml", FctYaml + "hooks:\n  - {name: pause, event: post_create, script: hooks/pause.sql}\n");
             Ok(run.Cli("connection", "init", "--apply"), "init");
@@ -642,7 +652,7 @@ public partial class ApplyConformanceTests
         try
         {
             var pg = name == "postgres";
-            run.Write("hooks/pause.sql", pg ? "SELECT pg_sleep(4);\n" : "WAITFOR DELAY '00:00:04';\n");
+            run.Write("hooks/pause.sql", PauseSql(name, 4));
             run.Write("models/marts/fct_orders.yml", FctYaml + "hooks:\n  - {name: pause, event: post_create, script: hooks/pause.sql}\n");
             Ok(run.Cli("connection", "init", "--apply"), "init");
             Ok(run.Cli("project", "compile"), "render");
@@ -652,7 +662,7 @@ public partial class ApplyConformanceTests
             var apply = Task.Run(() => run.Cli("connection", "deploy", "--apply-plan", planFile));
             await Task.Delay(1500);                                                              // inside the hook
             if (pg) await engine.ExecAsync("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query LIKE '%pg_sleep(4)%' AND pid <> pg_backend_pid()");
-            else await engine.ExecAsync("DECLARE @s INT = (SELECT TOP 1 session_id FROM sys.dm_exec_requests WHERE command = 'WAITFOR'); IF @s IS NOT NULL EXEC('KILL ' + @s)");
+            else await engine.ExecAsync("DECLARE @s INT = (SELECT TOP 1 r.session_id FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t WHERE t.text LIKE '%@pause[_]until%' AND r.session_id <> @@SPID); IF @s IS NOT NULL EXEC('KILL ' + @s)");
             var killed = await apply;
             Assert.NotEqual(0, killed.Exit);
             Assert.DoesNotContain("DDB-900", killed.Err + killed.Out);                           // a failure of the connection is reported, not a crash
