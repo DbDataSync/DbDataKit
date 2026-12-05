@@ -24,10 +24,13 @@ public sealed class IdentityAdminApiTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(directory);
-        var port = TestPorts.Next();
-        app = IdentityHost.Build(new IdentityHostSettings(directory, new Uri($"https://localhost:{port}")), ConsoleHost.Certificate(directory), _ => { });
+        var port = 0;
+        app = await TestPorts.StartAsync(() =>
+        {
+            port = TestPorts.Free();
+            return IdentityHost.Build(new IdentityHostSettings(directory, new Uri($"https://localhost:{port}")), ConsoleHost.Certificate(directory), _ => { });
+        });
         var url = new Uri($"https://127.0.0.1:{port}");   // the home listens on the IPv4 loopback for localhost
-        await app.StartAsync();
 
         // the operator pairs a console with the home, as with any server
         var code = new PairingFiles(Path.Combine(directory, "server.yaml")).Codes().Create(ServerRoles.Close(ServerRole.Admin));

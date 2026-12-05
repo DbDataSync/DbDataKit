@@ -76,6 +76,7 @@
     <Project Path="src/DbDataKit.Agents.Providers/DbDataKit.Agents.Providers.csproj" />
     <Project Path="src/DbDataKit.Lineage/DbDataKit.Lineage.csproj" />
     <Project Path="src/DbDataKit.Lineage.Cli/DbDataKit.Lineage.Cli.csproj" />
+    <Project Path="src/DbDataKit.Testing.Ports/DbDataKit.Testing.Ports.csproj" />
     <Project Path="src/DbDataKit.Tracking.Build/DbDataKit.Tracking.Build.csproj" />
     <Project Path="src/DbDataKit.Backlog/DbDataKit.Backlog.csproj" />
     <Project Path="src/DbDataKit.Build.Apply/DbDataKit.Build.Apply.csproj" />
@@ -178,6 +179,7 @@
     <Project Path="tests/DbDataKit.Apps.Instances.Tests/DbDataKit.Apps.Instances.Tests.csproj" />
     <Project Path="tests/DbDataKit.Apps.Host.Tests/DbDataKit.Apps.Host.Tests.csproj" />
     <Project Path="tests/DbDataKit.Authoring.Tests/DbDataKit.Authoring.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Testing.Ports.Tests/DbDataKit.Testing.Ports.Tests.csproj" />
     <Project Path="tests/DbDataKit.Tools.XmlaForwarder.Tests/DbDataKit.Tools.XmlaForwarder.Tests.csproj" />
     <Project Path="tests/DbDataKit.Config.Git.Tests/DbDataKit.Config.Git.Tests.csproj" />
     <Project Path="tests/DbDataKit.Config.Hosting.Tests/DbDataKit.Config.Hosting.Tests.csproj" />

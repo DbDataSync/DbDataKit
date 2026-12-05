@@ -185,7 +185,7 @@ public sealed class ServerStartupTests : IDisposable
 
     private static TcpListener Hold(out int port)
     {
-        // ExclusiveAddressUse is set on Windows only: set to false on Linux it asks for SO_REUSEPORT, and the server could then share the port
+        // the port is held until the test disposes the listener; ExclusiveAddressUse is set on Windows only: set to false on Linux it asks for SO_REUSEPORT, and the server could then share the port
         var listener = new TcpListener(IPAddress.Loopback, 0);
         if (OperatingSystem.IsWindows()) listener.ExclusiveAddressUse = true;
         listener.Start();

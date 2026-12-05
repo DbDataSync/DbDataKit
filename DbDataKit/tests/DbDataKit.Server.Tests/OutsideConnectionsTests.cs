@@ -151,10 +151,7 @@ public sealed class OutsideConnectionsTests : IAsyncLifetime
     [Fact]
     public async Task A_file_server_connection_is_listed_with_its_address_keeps_its_private_key_as_a_secret_and_a_server_that_is_not_there_is_not_reached()
     {
-        var listening = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        listening.Start();
-        var port = ((System.Net.IPEndPoint)listening.LocalEndpoint).Port;
-        listening.Stop();   // a port nothing listens on
+        using var nothing = TestPorts.Unanswered(out var port);   // a port nothing listens on
         var yaml = $"schema: connection/2\nkind: sftp\nname: drop\nfile_server:\n  host: 127.0.0.1\n  port: {port}\n  root: /upload\n  host_keys: [\"SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"]\nsign_in:\n  method: ssh_key\n  user: robot\n  private_key_secret: secret:dbdatakit:server:connection:drop:private_key\n";
         Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/outside-connections/drop", admin, new YamlBody(yaml))).Status);
 

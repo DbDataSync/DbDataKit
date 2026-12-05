@@ -15,6 +15,7 @@ public class ForwarderTests : IDisposable
     /// <summary>A server that answers each message with "reply to " plus the message, as UTF-16 like the XML of an XMLA message, until the client ends the connection.</summary>
     private static (TcpListener Listener, Task Serving) Server()
     {
+        // the server binds port 0 itself and is kept listening until the test stops it
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var serving = Task.Run(async () =>
@@ -103,10 +104,7 @@ public class ForwarderTests : IDisposable
     [Fact]
     public async Task ATargetThatIsNotThereClosesTheConnectionAndRecordsWhy()
     {
-        var closed = new TcpListener(IPAddress.Loopback, 0);
-        closed.Start();
-        var port = ((IPEndPoint)closed.LocalEndpoint).Port;
-        closed.Stop();   // nothing listens there now
+        using var closed = DbDataKit.Testing.TestPorts.Unanswered(out var port);   // nothing listens there
         using (var recorder = new SessionRecorder(_folder))
         {
             await using var forwarder = TcpForwarder.Start(IPAddress.Loopback, 0, "127.0.0.1", port, recorder);

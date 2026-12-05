@@ -40,31 +40,11 @@ public sealed class AuthenticatedGitServer : IDisposable
 
     public string PathOf(string name) => Path.Combine(Root, name + ".git");
 
-    /// <summary>
-    /// An <see cref="HttpListener"/> needs its address before it starts, so a port picked first can be taken by another process before the listener binds it ("address already in use");
-    /// the whole start is tried again on a new port, up to five times.
-    /// </summary>
+    /// <summary>A listener on a free port (<see cref="DbDataKit.Testing.TestPorts.StartHttpListener"/>: a port taken before the listener binds it is replaced by a new one).</summary>
     private static (HttpListener Listener, string BaseAddress) StartListener()
     {
-        for (var attempt = 1; ; attempt++)
-        {
-            var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            var port = ((IPEndPoint)probe.LocalEndpoint).Port;
-            probe.Stop();
-            var address = $"http://127.0.0.1:{port}/";
-            var listener = new HttpListener();
-            listener.Prefixes.Add(address);
-            try
-            {
-                listener.Start();
-                return (listener, address);
-            }
-            catch (HttpListenerException) when (attempt < 5)
-            {
-                listener.Close();
-            }
-        }
+        var (listener, port) = DbDataKit.Testing.TestPorts.StartHttpListener(p => $"http://127.0.0.1:{p}/");
+        return (listener, $"http://127.0.0.1:{port}/");
     }
 
     private async Task Serve()

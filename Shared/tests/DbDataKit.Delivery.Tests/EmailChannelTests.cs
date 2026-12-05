@@ -214,10 +214,7 @@ public sealed class EmailChannelTests : IDisposable
         Assert.Equal(DeliveryOutcome.Temporary, full.Outcome);
         Assert.Contains("452 4.2.2 mailbox full", full.Detail);
 
-        var closed = new TcpListener(IPAddress.Loopback, 0);
-        closed.Start();
-        var port = ((IPEndPoint)closed.LocalEndpoint).Port;
-        closed.Stop();
+        using var closed = DbDataKit.Testing.TestPorts.Unanswered(out var port);
         var down = await ChannelOn(port, "none", username: null, password: null).SendAsync(Payload(["ana@example.com"]), default);
         Assert.Equal(DeliveryOutcome.Temporary, down.Outcome);
         Assert.Contains("failed", down.Detail);

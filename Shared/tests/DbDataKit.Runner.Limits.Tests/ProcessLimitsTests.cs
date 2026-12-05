@@ -199,6 +199,7 @@ public sealed class ProcessLimitsTests
     [Fact]
     public async Task The_network_test_says_outside_for_a_reachable_host_and_none_for_one_that_is_not()
     {
+        // a reachable host: the listener is kept for the whole test
         using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
         listener.Start();
         var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;

@@ -1202,6 +1202,27 @@ python3 -I scripts/status_page.py --no-retried > /tmp/STATUS.md
 | A Gateway test that gives each module a port of its own fails at `GatewayHost.Build` with `DBP-140 Gateway:Rest:Listen: The feeds module has its own port; it is the mcp module's here. (Choose another port than 44201.)` (`CacheSafetyConformanceTests`, Linux, once) | the test found its ports by binding port 0 and letting each go, one after the other; the system may hand a port that was just released to the next bind, so two modules got the same port and the gateway refused its configuration. A retry on `address already in use` does not cover it: the refusal comes before anything listens | every Gateway test takes its ports from `TestPorts.Free()` (`DbDataGateway.Tests`), which hands a port out once per test process; a new test with listeners of its own uses it too, never a `FreePort` of its own |
 | A Gateway test host fails to start on the Windows job with `Failed to bind to address https://127.0.0.1:<port>: address already in use` (`SocketException (10048)`) on a port the test took from `TestPorts.Free()` | a port from `TestPorts.Free()` is free only when it is found: Windows hands ports for port 0 out of the same range, one after the other, that every outgoing connection takes its local port from, and another connection or test process can take it before the host binds it. `TestPorts` only keeps one process from handing a port out twice | a host with one listener whose port the test can read after the start is given port 0 (`https://127.0.0.1:0`) and the test reads the bound address back from `IServerAddressesFeature`; a host whose ports must be in its settings or state before it starts is started with `TestPorts.StartAsync(build)`, whose `build` takes its ports again (and writes again what names them, such as a sign-in callback), so a start that fails on a taken port is built again on new ones. A stand-in server of a test (a fake tenant) binds port 0 and the test reads `app.Urls` |
 
+### Ports of test hosts
+
+Every suite takes the ports of the hosts its tests start the same way, through `DbDataKit.Testing.TestPorts` (`Shared/src/DbDataKit.Testing.Ports`):
+
+- A host whose port the test does not need before it starts binds port 0 itself, and the test reads the port back (`app.Urls`,
+  `IServerAddressesFeature`, a `TcpListener`'s `LocalEndpoint`).
+- A host whose ports must be in its settings, its state or another host's settings before it starts takes them from `TestPorts.Free()` and
+  starts through `TestPorts.StartAsync(build)`: a start that fails because a port was taken in the meantime is built again on new ports, up to five
+  times. An `HttpListener`, which cannot bind port 0, starts through `TestPorts.StartHttpListener`.
+- A test of a call to an address that does not answer uses `TestPorts.Unanswered(out port)`: a socket bound to port 0 that never listens, kept
+  until the test ends.
+- `TestPorts.Free()` hands out ports between 20000 and 30000, below the range the system gives outgoing connections and port-0 binds (32768 and up
+  on Linux, 49152 and up on Windows), each once per test process.
+
+`scripts/check_test_ports.py` fails on a test that binds port 0 and lets it go, unless a comment says the listener is held or kept.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| `check_test_ports.py` names a line that `binds port 0` | a test finds a port by binding port 0 and letting it go, or keeps a listener without saying so | let the host bind port 0 itself, or use `TestPorts.Free()` with `TestPorts.StartAsync`; a fake service or a port held on purpose says `held` or `kept` in a comment on the line or the three above |
+| a test host fails to start with `address already in use` on a port from `TestPorts.Free()` five times in a row | something on the machine holds many ports between 20000 and 30000, or the host was given the same fixed port by every attempt | `build` must take its ports from `TestPorts.Free()` again on each call; a port written into a file or a setting before `StartAsync` is not taken again |
+
 ### Windows services
 
 | Signature | Cause | Fix |

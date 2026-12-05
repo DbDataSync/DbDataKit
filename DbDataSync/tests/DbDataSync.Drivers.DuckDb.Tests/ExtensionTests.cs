@@ -56,24 +56,8 @@ public sealed class ExtensionTests : IDisposable
         await served;
     }
 
-    /// <summary>
-    /// A listener on a free port. The port is looked up and released before the listener binds it, so another process can take it in between;
-    /// a failed bind chooses another port and tries again.
-    /// </summary>
-    private static (HttpListener Listener, int Port) StartListener()
-    {
-        for (var attempt = 0; ; attempt++)
-        {
-            var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            var port = ((IPEndPoint)probe.LocalEndpoint).Port;
-            probe.Stop();
-            var listener = new HttpListener();
-            listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-            try { listener.Start(); return (listener, port); }
-            catch (HttpListenerException) when (attempt < 5) { listener.Close(); }
-        }
-    }
+    /// <summary>A listener on a free port (<see cref="DbDataKit.Testing.TestPorts.StartHttpListener"/>: a port taken before the listener binds it is replaced by a new one).</summary>
+    private static (HttpListener Listener, int Port) StartListener() => DbDataKit.Testing.TestPorts.StartHttpListener(port => $"http://127.0.0.1:{port}/");
 
     private static void Execute(DuckDBConnection connection, string sql)
     {

@@ -357,6 +357,7 @@ public sealed class VendoredStoreTests : IDisposable
     {
         NeedNamespace();
         if (!OperatingSystem.IsLinux() || !File.Exists("/bin/bash")) Assert.Skip("needs bash on Linux");
+        // kept listening for the whole test: the service on the machine
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;

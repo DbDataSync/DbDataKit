@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>DbDataKit.Testing.Ports</PackageId>
+    <Description>Ports for the hosts a test starts: a host binds port 0 itself where it can; one whose ports must be known before it starts takes them from TestPorts.Free and starts through TestPorts.StartAsync, which builds it again on new ports when one was taken in the meantime.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+</Project>

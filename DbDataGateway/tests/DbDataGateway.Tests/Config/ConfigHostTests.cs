@@ -256,7 +256,7 @@ public sealed class ConfigStartupTests
     public async Task A_port_another_listener_holds_fails_the_ports_step_and_the_failure_file_names_the_port_and_the_excluded_ranges()
     {
         var dir = NewDataDirectory(null);
-        // ExclusiveAddressUse is set on Windows only: set to false on Linux it asks for SO_REUSEPORT, and the gateway could then share the port
+        // the port is held by the test, so the gateway finds it taken; ExclusiveAddressUse is set on Windows only: set to false on Linux it asks for SO_REUSEPORT, and the gateway could then share the port
         using var held = new TcpListener(IPAddress.Loopback, 0);
         if (OperatingSystem.IsWindows()) held.ExclusiveAddressUse = true;
         held.Start();

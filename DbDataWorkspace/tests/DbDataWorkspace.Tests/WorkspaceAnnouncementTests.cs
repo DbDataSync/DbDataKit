@@ -18,14 +18,6 @@ namespace DbDataWorkspace.Tests;
 [Collection(ServerCollection.Name)]
 public sealed class WorkspaceAnnouncementTests
 {
-    private static int FreePort()
-    {
-        var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        try { return ((IPEndPoint)probe.LocalEndpoint).Port; }
-        finally { probe.Stop(); }
-    }
-
     [Fact]
     public async Task A_server_with_no_console_announces_itself_and_the_code_in_it_pairs()
     {
@@ -48,8 +40,7 @@ public sealed class WorkspaceAnnouncementTests
         {
             // the variables reach this server alone: one set for the whole process would reach every server other tests build meanwhile, and the first of them to announce would be the one this console heard
             var variables = new Dictionary<string, string?> { [ConsoleAnnouncer.UrlVariable] = announceUrl, [ConsoleAnnouncer.NameVariable] = "Workspaces on the lab box" };
-            server = WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri($"https://127.0.0.1:{FreePort()}")) { Variables = variables.GetValueOrDefault }, WorkspaceServer.Certificate(directory), _ => { });
-            await server.StartAsync();
+            server = await TestPorts.StartAsync(() => WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri($"https://127.0.0.1:{TestPorts.Free()}")) { Variables = variables.GetValueOrDefault }, WorkspaceServer.Certificate(directory), _ => { }));
 
             var announcement = await received.Task.WaitAsync(TimeSpan.FromSeconds(30));
             Assert.Equal("dbdataworkspace", (string)announcement["product"]!);
