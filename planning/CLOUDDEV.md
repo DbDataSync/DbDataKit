@@ -59,7 +59,7 @@ offers the running instance's MCP endpoints to the session through a development
   https://7800-preview.example/`, answered 200 to a request whose Host header was that name, and a headless Chromium (`$CHROME_BIN`, certificate
   errors ignored) showed its home page with the "Development mode" banner; a plain http request to its https port got no answer.
 - The development MCP forwarder: `scripts/dev-mcp.py` (Python, standard library only), the stdio MCP server `dbdatakit-dev` of `.mcp.json`. It lists
-  the committed tools of `scripts/dev-mcp-tools.json` (70 today) from the session's start, the console's MCP configuration as its administrator: the
+  the committed tools of `scripts/dev-mcp-tools.json` (73 today) from the session's start, the console's MCP configuration as its administrator: the
   console's operations under their names (`user_list`, `approval_status`) and a managed server's operations as `<operation>_on_<service>`
   (`project_list_on_workspace`, `semantic_model_list_on_gateway`), nothing of the Gateway's `mcp` module. A call goes to the console's `/mcp` with
   `.dev/console-token` at the address the console pinned under `.dev/` (a loopback
