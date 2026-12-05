@@ -314,6 +314,11 @@ Example input:
 Publishing the same version again changes nothing, and the answer says `changed: false`. A version of a package that runs its own code starts
 only after an administrator allows it to run outside the sandbox, on the Runner's Packages screen.
 
+None of the Runner's tools reads data, so an agent data rule on `reads-data` never refuses them. `task_run`, `task_pause`, `task_resume` and
+`run_cancel` change what runs (the trait `writes-data`) and give the agent none of the task's rows, and each waits for your approval. Example:
+with the rule `match: { model-provider: outside-agents }`, `actions: { reads-data: refuse }`, Ana's agent through a client registered on
+`outside-agents` may still call `task_run_on_plant`, and the call waits in her inbox.
+
 `task_run` does not start a task that creates, alters or drops tables (a task whose manifest declares the capability `ddl`). Such a task starts only
 from the console, after a person approves its statements, and the tool's error says so.
 

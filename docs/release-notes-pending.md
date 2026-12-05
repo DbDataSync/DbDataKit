@@ -721,3 +721,7 @@ example the variable names of plan 33 SC31a).
 ## A refused call's audit entry names what it was about
 
 - **Changed: an operation's audit entry names its target when the call was refused.** The console, the Workspace, the Runner, the Gateway and the identity home read the value of the input that names what a call acts on before they decide, and record that value and nothing else of the input, so a refusal for a role, an input that does not fit, an agent data rule or the person's answer is recorded with the same target as a call that ran. Example: Vic, a viewer, presses Forget on `runner-1`; the console's audit holds `server.forget`, refused, naming `runner-1`, where it named nothing before. What to do: nothing; a search of the audit by target now finds refusals too.
+
+## An agent data rule on `reads-data` no longer stops a Runner's run
+
+- **Changed: the Runner's `task run`, `task pause`, `task resume` and `run cancel` carry the trait `writes-data` only, no longer `reads-data`.** They give the caller none of the task's rows, so an agent data rule `actions: { reads-data: refuse }` no longer refuses them, and an agent's call waits for the person's approval as any change does. The Runner's list of operations (`GET /api/v1/operations`) and the console's MCP tools say `writes-data` for the four. What to do: nothing. To keep agents from starting runs, give the person a role below `operator` on the Runner.
