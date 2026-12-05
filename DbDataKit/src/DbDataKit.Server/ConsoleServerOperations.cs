@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using DbDataKit.Operations;
 using DbDataKit.State;
 using DbDataKit.Web.Trust;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace DbDataKit.Server;
@@ -11,7 +12,8 @@ namespace DbDataKit.Server;
 /// The operations of the servers this console manages, as the console offers them to agents beside its own: each paired server lists its operations through the relay
 /// (<see cref="ConsoleRelay.OperationsOfAsync"/>), and each one becomes a <see cref="RelayedOperation"/> named after its server (<c>package_publish_on_runner_east</c>). An agent's call of one runs
 /// through the console's <see cref="OperationPipeline"/> (its needs, the agent data rules, the approval in the person's inbox, the audit) and is then sent to the server as the person, where the
-/// server checks its needs again with the same code. A server's list is kept for a few minutes; a server that does not answer offers what it listed last, or nothing, and a description this console cannot read is left out and logged.
+/// server checks its needs again with the same code. A server's list is kept for a few minutes, and asked for when the console starts and when the server is paired or joins; a server that does not
+/// answer offers what it listed last, or nothing, and a description this console cannot read is left out and logged.
 /// Design: docs/agent-tools.md#the-consoles-mcp-endpoint
 /// </summary>
 public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleRelay relay, IUserAccounts users, ILogger<ConsoleServerOperations> logger, TimeProvider? clock = null)
@@ -27,8 +29,21 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
     public async Task<IReadOnlyList<Operation>> AllAsync(CancellationToken cancellation)
     {
         var listed = new List<(RegisteredInstance Instance, IReadOnlyList<JsonObject> Descriptions)>();
-        foreach (var instance in instances.Registry.All()) listed.Add((instance, await DescriptionsOfAsync(instance, cancellation)));
+        foreach (var instance in instances.Registry.All()) listed.Add((instance, (await DescriptionsOfAsync(instance, fresh: false, cancellation)).Descriptions));
         return Build(listed, log: true);
+    }
+
+    /// <summary>
+    /// Asks one server for its operations now, whatever is kept of it, and keeps the answer, so <see cref="Known"/> has them before any agent's call: the console lists each server when it starts
+    /// and when a server is paired or joins (<see cref="ConsoleServerOperationsListing"/>). False when the server did not answer; what it listed before is kept.
+    /// </summary>
+    public async Task<bool> ListAsync(RegisteredInstance instance, CancellationToken cancellation)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        var (descriptions, answered) = await DescriptionsOfAsync(instance, fresh: true, cancellation);
+        // the descriptions are read once here, so a server whose list this console cannot read is logged when it is listed, not on every check
+        if (answered) Build([(instance, descriptions)], log: true);
+        return answered;
     }
 
     /// <summary>
@@ -78,26 +93,26 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
         };
     }
 
-    private async Task<IReadOnlyList<JsonObject>> DescriptionsOfAsync(RegisteredInstance instance, CancellationToken cancellation)
+    private async Task<(IReadOnlyList<JsonObject> Descriptions, bool Answered)> DescriptionsOfAsync(RegisteredInstance instance, bool fresh, CancellationToken cancellation)
     {
         var now = _clock.GetUtcNow();
         var had = _listed.TryGetValue(instance.InstanceId, out var known);
-        if (had && now - known.At < Age) return known.Descriptions;
+        if (!fresh && had && now - known.At < Age) return (known.Descriptions, true);
         var (status, body) = await relay.OperationsOfAsync(instance, cancellation);
         if (status == 200 && body?[OperationDescriptions.OperationsProperty] is JsonArray listed)
         {
             IReadOnlyList<JsonObject> descriptions = [.. listed.OfType<JsonObject>()];
             _listed[instance.InstanceId] = (descriptions, now);
-            return descriptions;
+            return (descriptions, true);
         }
         if (status == 404)
         {
             // a server that offers no operations (an older one, or one whose operations are still to come)
             _listed[instance.InstanceId] = ([], now);
-            return [];
+            return ([], true);
         }
         logger.LogWarning("{Server} did not list its operations (status {Status}); the console offers what it listed before, if anything", instance.Name, status);
-        return had ? known.Descriptions : [];
+        return (had ? known.Descriptions : [], false);
     }
 
     /// <summary>
@@ -120,5 +135,58 @@ public sealed class ConsoleServerOperations(ConsoleInstances instances, ConsoleR
         {
             Reason = status switch { 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, _ => null },
         };
+    }
+}
+
+/// <summary>
+/// Lists every paired server's operations when the console starts, and a server's again as soon as it is paired or joins (<see cref="InstanceRegistry.Recorded"/>), so <c>agent check</c> and the Agents
+/// page know a server's operations whatever was done before. A server that does not answer is asked again later, waiting longer each time, a few times; after that it is asked when an agent's call needs
+/// its list, as before. Design: docs/agent-tools.md#the-consoles-mcp-endpoint
+/// </summary>
+public sealed class ConsoleServerOperationsListing(InstanceRegistry registry, ConsoleServerOperations operations, ILogger<ConsoleServerOperationsListing> log, TimeProvider? clock = null) : BackgroundService
+{
+    /// <summary>The waits before each further try of a server that did not answer; a server that joins is listed before it serves, so the first waits are short.</summary>
+    public static readonly IReadOnlyList<TimeSpan> Waits = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5)];
+
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+
+    // the latest request of each server: an older listing of it that still waits gives way to a newer one
+    private readonly ConcurrentDictionary<string, int> _requests = new(StringComparer.Ordinal);
+    private CancellationToken _stopping;
+
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        _stopping = stoppingToken;
+        registry.Recorded += Request;
+        stoppingToken.Register(() => registry.Recorded -= Request);
+        foreach (var instance in registry.All()) Request(instance);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>Lists this server's operations now, on a thread of its own, and again later while it does not answer.</summary>
+    public void Request(RegisteredInstance instance)
+    {
+        var request = _requests.AddOrUpdate(instance.InstanceId, 1, (_, n) => n + 1);
+        _ = Task.Run(() => ListAsync(instance, request), CancellationToken.None);
+    }
+
+    private async Task ListAsync(RegisteredInstance instance, int request)
+    {
+        for (var tries = 0; ; tries++)
+        {
+            if (_stopping.IsCancellationRequested || _requests.TryGetValue(instance.InstanceId, out var latest) && latest != request) return;
+            try
+            {
+                if (await operations.ListAsync(instance, _stopping)) return;
+            }
+            catch (OperationCanceledException) when (_stopping.IsCancellationRequested) { return; }
+            catch (Exception ex)
+            {
+                log.LogWarning(ex, "Listing the operations of {Server} failed", instance.Name);
+            }
+            if (tries >= Waits.Count) return;
+            try { await Task.Delay(Waits[tries], _clock, _stopping); }
+            catch (OperationCanceledException) { return; }
+        }
     }
 }
