@@ -24,10 +24,10 @@ public sealed class TlsTests : IDisposable
         try { Directory.Delete(_dir, true); } catch (IOException) { }
     }
 
-    private GatewayOptions Options(params string[] extraHosts) => new()
+    private GatewayOptions Options() => new()
     {
         DataDirectory = _dir,
-        Tls = { Mode = TlsMode.SelfSigned, Hostnames = [.. extraHosts] },
+        Tls = { Mode = TlsMode.SelfSigned },
     };
 
     [Fact]
@@ -43,26 +43,17 @@ public sealed class TlsTests : IDisposable
     }
 
     [Fact]
-    public void Certificate_covers_localhost_the_machine_name_and_configured_names()
+    public void The_gateways_own_certificate_covers_localhost_the_machine_name_and_the_loopback_addresses()
     {
-        using var cert = CertificateProvider.Load(Options("gateway.example.com", "10.1.2.3"), _dir, NullLogger.Instance)!;
+        using var cert = CertificateProvider.Load(Options(), _dir, NullLogger.Instance)!;
         var san = cert.Extensions.OfType<X509SubjectAlternativeNameExtension>().Single();
         var dns = san.EnumerateDnsNames().ToList();
         var ips = san.EnumerateIPAddresses().Select(i => i.ToString()).ToList();
 
         Assert.Contains("localhost", dns);
         Assert.Contains(Environment.MachineName, dns, StringComparer.OrdinalIgnoreCase);
-        Assert.Contains("gateway.example.com", dns);
         Assert.Contains("127.0.0.1", ips);
-        Assert.Contains("10.1.2.3", ips);
-    }
-
-    [Fact]
-    public void Certificate_is_regenerated_when_the_host_names_change()
-    {
-        using var first = CertificateProvider.Load(Options(), _dir, NullLogger.Instance)!;
-        using var second = CertificateProvider.Load(Options("new-name.example.com"), _dir, NullLogger.Instance)!;
-        Assert.NotEqual(first.Thumbprint, second.Thumbprint);
+        Assert.Contains("::1", ips);
     }
 
     [Fact]

@@ -51,13 +51,13 @@ public sealed class GatewayIdentityModule(
     private volatile bool _draining;
 
     /// <summary>
-    /// The address people reach the home at, which is its issuer: the sign-in host of the group's host-name list (localhost when none is marked) on the module's port, and the home's path on the public listener
+    /// The address people reach the home at, which is its issuer: the sign-in host of the group's host-name list (localhost when none is marked) on the list's public port (the module's port when it has none), and the home's path on the public listener
     /// (<c>https://data.example.com:7820/identity</c>; <c>identity.path</c> moves it). A home with a <c>listen</c> of its own has no path.
     /// Design: docs/serving-layer.md#host-names
     /// </summary>
     public static Uri PublicUrlOf(GatewayOptions options, HostNameList names)
     {
-        var origin = new UriBuilder(Uri.UriSchemeHttps, names.SignInHost ?? "localhost", GatewayListeners.PortOf(options.Identity.Listen, options)).Uri;
+        var origin = new UriBuilder(Uri.UriSchemeHttps, names.SignInHost ?? "localhost", names.PublicPort ?? GatewayListeners.PortOf(options.Identity.Listen, options)).Uri;
         return PublicPaths.Of(options, GatewayModules.Identity) is { Length: > 0 } prefix ? new Uri(origin.GetLeftPart(UriPartial.Authority) + prefix + "/") : origin;
     }
 

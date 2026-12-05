@@ -80,7 +80,7 @@ public sealed class AppsModuleTests : IAsyncLifetime
             return GatewayHost.Build([
                 $"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Management:Enabled=false", "--Gateway:Modules:0=apps", "--Gateway:Modules:1=identity",
                 "--Gateway:Apps:RolesRefreshSeconds=1", $"--Gateway:Apps:Listen=https://127.0.0.1:{appsPort}", $"--Gateway:Apps:Home:ClientId={clientId}",
-                $"--Gateway:Identity:Listen=https://127.0.0.1:{identityPort}", $"--Gateway:Identity:PublicUrl=https://localhost:{identityPort}",
+                $"--Gateway:Identity:Listen=https://127.0.0.1:{identityPort}",
             ]);
         });
         return (Trusting($"https://localhost:{appsPort}"), Trusting($"https://localhost:{identityPort}"));

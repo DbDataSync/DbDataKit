@@ -135,7 +135,6 @@ public sealed class ShippedFilesTests
         Assert.Equal(30, load.Value.Auth.SessionIdleMinutes);
         Assert.Equal(@"Data Source=C:\data\scratch.duckdb", load.Value.DataSources["scratch"].ConnectionString);
         Assert.Equal([@"C:\data\parquet"], load.Value.DataSources["lake"].AllowedDirectories);
-        Assert.Equal(["gateway.example.com"], load.Value.Tls.Hostnames);
     }
 
     [Fact]
@@ -146,7 +145,7 @@ public sealed class ShippedFilesTests
         var load = ConfigTestSupport.LoadJson("""
             { "Gateway": {
                 "FlightSql": { "Listen": "https://0.0.0.0:8815" },
-                "Tls": { "Mode": "SelfSigned", "Hostnames": [ "a.example.com" ] },
+                "Tls": { "Mode": "SelfSigned" },
                 "Compression": { "Mode": "Arrow", "Codec": "zstd", "Level": 3, "AllowClientOverride": true },
                 "Auth": { "SessionIdleMinutes": 30, "SessionMaxHours": 12, "AllowPassThrough": true },
                 "DataSources": { "erp": { "Provider": "sqlserver", "ConnectionString": "Server=a;Password=env:P", "CommandTimeoutSeconds": 300, "Groups": [ "finance-reporting" ] } }

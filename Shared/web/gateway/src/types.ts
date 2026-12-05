@@ -4,8 +4,19 @@ export interface Overview {
   instance_id: string
   started: string
   uptime_seconds: number
+  /** The public listener: the addresses of `public.listen` and the group's host-name list. */
+  public?: { listen: string[]; hostNames: HostNameList }
+  /** The management listener: the addresses of `management.listen` (none when it is off). */
+  management?: { listen: string[] }
   /** Flight SQL's listener: the addresses of `flightsql.listen`, as the running Gateway reads them. */
   flightsql: { listen: string[] }
+  /** A module that is on and has a listener of its own, named like its setting (`rest` for feeds). */
+  identity?: { listen: string[] }
+  apps?: { listen: string[] }
+  store?: { listen: string[] }
+  views?: { listen: string[] }
+  rest?: { listen: string[] }
+  mcp?: { listen: string[] }
   data_sources: number
   users: number
   windows_accounts: number
@@ -216,3 +227,26 @@ export interface DefinitionBindingRow { channel: string; slot: string; bound_to:
 /** A definition as the shared API describes it: what each channel serves, and the bindings. */
 export interface DefinitionDescription { kind: string; name: string; latest_version: number; channels: { channel: string; active: number | null; previous: number | null; staged: number | null }[]; bindings: DefinitionBindingRow[] }
 export interface PruneAnswer { kind: string; name: string; dry_run: boolean; remove: number[]; retained: { version: number; reason: string }[]; files: string[] }
+
+/** One name of the group's host-name list: a DNS name, or a wildcard `*.apps.example.com`, with the certificate served for it (a secret reference), or none for the Gateway's. */
+export interface HostNameEntry {
+  name: string
+  certificate?: string | null
+  certificatePassword?: string | null
+}
+
+/** The group's host-name list and its marks (`GET` and `PUT /api/v1/host-names`). */
+export interface HostNameList {
+  names: HostNameEntry[]
+  signInHost: string | null
+  defaultAppHost: string | null
+  /** The port people reach the Gateway at when a balancer in front listens on another; null: the listener's. */
+  publicPort: number | null
+}
+
+/** The list as the Gateway answers it: the addresses the marks give and a warning per name that does not reach this Gateway or whose certificate does not cover it. */
+export interface HostNamesAnswer extends HostNameList {
+  signInUrl: string | null
+  appsUrl: string | null
+  warnings: { name: string | null; problem: string }[]
+}

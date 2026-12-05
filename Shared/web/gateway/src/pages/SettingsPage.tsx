@@ -4,6 +4,7 @@ import { ApiError, Link, useIsAdmin } from '@dbdatakit/shell'
 import { gatewayApi } from '../api'
 import { GatewayShell } from '../GatewayShell'
 import { ExportComponentCard } from './ExportComponentCard'
+import { HostNamesCard } from './HostNamesCard'
 import { LISTEN_FIELDS, MODULES, PATH_FIELDS, pathText, SEMANTIC_NUMBERS, listenText, cacheSeconds, editFor, groupDiagnostics, placeOf, restartText, saveState, semanticNumber, shown, toggleModule, type FieldKey, type ListenField, type PathField, type SemanticNumber } from '../settings'
 import type { Diagnostic, SettingsCheck, SettingsWritten } from '../types'
 
@@ -39,6 +40,8 @@ export interface SettingsViewProps {
   onReload: () => void
   /** The card of the PDF export component (it reads and installs on its own, so the settings view stays stateless). */
   exportCard?: ReactNode
+  /** The card of the group's host-name list (it reads and saves on its own: the list is in the group's state, not in server.yaml). */
+  hostNamesCard?: ReactNode
 }
 
 /** One whole-number field of the `semantic:` section: what is typed is kept (by the page) until it is a number in range, and the Gateway is asked only then. Stateless, as the other fields are. */
@@ -222,6 +225,7 @@ export function SettingsView(p: SettingsViewProps) {
           )}
         </>
       )}
+      {p.hostNamesCard}
     </div>
   )
 }
@@ -281,6 +285,7 @@ export function SettingsPage() {
         onNote={setNote}
         onSave={() => write.mutate()}
         exportCard={<ExportComponentCard />}
+        hostNamesCard={<HostNamesCard />}
         onReload={() => { setDraft(null); setStale(false); setRefusal(null); setCacheText(null); void queryClient.invalidateQueries({ queryKey: ['gateway', 'settings'] }) }}
       />
     </GatewayShell>

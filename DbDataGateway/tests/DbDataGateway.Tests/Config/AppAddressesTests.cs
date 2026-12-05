@@ -6,19 +6,22 @@ using DbDataKit.Identity;
 using DbDataKit.State;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Serving;
+using DbDataGateway.Server.Tls;
 using DbDataGateway.Server.State;
 
 namespace DbDataGateway.Tests.Config;
 
 /// <summary>
-/// Plan 26 AP08 at the Gateway: a name is verified before it is accepted (a subdomain is the instance's under the apps domain; a custom domain resolves to this host or a listed address and has a certificate for it), and each binding is a redirect URI of the
+/// Plan 26 AP08 at the Gateway: a name is verified before it is accepted (a subdomain is the instance's under a wildcard of the host-name list; a custom domain resolves to this host or a listed address and has a certificate for it), and each binding is a redirect URI of the
 /// instance's OpenID client when added and gone when removed.
 /// </summary>
 public sealed class AppAddressesTests : IDisposable
 {
     private readonly string folder = Path.Combine(Path.GetTempPath(), "gw-addresses-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly Dictionary<string, string> secrets = [];
-    private readonly GatewayOptions options = new() { InstanceId = "gw-test-1", Apps = { Domain = "apps.test", Addresses = ["203.0.113.10"] } };
+    private readonly GatewayOptions options = new() { InstanceId = "gw-test-1", Apps = { Addresses = ["203.0.113.10"] } };
+    // the wildcard entry of the host-name list whose names serve instances
+    private HostNameList names = new([new HostNameEntry("*.apps.test")]);
     private readonly Dictionary<string, string[]> txt = [];
     private readonly Dictionary<string, IPAddress[]> dns = new() { ["sales.contoso.test"] = [IPAddress.Parse("203.0.113.10")], ["elsewhere.contoso.test"] = [IPAddress.Parse("198.51.100.7")], ["here.contoso.test"] = [IPAddress.Parse("10.1.2.3")] };
     private readonly AppAddressVerifier verifier;
@@ -26,7 +29,7 @@ public sealed class AppAddressesTests : IDisposable
     public AppAddressesTests()
     {
         Directory.CreateDirectory(folder);
-        verifier = new AppAddressVerifier(() => options, reference => secrets.GetValueOrDefault(reference),
+        verifier = new AppAddressVerifier(() => options, () => names, reference => secrets.GetValueOrDefault(reference),
             (host, _) => dns.TryGetValue(host, out var found) ? Task.FromResult<IReadOnlyList<IPAddress>>(found) : throw new System.Net.Sockets.SocketException(11001),
             () => [IPAddress.Parse("10.1.2.3")], resolveTxt: (name, _) => Task.FromResult<IReadOnlyList<string>>(txt.GetValueOrDefault(name) ?? []));
         secrets["secret:cert-sales"] = Pfx("sales.contoso.test", "pw");
@@ -57,13 +60,13 @@ public sealed class AppAddressesTests : IDisposable
     private Task<string?> Verify(AppInstance instance) => verifier.VerifyAsync(instance, CancellationToken.None);
 
     [Fact]
-    public async Task A_subdomain_is_the_instances_under_the_apps_domain_and_needs_the_domain()
+    public async Task A_subdomain_is_the_instances_under_a_wildcard_of_the_host_name_list_and_needs_one()
     {
         Assert.Null(await Verify(Instance("acme", new AppAddress("acme.apps.test", AppAddressKind.Subdomain))));
         Assert.Contains("is not it", await Verify(Instance("acme", new AppAddress("other.apps.test", AppAddressKind.Subdomain))));
         Assert.Contains("is not it", await Verify(Instance("acme", new AppAddress("acme.elsewhere.test", AppAddressKind.Subdomain))));
-        options.Apps.Domain = null;
-        Assert.Contains("has no apps domain", await Verify(Instance("acme", new AppAddress("acme.apps.test", AppAddressKind.Subdomain))));
+        names = HostNameList.Empty;
+        Assert.Contains("has no wildcard entry", await Verify(Instance("acme", new AppAddress("acme.apps.test", AppAddressKind.Subdomain))));
     }
 
     [Fact]

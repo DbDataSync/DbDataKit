@@ -27,7 +27,8 @@ public sealed record HostNameEntry(string Name, string? Certificate = null, stri
 /// name passkeys are tied to). The default app host is where links to apps point when no request gives a name. Either may be unset, and both may be the same name; a mark names a name on the list, never a wildcard.
 /// Design: docs/serving-layer.md#host-names
 /// </summary>
-public sealed record HostNameList(IReadOnlyList<HostNameEntry> Names, string? SignInHost = null, string? DefaultAppHost = null)
+/// <param name="PublicPort">The port people reach the Gateway at, when it is not the port the listener listens on (a balancer in front listens on 443); null: the listener's port.</param>
+public sealed record HostNameList(IReadOnlyList<HostNameEntry> Names, string? SignInHost = null, string? DefaultAppHost = null, int? PublicPort = null)
 {
     /// <summary>A group that has not set a list yet.</summary>
     public static readonly HostNameList Empty = new([]);
@@ -55,6 +56,7 @@ public sealed record HostNameList(IReadOnlyList<HostNameEntry> Names, string? Si
         })]),
         ["signInHost"] = SignInHost,
         ["defaultAppHost"] = DefaultAppHost,
+        ["publicPort"] = PublicPort,
     };
 }
 
@@ -84,10 +86,10 @@ public static class HostNames
     {
         var problems = new List<string>();
         if (json is not JsonObject root)
-            return (null, ["The host-name list is a JSON object: {\"names\": [{\"name\": \"data.example.com\"}], \"signInHost\": \"data.example.com\", \"defaultAppHost\": null}."]);
+            return (null, ["The host-name list is a JSON object: {\"names\": [{\"name\": \"data.example.com\"}], \"signInHost\": \"data.example.com\", \"defaultAppHost\": null, \"publicPort\": null}."]);
         foreach (var key in root.Select(p => p.Key))
-            if (key is not ("names" or "signInHost" or "defaultAppHost"))
-                problems.Add($"`{key}` is not a field of the host-name list; its fields are `names`, `signInHost` and `defaultAppHost`.");
+            if (key is not ("names" or "signInHost" or "defaultAppHost" or "publicPort"))
+                problems.Add($"`{key}` is not a field of the host-name list; its fields are `names`, `signInHost`, `defaultAppHost` and `publicPort`.");
         var entries = new List<HostNameEntry>();
         if (root["names"] is { } names and not JsonArray) problems.Add("`names` is a list of entries such as {\"name\": \"data.example.com\"}.");
         foreach (var (node, index) in (root["names"] as JsonArray ?? []).Select((n, i) => (n, i)))
@@ -114,7 +116,13 @@ public static class HostNames
         }
         var signIn = Mark(root, "signInHost", "sign-in host", entries, problems);
         var defaultApp = Mark(root, "defaultAppHost", "default app host", entries, problems);
-        return problems.Count > 0 ? (null, problems) : (new HostNameList(entries, signIn, defaultApp), []);
+        int? publicPort = null;
+        if (root["publicPort"] is { } port)
+        {
+            if (port is JsonValue v && v.TryGetValue<int>(out var number) && number is >= 1 and <= 65535) publicPort = number;
+            else problems.Add("`publicPort` is a port number from 1 to 65535, such as 443, or null for the port the listener listens on.");
+        }
+        return problems.Count > 0 ? (null, problems) : (new HostNameList(entries, signIn, defaultApp, publicPort), []);
     }
 
     /// <summary>What is wrong with <paramref name="name"/> as an entry of the list, or null when it is a DNS name or a wildcard over one.</summary>

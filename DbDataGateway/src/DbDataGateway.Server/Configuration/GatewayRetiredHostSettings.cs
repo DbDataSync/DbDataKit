@@ -14,16 +14,16 @@ internal static class GatewayRetiredHostSettings
 {
     private static readonly (string Key, string Setting, string Message, string Fix)[] Settings =
     [
-        ("Tls:Hostnames", "tls.hostnames",
+        ("Tls:Hostnames", "Tls.Hostnames",
             "`tls.hostnames` is gone: the names the Gateway answers for, each with its certificate, are the group's host-name list.",
             $"Remove `hostnames` from `tls` and add each name to {HostNames.WhereEdited}. With a self-signed certificate, the Gateway makes one that covers every name on the list."),
-        ("Apps:Domain", "apps.domain",
+        ("Apps:Domain", "Apps.Domain",
             "`apps.domain` is gone: a domain whose names serve app instances is a wildcard entry of the group's host-name list, such as `*.apps.example.com`.",
             $"Remove `domain` from `apps` and add `*.<the domain>` to {HostNames.WhereEdited}."),
-        ("Identity:PublicUrl", "identity.publicUrl",
+        ("Identity:PublicUrl", "Identity.PublicUrl",
             "`identity.publicUrl` is gone: the identity home's address is the sign-in host, the name of the group's host-name list marked as such.",
             $"Remove `publicUrl` from `identity`, add its name to {HostNames.WhereEdited} and mark it as the sign-in host. Keep the same name: passkeys are tied to it."),
-        ("Apps:PublicUrl", "apps.publicUrl",
+        ("Apps:PublicUrl", "Apps.PublicUrl",
             "`apps.publicUrl` is gone: where links to apps point is the default app host, the name of the group's host-name list marked as such.",
             $"Remove `publicUrl` from `apps`, add its name to {HostNames.WhereEdited} and mark it as the default app host."),
     ];

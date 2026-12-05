@@ -136,10 +136,10 @@ public sealed class GatewayAppsModule(IOptionsMonitor<GatewayOptions> options, S
         });
     }
 
-    /// <summary>The address people reach the apps host at: the default app host of the group's host-name list (localhost when none is marked) on the module's port, with the host's path.</summary>
+    /// <summary>The address people reach the apps host at: the default app host of the group's host-name list (localhost when none is marked) on the list's public port (the module's port when it has none), with the host's path.</summary>
     public static Uri PublicUrlOf(GatewayOptions options, HostNameList names)
     {
-        var origin = new UriBuilder(Uri.UriSchemeHttps, names.DefaultAppHost ?? "localhost", GatewayListeners.PortOf(options.Apps.Listen, options)).Uri;
+        var origin = new UriBuilder(Uri.UriSchemeHttps, names.DefaultAppHost ?? "localhost", names.PublicPort ?? GatewayListeners.PortOf(options.Apps.Listen, options)).Uri;
         // the host's path rides on the address: the callback and the links of an instance are under it
         return new Uri(origin.GetLeftPart(UriPartial.Authority) + PublicPaths.Apps(options) + "/");
     }
