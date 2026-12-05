@@ -17,6 +17,7 @@ public sealed class ReaderTimingTests
     private static async IAsyncEnumerable<ChangeRow> RowsAsync(
         int count, TimeSpan beforeFirst = default, TimeSpan betweenRows = default)
     {
+        // on purpose: a source that takes this long to its first row (and between rows) is what the timings measure
         if (beforeFirst > TimeSpan.Zero)
             await Task.Delay(beforeFirst);
 
@@ -102,7 +103,7 @@ public sealed class ReaderTimingTests
         static async IAsyncEnumerable<ChangeRow> Failing()
         {
             yield return Row(1);
-            await Task.Delay(30);
+            await Task.Delay(30);   // on purpose: the source fails some time after its first row, which the timings measure
             throw new InvalidOperationException("the source went away");
         }
 
@@ -132,7 +133,7 @@ public sealed class ReaderTimingTests
         // Consume every row — which is where a pass-through provider would stop — and then keep
         // working, the way a stage-to-file/move-file provider does.
         await DrainAsync(RowsAsync(3).WithTiming(recorder));
-        await Task.Delay(120);
+        await Task.Delay(120);   // on purpose: the provider's work after the last row, which the reader's lifetime must not include
         var stagingMs = stagingClock.ElapsedMilliseconds;
 
         Assert.NotNull(recorder.LifetimeMs);

@@ -4,16 +4,11 @@ DbDataBuild/tests/DbDataBuild.Tests.Conformance/ApplyConformanceTests.cs: 3
 DbDataBuild/tests/DbDataBuild.Tests.Conformance/InProcessFlightSqlServer.cs: 2
 DbDataBuild/tests/DbDataBuild.Tests.Conformance/RefreshParallelConformanceTests.cs: 1
 DbDataBuild/tests/DbDataBuild.Tests.Conformance/RefreshRulesConformanceTests.cs: 2
-DbDataBuild/tests/DbDataBuild.Tests.Unit/RefreshParallelTests.cs: 8
 DbDataRunner/tests/DbDataRunner.Tests/RunnerServerTests.cs: 1
 DbDataSync/tests/DbDataSync.Drivers.MsSql.Tests/MsSqlChangeTrackingVersionTimeTests.cs: 1
 DbDataSync/tests/DbDataSync.Drivers.Postgres.Tests/TargetPositionLogTests.cs: 2
-DbDataSync/tests/DbDataSync.State.Tests/BulkLoadBatchStoreTests.cs: 4
-DbDataSync/tests/DbDataSync.State.Tests/TaskRunStoreTests.cs: 8
-DbDataSync/tests/DbDataSync.TaskRunner.Tests/ReaderTimingTests.cs: 3
 DbDataSync/tests/DbDataSync.TaskRunner.Tests/RunExecutorTests.cs: 1
-DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/DrainOnTheRunnerTests.cs: 1
-DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/DrainPlanningGapsTests.cs: 2
+DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/DrainPlanningGapsTests.cs: 1
 Shared/tests/DbDataKit.Connections.Tests/PoolTests.cs: 3
 Shared/tests/DbDataKit.Hosting.Tests/HostTests.cs: 1
 Shared/tests/DbDataKit.Jobs.Tests/ProtocolTests.cs: 1

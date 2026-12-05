@@ -1253,6 +1253,7 @@ Every suite takes the ports of the hosts its tests start the same way, through `
 | Signature | Cause | Fix |
 | --- | --- | --- |
 | `check_test_ports.py` names a line that `binds port 0` | a test finds a port by binding port 0 and letting it go, or keeps a listener without saying so | let the host bind port 0 itself, or use `TestPorts.Free()` with `TestPorts.StartAsync`; a fake service or a port held on purpose says `held` or `kept` in a comment on the line or the three above |
+| `error CS0234: The type or namespace name 'Testing' does not exist in the namespace 'DbDataKit'` in a project that compiles a test file of another project (`<Compile Include="..." Link="..." />`) | the linked file takes its ports through `TestPorts`, and the project that links it does not reference the helper | add `<DbDataKitReference Include="Testing.Ports" />` to the project that links the file (Build's unit tests link the Config.Git tests' `AuthenticatedGitServer.cs`) |
 | a test host fails to start with `address already in use` on a port from `TestPorts.Free()` five times in a row | something on the machine holds many ports between 20000 and 30000, or the host was given the same fixed port by every attempt | `build` must take its ports from `TestPorts.Free()` again on each call; a port written into a file or a setting before `StartAsync` is not taken again |
 
 ### Waits in tests
@@ -1267,7 +1268,9 @@ fast machine it is time the job spends doing nothing. The ways to wait:
 - **A status read again until it changes**, every 100 ms or so, under a deadline that only a failure reaches (30 to 90 s): a role refreshed at
   the identity home, a file the service writes, a run's outcome.
 - **A fake clock.** A store whose expiry or lease reads the state database's clock is opened with a `FakeTimeProvider`, and the test advances it
-  (`GatewayState.Open(dir, time: clock)` for the MCP approvals' expiry).
+  (`GatewayState.Open(dir, time: clock)` for the MCP approvals' expiry). Two stamps that must differ come from a clock the test moves too:
+  Sync's state tests open the state database on a `SteppingClock`, which moves on one microsecond at each read and by `Advance(...)` where the
+  test means a gap, so "newest first" and "claimed after it was queued" hold on any machine.
 - **A task or a signal the test controls**: a `TaskCompletionSource` the fake work sets when it starts, a file the test creates to let a task end.
 
 A sleep that is the point of the test says so in a comment with the words `on purpose`: a check that something does not happen within a short

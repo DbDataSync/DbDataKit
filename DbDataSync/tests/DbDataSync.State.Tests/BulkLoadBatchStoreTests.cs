@@ -12,10 +12,11 @@ public sealed class BulkLoadBatchStoreTests : IDisposable
     private readonly string _root = Directory.CreateTempSubdirectory("dbdatasync-bulk-load-").FullName;
     private readonly StateDatabase _database;
     private readonly BulkLoadBatchStore _store;
+    private readonly SteppingClock _clock = new();
 
     public BulkLoadBatchStoreTests()
     {
-        _database = new StateDatabase(Path.Combine(_root, "state.db"));
+        _database = new StateDatabase(Path.Combine(_root, "state.db"), _clock);
         _store = new BulkLoadBatchStore(_database);
     }
 
@@ -31,12 +32,12 @@ public sealed class BulkLoadBatchStoreTests : IDisposable
             VALUES ($runId, $task, $status, 'BulkLoad', 'orders', $enqueued, $started, $ended,
                     $read, $written, $batchId);
             """);
-        object? started = status is RunStatus.Queued ? null : DateTimeOffset.UtcNow;
-        object? ended = status is RunStatus.Succeeded or RunStatus.Failed or RunStatus.Cancelled ? DateTimeOffset.UtcNow : null;
+        object? started = status is RunStatus.Queued ? null : _clock.GetUtcNow();
+        object? ended = status is RunStatus.Succeeded or RunStatus.Failed or RunStatus.Cancelled ? _clock.GetUtcNow() : null;
         cmd.Bind(_database, "runId", Guid.NewGuid());
         cmd.Bind(_database, "task", Task);
         cmd.Bind(_database, "status", status.ToString());
-        cmd.Bind(_database, "enqueued", DateTimeOffset.UtcNow);
+        cmd.Bind(_database, "enqueued", _clock.GetUtcNow());
         cmd.Bind(_database, "started", started, started is null ? System.Data.DbType.DateTimeOffset : null);
         cmd.Bind(_database, "ended", ended, ended is null ? System.Data.DbType.DateTimeOffset : null);
         cmd.Bind(_database, "read", rowsRead);
@@ -119,9 +120,9 @@ public sealed class BulkLoadBatchStoreTests : IDisposable
     public void GetRecentBulkLoads_IsNewestFirst_AndHonoursTheLimit()
     {
         _store.CreateBatch("old", Task, "orders", 1, null, null);
-        Thread.Sleep(5);
+        _clock.Advance(TimeSpan.FromMilliseconds(5));
         _store.CreateBatch("mid", Task, "orders", 1, null, null);
-        Thread.Sleep(5);
+        _clock.Advance(TimeSpan.FromMilliseconds(5));
         _store.CreateBatch("new", Task, "orders", 1, null, null);
 
         var two = _store.GetRecentBulkLoads(Task, 2);
@@ -165,9 +166,9 @@ public sealed class BulkLoadBatchStoreTests : IDisposable
     public void GetHistory_PagesNewestFirst_AcrossAKeysetBoundary()
     {
         _store.CreateBatch("old", Task, "orders", 1, null, null);
-        Thread.Sleep(5);
+        _clock.Advance(TimeSpan.FromMilliseconds(5));
         _store.CreateBatch("mid", Task, "orders", 1, null, null);
-        Thread.Sleep(5);
+        _clock.Advance(TimeSpan.FromMilliseconds(5));
         _store.CreateBatch("new", Task, "orders", 1, null, null);
 
         var page1 = _store.GetHistory(Task, limit: 2);
