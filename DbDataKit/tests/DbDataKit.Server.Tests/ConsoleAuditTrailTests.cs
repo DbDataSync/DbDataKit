@@ -59,6 +59,7 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
     [InlineData("POST", "/relay/s1/api/models/m/check", null)]
     [InlineData("POST", "/relay/s1/api/models/m/diagnostics", null)]
     [InlineData("POST", "/relay/s1/api/v1/projects/mdm/workspaces/w1/store-sample", null)]
+    [InlineData("POST", "/relay/s1/api/v1/projects/crm/workspaces/w1/sync-sample", null)]
     [InlineData("POST", "/relay/s1/api/v1/projects/mdm/workspaces/w1/commit", "relay.write")]
     [InlineData("PUT", "/relay/s1/api/models/m", "relay.write")]
     [InlineData("DELETE", "/relay/s1/api/models/m/", "relay.write")]
@@ -138,6 +139,22 @@ public sealed class ConsoleAuditTrailTests : IAsyncLifetime
         var entry = Assert.Single(await Audit(admin, "?verb=relay."))!;
         Assert.Equal("relay.write", (string)entry["verb"]!);
         Assert.Equal($"/relay/{paired.InstanceId}/api/v1/projects/mdm/workspaces/w1/commit", (string)entry["detail"]!["path"]!);
+    }
+
+    [Fact]
+    public async Task A_sync_projects_sample_run_is_not_recorded_while_a_commit_is()
+    {
+        var (admin, _) = Session(UserRole.Admin, "Ada");
+        var paired = await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(DbDataKit.Web.Trust.ServerRole.Admin | DbDataKit.Web.Trust.ServerRole.Author), "Fake", default);
+
+        // the Sample tab of the sync project crm, tried with two seeds on the replication orders: it changes nothing in the draft
+        foreach (var seed in new[] { 1, 2 })
+            await Send(HttpMethod.Post, $"/relay/{paired.InstanceId}/api/v1/projects/crm/workspaces/w1/sync-sample", admin, $$"""{"replication":"orders","seed":{{seed}}}""");
+        await Send(HttpMethod.Post, $"/relay/{paired.InstanceId}/api/v1/projects/crm/workspaces/w1/commit", admin, """{"message":"m"}""");
+
+        var entry = Assert.Single(await Audit(admin, "?verb=relay."))!;
+        Assert.Equal("relay.write", (string)entry["verb"]!);
+        Assert.Equal($"/relay/{paired.InstanceId}/api/v1/projects/crm/workspaces/w1/commit", (string)entry["detail"]!["path"]!);
     }
 
     [Fact]

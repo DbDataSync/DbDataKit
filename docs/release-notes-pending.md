@@ -726,8 +726,8 @@ example the variable names of plan 33 SC31a).
 
 - **New: the Sample tab of a sync project.** The tab fills the source tables of one replication, typed by the draft's `catalog-cache.yaml`, from
   `samples/<schema>/<table>.sql` or `.yaml`, generates rows for a table with neither, and shows each table's rows; the same seed shows the same rows.
-  The Workspace server makes them in its own process (`POST .../sync-sample`), and the console relays the call for a viewer of the project. What
-  to do: refresh the catalog of a replication's source connection before you sample it.
+  The Workspace server makes them in its own process (`POST .../sync-sample`), and the console relays the call for a viewer of the project
+  and, as for a store project's Sample tab, writes no `relay.write` entry for it in its audit. What to do: refresh the catalog of a replication's source connection before you sample it.
 
 ## A sample load asks before it replaces rows
 
