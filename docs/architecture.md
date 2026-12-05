@@ -19,6 +19,8 @@ How the four services fit together, what runs where, and the changes planned. De
   is reached through a connection, with a login that a Runner or Gateway holds.
 - **Holds a secret**: a service stores the plain value to use it. **Handles a secret**: the plain value is in a service's memory, state, log or audit,
   even briefly.
+- **"Kit" is not a name on its own.** DbDataKit is the whole suite, and `dbdatakit` is the control service's program. Name the one you mean:
+  "the control service's tests", not "Kit's tests".
 
 ## The four services
 

@@ -55,6 +55,7 @@ done. Every sentence has to help with that.
   approvals, publishing, binding." (The Workspace service never publishes or binds.) Write one statement per service.
 - **Abstract nouns doing the work.** "surface", "pipeline", "posture", "story", "earns", "first-class", "single source of truth", "seamless". Say the
   thing: which screen, which command, which file.
+- **"Kit" on its own as a name** (see the Terms in `docs/architecture.md`). Name the suite, the control service or the thing meant.
 - **Notes instead of sentences.** Every sentence has a subject, a verb and the small words ("the", "a", "is") a person would say. Wrong: "Groups
   through the token; pins both ways; a Runner joined to its group." Right: "When a service joins, the console hands it the group's key. The service
   and the console then each remember the other's certificate."
