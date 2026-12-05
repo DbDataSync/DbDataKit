@@ -153,4 +153,58 @@ public sealed class StateSqliteFilesTests : IDisposable
         Assert.Throws<SqliteException>(() => blocked.ExecuteNonQuery());
         transaction.Rollback();
     }
+    private static string Pragma(SqliteConnection connection, string pragma)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = $"PRAGMA {pragma};";
+        return Convert.ToString(command.ExecuteScalar(), System.Globalization.CultureInfo.InvariantCulture)!;
+    }
+
+    [Fact]
+    public void A_state_file_and_a_file_of_its_own_are_opened_with_the_write_ahead_log_synchronous_normal_and_a_busy_timeout()
+    {
+        // readers and the writer of one file do not block each other in WAL mode, and a commit is not flushed to disk on its own
+        var db = Open(InFile("heavy", "heavy.db"), Heavy(), Light());
+
+        using var connection = (SqliteConnection)db.OpenConnection();
+        Assert.Equal("wal", Pragma(connection, "main.journal_mode"));
+        Assert.Equal("1", Pragma(connection, "main.synchronous"));      // NORMAL
+        Assert.Equal("5000", Pragma(connection, "busy_timeout"));
+        var schema = db.Layout!.Table("heavy", "event").Split('.')[0];
+        Assert.Equal("wal", Pragma(connection, $"{schema}.journal_mode"));
+        Assert.Equal("1", Pragma(connection, $"{schema}.synchronous"));
+    }
+
+    [Fact]
+    public void A_file_made_with_the_rollback_journal_is_switched_to_the_write_ahead_log_when_it_is_opened_and_keeps_its_rows()
+    {
+        using (var old = new SqliteConnection($"Data Source={Main};Pooling=False"))
+        {
+            old.Open();
+            Assert.Equal("delete", Pragma(old, "journal_mode"));
+            using var create = old.CreateCommand();
+            create.CommandText = "CREATE TABLE kept (id TEXT PRIMARY KEY); INSERT INTO kept VALUES ('k1');";
+            create.ExecuteNonQuery();
+        }
+
+        var db = Open(new StateNamespaceSettings(), Light());
+
+        using var connection = (SqliteConnection)db.OpenConnection();
+        Assert.Equal("wal", Pragma(connection, "journal_mode"));
+        Assert.Equal(1, Count(Main, "SELECT COUNT(*) FROM kept;"));
+    }
+
+    [Fact]
+    public void A_read_only_connection_reads_a_file_in_write_ahead_log_mode_and_leaves_its_mode_alone()
+    {
+        var db = Open(new StateNamespaceSettings(), Light());
+        Run(db, "INSERT INTO " + db.Layout!.Table("light", "note") + " (id) VALUES ('n1');");
+
+        using var inspector = StateInspector.Open(db.Layout, Main);
+        var connection = (SqliteConnection)inspector.Connection!;
+        Assert.Equal("wal", Pragma(connection, "journal_mode"));
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM " + db.Layout.Table("light", "note") + ";";
+        Assert.Equal(1L, Convert.ToInt64(command.ExecuteScalar()));
+    }
 }
