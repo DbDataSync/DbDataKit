@@ -88,26 +88,6 @@ from `ref.country` and never fail a join on a code that does not exist.
 
 A store project's seeds of an effective-dated entity (a key with several rows) and of a model with `instances: column` are refused today, naming the file (`Shared/src/DbDataKit.DataModel.Runner/README.md`). The owner, 2026-12-03, kept this as built, "with an open design question (seeds for dated entities / shared-table instances)". Open: whether a dated entity's seed supplies every dated row of a key, and whether an instance's seeds load once per instance (and from which folder).
 
-## Proposed decisions
-
-### SEEDS-P19: the Seeds tab sits beside Files, because build and store projects have no Designer
-
-Default, awaiting the owner. The task asked for a Seeds tab "in the build and store project Designers", but only a sync project has a Designer; a
-build or store draft has Files with a row of tabs under it (Changes, History, Check, and its kind's tabs such as Models, Sample and Deploy). The tab
-was added to that row: Ana opens a store draft, clicks **Seeds** next to **Sample** and **Deploy**, and a seed's file opens in Files above the tab.
-
-- Keep it there (recommended): it is where a store project's Sample and Deploy tabs already are, and it needs no Designer.
-- Move it into a Designer once build and store projects have one (no subject plans one today).
-
-### SEEDS-P20: the Workspace runs a draft's seeds with no time limit
-
-Default, awaiting the owner. **Preview** runs the seeds in the Workspace server's own process, in an in-memory DuckDB reading only `seeds/` and
-`models/`, as the store Sample tab does, with no time limit. A seed query that reads a 50 MB CSV under `seeds/files/` keeps the call open until
-DuckDB finishes; Build's engine calls stop after 120 seconds (`build_time_limit_seconds`).
-
-- Leave it as the Sample tab is (recommended for now): a seed reads only its own files, and the server warns for a file over 10 MB.
-- Give both the seeds and the samples the Build engine's time limit, as one change to both routes.
-
 ## Needs from other subjects
 
 - SAMPLEDATA: the shared runner, format and layout in `Shared/` (its move of Build's seeds and generator).

@@ -210,7 +210,8 @@ Where a seed's table comes from:
   no model of the draft is listed as an error.
 
 The Workspace server runs the seeds in its own process, as a deploy runs them, in an in-memory DuckDB that reads only the draft's `seeds/` and
-`models/`. It writes nothing and does not open a target. A seed a deploy would refuse is shown with its message, file and line, for example
+`models/`. It writes nothing and does not open a target. The seeds run with no time limit, as the Sample tab's rows do, because a seed reads only
+the draft's own files; a file under `seeds/` over 10 MB gets a warning. Build's engine calls have a time limit ("How long Build's engine may run", below). A seed a deploy would refuse is shown with its message, file and line, for example
 two rows with the same key: "seeds/mdm/territory.yaml, lines 3 and 4 ...". Edits not yet saved are left out of the run, and the tab says how many
 there are.
 
