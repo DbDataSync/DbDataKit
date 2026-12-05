@@ -140,11 +140,10 @@ test.beforeAll(async () => {
   await waitFor(`${homeUrl}/health/live`, gateway.output)
   await waitFor(`${appsUrl}/health/live`, gateway.output)
 
-  // the Store publishes the model to the group
+  // the Store publishes the model to the group through this instance's management API, and the instance that answers a publish serves what it published before it answers: nothing to wait for
   const code = /Pairing code: (\S+)/.exec(execFileSync('dotnet', ['exec', gatewayDll, 'server', 'pair', '--repo', gatewayDirectory, '--max-role', 'publisher'], { encoding: 'utf8' }))![1]
   run(storeDll, storeDirectory, ['gateway', 'add', 'edge', '--url', managementUrl, '--code', code])
   run(storeDll, storeDirectory, ['model', 'publish', 'territories', '--proxy', 'edge'], { [connectionVariable]: warehouse! })
-  await new Promise((resolve) => setTimeout(resolve, 3000))   // the instance reads the group's definitions every second
 })
 
 test.afterAll(async () => {
@@ -231,10 +230,12 @@ test('an app of three spec files lists, edits with a rule violation shown agains
   ].join('\n'))
   const built = buildAndPublish(path.join(root, 'sales-built-2'))
   expect(built.files).toBeGreaterThan(0)
-  await new Promise((resolve) => setTimeout(resolve, 3000))   // the host reads new versions every second
 
-  await page.goto(`${appsUrl}/apps/sales/`)
-  await expect(menu).toHaveText(['Territories', 'Quota report (code)'])
+  // the host serves the new version once it has read it from the group's definitions: the app is opened again until its menu is the new one
+  await expect(async () => {
+    await page.goto(`${appsUrl}/apps/sales/`)
+    await expect(menu).toHaveText(['Territories', 'Quota report (code)'], { timeout: 5_000 })
+  }).toPass({ timeout: 60_000 })
   // the page of code runs on the same client and token as the specs
   await menu.nth(1).click()
   await expect(app.locator('.va-title')).toHaveText('Quota report (code)')

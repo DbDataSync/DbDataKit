@@ -268,8 +268,7 @@ test('an app is made from the template, a spec edited, built, previewed, committ
   await expect(done.locator('[data-testid="wsp-deploy-record"][data-outcome="ok"]')).toHaveAttribute('data-version', '1')
 
   // ---- the instance on the Gateway: an instance of the published app, opened as a person of the home, shows the change
-  gatewayCommand(['apps', 'instance-save', '--name', 'sales', '--app', 'sales'])
-  await new Promise((resolve) => setTimeout(resolve, 3000))        // the host reads the group's definitions every second
+  gatewayCommand(['apps', 'instance-save', '--name', 'sales', '--app', 'sales'])      // the host reads it from the group's definitions: openInstance opens it until it is served
 
   // ---- plan 22a GP35d: the same build as a preview of that instance on the Gateway's preview channel, sent by the console as the signed-in person (nothing goes to production)
   await done.getByTestId('wsp-preview-data-target').selectOption({ label: gatewayName })
@@ -315,9 +314,12 @@ async function openInstance(browser: Browser) {
     await page.getByTestId('identity-sign-in-passkey').click()
     await expect(page.getByTestId('identity-signed-in')).toHaveText('Signed in as Ada Lovelace.')
 
-    await page.goto(`${appsUrl}/apps/sales/`)
+    // the instance was saved by a command, into the group's definitions, which the host reads every second: the page is opened again until the host serves it
     const app = page.frameLocator('#app-frame')
-    await expect(app.locator('nav.va-menu a').first()).toHaveText(title, { timeout: 30_000 })
+    await expect(async () => {
+      await page.goto(`${appsUrl}/apps/sales/`)
+      await expect(app.locator('nav.va-menu a').first()).toHaveText(title, { timeout: 10_000 })
+    }).toPass({ timeout: 60_000 })
     await expect(app.locator('.va-title')).toHaveText(title)
 
     // the preview of it (GP35d): its own address, the same people, a notice that it is a preview; its token is its own and its changes are refused

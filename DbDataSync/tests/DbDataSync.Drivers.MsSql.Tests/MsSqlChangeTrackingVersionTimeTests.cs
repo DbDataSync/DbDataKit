@@ -75,27 +75,36 @@ public sealed class MsSqlChangeTrackingVersionTimeTests(MsSqlTestDatabase db)
         await ExecuteAsync($"INSERT INTO dbo.[{_tableName}] (Id, Name) VALUES (10, 'first');");
         var earlier = await MsSqlChangeTrackingReader.GetCurrentVersionAsync(
             _connection, CancellationToken.None);
-
-        await Task.Delay(TimeSpan.FromSeconds(1));
-
-        await ExecuteAsync($"INSERT INTO dbo.[{_tableName}] (Id, Name) VALUES (11, 'second');");
-        var later = await MsSqlChangeTrackingReader.GetCurrentVersionAsync(
-            _connection, CancellationToken.None);
-
-        Assert.True(later > earlier);
-
         var earlierTime = await MsSqlChangeTrackingReader.MapVersionToTimeAsync(
             _connection, earlier, CancellationToken.None);
-        var laterTime = await MsSqlChangeTrackingReader.MapVersionToTimeAsync(
-            _connection, later, CancellationToken.None);
+        Assert.NotNull(earlierTime);
+
+        // The engine's clock moves in steps (commit_time is a datetime, a few milliseconds apart), so
+        // two commits in a row can share a time. Commit again until the engine's clock has moved past
+        // the first: then the two times differ and their order is seen, rather than a tie that any
+        // mapping would pass.
+        var id = 11;
+        var deadline = DateTime.UtcNow.AddSeconds(30);
+        long later;
+        DateTimeOffset? laterTime;
+        do
+        {
+            await ExecuteAsync($"INSERT INTO dbo.[{_tableName}] (Id, Name) VALUES ({id++}, 'later');");
+            later = await MsSqlChangeTrackingReader.GetCurrentVersionAsync(
+                _connection, CancellationToken.None);
+            laterTime = await MsSqlChangeTrackingReader.MapVersionToTimeAsync(
+                _connection, later, CancellationToken.None);
+        }
+        while (laterTime == earlierTime && DateTime.UtcNow < deadline);
+
+        Assert.True(later > earlier);
 
         // The property lag actually depends on, rather than just that a time came back: subtracting
         // one of these from the other has to yield a duration with the sign the versions imply. A
         // mapping that returned times unrelated to version order would still pass the test above and
         // would make every lag figure nonsense.
-        Assert.NotNull(earlierTime);
         Assert.NotNull(laterTime);
-        Assert.True(laterTime >= earlierTime);
+        Assert.True(laterTime > earlierTime, $"version {later} maps to {laterTime:O}, not after version {earlier} at {earlierTime:O}.");
     }
 
     [Fact]
