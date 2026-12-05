@@ -85,7 +85,7 @@ Every command says, in its header and in `--help`, what it touches:
 | `help matrix` | the support matrix |
 | `help dialects` | the dialect profiles of read-only origins: fields, built-ins, how to add one |
 
-The same references are pages of these docs: [diagnostic codes](reference/diagnostics.md), with a section for each code; the [support matrix](reference/matrix.md); and the [dialects](reference/dialects.md). Each page is generated from the catalog the tool checks against, so it describes the version of Build in the same commit.
+The same references are pages of these docs: [diagnostic codes](reference/diagnostics.md), with a section for each code; the [support matrix](reference/matrix.md); and the [dialects](reference/dialects.md). Each page is generated from the catalog the tool checks against, so it describes the version of Build in the same commit. The pages are committed, and `ReferencePagesTests` fails, naming the page, when a page differs from the catalog: after adding a code to `DiagnosticCatalog`, run that test with `UPDATE_GOLDEN=1` and commit the page it writes.
 
 The console serves these docs under Docs, DbDataBuild, so a code's section has an address: `DDB-104` is `/docs/build/reference/diagnostics#ddb-104`. In a build project of the Workspace, each `DDB-` code a check reports is a link to its section, and the link opens in a new tab.
 

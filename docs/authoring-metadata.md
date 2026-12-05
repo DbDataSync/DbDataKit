@@ -616,7 +616,10 @@ script, saves, and presses **Test** again: the screen shows "Script 'upper-name'
 
 **Validate** on the Libraries tab of a Sync project checks an installed library against one of the draft's connections. It opens that connection
 with a login, so it runs on a Runner, as the manual task `library-validate` of the replication set's package, in the channel the person picks. The
-Runner opens the connection with the run login the channel binds to the connection's slot.
+Runner opens the connection with the run login the channel binds to the connection's slot. The task declares every connection slot of the set, as
+`preview` and `try-strategy` do, because a Runner task declares its connections before anyone picks one. The channel must therefore bind every slot
+of the set. Example: a set has the connections `crm` and `dw`. Ana validates `microsoft-data-sqlclient` against `dw` in `dev`, and the run is refused
+while `crm` has no binding in `dev`, although the validation opens only `dw`.
 
 The task creates a scratch table on the connection's database, named `DbDataSync_LibraryValidation_` followed by the time and a random part. It
 stages three generated rows and writes them into the table through the connection's built-in driver, with the driver's own staging provider and
