@@ -131,6 +131,24 @@ rules are in [docs/install.md](../docs/install.md).
 - TESTING-5: two Gateway instances behind a balancer in CI, before INSTALLER-28.
 - PUBLISHING-2: the Store command line's `gateway add` goes with `dbdatastore model publish --proxy`.
 
+## Open designs
+
+### From the Gateway's listeners: the clean break for old ports, and traces
+
+Moved from ENDPOINTS, whose listeners are built, because each overlaps this subject's work: the quickstart's compose files change with INSTALLER-18 and INSTALLER-26, and which console calls carry `traceparent` depends on what INSTALLER-20 leaves. Each keeps its task text and test so it can become a task of this subject once those land.
+
+**Clean break for clients on the old ports.** Clean break for clients: the release notes, `docs/suite-listeners-and-auth.md` and `docs/quickstart.md` list each old port and where its new one is read (the console's Servers page, or the Gateway's pinned settings); the app manifest's and the views' absolute addresses, the identity issuer and the redirect URIs follow the public listener; `dist/compose/quickstart-apps.yml` and its scripts move to the public listener, dropping the two module `listen` settings (identity 8817, apps 8818) for one published port with the modules under their prefixes, and the redirect URI they register becomes `https://localhost:<public port>/apps/-/callback`
+
+*Its test was:* a test signs in through the public listener and an app's redirect URI resolves under it; a test reads the quickstart: no module has a `listen` of its own, one port is published and the registered redirect URI is under the apps prefix; `check_docs_commands.py` passes; no doc names 8817 to 8822 as a current port
+
+*Why here:* `dist/compose` is also changed by INSTALLER-18 and INSTALLER-26; the quickstart should change once, in an order the three agree.
+
+**Traces through the public listener and a module.** Traces through the public listener and a module: the serving contract's `TraceId` is the W3C trace id; a request through the public listener and into a module is one trace; spans carry the person's user id (never a name, a secret or a parameter value); the console's status and pairing calls to a server carry `traceparent` like its relayed calls
+
+*Its test was:* a test with an in-memory exporter finds one trace with the listener's span and the module's span as its child, and the contract's id equal to it; a span names the caller's user id and no parameter value; a status call's server span shares the console's trace id
+
+*Why here:* "The console's status and pairing calls" include code pairing, which INSTALLER-20 deletes; which calls carry `traceparent` depends on what survives.
+
 ## Shared areas touched
 
 - New `Shared/src/DbDataKit.Hosting.Startup`; `DbDataKit.Web` (pairing, join), `DbDataKit.Hosting.Cli` (`ServiceCommand`, `HostingNouns`),
