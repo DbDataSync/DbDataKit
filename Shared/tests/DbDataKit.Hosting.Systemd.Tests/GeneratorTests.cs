@@ -54,12 +54,12 @@ public class GeneratorTests
     {
         var text = SystemdUnitGenerator.Generate(new SystemdUnitOptions
         {
-            Name = "x", ExecStart = "/opt/x", DynamicUser = false, User = "x", Group = "kit",
-            StateDirectories = ["kit/x"], StateDirectoryMode = "0700", LogsDirectories = ["kit/x"], LogsDirectoryMode = "0700",
+            Name = "x", ExecStart = "/opt/x", DynamicUser = false, User = "x", Group = "dbdatakit",
+            StateDirectories = ["dbdatakit/x"], StateDirectoryMode = "0700", LogsDirectories = ["dbdatakit/x"], LogsDirectoryMode = "0700",
         });
-        Assert.Contains("StateDirectory=kit/x\nStateDirectoryMode=0700\n", text);
-        Assert.Contains("LogsDirectory=kit/x\nLogsDirectoryMode=0700\n", text);
-        Assert.Contains("User=x\nGroup=kit\n", text);
+        Assert.Contains("StateDirectory=dbdatakit/x\nStateDirectoryMode=0700\n", text);
+        Assert.Contains("LogsDirectory=dbdatakit/x\nLogsDirectoryMode=0700\n", text);
+        Assert.Contains("User=x\nGroup=dbdatakit\n", text);
         Assert.DoesNotContain("DirectoryMode", SystemdUnitGenerator.Generate(new SystemdUnitOptions { Name = "x", ExecStart = "/opt/x", StateDirectoryMode = "0700", LogsDirectoryMode = "0700" }));
         Assert.Throws<ArgumentException>(() => SystemdUnitGenerator.Generate(new SystemdUnitOptions { Name = "x", ExecStart = "/opt/x", StateDirectories = ["x"], StateDirectoryMode = "0789" }));
     }

@@ -38,9 +38,9 @@ def check(root):
                         problems.append(f"{rel}: {path} is not in DbDataKit.slnx")
     shared = os.path.join(root, "Shared", "DbDataKit.Shared.slnx")
     if os.path.exists(shared):
-        kit = os.path.join(root, "Shared")
+        shared_root = os.path.join(root, "Shared")
         in_shared = re.findall(r'<Project\s+Path="([^"]+)"', open(shared, encoding="utf-8").read())
-        for path in sorted(set(projects(kit)) - set(in_shared)):
+        for path in sorted(set(projects(shared_root)) - set(in_shared)):
             problems.append(f"Shared/DbDataKit.Shared.slnx: {path} is not listed, so the shared libraries' CI job never builds or tests it")
     return problems
 

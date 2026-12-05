@@ -21,7 +21,7 @@ import sys
 #: `dbdata:` as the root of a secret name: not inside a word, not the key of a message, something follows it.
 OLD_ROOT = re.compile(r"(?<![A-Za-z0-9_\-~{])dbdata:(?=\S)(?!['\"]app/)")
 #: What an old name becomes in an environment variable and in a file of a credentials directory.
-OLD_ENV = re.compile(r"(?<![A-Za-z0-9_])DBDATAKIT_SECRET_DBDATA_(?:SYNC|BUILD|GATEWAY|CONSOLE|PROXY|WORKSPACE|RUNNER|STORE|KIT)_")
+OLD_ENV = re.compile(r"(?<![A-Za-z0-9_])DBDATAKIT_SECRET_DBDATA_(?:SYNC|BUILD|GATEWAY|CONSOLE|PROXY|WORKSPACE|RUNNER|STORE)_")
 OLD_FILE = re.compile(r"(?<![A-Za-z0-9_\-~])dbdata_(?:sync|build|gateway|console|proxy|workspace|runner|store)_")
 OLD_CONSTANT = re.compile(r'\bRoot = "dbdata";')
 

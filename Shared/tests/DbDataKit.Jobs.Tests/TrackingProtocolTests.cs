@@ -48,7 +48,7 @@ namespace DbDataKit.Jobs.Tests
         private static (string Key, string Value)[] Parts(Checkpoint c) => [.. c.Parts.OrderBy(p => p.Key).Select(p => (p.Key, p.Value.Type == ProgressType.Int ? p.Value.AsInt.ToString(System.Globalization.CultureInfo.InvariantCulture) : p.Value.AsText))];
 
         [Theory]
-        [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+        [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
         public async Task A_follower_in_the_task_copies_a_stream_into_the_runners_state_and_the_next_run_copies_only_what_is_new(string engine)
         {
             using var h = new Harness(engine, remote: true) { Handles = Handles };
@@ -76,7 +76,7 @@ namespace DbDataKit.Jobs.Tests
         }
 
         [Theory]
-        [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+        [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
         public async Task A_target_restored_from_a_backup_is_marked_diverged_in_the_runners_state_and_nothing_more_is_copied(string engine)
         {
             using var h = new Harness(engine, remote: true) { Handles = Handles };
@@ -97,7 +97,7 @@ namespace DbDataKit.Jobs.Tests
         }
 
         [Theory]
-        [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+        [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
         public void Sync_entries_travel_under_their_own_identities_in_the_shared_tracking_module_and_the_two_kinds_are_not_mixed(string engine)
         {
             using var h = new Harness(engine, remote: true);
@@ -127,7 +127,7 @@ namespace DbDataKit.Jobs.Tests
         }
 
         [Theory]
-        [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+        [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
         public void An_identity_must_end_with_a_connection_the_run_holds_and_a_stream_must_be_one_of_builds(string engine)
         {
             using var h = new Harness(engine, remote: true);
@@ -169,7 +169,7 @@ namespace DbDataKit.Jobs.Tests
         }
 
         [Theory]
-        [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+        [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
         public void A_run_that_holds_no_connection_may_write_no_identity(string engine)
         {
             using var h = new Harness(engine, remote: true);
@@ -183,7 +183,7 @@ namespace DbDataKit.Jobs.Tests
         }
 
         [Theory]
-        [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+        [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
         public void The_rows_and_the_checkpoint_move_together_a_stale_version_writes_nothing_and_a_rewrite_leaves_the_checkpoint(string engine)
         {
             using var h = new Harness(engine, remote: true);
@@ -222,7 +222,7 @@ namespace DbDataKit.Jobs.Tests
         }
 
         [Theory]
-        [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+        [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
         public void An_updated_row_is_unsettled_while_its_step_runs_and_a_snapshot_is_replaced_whole(string engine)
         {
             using var h = new Harness(engine, remote: true);

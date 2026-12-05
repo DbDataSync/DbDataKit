@@ -37,8 +37,8 @@ public static class RunnerContracts
             return $"the package was built against the runner protocol '{protocol}' and this runner speaks '{Protocol}'; build it against a DbDataKit.Jobs version that speaks '{Protocol}' and publish it again.";
         if (built.Dotnet is { } dotnet && Major(dotnet) is { } major && major != Environment.Version.Major)
             return $"the package was built against .NET {dotnet} and this runner runs .NET {Dotnet}; build it for .NET {Dotnet} and publish it again.";
-        if (built.Jobs is { } kit && Major(kit) is { } kitMajor && kitMajor != JobsMajor)
-            return $"the package was built against DbDataKit.Jobs contract {kit} and this runner serves DbDataKit.Jobs contract {JobsMajor}; build it against DbDataKit.Jobs {JobsMajor} and publish it again.";
+        if (built.Jobs is { } jobs && Major(jobs) is { } jobsMajor && jobsMajor != JobsMajor)
+            return $"the package was built against DbDataKit.Jobs contract {jobs} and this runner serves DbDataKit.Jobs contract {JobsMajor}; build it against DbDataKit.Jobs {JobsMajor} and publish it again.";
         return null;
     }
 

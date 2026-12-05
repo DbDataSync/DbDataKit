@@ -80,12 +80,12 @@ jobs:
     with:
       selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites).gateway) }}
 
-  kit:
+  console:
     needs: affected
-    if: ${{ fromJSON(needs.affected.outputs.suites).kit.run }}
+    if: ${{ fromJSON(needs.affected.outputs.suites).console.run }}
     uses: ./.github/workflows/dbdatakit-ci.yml
     with:
-      selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites).kit) }}
+      selection: ${{ toJSON(fromJSON(needs.affected.outputs.suites).console) }}
 
   runner:
     needs: affected
@@ -132,7 +132,7 @@ jobs:
   # Green when every job above passed or was skipped as not needed; red when one failed or was cancelled, or the answer could not be worked out.
   done:
     name: Pull request passed
-    needs: [affected, checks, wip, shared, build, gateway, kit, runner, store, sync, workspace, dist, sandbox-wslc]
+    needs: [affected, checks, wip, shared, build, gateway, console, runner, store, sync, workspace, dist, sandbox-wslc]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

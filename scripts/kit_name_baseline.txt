@@ -1,2 +1,41 @@
-# Occurrences of `Runner.Kit` or "the kit" that scripts/check_kit_name.py tolerates (printed as warnings), one `path: count` per line.
+# Bare "kit" names that scripts/check_kit_name.py tolerates (printed as warnings), one `path: count` per line.
 # The list only shrinks: a count that no longer matches the file fails the check, so lower it or delete the line.
+
+# CLAUDE.md changes only with the owner's approval ("Kit's ODBC projects").
+CLAUDE.md: 1
+
+# The former name of DbDataKit.Jobs, which the packaging step refuses with a message naming the new one.
+Shared/src/DbDataKit.Runner.Packaging/CsxPackageBuilder.cs: 1
+
+# The package manifest key `built_against.kit` (format package/1), which planning/SANDBOX.md renames to `jobs`: the reader, writer and validator,
+# the docs and templates that show it, the test manifests, and the plan of the rename.
+DbDataBuild/docs/operations.md: 1
+DbDataBuild/scripts/runtime-manifest.sh: 1
+DbDataKit/tests/DbDataKit.Server.Servers.Tests/JoinByTokenTests.cs: 1
+DbDataKit/tests/DbDataKit.Server.Servers.Tests/SyncLibraryValidateOnRunnerTests.cs: 1
+DbDataKit/tests/DbDataKit.Server.Servers.Tests/SyncOnRunner.cs: 1
+DbDataKit/tests/DbDataKit.Server.Servers.Tests/SyncScriptTestOnRunnerTests.cs: 1
+DbDataKit/tests/DbDataKit.Server.Tests/ConsoleDeployTests.cs: 2
+DbDataKit/tests/DbDataKit.Server.Tests/ConsoleTrustTests.cs: 1
+DbDataKit/tests/DbDataKit.Server.Tests/StandInSyncKind.cs: 1
+DbDataKit/tests/DbDataKit.Server.Web.Tests/playwright.config.ts: 1
+DbDataStore/scripts/runtime-manifest.sh: 1
+DbDataSync/scripts/runtime-manifest.sh: 1
+Shared/src/DbDataKit.Authoring.Server/IntegrationProjectKind.cs: 1
+Shared/src/DbDataKit.Authoring.Server/IntegrationTemplates/csv-files-from-share/package.yaml: 1
+Shared/src/DbDataKit.Authoring.Server/IntegrationTemplates/rest-api-to-staging/package.yaml: 1
+Shared/src/DbDataKit.Runner.Abstractions/PackageManifest.cs: 1
+Shared/src/DbDataKit.Runner.Abstractions/PackageManifestReader.cs: 3
+Shared/src/DbDataKit.Runner.Abstractions/PackageManifestValidator.cs: 1
+Shared/src/DbDataKit.Runner.Abstractions/PackageManifestWriter.cs: 1
+Shared/src/DbDataKit.Runner.Abstractions/README.md: 1
+Shared/tests/DbDataKit.Deploy.Tests/ArtifactDeployTests.cs: 1
+Shared/tests/DbDataKit.Deploy.Tests/BuildContentsTests.cs: 1
+Shared/tests/DbDataKit.Runner.Abstractions.Tests/PackageManifestTests.cs: 1
+Shared/tests/DbDataKit.Runner.Packaging.Tests/Project.cs: 1
+Shared/web/workspace/src/integrationSchemas.ts: 1
+docs/integrations.md: 1
+planning/SANDBOX.md: 4
+
+# The proposed decisions about this rename quote the old names; the line goes when the owner has answered them.
+planning/CODECLEANUP.md: 8

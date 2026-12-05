@@ -67,7 +67,7 @@ SUITES = {
     "build": Suite("dbdatabuild-ci.yml", folders=["DbDataBuild/"]),
     "gateway": Suite("dbdatagateway-ci.yml", folders=["DbDataGateway/"]),
     # the console's servers and browser jobs start the other products from their built output
-    "kit": Suite("dbdatakit-ci.yml", folders=["DbDataKit/"],
+    "console": Suite("dbdatakit-ci.yml", folders=["DbDataKit/"],
                  builds=["DbDataGateway/src/DbDataGateway.Server/DbDataGateway.Server.csproj",
                          "DbDataSync/src/DbDataSync.Cli/DbDataSync.Cli.csproj",
                          "DbDataRunner/src/DbDataRunner.Server/DbDataRunner.Server.csproj",
@@ -139,13 +139,13 @@ SANDBOX_WSLC = [
 
 # Changed files that select named suites, with the legs given (every leg when none is given).
 PATH_RULES = [
-    (["testenv/**"], {s: ("dotnet", "own", "engines") for s in ("shared", "build", "gateway", "kit", "runner", "sync", "workspace")}),
+    (["testenv/**"], {s: ("dotnet", "own", "engines") for s in ("shared", "build", "gateway", "console", "runner", "sync", "workspace")}),
     (["chromium.pin", "fonts.pin", "licenses/fonts/**", "scripts/fetch-chromium.*", "scripts/fetch-fonts.*"], {"shared": None, "repo": ("pins",)}),
     (["DbDataBuild/scripts/polyglot.pin", "DbDataBuild/scripts/fetch-native.sh"],
      {"build": None, "shared": None, "runner": None, "repo": ("pins",)}),
     (["scripts/install-odbc.sh"], {"gateway": None, "shared": None}),
-    (["scripts/web-install.sh"], {"kit": ("web",)}),
-    (["dist/compose/**"], {"kit": ("dotnet", "own", "engines"), "dist": None}),
+    (["scripts/web-install.sh"], {"console": ("web",)}),
+    (["dist/compose/**"], {"console": ("dotnet", "own", "engines"), "dist": None}),
     (["dist/**", "**/dist.json"], {"dist": None}),
     (SANDBOX_WSLC, {"sandbox-wslc": None}),
     ([".github/workflows/_shared.yml", ".github/workflows/shared-ci.yml"], {"shared": None}),
@@ -569,7 +569,7 @@ def affected(root, files, labels=(), changed_lines=None):
             if tested_web:
                 legs["web"] = True
                 reason = reason or f"the web package {tested_web[0]} is affected"
-            if name == "kit" and own:
+            if name == "console" and own:
                 legs["web"] = True                    # the browser stories run when the console changed
             if name == "repo" and projects:
                 legs["dotnet"] = True                 # the whole solution builds

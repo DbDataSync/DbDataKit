@@ -20,7 +20,7 @@ public sealed class KeyPair
     public TrustStore Trust() => new([new TrustedKey(Id, Public)]);
 }
 
-public static class TestKit
+public static class TestReleases
 {
     public static byte[] MakeZip(params (string Name, string Content)[] files)
     {

@@ -47,14 +47,14 @@ public sealed class SignInTests : IDisposable
     public void Options_are_read_from_the_products_own_section_only()
     {
         var configuration = Config(
-            ("DbDataKit:Auth:Windows:AdminGroup", "kit-admins"),
+            ("DbDataKit:Auth:Windows:AdminGroup", "dbdatakit-admins"),
             ("DbDataKit:Auth:Network:Viewer", "Remote"),
             ("DbDataSync:Auth:Windows:AdminGroup", "sync-admins"),
             ("DbDataSync:Auth:Network:Admin", "Loopback"));
 
         var options = AuthOptions.FromConfiguration(configuration, Console);
 
-        Assert.Equal("kit-admins", options.AdminGroup);
+        Assert.Equal("dbdatakit-admins", options.AdminGroup);
         Assert.True(options.WindowsEnabled);
         Assert.Equal(ViewerNetworkTrust.Remote, options.NetworkViewer);
         Assert.Equal(AdminNetworkTrust.Disabled, options.NetworkAdmin);

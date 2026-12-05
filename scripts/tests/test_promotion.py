@@ -135,24 +135,24 @@ class ReportTests(unittest.TestCase):
     def test_a_green_run_passes_and_lists_the_retried_tests(self):
         gh = FakeGitHub(artifacts=[artifact(1, "retry-report-runner-1", "2026-12-01T10:00:00Z")],
                         archives={1: zipped(report("runner-windows", "2026-12-01T10:00:00Z", [test_entry("Flaky.Test", "flaky")]))})
-        code, text = self.run_report({"kit": {"result": "success"}, "sync": {"result": "success"}}, gh)
+        code, text = self.run_report({"console": {"result": "success"}, "sync": {"result": "success"}}, gh)
         self.assertEqual(0, code)
         self.assertIn("Tier 3 is green", text)
         self.assertIn("| Flaky.Test |", text)
 
     def test_a_red_run_fails_and_names_the_suites_and_their_failed_jobs(self):
-        gh = FakeGitHub(jobs=[{"name": "kit / servers", "conclusion": "failure"}, {"name": "kit / dotnet", "conclusion": "success"},
+        gh = FakeGitHub(jobs=[{"name": "console / servers", "conclusion": "failure"}, {"name": "console / dotnet", "conclusion": "success"},
                               {"name": "sync / dotnet-windows", "conclusion": "cancelled"}])
-        code, text = self.run_report({"kit": {"result": "failure"}, "sync": {"result": "cancelled"}, "store": {"result": "success"},
+        code, text = self.run_report({"console": {"result": "failure"}, "sync": {"result": "cancelled"}, "store": {"result": "success"},
                                       "dist": {"result": "skipped"}}, gh)
         self.assertEqual(1, code)
         self.assertIn("::error::DbDataKit CI (the console): failure", text)
         self.assertIn("::error::DbDataSync CI: cancelled", text)
         self.assertIn("::error::Distribution files: skipped", text)
         self.assertNotIn("DbDataStore CI", text)
-        self.assertIn("- kit / servers", text)
+        self.assertIn("- console / servers", text)
         self.assertIn("- sync / dotnet-windows", text)
-        self.assertNotIn("kit / dotnet\n", text)
+        self.assertNotIn("console / dotnet\n", text)
         self.assertIn("No test was retried", text)
 
 

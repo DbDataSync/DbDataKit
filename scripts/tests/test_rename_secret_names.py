@@ -1,4 +1,4 @@
-"""SC31c: the secret-name rename script rewrites `dbdata:<service>:` to `dbdatakit:<service>:` (console is server, proxy is gateway, kit is the console's identity), the
+"""SC31c: the secret-name rename script rewrites `dbdata:<service>:` to `dbdatakit:<service>:` (console is server, proxy is gateway), the
 segments composed in code and the names as they show in environment variables and credential files, leaves what tells history and the message of an app's frame alone,
 stops on a frozen file, a dry run touches nothing and a second run does nothing."""
 import contextlib
@@ -21,9 +21,9 @@ FILES = {
         'var c = $"dbdata:{Product}:{Kind}:"; var d = "dbdata:"; // dbdata:&lt;product&gt;:&lt;kind&gt;:&lt;name&gt;[:&lt;part&gt;]\n'
         'public const string Root = "dbdata";\n'
         'var s = new SecretName("console", "state", n); var m = new("console", "model-provider", p, "key"); var g = new SecretName("proxy", "datasource", "erp");\n'
-        'var k = new("kit", "console", "signing-key"); var ok = new SecretName("sync", "connection", "x");\n'),
+        'var ok = new SecretName("sync", "connection", "x");\n'),
     "a/names.md": (
-        "`dbdata:console:state:<name>`, `dbdata:proxy:datasource` and `dbdata:kit:console:signing-key`; `dbdata:<product>:<kind>`.\n"
+        "`dbdata:console:state:<name>`, `dbdata:proxy:datasource`; `dbdata:<product>:<kind>`.\n"
         "Variable `DBDATAKIT_SECRET_DBDATA_SYNC_CONNECTION_ORDERS`, `DBDATAKIT_SECRET_DBDATA_CONSOLE_STATE_X`, file `dbdata_gateway_datasource_erp_password`.\n"
         "Not names: dbdata_roles, `{dbdata: 'app/1'}`, postMessage({dbdata:'app/1'}), type R = { dbdata: string }, dbdatakit:server:x, console:state.\n"),
     "docs/ci-lessons.md": "the lesson names `dbdata:build:connection:x:read`\n",
@@ -69,16 +69,15 @@ class RenameSecretNames(unittest.TestCase):
         self.assertIn("dbdatakit:&lt;service&gt;:&lt;kind&gt;", code)
         self.assertIn('Root = "dbdatakit";', code)
 
-    def test_console_is_server_proxy_is_gateway_and_kit_is_the_identity_of_the_server(self):
+    def test_console_is_server_and_proxy_is_gateway(self):
         root = make()
         rename.run(root, dry_run=False)
         text = read(root, "a/names.md")
-        self.assertIn("`dbdatakit:server:state:<name>`, `dbdatakit:gateway:datasource` and `dbdatakit:server:identity:signing-key`; `dbdatakit:<service>:<kind>`.", text)
+        self.assertIn("`dbdatakit:server:state:<name>`, `dbdatakit:gateway:datasource`; `dbdatakit:<service>:<kind>`.", text)
         code = read(root, "a/Names.cs")
         self.assertIn('new SecretName("server", "state", n)', code)
         self.assertIn('new("server", "model-provider", p, "key")', code)
         self.assertIn('new SecretName("gateway", "datasource", "erp")', code)
-        self.assertIn('new("server", "identity", "signing-key")', code)
         self.assertIn('new SecretName("sync", "connection", "x")', code)
 
     def test_the_names_in_environment_variables_and_credential_files_follow(self):

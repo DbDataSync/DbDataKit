@@ -23,7 +23,7 @@ public abstract class SampleJobTestsBase(bool remote)
     // ---- 2.1 incremental pull
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task The_incremental_pull_moves_its_checkpoint_with_the_run_and_the_next_run_starts_from_it(string engine)
     {
         using var h = NewHarness(engine);
@@ -52,7 +52,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_failed_run_leaves_the_checkpoint_where_it_was(string engine)
     {
         using var h = NewHarness(engine);
@@ -77,7 +77,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_member_set_but_not_saved_is_not_stored_when_the_run_fails_and_a_commit_point_is_kept(string engine)
     {
         using var h = NewHarness(engine);
@@ -99,7 +99,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_checkpoint_moved_by_another_run_stops_this_one_at_the_commit_point(string engine)
     {
         using var h = NewHarness(engine);
@@ -124,7 +124,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_conflict_at_the_final_commit_stops_the_run_and_writes_nothing(string engine)
     {
         using var h = NewHarness(engine);
@@ -150,7 +150,7 @@ public abstract class SampleJobTestsBase(bool remote)
     private static readonly DateOnly Day = new(2026, 11, 7);
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_step_body_runs_once_across_a_crash_and_its_retry_the_check_finds_the_result(string engine)
     {
         using var h = NewHarness(engine);
@@ -179,7 +179,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_check_that_finds_nothing_runs_the_body_again(string engine)
     {
         using var h = NewHarness(engine);
@@ -196,7 +196,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_completed_chain_answers_every_step_from_memory(string engine)
     {
         using var h = NewHarness(engine);
@@ -221,7 +221,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_unit_finished_in_one_attempt_is_skipped_in_the_next_and_per_key_progress_is_typed(string engine)
     {
         using var h = NewHarness(engine);
@@ -258,7 +258,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task Units_run_in_parallel_but_not_beyond_the_limit_of_the_environment(string engine)
     {
         using var h = NewHarness(engine);
@@ -279,7 +279,7 @@ public abstract class SampleJobTestsBase(bool remote)
     // ---- 2.4 invoices: inbox, dead letters, work that is not rows
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task The_inbox_job_sends_letters_once_and_makes_dead_letters_of_what_it_refuses(string engine)
     {
         using var h = NewHarness(engine);
@@ -312,7 +312,7 @@ public abstract class SampleJobTestsBase(bool remote)
     // ---- streams
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_result_of_twenty_mebibytes_is_streamed_in_and_out_with_its_hash_and_no_buffer_that_size(string engine)
     {
         using var h = NewHarness(engine);
@@ -352,7 +352,7 @@ public abstract class SampleJobTestsBase(bool remote)
     private static TroubleInput Mode(string mode) => new(mode);
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task Repeatable_runs_the_body_again_after_a_crash(string engine)
     {
         using var h = NewHarness(engine);
@@ -367,7 +367,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task Ask_stops_the_run_naming_the_step_until_an_operator_answers(string engine)
     {
         using var h = NewHarness(engine);
@@ -391,7 +391,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_step_that_throws_is_failed_and_runs_again_on_the_retry(string engine)
     {
         using var h = NewHarness(engine);
@@ -412,7 +412,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task Failures_are_classified_through_the_run_model(string engine)
     {
         using var h = NewHarness(engine);
@@ -439,7 +439,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_cancelled_run_is_stopped_and_its_step_stays_in_doubt(string engine)
     {
         using var h = NewHarness(engine);
@@ -460,7 +460,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_step_inside_a_step_is_refused_naming_both(string engine)
     {
         using var h = NewHarness(engine);
@@ -474,7 +474,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_value_over_the_cap_fails_the_step_and_says_to_declare_a_streaming_step(string engine)
     {
         using var h = NewHarness(engine);
@@ -488,7 +488,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task An_interrupted_stream_leaves_nothing_stored_and_the_retry_writes_it_again(string engine)
     {
         using var h = NewHarness(engine);
@@ -509,7 +509,7 @@ public abstract class SampleJobTestsBase(bool remote)
     private static readonly string ZeroHash = Convert.ToHexStringLower(SHA256.HashData(new byte[2048]));
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_complete_payload_of_a_step_that_never_completed_is_adopted_without_the_body_or_the_check(string engine)
     {
         using var h = new Harness(engine);
@@ -539,7 +539,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_complete_payload_is_adopted_even_when_the_recovery_is_ask(string engine)
     {
         using var h = new Harness(engine);
@@ -553,7 +553,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task An_incomplete_payload_is_not_adopted_and_the_recovery_choice_applies(string engine)
     {
         using var h = new Harness(engine);
@@ -580,7 +580,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_file_that_arrives_twice_is_claimed_once(string engine)
     {
         using var h = NewHarness(engine);
@@ -594,7 +594,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_rejected_record_is_a_dead_letter_and_the_run_completes_with_failures(string engine)
     {
         using var h = NewHarness(engine);
@@ -610,7 +610,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task An_inbox_item_neither_completed_nor_rejected_is_released_when_the_run_ends(string engine)
     {
         using var h = NewHarness(engine);
@@ -623,7 +623,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task The_run_log_gets_the_jobs_lines_and_a_summary(string engine)
     {
         using var h = NewHarness(engine);
@@ -637,7 +637,7 @@ public abstract class SampleJobTestsBase(bool remote)
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task A_unit_that_throws_does_not_stop_the_others_unless_the_options_say_so(string engine)
     {
         using var h = NewHarness(engine);

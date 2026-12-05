@@ -29,12 +29,24 @@ class CheckKitName(unittest.TestCase):
         problems, _ = check.check(root)
         self.assertEqual([], problems)
 
-    def test_the_new_names_and_other_kits_pass(self):
+    def test_the_new_names_and_the_kits_that_say_which_kit_pass(self):
         problems, warnings = self.run_check({
-            "a.cs": "using DbDataKit.Jobs.Http;\n// the agent kit writes skills; DbDataKit.Jobs is the job library\n",
-            "b.md": "Slack's Block Kit, a kitchen, the kits\n",
+            "a.cs": "using DbDataKit.Jobs.Http;\n// the agent kit writes skills; DbDataKit.Jobs is the job library\nclass AgentKitTests { var agentKit = 1; }\n",
+            "b.md": "Slack's Block Kit, a kitchen, the kits, a toolkit, WebKit, Docker's BuildKit, `project agent-kit`, Builds_agent_kit\n",
+            "c.yml": "program: dbdatakit\nenv: DBDATAKIT_TEST_PASSWORD\npassword: DbKit_Test_Pw1\nrun: python3 -I scripts/check_kit_name.py\n",
+            "d.md": "the list scripts/kit_name_baseline.txt and the test test_check_kit_name.py\n",
         })
         self.assertEqual(([], []), (problems, warnings))
+
+    def test_kit_alone_as_a_name_fails_in_every_form(self):
+        for text in ("Kit's tests", "the Kit job", "jobs `kit / test (windows-latest)`", "suite: kit", '"kit": Suite(', "name: kit-servers",
+                     "%ProgramData%\\Kit\\console", "KIT_DIR", "class KitEngines", "var kitDir", "if (name is \"kit\")", "dbdata:kit:console:signing-key",
+                     "acme/kit", "Group=kit", "RunnerKit"):
+            with self.subTest(text):
+                problems, _ = self.run_check({"src/a.txt": f"ok\n{text} here\n"})
+                self.assertEqual(1, len(problems), problems)
+                self.assertTrue(problems[0].startswith("src/a.txt:2: "), problems[0])
+                self.assertIn("the control service", problems[0])
 
     def test_a_planted_the_kit_fails_with_file_and_line_in_any_case(self):
         for text in (WORDS, WORDS.upper(), "The" + " Kit's run simulator"):
@@ -43,6 +55,10 @@ class CheckKitName(unittest.TestCase):
                 self.assertEqual(1, len(problems), problems)
                 self.assertTrue(problems[0].startswith("docs/a.md:2: "), problems[0])
                 self.assertIn("DbDataKit.Jobs", problems[0])
+
+    def test_each_bare_kit_on_a_line_counts(self):
+        problems, _ = self.run_check({"a.yml": "needs: [kit, x]  # kit\n", check.BASELINE: "a.yml: 2\n"})
+        self.assertEqual([], problems)
 
     def test_the_old_library_name_fails_in_code_and_project_files(self):
         problems, _ = self.run_check({
@@ -54,7 +70,7 @@ class CheckKitName(unittest.TestCase):
     def test_binary_files_and_the_history_files_are_exempt(self):
         problems, _ = self.run_check({
             "bin.dat": b"\0" + OLD.encode(), "docs/ci-lessons.md": OLD, "docs/releases.md": WORDS,
-            "docs/release-notes-pending.md": OLD, "docs/release-notes/v1.md": WORDS,
+            "docs/release-notes-pending.md": OLD, "docs/release-notes/v1.md": WORDS, "scripts/branches-to-delete.txt": "suite/typed-kit\n",
         })
         self.assertEqual([], problems)
 

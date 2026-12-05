@@ -105,7 +105,7 @@ jobs:
     if: ${{ github.event_name != 'schedule' }}
     uses: ./.github/workflows/dbdatagateway-ci.yml
 
-  kit:
+  console:
     if: ${{ github.event_name != 'schedule' }}
     uses: ./.github/workflows/dbdatakit-ci.yml
 
@@ -136,7 +136,7 @@ jobs:
   # Names the suites that did not pass, lists the tests retried in the last week, and fails when a suite did not pass.
   report:
     name: Tier 3 report
-    needs: [checks, wip, shared, build, build-conformance, gateway, kit, runner, store, sync, workspace, dist, sandbox-wslc]
+    needs: [checks, wip, shared, build, build-conformance, gateway, console, runner, store, sync, workspace, dist, sandbox-wslc]
     if: ${{ always() && github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15

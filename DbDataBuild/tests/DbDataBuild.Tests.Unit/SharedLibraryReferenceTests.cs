@@ -6,7 +6,7 @@ namespace DbDataBuild.Tests.Unit;
 /// DbDataBuild reaches the shared DbDataKit libraries through <c>DbDataKitReference</c> (Directory.Build.targets), the way Proxy and
 /// Sync do. This project references DbDataKit.Dialect.Abstractions that way, and these tests fail to build if the reference breaks.
 /// </summary>
-public sealed class SharedKitReferenceTests
+public sealed class SharedLibraryReferenceTests
 {
     [Fact]
     public void ASharedLibraryTypeIsUsable()

@@ -57,13 +57,38 @@ server as current; what the deleted plans decided and is still true is in the pr
 | CODECLEANUP-13 | The old "unit" name of Sync's state table is gone: the position log is the only name. Delete the check for a table under the old name (`TargetPositionLog.OldQualified`, its exists query and the refusal that names it), its test in `TargetPositionLogTests.cs`, and the history in `DbDataSync/docs/replication-concepts.md` ("it was the 'unit' table"); no code, doc or message says "unit" for the state table (the `docs/ci-lessons.md` entry that names it is reviewed in CODECLEANUP-14) | none | S | `git grep -i "unit table\|dbdatasync.unit\|SYNC_UNIT\|OldQualified"` finds only that ci-lessons entry; Sync's driver tests pass |
 | CODECLEANUP-14 | Names that the environment variable rename (prefixes `DBDATASYNC_`, `DBDATABUILD_` and the others to `DBDATAKIT_`) rewrote but that are not environment variables: database objects, index names, messages, example text. List each one for the owner with where it is and what it was; fix the ones the owner names. Found so far: Sync's Oracle tables `DBDATASYNC_POSITION_LOG` (now `DBDATAKIT_SYNC_POSITION_LOG`) and `DBDATASYNC_UNIT` (CODECLEANUP-13). Reviewed with the owner in the same list: the `docs/ci-lessons.md` entry on `test_check_env_names` (it names the old table and advised the prefix swap), and whether `scripts/check_env_names.py` and its tests are still needed once no old name is left | none | S | the list is in this file and the owner has answered each item; the fixes' tests pass |
 | CODECLEANUP-16 | **The remaining compatibility messages go:** code that exists only to tell someone about an old name or a removed feature is removed with its tests, and the removed thing fails as any unknown one would (an unknown option, setting, route or product name). Found: `RenamedProducts` (old product names), `RenamedFrom` and the DbDataProxy name, `RemovedEmbeddedRunner` (the console's removed runner), the `--web-root is gone` message, `GatewayRetiredListeners` (the Gateway's old listener settings), the Workspace's 410 "the console does it" answers (`ConsoleDoesIt`), and the Sync TaskRunner's message that the worker the Sync server used to start is gone. Each removal is one line in `docs/release-notes-pending.md`; a search for other messages of the kind is part of the task, and any found is listed in the report | none | S | the named types and messages are gone, a search of the code finds none of them, each removed option or setting is refused as an unknown one by its parser's existing tests, and every suite they touched passes in CI |
-| CODECLEANUP-17 | The console's old id `kit` goes where it is still read or written: the CI suite `kit`, the secret service `kit` in `scripts/rename_secret_names.py`, `StateLogins` reading `kit` as `console`, the folders `Kit\console` and `Kit\runner` of the Windows install test. The rule (owner, 2026-12-04): a bare `kit` used alone as a name goes; a name that says what kind of kit it is stays (Build's "agent kit", Slack's Block Kit) | none | S | a search of the repository finds no bare `kit` id or folder outside the release notes and `scripts/kit_name_baseline.txt`; the CI, install and state suites pass |
 
 ## Needs from other subjects
 
-None.
+- SANDBOX-26: the package manifest key `built_against.kit` is the last bare "kit" in code; `scripts/kit_name_baseline.txt` tolerates it in the
+  files that read, write, show or test it, and `scripts/check_kit_name.py` asks for each of those lines to go once the key is `jobs`.
 
 ## Proposed decisions
+
+### CODECLEANUP-P8: the CI suite of the control service is named `console` (default, awaiting the owner)
+
+**Scenario.** A pull request that changes `DbDataKit/` runs the jobs `console / test (ubuntu-latest)`, `console / servers` and
+`console / playwright`, and `scripts/affected.py` answers under `console`; they were `kit / ...`. **Options.** (a) `console`: the id the code
+already gives the `dbdatakit` service (its state login `dbdatakit_console`, the install member `console`, the workflows' "the console's jobs");
+(b) `control`, the word of the Terms in `docs/architecture.md` ("Control service"), which no id uses yet; (c) `dbdatakit`, the program's name,
+which reads as the whole suite in a list of suites. **Recommendation:** (a), built; (b) is a rename of the same files if the owner prefers the
+Terms' word.
+
+### CODECLEANUP-P9: "DbKit" counts as DbDataKit (default, awaiting the owner)
+
+**Scenario.** The test engines' password `DbKit_Test_Pw1`, the containers `dbkit-test-mssql` and the Oracle user `dbkit` pass
+`scripts/check_kit_name.py`, which reads "DbKit" as a short form of DbDataKit, as it reads `DbDataKit`, `dbdatakit` and Build's agent kit.
+**Options.** (a) keep them, as built; (b) rename them to `DbDataKit_Test_Pw1`, `dbdatakit-test-*` and `dbdatakit`, which changes every
+testenv profile, the CI variables, the docs that print the password and the containers a developer has running (they are made again).
+**Recommendation:** (a): "DbKit" says which kit it is.
+
+### CODECLEANUP-P10: the pages that state the rule are exempt from the check (default, awaiting the owner)
+
+**Scenario.** `docs/architecture.md` ("'Kit' is not a name on its own ... not 'Kit's tests'") and the `product-docs` skill's "Never write" list
+quote the word to state the rule, so `scripts/check_kit_name.py` exempts both files for good, as it exempts the release notes. A bare "kit"
+written elsewhere in `docs/architecture.md` would then pass. **Options.** (a) exempt the two files, as built; (b) keep them in the baseline at
+their counts (2 and 1), so a new bare "kit" in either file fails, at the cost of a baseline that can never be emptied; (c) reword the rule
+so it does not quote the word (owner-only files). **Recommendation:** (a).
 
 ## Open designs
 

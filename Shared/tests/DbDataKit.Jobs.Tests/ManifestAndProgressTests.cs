@@ -13,7 +13,7 @@ public sealed class ManifestAndProgressTests
     private static readonly JsonSerializerOptions Json = new() { Converters = { new JsonStringEnumConverter() } };
 
     private static PackageManifest Generate() =>
-        ManifestGenerator.ForAssembly(typeof(Orders).Assembly, "kit-samples", new PackageLaunch(LaunchKind.Assembly, "bin/DbDataKit.Jobs.Tests.dll"), "The sample jobs of DbDataKit.Jobs");
+        ManifestGenerator.ForAssembly(typeof(Orders).Assembly, "jobs-samples", new PackageLaunch(LaunchKind.Assembly, "bin/DbDataKit.Jobs.Tests.dll"), "The sample jobs of DbDataKit.Jobs");
 
     private static PackageTask Task(string name) => Generate().Tasks.Single(t => t.Name == name);
 
@@ -103,7 +103,7 @@ public sealed class ManifestAndProgressTests
     }
 
     [Theory]
-    [MemberData(nameof(KitEngines.Engines), MemberType = typeof(KitEngines))]
+    [MemberData(nameof(JobsEngines.Engines), MemberType = typeof(JobsEngines))]
     public async Task Every_kind_of_progress_value_is_stored_as_its_type_and_read_back_as_the_same(string engine)
     {
         using var h = new Harness(engine);

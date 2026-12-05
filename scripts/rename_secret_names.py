@@ -12,10 +12,9 @@ these are rewritten, in code, tests, documents, plans, workflows, scripts, TypeS
 * `dbdata:<service>:` and `secret:dbdata:<service>:` become `dbdatakit:<service>:`, and a bare `dbdata:` (the default prefix of `secret list`, a prefix
   concatenated in code, `dbdata:{Product}:`, `dbdata:<product>`) becomes `dbdatakit:`; the placeholder `<product>` after it becomes `<service>`.
 * `console` is `server` (`dbdata:console:state:x` is `dbdatakit:server:state:x`); `proxy`, the legacy name from the rename DbDataProxy to DbDataGateway, is
-  `gateway` (`dbdata:proxy:datasource` is `dbdatakit:gateway:datasource`); the console's own identity `dbdata:kit:console:signing-key` is
-  `dbdatakit:server:identity:signing-key`.
+  `gateway` (`dbdata:proxy:datasource` is `dbdatakit:gateway:datasource`).
 * A name composed from parts in code: the constant `SecretName.Root`, and the segments `new SecretName("console", ...)`, `new("console", ...)`,
-  `new("proxy", ...)` and `new("kit", "console", ...)`.
+  and `new("proxy", ...)`.
 * What a name becomes in other places: the environment variable (`DBDATAKIT_SECRET_DBDATA_SYNC_CONNECTION_ORDERS` is
   `DBDATAKIT_SECRET_DBDATAKIT_SYNC_CONNECTION_ORDERS`) and the file of a credentials directory (`dbdata_sync_connection_orders` is `dbdatakit_sync_connection_orders`).
 
@@ -55,25 +54,22 @@ KEEP_ENVIRONMENT_RULE = {"Shared/tests/DbDataKit.State.Engines.Tests/SuiteEnviro
 
 BEGIN, END = "<!-- secret-names:begin -->", "<!-- secret-names:end -->"
 
-#: The second segment, old to new. `kit` is the console's identity (`dbdata:kit:console:signing-key`), handled first.
+#: The second segment, old to new.
 SERVICE = {"console": "server", "proxy": "gateway"}
-SERVICES = "sync|build|gateway|console|proxy|workspace|runner|store|kit"
 
 #: `dbdata:` as the root of a secret name: not inside a word, not the key of a message (`{dbdata: 'app/1'}`, a space follows, or `{dbdata:` directly), something follows.
 ROOT = re.compile(r"(?<![A-Za-z0-9_\-~{])dbdata:(?:(console|proxy)(?=:|[^A-Za-z0-9_\-]|$))?(?=\S|$)(?!['\"]app/)")
-KIT_IDENTITY = re.compile(r"(?<![A-Za-z0-9_\-~{])dbdata:kit:console:")
 PLACEHOLDER = re.compile(r"(?<=dbdatakit:)(&lt;|<)product(&gt;|>)")
 
 #: A name composed from parts in code.
 ROOT_CONSTANT = re.compile(r'(public const string Root = )"dbdata";')
 SEGMENT_IN_CODE = re.compile(r'(new SecretName\(|new\()"(console|proxy)"(?=,\s*")')
-KIT_IN_CODE = re.compile(r'(new SecretName\(|new\()"kit",\s*"console"(?=,\s*")')
 
 #: What a name becomes in an environment variable and in a file of a credentials directory.
-ENV_NAME = re.compile(r"(?<![A-Za-z0-9_])DBDATAKIT_SECRET_DBDATA_(SYNC|BUILD|GATEWAY|CONSOLE|PROXY|WORKSPACE|RUNNER|STORE|KIT)_")
+ENV_NAME = re.compile(r"(?<![A-Za-z0-9_])DBDATAKIT_SECRET_DBDATA_(SYNC|BUILD|GATEWAY|CONSOLE|PROXY|WORKSPACE|RUNNER|STORE)_")
 FILE_NAME = re.compile(r"(?<![A-Za-z0-9_\-~])dbdata_(sync|build|gateway|console|proxy|workspace|runner|store)_")
 
-ENV_SERVICE = {"CONSOLE": "SERVER", "PROXY": "GATEWAY", "KIT": "SERVER"}
+ENV_SERVICE = {"CONSOLE": "SERVER", "PROXY": "GATEWAY"}
 
 def rewrite(text: str, environment_rule: bool = True) -> str:
     """The new text of a file's text."""
@@ -83,11 +79,9 @@ def rewrite(text: str, environment_rule: bool = True) -> str:
         if BEGIN in line:
             protected = True
         if not protected:
-            line = KIT_IDENTITY.sub("dbdatakit:server:identity:", line)
             line = ROOT.sub(lambda m: "dbdatakit:" + (SERVICE[m.group(1)] if m.group(1) else ""), line)
             line = PLACEHOLDER.sub(lambda m: m.group(1) + "service" + m.group(2), line)
             line = ROOT_CONSTANT.sub(r'\1"dbdatakit";', line)
-            line = KIT_IN_CODE.sub(lambda m: m.group(1) + '"server", "identity"', line)
             line = SEGMENT_IN_CODE.sub(lambda m: f'{m.group(1)}"{SERVICE[m.group(2)]}"', line)
             if environment_rule:
                 line = ENV_NAME.sub(lambda m: "DBDATAKIT_SECRET_DBDATAKIT_" + ENV_SERVICE.get(m.group(1), m.group(1)) + "_", line)

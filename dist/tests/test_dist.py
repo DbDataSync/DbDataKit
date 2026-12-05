@@ -21,7 +21,7 @@ import zipfile
 
 DIST = pathlib.Path(__file__).resolve().parent.parent
 PWSH = os.environ.get("PWSH") or shutil.which("pwsh")
-REPO = "acme/kit"
+REPO = "acme/dbdatakit"
 
 META = {
     "product": "widget",
