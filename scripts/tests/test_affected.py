@@ -372,5 +372,11 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn("      selection: ${{ inputs.selection }}\n", text, suite.workflow)
 
 
+class DpapiMark(unittest.TestCase):
+    def test_a_dpapi_call_in_the_gateway_runs_its_windows_leg(self):
+        line = "        var bytes = ProtectedData.Protect(data, null, DataProtectionScope.LocalMachine);"
+        self.assertTrue(affected.PLATFORM_LINE.search(line))
+
+
 if __name__ == "__main__":
     unittest.main()

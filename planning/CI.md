@@ -150,18 +150,17 @@ Open questions:
 
 ### Windows legs for projects with Windows-only code paths
 
-**Later** (the owner, 2026-12-02: take the short Windows list now, and revisit if these areas cause problems). A pull request runs a suite's Windows
-leg only when it changes a file on the `WINDOWS` list in `scripts/affected.py` (Windows service hosting, Windows certificates, the Gateway's 32-bit
-ODBC worker and its package script, the MSI, PowerShell and batch files). Four projects have code paths that only a Windows machine tests and are not
-on it: `DbDataKit.Runner.Limits` (job objects), `DbDataKit.Runner.TaskHost`, `DbDataKit.Hosting.Children`, and the Gateway server (DPAPI, ACLs, the
-text ODBC driver). A change to one of them runs its Windows tests only on `next`, after the merge. Example: a change to the job-object code in
-`Runner.Limits` passes its pull request on Linux and fails the Windows leg on `next` an hour later.
+**Later.** The four projects this design was about now run their Windows legs on a pull request: `DbDataKit.Runner.Limits`,
+`DbDataKit.Runner.TaskHost` and `DbDataKit.Hosting.Children` are on the `WINDOWS` list in `scripts/affected.py`, and a changed line in the Gateway
+server that carries a platform mark (DPAPI, a native call, an operating-system check) runs the Gateway's Windows leg (`docs/ci-lessons.md`,
+"Windows legs on a pull request"). The Gateway server as a whole is not on the list: a change to its ACL or text ODBC driver code with no mark on the
+changed line runs its Windows tests only on `next`. Example: a change to how the Gateway builds an ODBC connection string for the text driver passes its
+pull request on Linux and fails the Windows leg on `next` an hour later.
 
-Open questions:
+Open question:
 
-- Do failures on `next` that a pull request's Windows leg would have caught come from these four projects often enough to add them to `WINDOWS`?
-  The retry reports and the promotion run show where Windows failures appear.
-- Which of the four, if not all?
+- Do failures on `next` that a pull request's Windows leg would have caught still come from the Gateway server often enough to put its folders on
+  `WINDOWS`? The retry reports and the promotion run show where Windows failures appear.
 
 ### How fresh the package cache must be for a release
 
@@ -277,6 +276,23 @@ tested commit and `main`.
 2. Rename it "Move main to the tested commit", and change the rows of `docs/ci-lessons.md` that name it.
 
 **Recommendation.** Option 1: the summary says which way it went, and the old name finds every row that helps.
+
+### CI-P36: a change to the root build settings runs no Windows leg (default, awaiting the owner)
+
+**Context.** A change to a file every build reads (`Directory.Build.props`, `Directory.Packages.props`, `global.json`, `scripts/affected.py`) selects
+every suite. Before, it also ran every Windows leg; now it runs the Windows legs only when the changed lines are Windows-sensitive (a SQLite package,
+a platform mark).
+
+**Scenario.** A pull request bumps `Microsoft.Extensions.Logging` in `Directory.Packages.props`. Every Linux job runs; no Windows leg runs, and the
+Windows legs run on `next` after the merge. A pull request that bumps `Microsoft.Data.Sqlite` runs every Windows leg.
+
+**Options.**
+
+1. As built: Windows legs only for Windows-sensitive lines of those files; a package bump that matters on Windows is caught on `next`.
+2. Every change to `Directory.Packages.props` or `global.json` runs every Windows leg (about 2 hours of Windows job time per such pull request).
+
+**Recommendation.** Option 1: the owner's rule keeps Windows legs for Windows-sensitive changes, and a package bump is the same on both systems in
+almost every case; the label `ci:full` runs every leg when a bump is in doubt.
 
 ## Shared areas touched
 

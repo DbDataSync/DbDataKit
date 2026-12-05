@@ -189,7 +189,7 @@ LINUX_ONLY = [
 PLATFORM_LINE = re.compile(
     r"OperatingSystem\.IsWindows|RuntimeInformation\.IsOSPlatform|OSPlatform\.Windows|SupportedOSPlatform|#if\s+WINDOWS|DllImport|LibraryImport"
     r"|Microsoft\.Data\.Sqlite|Sqlite(Connection|OpenMode)|journal_mode|busy_timeout|FileShare\.|DirectorySeparatorChar|NamedPipe|\bMutex\b"
-    r"|Microsoft\.Win32|RegistryKey|ServiceController|runner\.os\s*==\s*'Windows'|windows-(latest|20\d\d)|shell:\s*(pwsh|powershell|cmd)\b")
+    r"|Microsoft\.Win32|RegistryKey|ServiceController|ProtectedData|DataProtectionScope|runner\.os\s*==\s*'Windows'|windows-(latest|20\d\d)|shell:\s*(pwsh|powershell|cmd)\b")
 
 # Tests that read the sources of another folder (a scan, a list compared with a registry): a change there makes them changed.
 READS = {

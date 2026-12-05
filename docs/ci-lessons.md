@@ -700,7 +700,7 @@ removed) carries a platform mark (`PLATFORM_LINE` in the script):
   updater, the Gateway's 32-bit ODBC worker and package script, the MSI, and PowerShell and batch files.
 - **The marks:** an operating-system check (`OperatingSystem.IsWindows`, `SupportedOSPlatform`, `#if WINDOWS`), a native call (`DllImport`,
   `LibraryImport`), SQLite's connection (`SqliteConnection`, `Microsoft.Data.Sqlite`, `journal_mode`, `busy_timeout`), a path separator, a
-  named pipe or mutex, the Windows registry or services; in an action, a Windows condition or a PowerShell shell.
+  named pipe or mutex, the Windows registry or services, DPAPI (`ProtectedData`); in an action, a Windows condition or a PowerShell shell.
 - **Workflows:** a change to a workflow job that runs on Windows (its text names a Windows runner, a Windows condition or a PowerShell shell)
   runs that suite's Windows legs, even when the changed line itself names no Windows. A change to a Linux job does not.
 - **Linux-only tests:** a platform mark in a test project that only Linux jobs run (`LINUX_ONLY`: the console's servers tests and browser
