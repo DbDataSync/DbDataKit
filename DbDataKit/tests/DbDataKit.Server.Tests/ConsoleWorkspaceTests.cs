@@ -82,6 +82,7 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         workspace.MapGet("/api/v1/projects/{project}/workspaces/{id}/builds/{build}/preview/{**path}", (HttpContext c) => Needs(c, ServerRole.Viewer, () => PreviewPage()));
         // a store draft's sample rows (the Sample tab) and the outbound list of the server's group (the Workspaces page)
         workspace.MapPost("/api/v1/projects/{project}/workspaces/{id}/store-sample", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { ok = true, seed = 1, scale = 100, entities = Array.Empty<object>() })));
+        workspace.MapPost("/api/v1/projects/{project}/workspaces/{id}/sync-sample", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { ok = true, seed = 1, scale = 100, replication = "orders", tables = Array.Empty<object>() })));
         workspace.MapGet("/api/v1/outbound", (HttpContext c) => Needs(c, ServerRole.Viewer, () => Results.Json(new { restricted = false, entries = (string[]?)null })));
         workspace.MapPost("/api/v1/outbound/check", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { cut_off = Array.Empty<object>() })));
         workspace.MapPut("/api/v1/outbound", (HttpContext c) => Needs(c, ServerRole.Admin, () => Results.Json(new { restricted = false, entries = (string[]?)null })));
@@ -198,6 +199,7 @@ public sealed class ConsoleWorkspaceTests : IAsyncLifetime
         { "GET", "api/v1/projects/orders/workspaces/ada-draft/builds/" + Build + "/preview", "viewer", 200 },
         { "GET", "api/v1/projects/orders/workspaces/ada-draft/builds/" + Build + "/preview/main.js", "viewer", 200 },
         { "POST", "api/v1/projects/orders/workspaces/ada-draft/store-sample", "viewer", 200 },
+        { "POST", "api/v1/projects/orders/workspaces/ada-draft/sync-sample", "viewer", 200 },
         { "GET", "api/v1/outbound", "viewer", 200 },
         { "POST", "api/v1/outbound/check", "admin", 200 },
         { "PUT", "api/v1/outbound", "admin", 200 },
