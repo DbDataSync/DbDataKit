@@ -1,6 +1,6 @@
 # Status
 
-Written 2026-12-05 03:06 UTC from `next` at [3c7d855c84](https://github.com/DbDataSync/DbDataKit/commit/3c7d855c8440e1bdd7f6ae023dea0945fb45fa5c) (committed 2026-12-05 03:06 UTC). It counts on `next`, which holds all planning: planning pushed to `main` reaches it by the workflow "Merge main into next", and the task branches merge into it. A task is merged when its row has left its subject and a commit on `next` names it.
+Written 2026-12-05 03:41 UTC from `next` at [3c7d855c84](https://github.com/DbDataSync/DbDataKit/commit/3c7d855c8440e1bdd7f6ae023dea0945fb45fa5c) (committed 2026-12-05 03:06 UTC). It counts on `next`, which holds all planning: planning pushed to `main` reaches it by the workflow "Merge main into next", and the task branches merge into it. A task is merged when its row has left its subject and a commit on `next` names it.
 
 Statuses: **merged**; **ready**, its branch `backup/<slug>-<n>` has no wip file left (waiting for the reviewer); **in progress**, its branch has one; **blocked**, a task it depends on is not merged; **not started**; **unknown**, in no subject and named by no commit.
 
