@@ -239,8 +239,8 @@ The Gateway's `semantic` verbs (4) have their operations: `semantic-model descri
 
 - PUBLISHING-2: the per-kind routes removed and every caller on the shared route, before CLI-9.
 - AGENTTOOLS-7 to AGENTTOOLS-9: the operations, built area by area in the order "The commands" gives (its last part), for CLI-5.
-- AGENTTOOLS-7: the console's knowledge (`knowledge check`, `orphans`, `context`) and the identity home's administration are areas its row does
-  not name yet.
+- AGENTTOOLS-31: the console's knowledge (`knowledge check`, `orphans`, `context`) as operations.
+- AGENTTOOLS-7: the identity home's administration is an area its row does not name yet.
 - INSTALLER-7: the admin commands on the local API; CLI keeps what it moves.
 - SAMPLEDATA: the names of `project seed` and `connection seed` follow the owner's answer there.
 

@@ -317,6 +317,10 @@ only after an administrator allows it to run outside the sandbox, on the Runner'
 `task_run` does not start a task that creates, alters or drops tables (a task whose manifest declares the capability `ddl`). Such a task starts only
 from the console, after a person approves its statements, and the tool's error says so.
 
+`channel_list` gives each channel's active versions; `package_show` gives the staged ones too. `run_show` gives up to 200 lines of the run's log,
+starting after the line its `after` input names. Example: an agent reads a run of 1,000 log lines with five calls of `run_show_on_plant`, each with
+`after` set to the id of the last line it read.
+
 The Runner records each call in its management audit (`management-audit.log`) as yours, with the agent's MCP client in the entry's details. A run
 started with `task_run` is also in the Runner's own audit of runs, as any run started by a person is.
 
@@ -359,7 +363,23 @@ The agent data rules apply to the tools that read data: `semantic_model_query`, 
 `entity_row_history`, `entity_row_write`, `entity_draft_show`, `entity_draft_discard`, `entity_draft_submit` and `change_request_show`. Example: with the rule
 `match: { model-provider: outside-agents }`, `actions: { reads-data: refuse }`, Ana's agent through a client registered on `outside-agents` is
 refused `semantic_model_query_on_edge_gateway` on the console, and the Gateway never sees the call. The same agent still lists the dashboards with
-`view_list_on_edge_gateway`.
+`view_list_on_edge_gateway`. `semantic_model_explain` reads definitions only: it plans a query and never runs it, and its plan shows the tables and
+columns your rules filter on, never their rows. `entity_draft_list` and `change_request_list` read definitions only too.
+
+`semantic_model_members` lists the first 100 values when the call gives no `limit`, and up to 10,000 with one, so an agent asks for more only when
+it needs them. `entity_draft_discard` removes a draft's writes for good, so it counts as a delete (the trait `deletes`) and asks you every time,
+also after you approved another discard in the same conversation.
+
+`change_request_show` and `entity_draft_show` give each change through your rules. A change's values pass through the column rules of its entity.
+A change of an entity with row rules is given only when you can read the row it changes now. An insert into such an entity has no row yet, so it is
+left out for everyone with row rules on that entity. `withheld` says how many changes were left out. Example: Ada reads East only, and her region
+column is masked. A request changes E1 (East) and W1 (West) and adds Z1 (East). Ada sees the change of E1 with its region as `********` and
+`withheld: 2`. Bea, who reads both regions and has no column rule, sees both changes and `withheld: 1`. The console's Approvals page reads a
+request through the Store's own route, which gives every change with all its values, whatever the approver's rules.
+
+An agent reads change requests and never decides one: no tool approves or rejects a change request, and the Store refuses an agent's decision. A
+person decides on the console's Approvals page. Example: Ana asks her agent to approve the pending change request of `territories`; the agent lists
+it with `change_request_list_on_edge_gateway` and tells Ana to open Approvals.
 
 The Gateway records the calls of these tools in the audit of its state, as yours, with the agent's MCP client in the entry's details.
 
@@ -371,7 +391,7 @@ An administrator's agent also manages the Gateway's data sources with these tool
 | Tool | What it does | Role on the Gateway |
 | --- | --- | --- |
 | `data_source_list_on_edge_gateway` | lists the data sources, with the engine each reaches, whether its file loads, and its version | admin |
-| `data_source_show_on_edge_gateway` | shows a data source's connection file, its version and the secrets it names | admin |
+| `data_source_show_on_edge_gateway` | shows a data source's connection file, its version and the secrets it names; its grants and serving policy are part of the file's text | admin |
 | `data_source_write_on_edge_gateway` | adds or changes a data source from its whole connection file | admin |
 | `data_source_remove_on_edge_gateway` | removes a data source | admin |
 
@@ -567,7 +587,10 @@ the model's `access:` rules and the person's approval.
 
 The rules hold for operations (`Shared/src/DbDataKit.Operations`), through `AgentDataRuleStage` in `DbDataKit.Agents`, so they hold on the
 console's MCP endpoint. The console reads `agent-policy.yml` again on every call. The console's built-in agent calls operations too, so the rules hold for it, matched through the
-model provider that answered the turn.
+model provider that answered the turn. Before any turn of a conversation has answered, the call is matched through the first provider its model slot
+lists. Example: the slot `default` lists `local`, then `cloud`. `local` fails, and `cloud` answers the turn in which the model asks for
+`semantic_model_query_on_edge_gateway`. The call is matched as `cloud`, so the rule `match: { model-location: cloud }`,
+`actions: { reads-data: refuse }` refuses it: the data would go to the provider that answered.
 
 When `agent-policy.yml` has an error, the console does not start: it names the file and the error, and starts once the file is fixed. When the file
 stops reading while the console runs, every agent's call of an operation is refused, through an MCP client or a model provider, whether it reads
