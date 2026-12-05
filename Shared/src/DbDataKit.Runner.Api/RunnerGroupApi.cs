@@ -71,13 +71,13 @@ public static class RunnerGroupApi
     private static void MapLabels(IEndpointRouteBuilder app, StateDatabase state, string prefix, RunnerCallerResolver caller, string auditService)
     {
         var root = prefix.TrimEnd('/');
-        var instances = new RunnerInstances(state);
         var audit = new AuditLog(state, auditService);
 
         app.MapGet($"{root}/instances/{{id}}/labels", (string id, HttpContext context) =>
         {
             if (!caller(context).Authorize(ServerRole.Viewer).Allowed) return Error(403, "This needs the viewer role.");
-            return Guid.TryParse(id, out var guid) && instances.Get(guid) is { } instance ? Results.Json(LabelsOf(instances, instance)) : Error(404, $"There is no instance '{id}' in this group.");
+            var (status, body) = ReadLabels(state, id);
+            return Results.Json(body, statusCode: status);
         });
 
         app.MapPut($"{root}/instances/{{id}}/labels", async (string id, HttpContext context) =>
@@ -96,36 +96,59 @@ public static class RunnerGroupApi
             catch (Exception ex) when (ex is JsonException or BadHttpRequestException) { body = null; }
             if (body is not JsonObject { } json || json["labels"] is not JsonArray list || list.Any(x => x is not JsonValue v || !v.TryGetValue<string>(out _)))
                 return Error(400, "The body is {\"labels\": [\"gpu\", \"site:oslo\"]}: the administrator's labels this instance should have, as texts.");
-            if (!Guid.TryParse(id, out var guid) || instances.Get(guid) is not { State: RunnerInstance.Running } instance)
-                return Error(404, $"There is no running instance '{id}' in this group.");
-
-            var wanted = new SortedSet<string>(StringComparer.Ordinal);
-            foreach (var item in list)
-            {
-                var raw = (string)item!;
-                var label = RunnerLabels.Normalize(raw);
-                if (!IsLabel(label)) return Error(400, $"'{raw}' is not a label: letters, digits and . _ : = - with no spaces, at most 64, such as gpu or network:outside.");
-                wanted.Add(label);
-            }
-
-            if (wanted.Count > MaxAdminLabels) return Error(400, $"An instance takes at most {MaxAdminLabels} labels set by an administrator; the list has {wanted.Count}.");
-            var current = instances.Labels(instance.Id);
-            if (wanted.FirstOrDefault(w => current.Any(c => c.Source == InstanceLabel.Reported && c.Label == w)) is { } reported)
-                return Error(400, $"'{reported}' is reported by the runner itself (its capabilities) and cannot be set by hand; leave it out.");
-
-            var have = current.Where(c => c.Source == InstanceLabel.Admin).Select(c => c.Label).ToHashSet(StringComparer.Ordinal);
-            var added = wanted.Where(w => !have.Contains(w)).ToList();
-            var removed = have.Where(h => !wanted.Contains(h)).Order(StringComparer.Ordinal).ToList();
-            foreach (var label in added) instances.SetLabel(instance.Id, label, InstanceLabel.Admin);
-            foreach (var label in removed) instances.RemoveLabel(instance.Id, label);
-            foreach (var (label, verb) in added.Select(l => (l, LabelAddVerb)).Concat(removed.Select(l => (l, LabelRemoveVerb))))
-                audit.Record(new AuditEvent("person", who.Actor.Id, verb, AuditEvent.Ok, ViaKind: who.Actor.ViaKind, ViaId: who.Actor.ViaId, TargetKind: "instance", TargetId: instance.Id.ToString(), Detail: JsonSerializer.Serialize(new { label })));
-
-            var answer = LabelsOf(instances, instance);
-            answer["added"] = new JsonArray(added.Select(l => (JsonNode)JsonValue.Create(l)!).ToArray());
-            answer["removed"] = new JsonArray(removed.Select(l => (JsonNode)JsonValue.Create(l)!).ToArray());
-            return Results.Json(answer);
+            var (status, answer) = SetLabels(state, auditService, id, [.. list.Select(x => (string)x!)], who.Actor);
+            return Results.Json(answer, statusCode: status);
         });
+    }
+
+    /// <summary>An instance's labels with who set each (<c>{instance, host, labels: [{label, source}]}</c>), or 404 with <c>{error}</c> when the group has no such instance. The caller has checked the role.</summary>
+    public static (int Status, JsonObject Body) ReadLabels(StateDatabase state, string id)
+    {
+        var instances = new RunnerInstances(state);
+        return Guid.TryParse(id, out var guid) && instances.Get(guid) is { } instance
+            ? (StatusCodes.Status200OK, LabelsOf(instances, instance))
+            : (StatusCodes.Status404NotFound, new JsonObject { ["error"] = $"There is no instance '{id}' in this group." });
+    }
+
+    /// <summary>
+    /// Sets the administrator's labels of a running instance to exactly <paramref name="labels"/>, auditing each label added or removed as <paramref name="actor"/>'s: the answer is the instance's labels
+    /// with <c>added</c> and <c>removed</c>, or 400 or 404 with <c>{error}</c> and nothing changed. The route and the operation <c>label set</c> both call it; the caller has checked the role.
+    /// </summary>
+    public static (int Status, JsonObject Body) SetLabels(StateDatabase state, string auditService, string id, IReadOnlyList<string> labels, RunnerActor actor)
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+        ArgumentNullException.ThrowIfNull(actor);
+        static (int, JsonObject) Refuse(int status, string message) => (status, new JsonObject { ["error"] = message });
+        var instances = new RunnerInstances(state);
+        if (!Guid.TryParse(id, out var guid) || instances.Get(guid) is not { State: RunnerInstance.Running } instance)
+            return Refuse(404, $"There is no running instance '{id}' in this group.");
+
+        var wanted = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var raw in labels)
+        {
+            var label = RunnerLabels.Normalize(raw);
+            if (!IsLabel(label)) return Refuse(400, $"'{raw}' is not a label: letters, digits and . _ : = - with no spaces, at most 64, such as gpu or network:outside.");
+            wanted.Add(label);
+        }
+
+        if (wanted.Count > MaxAdminLabels) return Refuse(400, $"An instance takes at most {MaxAdminLabels} labels set by an administrator; the list has {wanted.Count}.");
+        var current = instances.Labels(instance.Id);
+        if (wanted.FirstOrDefault(w => current.Any(c => c.Source == InstanceLabel.Reported && c.Label == w)) is { } reported)
+            return Refuse(400, $"'{reported}' is reported by the runner itself (its capabilities) and cannot be set by hand; leave it out.");
+
+        var have = current.Where(c => c.Source == InstanceLabel.Admin).Select(c => c.Label).ToHashSet(StringComparer.Ordinal);
+        var added = wanted.Where(w => !have.Contains(w)).ToList();
+        var removed = have.Where(h => !wanted.Contains(h)).Order(StringComparer.Ordinal).ToList();
+        foreach (var label in added) instances.SetLabel(instance.Id, label, InstanceLabel.Admin);
+        foreach (var label in removed) instances.RemoveLabel(instance.Id, label);
+        var audit = new AuditLog(state, auditService);
+        foreach (var (label, verb) in added.Select(l => (l, LabelAddVerb)).Concat(removed.Select(l => (l, LabelRemoveVerb))))
+            audit.Record(new AuditEvent("person", actor.Id, verb, AuditEvent.Ok, ViaKind: actor.ViaKind, ViaId: actor.ViaId, TargetKind: "instance", TargetId: instance.Id.ToString(), Detail: JsonSerializer.Serialize(new { label })));
+
+        var answer = LabelsOf(instances, instance);
+        answer["added"] = new JsonArray(added.Select(l => (JsonNode)JsonValue.Create(l)!).ToArray());
+        answer["removed"] = new JsonArray(removed.Select(l => (JsonNode)JsonValue.Create(l)!).ToArray());
+        return (StatusCodes.Status200OK, answer);
     }
 
     /// <summary>The live instances of the group, oldest first; with <paramref name="includeGone"/> also the ones that are gone or lapsed, marked <c>live: false</c> (their <c>state</c> says Gone or Running with a stale heartbeat).</summary>

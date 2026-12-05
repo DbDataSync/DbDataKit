@@ -132,4 +132,73 @@ public sealed class RunnerOperationsTests
         Assert.Contains(record, e => (e.Command, e.Target, e.Outcome) == ("setting.set", "require_signatures", "ok"));
         Assert.Contains(record, e => (e.Command, e.Target, e.Outcome) == ("posture.choose", "longer_limits", "ok"));
     }
+
+    [Fact]
+    public async Task An_administrator_binds_a_packages_slot_through_the_operation_and_unbinds_it_and_a_viewer_may_not()
+    {
+        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await h.StartAsync();
+        using var publisher = await PublisherClient.PairAsync(h, "builder-a");
+        var package = FakePackage.Make("orders", "1", SamplePackage.Task("load") with { Connections = [new ConnectionSlot("source", "sqlserver")] });
+        await package.UploadAllAsync(publisher);
+
+        var bind = new { package = "orders", channel = "dev", slots = new { source = "erp" } };
+        var (refused, why) = await h.PostAsync("/api/v1/operations/binding/set", ServerRole.Viewer, bind);
+        Assert.Equal(HttpStatusCode.Forbidden, refused);
+        Assert.Contains("'binding set' needs the role 'admin'", System.Text.RegularExpressions.Regex.Unescape(why!.ToJsonString()));
+
+        var (bound, bindings) = await h.PostAsync("/api/v1/operations/binding/set", ServerRole.Admin, bind);
+        Assert.True(bound == HttpStatusCode.OK, bindings?.ToJsonString());
+        var slot = Assert.Single(bindings!["bindings"]!.AsArray())!;
+        Assert.Equal(("source", "erp"), ((string)slot["slot"]!, (string)slot["bound_to"]!));
+        // the slot bound, the version that needs it is served in the channel
+        var (served, answer) = await publisher.JsonAsync(HttpMethod.Put, "/api/v1/definitions/integration/orders", package.Body("dev", "serve"));
+        Assert.True(served == HttpStatusCode.OK, answer?.ToJsonString());
+        var (_, shown) = await h.PostAsync("/api/v1/operations/package/show", ServerRole.Viewer, new { package = "orders" });
+        Assert.Contains("erp", shown!.ToJsonString());
+
+        // a slot the served version declares is not emptied: the Runner's rule answers through the operation, naming the version
+        var (kept, why2) = await h.PostAsync("/api/v1/operations/binding/remove", ServerRole.Admin, new { package = "orders", channel = "dev", slot = "source" });
+        Assert.NotEqual(HttpStatusCode.OK, kept);
+        Assert.Contains("declared by version 1", System.Text.RegularExpressions.Regex.Unescape(why2!.ToJsonString()));
+        var (_, rebound) = await h.PostAsync("/api/v1/operations/binding/set", ServerRole.Admin, new { package = "orders", channel = "dev", slots = new { source = "erp2" } });
+        Assert.Equal("erp2", (string)Assert.Single(rebound!["bindings"]!.AsArray())!["bound_to"]!);
+        var (noneStatus, none) = await h.PostAsync("/api/v1/operations/binding/remove", ServerRole.Admin, new { package = "orders", channel = "dev", slot = "target" });
+        Assert.Equal(HttpStatusCode.NotFound, noneStatus);
+        Assert.Contains("is not bound in channel 'dev'", System.Text.RegularExpressions.Regex.Unescape(none!.ToJsonString()));
+
+        var record = new FileAuditLog(Path.Combine(h.Directory, "management-audit.log")).Read(100);
+        Assert.Contains(record, e => (e.Command, e.Target, e.Outcome) == ("binding.set", "orders", "ok"));
+        Assert.Contains(record, e => e.Command == "binding.set" && e.Outcome.StartsWith("role:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_administrator_sets_an_instances_labels_through_the_operation_as_the_route_does_and_a_viewer_reads_them_and_the_lineage()
+    {
+        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await h.StartAsync();
+
+        // this instance when none is named; an operator is refused by the decision point and nothing changes
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostAsync("/api/v1/operations/label/set", ServerRole.Operator, new { labels = new[] { "gpu" } })).Status);
+        var (set, labels) = await h.PostAsync("/api/v1/operations/label/set", ServerRole.Admin, new { labels = new[] { "gpu", "site : oslo" } });
+        Assert.True(set == HttpStatusCode.OK, labels?.ToJsonString());
+        Assert.Equal(["gpu", "site:oslo"], labels!["added"]!.AsArray().Select(l => (string)l!));
+        Assert.Equal(h.Engine.InstanceId.ToString(), (string)labels["instance"]!);
+
+        // the route's rules hold: a label the instance reports itself is refused with the reason
+        var (_, read) = await h.PostAsync("/api/v1/operations/label/list", ServerRole.Viewer, new { });
+        var reported = read!["labels"]!.AsArray().First(l => (string)l!["source"]! == "reported")!;
+        var (bad, why) = await h.PostAsync("/api/v1/operations/label/set", ServerRole.Admin, new { labels = new[] { (string)reported["label"]! } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, bad);
+        Assert.Contains("reported by the runner itself", System.Text.RegularExpressions.Regex.Unescape(why!.ToJsonString()));
+        Assert.Equal(HttpStatusCode.NotFound, (await h.PostAsync("/api/v1/operations/label/list", ServerRole.Viewer, new { instance = Guid.NewGuid().ToString() })).Status);
+
+        // each label added is on the Runner's audit as the person's, as on the route
+        Assert.Equal(2, h.Audit.Read(new AuditQuery(Verb: RunnerGroupApi.LabelAddVerb, Limit: 20)).Count(r => r.Entry.Outcome == AuditEvent.Ok && r.Entry.ActorId == "ada"));
+
+        var (shown, lineage) = await h.PostAsync("/api/v1/operations/lineage/show", ServerRole.Viewer, new { });
+        Assert.True(shown == HttpStatusCode.OK, lineage?.ToJsonString());
+        Assert.NotNull(lineage!["nodes"]!.AsArray());
+        Assert.NotNull(lineage["edges"]!.AsArray());
+    }
 }

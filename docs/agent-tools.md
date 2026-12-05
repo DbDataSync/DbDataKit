@@ -393,6 +393,9 @@ paired under the name `Plant`.
 | `setting_set_on_plant` | turns `require_signatures` or `require_trial_run` on or off | admin |
 | `posture_list_on_plant` | lists the defaults the Runner may loosen on purpose, what loosening each does, and the choices made | viewer |
 | `posture_choose_on_plant`, `posture_revoke_on_plant` | loosens a default for a package, every package (`*`) or one version (`hello@4`), or takes a choice back | admin |
+| `label_list_on_plant` | lists an instance's labels, each with who set it: `admin` for a person, `reported` for what the instance says about itself | viewer |
+| `label_set_on_plant` | sets the labels an administrator gives a running instance, as a whole list, such as `["gpu", "site:oslo"]` | admin |
+| `lineage_show_on_plant` | shows the Runner's lineage: its packages' deployments, the outside systems their tasks read and write, the tables their designs name, and the newest run along each edge | viewer |
 
 `package_publish` takes the package's manifest (`package.yaml` as text) and its files. A file is given in one of two ways:
 
@@ -421,6 +424,11 @@ with the rule `match: { model-provider: outside-agents }`, `actions: { reads-dat
 "sales-db"}}`. A bind that shares a production connection with another channel is refused, and the error names the scopes to confirm; the agent
 calls again with them in `confirm` and a `note`. `posture_choose` is refused until `confirm` is true, and the error states what loosening the default
 does. An agent's `setting_set` and `posture_choose` ask you every time, since each lets more run than before.
+
+`label_set` and `label_list` act on the instance the Runner itself is when the input names none (`instance`). The list replaces the labels an
+administrator set before, so a label left out is removed. A label the instance reports about itself is refused. Example: `{"labels": ["gpu"]}`
+removes `site:oslo` from the instance that had `gpu` and `site:oslo`. The Runner's audit records each label added or removed as yours, as it does
+for the Runner's screen.
 
 `task_run` does not start a task that creates, alters or drops tables (a task whose manifest declares the capability `ddl`). Such a task starts only
 from the console, after a person approves its statements, and the tool's error says so.

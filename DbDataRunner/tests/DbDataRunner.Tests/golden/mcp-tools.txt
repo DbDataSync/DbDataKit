@@ -16,3 +16,6 @@ setting_set  reads-definitions,writes-definitions
 posture_list  reads-definitions
 posture_choose  reads-definitions,writes-definitions
 posture_revoke  reads-definitions,writes-definitions
+label_list  reads-definitions
+label_set  reads-definitions,writes-definitions
+lineage_show  reads-definitions

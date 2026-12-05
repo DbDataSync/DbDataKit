@@ -1,6 +1,9 @@
 using System.ComponentModel;
 using System.Text.Json.Nodes;
 using DbDataKit.Cli;
+using LineageGraphException = DbDataKit.Lineage.LineageGraphException;
+using LineageView = DbDataKit.Lineage.LineageView;
+using DbDataKit.Runner.Deployments;
 using DbDataKit.Monitoring;
 using DbDataKit.Operations;
 using DbDataKit.Runner.Scheduler;
@@ -226,6 +229,23 @@ public sealed record RunnerPostureInput(
 
 /// <summary>A posture choice made or taken back.</summary>
 public sealed record RunnerPostureChanged(string Setting, string Scope, bool Revoked);
+
+/// <summary>The input of <c>label list</c>.</summary>
+public sealed record RunnerLabelListInput([property: Description("The instance's id, as the Runner's screen of the group shows it; this instance when left out.")] string? Instance = null);
+
+/// <summary>The input of <c>label set</c>.</summary>
+public sealed record RunnerLabelSetInput(
+    [property: Description("Every label an administrator gives the instance, such as gpu or site:oslo: the list replaces the ones set before; the labels the instance reports itself stay.")] IReadOnlyList<string> Labels,
+    [property: Description("The instance's id; this instance when left out.")] string? Instance = null);
+
+/// <summary>One label of an instance and who set it: <c>admin</c> (a person) or <c>reported</c> (the instance itself).</summary>
+public sealed record RunnerLabel(string Label, string Source);
+
+/// <summary>An instance's labels; after <c>label set</c>, also what was added and removed.</summary>
+public sealed record RunnerInstanceLabels(string Instance, string? Host, IReadOnlyList<RunnerLabel> Labels, IReadOnlyList<string> Added, IReadOnlyList<string> Removed);
+
+/// <summary>The input of <c>lineage show</c>: it takes nothing.</summary>
+public sealed record RunnerLineageInput;
 
 /// <summary>
 /// How the Runner's operations see the person who calls: the actor its audit and its runs name, and the caller its publishing API decides by. The host makes both from the management token of the
@@ -537,6 +557,42 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         Text = done => done.Revoked ? $"{done.Setting} for {done.Scope} is back to its default." : $"{done.Setting} is loosened for {done.Scope}.",
     };
 
+    public Operation<RunnerLabelListInput, RunnerInstanceLabels> LabelList => new("label", "list", "Lists the labels of an instance of this Runner's group, each with who set it", EffectClass.OfflineOnly,
+        (_, input, _) =>
+        {
+            var (status, body) = RunnerGroupApi.ReadLabels(state, InstanceOf(input.Instance));
+            return Task.FromResult(Labels(Answered(status, body)));
+        })
+    { TargetInput = ["instance"] };
+
+    public Operation<RunnerLabelSetInput, RunnerInstanceLabels> LabelSet => new("label", "set", "Sets the labels an administrator gives a running instance, as a whole list; the tasks that ask for a label run where it is", EffectClass.RepoFilesOnly,
+        (caller, input, _) =>
+        {
+            var (status, body) = RunnerGroupApi.SetLabels(state, RunnerNames.ServiceId, InstanceOf(input.Instance), input.Labels, callers.Actor(caller));
+            return Task.FromResult(Labels(Answered(status, body)));
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        TargetInput = ["instance"],
+        Text = l => $"{l.Instance}: {string.Join(", ", l.Labels.Select(x => x.Label))}",
+    };
+
+    public Operation<RunnerLineageInput, LineageView> LineageShow => new("lineage", "show",
+        "Shows this Runner's lineage: its packages' deployments, the outside systems their tasks read and write, the tables their designs name, and the newest run along each edge", EffectClass.OfflineOnly,
+        (_, _, _) =>
+        {
+            var running = engine();
+            try
+            {
+                var (graph, problems, runs) = RunnerDeploymentLineage.BuildWithDesign(state, running.Group, running.Lease, ConnectionOf);
+                return Task.FromResult(LineageView.Of(graph, runs, problems));
+            }
+            catch (LineageGraphException ex) { throw new OperationFailedException($"The deployment lineage cannot be built: {ex.Message}", ex); }
+        });
+
+    /// <summary>The Runner's connection of a name, which names the tables of a package's design lineage by the connection a channel binds to their slot; null names them by the slot (as the lineage route does).</summary>
+    public Func<string, DbDataKit.Connections.ConnectionDefinition?>? ConnectionOf { get; init; }
+
     /// <summary>Every operation of the Runner, in the order of its golden list.</summary>
     public IReadOnlyList<Operation> All =>
     [
@@ -547,7 +603,17 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         BindingSet, BindingRemove,
         SettingShow, SettingSet,
         PostureList, PostureChoose, PostureRevoke,
+        LabelList, LabelSet,
+        LineageShow,
     ];
+
+    private string InstanceOf(string? instance) =>
+        !string.IsNullOrWhiteSpace(instance) ? instance.Trim()
+        : engine().InstanceId?.ToString() ?? throw new OperationFailedException("This Runner has not joined its group yet; name the instance.");
+
+    private static RunnerInstanceLabels Labels(JsonObject answer) => new(Text(answer, "instance") ?? "", Text(answer, "host"),
+        [.. (answer["labels"] as JsonArray ?? []).OfType<JsonObject>().Select(l => new RunnerLabel(Text(l, "label") ?? "", Text(l, "source") ?? ""))],
+        [.. (answer["added"] as JsonArray ?? []).Select(l => (string?)l ?? "")], [.. (answer["removed"] as JsonArray ?? []).Select(l => (string?)l ?? "")]);
 
     private RunnerControl Control() =>
         engine().Control ?? throw new OperationFailedException("The runner is starting; try again in a moment.");
