@@ -680,7 +680,7 @@ A push starts the product workflows as before: a push that changes **only** plan
 repository checks (their baselines, the list of branches to delete) starts no product suite. The list is `PRODUCT_IGNORE` in
 `scripts/ci_paths.py`, written as the `paths-ignore` of the `push` trigger of every product CI (`scripts/tests/test_ci_paths.py` keeps the
 workflows and the list equal). Every push to `next` also starts **Status page**, whatever it changed: a
-run of about 15 seconds with no build ("The status page"). The table:
+run of under a minute with no build ("The status page"). The table:
 
 | Changed path in a push | Product CIs (Build incl. its conformance groups, Gateway, Kit, Runner, Store, Sync, Workspace) | Shared CI, Distribution files | Repository checks | Planning work in progress |
 | --- | --- | --- | --- | --- |
@@ -1170,7 +1170,8 @@ push made with a workflow's token starts no workflow, so their pushes start no r
 the page at the next push to `next` or the next daily run.
 
 Each run checks out `next` with its history, runs `scripts/status_page.py` (Python, standard library
-only; no build and no engine) and adds one commit with the new `STATUS.md` on top of `status`. The run takes about 15 seconds. Runs never
+only; no build and no engine) and adds one commit with the new `STATUS.md` on top of `status`. The run takes under a minute, most of it in
+GitHub API calls. Runs never
 overlap: the concurrency group `status-page` lets one run at a time and cancels none. While one runs, GitHub keeps only the newest waiting run, so
 five pull requests merged in a minute cost two runs, and the second counts on the last of them. The checkout
 leaves out the contents of old files (`--filter=blob:none`, which `sparse-checkout` turns on), and the script fetches the old subject files the
@@ -1184,6 +1185,8 @@ branches merge into it. The page shows:
 - **Subjects:** each subject in the order of `planning/README.md`, with its index status, its open tasks by status and its open proposed decisions.
 - **Trend:** two Mermaid charts with one point per day, from the first commit of `planning/` to today. The first shows the tasks opened and closed
   each day. The second shows the open tasks at the end of each day. A table under them holds the same numbers.
+- **How the work goes:** five measures, one number per week with a chart each, and the 14 days before and after each change of the working
+  instructions ("How the work goes", below).
 - **Tests retried in the last 7 days:** the table the Tier 3 report shows ("The promotion run"), read from the retry reports.
 
 A task's status is the one `scripts/plan_status.py` prints, with two differences:
@@ -1195,6 +1198,59 @@ A task's status is the one `scripts/plan_status.py` prints, with two differences
 The trend reads every first-parent commit of `next` that changed `planning/`, dated by when it landed. A task is opened on the day its row first
 appears in a subject's task table and closed on the day the row leaves it. A row leaves when the task merges, when it moves to another subject under
 a new id, or when it is dropped. The rows of the first commit of `planning/` are the backlog the trend starts with, not tasks opened that day.
+
+#### How the work goes
+
+This section shows whether a change to the working instructions (`CLAUDE.md`, `planning/ROLES.md`, `.claude/agents/*.md`) made the work go
+better. `scripts/status_measures.py` reads every number from the git history of `next` and from the GitHub REST API (`gh api`). Nobody fills
+anything in. The weeks start on Monday (UTC), from the week of the first commit of `planning/`. Each event counts at the time of its own
+commit, not at the time it reached `next`: a row counts at the commit that added it, a change of the instructions at its commit time.
+
+- **Where new task rows come from.** Each task row counts once, in the week of the commit that first added it to a subject file. The commit
+  decides its origin:
+  - The message says "answered by the owner": an owner's answer.
+  - The row is in `planning/CI.md` and the message names a flake or a fix, or the row names `docs/ci-flakes.md`: CI.
+  - The message starts with another task's id (`AGENTTOOLS-12: ...`): a follow-up of that task.
+  - The message starts with `Planning:`, with a subject's slug and a colon (`SANDBOX: ...`), or with the row's own id: new work.
+  - Anything else: unknown. The table shows how many, so a new kind of commit message shows up there.
+
+  A session's commit `APPHOSTING: one list of host names for the group` that adds a row is new work. A row moved from another subject under a
+  new id counts like any other row, by the commit that moved it.
+- **Answers that changed what was built.** Each proposal named by a commit `<ids>: answered by the owner: <answer>` counts once. Ranges such as
+  `CI-P4 to P12` count the proposals the commit removed. When the first line has no answer, the body is read part by part. The page compares
+  the answer with the proposal's text as it was before the commit:
+  - The answer names the option the proposal marked as built ("As built", "(the default)", "is built", "(built)"), or says confirmed, as
+    built, agreed, fine or as it is: confirmed.
+  - The answer names another option, or says something else: changed.
+  - The commit gives no answer, or the answer names an option and the proposal marks none as built: unknown.
+
+  "As recommended", "your recommendation" or "your recommendations", "as proposed" and "yes" stand for the option under the proposal's
+  **Recommendation**, which is then compared with the built one. A design question whose options were not built yet changes nothing that was
+  built: an answer `A` to it is unknown, never changed. The rate is changed against confirmed and changed.
+- **Review pull requests.** Each merged pull request from a branch `work/*` counts in the week it merged, whether it went into `next` or into
+  `main`. Before `next` existed these went into `main`, so the weeks before `next` have a baseline too. Three numbers come from each:
+  - The hours from the first commit of the branch to the merge.
+  - The CI rounds it took: each head commit CI ran on for the pull request, plus each rerun (API).
+  - The tasks it brought: the task ids at the start of its commits' messages.
+- **From next to main.** Each Promotion run on `next` that moved `main` gives the hours from the oldest pull request merge into `next` it
+  brought to the end of the run (API). The first run in the history is left out, because what `main` held before it is not known. The
+  Promotion runs on `next` that failed are counted in the week they started.
+- **Lead time of a task.** A task's commits are the ones whose message starts with its id. Its lead time is the days from the author time of
+  its first commit to the moment `main` held it:
+  - A pull request into `main` brought it: the merge.
+  - A pull request into `next` brought it: the end of the first Promotion run whose commit holds that merge.
+  - It was pushed straight to `main`: the commit itself.
+
+  Example: a task's first commit is authored at 01:39 UTC, a batch pull request merges it into `next` at 03:06, and the Promotion run on that
+  merge ends at 03:55. Its lead time is 2.3 hours.
+
+Under the weekly tables, each commit that changed the working instructions has a row with each measure for the 14 days before it and the 14
+days after it. A recent change has fewer days after it, and the row says how many. Changes that are close together share their days, so their
+rows overlap.
+
+The API reads are cached within a run and stop at 300 calls. A run makes about a hundred. When the API cannot be read, or `--repo` is not given,
+the page says so, and the numbers that need the API show –. The measures read from git still show. `python3 -I scripts/status_page.py
+--no-measures` leaves the section out.
 
 To see the page of your own checkout, without the retried tests:
 
@@ -1238,7 +1294,8 @@ python3 -I scripts/status_page.py --no-retried > /tmp/STATUS.md
 
 ### Ports of test hosts
 
-Every suite takes the ports of the hosts its tests start the same way, through `DbDataKit.Testing.TestPorts` (`Shared/src/DbDataKit.Testing.Ports`):
+Every suite takes the ports of the hosts its tests start the same way, through `DbDataKit.Testing.TestPorts` (`Shared/src/DbDataKit.Testing.Ports`).
+A test project adds `<DbDataKitReference Include="Testing.Ports" />`; a product's tests never keep a port helper of their own.
 
 - A host whose port the test does not need before it starts binds port 0 itself, and the test reads the port back (`app.Urls`,
   `IServerAddressesFeature`, a `TcpListener`'s `LocalEndpoint`).
@@ -1250,7 +1307,10 @@ Every suite takes the ports of the hosts its tests start the same way, through `
 - `TestPorts.Free()` hands out ports between 20000 and 30000, below the range the system gives outgoing connections and port-0 binds (32768 and up
   on Linux, 49152 and up on Windows), each once per test process.
 
-`scripts/check_test_ports.py` fails on a test that binds port 0 and lets it go, unless a comment says the listener is held or kept.
+`scripts/check_test_ports.py` fails on a test that binds port 0 and lets it go, unless a comment says the listener is held or kept. The comment
+sits beside the listener, so the reason moves with the code. Example: `ServerStartupTests.Hold` binds a port and keeps its listener, so the test
+sees the server refuse that port; its line has a comment with the word `held`, and the check lets it through. A new test that binds port 0 to
+read a number and then closes the listener has no such comment, and the check fails naming its file and line.
 
 | Signature | Cause | Fix |
 | --- | --- | --- |
@@ -1283,7 +1343,12 @@ pause that lets another thread go first in a test that passes either way.
 
 `scripts/check_test_waits.py` counts the fixed sleeps of every C# test file (a `Thread.Sleep` or `Task.Delay` that is not the body of a loop,
 not infinite and not marked `on purpose`). The files that had sleeps when the check was added are in `scripts/test_waits_baseline.txt` with
-their counts, and that list only shrinks.
+their counts, and that list only shrinks. Examples:
+
+- A test polls a run's status every 100 ms until a deadline: the sleep is the body of a loop, a wait on the event, and is not counted.
+- A test races `Task.Delay(30s)` against the event in `Task.WhenAny`: the delay is a bound and is not counted.
+- A fake job sleeps 2 s because the test needs a job that takes time: the line says `// on purpose: ...` and is not counted.
+- A new `await Task.Delay(500)` before an assert is counted, and the check fails for its file.
 
 | Signature | Cause | Fix |
 | --- | --- | --- |

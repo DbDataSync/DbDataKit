@@ -73,8 +73,14 @@ public interface IBuildEngine
     /// <summary>The documents of <c>dashboards/</c> or <c>reports/</c> (<paramref name="files"/>; none for all) checked against the project's catalog.</summary>
     BuildAnswer ValidateViews(string view, string root, IReadOnlyList<string> files, CancellationToken cancellationToken);
 
-    /// <summary>The project's sample queries run into a DuckDB file (<paramref name="file"/>, default <c>.dbdatabuild/sample-data.duckdb</c> under the root); no connection is opened.</summary>
-    BuildAnswer Seed(string root, int seed, int? scale, string? file, CancellationToken cancellationToken);
+    /// <summary>
+    /// The project's sample queries run into the DuckDB file <see cref="SampleDataFile"/> in <paramref name="scratch"/>, the draft's scratch folder (<see cref="DbDataKit.Authoring.Workspaces.ScratchOf"/>), made when
+    /// it is missing: never among the draft's files, so no commit takes the database, and gone when the draft is. No connection is opened.
+    /// </summary>
+    BuildAnswer Seed(string root, string scratch, int seed, int? scale, CancellationToken cancellationToken);
+
+    /// <summary>The name of the file <see cref="Seed"/> writes in the draft's scratch folder.</summary>
+    const string SampleDataFile = "sample-data.duckdb";
 }
 
 /// <summary>Reading a <see cref="BuildAnswer"/>.</summary>

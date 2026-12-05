@@ -8,6 +8,12 @@ CI runs a failed test once more in the same job. A flake that passes on that ret
 the retry)` and a line in the job's retry report (`docs/ci-lessons.md`, "Retries and the retry report"). It gets an entry here like a flake seen any
 other way. A failed .NET test or browser story that reaches the reviewer has failed twice in one job.
 
+A test gets an entry only when it failed and then passed, on its retry or on a rerun. A test that fails on both tries because a branch broke it is
+not a flake and gets none: `ModuleReferenceRulesTests(module: "Views")` failed twice in one job in four runs of a branch that broke it, and is not
+listed. The promotion run's report (`scripts/promotion.py report`) marks each retried test as listed or not. A test counts as listed when its
+method name is on this page, or begins with a name this page shortens with `...`: a retried `A_plan_run_with_parallel_3_ends_with_the_same_data...`
+is listed by the entry `A_plan_run_with_parallel_3...`. The promotion run, twice a day, is the full run these rules count.
+
 | Test | Signature of the failure | First seen | Fix |
 | --- | --- | --- | --- |
 | `ConsoleHousekeepingTests.A_console_runs_retention_and_a_snapshot_of_its_state...(engine: "mssql")` (any test that migrates a new state database on the testenv SQL Server) | `SqlException: Execution Timeout Expired` (`Unknown error 258`) at `SqlTransaction.Commit()` in `StateMigrator.InTransaction` | 2026-11-28 | none yet: the SQL Server container was slow to write its log on the runner (`docs/ci-lessons.md`, Infrastructure). Task to file: keep the testenv SQL Server's data and log on `tmpfs` in CI, or limit how many state databases the Server suite creates at once |

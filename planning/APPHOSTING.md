@@ -161,6 +161,15 @@ with a keytab is untested.
 - SANDBOX: the child processes of APPHOSTING-7 run app code, which is author code; SANDBOX's open design "Later" runs them in a process sandbox.
 - CERTIFICATES: renewing the certificate of a name on the list is CERTIFICATES-8; importing one uses CERTIFICATES-3's importer.
 
+## Open designs
+
+### Docs and code that disagree about app instances
+
+Found while writing `docs/hosted-pages.md` (moved from ENDPOINTS); both are settled by APPHOSTING-4:
+
+- `docs/formats.json` has no entry for `app-instance`, although the definition kind is stored with format 2 when the instance has addresses (format 1 otherwise; `AppInstanceStore.InstanceKind`). APPHOSTING-4 adds the entry when it changes the format.
+- `apps instance-save` has `--name`, `--app`, `--pin`, `--title`, `--setting` and `--bind` and no flag for a host binding, so one is set only through `PUT /api/v1/app-instances/{name}` or the Apps screen. Open: whether the command takes the binding's name.
+
 ## Shared areas touched
 
 - `DbDataKit.Apps.*`, `DbDataKit.Identity`, `DbDataKit.Hosting.Certificates`, `DbDataGateway.Server` hosting.

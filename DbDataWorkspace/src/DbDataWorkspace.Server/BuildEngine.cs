@@ -8,7 +8,7 @@ namespace DbDataWorkspace.Server;
 /// Build's engine in this process, for the <c>build</c> kind: each call runs Build's own command on the draft's folder (<see cref="ProjectCommands"/>). It is wired here, not in the Workspace's engine library, because Build's
 /// engine opens databases and that library is reached by the serving modules; these calls read no variable of the environment, so no login is at hand and none of them opens a connection.
 /// </summary>
-public sealed class InProcessBuildEngine : IBuildEngine
+internal sealed class InProcessBuildEngine : IBuildEngine
 {
     private static BuildAnswer Of(CommandOutcome result) => new(result.Exit, result.Document);
 
@@ -32,7 +32,11 @@ public sealed class InProcessBuildEngine : IBuildEngine
     public BuildAnswer ShowPlan(string root, string? plan, string? connection, CancellationToken cancellationToken) => Of(ProjectCommands.ShowPlan(root, plan, connection, cancellationToken));
     public BuildAnswer NewView(string view, string root, string name, string? title, CancellationToken cancellationToken) => Of(ProjectCommands.NewView(ViewKindOf(view), root, name, title, cancellationToken));
     public BuildAnswer ValidateViews(string view, string root, IReadOnlyList<string> files, CancellationToken cancellationToken) => Of(ProjectCommands.ValidateViews(ViewKindOf(view), root, files, cancellationToken));
-    public BuildAnswer Seed(string root, int seed, int? scale, string? file, CancellationToken cancellationToken) => Of(ProjectCommands.Seed(root, seed, scale, file, cancellationToken));
+    public BuildAnswer Seed(string root, string scratch, int seed, int? scale, CancellationToken cancellationToken)
+    {
+        Directory.CreateDirectory(scratch);
+        return Of(ProjectCommands.Seed(root, seed, scale, Path.Combine(scratch, IBuildEngine.SampleDataFile), cancellationToken));
+    }
 
     /// <summary>The line of <c>server.yaml</c> that sets how long one call of Build's engine may run: a whole number of seconds from 5 to 3600.</summary>
     public const string TimeLimitKey = "build_time_limit_seconds";
