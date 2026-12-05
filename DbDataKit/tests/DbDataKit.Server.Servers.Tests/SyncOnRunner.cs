@@ -259,10 +259,8 @@ internal sealed class SyncOnRunner : IAsyncDisposable
 
         var consoleCode = Programs.CodeIn(await RealProcess.RunAsync(runner, "server", "pair", "--repo", RunnerDirectory, "--max-role", "admin"));
         var syncClientCode = Programs.CodeIn(await RealProcess.RunAsync(runner, "server", "pair", "--repo", RunnerDirectory, "--max-role", "admin"));
-        RunnerUrl = new Uri($"https://127.0.0.1:{Programs.FreePort()}");
-        RunnerProcess = RealProcess.Start(runner, ["server", "run", "--repo", RunnerDirectory, "--listen", RunnerUrl.AbsoluteUri.TrimEnd('/')], environment: environment);
+        (RunnerProcess, RunnerUrl) = await RealProcess.StartRunnerAsync(runner, RunnerDirectory, environment: environment);
         started.Add(RunnerProcess);
-        await RunnerProcess.WaitUntilAsync(new Uri(RunnerUrl, "/health"), TimeSpan.FromSeconds(90));
         RunnerId = (await instances.PairAsync(RunnerUrl, consoleCode, "Runner")).InstanceId;
 
         Step("runner is up");

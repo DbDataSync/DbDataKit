@@ -27,6 +27,7 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
     private PairableServer serverA = null!, serverB = null!;
     private UserRecord ada = null!, bob = null!;
     private string homeUrl = null!;
+    private OidcClients clients = null!;
     private WebApplication homeApp = null!, appB = null!;
     private HomeDirectory directory = null!;
     private readonly List<string> endedAtHome = [];
@@ -53,41 +54,34 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
     {
         Directory.CreateDirectory(root);
         // the identity home
-        var homePort = FreePort();
-        homeUrl = $"http://127.0.0.1:{homePort}";
         var db = StateDatabase.OpenModules(Path.Combine(root, "home.db"), DbDataKit.Identity.IdentityHomeState.Modules);
         var users = new IdentityUserStore(db);
         directory = new HomeDirectory(db);
-        var clients = new OidcClients(db);
+        clients = new OidcClients(db);
         var keys = new SigningKeys(db, new Mask());
-        var provider = new OpenIdProvider(db, users, directory, clients, keys, homeUrl);
-        var builder = WebApplication.CreateSlimBuilder();
-        builder.WebHost.UseUrls(homeUrl);
-        homeApp = builder.Build();
-        // the home's own session is the header here; ending it is noting that the home was asked to
-        homeApp.MapOpenIdProvider(provider, keys, new OpenIdHostOptions(c => c.Request.Headers["X-Signed-In-User"].FirstOrDefault(), EndSession: c =>
+        homeApp = await TestPorts.StartAsync(() =>
         {
-            lock (endedAtHome) endedAtHome.Add(c.Request.Headers["X-Signed-In-User"].FirstOrDefault() ?? "");
-            return Task.CompletedTask;
-        }));
-        await homeApp.StartAsync();
+            homeUrl = $"http://127.0.0.1:{FreePort()}";
+            var provider = new OpenIdProvider(db, users, directory, clients, keys, homeUrl);
+            var builder = WebApplication.CreateSlimBuilder();
+            builder.WebHost.UseUrls(homeUrl);
+            var app = builder.Build();
+            // the home's own session is the header here; ending it is noting that the home was asked to
+            app.MapOpenIdProvider(provider, keys, new OpenIdHostOptions(c => c.Request.Headers["X-Signed-In-User"].FirstOrDefault(), EndSession: c =>
+            {
+                lock (endedAtHome) endedAtHome.Add(c.Request.Headers["X-Signed-In-User"].FirstOrDefault() ?? "");
+                return Task.CompletedTask;
+            }));
+            return app;
+        });
         started.Add(homeApp);
         home = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
 
         // two consoles, each with a server of its own and a client registered at the home
-        var portA = FreePort();
-        var portB = FreePort();
-        var (idA, secretA) = Register("Console A", $"https://localhost:{portA}");
-        var (idB, secretB) = Register("Console B", $"https://localhost:{portB}");
-        (OidcClient Client, string? Secret) Register(string name, string origin)
-        {
-            var made = clients.Register(name, [origin + ConsoleFederation.CallbackPath], confidential: true, postLogoutRedirectUris: [origin + "/"]);
-            return (made.Client, made.Secret);
-        }
         serverA = await PairableServer.StartAsync(instanceId: ServerAId);
         serverB = await PairableServer.StartAsync(instanceId: ServerBId);
-        appA = await StartConsole("a", portA, idA.ClientId, secretA!, "console-a", clockA);
-        appB = await StartConsole("b", portB, idB.ClientId, secretB!, "console-b", clockB);
+        (appA, var portA) = await StartConsole("a", "Console A", "console-a", clockA);
+        (appB, var portB) = await StartConsole("b", "Console B", "console-b", clockB);
         consoleA = ConsoleClient(portA);
         consoleB = ConsoleClient(portB);
         await appA.Services.GetRequiredService<ConsoleInstances>().PairAsync(serverA.Url, serverA.NewCodeWith(ServerRole.Admin | ServerRole.Operator | ServerRole.Author | ServerRole.Approver), "Server A", default);
@@ -104,15 +98,31 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
         // Bob has an account at the home and no role on either console
     }
 
-    private async Task<WebApplication> StartConsole(string name, int port, string clientId, string secret, string appId, TimeProvider clock)
+    /// <summary>
+    /// A console on a port of its own whose client is registered at the home for that port's address. A start that loses the port to another program
+    /// removes the client it registered, so the home keeps one client for the console, and starts again on a new port with a new one.
+    /// </summary>
+    private async Task<(WebApplication App, int Port)> StartConsole(string name, string clientName, string appId, TimeProvider clock)
     {
         var directory = Path.Combine(root, name);
         Directory.CreateDirectory(directory);
-        var listen = new Uri($"https://localhost:{port}");
-        var app = ConsoleHost.Build(new ConsoleSettings(directory, listen, Home: new IdentityHomeSettings(new Uri(homeUrl), clientId, secret, appId)), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services => services.AddSingleton(clock));
-        await app.StartAsync();
-        started.Add(app);
-        return app;
+        var console = await TestPorts.StartAsync(
+            () =>
+            {
+                var port = FreePort();
+                var origin = $"https://localhost:{port}";
+                var (client, secret) = clients.Register(clientName, [origin + ConsoleFederation.CallbackPath], confidential: true, postLogoutRedirectUris: [origin + "/"]);
+                var app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri(origin), Home: new IdentityHomeSettings(new Uri(homeUrl), client.ClientId, secret!, appId)), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services => services.AddSingleton(clock));
+                return (App: app, Port: port, client.ClientId);
+            },
+            attempt => attempt.App.StartAsync(),
+            async attempt =>
+            {
+                clients.Remove(attempt.ClientId);
+                await attempt.App.DisposeAsync();
+            });
+        started.Add(console.App);
+        return (console.App, console.Port);
     }
 
     private static HttpClient ConsoleClient(int port) =>

@@ -119,10 +119,9 @@ public sealed class JoinByTokenTests
             var runnerPair = await InviteAsync(cli, consoleDirectory, consoleUrl, "runner");
             var said = await RealProcess.RunAsync(Programs.Runner, [.. runnerPair, "--repo", runnerDirectory]);
             Assert.Contains("Start the server to join: dbdatarunner server run --repo", said);
-            var runnerPort = Programs.FreePort();
-            var runner = RealProcess.Start(Programs.Runner, ["server", "run", "--repo", runnerDirectory, "--listen", $"https://127.0.0.1:{runnerPort}"]);
+            var (runner, runnerUrl) = await RealProcess.StartRunnerAsync(Programs.Runner, runnerDirectory);
             started.Add(runner);
-            var runnerListed = await ListedAsync(registry, i => i.Url.Port == runnerPort, runner);
+            var runnerListed = await ListedAsync(registry, i => i.Url.Port == runnerUrl.Port, runner);
             // the console lists the server before it answers the join; the server deletes its request once it has the answer
             for (var wait = 0; wait < 120 && File.Exists(Path.Combine(runnerDirectory, JoinRequestFile.FileName)); wait++) await Task.Delay(250);
             Assert.False(File.Exists(Path.Combine(runnerDirectory, JoinRequestFile.FileName)));
@@ -131,10 +130,13 @@ public sealed class JoinByTokenTests
             var workspaceDirectory = Path.Combine(root, "workspace");
             Directory.CreateDirectory(workspaceDirectory);
             await RealProcess.RunAsync(Workspace, [.. await InviteAsync(cli, consoleDirectory, consoleUrl, "workspace"), "--repo", workspaceDirectory]);
-            var workspacePort = Programs.FreePort();
-            var workspace = RealProcess.Start(Workspace, ["server", "run", "--repo", workspaceDirectory, "--listen", $"https://127.0.0.1:{workspacePort}"]);
+            var (workspace, workspaceUrl) = await RealProcess.StartOnFreePortsAsync(
+                () => new Uri($"https://127.0.0.1:{Programs.FreePort()}"),
+                url => RealProcess.Start(Workspace, ["server", "run", "--repo", workspaceDirectory, "--listen", url.AbsoluteUri.TrimEnd('/')]),
+                url => new Uri(url, "/health"),
+                TimeSpan.FromSeconds(90));
             started.Add(workspace);
-            var workspaceListed = await ListedAsync(registry, i => i.Url.Port == workspacePort, workspace);
+            var workspaceListed = await ListedAsync(registry, i => i.Url.Port == workspaceUrl.Port, workspace);
 
             // the Gateway: the console calls it back on its management listener
             var gatewayDirectory = Path.Combine(root, "gateway");
@@ -142,13 +144,10 @@ public sealed class JoinByTokenTests
             File.WriteAllText(Path.Combine(gatewayDirectory, "config", "server.yaml"), "schemaVersion: 2\ntls: { mode: selfSigned }\n");
             File.WriteAllText(Path.Combine(gatewayDirectory, "config", "gateway", "auth.yaml"), "jwt:\n  signingKey: servers-e2e-signing-key-0123456789abcdef\n  audience: api://servers-e2e\n");
             await RealProcess.RunAsync(Programs.Gateway, [.. await InviteAsync(cli, consoleDirectory, consoleUrl, "gateway"), "--repo", gatewayDirectory]);
-            var management = Programs.FreePort();
-            var gateway = RealProcess.Start(Programs.Gateway, ["server", "run", $"--Gateway:DataDirectory={gatewayDirectory}", $"--Gateway:FlightSql:Listen=https://127.0.0.1:{Programs.FreePort()}", $"--Gateway:Public:Listen=https://127.0.0.1:{Programs.FreePort()}",
-                "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{management}", "--Gateway:Management:LocalChannel=false"]);
-            started.Add(gateway);
-            var gatewayListed = await ListedAsync(registry, i => i.Url.Port == management, gateway);
             // the Gateway joins before its listeners start, on a listener that answers only the console's call back: it serves once that one has stopped
-            await gateway.WaitUntilAsync(new Uri($"https://127.0.0.1:{management}/health"), TimeSpan.FromSeconds(90));
+            var (gateway, management) = await RealProcess.StartGatewayAsync(gatewayDirectory, health: "/health");
+            started.Add(gateway);
+            var gatewayListed = await ListedAsync(registry, i => i.Url.Port == management.Port, gateway);
 
             // each listed with the address and certificate it reported, and the console's calls succeed through that pin
             foreach (var (listed, product) in new[] { (runnerListed, "dbdatarunner"), (workspaceListed, "dbdataworkspace"), (gatewayListed, "dbdatagateway") })
@@ -174,9 +173,9 @@ public sealed class JoinByTokenTests
             var secondDirectory = Path.Combine(root, "runner-2");
             Directory.CreateDirectory(secondDirectory);
             await RealProcess.RunAsync(Programs.Runner, [.. runnerPair, "--repo", secondDirectory]);
-            var second = RealProcess.Start(Programs.Runner, ["server", "run", "--repo", secondDirectory, "--listen", $"https://127.0.0.1:{Programs.FreePort()}"]);
+            var (second, exited) = await RealProcess.StartUntilItEndsAsync(
+                () => RealProcess.Start(Programs.Runner, ["server", "run", "--repo", secondDirectory, "--listen", $"https://127.0.0.1:{Programs.FreePort()}"]), TimeSpan.FromSeconds(90));
             started.Add(second);
-            var exited = await second.WaitForExitAsync(TimeSpan.FromSeconds(90));
             Assert.True(exited == 1, $"the second Runner exited {exited}:\n{second.Output}");
             Assert.Contains("join step", second.Output);
             Assert.Contains("already used", second.Output);

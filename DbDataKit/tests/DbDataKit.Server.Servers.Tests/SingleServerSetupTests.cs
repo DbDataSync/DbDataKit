@@ -87,7 +87,6 @@ public sealed class SingleServerSetupTests
     [Fact]
     public async Task One_run_registers_starts_and_joins_the_four_services_a_second_has_nothing_to_do_and_a_failed_start_is_named_and_finished_later()
     {
-        var root = Path.Combine(Path.GetTempPath(), "ddk-single-server-" + Guid.NewGuid().ToString("N")[..8]);
         var console = Built("DbDataKit/src/DbDataKit.Server", "dbdatakit.dll");
         var programs = new Dictionary<SuiteService, string>
         {
@@ -96,27 +95,31 @@ public sealed class SingleServerSetupTests
             [SuiteServices.Runner] = Programs.Runner,
             [SuiteServices.Workspace] = Built("DbDataWorkspace/src/DbDataWorkspace.Server", "dbdataworkspace.dll"),
         };
-        var members = SuiteServices.All.Select(s => new SetupMember(s, programs[s], Path.Combine(root, s.DataFolder), NamedDataFolder: true)).ToList();
 
-        // each service's address configured in its own settings, as a person or a compose file sets it: a port of this test's own, never the suite's
-        // ports another test or program on this machine may hold
-        var ports = SuiteServices.All.ToDictionary(s => s, _ => Programs.FreePort());
-        foreach (var member in members)
-        {
-            var settings = Path.Combine(member.DataFolder, member.Service.SettingsFile);
-            Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
-            await File.WriteAllTextAsync(settings, member.Service == SuiteServices.Gateway
-                ? $"schemaVersion: 2\nflightsql: {{ listen: https://127.0.0.1:{Programs.FreePort()} }}\npublic: {{ listen: https://127.0.0.1:{Programs.FreePort()} }}\nmanagement: {{ enabled: true, listen: https://127.0.0.1:{ports[member.Service]}, localChannel: false }}\n"
-                : $"listen: https://127.0.0.1:{ports[member.Service]}\n");
-        }
-
-        await using var host = new ProcessHost();
-        var consoleFolder = members[0].DataFolder;
-        var setup = new SingleServerSetup(host, new ConsoleSingleServer(consoleFolder));
+        // one run: the four reach their last stage, the console lists the three servers, the summary has the console's address and the setup link.
+        // A port of the settings that another program binds before its service does fails that service's ports step, so the run is made again in a new
+        // folder on new ports (a held port is the test's own case further down, on the Runner's port once it is known to be the Runner's).
+        string root = null!;
+        List<SetupMember> members = null!;
+        Dictionary<SuiteService, int> ports = null!;
+        ProcessHost host = null!;
+        SingleServerSetup setup = null!;
         try
         {
-            // one run: the four reach their last stage, the console lists the three servers, the summary has the console's address and the setup link
-            var (exit, output) = await SetUpAsync(setup, members);
+            int exit;
+            string output;
+            for (var attempt = 1; ; attempt++)
+            {
+                (root, members, ports) = await ArrangeAsync(programs);
+                host = new ProcessHost();
+                setup = new SingleServerSetup(host, new ConsoleSingleServer(members[0].DataFolder));
+                (exit, output) = await SetUpAsync(setup, members);
+                if (exit == 0 || attempt == DbDataKit.Testing.TestPorts.Attempts || !LostAPort(output, host)) break;
+                await host.DisposeAsync();
+                TestFolders.Delete(root);
+            }
+
+            var consoleFolder = members[0].DataFolder;
             Assert.True(exit == 0, Diagnose(output, host));
             var lines = output.ReplaceLineEndings("\n");
             Assert.Contains("dbdatakit        registered · started · listening\n", lines);
@@ -176,10 +179,35 @@ public sealed class SingleServerSetupTests
         }
         finally
         {
-            await host.DisposeAsync();
-            TestFolders.Delete(root);
+            if (host is not null) await host.DisposeAsync();
+            if (root is not null) TestFolders.Delete(root);
         }
     }
+
+    /// <summary>
+    /// A folder of the test's own with each service's data folder, and each service's address configured in its own settings, as a person or a
+    /// compose file sets it: a port of this test's own, never the suite's ports another test or program on this machine may hold.
+    /// </summary>
+    private static async Task<(string Root, List<SetupMember> Members, Dictionary<SuiteService, int> Ports)> ArrangeAsync(Dictionary<SuiteService, string> programs)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "ddk-single-server-" + Guid.NewGuid().ToString("N")[..8]);
+        var members = SuiteServices.All.Select(s => new SetupMember(s, programs[s], Path.Combine(root, s.DataFolder), NamedDataFolder: true)).ToList();
+        var ports = SuiteServices.All.ToDictionary(s => s, _ => Programs.FreePort());
+        foreach (var member in members)
+        {
+            var settings = Path.Combine(member.DataFolder, member.Service.SettingsFile);
+            Directory.CreateDirectory(Path.GetDirectoryName(settings)!);
+            await File.WriteAllTextAsync(settings, member.Service == SuiteServices.Gateway
+                ? $"schemaVersion: 2\nflightsql: {{ listen: https://127.0.0.1:{Programs.FreePort()} }}\npublic: {{ listen: https://127.0.0.1:{Programs.FreePort()} }}\nmanagement: {{ enabled: true, listen: https://127.0.0.1:{ports[member.Service]}, localChannel: false }}\n"
+                : $"listen: https://127.0.0.1:{ports[member.Service]}\n");
+        }
+
+        return (root, members, ports);
+    }
+
+    /// <summary>The run failed because a service lost one of its configured ports to another program: its start failed at the ports step.</summary>
+    private static bool LostAPort(string output, ProcessHost host) =>
+        Diagnose(output, host) is var said && (said.Contains("ports step", StringComparison.Ordinal) || said.Contains("address already in use", StringComparison.OrdinalIgnoreCase));
 
     private static string Diagnose(string output, ProcessHost host) =>
         output + "\n" + string.Join("\n", SuiteServices.All.Select(s => $"--- {s.Program}\n{host.OutputOf(s)}"));

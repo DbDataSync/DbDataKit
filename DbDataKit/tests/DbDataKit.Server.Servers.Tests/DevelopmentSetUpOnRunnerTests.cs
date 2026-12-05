@@ -40,9 +40,7 @@ public sealed class DevelopmentSetUpOnRunnerTests
             var runnerDirectory = Path.Combine(root, "runner");
             Directory.CreateDirectory(runnerDirectory);
             var code = Programs.CodeIn(await RealProcess.RunAsync(runner, "server", "pair", "--repo", runnerDirectory, "--max-role", "admin"));
-            var runnerUrl = new Uri($"https://127.0.0.1:{Programs.FreePort()}");
-            runnerProcess = RealProcess.Start(runner, ["server", "run", "--repo", runnerDirectory, "--listen", runnerUrl.AbsoluteUri.TrimEnd('/'), "--channels", "prod,dev"]);
-            await runnerProcess.WaitUntilAsync(new Uri(runnerUrl, "/health"), TimeSpan.FromSeconds(90));
+            (runnerProcess, var runnerUrl) = await RealProcess.StartRunnerAsync(runner, runnerDirectory, ["--channels", "prod,dev"]);
 
             // the Workspace server, paired with the console only; any request that carries the login fails
             var workspaceDirectory = Path.Combine(root, "workspace");
