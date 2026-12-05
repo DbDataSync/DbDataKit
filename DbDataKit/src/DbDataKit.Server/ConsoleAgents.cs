@@ -417,7 +417,12 @@ public sealed class ConsoleAgents
 
     // ---- conversations ----
 
-    public async Task<(ConversationRow? Conversation, string? Problem)> StartAsync(string agentName, string person, string personName, string? title, BuildTarget? build = null, CancellationToken cancellation = default, Action<ToolCall, ToolOutcome>? observe = null)
+    /// <summary>
+    /// Starts a conversation of an agent as a person. <paramref name="answer"/>, for an evaluation, answers the agent's operations instead of running them (the case's fixtures): the operations are then
+    /// the ones the console knows now, and no server is asked for its list.
+    /// </summary>
+    public async Task<(ConversationRow? Conversation, string? Problem)> StartAsync(string agentName, string person, string personName, string? title, BuildTarget? build = null, CancellationToken cancellation = default, Action<ToolCall, ToolOutcome>? observe = null,
+        Func<AgentTool, AgentTool>? answer = null)
     {
         if (PolicyProblem() is { } unreadable) return (null, unreadable);
         // an agent that works on a Build project asks the server for what it may use, as the person, before its definition is read (a tool it names is checked against that list)
@@ -440,7 +445,7 @@ public sealed class ConsoleAgents
         if (model is null) return (null, $"No model is bound to the slot '{definition.ModelSlot}'. Model providers are connections bound to a slot per channel; until that exists in this install, no conversation can start.");
 
         // the operations the console's MCP endpoint offers, of which the agent is given those its definition names
-        var operations = await _operations.OfferedAsync(cancellation);
+        var operations = answer is null ? await _operations.OfferedAsync(cancellation) : _operations.Known();
 
         var version = KnowledgeItemLoader.HashOf(detail.Yaml)[..12];
         var id = $"c-{Guid.NewGuid():N}"[..14];
@@ -465,6 +470,8 @@ public sealed class ConsoleAgents
         }
         var tools = OperationTools.From(named, pipeline, CallerFor, OperationTools.Approver(_desk.ApproverFor(id), context, new StateConversationLog(_store, person, agentName, version, "console")), new OperationSession()).ToList();
         if (build is not null && _relay is not null) tools.AddRange(BuildAgentTools.Tools(_relay, build, live, buildWanted, () => PersonNow(person)));
+        // an evaluation's case answers the agent's operations: nothing runs on the console or a server
+        if (answer is not null) tools = [.. tools.Select(answer)];
         var skills = new SkillCatalog(Skills().Where(s => definition.Skills.Contains(s.Skill.Name, StringComparer.Ordinal)).Select(s => s.Skill));
         var log = new StateConversationLog(_store, person, agentName, version, "console");
         if (definition.Skills.Count > 0) tools.Add(skills.Tool(context, log));
