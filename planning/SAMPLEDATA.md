@@ -46,7 +46,8 @@ sync definition. The same sample data stands in for real data where an agent or 
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SAMPLEDATA-4 | A replication runs on its sample source tables with no live system: sample source tables in, target rows out. The source tables are filled as the Sample tab of a sync project fills them ("Sync projects' source tables", "What exists today"); the replication then runs with its source connection replaced by a `duckdb` connection on a file of them and its target by a second DuckDB file, the engine's `RunExecutor` with a SQLite state in a temporary folder (as `DbDataSync/tests/DbDataSync.TaskRunner.Tests/RunExecutorTests.cs` builds one), and the target's rows are read back and shown on the Sample tab. Where the engine runs and what writes the DuckDB target wait for SAMPLEDATA-P17. | none | M | A test runs a replication on sample data and checks the target rows, in CI |
+| SAMPLEDATA-4 | A replication runs on its sample source tables with no live system: sample source tables in, target rows out. The source tables are filled as the Sample tab of a sync project fills them ("Sync projects' source tables", "What exists today"); the replication then runs with its source connection replaced by a `duckdb` connection on a file of them and its target by a second DuckDB file, the engine's `RunExecutor` with a SQLite state in a temporary folder (as `DbDataSync/tests/DbDataSync.TaskRunner.Tests/RunExecutorTests.cs` builds one), and the target's rows are read back and shown on the Sample tab. The replication runs in the Workspace's process, on the draft as it is, through the shared engine (SAMPLEDATA-13). | SAMPLEDATA-13 | M | A test runs a replication on sample data and checks the target rows, in CI |
+| SAMPLEDATA-13 | Sync's engine becomes a shared library the Workspace calls: `RunExecutor` and the drivers it composes move from `DbDataSync/src` to `Shared/src/DbDataKit.Sync.Engine` (tests to `Shared/tests/DbDataKit.Sync.Engine.Tests`), the program `DbDataSync.TaskRunner` keeps only its entry; Sync's DuckDB driver gets the generic staging table and the `ChangeApply` and `DeleteInsert` writers, so a DuckDB file can be a replication's target. The old tests pass unchanged | CLI-4 | L | Sync's existing suites pass on the moved engine, and a test replicates from one DuckDB file into another, in CI |
 | SAMPLEDATA-5 | Sample deployments of a build project: publishing a version from the Builds tab can choose "with sample data", a seed number and a scale. After the deploy it runs the operations package's `sample_data` with `replace` on each connection the project's mapped models are on, and the seeds as usual. A connection whose sample tables hold rows refuses that run with the tables and their counts (`confirm_replace`, "What exists today"); the panel shows that refusal plainly as the warning, asks for a second, explicit confirmation, in every channel, and runs again with those tables in `confirm_replace`. The deploy record keeps that it was a sample deployment with its seed and scale. | AUTHORING-1 | M | a test deploys a demo build project with sample data, and a browser story sees the warning and the second confirmation, in CI |
 | SAMPLEDATA-10 | The paste button of a Store entity's grid (`Shared/web/store-ui/README.md`, "The grid and pasted rows") also counts the values the paste clears: an empty cell of a row that is updated clears its value, and the button says so before anything is sent ("Update 3 rows, clearing 2 values") | none | S | a vitest of the paste grid: a paste of `EU \| Europe \| (empty) \| TRUE` over `EU \| Europe \| gold \| TRUE` shows "clearing 1 value"; the browser story of pasted rows checks the button's text, in CI |
 | SAMPLEDATA-11 | A pasted row whose key the Store cannot fill is marked before sending: when a key attribute has no default and is not generated, a row that leaves it empty (or a grid that does not show it) has its key cell marked "the key is needed to add or update a row", and the button does not send it; a key the Store fills is sent as it is now (`Shared/web/store-ui/README.md`, "The grid and pasted rows") | none | S | a vitest of the paste grid: an empty key with no default is marked and not sent, an empty key with a default is sent as an insert; in CI |
@@ -148,32 +149,6 @@ ones for an operation that reads data. **Open questions:** whether the substitut
 or generated per call from the model's structure; how a person sees that an answer was sample data.
 
 ## Proposed decisions
-
-### SAMPLEDATA-P17: where a replication runs on sample data, and what writes its DuckDB target (awaiting the owner)
-
-**Context.** The Sample tab of a sync project fills a replication's source tables with sample rows in the Workspace server's process. Running the
-replication on them needs two things that do not exist. The engine (`RunExecutor`, in the program `DbDataSync.TaskRunner`, and the drivers it
-composes, in `DbDataSync/src`) is a product's code, and the Workspace does not reference a product's assemblies; the rule is that code a second
-product needs moves to `Shared/src` first. And Sync's DuckDB driver is a source only: it has a reader and no staging or writer, so a second DuckDB
-file cannot be a replication's target today.
-
-**Scenario.** Ana samples the replication `orders` with seed 7 and scale 20 and wants to see the rows its mappings would write into
-`dw.public.orders`, with no database opened, before she publishes.
-
-**Options.**
-
-1. Move the engine into `Shared/src` (a library `DbDataKit.Sync.Engine` holding `RunExecutor` and the drivers it composes, the program keeping only
-   its entry), give the DuckDB driver the generic staging table and the `ChangeApply` and `DeleteInsert` writers, and run the replication in the
-   Workspace's process as the task row says. It follows the architecture's direction (the Workspace calls Sync as a library), and overlaps CLI-4,
-   which changes how the Runner hosts the engine. Size: L, a task of its own.
-2. Run it on a Runner as a task of the set (`sample-run`, beside `script-test`): the engine stays where it runs today, the package carries
-   `samples/`, the task makes the DuckDB source and target in its own folder and answers the target's first rows; the Sample tab starts it through
-   the console on a channel that is not production, as a script's Test does. It needs a build and a deploy before each run. Size: M, plus the
-   DuckDB writer.
-3. Do not run the replication: the Sample tab shows the source tables only, and a mapping's target is checked by the offline check as today.
-
-**Recommendation.** Option 1, after CLI-4: it gives an author the answer in a second on the draft as it is, and a Runner is not needed to try a
-mapping. It does not fit within SAMPLEDATA-4 (it moves another product's engine and changes its DuckDB driver), so SAMPLEDATA-4 waits for this answer.
 
 ## Needs from other subjects
 
