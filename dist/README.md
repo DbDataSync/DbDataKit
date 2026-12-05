@@ -222,13 +222,16 @@ stopped, so it can be configured first). Stable releases also keep the newest on
 `https://github.com/DbDataSync/DbDataKit/releases/download/<product>/dist/<product>.msi`.
 
 * **Upgrading** is installing a newer MSI over the old one: the service is stopped for the file copy, the registration is kept, and the service
-  is started again. Installing an older one over a newer one is refused. Settings and data (`%ProgramData%`) are never touched.
+  is started again. Installing an older one over a newer one is refused. Settings and data (`%ProgramData%`) are never touched. The installer
+  waits for the service to stop and to start for as long as the service says it is stopping or starting, with no limit of its own. If an upgrade
+  does not end, look at the service's state (`sc.exe query <service>`) and the installer's log (`msiexec /i <file>.msi /l*v install.log`).
 * **Removing** is Add/Remove Programs (or `msiexec /x`): the program folder, the service registration and the PATH entry go; settings and data stay.
 * **Properties:** `INSTALLSERVICE=0` installs the files and registers no service. `SKIPDOTNETCHECK=1` skips a product's check for the .NET 10 runtime.
 * **PATH:** a product whose `msi.addToPath` is set puts its folder on the machine PATH (open a new terminal).
 * **Built with wixl** (msitools, LGPL; `apt install wixl`), not the WiX toolset, by `dist/msi.py` from `dist.json`. `dist-msi-ci.yml` installs, upgrades,
   refuses a downgrade and removes each product's MSI on a Windows runner, so what is described here is what ran there. It runs only when started
-  by hand (`gh workflow run dist-msi-ci.yml --ref <branch>`).
+  by hand (`gh workflow run dist-msi-ci.yml --ref <branch>`). Each wait of its test script has a bound: an msiexec call 300 seconds, a start of the
+  service 120 seconds, and each phase's step 10 minutes in a job of 30, so a hang fails the run with a line naming what it waited for.
 * **Unsigned** today, so Windows shows "Unknown publisher" and SmartScreen may warn. Signing needs a certificate.
 * **With the other routes:** all of them install to the same folder, so use one per machine. `install.ps1` leaves no Add/Remove Programs entry;
   installing the MSI over it is fine.

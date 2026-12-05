@@ -716,6 +716,9 @@ The Windows legs then run for each suite that builds or tests the sensitive code
   every Windows leg.
 - A change to a workflow's `windows-latest` job runs that suite's Windows leg; a change to its Linux job does not.
 
+Build's `runtime package` job has a `win-x64` leg, which a pull request runs for every Windows-sensitive change that reaches Build, a change to a
+shared library Build references included. It takes about 4 minutes.
+
 The Sandbox wslc check runs only on Windows, so a pull request runs it only for its own Windows-sensitive files (the sandbox libraries, the
 launcher, the probe and the Runner's sandboxed task code). The label `ci:full` runs every Windows leg. The run's summary table gives the reason
 for each suite's Windows legs in its last column.
