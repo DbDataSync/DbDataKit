@@ -1266,7 +1266,9 @@ fast machine it is time the job spends doing nothing. The ways to wait:
   done, and `TicksAsync(2, due: when)` waits for the time a schedule names first. The console's tests wait the same way on a paired Runner
   (`PairedRunner.StagingPassesAsync`).
 - **A status read again until it changes**, every 100 ms or so, under a deadline that only a failure reaches (30 to 90 s): a role refreshed at
-  the identity home, a file the service writes, a run's outcome.
+  the identity home, a file the service writes, a run's outcome, a session the engine lists (Build's conformance tests wait until a hook's
+  pause runs in `pg_stat_activity` or `sys.dm_exec_requests` before they start a second command against the held lock; Sync's target tests
+  wait until a session they killed has left that list).
 - **A fake clock.** A store whose expiry or lease reads the state database's clock is opened with a `FakeTimeProvider`, and the test advances it
   (`GatewayState.Open(dir, time: clock)` for the MCP approvals' expiry). Two stamps that must differ come from a clock the test moves too:
   Sync's state tests open the state database on a `SteppingClock`, which moves on one microsecond at each read and by `Advance(...)` where the

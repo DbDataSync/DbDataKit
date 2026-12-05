@@ -79,7 +79,7 @@ public sealed class ProcessLimitsTests
             string? line;
             do { line = child.StandardOutput.ReadLine(); } while (line is not null && line != "ready");
             Assert.Equal("ready", line);
-            Thread.Sleep(300);
+            Thread.Sleep(300);   // on purpose: several samples of the limit pass and none ends the child, which no event says
             Assert.False(child.HasExited);
             Assert.False(handle.Exceeded);
             Assert.Null(handle.ExceededReason);

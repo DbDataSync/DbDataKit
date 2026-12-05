@@ -11,6 +11,17 @@ public class PoolTests
         public void Advance(TimeSpan by) => _now += by;
     }
 
+    /// <summary>Reads <paramref name="condition"/> again until it holds, for up to 30 s.</summary>
+    private static async Task UntilAsync(Func<bool> condition, string what)
+    {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        while (!condition())
+        {
+            if (DateTimeOffset.UtcNow > deadline) throw new TimeoutException($"Timed out waiting for {what}.");
+            await Task.Delay(10);
+        }
+    }
+
     private static (ConnectionPool Pool, List<FakeConnection> Made) Make(ConnectionPoolOptions? o = null)
     {
         var made = new List<FakeConnection>();
@@ -45,7 +56,7 @@ public class PoolTests
         var holder = await gate.EnterAsync("other");
         using var cts = new CancellationTokenSource();
         var waiter = gate.EnterAsync("alice", cts.Token).AsTask(); // has alice's slot, waits on the global one
-        await Task.Delay(50);
+        await UntilAsync(() => gate.Waiting == 1, "alice waiting on the global slot");
         cts.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await waiter);
         holder.Dispose();
@@ -93,9 +104,8 @@ public class PoolTests
         var (pool, _) = Make(new() { MaxConcurrency = 1, AcquireTimeout = TimeSpan.FromSeconds(5) });
         var first = await pool.AcquireAsync();
         var waiter = pool.AcquireAsync().AsTask();
-        await Task.Delay(50);
+        await UntilAsync(() => pool.Metrics.Waiting == 1, "the second acquire waiting");
         Assert.False(waiter.IsCompleted);
-        Assert.Equal(1, pool.Metrics.Waiting);
         await first.DisposeAsync();
         await using var second = await waiter;
         Assert.NotNull(second.Connection);
@@ -216,7 +226,7 @@ public class PoolTests
             int n = Interlocked.Increment(ref current);
             int p;
             while (n > (p = Volatile.Read(ref peak)) && Interlocked.CompareExchange(ref peak, n, p) != p) { }
-            await Task.Delay(5);
+            await Task.Delay(5);   // on purpose: the connection is held a moment, so the acquires overlap
             Interlocked.Decrement(ref current);
         }));
         Assert.InRange(peak, 1, 3);

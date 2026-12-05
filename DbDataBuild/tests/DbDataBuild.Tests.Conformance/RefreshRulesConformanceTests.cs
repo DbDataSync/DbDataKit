@@ -166,7 +166,7 @@ public partial class ApplyConformanceTests
 
             await engine.ExecAsync("INSERT INTO staging.orders VALUES (4, 40.00)");
             var slow = Task.Run(() => run.Cli("connection", "refresh", name, "q"));
-            await Task.Delay(2500);                                                                                // the first is inside the hook of s_slow, holding its lock
+            await UntilPausedAsync(engine, name, () => slow.IsCompleted);                                          // the first is inside the hook of s_slow, holding its lock
             var busy = run.Cli("connection", "refresh", name, "q");
             Ok(busy, "a refresh that finds a load busy");                                                              // a busy skip is not a failure
             Assert.Contains("skipped: marts.s_slow.default (busy)", busy.Out);

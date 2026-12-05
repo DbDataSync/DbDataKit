@@ -245,7 +245,7 @@ internal sealed class DuckFlightSqlServer(InProcessFlightSqlServer.ServerState s
         try
         {
             lock (state.Gate) state.MostConcurrent = Math.Max(state.MostConcurrent, now);
-            // a statement that is meant to be slow (a test of the call's deadline, or of how many run together)
+            // on purpose: a statement that is meant to be slow (a test of the call's deadline, or of how many run together)
             if (record && sql.Contains("/*slow*/", StringComparison.Ordinal)) await Task.Delay(TimeSpan.FromSeconds(20), ct);
             if (record && sql.Contains("\"slow", StringComparison.Ordinal)) await Task.Delay(TimeSpan.FromSeconds(1.5), ct);       // a table named slow*: it takes a second and a half to answer
             lock (state.Gate)
