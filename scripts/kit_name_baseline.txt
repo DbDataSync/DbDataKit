@@ -42,4 +42,3 @@ planning/SANDBOX.md: 4
 planning/CODECLEANUP.md: 8
 
 # A row of another subject names the CI job `kit / test (windows-latest)`, now `console / test (windows-latest)`; its subject renames it.
-planning/CI.md: 1
