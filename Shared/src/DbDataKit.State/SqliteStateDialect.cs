@@ -7,8 +7,8 @@ namespace DbDataKit.State;
 /// The default engine, and the only one that needs a retry loop.
 /// <para>
 /// Everything here is what the state store did before phase 63 gave it a choice of engine — the SQL
-/// this renders is the SQL that was hand-written, so an existing SQLite state database is opened and
-/// used exactly as it always was.
+/// this renders is the SQL that was hand-written, so an existing SQLite state database is read and
+/// written with the same statements as before.
 /// </para>
 /// </summary>
 public sealed class SqliteStateDialect : StateDialect
@@ -78,21 +78,31 @@ public sealed class SqliteStateDialect : StateDialect
     }
 
     /// <summary>
-    /// Deliberately not WAL mode: WAL relies on a shared-memory (-shm) file to coordinate multiple
-    /// processes reading/writing the same database, which needs working mmap + POSIX file-locking
-    /// semantics between those processes. In this project's sandboxed dev environment that
-    /// coordination was observed to be unreliable across the API process and its spawned
-    /// DbDataSync.TaskRunner child processes. The default rollback-journal mode uses plain file locking
-    /// instead — slower under contention, but that is exactly what busy_timeout and the retry loop
-    /// exist to absorb, and it does not depend on shared-memory coordination working correctly on
-    /// every deployment filesystem.
+    /// The settings of every connection to a state file: a 5-second busy timeout, the write-ahead log (WAL) and <c>synchronous = NORMAL</c>.
+    /// <para>
+    /// With the rollback journal, a reader holds a lock that keeps a writer from committing, and every commit flushes the journal and the file to
+    /// disk. Each store call opens a connection of its own, so on Windows, where a flush takes tens of milliseconds, a server's loops and its API
+    /// calls queue behind each other: on a GitHub Windows runner one store write took about 35 ms alone, and with four writers and two readers on
+    /// one file a write waited up to 5 s and a read up to 1.3 s. In WAL mode readers and the writer do not block each other, and with
+    /// <c>synchronous = NORMAL</c> a commit appends to the log without a flush (the log is flushed when its pages are copied into the file). The
+    /// same load then waited at most about 0.35 s per write and 0.3 s per read. A crash of the program loses nothing; a power cut or a crash of
+    /// the operating system can lose the last commits, never the file's consistency.
+    /// </para>
+    /// <para>
+    /// The journal mode is stored in the file, so a file made with the rollback journal is switched the first time it is opened; a read-only
+    /// connection leaves the file as it is. The processes that share a file in WAL mode share the log's index through the <c>-shm</c> file beside
+    /// it, so they run on one machine, as the suite's services and the processes they start do.
+    /// </para>
     /// </summary>
     public override void OnConnectionOpened(DbConnection connection)
     {
         using var pragma = connection.CreateCommand();
-        pragma.CommandText = "PRAGMA busy_timeout = 5000;" + (StateDatabase.SqliteMeasure?.Pragmas ?? "");
+        pragma.CommandText = "PRAGMA busy_timeout = 5000;" + (IsReadOnly(connection) ? "" : " PRAGMA journal_mode = WAL;") + " PRAGMA synchronous = NORMAL;";
         pragma.ExecuteNonQuery();
     }
+
+    private static bool IsReadOnly(DbConnection connection) =>
+        new SqliteConnectionStringBuilder(connection.ConnectionString).Mode == SqliteOpenMode.ReadOnly;
 
     // SQLITE_BUSY = 5, SQLITE_LOCKED = 6. One writer holds a lock on the whole file and everyone else
     // is refused rather than queued, which is the entire reason this engine — and only this engine —
@@ -108,7 +118,10 @@ public sealed class SqliteStateDialect : StateDialect
     public override DbTransaction BeginMigrationTransaction(DbConnection connection) =>
         ((SqliteConnection)connection).BeginTransaction(deferred: false);
 
-    /// <summary>Attaches the file of every namespace that has one, under the alias the layout gave it. A relative path is relative to the main file's directory.</summary>
+    /// <summary>
+    /// Attaches the file of every namespace that has one, under the alias the layout gave it, with the main file's journal mode and
+    /// <c>synchronous</c> (both are kept per file). A relative path is relative to the main file's directory.
+    /// </summary>
     public override void OnConnectionOpened(DbConnection connection, StateLayout layout)
     {
         var main = Path.GetDirectoryName(Path.GetFullPath(connection.DataSource))!;
@@ -117,7 +130,7 @@ public sealed class SqliteStateDialect : StateDialect
             var path = Path.IsPathRooted(ns.File!) ? ns.File! : Path.Combine(main, ns.File!);
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             using var cmd = connection.CreateCommand();
-            cmd.CommandText = $"ATTACH DATABASE $path AS {ns.Schema};";
+            cmd.CommandText = $"ATTACH DATABASE $path AS {ns.Schema}; PRAGMA {ns.Schema}.journal_mode = WAL; PRAGMA {ns.Schema}.synchronous = NORMAL;";
             var parameter = cmd.CreateParameter();
             parameter.ParameterName = "$path";
             parameter.Value = path;
