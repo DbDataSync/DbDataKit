@@ -35,54 +35,6 @@ listens on the same ports (`docs/install.md`, "Ports"). A client set to an old p
 
 None.
 
-## Open designs
-
-### The layout and settings of the public listener
-
-Decided in APPHOSTING's design (`planning/APPHOSTING.md`, "Design"): modules under `/-/` with fixed names, health under `/-/` on the public listener,
-one base path for the whole listener (APPHOSTING-2); return addresses at a home elsewhere listed with a warning (APPHOSTING-6); trusted proxies on the
-public listener (APPHOSTING-5). The root app is a host binding marked as the default app host (APPHOSTING-4), which replaces this subject's root-app task.
-
-### Docs and code that disagree
-
-Found while writing `docs/hosted-pages.md`. Each is a question for a task, not a decision:
-
-- `docs/apps.md` said domain binding is not built, while the same file's section "Names bound to an instance" and the code build it. The three stale sentences were fixed in the docs; nothing else is open there.
-- `docs/formats.json` has no entry for `app-instance`, although the definition kind is stored with format 2 when the instance has addresses (format 1 otherwise; `AppInstanceStore.InstanceKind`). APPHOSTING-4 adds the entry when it changes the format.
-- `apps instance-save` has `--name`, `--app`, `--pin`, `--title`, `--setting` and `--bind` and no flag for a host binding, so one is set only through `PUT /api/v1/app-instances/{name}` or the Apps screen. Open: whether the command takes the binding's name (APPHOSTING-4).
-
-### Waiting for review: the clean break, the identity home and traces
-
-These were tasks, moved here for further review because each overlaps another subject's open work. Each keeps its
-earlier task text and test so it can become a task again.
-
-**Clean break for clients on the old ports.** Clean break for clients: the release notes, `docs/suite-listeners-and-auth.md` and `docs/quickstart.md` list each old port and where its new one is read (the console's Servers page, or the Gateway's pinned settings); the app manifest's and the views' absolute addresses, the identity issuer and the redirect URIs follow the public listener; `dist/compose/quickstart-apps.yml` and its scripts move to the public listener, dropping the two module `listen` settings (identity 8817, apps 8818) for one published port with the modules under their prefixes, and the redirect URI they register becomes `https://localhost:<public port>/apps/-/callback`
-
-*Its test was:* a test signs in through the public listener and an app's redirect URI resolves under it; a test reads the quickstart: no module has a `listen` of its own, one port is published and the registered redirect URI is under the apps prefix; `check_docs_commands.py` passes; no doc names 8817 to 8822 as a current port
-
-*Why here:* `dist/compose` is also changed by INSTALLER-18 and INSTALLER-26; the quickstart should change once, in an order the three agree.
-
-**Traces through the public listener and a module.** Traces through the public listener and a module: the serving contract's `TraceId` is the W3C trace id; a request through the public listener and into a module is one trace; spans carry the person's user id (never a name, a secret or a parameter value); the console's status and pairing calls to a server carry `traceparent` like its relayed calls
-
-*Its test was:* a test with an in-memory exporter finds one trace with the listener's span and the module's span as its child, and the contract's id equal to it; a span names the caller's user id and no parameter value; a status call's server span shares the console's trace id
-
-*Why here:* "The console's status and pairing calls" include code pairing, which INSTALLER-20 deletes; which calls carry `traceparent` depends on what survives.
-
-**The identity home behind the firewall.** The identity home behind the firewall: the public listener forwards the identity paths to a home that runs on its own (`identity.forward_to`)
-
-*Its test was:* the sign-in test passes with the home in another process reached only through the Gateway's public listener
-
-*Why here:* It touches how the identity home runs, whose program is an open design in `planning/CLI.md` ("One program for every service, or one per service").
-
-**The identity home on its own.** The identity home on its own (`dbdatakit identity run`) gets a settings file; with it `--listen` takes a list of addresses, and its issuer, pages and calls move under `/identity` like the Gateway's home
-
-*Its test was:* a home on its own listens on two addresses; its discovery document is at `<address>/identity/.well-known/openid-configuration`
-
-*Why here:* The identity home's own program is an open design in `planning/CLI.md` ("One program for every service, or one per service").
-
-*Open questions:* the order against INSTALLER-18, INSTALLER-20, INSTALLER-26 and CLI's open design on the identity home's program; whether
-each still applies once those land.
-
 ## Shared areas touched
 
 - `DbDataGateway.Server` hosting, `DbDataKit.Serving.*` module registration, `DbDataKit.Identity` (issuer and redirect URIs), `DbDataKit.Apps.*` (addresses).
