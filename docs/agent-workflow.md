@@ -69,7 +69,7 @@ is pushed to **backup branches** too:
   more workers here. A test that fails while the machine is loaded (`uptime` above the number of cores) counts only after it fails again when run
   alone; the report says which tests were rerun that way.
 - **Model and reasoning for diagnosis.** A task that finds the cause of a failure seen only in CI logs, a Windows-only failure, or a pattern sweep
-  across suites runs with high reasoning effort. A cause that cannot be confirmed, by reproducing it here or in the Windows loop job (CI-15), is
+  across suites runs with high reasoning effort. A cause that cannot be confirmed, by reproducing it here or in the workflow **Test loop** (`docs/ci-lessons.md`, "A test run many times"), is
   reported as "cause not confirmed", and its flake entry keeps its fix task open rather than saying "fix merged".
 
 ## Pacing against a usage limit (2026-11-15)
