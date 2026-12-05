@@ -34,21 +34,21 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
         gatewayDirectory = Path.Combine(root, "gateway");
         Directory.CreateDirectory(Path.Combine(gatewayDirectory, "config"));
         File.WriteAllText(Path.Combine(gatewayDirectory, "config", "server.yaml"), "schemaVersion: 2\ntls: { mode: selfSigned }\n");
-        var management = Programs.FreePort();
         var gatewayCode = Programs.CodeIn(await RealProcess.RunAsync(Programs.Gateway, "server", "pair", "--repo", gatewayDirectory, "--max-role", "admin"));
-        var gateway = RealProcess.Start(Programs.Gateway, ["server", "run", $"--Gateway:DataDirectory={gatewayDirectory}", $"--Gateway:FlightSql:Listen=https://127.0.0.1:{Programs.FreePort()}",
-            $"--Gateway:Public:Listen=https://127.0.0.1:{Programs.FreePort()}", "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{management}", "--Gateway:Management:LocalChannel=false"]);
-        started.Add(gateway);
-        var gatewayUrl = new Uri($"https://127.0.0.1:{management}");
-
         var runnerDirectory = Path.Combine(root, "runner");
         Directory.CreateDirectory(runnerDirectory);
         var runnerCode = Programs.CodeIn(await RealProcess.RunAsync(Programs.Runner, "server", "pair", "--repo", runnerDirectory, "--max-role", "admin"));
-        var runnerUrl = new Uri($"https://127.0.0.1:{Programs.FreePort()}");
-        var runner = RealProcess.Start(Programs.Runner, ["server", "run", "--repo", runnerDirectory, "--listen", runnerUrl.AbsoluteUri.TrimEnd('/'), "--channels", "prod,dev"]);
-        started.Add(runner);
-        await gateway.WaitUntilAsync(new Uri(gatewayUrl, "/health/live"), TimeSpan.FromSeconds(90));
-        await runner.WaitUntilAsync(new Uri(runnerUrl, "/health"), TimeSpan.FromSeconds(90));
+        var startingGateway = RealProcess.StartGatewayAsync(gatewayDirectory);
+        var startingRunner = RealProcess.StartRunnerAsync(Programs.Runner, runnerDirectory, ["--channels", "prod,dev"]);
+        try { await Task.WhenAll(startingGateway, startingRunner); }
+        finally
+        {
+            // a server that answered is ended with the test even when the other did not
+            if (startingGateway.IsCompletedSuccessfully) started.Add(startingGateway.Result.Process);
+            if (startingRunner.IsCompletedSuccessfully) started.Add(startingRunner.Result.Process);
+        }
+        var (_, gatewayUrl) = startingGateway.Result;
+        var (_, runnerUrl) = startingRunner.Result;
 
         var consoleDirectory = Path.Combine(root, "console");
         // the external model connection the agent's MCP client is registered through

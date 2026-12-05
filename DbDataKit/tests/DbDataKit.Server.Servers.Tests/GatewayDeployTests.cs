@@ -108,13 +108,9 @@ public sealed class GatewayDeployTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(gatewayDirectory, "config", "gateway"));
         File.WriteAllText(Path.Combine(gatewayDirectory, "config", "server.yaml"), "schemaVersion: 2\ntls: { mode: selfSigned }\ndefinitionPollSeconds: 1\n");
         File.WriteAllText(Path.Combine(gatewayDirectory, "config", "gateway", "auth.yaml"), "jwt:\n  signingKey: servers-e2e-signing-key-0123456789abcdef\n  audience: api://servers-e2e\n");
-        var management = Programs.FreePort();
         var code = Programs.CodeIn(await RealProcess.RunAsync(Programs.Gateway, "server", "pair", "--repo", gatewayDirectory, "--max-role", "admin"));
-        var gateway = RealProcess.Start(Programs.Gateway, ["server", "run", $"--Gateway:DataDirectory={gatewayDirectory}", $"--Gateway:FlightSql:Listen=https://127.0.0.1:{Programs.FreePort()}", $"--Gateway:Public:Listen=https://127.0.0.1:{Programs.FreePort()}",
-            "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{management}", "--Gateway:Management:LocalChannel=false"]);
+        var (gateway, gatewayUrl) = await RealProcess.StartGatewayAsync(gatewayDirectory);
         started.Add(gateway);
-        var gatewayUrl = new Uri($"https://127.0.0.1:{management}");
-        await gateway.WaitUntilAsync(new Uri(gatewayUrl, "/health/live"), TimeSpan.FromSeconds(90));
 
         // the Workspace server: Bun from the vendored store for an app, the stand-in for a Build project
         var workspaceDirectory = Path.Combine(root, "workspace");

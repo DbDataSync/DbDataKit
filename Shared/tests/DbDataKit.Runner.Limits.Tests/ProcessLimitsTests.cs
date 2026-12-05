@@ -207,8 +207,10 @@ public sealed class ProcessLimitsTests
         var reachable = await LimitCapabilities.DetectAsync(new LimitCapabilityOptions { NetworkProbeHosts = [$"127.0.0.1:{port}"] });
         Assert.Equal("outside", reachable["network"]);
 
-        listener.Stop();
-        var closed = await LimitCapabilities.DetectAsync(new LimitCapabilityOptions { NetworkProbeHosts = [$"127.0.0.1:{port}"], NetworkProbeTimeout = TimeSpan.FromSeconds(1) });
+        // a host that does not answer: a port nothing listens on and no other bind is handed while the test holds it (the listener's own port, once
+        // stopped, could be bound by another test before the probe)
+        using var nothing = DbDataKit.Testing.TestPorts.Unanswered(out var unanswered);
+        var closed = await LimitCapabilities.DetectAsync(new LimitCapabilityOptions { NetworkProbeHosts = [$"127.0.0.1:{unanswered}"], NetworkProbeTimeout = TimeSpan.FromSeconds(1) });
         Assert.Equal("none", closed["network"]);
     }
 

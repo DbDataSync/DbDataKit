@@ -74,13 +74,14 @@ public sealed class StateDatabaseTests : IDisposable
     }
 
     [Fact]
-    public void OpenConnection_SetsBusyTimeout()
+    public void OpenConnection_SetsBusyTimeoutAndTheWriteAheadLog()
     {
-        // Not WAL mode — see the XML doc on StateDatabase.OpenConnection for why: WAL's cross-process
-        // shared-memory coordination proved unreliable in this project's sandboxed dev environment.
+        // the settings of every state file: SqliteStateDialect.OnConnectionOpened says why
         var database = new StateDatabase(Path.Combine(_tempDir, "state.db"));
         using var connection = database.OpenConnection();
         using var cmd = database.Command(connection, "PRAGMA busy_timeout;");
         Assert.Equal(5000L, Convert.ToInt64(cmd.ExecuteScalar()));
+        using var mode = database.Command(connection, "PRAGMA journal_mode;");
+        Assert.Equal("wal", Convert.ToString(mode.ExecuteScalar()));
     }
 }

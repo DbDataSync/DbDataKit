@@ -68,9 +68,7 @@ public sealed class CatalogReadFromRunnerTests
             var package = WritePackage(Path.Combine(root, "package"));
             await RealProcess.RunAsync(runner, "package", "install", Path.Combine(package, "package.yaml"), Path.Combine(package, "files"), "--channel", Channel, "--repo", runnerDirectory);
             var code = Programs.CodeIn(await RealProcess.RunAsync(runner, "server", "pair", "--repo", runnerDirectory, "--max-role", "admin"));
-            var runnerUrl = new Uri($"https://127.0.0.1:{Programs.FreePort()}");
-            runnerProcess = RealProcess.Start(runner, ["server", "run", "--repo", runnerDirectory, "--listen", runnerUrl.AbsoluteUri.TrimEnd('/')], environment: new Dictionary<string, string> { [PasswordVariable] = pg.Password! });
-            await runnerProcess.WaitUntilAsync(new Uri(runnerUrl, "/health"), TimeSpan.FromSeconds(90));
+            (runnerProcess, var runnerUrl) = await RealProcess.StartRunnerAsync(runner, runnerDirectory, environment: new Dictionary<string, string> { [PasswordVariable] = pg.Password! });
 
             // the Workspace server, paired with the console only
             var workspaceDirectory = Path.Combine(root, "workspace");

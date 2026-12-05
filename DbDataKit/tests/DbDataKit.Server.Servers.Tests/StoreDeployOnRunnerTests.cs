@@ -127,9 +127,7 @@ public sealed class StoreDeployOnRunnerTests
             await InstallAsync(Model(), "v1");
 
             var password = PasswordOf(engine, connection);
-            var url = new Uri($"https://127.0.0.1:{Programs.FreePort()}");
-            server = RealProcess.Start(runner, ["server", "run", "--repo", runnerDirectory, "--listen", url.AbsoluteUri.TrimEnd('/')], environment: new Dictionary<string, string> { [PasswordVariable] = password });
-            await server.WaitUntilAsync(new Uri(url, "/health"), TimeSpan.FromSeconds(90));
+            (server, var url) = await RealProcess.StartRunnerAsync(runner, runnerDirectory, environment: new Dictionary<string, string> { [PasswordVariable] = password });
             var runs = new RunStore(state, RunnerNames.EngineService);
             var job = $"{package}/{Channel}/{ModelDeployPackage.DeployTask}";
 

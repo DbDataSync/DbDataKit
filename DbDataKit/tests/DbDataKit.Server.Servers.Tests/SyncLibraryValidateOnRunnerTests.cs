@@ -79,10 +79,8 @@ public sealed class SyncLibraryValidateOnRunnerTests : IAsyncLifetime
 
         // the runner, paired with the console, which the runner trusts to sign what it deploys
         var code = Programs.CodeIn(await RealProcess.RunAsync(runnerDll, "server", "pair", "--repo", runnerDirectory, "--max-role", "admin"));
-        var url = new Uri($"https://127.0.0.1:{Programs.FreePort()}");
-        runner = RealProcess.Start(runnerDll, ["server", "run", "--repo", runnerDirectory, "--listen", url.AbsoluteUri.TrimEnd('/')], environment: environment);
+        (runner, var url) = await RealProcess.StartRunnerAsync(runnerDll, runnerDirectory, environment: environment);
         started.Add(runner);
-        await runner.WaitUntilAsync(new Uri(url, "/health"), TimeSpan.FromSeconds(90));
         runnerId = (await instances.PairAsync(url, code, "Runner")).InstanceId;
         var trusted = await console.Services.GetRequiredService<ConsoleTrust>().EnsureAsync(instances.Registry.Find(runnerId)!);
         Assert.True(trusted.Done, trusted.Problem);

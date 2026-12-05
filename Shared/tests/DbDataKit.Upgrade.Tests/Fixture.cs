@@ -6,11 +6,20 @@ using DbDataKit.Update.Service;
 
 namespace DbDataKit.Upgrade.Tests;
 
-/// <summary>A "service" for the helper to stop and start: while it runs it answers <c>/version</c> on a loopback port with what its program folder's <c>version.txt</c> says, and not ready when the folder holds a file <c>broken</c>.</summary>
-public sealed class FakeUnit(string programDirectory, int port) : IServiceControl, IDisposable
+/// <summary>
+/// A "service" for the helper to stop and start: while it runs it answers <c>/version</c> on a loopback port with what its program folder's
+/// <c>version.txt</c> says, and not ready when the folder holds a file <c>broken</c>. Its first open takes a port from
+/// <see cref="DbDataKit.Testing.TestPorts.StartHttpListener"/> (a new one when another program took it first); every later open is the same service
+/// started again, so it listens on that port again.
+/// </summary>
+public sealed class FakeUnit(string programDirectory) : IServiceControl, IDisposable
 {
     private HttpListener? _listener;
+    private int? _port;
     public List<string> Calls { get; } = [];
+
+    /// <summary>The port the unit listens on, known once it has been opened.</summary>
+    public int Port => _port ?? throw new InvalidOperationException("The unit has not been opened yet.");
 
     public Task<bool> IsRunningAsync(CancellationToken ct) => Task.FromResult(_listener is not null);
 
@@ -32,9 +41,7 @@ public sealed class FakeUnit(string programDirectory, int port) : IServiceContro
     {
         var version = File.ReadAllText(Path.Combine(programDirectory, "version.txt")).Trim();
         var ready = !File.Exists(Path.Combine(programDirectory, "broken"));
-        var listener = new HttpListener();
-        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-        listener.Start();
+        var listener = _port is { } port ? Reopen(port) : First();
         _listener = listener;
         _ = Task.Run(async () =>
         {
@@ -51,6 +58,37 @@ public sealed class FakeUnit(string programDirectory, int port) : IServiceContro
                 catch (Exception) { break; }
             }
         });
+    }
+
+    private HttpListener First()
+    {
+        var (listener, port) = DbDataKit.Testing.TestPorts.StartHttpListener(p => $"http://127.0.0.1:{p}/");
+        _port = port;
+        return listener;
+    }
+
+    /// <summary>
+    /// Listens on the unit's port again. Another test process may be probing that port for a moment (its own <c>TestPorts.Free</c> binds and lets go
+    /// of a port to see it is free), so a refused bind is tried again for up to two seconds before it fails the test.
+    /// </summary>
+    private static HttpListener Reopen(int port)
+    {
+        var until = DateTime.UtcNow + TimeSpan.FromSeconds(2);
+        while (true)
+        {
+            var listener = new HttpListener();
+            listener.Prefixes.Add($"http://127.0.0.1:{port}/");
+            try
+            {
+                listener.Start();
+                return listener;
+            }
+            catch (HttpListenerException) when (DateTime.UtcNow < until)
+            {
+                listener.Close();
+                Thread.Sleep(50);
+            }
+        }
     }
 
     private void Close()
@@ -80,7 +118,7 @@ public sealed class Machine : MirrorFolder
     public const string Old = "2026.11.1.1000";
 
     public string Program => Path.Combine(Root, "app");
-    public int Port { get; } = DbDataKit.Testing.TestPorts.Free();
+    public int Port => Unit.Port;
     public FakeUnit Unit { get; }
     public DrainCoordinator Drain { get; } = new();
     public InProcessLauncher Launcher { get; }
@@ -90,7 +128,7 @@ public sealed class Machine : MirrorFolder
     {
         Directory.CreateDirectory(Program);
         File.WriteAllText(Path.Combine(Program, "version.txt"), Old);
-        Unit = new FakeUnit(Program, Port);
+        Unit = new FakeUnit(Program);
         Unit.Open();
         Launcher = new InProcessLauncher(Unit, TimeSpan.FromMilliseconds(100));
     }

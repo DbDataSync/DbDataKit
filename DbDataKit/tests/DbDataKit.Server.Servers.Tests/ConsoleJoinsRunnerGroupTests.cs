@@ -75,13 +75,10 @@ public sealed class ConsoleJoinsRunnerGroupTests
             Directory.CreateDirectory(dirB);
             var runner = Programs.Runner;
             var codeA = Programs.CodeIn(await RealProcess.RunWithEnvironmentAsync(runner, null, environment, "server", "pair", "--repo", dirA, "--max-role", "admin"));
-            var (urlA, urlB) = (new Uri($"https://127.0.0.1:{Programs.FreePort()}"), new Uri($"https://127.0.0.1:{Programs.FreePort()}"));
-            var a = RealProcess.Start(runner, ["server", "run", "--repo", dirA, "--listen", urlA.AbsoluteUri.TrimEnd('/')], environment: environment);
+            var (a, urlA) = await RealProcess.StartRunnerAsync(runner, dirA, environment: environment);
             started.Add(a);
-            await a.WaitUntilAsync(new Uri(urlA, "/health"), TimeSpan.FromSeconds(90));
-            var b = RealProcess.Start(runner, ["server", "run", "--repo", dirB, "--listen", urlB.AbsoluteUri.TrimEnd('/')], environment: environment);
+            var (b, urlB) = await RealProcess.StartRunnerAsync(runner, dirB, environment: environment);
             started.Add(b);
-            await b.WaitUntilAsync(new Uri(urlB, "/health"), TimeSpan.FromSeconds(90));
 
             var consoleDirectory = Path.Combine(root, "console");
             var lines = new List<string>();

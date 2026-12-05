@@ -50,19 +50,29 @@ public sealed class IdentityHostTests : IAsyncLifetime
     private static HttpClient Trusting(Uri? baseAddress = null) =>
         new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, ServerCertificateCustomValidationCallback = (_, _, _, _) => true }) { BaseAddress = baseAddress };
 
+    /// <summary>The home of <paramref name="directory"/> at the home's address (<see cref="homePort"/>), not started.</summary>
+    private WebApplication BuildHome(string directory) =>
+        IdentityHost.Build(new IdentityHostSettings(directory, new Uri($"https://localhost:{homePort}")), ConsoleHost.Certificate(directory), _ => { });
+
+    /// <summary>The home of <paramref name="directory"/> started again at the address it had (a move keeps the address, so this start takes no new port).</summary>
     private async Task<WebApplication> StartHome(string directory)
     {
-        var settings = new IdentityHostSettings(directory, new Uri($"https://localhost:{homePort}"));
-        var app = IdentityHost.Build(settings, ConsoleHost.Certificate(directory), _ => { });
+        var app = BuildHome(directory);
         await app.StartAsync();
         return app;
+    }
+
+    /// <summary>What a console's start made: its port, its client at the home once registered and the host once built.</summary>
+    private sealed class ConsoleStart(int port)
+    {
+        public int Port { get; } = port;
+        public string? ClientId { get; set; }
+        public WebApplication? App { get; set; }
     }
 
     public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(root);
-        homePort = FreePort();
-        homeUrl = $"https://localhost:{homePort}";
         homeDirectory = Path.Combine(root, "home-1");
         Directory.CreateDirectory(homeDirectory);
         browser = Trusting();
@@ -70,33 +80,51 @@ public sealed class IdentityHostTests : IAsyncLifetime
         // the operator's commands, offline, before the home has ever run
         var db = IdentityHostState.Open(homeDirectory);
         ada = new IdentityUserStore(db).CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer).Id;
-        var consolePort = FreePort();
-        var registered = await Cli("identity", "client-add", "--repo", homeDirectory, "--name", "Console", "--redirect", $"https://localhost:{consolePort}{ConsoleFederation.CallbackPath}", "--logout-redirect", $"https://localhost:{consolePort}/");
-        Assert.Equal(0, registered.Exit);
-        var (clientId, secret) = ((string)registered.Data["client_id"]!, (string)registered.Data["secret"]!);
         Assert.Equal(0, (await Cli("identity", "assign", "--repo", homeDirectory, "--user", ada, "--app", "console", "--roles", "admin")).Exit);
         Assert.Equal(0, (await Cli("identity", "assign", "--repo", homeDirectory, "--user", ada, "--server", ServerId, "--roles", "admin,operator")).Exit);
 
-        home = await StartHome(homeDirectory);
+        home = await TestPorts.StartAsync(() =>
+        {
+            homePort = FreePort();
+            homeUrl = $"https://localhost:{homePort}";
+            return BuildHome(homeDirectory);
+        });
 
         server = await PairableServer.StartAsync(instanceId: ServerId);
         var consoleDirectory = Path.Combine(root, "console");
         Directory.CreateDirectory(consoleDirectory);
-        var identity = new IdentityHostSettings(homeDirectory, new Uri(homeUrl));
-        consoleApp = ConsoleHost.Build(
-            new ConsoleSettings(consoleDirectory, new Uri($"https://localhost:{consolePort}"), Home: new IdentityHomeSettings(new Uri(homeUrl), clientId, secret, "console")),
-            ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"),
-            configure: services =>
+        // the console is registered with the operator's command for its own address; a start that loses that port to another program removes the client,
+        // so the home keeps one for the console, and starts again on a new port with a new one
+        var consoleStart = await TestPorts.StartAsync(
+            () => new ConsoleStart(FreePort()),
+            async attempt =>
             {
-                services.AddSingleton<TimeProvider>(clock);
-                // the home's certificate is its own: the console in this test trusts it as a console is told to
-                services.AddSingleton(new OpenIdClient(
-                    new OpenIdClientOptions(homeUrl, clientId, secret, $"https://localhost:{consolePort}{ConsoleFederation.CallbackPath}", $"https://localhost:{consolePort}/"),
-                    new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true }) { Timeout = TimeSpan.FromSeconds(10) }));
+                var consoleUrl = $"https://localhost:{attempt.Port}";
+                var registered = await Cli("identity", "client-add", "--repo", homeDirectory, "--name", "Console", "--redirect", $"{consoleUrl}{ConsoleFederation.CallbackPath}", "--logout-redirect", $"{consoleUrl}/");
+                Assert.Equal(0, registered.Exit);
+                var (clientId, secret) = ((string)registered.Data["client_id"]!, (string)registered.Data["secret"]!);
+                attempt.ClientId = clientId;
+                attempt.App = ConsoleHost.Build(
+                    new ConsoleSettings(consoleDirectory, new Uri(consoleUrl), Home: new IdentityHomeSettings(new Uri(homeUrl), clientId, secret, "console")),
+                    ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"),
+                    configure: services =>
+                    {
+                        services.AddSingleton<TimeProvider>(clock);
+                        // the home's certificate is its own: the console in this test trusts it as a console is told to
+                        services.AddSingleton(new OpenIdClient(
+                            new OpenIdClientOptions(homeUrl, clientId, secret, $"{consoleUrl}{ConsoleFederation.CallbackPath}", $"{consoleUrl}/"),
+                            new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true }) { Timeout = TimeSpan.FromSeconds(10) }));
+                    });
+                await attempt.App.StartAsync();
+            },
+            async attempt =>
+            {
+                if (attempt.ClientId is not null) new OidcClients(db).Remove(attempt.ClientId);
+                if (attempt.App is not null) await attempt.App.DisposeAsync();
             });
-        await consoleApp.StartAsync();
+        consoleApp = consoleStart.App!;
         started.Add(consoleApp);
-        console = Trusting(new Uri($"https://localhost:{consolePort}"));
+        console = Trusting(new Uri($"https://localhost:{consoleStart.Port}"));
         await consoleApp.Services.GetRequiredService<ConsoleInstances>().PairAsync(server.Url, server.NewCodeWith(ServerRole.Admin | ServerRole.Operator | ServerRole.Author | ServerRole.Approver), "Server A", default);
     }
 
@@ -254,9 +282,7 @@ public sealed class IdentityHostTests : IAsyncLifetime
         // (the person made in the test exists, so the invitation is removed at start; a fresh directory writes one)
         var fresh = Path.Combine(root, "fresh");
         Directory.CreateDirectory(fresh);
-        var port = FreePort();
-        await using var other = IdentityHost.Build(new IdentityHostSettings(fresh, new Uri($"https://localhost:{port}")), ConsoleHost.Certificate(fresh), _ => { });
-        await other.StartAsync();
+        await using var other = await TestPorts.StartAsync(() => IdentityHost.Build(new IdentityHostSettings(fresh, new Uri($"https://localhost:{FreePort()}")), ConsoleHost.Certificate(fresh), _ => { }));
         Assert.Contains("/invite#", await File.ReadAllTextAsync(Path.Combine(fresh, "FIRST-RUN.txt")));
         Assert.False(File.Exists(Path.Combine(homeDirectory, "FIRST-RUN.txt")));
 

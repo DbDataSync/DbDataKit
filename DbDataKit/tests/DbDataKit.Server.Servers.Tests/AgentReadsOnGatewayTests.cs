@@ -32,13 +32,9 @@ public sealed class AgentReadsOnGatewayTests : IAsyncLifetime
         gatewayDirectory = Path.Combine(root, "gateway");
         Directory.CreateDirectory(Path.Combine(gatewayDirectory, "config"));
         File.WriteAllText(Path.Combine(gatewayDirectory, "config", "server.yaml"), "schemaVersion: 2\ntls: { mode: selfSigned }\n");
-        var management = Programs.FreePort();
         var code = Programs.CodeIn(await RealProcess.RunAsync(Programs.Gateway, "server", "pair", "--repo", gatewayDirectory, "--max-role", "admin,author,approver"));
-        var gateway = RealProcess.Start(Programs.Gateway, ["server", "run", $"--Gateway:DataDirectory={gatewayDirectory}", $"--Gateway:FlightSql:Listen=https://127.0.0.1:{Programs.FreePort()}",
-            $"--Gateway:Public:Listen=https://127.0.0.1:{Programs.FreePort()}", "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{management}", "--Gateway:Management:LocalChannel=false"]);
+        var (gateway, gatewayUrl) = await RealProcess.StartGatewayAsync(gatewayDirectory);
         started.Add(gateway);
-        var gatewayUrl = new Uri($"https://127.0.0.1:{management}");
-        await gateway.WaitUntilAsync(new Uri(gatewayUrl, "/health/live"), TimeSpan.FromSeconds(90));
 
         consoleDirectory = Path.Combine(root, "console");
         // the external model connection the agent's MCP client is registered through
