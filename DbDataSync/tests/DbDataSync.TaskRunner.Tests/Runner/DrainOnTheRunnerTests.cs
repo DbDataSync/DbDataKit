@@ -1028,6 +1028,7 @@ public sealed class DrainOnTheRunnerTests(Xunit.Abstractions.ITestOutputHelper o
         rig.SeedWatermark("main", _watermarkKey, now);
         var drain = rig.Executor.RunAsync(await rig.DrainRequestAsync(source, replication));
 
+        // on purpose: a drain that stays up shows only as no end over several of its 1 s passes, which no event says
         await Task.Delay(TimeSpan.FromSeconds(8));
         Assert.False(drain.IsCompleted, "a continuous drain stays up between passes, however long it has nothing to do");
 

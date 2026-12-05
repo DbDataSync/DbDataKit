@@ -23,6 +23,16 @@ public static class ConsoleDeployPreflight
     public static bool AskedFor(string? channel, bool serve, string product, string route) =>
         serve && product == DeployProducts.Runner && route is "package" or "model-package" && string.Equals(channel?.Trim(), DefinitionStore.Production, StringComparison.Ordinal);
 
+    /// <summary>
+    /// Whether a deploy stages a Runner package in <c>prod</c> without serving it (Build and stage). The Runner activates a staged version by itself once every instance has prepared it, so such a version is staged with a hold
+    /// (<see cref="StagedHoldReason"/>): otherwise it would be served in prod moments later, without the preflight a deploy with <c>serve</c> runs.
+    /// </summary>
+    public static bool HoldsStaged(string? channel, bool serve, string product, string route) =>
+        !serve && product == DeployProducts.Runner && route is "package" or "model-package" && string.Equals(channel?.Trim(), DefinitionStore.Production, StringComparison.Ordinal);
+
+    /// <summary>What a version staged in prod without serving it says on the Runner it waits for.</summary>
+    public static string StagedHoldReason(RelayPerson person) => $"an administrator: {person.Name ?? person.Id} staged it in prod through the console without serving it";
+
     /// <summary>What a held version says on the Runner it waits for.</summary>
     public static string HoldReason(RelayPerson person) => $"its preflight, then activation through the console for {person.Name ?? person.Id}";
 

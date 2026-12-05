@@ -278,7 +278,7 @@ public sealed class DrainPlanningGapsTests : IDisposable
         var ran = new List<string>();
         var run = loop.RunAsync(RunsAndFinishes(loop, state, ran), CancellationToken.None);
 
-        await Task.Delay(700);
+        await Task.Delay(700);   // on purpose: a drain that stays up shows only as no end over its passes, which no event says
         Assert.False(run.IsCompleted, "a continuous drain stays up between passes");
 
         queue.Paused = true;

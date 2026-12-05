@@ -103,7 +103,10 @@ public sealed class ConsoleDeploys(StateDatabase state, ConsoleInstances instanc
             var preflightAsked = ConsoleDeployPreflight.AskedFor(request.Channel, request.Serve, deployProduct, route.What);
             var gated = preflightAsked && ArtifactDeploy.PackageTasks(root).Contains(DbDataKit.Runner.Preflight.TaskName);
             if (preflightAsked && !gated) steps.Add($"The package declares no {DbDataKit.Runner.Preflight.TaskName} task, so nothing is checked before it is served in {request.Channel}.");
-            var options = new DeployOptions(request.Channel, request.Serve && !gated, request.ExpectedVersion, request.Bind, request.DataSource, request.Adopt, item.Model, note, gated ? ConsoleDeployPreflight.HoldReason(person) : null);
+            // a version staged in prod without serving it is held too: the Runner would otherwise activate it by itself once it is prepared, and it would be served in prod with no preflight
+            var hold = gated ? ConsoleDeployPreflight.HoldReason(person)
+                : ConsoleDeployPreflight.HoldsStaged(request.Channel, request.Serve, deployProduct, route.What) ? ConsoleDeployPreflight.StagedHoldReason(person) : null;
+            var options = new DeployOptions(request.Channel, request.Serve && !gated, request.ExpectedVersion, request.Bind, request.DataSource, request.Adopt, item.Model, note, hold);
             JsonObject answer;
             try
             {

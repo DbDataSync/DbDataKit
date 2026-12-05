@@ -36,14 +36,14 @@ public static class GatewayState
     /// <summary>Whether the state is a group's (SQL Server or PostgreSQL), whose instances share their identity and pairings; a SQLite state is one instance's.</summary>
     public static bool IsGroup(StateDatabase state) => !string.Equals(state.Dialect.Engine, DbDataKit.State.StateEngineIds.Sqlite, StringComparison.OrdinalIgnoreCase);
 
-    public static StateDatabase Open(string dataDirectory, StateSettings? settings = null, Func<string, string>? resolveConnectionString = null, string? group = null)
+    public static StateDatabase Open(string dataDirectory, StateSettings? settings = null, Func<string, string>? resolveConnectionString = null, string? group = null, TimeProvider? time = null)
     {
         Directory.CreateDirectory(dataDirectory);
         settings ??= new StateSettings();
         // the secret reference in a server engine's connection string is resolved here, so the password is read when the store is opened and never written to the settings
         if (!settings.IsSqlite && settings.ConnectionString is { Length: > 0 } text && resolveConnectionString is not null)
             settings = settings with { ConnectionString = resolveConnectionString(text) };
-        return StateOpener.Open(settings, PathIn(dataDirectory), Modules, ScopeOf(group), appliedBy: $"{ServiceId} {typeof(GatewayState).Assembly.GetName().Version}", groupInstances: new StandardGroupInstanceSource());
+        return StateOpener.Open(settings, PathIn(dataDirectory), Modules, ScopeOf(group), appliedBy: $"{ServiceId} {typeof(GatewayState).Assembly.GetName().Version}", time: time, groupInstances: new StandardGroupInstanceSource());
     }
 }
 

@@ -30,7 +30,7 @@ public sealed class DefinitionsClientTests : IDisposable
 
         public async Task BeforePublishAsync(PublishHookContext context, CancellationToken ct)
         {
-            await Task.Delay(1, ct);
+            await Task.Delay(1, ct);   // on purpose: a hook that does not finish at once
             Seen.Add($"before {context.Name} adopt={context.Body["adopt"]}");
             if (context.Manifest.Contains("broken")) throw new DefinitionsRefusalException(400, "The model does not load.") { Body = new JsonObject { ["error"] = "The model does not load.", ["valid"] = false } };
         }

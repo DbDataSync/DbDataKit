@@ -252,7 +252,14 @@ public sealed class SqlServerTargetPositionLogTests(MsSqlScratchDatabase db) : T
         await using var command = other.CreateCommand();
         command.CommandText = $"KILL {spid}";
         await command.ExecuteNonQueryAsync();
-        await Task.Delay(300);
+        // the session is gone from the server before the test goes on
+        command.CommandText = $"SELECT COUNT(*) FROM sys.dm_exec_sessions WHERE session_id = {spid}";
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        while (Convert.ToInt32(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture) > 0)
+        {
+            if (DateTimeOffset.UtcNow > deadline) throw new TimeoutException($"session {spid} was still there 30 s after KILL");
+            await Task.Delay(20);
+        }
     }
 }
 
@@ -277,6 +284,13 @@ public sealed class PostgresTargetPositionLogTests(PostgresTestDatabase db) : Ta
         await using var command = other.CreateCommand();
         command.CommandText = $"SELECT pg_terminate_backend({pid})";
         await command.ExecuteScalarAsync();
-        await Task.Delay(300);
+        // the backend is gone from the server before the test goes on
+        command.CommandText = $"SELECT COUNT(*) FROM pg_stat_activity WHERE pid = {pid}";
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
+        while (Convert.ToInt64(await command.ExecuteScalarAsync(), System.Globalization.CultureInfo.InvariantCulture) > 0)
+        {
+            if (DateTimeOffset.UtcNow > deadline) throw new TimeoutException($"backend {pid} was still there 30 s after pg_terminate_backend");
+            await Task.Delay(20);
+        }
     }
 }

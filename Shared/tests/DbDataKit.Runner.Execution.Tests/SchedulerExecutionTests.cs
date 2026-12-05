@@ -83,7 +83,7 @@ public sealed class SchedulerExecutionTests : IDisposable
         scheduler.RunNow(new TaskRef("sample", "prod", "fails"));
 
         await Settle(scheduler);
-        await Task.Delay(100);
+        await Task.Delay(100);   // on purpose: past the 1 ms back-off, a retry would be due by now; no event says none was queued
         await Settle(scheduler);
 
         var run = Assert.Single(h.Runs.Read(new RunQuery("runner", "sample/prod/fails")));
@@ -97,10 +97,13 @@ public sealed class SchedulerExecutionTests : IDisposable
         var scheduler = await SchedulerFor(h, Def("exits-three", limits: new TaskLimits(Attempts: 2, Backoff: TimeSpan.FromMilliseconds(1), MaxBackoff: TimeSpan.FromMilliseconds(1))));
         scheduler.RunNow(new TaskRef("sample", "prod", "exits-three"));
 
-        await Settle(scheduler);
-        await Task.Delay(200);                                              // past the back-off (real time here)
-        await Settle(scheduler);
-        await Task.Delay(200);
+        // the retry is due 1 ms after the first run failed (real time here): tick until both attempts have ended
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(60);
+        while (h.Runs.Read(new RunQuery("runner", "sample/prod/exits-three")).Count(r => r.Run.Finished is not null) < 2)
+        {
+            Assert.True(DateTimeOffset.UtcNow < deadline, "the second attempt did not end within 60 s");
+            await Settle(scheduler);
+        }
         await Settle(scheduler);
 
         var runs = h.Runs.Read(new RunQuery("runner", "sample/prod/exits-three")).OrderBy(r => r.Attempt).ToList();

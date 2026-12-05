@@ -70,11 +70,10 @@ public sealed class SetupLinkTests : IDisposable
     }
 
     [Fact]
-    public async Task A_link_that_has_ended_is_not_valid_and_one_that_was_used_is_not_valid()
+    public void A_link_that_has_ended_is_not_valid_and_one_that_was_used_is_not_valid()
     {
         var (users, invites) = Stores();
-        var ended = SetupLink.Make(invites, new SetupLinkSettings(TimeSpan.FromMilliseconds(1)), "https://x");
-        await Task.Delay(50);
+        var ended = SetupLink.Make(invites, new SetupLinkSettings(TimeSpan.FromSeconds(-1)), "https://x");   // a link that ended a second ago
         Assert.Null(invites.Find(ended.Url.Split('#')[1]));
 
         var live = SetupLink.Make(invites, SetupLinkSettings.Default, "https://x");

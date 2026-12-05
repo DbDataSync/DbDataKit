@@ -29,6 +29,7 @@ public sealed class FakeBundlerFixture : IDisposable
         StateFile = Path.Combine(folder, "state", "state.db");
         Directory.CreateDirectory(Path.GetDirectoryName(StateFile)!);
         File.WriteAllText(StateFile, StateText);
+        // the service the bundler tries to reach, kept listening until the fixture is disposed
         Listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Any, 0);
         Listener.Start();
         var port = ((System.Net.IPEndPoint)Listener.LocalEndpoint).Port;

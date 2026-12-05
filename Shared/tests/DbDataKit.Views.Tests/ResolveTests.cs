@@ -682,7 +682,7 @@ public class ResolveTests
                 var now = Interlocked.Increment(ref running);
                 lock (doc) peak = Math.Max(peak, now);
                 await Task.Yield();
-                await Task.Delay(1);
+                await Task.Delay(1);   // on purpose: work that takes a moment, so the callbacks overlap
                 Interlocked.Decrement(ref running);
             },
         };

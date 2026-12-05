@@ -1,0 +1,89 @@
+name: Test loop
+
+# One named test of one test project, run many times in a row on the system chosen (Windows by default), each run on its own and with no retry,
+# so a fix for a test that fails now and then is confirmed by its runs rather than inferred from one green run. Started by hand only:
+#   gh workflow run test-loop.yml --ref <branch> -f project=DbDataKit/tests/DbDataKit.Server.Tests -f test='DbDataKit.Server.Tests.ConsoleDeployTests.A_build_*'
+# The step summary has a row per run; the output of each run that did not pass is in the artifact test-loop-<run id>-<attempt>.
+# docs/ci-lessons.md, "A test run many times: the workflow Test loop".
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: "The test project's folder, from the repository root (DbDataKit/tests/DbDataKit.Server.Tests)."
+        type: string
+        required: true
+      test:
+        description: "The test: its fully qualified name, or a pattern with * (xunit v3, -method); for a VSTest project (Sync, Build) a part of the fully qualified name."
+        type: string
+        required: true
+      runs:
+        description: "How many times to run it."
+        type: string
+        default: '20'
+      os:
+        description: "The runner."
+        type: choice
+        options: [windows-latest, ubuntu-latest]
+        default: windows-latest
+      engines:
+        description: "Start the test SQL Server and PostgreSQL first (Linux only: Docker is on the Linux runner only)."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-loop-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  loop:
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      # the product is the project's first folder; its global.json picks the SDK and the test platform when it has one
+      - name: Find the product
+        id: product
+        shell: bash
+        env:
+          PROJECT: ${{ inputs.project }}
+        run: |
+          product="${PROJECT%%/*}"
+          if [ ! -d "$PROJECT" ] || [ "$product" = "$PROJECT" ]; then echo "::error::No test project folder '$PROJECT' in the repository."; exit 1; fi
+          json=global.json; [ -f "$product/global.json" ] && json="$product/global.json"
+          echo "product=$product" >> "$GITHUB_OUTPUT"
+          echo "global-json=$json" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-product
+        with:
+          product: ${{ steps.product.outputs.product }}
+          global-json: ${{ steps.product.outputs.global-json }}
+      - name: Build the test project
+        shell: bash
+        env:
+          PROJECT: ${{ inputs.project }}
+        run: dotnet build "$PROJECT" -c Release
+      - name: Start the test SQL Server and PostgreSQL
+        if: ${{ inputs.engines && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          testenv/testenv.sh up mssql postgres
+          testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
+      - name: Run the test ${{ inputs.runs }} times
+        shell: bash
+        env:
+          PROJECT: ${{ inputs.project }}
+          TEST: ${{ inputs.test }}
+          RUNS: ${{ inputs.runs }}
+        run: |
+          py=$(command -v python3 || command -v python)
+          "$py" -I scripts/test_loop.py run --project "$PROJECT" --test "$TEST" --runs "$RUNS" --out "$RUNNER_TEMP/test-loop"
+      - name: Upload the output of the runs that did not pass
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-loop-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/test-loop
+          if-no-files-found: ignore

@@ -362,7 +362,7 @@ public sealed class ViewsModuleTests : IDisposable
         Assert.Equal(1, h.Module.Api!.Health(h.Module.Health())["in_flight"]!.GetValue<int>());
 
         var draining = h.Module.DrainAsync();
-        await Task.Delay(100);
+        await Task.Delay(100);   // on purpose: the drain does not end while a request is in flight, which no event says
         Assert.False(draining.IsCompleted);                          // it waits for the request in flight
 
         var refused = await h.GetAsync("/api/v1/dashboards/sales", "all");

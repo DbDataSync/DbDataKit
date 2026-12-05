@@ -223,10 +223,7 @@ public sealed class JoinEndToEndTests : IAsyncLifetime
     public async Task A_callback_to_an_address_that_does_not_answer_is_refused_and_audited()
     {
         var minted = Mint();
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();   // nothing listens there now
+        using var nothing = DbDataKit.Testing.TestPorts.Unanswered(out var port);   // nothing listens there
 
         var refused = await Refused(File(minted.Token), Self(address: new Uri($"https://127.0.0.1:{port}")));
 

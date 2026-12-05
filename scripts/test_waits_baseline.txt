@@ -1,0 +1,7 @@
+# The C# test files that held fixed sleeps when scripts/check_test_waits.py was added, and how many each.
+# This list only shrinks: replace a file's sleeps with waits on an event (docs/ci-lessons.md, "Waits in tests") and lower or delete its line.
+DbDataBuild/tests/DbDataBuild.Tests.Conformance/RefreshRulesConformanceTests.cs: 1
+DbDataRunner/tests/DbDataRunner.Tests/RunnerServerTests.cs: 1
+DbDataSync/tests/DbDataSync.Drivers.MsSql.Tests/MsSqlChangeTrackingVersionTimeTests.cs: 1
+DbDataSync/tests/DbDataSync.TaskRunner.Tests/RunExecutorTests.cs: 1
+DbDataSync/tests/DbDataSync.TaskRunner.Tests/Runner/DrainPlanningGapsTests.cs: 1

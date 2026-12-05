@@ -21,6 +21,18 @@ a time). This page is the machine side of a session with several workers: worktr
 - `check_solution.py` and `check_docs_commands.py` also scan `.claude/worktrees`, so in the main checkout they can fail only because agent worktrees exist:
   run them from a clean path or ignore a complaint that names only a worktree path.
 
+## What CI runs for a branch
+
+- A pushed `backup/*` branch starts no workflow. Its pull request into `next` starts **Pull request**: tier 1 (the repository checks, and the
+  planning check that fails while `planning/wip/` holds a file) and tier 2 (the suites the change can break, chosen by `scripts/affected.py`).
+  To see the answer before pushing: `python3 -I scripts/affected.py --base origin/next`.
+- Tier 3 is the promotion run on `next`, twice a day: every suite with every leg. Its summary lists the suites that failed, the tests retried in
+  the last week (each marked whether `docs/ci-flakes.md` names it) and the flake list's entries without a merged fix.
+- A failed job is rerun only when its failure matches an entry of `docs/ci-flakes.md`; a flake seen for the first time gets an entry there.
+  A fix for a test that fails now and then is confirmed with the workflow **Test loop** on the branch (`gh workflow run test-loop.yml --ref
+  <branch> -f project=<test project folder> -f test=<test>`).
+- Every workflow, with when it starts: `docs/ci-lessons.md`, "The workflows".
+
 ## Backups
 
 The machine is temporary: work that exists only in a local branch is lost with it. A worker's task branch is itself a backup branch (`backup/<slug>-<n>`),
@@ -57,7 +69,7 @@ is pushed to **backup branches** too:
   more workers here. A test that fails while the machine is loaded (`uptime` above the number of cores) counts only after it fails again when run
   alone; the report says which tests were rerun that way.
 - **Model and reasoning for diagnosis.** A task that finds the cause of a failure seen only in CI logs, a Windows-only failure, or a pattern sweep
-  across suites runs with high reasoning effort. A cause that cannot be confirmed, by reproducing it here or in the Windows loop job (CI-15), is
+  across suites runs with high reasoning effort. A cause that cannot be confirmed, by reproducing it here or in the workflow **Test loop** (`docs/ci-lessons.md`, "A test run many times"), is
   reported as "cause not confirmed", and its flake entry keeps its fix task open rather than saying "fix merged".
 
 ## Pacing against a usage limit (2026-11-15)

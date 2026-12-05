@@ -22,7 +22,7 @@ public sealed class AsyncAccessTests
         public async ValueTask<bool> MayReadAsync(KnowledgeSubject subject, CancellationToken cancellationToken = default)
         {
             Interlocked.Increment(ref Asked);
-            await Task.Delay(5, cancellationToken);
+            await Task.Delay(5, cancellationToken);   // on purpose: a check that answers later, as one that asks another service does
             return allowed.Contains(subject.NarrowingName);
         }
     }

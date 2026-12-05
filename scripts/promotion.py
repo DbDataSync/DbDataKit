@@ -4,12 +4,13 @@
 The workflow Promotion (.github/workflows/promotion.yml) runs tier 3, every suite with every leg, on a commit. Started on `next` and green, it
 moves `main` to that commit. This script does the parts of it in Python:
 
-  report --needs JSON [--run-id ID] [--days 7] [--repo owner/name]
+  report --needs JSON [--run-id ID] [--days 7] [--repo owner/name] [--flakes docs/ci-flakes.md]
       Writes the run's summary: the suites that failed (from the `needs` of the report job) with their failed jobs, and every test retried in
-      the last `--days` days, from the retry reports the CI jobs uploaded (artifacts `retry-report-*`, schema `retry-report/1` or `/2`). Exits 1 when a
+      the last `--days` days, from the retry reports the CI jobs uploaded (artifacts `retry-report-*`, schema `retry-report/1` or `/2`), each
+      marked whether the flake list (docs/ci-flakes.md) names it, and the entries of the flake list whose fix has not merged. Exits 1 when a
       suite failed, was cancelled or did not run, so the fast-forward that follows does not happen.
 
-  retried [--days 7] [--repo owner/name]
+  retried [--days 7] [--repo owner/name] [--flakes docs/ci-flakes.md]
       Prints the table of the tests retried in the last `--days` days, as `report` writes it.
 
   require-green --sha COMMIT [--repo owner/name]
@@ -32,6 +33,7 @@ import datetime
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import zipfile
@@ -45,6 +47,7 @@ REPORT_PREFIX = "retry-report-"
 # /2 adds `not_retried` (runs with too many failures to retry), which the list of retried tests does not use, so both read the same.
 REPORT_SCHEMAS = ("retry-report/1", "retry-report/2")
 REPORT_FILE = "retry-report.json"
+FLAKES_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "docs", "ci-flakes.md")
 
 # The jobs of promotion.yml that run a suite, with the name a person knows it by. A job missing here is shown by its key.
 SUITES = {
@@ -141,18 +144,78 @@ def _cell(text, limit=160):
     return text if len(text) <= limit else text[:limit] + "..."
 
 
-def retried_markdown(rows, report_count, days):
+def retried_markdown(rows, report_count, days, flakes_text=None):
+    """The table of the retried tests; with the text of the flake list, a column that says whether the list names each one."""
     lines = [f"### Tests retried in the last {days} days", ""]
     if not rows:
         lines.append(f"No test was retried: no retry report in the last {days} days names one.")
         return lines
-    lines += [f"{len(rows)} test(s), from {report_count} retry report(s). Flaky: passed on the retry. Failed: failed twice.", "",
-              "| Test | Suite | Flaky | Failed | Where | Last | First failure |", "| --- | --- | --- | --- | --- | --- | --- |"]
+    listed = flakes_text is not None
+    lines += [f"{len(rows)} test(s), from {report_count} retry report(s). Flaky: passed on the retry. Failed: failed twice."
+              + (" A test the flake list does not name gets an entry in docs/ci-flakes.md." if listed else ""), "",
+              "| Test | Suite | Flaky | Failed | Where | Last | First failure |" + (" On the flake list |" if listed else ""),
+              "| --- | --- | --- | --- | --- | --- | --- |" + (" --- |" if listed else "")]
     for r in rows:
         last = f"[{r['last'][:10]}]({r['last_run']})" if r["last_run"] else r["last"][:10]
-        lines.append(f"| {_cell(r['test'])} | {_cell(r['suite'])} | {r['flaky']} | {r['failed']} | {_cell(', '.join(sorted(r['where'])))} | "
-                     f"{last} | {_cell(r['first_failure'])} |")
+        line = (f"| {_cell(r['test'])} | {_cell(r['suite'])} | {r['flaky']} | {r['failed']} | {_cell(', '.join(sorted(r['where'])))} | "
+                f"{last} | {_cell(r['first_failure'])} |")
+        if listed:
+            line += " yes |" if on_flake_list(r["test"], flakes_text) else " **no** |"
+        lines.append(line)
     return lines
+
+
+# ---- the flake list ----
+
+def method_name(test):
+    """The method of a test's name, without its class, namespace or arguments: `A.B.Does_it(engine: "x")` gives `Does_it`."""
+    return test.split("(", 1)[0].rstrip().rsplit(".", 1)[-1]
+
+
+# a name the list shortens ends in three dots or an ellipsis: `A_plan_run_with_parallel_3...`
+SHORTENED = re.compile(r"([A-Za-z_][A-Za-z0-9_]{11,})(?:\.\.\.|\u2026)")
+
+
+def on_flake_list(test, flakes_text):
+    """Whether the flake list names the test: its method name is in the list's text, or begins with a name the list shortens."""
+    name = method_name(test)
+    if not name:
+        return False
+    return name in flakes_text or any(name.startswith(prefix) for prefix in SHORTENED.findall(flakes_text))
+
+
+def flake_entries(flakes_text):
+    """[(test, first seen, fix)] of the flake list's table: every row after its header."""
+    entries = []
+    for line in flakes_text.splitlines():
+        if not line.startswith("| ") or line.startswith("| Test |") or line.startswith("| ---"):
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split(" | ")]
+        if len(cells) >= 4:
+            entries.append((cells[0], cells[-2], cells[-1]))
+    return entries
+
+
+def flakes_markdown(flakes_text):
+    """The entries of the flake list whose fix has not merged, newest first, under a line that counts the list."""
+    entries = flake_entries(flakes_text)
+    open_ = [e for e in entries if not e[2].lower().startswith("fix merged")]
+    lines = ["### The flake list", "", f"docs/ci-flakes.md lists {len(entries)} flaky test(s); {len(open_)} without a merged fix"
+             + (":" if open_ else "."), ""]
+    if open_:
+        lines += ["| Test | First seen | Fix |", "| --- | --- | --- |"]
+        for test, seen, fix in sorted(open_, key=lambda e: e[1], reverse=True):
+            lines.append(f"| {_cell(test, 200)} | {seen} | {_cell(fix, 200)} |")
+    return lines
+
+
+def read_flakes(path=FLAKES_FILE):
+    """The flake list's text, or None when the checkout has none."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return None
 
 
 # ---- the run's summary ----
@@ -194,12 +257,15 @@ def command_report(args, get=gh_json, download=gh_bytes, now=None, out=sys.stdou
     else:
         lines += ["### Tier 3 is green", "", f"Every suite passed ({len(needs)} suite jobs)."]
     lines.append("")
+    flakes = read_flakes(getattr(args, "flakes", None) or FLAKES_FILE)
     try:
         rows, count = retried_rows(args.repo, args.days, now, get, download)
-        lines += retried_markdown(rows, count, args.days)
+        lines += retried_markdown(rows, count, args.days, flakes)
     except (subprocess.CalledProcessError, ValueError, zipfile.BadZipFile, KeyError) as error:
         print(f"::warning::the retry reports could not be read: {error}", file=out)
         lines.append(f"The retry reports could not be read: {_cell(error, 300)}")
+    lines.append("")
+    lines += flakes_markdown(flakes) if flakes is not None else ["### The flake list", "", "docs/ci-flakes.md is not in the checkout."]
     text = "\n".join(lines) + "\n"
     print(text, file=out)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -211,7 +277,7 @@ def command_report(args, get=gh_json, download=gh_bytes, now=None, out=sys.stdou
 
 def command_retried(args, get=gh_json, download=gh_bytes, now=None, out=sys.stdout):
     rows, count = retried_rows(args.repo, args.days, now, get, download)
-    print("\n".join(retried_markdown(rows, count, args.days)), file=out)
+    print("\n".join(retried_markdown(rows, count, args.days, read_flakes(getattr(args, "flakes", None) or FLAKES_FILE))), file=out)
     return 0
 
 
@@ -373,6 +439,7 @@ def main(argv=None):
     gate.add_argument("--sha", required=True)
     for p in (report, retried):
         p.add_argument("--days", type=int, default=7)
+        p.add_argument("--flakes", default=FLAKES_FILE, help="the flake list (docs/ci-flakes.md of the checkout)")
     for p in (report, retried, gate):
         p.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", ""))
     promote = sub.add_parser("promote", help="decide how the target takes the tested commit; makes the merge commit when one is needed")

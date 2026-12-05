@@ -27,15 +27,6 @@ public sealed class DevelopmentModeTests : IAsyncLifetime
     private readonly string dataDirectory = Path.Combine(Path.GetTempPath(), "dbgateway-dev-" + Guid.NewGuid().ToString("N")[..8]);
     private WebApplication? app;
 
-    private static int FreePort()
-    {
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var p = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return p;
-    }
-
     public ValueTask InitializeAsync()
     {
         var config = GatewayConfigFile.DirectoryIn(dataDirectory);
@@ -59,10 +50,13 @@ public sealed class DevelopmentModeTests : IAsyncLifetime
 
     private async Task<HttpClient> StartAsync(bool development)
     {
-        var port = FreePort();
-        var settings = Settings(development, port);
-        app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
-        await app.StartAsync();
+        var port = 0;
+        app = await TestPorts.StartAsync(() =>
+        {
+            port = TestPorts.Free();
+            var settings = Settings(development, port);
+            return GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+        });
         return new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true }) { BaseAddress = new Uri($"https://127.0.0.1:{port}") };
     }
 
@@ -126,7 +120,7 @@ public sealed class DevelopmentModeTests : IAsyncLifetime
     [Fact]
     public void With_the_flag_a_listener_that_is_not_loopback_refuses_the_start_naming_the_flag()
     {
-        var settings = Settings(development: true, FreePort(), flight: "https://0.0.0.0:0");
+        var settings = Settings(development: true, TestPorts.Free(), flight: "https://0.0.0.0:0");
 
         var refused = Assert.Throws<StartupStepException>(() => GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings)));
 

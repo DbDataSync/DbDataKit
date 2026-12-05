@@ -65,6 +65,7 @@ public sealed class Lingers : RunnerJob<LingersInput, NoProgress, NoSlots>
         Console.WriteLine("lingering");
         if (Input.ReleaseFile is not { Length: > 0 } release)
         {
+            // on purpose: fake work that takes time, for a caller that gives no release file
             await Task.Delay(TimeSpan.FromSeconds(12), ct);
             return;
         }
@@ -110,6 +111,7 @@ public sealed class Stubborn : RunnerJob<NoInput, NoProgress, NoSlots>
         var done = new TaskCompletionSource();
         new Thread(() =>
         {
+            // on purpose: fake work that outlives the run, until the process is killed
             Thread.Sleep(TimeSpan.FromMinutes(2));
             done.SetResult();
         })
@@ -150,6 +152,7 @@ public sealed class CrashesAfterEnd : RunnerJob<NoInput, NoProgress, NoSlots>
         // a foreground thread keeps the process alive until it has killed it, whatever the task host does when the run ends
         new Thread(() =>
         {
+            // on purpose: the process lives on a moment after the run ended, then kills itself
             Thread.Sleep(1500);
             Process.GetCurrentProcess().Kill();
         })

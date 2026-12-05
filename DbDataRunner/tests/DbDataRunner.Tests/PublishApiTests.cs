@@ -126,7 +126,7 @@ public sealed class PublishApiTests
 
             // staged is not served: nothing is projected and nothing runs
             Assert.Equal("", TaskVersions(h, "sample"));
-            await Task.Delay(2500);
+            await h.TicksAsync();
             Assert.Empty(await h.RunsAsync("?package=sample"));
             var (_, detail) = await h.GetAsync("/api/v1/definitions/integration/sample");
             var channel = Assert.Single(detail!["channels"]!.AsArray());

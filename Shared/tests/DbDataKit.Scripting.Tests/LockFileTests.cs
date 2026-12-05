@@ -19,7 +19,7 @@ public class LockFileTests
         Assert.Equal("BBB", read.Pins["npgsql/10.0.3"]);
 
         var stamp = File.GetLastWriteTimeUtc(path);
-        Thread.Sleep(20);
+        Thread.Sleep(20);   // on purpose: a write of the file after this would move its stamp, which the assert below would see
         read.Write(path);
         Assert.Equal(stamp, File.GetLastWriteTimeUtc(path));
     }

@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -154,6 +155,49 @@ class ReportTests(unittest.TestCase):
         self.assertIn("- sync / dotnet-windows", text)
         self.assertNotIn("console / dotnet\n", text)
         self.assertIn("No test was retried", text)
+
+
+FLAKES = """# Known flaky tests
+
+| Test | Signature of the failure | First seen | Fix |
+| --- | --- | --- | --- |
+| Runner `SchedulerTests.A_loop_that_stalled(Sqlite)`, Windows | `TimeoutException` | 2026-11-26 | cause not found |
+| `DataChangeNotifierTests.The_call_is_signed` | `ArgumentOutOfRangeException` | 2026-11-24 | fix merged (#492) |
+| Console `ConsoleDeployTests.A_build_is_staged`, Windows | `(1, null)` | 2026-12-04 | fix task: CI-38 |
+| Build `ApplyConformanceTests` whose hooks pause: `A_plan_run_with_parallel_3...` | pause ends early | 2026-12-04 | fix merged (CI-40) |
+"""
+
+
+class FlakeListTests(unittest.TestCase):
+    def test_a_retried_test_is_marked_by_whether_the_list_names_its_method(self):
+        rows = [{"test": "DbDataKit.Runner.Tests.SchedulerTests.A_loop_that_stalled(engine: \"Sqlite\")", "suite": "s", "flaky": 1, "failed": 0,
+                 "where": {"w"}, "last": "2026-12-01", "last_run": "", "first_failure": "x"},
+                {"test": "A.B.Never_seen_before", "suite": "s", "flaky": 1, "failed": 0, "where": {"w"}, "last": "2026-12-01", "last_run": "",
+                 "first_failure": "x"}]
+        text = "\n".join(promotion.retried_markdown(rows, 1, 7, FLAKES))
+        self.assertIn("On the flake list", text)
+        self.assertRegex(text, r"A_loop_that_stalled.* yes \|")
+        self.assertRegex(text, r"Never_seen_before.* \*\*no\*\* \|")
+        self.assertTrue(promotion.on_flake_list("Build.ApplyConformanceTests.A_plan_run_with_parallel_3_ends_with_the_same_data", FLAKES))
+        self.assertNotIn("On the flake list", "\n".join(promotion.retried_markdown(rows, 1, 7)))
+
+    def test_the_entries_without_a_merged_fix_are_listed_newest_first(self):
+        text = "\n".join(promotion.flakes_markdown(FLAKES))
+        self.assertIn("lists 4 flaky test(s); 2 without a merged fix:", text)
+        self.assertNotIn("DataChangeNotifierTests", text)
+        self.assertLess(text.index("ConsoleDeployTests"), text.index("SchedulerTests"))
+
+    def test_the_report_carries_the_flake_list(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        path = os.path.join(folder, "ci-flakes.md")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(FLAKES)
+        args = type("Args", (), {"needs": json.dumps({"console": {"result": "success"}}), "run_id": "42", "repo": "o/r", "days": 7, "flakes": path})
+        out = io.StringIO()
+        self.assertEqual(0, promotion.command_report(args, FakeGitHub().get, FakeGitHub().download, NOW, out))
+        self.assertIn("### The flake list", out.getvalue())
+        self.assertIn("ConsoleDeployTests.A_build_is_staged", out.getvalue())
 
 
 class GateTests(unittest.TestCase):

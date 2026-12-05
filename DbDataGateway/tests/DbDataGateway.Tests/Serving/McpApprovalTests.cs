@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Time.Testing;
 using System.Text.Json.Nodes;
 using DbDataKit.Identity;
 using DbDataKit.State;
@@ -14,6 +15,7 @@ namespace DbDataGateway.Tests.Serving;
 public sealed class McpApprovalTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("dbgateway-mcp-").FullName;
+    private readonly FakeTimeProvider _clock = new(DateTimeOffset.UtcNow);
     private readonly StateDatabase _state;
     private readonly StoreCallers _callers;
     private int _runs;
@@ -21,7 +23,7 @@ public sealed class McpApprovalTests : IDisposable
 
     public McpApprovalTests()
     {
-        _state = GatewayState.Open(_dir);
+        _state = GatewayState.Open(_dir, time: _clock);
         _callers = new StoreCallers(_state, "srv", null);
     }
 
@@ -182,7 +184,7 @@ public sealed class McpApprovalTests : IDisposable
         var agent = Agent("loader", ServerRole.Viewer | ServerRole.Author);
         var approver = Person("Bea", ServerRole.Viewer | ServerRole.Approver);
         var id = PendingId(await CallAsync(server, agent, "touch", new() { ["what"] = "x" }));
-        await Task.Delay(100);
+        _clock.Advance(TimeSpan.FromSeconds(1));
 
         var late = await approvals.DecideAsync(approver, id, approve: true, null, default);
 
