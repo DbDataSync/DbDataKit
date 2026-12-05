@@ -75,4 +75,51 @@ public sealed partial class ManagementTests
         Assert.Contains(audit, a => (string?)a["command"] == "data-source delete" && (string?)a["outcome"] == "removed");
         Assert.Contains(audit, a => (string?)a["command"] == "data-source.write" && ((string?)a["outcome"])?.StartsWith("role: 'data-source write' needs the role 'admin'", StringComparison.Ordinal) == true);
     }
+
+    [Fact]
+    public async Task An_administrator_publishes_a_semantic_model_and_an_app_through_the_operations_reads_a_schema_and_the_lineage_and_a_viewer_may_not_publish()
+    {
+        await StartAsync();
+        var server = await PairAsync();
+        Assert.Equal(HttpStatusCode.OK, (await OperationAsync(server, "data-source", "write", ServerRole.Admin, new { name = "sales-ro", text = SalesData("sales-ro") })).Status);
+
+        // a model's catalog and its sources' data sources: refused to a viewer by the decision point, checked and published for an administrator
+        var model = new { name = "sales_catalog", catalog = CatalogText, sources = new Dictionary<string, string> { ["sqlserver_sales"] = "sales-ro" } };
+        var (refused, why) = await OperationAsync(server, "semantic-model", "publish", ServerRole.Viewer, model);
+        Assert.Equal(HttpStatusCode.Forbidden, refused);
+        Assert.Contains("'semantic-model publish' needs the role 'admin'", Regex.Unescape(why!.ToJsonString()));
+        var (published, version) = await OperationAsync(server, "semantic-model", "publish", ServerRole.Admin, model);
+        Assert.True(published == HttpStatusCode.OK, $"{published} {version}");
+        Assert.Equal((1, true), ((int)version!["version"]!, (bool)version["created"]!));
+        var (_, definitions) = await OperationAsync(server, "semantic-model", "definitions", ServerRole.Admin, new { });
+        Assert.Contains(definitions!["models"]!.AsArray(), m => (string)m!["name"]! == "sales_catalog" && (int)m["current_version"]! == 1);
+        var (_, definition) = await OperationAsync(server, "semantic-model", "definition", ServerRole.Admin, new { name = "sales_catalog" });
+        Assert.Equal("sales-ro", (string)definition!["sources"]!.AsArray().Single(s => (string)s!["source"]! == "sqlserver_sales")!["data_source"]!);
+
+        // an app: published by an administrator, listed for a viewer
+        var files = new Dictionary<string, string> { ["index.html"] = Convert.ToBase64String("<p>notes</p>"u8.ToArray()) };
+        var app = new { name = "notes", manifest = "schemaVersion: 1\nname: notes\nversion: 1.0.0\nentry: index.html\nroles: [viewer]\n", files };
+        Assert.Equal(HttpStatusCode.Forbidden, (await OperationAsync(server, "app", "publish", ServerRole.Viewer, app)).Status);
+        var (appPublished, appVersion) = await OperationAsync(server, "app", "publish", ServerRole.Admin, app);
+        Assert.True(appPublished == HttpStatusCode.OK, $"{appPublished} {appVersion}");
+        var (_, apps) = await OperationAsync(server, "app", "list", ServerRole.Viewer, new { });
+        Assert.Contains(apps!["apps"]!.AsArray(), a => (string)a!["name"]! == "notes" && (int)a["version"]! == (int)appVersion!["version"]!);
+
+        // a data source's schema is its tables and columns, read with the Gateway's login; the lineage names the model's data source; the mask key's value is never given
+        var (read, schema) = await OperationAsync(server, "data-source", "schema", ServerRole.Admin, new { name = "sales-ro" });
+        Assert.True(read == HttpStatusCode.OK, $"{read} {schema}");
+        Assert.NotEmpty(schema!["tables"]!.AsArray());
+        var (shown, lineage) = await OperationAsync(server, "lineage", "show", ServerRole.Viewer, new { });
+        Assert.True(shown == HttpStatusCode.OK, $"{shown} {lineage}");
+        Assert.NotEmpty(lineage!["nodes"]!.AsArray());
+        var (_, key) = await OperationAsync(server, "mask-key", "show", ServerRole.Admin, new { });
+        Assert.Equal(["exists"], key!.AsObject().Select(p => p.Key));
+
+        // removed through the operation, the model is no longer published; each call is audited as the person's
+        Assert.Equal(HttpStatusCode.OK, (await OperationAsync(server, "semantic-model", "remove", ServerRole.Admin, new { name = "sales_catalog" })).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await OperationAsync(server, "semantic-model", "definition", ServerRole.Admin, new { name = "sales_catalog" })).Status);
+        var audit = ConfigTestSupport.AuditEntries(dataDirectory);
+        Assert.Contains(audit, a => (string?)a["command"] == "semantic-model.publish" && (string?)a["outcome"] == "ok" && (string?)a["userId"] == "ada");
+        Assert.Contains(audit, a => (string?)a["command"] == "app.publish" && ((string?)a["outcome"])?.StartsWith("role:", StringComparison.Ordinal) == true);
+    }
 }

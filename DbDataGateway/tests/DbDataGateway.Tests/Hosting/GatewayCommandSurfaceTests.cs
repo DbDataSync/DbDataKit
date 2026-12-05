@@ -22,7 +22,9 @@ public sealed class GatewayCommandSurfaceTests
 
     private static IReadOnlyList<Operation> Administrators => new DbDataGateway.Server.Management.GatewayAdminOperations((_, _, _, _, _, _) => null!).All;
 
-    private static IReadOnlyList<Operation> Operations => [.. Own, .. Administrators];
+    private static IReadOnlyList<Operation> Publishing => new DbDataGateway.Server.Management.GatewayPublishOperations((_, _, _, _, _) => null!).All;
+
+    private static IReadOnlyList<Operation> Operations => [.. Own, .. Administrators, .. Publishing];
 
     private static Task<int> Nothing(string[] args, CliContext context) => Task.FromResult(0);
 
@@ -87,6 +89,10 @@ public sealed class GatewayCommandSurfaceTests
         Assert.All(Administrators, o => Assert.Equal("admin", o.Needs.Single().Role));
         Assert.True(Find("data-source remove").Traits.HasFlag(Traits.Deletes));
         Assert.Equal(["data-source write", "data-source remove"], Administrators.Where(o => o.Traits.HasFlag(Traits.WritesDefinitions)).Select(o => o.Name));
+        // what is published is read by a viewer (the apps, their instances, the lineage) and changed by an administrator; the models' definitions and a data source's schema are an administrator's
+        Assert.Equal(["app list", "app show", "app-instance list", "lineage show"], Publishing.Where(o => o.Needs.Single().Role == "viewer").Select(o => o.Name));
+        Assert.All(Publishing.Where(o => o.Traits.HasFlag(Traits.WritesDefinitions)), o => Assert.Equal("admin", o.Needs.Single().Role));
+        Assert.False(Find("data-source schema").Traits.HasFlag(Traits.ReadsData));
 
         static Operation Find(string name) => Operations.Single(o => o.Name == name);
     }

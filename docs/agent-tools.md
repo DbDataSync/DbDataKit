@@ -550,6 +550,29 @@ Example input of `data_source_write_on_edge_gateway`:
 {"name": "sales", "text": "schema: connection/1\nname: sales\nengine: postgres\nconnection_string: 'Host=db;Database=sales'\nauth: { mode: sql, user: reader, password_secret: 'env:SALES_READER_PASSWORD' }\n"}
 ```
 
+An agent also publishes semantic models and apps to the Gateway, and reads what the Gateway knows about them, with these tools. The console offers
+them; the Gateway's `mcp` module does not.
+
+| Tool | What it does | Role on the Gateway |
+| --- | --- | --- |
+| `semantic_model_definitions_on_edge_gateway`, `semantic_model_definition_on_edge_gateway` | lists the published semantic models, or shows one's catalog, the data source each source reads and its versions | admin |
+| `semantic_model_publish_on_edge_gateway` | publishes a model's catalog with the data source each source reads; the Gateway checks it first | admin |
+| `semantic_model_rollback_on_edge_gateway`, `semantic_model_remove_on_edge_gateway` | serves an earlier version again, or stops serving the model | admin |
+| `app_list_on_edge_gateway`, `app_show_on_edge_gateway` | lists the published apps, or shows one app's versions and the approval standing for each | viewer |
+| `app_publish_on_edge_gateway` | publishes a version of an app from its manifest and its files in base64 | admin |
+| `app_rollback_on_edge_gateway`, `app_remove_on_edge_gateway` | serves an earlier version of an app again, or stops serving it | admin |
+| `app_instance_list_on_edge_gateway` | lists the instances of apps, with the version each runs and its address | viewer |
+| `app_instance_save_on_edge_gateway`, `app_instance_remove_on_edge_gateway` | makes or changes an instance, or stops serving it | admin |
+| `mask_key_show_on_edge_gateway`, `mask_key_rotate_on_edge_gateway` | says whether the group has its key for hash masks, or replaces it | admin |
+| `data_source_schema_on_edge_gateway` | gives a data source's tables and views with their columns, read with the Gateway's login; it reads no row | admin |
+| `data_source_adopt_on_edge_gateway` | hands a data source made by hand over to a paired server client | admin |
+| `lineage_show_on_edge_gateway` | shows the Gateway's lineage: its data sources, what is served from them and who reads it | viewer |
+
+These tools run the same code as the Gateway's screens, so a publish is checked and recorded as the screen's is. A trusted app is served only once
+an approver approves its exact files on the Gateway's Apps screen. `mask_key_rotate` asks you every time, since every value masked before stops
+matching the same value masked after. Example: Ana's agent publishes `sales_catalog` with `{"name": "sales_catalog", "catalog": "<catalog.yaml>",
+"sources": {"sqlserver_sales": "sales-ro"}}`; the call waits in her inbox, and once she approves it the Gateway serves version 1.
+
 ### The identity home's tools
 
 An agent administers an identity home with these tools: the people who sign in through it, their groups and roles, the apps that sign in
