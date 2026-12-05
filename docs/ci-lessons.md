@@ -757,6 +757,28 @@ Jobs that are long even without those tests run as several jobs side by side, ea
   run in `runner-pairs`, every other integration test in `rest`. Both start every engine.
 - The Sandbox wslc check's step Discover (an inventory of the runner image, about 7 minutes) runs only in a full run.
 
+A job that builds a test project and publishes a program compiles each project once. Build's `runtime package` job (both platforms) does it
+this way. Almost all of its time is compiling: about 125 projects, the tool's references and the in-process Runner the tests start. It has two
+steps:
+
+1. `dotnet build tests/DbDataBuild.Tests.Conformance -c Release -p:RunAnalyzers=false` compiles every project, the tool's references included.
+   The analyzers are off because the `unit` job of the same run builds the same projects with them, and runs whenever this job runs.
+2. `scripts/publish-runtime.sh <rid> <dir> --no-dependencies` compiles only the tool for the platform and bundles it. The option passes
+   `BuildProjectReferences=false` to `dotnet publish`: `--no-dependencies` on its own only restores the tool without its references, and the
+   publish then builds every reference again. The published file holds the same files as a full publish, and the libraries keep the debug
+   entry of the tests' build. A release is published without the option.
+
+Build and publish steps together, measured on pull requests (the runs before 47457335443, and run 47465561161 after):
+
+| Leg | Publish first, then the tests' build | Tests' build first, then the tool alone |
+| --- | --- | --- |
+| `linux-x64` | 107 to 140 s (job 2.5 to 3.5 min) | 69 s (job 1.8 min) |
+| `win-x64` | 123 to 222 s (job 4 to 5.7 min) | 131 s (job 4 min) |
+
+A slow Windows runner still takes several times as long. In run 47457335443 the job reached the 20-minute limit, with the publish at 7.3 minutes
+and the tests' build still compiling at 10.5 minutes; its second attempt took 5 minutes. Read the step times of a cancelled job before changing
+its limit.
+
 ### Retries and the retry report
 
 A test that fails in CI runs once more in the same job:
