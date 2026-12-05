@@ -1201,7 +1201,8 @@ a new id, or when it is dropped. The rows of the first commit of `planning/` are
 
 This section shows whether a change to the working instructions (`CLAUDE.md`, `planning/ROLES.md`, `.claude/agents/*.md`) made the work go
 better. `scripts/status_measures.py` reads every number from the git history of `next` and from the GitHub REST API (`gh api`). Nobody fills
-anything in. The weeks start on Monday (UTC), from the week of the first commit of `planning/`.
+anything in. The weeks start on Monday (UTC), from the week of the first commit of `planning/`. Each event counts at the time of its own
+commit, not at the time it reached `next`: a row counts at the commit that added it, a change of the instructions at its commit time.
 
 - **Where new task rows come from.** Each task row counts once, in the week of the commit that first added it to a subject file. The commit
   decides its origin:
@@ -1210,28 +1211,36 @@ anything in. The weeks start on Monday (UTC), from the week of the first commit 
   - The message starts with another task's id (`AGENTTOOLS-12: ...`): a follow-up of that task.
   - The message starts with `Planning:`, with a subject's slug and a colon (`SANDBOX: ...`), or with the row's own id: new work.
   - Anything else: unknown. The table shows how many, so a new kind of commit message shows up there.
+
+  A session's commit `APPHOSTING: one list of host names for the group` that adds a row is new work. A row moved from another subject under a
+  new id counts like any other row, by the commit that moved it.
 - **Answers that changed what was built.** Each proposal named by a commit `<ids>: answered by the owner: <answer>` counts once. Ranges such as
   `CI-P4 to P12` count the proposals the commit removed. When the first line has no answer, the body is read part by part. The page compares
   the answer with the proposal's text as it was before the commit:
-  - The answer names the option the proposal marked as built ("As built", "the default"), or says confirmed, as built, agreed or as it is:
-    confirmed.
+  - The answer names the option the proposal marked as built ("As built", "(the default)", "is built", "(built)"), or says confirmed, as
+    built, agreed, fine or as it is: confirmed.
   - The answer names another option, or says something else: changed.
   - The commit gives no answer, or the answer names an option and the proposal marks none as built: unknown.
 
-  "As recommended" and "yes" stand for the option under the proposal's **Recommendation**. The rate is changed against confirmed and changed.
-- **Review pull requests.** Each merged pull request from a branch `work/*` counts in the week it merged. Before `next` existed these went into
-  `main`. Three numbers come from each:
+  "As recommended", "your recommendation" or "your recommendations", "as proposed" and "yes" stand for the option under the proposal's
+  **Recommendation**, which is then compared with the built one. A design question whose options were not built yet changes nothing that was
+  built: an answer `A` to it is unknown, never changed. The rate is changed against confirmed and changed.
+- **Review pull requests.** Each merged pull request from a branch `work/*` counts in the week it merged, whether it went into `next` or into
+  `main`. Before `next` existed these went into `main`, so the weeks before `next` have a baseline too. Three numbers come from each:
   - The hours from the first commit of the branch to the merge.
   - The CI rounds it took: each head commit CI ran on for the pull request, plus each rerun (API).
   - The tasks it brought: the task ids at the start of its commits' messages.
 - **From next to main.** Each Promotion run on `next` that moved `main` gives the hours from the oldest pull request merge into `next` it
   brought to the end of the run (API). The first run in the history is left out, because what `main` held before it is not known. The
   Promotion runs on `next` that failed are counted in the week they started.
-- **Lead time of a task.** A task's commits are the ones whose message starts with its id. Its lead time is the days from its first commit to
-  the moment `main` held it:
+- **Lead time of a task.** A task's commits are the ones whose message starts with its id. Its lead time is the days from the author time of
+  its first commit to the moment `main` held it:
   - A pull request into `main` brought it: the merge.
   - A pull request into `next` brought it: the end of the first Promotion run whose commit holds that merge.
   - It was pushed straight to `main`: the commit itself.
+
+  Example: a task's first commit is authored at 01:39 UTC, a batch pull request merges it into `next` at 03:06, and the Promotion run on that
+  merge ends at 03:55. Its lead time is 2.3 hours.
 
 Under the weekly tables, each commit that changed the working instructions has a row with each measure for the 14 days before it and the 14
 days after it. A recent change has fewer days after it, and the row says how many. Changes that are close together share their days, so their
