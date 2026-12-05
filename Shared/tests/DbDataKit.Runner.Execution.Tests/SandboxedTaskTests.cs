@@ -170,6 +170,7 @@ public sealed class SandboxedTaskTests : IClassFixture<SandboxedTaskTests.Engine
         var hostFileInside = OperatingSystem.IsWindows() ? "/mnt/" + char.ToLowerInvariant(hostFile[0]) + hostFile[2..].Replace('\\', '/') : hostFile;
         var inbox = Directory.CreateDirectory(Path.Combine(_root, "inbox")).FullName;
         await File.WriteAllTextAsync(Path.Combine(inbox, "orders.csv"), "id\n1\n", Cancel);
+        // kept listening for the whole test: the service the task must not reach
         using var listener = new TcpListener(IPAddress.Any, 0);
         listener.Start();
         var address = $"{HostAddress()}:{((IPEndPoint)listener.LocalEndpoint).Port}";

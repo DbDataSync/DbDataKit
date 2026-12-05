@@ -187,8 +187,7 @@ public sealed class PairingEndToEndTests : IAsyncLifetime
     [Fact]
     public async Task AnExpiredCodeIsRefused()
     {
-        var code = _server.Codes.Create(ServerRole.Viewer, lifetime: TimeSpan.FromMilliseconds(1)).Code;
-        await Task.Delay(50, TestContext.Current.CancellationToken);
+        var code = _server.Codes.Create(ServerRole.Viewer, lifetime: TimeSpan.FromSeconds(-1)).Code;   // a code that expired a second ago
         await Assert.ThrowsAsync<PairingFailedException>(() => PairingClient.PairAsync(_server.Url, code, new ConsoleIdentity("one", ConsoleSigningKey.Generate()), ct: TestContext.Current.CancellationToken));
     }
 

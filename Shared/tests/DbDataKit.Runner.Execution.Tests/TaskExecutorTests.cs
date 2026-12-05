@@ -592,16 +592,15 @@ public sealed class TaskExecutorTests
     }
 
     [Fact]
-    public async Task Runs_left_running_by_a_dead_runner_are_marked_interrupted_and_their_scratch_is_removed()
+    public void Runs_left_running_by_a_dead_runner_are_marked_interrupted_and_their_scratch_is_removed()
     {
         using var h = new ExecutorHarness(Engine.Sqlite);
         var dead = h.Runs.Start("sample/prod/ok", package: "sample", packageVersion: "0.9", channel: "prod", attempt: 1);
         var leftover = Path.Combine(h.ScratchRoot, "left-behind");
         Directory.CreateDirectory(leftover);
         File.WriteAllText(Path.Combine(leftover, "x.txt"), "x");
-        await Task.Delay(50);
 
-        var count = h.Executor.InterruptStaleRuns(DateTimeOffset.UtcNow);
+        var count = h.Executor.InterruptStaleRuns(Stored(h, dead).Run.Started.AddMilliseconds(1));   // the runner starts after the dead run began
 
         Assert.Equal(1, count);
         Assert.Equal(RunOutcome.Interrupted, Stored(h, dead).Run.Outcome);

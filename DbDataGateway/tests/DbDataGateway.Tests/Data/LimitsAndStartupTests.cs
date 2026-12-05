@@ -68,6 +68,7 @@ public class LimitsAndStartupTests
         var catalog = Catalog(Duck(max: 1, timeoutSeconds: 10), new QueryLimits());
         var held = await RunAsync(catalog, "u");
         var waiter = RunAsync(catalog, "u");
+        // on purpose: the waiter does not get a slot while none is free, which no event says
         await Task.Delay(100);
         Assert.False(waiter.IsCompleted);
         await held.DisposeAsync();

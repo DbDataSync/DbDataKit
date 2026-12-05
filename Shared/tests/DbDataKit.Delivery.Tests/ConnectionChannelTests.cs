@@ -242,14 +242,6 @@ public sealed class ConnectionChannelTests : IDisposable
 
     // ---- the secret parts of the address are in no failure, row or log line ----
 
-    private static int ClosedPort()
-    {
-        var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
-        return port;
-    }
 
     [Theory]
     [InlineData("timeout")]
@@ -262,6 +254,7 @@ public sealed class ConnectionChannelTests : IDisposable
     public async Task No_secret_part_of_the_address_is_in_the_failure_the_row_or_the_log(string failure)
     {
         using var h = new DeliveryHarness(StateEngineIds.Sqlite);
+        using var unanswered = DbDataKit.Testing.TestPorts.Unanswered(out var closedPort);
         var http = failure switch
         {
             "timeout" => Listener(_ => (599, "late", null)),
@@ -274,7 +267,7 @@ public sealed class ConnectionChannelTests : IDisposable
         {
             "tls" => $"https://127.0.0.1:{http.Port}",
             "dns" => "https://no-such-host.invalid",
-            "refused" => $"http://127.0.0.1:{ClosedPort()}",
+            "refused" => $"http://127.0.0.1:{closedPort}",
             _ => $"http://127.0.0.1:{http.Port}",
         };
         var scrubber = new SecretScrubber();

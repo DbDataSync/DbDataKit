@@ -369,7 +369,7 @@ internal sealed class MemorySource : IArtifactSource
     {
         Interlocked.Increment(ref _total);
         lock (_opens) _opens[file.Sha256.ToLowerInvariant()] = _opens.GetValueOrDefault(file.Sha256.ToLowerInvariant()) + 1;
-        if (Delay > TimeSpan.Zero) await Task.Delay(Delay, cancellationToken);
+        if (Delay > TimeSpan.Zero) await Task.Delay(Delay, cancellationToken);   // on purpose: a source that takes the time a test gives it
         return new MemoryStream(_content[file.Sha256.ToLowerInvariant()], writable: false);
     }
 }

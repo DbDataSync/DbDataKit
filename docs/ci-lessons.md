@@ -235,6 +235,7 @@ The CI runners are small (two cores, Windows and Linux), run many jobs at once, 
 | a console test fails with `This needs the admin role on Runner, and you hold viewer there.` (403 from the relay), or a new runner screen's call is refused with `relays only its management calls` | the relay passes a runner's call only if it is a row of `ServerProducts.RunnerRoutes` (method, route, role), and only for a person who holds the row's role (owner decision of 2026-11-08: route by route, as the signed-in person) | add the row with the role the runner asks for, the same row in `ConsoleRunnerTests.Expected` and `DbDataRunner.Tests/RelayRolesTests.cs`; never widen a pattern or add a blanket method. The fake runner of `ConsoleRunnerTests` needs the route too (`Sequence contains no matching element` otherwise), and a route that only a standalone runner server mounts (`api/v1/upgrade`, UC09) is left out of `EmbeddedRunnerTests.RouteRows` (the embedded runner answers 404 for it) |
 | the console shows a 504 or `did not answer` after two minutes at an observe, cutover or rollback of a replication (`PUT /api/replications/{name}/owner`) while Sync goes on moving it | `ConsoleRelay` waits two minutes for a call, and Sync waits up to 30 minutes for work in flight before it answers a move | the relay's `RelayTimeouts.OwnerMove` (35 minutes) applies to exactly that route (`ConsoleRelay.IsOwnerMove`); past it the relay answers 504 with `inProgress: true` and the Runner tab says "in progress", not an error. A new route that waits on the server for more than two minutes needs its own entry there (`ConsoleRelayOwnerMoveTests`) |
 | `ConsoleRunnerTests.A_viewer_of_the_console_is_refused_by_the_relay_on_every_route_above_reading(...)` fails on Windows with `Assert.Empty() Failure: Collection: ["GET /api/v1/trust/integration as viewer+operator+a"···]` after about 18 s (a row takes a second) | not the relay: 15 s after a console starts, `ConsoleTrustService` asks every server it paired with which keys it trusts and adds its publisher key, as the console itself. The test's fake runner had no `GET /api/v1/trust`, so the console took it for an old runner and read `GET /api/v1/trust/integration`, a route of the table that records the call, then failed to add its key and asked again 2 s and 5 s later. A row that ran past 15 s (the Windows job was slow then) saw those calls. Reproduced on Linux by making each row wait 17 s | the fake runner answers `GET /api/v1/trust` and `PUT /api/v1/trust/{kind}/keys` as a runner of this release does, so the pass ends at once and touches no route the test records. A fake server that a console pairs with answers the console's own passes, or a test that runs longer than 15 s records them |
+| `ConsoleDeployTests.A_build_is_staged_in_prod_as_Build_and_stage...` fails on Windows only: `Expected: Tuple (null, 1)`, `Actual: Tuple (1, null)` (the version staged in `prod` was active) | not the test: the Runner's `StagingFollower` activates every staged version that is not held once each live instance has prepared it, and the test runner's follower ticks every 200 ms. On Linux the test read the head before the follower's pass; on the slower Windows runner the pass came first. Reproduced on Linux by waiting 3 s before the read. The product bug under it: a console deploy to `prod` without `serve` was served without a preflight | the console stages a Runner package in `prod` without `serve` with a hold (`ConsoleDeployPreflight.HoldsStaged`), and the test checks the hold, waits for the Runner to report the version `ready`, then checks it is still staged. A test that reads a Runner's head after a stage waits for the state it means (the follower's `ready`, the hold), never for "soon enough"; a staged version that must not be served is held |
 
 ### Published definitions (grants, plan 22a GP03)
 
@@ -590,6 +591,35 @@ The full conformance run is a job of the promotion run, twice a day on `next`; i
 | Signature | Cause | Fix |
 | --- | --- | --- |
 | dispatching `suite-release.yml` fails at once with `failed to parse workflow: error parsing called workflow ... dbdatabuild-release.yml (Line: 192, Col: 14): Unexpected value ''`, `Unexpected value 'rids'`; no run starts | a step's `with:` has its input at the same indent (`rids:` under `with:` in the `duckdb-cache` step), so the input is not under it; a called workflow that does not parse stops every release that calls it, and nothing runs the file until a release is cut | indent the input under `with:`; `scripts/tests/test_workflow_with_blocks.py` fails for any `with:` whose next line is not indented under it |
+
+### The workflows
+
+Every workflow of `.github/workflows/`, by the tier it belongs to. Tier 1 is the fast checks every pull request runs, tier 2 is what a pull
+request's change can break, tier 3 is everything, run on `next` by the promotion run ("Which changes start which workflow" and "The promotion
+run", below). `scripts/check_workflow_list.py` fails when a workflow file is missing from this table or the table names one that is gone.
+
+| Workflow (file) | Starts on | What it does |
+| --- | --- | --- |
+| **Pull request** (`pull-request.yml`) | a pull request into `main` or `next` | the one workflow a pull request starts: tier 1, then the tier 2 suites `scripts/affected.py` chooses, and the check **Pull request passed** |
+| **Repository checks** (`repo-checks.yml`) | tier 1 of a pull request; a push to `main` or `next`; by hand | every `scripts/check_*.py` and the script tests (`scripts/checks.py --tests`), and the solution build check |
+| **Planning work in progress** (`planning-wip.yml`) | tier 1 of a pull request into `next`; the promotion run; a push to `main` or `next` | fails while a file exists under `planning/wip/` |
+| **Shared CI** (`shared-ci.yml`), which runs **Shared tests** (`_shared.yml`) | tier 2; tier 3; a push to `main` or `next` that changes `Shared/` or `testenv/`; `_shared.yml` by hand on any branch | the shared libraries' suite on Linux and Windows, as two jobs per system (`state` and `rest`), and its engine legs |
+| **DbDataBuild CI** (`dbdatabuild-ci.yml`), **DbDataGateway CI** (`dbdatagateway-ci.yml`), **DbDataKit CI** (`dbdatakit-ci.yml`, the console), **DbDataRunner CI** (`dbdatarunner-ci.yml`), **DbDataStore CI** (`dbdatastore-ci.yml`), **DbDataSync CI** (`dbdatasync-ci.yml`), **DbDataWorkspace CI** (`dbdataworkspace-ci.yml`) | tier 2; tier 3; a push to `main` or `next`; by hand | each product's build, tests and legs (engines, Windows, browser stories, images) |
+| **Changed paths** (`_changes.yml`) | called by each product's CI | which of a product's jobs run on a push: from the hand-kept path lists, or from the pull request's answer |
+| **Distribution files CI** (`dist-ci.yml`) | tier 2 when `dist/` changed; tier 3; a push to `main` or `next` | the install scripts and the Scoop manifest generator against a fake releases API, and the MSIs built with wixl |
+| **Sandbox wslc check** (`sandbox-wslc.yml`) | tier 2 when its files changed; tier 3 (not on the schedule); a push to `main` or `next` | the sandbox's container runs through wslc on Windows Server 2025 |
+| **DbDataBuild conformance (full)** (`dbdatabuild-conformance-full.yml`) | tier 3; inside Build's release; by hand | every Build conformance group with every engine, in one job |
+| **Promotion** (`promotion.yml`) | twice a day on `next`; by hand | tier 3: every suite with every leg; the report of the suites that failed, the tests retried in the last week and the open entries of `docs/ci-flakes.md`; then moves `main` to the tested commit when it is green |
+| **Merge main into next** (`merge-main-into-next.yml`) | a push to `main`; by hand | merges `main` into `next`, or fast-forwards it; a conflict fails the run and leaves `next` as it was |
+| **Status page** (`status.yml`) | a push to `next`; once a day; by hand | writes `STATUS.md` to the branch `status` |
+| **Test loop** (`test-loop.yml`) | by hand only | one named test run N times on Windows or Linux, each run reported ("A test run many times", below) |
+| **Installer (MSI) CI** (`dist-msi-ci.yml`) | by hand only | each product's MSI installed, upgraded, refused as a downgrade and removed on a Windows runner |
+| **DbDataSync benchmarks** (`dbdatasync-benchmarks.yml`) | by hand only | the staging benchmark of Sync's staging providers; a measurement, not a gate |
+| **DbDataBuild release**, **DbDataGateway release**, **DbDataRunner release**, **DbDataStore release**, **DbDataSync release**, **DbDataWorkspace release** (`dbdatabuild-release.yml`, `dbdatagateway-release.yml`, `dbdatarunner-release.yml`, `dbdatastore-release.yml`, `dbdatasync-release.yml`, `dbdataworkspace-release.yml`) and **Suite release** (`suite-release.yml`) | by hand on `main` (`docs/releases.md`) | a product's or the suite's release; a stable one needs a green tier 3 run of its commit |
+| **Republish install files** (`dist-republish.yml`) | by hand | rebuilds a product's fixed `<product>/dist` release from its newest stable release |
+| **Delete merged branch** (`delete-merged-branch.yml`) | a pull request that merges | deletes its branch |
+| **Delete listed branches** (`delete-listed-branches.yml`) | by hand | deletes the branches in `scripts/branches-to-delete.txt` (`docs/branch-cleanup.md`) |
+| **Backup branch cleanup** (`backup-branch-cleanup.yml`) | a push to `main`; hourly; by hand | deletes the `backup/*` branches `main` contains (`docs/agent-workflow.md`, "Backups") |
 
 ### Which changes start which workflow
 
@@ -963,6 +993,29 @@ retry setup.
 | `vstest: the run failed (exit code 1) and its results name no failed test` | the build failed, the test host crashed, or no test matched the filter; nothing can be run again by name | read the log above the line; a crash names the test that was running in the host's own output |
 | the report step prints `no Playwright report at ...` | the browser stories did not run, or the run stopped before writing its report (a `webServer` that never started) | read the step that ran `npx playwright test` |
 
+### A test run many times: the workflow Test loop
+
+A fix for a test that fails now and then, often on Windows only, is confirmed by running the test many times where it failed, not inferred from
+one green run. The workflow **Test loop** (`.github/workflows/test-loop.yml`), started by hand, builds one test project and runs one named test 20
+times in a row on a Windows runner (the count and the system are inputs), each run on its own and with no retry, through `scripts/test_loop.py`.
+The job's summary has a row for each run (passed, failed or no test ran, the tests run, the seconds), and the output of each run that did not pass
+is in the artifact `test-loop-<run id>-<attempt>`. A name that matches no test is a failed run, so a typo never reports 20 passes. The `engines`
+input starts the test SQL Server and PostgreSQL first, on Linux only.
+
+Example: a fix for `ConsoleDeployTests.A_build_is_staged_in_prod...` is pushed to `backup/ci-38`. Then:
+
+```
+gh workflow run test-loop.yml --ref backup/ci-38 -f project=DbDataKit/tests/DbDataKit.Server.Tests -f test='*A_build_is_staged_in_prod_as_Build_and_stage*'
+```
+
+The run's summary says "20 of 20 runs passed", and the fix's flake entry names the run. The test is given as xunit v3 takes it (a fully
+qualified name, or a pattern with `*`), or for a VSTest project (Sync, Build) as a part of the fully qualified name. The workflow can be started on
+any branch once its file is on `main`.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| every row of a Test loop run says `no test ran` | the name matches no test of the project: a VSTest project was given a pattern with `*`, or the class's namespace is missing from a fully qualified name | give the name as the log of the failure prints it, or a pattern such as `*ClassName.Method_name*` for an xunit v3 project |
+
 ### The next branch
 
 Code reaches `main` through `next` (CLAUDE.md, "Branches"). A subject's pull request from `work/<slug>` goes into `next` and merges when its checks
@@ -1180,6 +1233,60 @@ python3 -I scripts/status_page.py --no-retried > /tmp/STATUS.md
 | `UnauthorizedAccessException : Access to the path '<38 hex characters>' is denied` from `Directory.Delete` in a Gateway test's `Dispose` or `DisposeAsync` (`HostingEndpointTests`, `TlsTests`), on the Windows job only | the host the test starts now has the management API on by default (plan 33 SC40), which writes its key files into the data directory with a restricted access list, and `Directory.Delete(path, true)` of the test's folder is then refused on Windows | a test that starts a host for something else passes `["Gateway:Management:Enabled"] = "false"` in its settings, like every builder in that table row |
 | A Gateway test that gives each module a port of its own fails at `GatewayHost.Build` with `DBP-140 Gateway:Rest:Listen: The feeds module has its own port; it is the mcp module's here. (Choose another port than 44201.)` (`CacheSafetyConformanceTests`, Linux, once) | the test found its ports by binding port 0 and letting each go, one after the other; the system may hand a port that was just released to the next bind, so two modules got the same port and the gateway refused its configuration. A retry on `address already in use` does not cover it: the refusal comes before anything listens | every Gateway test takes its ports from `TestPorts.Free()` (`DbDataGateway.Tests`), which hands a port out once per test process; a new test with listeners of its own uses it too, never a `FreePort` of its own |
 | A Gateway test host fails to start on the Windows job with `Failed to bind to address https://127.0.0.1:<port>: address already in use` (`SocketException (10048)`) on a port the test took from `TestPorts.Free()` | a port from `TestPorts.Free()` is free only when it is found: Windows hands ports for port 0 out of the same range, one after the other, that every outgoing connection takes its local port from, and another connection or test process can take it before the host binds it. `TestPorts` only keeps one process from handing a port out twice | a host with one listener whose port the test can read after the start is given port 0 (`https://127.0.0.1:0`) and the test reads the bound address back from `IServerAddressesFeature`; a host whose ports must be in its settings or state before it starts is started with `TestPorts.StartAsync(build)`, whose `build` takes its ports again (and writes again what names them, such as a sign-in callback), so a start that fails on a taken port is built again on new ones. A stand-in server of a test (a fake tenant) binds port 0 and the test reads `app.Urls` |
+
+### Ports of test hosts
+
+Every suite takes the ports of the hosts its tests start the same way, through `DbDataKit.Testing.TestPorts` (`Shared/src/DbDataKit.Testing.Ports`):
+
+- A host whose port the test does not need before it starts binds port 0 itself, and the test reads the port back (`app.Urls`,
+  `IServerAddressesFeature`, a `TcpListener`'s `LocalEndpoint`).
+- A host whose ports must be in its settings, its state or another host's settings before it starts takes them from `TestPorts.Free()` and
+  starts through `TestPorts.StartAsync(build)`: a start that fails because a port was taken in the meantime is built again on new ports, up to five
+  times. An `HttpListener`, which cannot bind port 0, starts through `TestPorts.StartHttpListener`.
+- A test of a call to an address that does not answer uses `TestPorts.Unanswered(out port)`: a socket bound to port 0 that never listens, kept
+  until the test ends.
+- `TestPorts.Free()` hands out ports between 20000 and 30000, below the range the system gives outgoing connections and port-0 binds (32768 and up
+  on Linux, 49152 and up on Windows), each once per test process.
+
+`scripts/check_test_ports.py` fails on a test that binds port 0 and lets it go, unless a comment says the listener is held or kept.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| `check_test_ports.py` names a line that `binds port 0` | a test finds a port by binding port 0 and letting it go, or keeps a listener without saying so | let the host bind port 0 itself, or use `TestPorts.Free()` with `TestPorts.StartAsync`; a fake service or a port held on purpose says `held` or `kept` in a comment on the line or the three above |
+| `error CS0234: The type or namespace name 'Testing' does not exist in the namespace 'DbDataKit'` in a project that compiles a test file of another project (`<Compile Include="..." Link="..." />`) | the linked file takes its ports through `TestPorts`, and the project that links it does not reference the helper | add `<DbDataKitReference Include="Testing.Ports" />` to the project that links the file (Build's unit tests link the Config.Git tests' `AuthenticatedGitServer.cs`) |
+| a test host fails to start with `address already in use` on a port from `TestPorts.Free()` five times in a row | something on the machine holds many ports between 20000 and 30000, or the host was given the same fixed port by every attempt | `build` must take its ports from `TestPorts.Free()` again on each call; a port written into a file or a setting before `StartAsync` is not taken again |
+
+### Waits in tests
+
+A test waits on what it waits for, never on a fixed time: a sleep long enough on a fast machine is too short on a loaded runner, and on the
+fast machine it is time the job spends doing nothing. The ways to wait:
+
+- **A counter the host exposes.** The Runner counts its scheduler's ticks and its staging follower's passes (`RunnerHost.SchedulerTicks`,
+  `RunnerHost.StagingPasses`); `RunnerHarness.TicksAsync(2)` waits until both have moved twice, so whatever the next tick would do has been
+  done, and `TicksAsync(2, due: when)` waits for the time a schedule names first. The console's tests wait the same way on a paired Runner
+  (`PairedRunner.StagingPassesAsync`).
+- **A status read again until it changes**, every 100 ms or so, under a deadline that only a failure reaches (30 to 90 s): a role refreshed at
+  the identity home, a file the service writes, a run's outcome, a session the engine lists (Build's conformance tests wait until a hook's
+  pause runs in `pg_stat_activity` or `sys.dm_exec_requests` before they start a second command against the held lock; Sync's target tests
+  wait until a session they killed has left that list).
+- **A fake clock.** A store whose expiry or lease reads the state database's clock is opened with a `FakeTimeProvider`, and the test advances it
+  (`GatewayState.Open(dir, time: clock)` for the MCP approvals' expiry). Two stamps that must differ come from a clock the test moves too:
+  Sync's state tests open the state database on a `SteppingClock`, which moves on one microsecond at each read and by `Advance(...)` where the
+  test means a gap, so "newest first" and "claimed after it was queued" hold on any machine.
+- **A task or a signal the test controls**: a `TaskCompletionSource` the fake work sets when it starts, a file the test creates to let a task end.
+
+A sleep that is the point of the test says so in a comment with the words `on purpose`: a check that something does not happen within a short
+time (a waiter still waiting while no slot is free, a service still serving), where no event says it never will; fake work that takes time; a
+pause that lets another thread go first in a test that passes either way.
+
+`scripts/check_test_waits.py` counts the fixed sleeps of every C# test file (a `Thread.Sleep` or `Task.Delay` that is not the body of a loop,
+not infinite and not marked `on purpose`). The files that had sleeps when the check was added are in `scripts/test_waits_baseline.txt` with
+their counts, and that list only shrinks.
+
+| Signature | Cause | Fix |
+| --- | --- | --- |
+| `check_test_waits.py` says a file has more fixed sleeps than the baseline allows | a new `Task.Delay` or `Thread.Sleep` in a test that waits for something to happen | wait on a counter, a status read again until it changes, a fake clock or a task; when the sleep is the point of the test, say why in a comment with `on purpose` on its line or the three above |
+| `check_test_waits.py` says a file has fewer sleeps than the baseline, or none | sleeps were replaced | lower or delete the file's line in `scripts/test_waits_baseline.txt` in the same commit |
 
 ### Windows services
 

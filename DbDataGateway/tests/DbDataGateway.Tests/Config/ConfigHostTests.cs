@@ -256,7 +256,7 @@ public sealed class ConfigStartupTests
     public async Task A_port_another_listener_holds_fails_the_ports_step_and_the_failure_file_names_the_port_and_the_excluded_ranges()
     {
         var dir = NewDataDirectory(null);
-        // ExclusiveAddressUse is set on Windows only: set to false on Linux it asks for SO_REUSEPORT, and the gateway could then share the port
+        // the port is held by the test, so the gateway finds it taken; ExclusiveAddressUse is set on Windows only: set to false on Linux it asks for SO_REUSEPORT, and the gateway could then share the port
         using var held = new TcpListener(IPAddress.Loopback, 0);
         if (OperatingSystem.IsWindows()) held.ExclusiveAddressUse = true;
         held.Start();
@@ -296,6 +296,7 @@ public sealed class ConfigStartupTests
         var deadline = DateTime.UtcNow.AddSeconds(90);
         while (!run.IsCompleted && !(Directory.Exists(logs) && !File.Exists(file) && !File.Exists(Path.Combine(dir, "start-failure.txt"))) && DateTime.UtcNow < deadline)
             await Task.Delay(100);
+        // on purpose: the gateway serving means it does not stop, which no event says; half a second for a failure to show
         await Task.Delay(500);
         Assert.False(run.IsCompleted, "the gateway stopped instead of serving: " + (File.Exists(file) ? File.ReadAllText(file) : ""));
         Assert.False(File.Exists(file));
@@ -386,6 +387,7 @@ public sealed class ConfigStartupTests
         var logs = Path.Combine(SuiteServices.LogsRootFor(SuiteServices.Gateway, dir), SuiteServices.Gateway.LogFolder);
         var deadline = DateTime.UtcNow.AddSeconds(90);
         while (!running.IsCompleted && File.Exists(file) && DateTime.UtcNow < deadline) await Task.Delay(100);
+        // on purpose: the gateway serving means it does not stop, which no event says; half a second for a failure to show
         await Task.Delay(500);
         string said;
         lock (errors) said = warned.ToString();
@@ -404,6 +406,7 @@ public sealed class ConfigStartupTests
         running = Cli.RunAsync(run, new DbDataKit.Cli.CliContext(TextWriter.Null, errors, TextReader.Null, stop2.Token));
         deadline = DateTime.UtcNow.AddSeconds(90);
         while (!running.IsCompleted && !(Directory.Exists(logs) && !File.Exists(file)) && DateTime.UtcNow < deadline) await Task.Delay(100);
+        // on purpose: the gateway serving means it does not stop, which no event says; half a second for a failure to show
         await Task.Delay(500);
         lock (errors) said = warned.ToString();
         Assert.False(running.IsCompleted, "the gateway stopped instead of serving: " + (File.Exists(file) ? File.ReadAllText(file) : "") + said);

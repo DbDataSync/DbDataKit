@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\DbDataSync.Drivers.DuckDb\DbDataSync.Drivers.DuckDb.csproj" />
+    <DbDataKitReference Include="Testing.Ports" />
   </ItemGroup>
 
   <ItemGroup>

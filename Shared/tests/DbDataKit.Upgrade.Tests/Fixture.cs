@@ -80,7 +80,7 @@ public sealed class Machine : MirrorFolder
     public const string Old = "2026.11.1.1000";
 
     public string Program => Path.Combine(Root, "app");
-    public int Port { get; } = FreePort();
+    public int Port { get; } = DbDataKit.Testing.TestPorts.Free();
     public FakeUnit Unit { get; }
     public DrainCoordinator Drain { get; } = new();
     public InProcessLauncher Launcher { get; }
@@ -112,15 +112,6 @@ public sealed class Machine : MirrorFolder
         using var http = new HttpClient();
         var body = await http.GetStringAsync($"http://127.0.0.1:{Port}/version");
         return System.Text.Json.JsonDocument.Parse(body).RootElement.GetProperty("version").GetString()!;
-    }
-
-    private static int FreePort()
-    {
-        var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        return port;
     }
 
     public override void Dispose()

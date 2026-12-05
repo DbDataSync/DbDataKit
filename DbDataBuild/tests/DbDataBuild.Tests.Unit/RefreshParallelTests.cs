@@ -26,6 +26,7 @@ public class RefreshParallelTests
             i =>
             {
                 if (halted?.Invoke() == true) { immediate?.Add(i); return Task.FromResult<Func<Task>?>(null); }
+                // on purpose: a unit with no work of its own still takes a moment, so units overlap as real loads do
                 return Task.FromResult<Func<Task>?>(async () => { trace.Started(i); try { await (work?.Invoke(i) ?? Task.Delay(5)); } finally { trace.Ended(i); } });
             },
             finished ?? (_ => Task.CompletedTask), CancellationToken.None);
@@ -43,7 +44,14 @@ public class RefreshParallelTests
     public async Task Independent_units_run_together_up_to_the_cap()
     {
         var trace = new Trace();
-        await Schedule(12, 4, _ => [], trace, work: _ => Task.Delay(60));
+        // the first four units hold until the fourth has started, so the cap is reached whatever the machine's speed; the rest run straight through
+        var fourRunning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = 0;
+        await Schedule(12, 4, _ => [], trace, work: async _ =>
+        {
+            if (Interlocked.Increment(ref started) == 4) fourRunning.TrySetResult();
+            await fourRunning.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        });
         Assert.Equal(4, trace.MostRunning);
         Assert.Equal(12, trace.Events.Count(e => e.StartsWith("end", StringComparison.Ordinal)));
     }
@@ -54,7 +62,7 @@ public class RefreshParallelTests
         // 0 and 1 are free; 2 reads 0; 3 reads 0 and 1; 4 reads 2 and 3
         int[][] deps = [[], [], [0], [0, 1], [2, 3]];
         var trace = new Trace();
-        await Schedule(5, 3, i => deps[i], trace, work: i => Task.Delay(i == 1 ? 80 : 10));
+        await Schedule(5, 3, i => deps[i], trace, work: i => Task.Delay(i == 1 ? 80 : 10));   // on purpose: units of different lengths, so their ends interleave
         int At(string e) => trace.Events.IndexOf(e);
         for (var i = 0; i < 5; i++)
             foreach (var d in deps[i]) Assert.True(At($"end {d}") < At($"start {i}"), $"{i} started before {d} ended: {string.Join(", ", trace.Events)}");
@@ -67,8 +75,15 @@ public class RefreshParallelTests
         var trace = new Trace();
         var immediate = new List<int>();
         var finished = new List<int>();
-        await Schedule(8, 2, _ => [], trace, work: async i => { await Task.Delay(i == 0 ? 10 : 80); }, halted: () => halted, immediate: immediate,
-            finished: i => { finished.Add(i); if (i == 0) halted = true; return Task.CompletedTask; });
+        // unit 0 ends once unit 1 has started, and halts the run; unit 1 (and any unit that started before the halt) ends after the halt
+        var oneStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var halt = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await Schedule(8, 2, _ => [], trace, work: async i =>
+            {
+                if (i == 1) oneStarted.TrySetResult();
+                await (i == 0 ? oneStarted.Task : halt.Task).WaitAsync(TimeSpan.FromSeconds(30));
+            }, halted: () => halted, immediate: immediate,
+            finished: i => { finished.Add(i); if (i == 0) { halted = true; halt.TrySetResult(); } return Task.CompletedTask; });
         Assert.Contains("start 1", trace.Events);                                                    // 1 was running when 0 ended and halted the run
         Assert.True(trace.Events.Count(e => e.StartsWith("end", StringComparison.Ordinal)) <= 3);
         Assert.Equal(8, finished.Count);                                                             // every unit is settled exactly once
@@ -81,6 +96,7 @@ public class RefreshParallelTests
     public async Task An_exception_in_the_work_ends_the_run_after_the_running_units_ended()
     {
         var trace = new Trace();
+        // on purpose: unit 0 fails while the others are still at their work, which the run must wait out
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Schedule(6, 3, _ => [], trace, work: async i => { if (i == 0) { await Task.Delay(5); throw new InvalidOperationException("boom"); } await Task.Delay(60); }));
         Assert.Equal("boom", ex.Message);
         Assert.Equal(0, trace.Running);                                                              // nothing is left running when the exception arrives
@@ -98,6 +114,7 @@ public class RefreshParallelTests
             var parallel = random.Next(1, 9);
             var trace = new Trace();
             var finished = new List<int>();
+            // on purpose: units of random lengths, so the plans interleave differently in each round
             await Schedule(count, parallel, i => deps[i], trace, work: i => Task.Delay(delays[i]), finished: i => { finished.Add(i); return Task.CompletedTask; });
             Assert.True(trace.MostRunning <= parallel);
             Assert.Equal(Enumerable.Range(0, count), finished.Order());
@@ -143,7 +160,7 @@ public class RefreshParallelTests
             try
             {
                 if (parts[2].Contains('=')) await fleet.WaitAsync(parts[2], ct);
-                else await Task.Delay(int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture), ct);
+                else await Task.Delay(int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture), ct);   // on purpose: a load that takes the time its text names
                 if (parts[3] == "fail") throw new InvalidOperationException("the load failed");
                 return 7;
             }
@@ -306,7 +323,7 @@ public class RefreshParallelTests
             using var lease = await limits.AcquireAsync("shop", CancellationToken.None);
             var now = Interlocked.Increment(ref live);
             lock (limits) most = Math.Max(most, now);
-            await Task.Delay(ms);
+            await Task.Delay(ms);   // on purpose: the session is held a while, so the other users queue for it
             Interlocked.Decrement(ref live);
         }
         await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => Use(25)));
@@ -324,7 +341,7 @@ public class RefreshParallelTests
         var limits = new SessionLimits(new Dictionary<string, int> { ["shop"] = 1 });
         var first = await limits.AcquireAsync("shop", CancellationToken.None);
         var waiting = limits.AcquireAsync("shop", CancellationToken.None);
-        await Task.Delay(50);
+        await Task.Delay(50);   // on purpose: the waiter gets no place while none is free, which no event says
         Assert.False(waiting.IsCompleted);
         first.Dispose(); first.Dispose();
         (await waiting).Dispose();

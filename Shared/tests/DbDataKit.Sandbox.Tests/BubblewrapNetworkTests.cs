@@ -26,6 +26,7 @@ public sealed class BubblewrapNetworkTests
     public async Task A_sandboxed_process_cannot_connect_to_a_listener_the_machine_reaches_on_the_loopback()
     {
         NeedBubblewrap();
+        // kept listening for the whole test: the service the sandboxed process must not reach
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;

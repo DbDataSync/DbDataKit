@@ -40,18 +40,7 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        // a free port is asked for and then used: another test of this process can take it in between, so a port that is taken is asked for again
-        for (var attempt = 0; ; attempt++)
-        {
-            var probe = new TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            port = ((IPEndPoint)probe.LocalEndpoint).Port;
-            probe.Stop();
-            listener = new HttpListener();
-            listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-            try { listener.Start(); break; }
-            catch (HttpListenerException) when (attempt < 10) { try { listener.Close(); } catch (HttpListenerException) { } }
-        }
+        (listener, port) = TestPorts.StartHttpListener(p => $"http://127.0.0.1:{p}/");
         _ = Task.Run(async () =>
         {
             while (listener.IsListening)
@@ -255,6 +244,22 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NotFound, hidden);
         var (badStatus, _) = await Call(HttpMethod.Get, "/api/delivery/messages?status=lost", admin);
         Assert.Equal(HttpStatusCode.BadRequest, badStatus);
+    }
+
+    [Fact]
+    public async Task A_click_on_the_delivery_page_is_one_entry_written_by_the_operation_and_a_persons_list_is_not_recorded()
+    {
+        var (_, created) = await Call(HttpMethod.Post, "/api/delivery/subscriptions", viewer, Sub());
+        var id = (string)created!["subscription"]!["id"]!;
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Post, $"/api/delivery/subscriptions/{id}/pause", viewer)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Get, "/api/delivery/subscriptions?all=true", admin)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Get, "/api/delivery/messages", admin)).Status);
+
+        var (_, audit) = await Call(HttpMethod.Get, "/api/audit", admin);
+        var entries = audit!["entries"]!.AsArray()
+            .Where(e => ((string)e!["verb"]!).StartsWith("subscription.", StringComparison.Ordinal) || ((string)e["verb"]!).StartsWith("message.", StringComparison.Ordinal) || (string)e["verb"]! == "console.write")
+            .Select(e => ((string)e!["verb"]!, (string?)e["targetId"], (string)e["actor"]!)).ToList();
+        Assert.Equal([("subscription.pause", id, viewerId), ("subscription.create", "Weekly sales", viewerId)], entries);
     }
 
     [Fact]

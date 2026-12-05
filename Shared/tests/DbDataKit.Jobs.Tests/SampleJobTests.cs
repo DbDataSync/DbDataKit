@@ -682,7 +682,7 @@ public sealed class ParallelProbe : RunnerJob<ProbeInput, NoProgress, NoSlots>
         ForEachAsync(ProbeUnits.Item, Enumerable.Range(1, 12), parallelism: 8, async (n, ct) =>
         {
             var leave = Input.Enter();
-            await Task.Delay(30, ct);
+            await Task.Delay(30, ct);   // on purpose: units that take a while, so they run together
             leave();
         }, ct);
 }

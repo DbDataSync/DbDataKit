@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\..\src\DbDataKit.Config.Git\DbDataKit.Config.Git.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
   </ItemGroup>
 </Project>

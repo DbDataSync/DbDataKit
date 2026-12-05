@@ -88,6 +88,8 @@ public sealed class BuildOperationsTests : IDisposable
         var seed = BuildOperations.Arguments(BuildOperations.SampleData, Inputs(("connection", "wh"), ("seed", "7"), ("scale", "100"), ("replace", "true")), "/p", null, dryRun: false);
         Assert.Equal(["connection", "sample-data", "wh", "--seed", "7", "--scale", "100", "--replace", "--apply", "--project", "/p", "--format", "json"], seed);
         Assert.DoesNotContain("--apply", BuildOperations.Arguments(BuildOperations.SampleData, Inputs(("connection", "wh")), "/p", null, dryRun: true));
+        Assert.Equal(["connection", "sample-data", "wh", "--replace", "--confirm-replace", "raw.customers", "--confirm-replace", "raw.orders", "--apply", "--project", "/p", "--format", "json"],
+            BuildOperations.Arguments(BuildOperations.SampleData, Inputs(("connection", "wh"), ("replace", "true"), ("confirm_replace", "raw.customers, raw.orders")), "/p", null, dryRun: false));
     }
 
     [Theory]
@@ -99,6 +101,7 @@ public sealed class BuildOperationsTests : IDisposable
     [InlineData("ack", "connection=wh;kind=drift;name=--x;reason=r")]
     [InlineData("ack", "connection=wh;kind=drift;name=a;reason= ")]
     [InlineData("sample_data", "connection=wh;seed=many")]
+    [InlineData("sample_data", "connection=wh;confirm_replace=--project")]
     [InlineData("deploy", "connection=wh")]
     public void An_input_that_is_an_option_or_a_path_or_not_the_kind_of_thing_asked_for_is_refused_before_anything_runs(string task, string pairs)
     {

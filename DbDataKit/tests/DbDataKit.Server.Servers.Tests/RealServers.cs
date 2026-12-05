@@ -199,25 +199,11 @@ internal static class Programs
         }
     }
 
-    private static readonly HashSet<int> Issued = [];
-
     /// <summary>
-    /// A free port that no other test of this process was given. The program that is started on it binds it later, so two tests asking at the same moment
-    /// could each be handed the port the operating system had just freed, and a test would then pair with another test's server (the pairing code is refused).
+    /// A free port that no other test of this process was given (<see cref="DbDataKit.Testing.TestPorts.Free"/>): it is below the range the system
+    /// takes the local ports of outgoing connections from, so a client connection never holds it before the program started on it binds it.
     /// </summary>
-    public static int FreePort()
-    {
-        while (true)
-        {
-            int port;
-            using (var listener = new TcpListener(IPAddress.Loopback, 0))
-            {
-                listener.Start();
-                port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            }
-            lock (Issued) if (Issued.Add(port)) return port;
-        }
-    }
+    public static int FreePort() => DbDataKit.Testing.TestPorts.Free();
 
     /// <summary>The code a <c>server pair</c> command printed.</summary>
     public static string CodeIn(string output) => Regex.Match(output, @"Pairing code: (\S+)").Groups[1].Value is { Length: > 0 } code ? code : throw new InvalidOperationException($"No pairing code in:\n{output}");

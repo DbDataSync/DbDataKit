@@ -58,6 +58,7 @@ public static class BuildOperations
             new("seed", ProgressType.Int, Default: "1", Description: "The variable `seed` the sample queries read"),
             new("scale", ProgressType.Text, Default: "", Description: "The variable `scale` the sample queries read (blank: the project's own)"),
             new("replace", ProgressType.Bool, Default: "false", Description: "Drop and recreate a sample table that exists"),
+            new("confirm_replace", ProgressType.Text, Default: "", Description: "The sample tables (comma separated, `schema.table`) whose rows the person confirmed are replaced by generated ones; a table that holds rows and is not named stops the load"),
         ],
         Seeds =>
         [
@@ -88,6 +89,7 @@ public static class BuildOperations
             case SampleData:
                 if (Get("seed").Length > 0 && !int.TryParse(Get("seed"), out _)) return "`seed` is a whole number.";
                 if (Get("scale").Length > 0 && !int.TryParse(Get("scale"), out _)) return "`scale` is a whole number.";
+                foreach (var table in Split(Get("confirm_replace"), ',')) if (!ObjectName.IsMatch(table)) return $"`confirm_replace` names `{table}`, which is not a table.";
                 return null;
             case Seeds:
                 return null;
@@ -123,6 +125,7 @@ public static class BuildOperations
                 if (int.TryParse(Get("seed"), out var seed)) { args.Add("--seed"); args.Add(seed.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
                 if (int.TryParse(Get("scale"), out var scale)) { args.Add("--scale"); args.Add(scale.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
                 if (bool.TryParse(Get("replace"), out var replace) && replace) args.Add("--replace");
+                foreach (var table in Split(Get("confirm_replace"), ',')) { args.Add("--confirm-replace"); args.Add(table); }
                 if (!dryRun) args.Add("--apply");
                 break;
         }

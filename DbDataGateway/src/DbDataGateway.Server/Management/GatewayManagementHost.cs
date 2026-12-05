@@ -326,7 +326,8 @@ public static class GatewayManagementHost
         // person the console's token names, with their roles on this server, and recorded in the audit; the mcp module offers only the Gateway's own operations to the Gateway's end users' agents
         var http = app.Services.GetRequiredService<IHttpContextAccessor>();
         var adminOperations = GatewayAdminOperations.FromToken(dataSources, () => http.HttpContext?.ManagementTokenOrNull());
-        app.MapServerOperations(new DbDataKit.Operations.OperationCatalog([.. GatewayMcpManagement.Operations(app.Services, () => http.HttpContext?.ManagementTokenOrNull()).All, .. adminOperations.All, .. identityAdmin?.Operations.All ?? []]),
+        var publishOperations = GatewayPublishOperations.FromToken(management, () => http.HttpContext?.ManagementTokenOrNull());
+        app.MapServerOperations(new DbDataKit.Operations.OperationCatalog([.. GatewayMcpManagement.Operations(app.Services, () => http.HttpContext?.ManagementTokenOrNull()).All, .. adminOperations.All, .. publishOperations.All, .. identityAdmin?.Operations.All ?? []]),
             new DbDataKit.Operations.OperationPipeline(new DbDataKit.Operations.OperationPipelineOptions { Audit = new ServerOperationAudit(audit, http) }));
         app.MapMethods($"{GatewayManagement.Prefix}/{{**rest}}", ["GET", "POST", "PUT", "DELETE"], async (HttpContext context) =>
         {

@@ -21,6 +21,7 @@ import { ProjectRunsPanel } from './ProjectRunsPanel'
 import { StoreDeployPanel } from './StoreDeployPanel'
 import { StoreRowsPanel } from './StoreRowsPanel'
 import { StoreSamplePanel } from './StoreSamplePanel'
+import { SyncSamplePanel } from './SyncSamplePanel'
 import { SyncScriptsPanel } from './SyncScriptsPanel'
 import { SyncLibrariesPanel } from './SyncLibrariesPanel'
 import { SyncFileEditor, SyncSetOverview } from './SyncSetPanel'
@@ -304,7 +305,7 @@ function FilesArea({ project, id, kind, editable, canWrite, openFile, openTab, s
         {kind === 'sync' && t('provisioning', 'Provisioning')}
         {kind === 'store' && t('rows', 'Rows')}
         {kind === 'store' && t('deploy', 'Deploy')}
-        {kind === 'store' && t('sample', 'Sample')}
+        {(kind === 'store' || kind === 'sync') && t('sample', 'Sample')}
         {(kind === 'build' || kind === 'store') && t('seeds', 'Seeds')}
         {(kind === 'build' || kind === 'sync') && t('catalog', 'Catalog')}
         {(kind === 'build' || kind === 'sync') && t('runs', 'Runs')}
@@ -331,6 +332,8 @@ function FilesArea({ project, id, kind, editable, canWrite, openFile, openTab, s
           ? <StoreRowsPanel paths={paths} canWrite />
         : tab === 'sample' && kind === 'store'
           ? <StoreSamplePanel project={project} id={id} />
+        : tab === 'sample' && kind === 'sync'
+          ? <SyncSamplePanel project={project} id={id} paths={paths} />
         : tab === 'seeds' && (kind === 'build' || kind === 'store')
           ? <SeedsPanel project={project} id={id} kind={kind} canWrite={editable && canWrite} onOpen={openFile} />
         : tab === 'deploy' && kind === 'store'

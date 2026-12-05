@@ -7,6 +7,7 @@
     <PackageReference Include="Npgsql" />
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\src\DbDataKit.Runner\DbDataKit.Runner.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Secrets\DbDataKit.Secrets.csproj" />
     <!-- the connector runtime that serves hosted connections, and DuckDB for the table a hosted job queries -->
     <ProjectReference Include="..\..\src\DbDataKit.Runner.Connectors\DbDataKit.Runner.Connectors.csproj" />

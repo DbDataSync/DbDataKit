@@ -191,6 +191,22 @@ Example: the model `mdm` has the entities `territory` and `customer`, and the dr
 **Sample**, sets the scale to 20 and clicks **Sample**. `mdm.territory` shows its two rows "from samples/mdm/territory.yaml", and `mdm.customer`
 shows "20 rows, generated from its attributes".
 
+## A sync project's sample source tables
+
+The **Sample** tab of a sync draft shows sample rows for the source tables of one replication. Each table that a mapping of the replication reads
+is filled from `samples/<schema>/<table>.sql` or `.yaml`, with the schema and table as `catalog-cache.yaml` spells them, and a table with
+neither gets generated rows (`DbDataKit.SampleData`'s README, "Sync projects"). A person picks the **Replication**, sets **Seed** and **Scale** as
+on a store project's Sample tab, and clicks **Sample**. Each table shows how many rows it has, where they came from, the connection it is read on,
+the mappings that read it and its first 50 rows in the grid. Nothing in the draft changes.
+
+The columns, types and key of each table come from the draft's `catalog-cache.yaml`, so no database is opened. A draft without the file is asked to
+refresh the catalog of the replication's source connection first. Two mappings that read one table share its rows. A mapping that reads a query, or
+more than one source, has no table to fill; the tab lists it under "Not sampled".
+
+Example: the replication `orders` reads `dbo.orders` and `dbo.customers` on the connection `crm`, and the draft has `samples/dbo/customers.yaml`
+with two rows. Ana opens **Sample**, picks `orders`, sets the scale to 20 and clicks **Sample**. `dbo.customers` shows its two rows "from
+samples/dbo/customers.yaml", and `dbo.orders` shows "20 rows, generated from its columns".
+
 ## A project's seeds
 
 A seed is the rows of a reference table that a project keeps in `seeds/<schema>/<table>.yaml` or `.sql` and that every deploy loads, the same in
@@ -321,6 +337,7 @@ is taken, a file too large or not text) answers 422 with its sentence, and nothi
 | `PUT .../{id}/files/{path}` `{content}`, `DELETE .../{id}/files/{path}`, `POST .../{id}/move` `{from, to}` | author, the owner (text files of at most 1 MiB; a path stays inside the draft and never names `.git`; saves are not history, the commit is) |
 | `POST .../{id}/commit`, `POST .../{id}/push` | author, the owner |
 | `POST .../{id}/merge` | approver (a project that follows a git remote is pushed to, never merged here) |
+| `POST .../{id}/sync-sample` `{replication, seed?, scale?, limit?}` | viewer (a sync draft's sample source tables of one replication, typed by its `catalog-cache.yaml`: each table's file, connection, mappings, row count and first `limit` rows (50; 1 to 500); `scale` 1 to 10,000 (100); nothing is written) |
 | `POST .../{id}/seeds` `{limit?}` | viewer (a build or store draft's seeds run as a deploy runs them: the tables a seed can fill, each seed's rows, at most `limit` of them (50; 1 to 500), and its delete guard; nothing is written) |
 | `GET .../{id}/builds/{build}/contents`, `GET .../{id}/builds/{build}/files/{sha256}` | viewer (what a build holds to send, its record and each file by hash: what the console reads to deploy it) |
 | `GET /api/v1/operations` | viewer (the Workspace's operations, with their roles, traits and schemas: what the console offers to agents) |

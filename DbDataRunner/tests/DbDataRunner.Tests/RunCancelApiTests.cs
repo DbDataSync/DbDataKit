@@ -32,7 +32,7 @@ public sealed class RunCancelApiTests
         Assert.Equal(HttpStatusCode.Accepted, status);
         Assert.Equal(("sample/dev/waits", true), (Text(body, "task"), (bool)body!["cancelled"]!));
         await h.WaitAsync(() => Task.FromResult(h.Runs.Get(runId)?.Run.Outcome == RunOutcome.Stopped ? "stopped" : null), "the run to stop");
-        await Task.Delay(1500);   // a retry would have queued a second attempt by now
+        await h.TicksAsync();   // a retry would have queued a second attempt by now
         Assert.Empty(await h.RunsAsync("?package=sample&outcome=running"));
         Assert.Single(await h.RunsAsync("?package=sample&channel=dev&task=waits"));
         var again = await h.PostAsync($"/api/v1/runs/{runId}/cancel");

@@ -116,6 +116,25 @@ public partial class ApplyConformanceTests
         ? $"SELECT pg_sleep({seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)});\n"
         : $"DECLARE @pause_until DATETIME2 = DATEADD(MILLISECOND, {(int)(seconds * 1000)}, SYSUTCDATETIME());\nWHILE SYSUTCDATETIME() < @pause_until WAITFOR DELAY '00:00:00.050';\n";
 
+    /// <summary>
+    /// Waits until <paramref name="pauses"/> hooks of <see cref="PauseSql"/> are pausing in the test's database, each in a session other than the
+    /// test's own: the command the test started is inside its hook, holding what it holds there. Fails when <paramref name="ended"/> says the command
+    /// ended first, or after 60 s.
+    /// </summary>
+    private static async Task UntilPausedAsync(Engine engine, string name, Func<bool> ended, int pauses = 1)
+    {
+        var sql = name == "postgres"
+            ? "SELECT COUNT(*) FROM pg_stat_activity WHERE state = 'active' AND datname = current_database() AND query LIKE '%pg_sleep(%' AND pid <> pg_backend_pid()"
+            : "SELECT COUNT(*) FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t WHERE r.database_id = DB_ID() AND t.text LIKE '%@pause[_]until%' AND r.session_id <> @@SPID";
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(60);
+        while (Convert.ToInt64(await engine.ScalarAsync(sql), System.Globalization.CultureInfo.InvariantCulture) < pauses)
+        {
+            if (ended()) throw new Xunit.Sdk.XunitException($"the command ended before {pauses} of its hooks paused");
+            if (DateTimeOffset.UtcNow > deadline) throw new TimeoutException($"{pauses} hooks did not pause within 60 s");
+            await Task.Delay(50);
+        }
+    }
+
     private static void Ok((int Exit, string Out, string Err) r, string what) => Assert.True(r.Exit == 0, $"{what} failed ({r.Exit}):\n{r.Out}\n{r.Err}");
     private static void Refused((int Exit, string Out, string Err) r, string code, string what)
     {
@@ -362,7 +381,7 @@ public partial class ApplyConformanceTests
             var planB = run.Cli("connection", "deploy", "--write-plan", "marts.other"); Ok(planB, "plan B");
 
             var first = Task.Run(() => run.Cli("connection", "deploy", "--apply-plan", run.PlanFile(planA.Out)));
-            await Task.Delay(1200);                                                              // the first is inside its hook
+            await UntilPausedAsync(engine, name, () => first.IsCompleted);                      // the first is inside its hook
             var second = run.Cli("connection", "deploy", "--apply-plan", run.PlanFile(planB.Out));
             Refused(second, "DDB-439", "an apply while another apply is running");
             Ok(await first, "the first apply");
@@ -601,7 +620,7 @@ public partial class ApplyConformanceTests
             using var process = System.Diagnostics.Process.Start(psi)!;
             var stdout = process.StandardOutput.ReadToEndAsync();
             var stderr = process.StandardError.ReadToEndAsync();
-            await Task.Delay(3500);                                                              // inside the hook (the apply starts in a second)
+            await UntilPausedAsync(engine, name, () => process.HasExited);                      // inside the hook
             System.Diagnostics.Process.Start("kill", $"-INT {process.Id}")!.WaitForExit();
             Assert.True(process.WaitForExit(60_000), "the apply did not stop");
             var output = await stdout; var errors = await stderr;
@@ -660,7 +679,7 @@ public partial class ApplyConformanceTests
             var planFile = run.PlanFile(plan.Out);
 
             var apply = Task.Run(() => run.Cli("connection", "deploy", "--apply-plan", planFile));
-            await Task.Delay(1500);                                                              // inside the hook
+            await UntilPausedAsync(engine, name, () => apply.IsCompleted);                      // inside the hook
             if (pg) await engine.ExecAsync("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query LIKE '%pg_sleep(4)%' AND pid <> pg_backend_pid()");
             else await engine.ExecAsync("DECLARE @s INT = (SELECT TOP 1 r.session_id FROM sys.dm_exec_requests r CROSS APPLY sys.dm_exec_sql_text(r.sql_handle) t WHERE t.text LIKE '%@pause[_]until%' AND r.session_id <> @@SPID); IF @s IS NOT NULL EXEC('KILL ' + @s)");
             var killed = await apply;

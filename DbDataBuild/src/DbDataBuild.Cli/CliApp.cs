@@ -205,8 +205,9 @@ public static class CliApp
                     var lsScale = new Option<int?>("--scale") { Description = "The variable `scale` the sample queries read, usually how many of the main entity (default: the project's own)" };
                     var lsReplace = new Option<bool>("--replace") { Description = "Drop and recreate a sample table that already exists (default: stop at the first table that exists)" };
                     var lsApply = new Option<bool>("--apply") { Description = "Create and fill the tables on the write login (default: print what would happen and connect to nothing)" };
-                    cmd.Arguments.Add(lsTarget); cmd.Options.Add(lsProject); cmd.Options.Add(lsSeed); cmd.Options.Add(lsScale); cmd.Options.Add(lsReplace); cmd.Options.Add(lsApply);
-                    cmd.SetAction(pr => Reported(pr, spec, (o, e) => LoadSampleDataCommand.Run(spec, pr.GetValue(lsProject)!.FullName, pr.GetValue(lsTarget), pr.GetValue(lsSeed), pr.GetValue(lsScale), pr.GetValue(lsReplace), pr.GetValue(lsApply), o, e, environment ?? Environment.GetEnvironmentVariable)));
+                    var lsConfirm = new Option<string[]>("--confirm-replace") { HelpName = "schema.table", Description = "With `--replace`: a sample table whose rows may be replaced by generated ones; repeat it per table. A table that holds rows and is not named stops the load before anything changes", AllowMultipleArgumentsPerToken = false };
+                    cmd.Arguments.Add(lsTarget); cmd.Options.Add(lsProject); cmd.Options.Add(lsSeed); cmd.Options.Add(lsScale); cmd.Options.Add(lsReplace); cmd.Options.Add(lsApply); cmd.Options.Add(lsConfirm);
+                    cmd.SetAction(pr => Reported(pr, spec, (o, e) => LoadSampleDataCommand.Run(spec, pr.GetValue(lsProject)!.FullName, pr.GetValue(lsTarget), pr.GetValue(lsSeed), pr.GetValue(lsScale), pr.GetValue(lsReplace), pr.GetValue(lsApply), o, e, environment ?? Environment.GetEnvironmentVariable, pr.GetValue(lsConfirm) ?? [])));
                     break;
                 case "connection key-map show":
                     var kmsProject = new Option<DirectoryInfo>("--project") { Description = "Project root", DefaultValueFactory = _ => new DirectoryInfo(".") };

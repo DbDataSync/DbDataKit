@@ -535,7 +535,7 @@ public sealed class ProtocolTests
 
         using var watch = raw.Client.WatchCancel(new WatchCancelRequest(), raw.Headers);
         var notice = watch.ResponseStream.MoveNext(default);
-        await Task.Delay(100);
+        await Task.Delay(100);                                                          // on purpose: nothing is pushed, which no event says
         Assert.False(notice.IsCompleted);                                               // nothing is pushed until the runner cancels
         Assert.True(h.Host.Cancel(token, "enough"));
 

@@ -41,6 +41,7 @@ public sealed class Stubborn : RunnerJob<NoInput, NoProgress, NoSlots>
     protected override async Task RunAsync(CancellationToken ct)
     {
         World.Current.JobStarted.TrySetResult();
+        // on purpose: a job that ignores the cancel and works on for a while
         await Task.Delay(TimeSpan.FromSeconds(4), CancellationToken.None);
     }
 }

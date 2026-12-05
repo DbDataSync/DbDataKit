@@ -51,6 +51,7 @@ public sealed class SandboxLauncherTests : IClassFixture<SandboxLauncherTests.En
     public async Task A_run_has_no_network_and_its_connection_attempts_fail()
     {
         engine.Need();
+        // kept listening for the whole test: the service the run must not reach
         using var listener = new TcpListener(IPAddress.Any, 0);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;

@@ -23,8 +23,9 @@ internal static class LoadSampleDataCommand
     internal const int MaxParametersPerStatement = 2000;
     internal const int MaxRowsPerStatement = 1000;
 
-    public static int Run(CommandSpec spec, string root, string? targetArg, int seed, int? scale, bool replace, bool apply, TextWriter output, TextWriter error, Func<string, string?> environment)
+    public static int Run(CommandSpec spec, string root, string? targetArg, int seed, int? scale, bool replace, bool apply, TextWriter output, TextWriter error, Func<string, string?> environment, IReadOnlyCollection<string>? confirmReplace = null)
     {
+        confirmReplace ??= [];
         var diags = new List<Diagnostic>();
         var config = ProjectConfigLoader.LoadFromProject(root, diags);
         foreach (var d in diags.Where(d => d.Severity == Severity.Error)) error.Diag(d);
@@ -96,9 +97,22 @@ internal static class LoadSampleDataCommand
                     output.WriteLine($"-- then {Statements(t.Loaded.Rows, t.Columns.Count)} INSERT statement(s) of up to {RowsPerStatement(t.Columns.Count)} rows");
                 }
                 output.WriteLine();
-                output.WriteLine($"Nothing was executed. Run `{ProductInfo.Cli} {spec.Name} {target} --apply` with the write login configured to create and fill these tables{(replace ? "" : " (it stops at a table that already exists; --replace drops and recreates)")}.");
+                output.WriteLine($"Nothing was executed. Run `{ProductInfo.Cli} {spec.Name} {target} --apply` with the write login configured to create and fill these tables{(replace ? "; a table that already holds rows is replaced only when --confirm-replace names it" : " (it stops at a table that already exists; --replace drops and recreates)")}.");
                 output.Next($"connection sample-data {target} --apply");
                 return CliApp.ExitOk;
+            }
+
+            if (replace)
+            {
+                // a replace drops tables that may hold real rows: each one that does must be named by the person before anything changes
+                IReadOnlyList<(string Table, long Rows)> holding;
+                try { holding = Task.Run(() => RowsHeldAsync(write!, ddl, tables.Select(t => t.Source.Name).ToList())).GetAwaiter().GetResult(); }
+                catch (Exception ex) when (ex is System.Data.Common.DbException or InvalidOperationException)
+                {
+                    error.WriteLine($"The rows the sample tables hold on `{target}` could not be counted ({ex.GetType().Name}{DbDataBuild.Execution.Failures.Number(ex)}), so nothing was replaced.");
+                    return CliApp.ExitFindings;
+                }
+                if (ReplaceRefusal(holding, confirmReplace, target) is { } refused) { error.WriteLine(refused); return CliApp.ExitFindings; }
             }
 
             var runId = Guid.NewGuid();
@@ -118,6 +132,35 @@ internal static class LoadSampleDataCommand
             }
             return CliApp.ExitOk;
         }
+    }
+
+    /// <summary>
+    /// Why a replace may not go on: the sample tables that hold rows and that <paramref name="confirmed"/> does not name, each with its count, and how to confirm them. Null when every such table is named
+    /// (or none holds rows). A table is named as <c>schema.table</c>, in any case.
+    /// </summary>
+    internal static string? ReplaceRefusal(IReadOnlyList<(string Table, long Rows)> holding, IReadOnlyCollection<string> confirmed, string connection)
+    {
+        var unconfirmed = holding.Where(h => h.Rows > 0 && !confirmed.Contains(h.Table, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (unconfirmed.Count == 0) return null;
+        var list = string.Join(", ", unconfirmed.Select(h => $"{h.Table} ({h.Rows.ToString("N0", CultureInfo.InvariantCulture)} row{(h.Rows == 1 ? "" : "s")})"));
+        var flags = string.Join(" ", unconfirmed.Select(h => "--confirm-replace " + h.Table));
+        return $"These tables on `{connection}` hold rows that a sample load replaces with generated ones: {list}. Nothing was changed. If those rows may be lost, run again with {flags}.";
+    }
+
+    /// <summary>The rows each sample table holds on the connection, for the tables that exist; read on the write login with SELECTs only.</summary>
+    private static async Task<IReadOnlyList<(string Table, long Rows)>> RowsHeldAsync(LoginSettings write, DdlGenerator ddl, IReadOnlyList<string> tables)
+    {
+        await using var read = await ReadSession.OpenForInspectionAsync(write);
+        var held = new List<(string, long)>();
+        foreach (var table in tables)
+        {
+            var (schema, name) = DdlGenerator.Split(table);
+            var exists = await read.QueryAsync($"SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = '{schema.Replace("'", "''", StringComparison.Ordinal)}' AND TABLE_NAME = '{name.Replace("'", "''", StringComparison.Ordinal)}'");
+            if (System.Convert.ToInt64(exists[0][0], CultureInfo.InvariantCulture) == 0) continue;
+            var rows = await read.QueryAsync($"SELECT COUNT(*) FROM {ddl.Qualified(schema, name)}");
+            held.Add((table, System.Convert.ToInt64(rows[0][0], CultureInfo.InvariantCulture)));
+        }
+        return held;
     }
 
     private sealed class LoadFailedException(string table, string reason, Exception inner) : Exception(reason, inner)

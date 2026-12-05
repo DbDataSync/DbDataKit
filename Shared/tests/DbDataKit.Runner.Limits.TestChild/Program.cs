@@ -29,5 +29,6 @@ if (cmd == "alloc")
 Console.Out.WriteLine("ready");
 Console.Out.Flush();
 GC.KeepAlive(held);
+// on purpose: the child stays alive holding its memory until the test ends it
 Thread.Sleep(TimeSpan.FromMinutes(2));
 return 0;
