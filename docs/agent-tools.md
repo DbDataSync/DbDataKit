@@ -234,7 +234,10 @@ tools](#the-runners-tools), [The Gateway's tools](#the-gateways-tools), [The ide
   output schemas and its traits are the ones the server lists. Two servers whose names give the same words are told apart by their ids.
 - **Where the list comes from**: the console asks each paired server for its operations through its relay, as itself. It asks every server when
   the console starts, and a server again as soon as it is paired or joins. A server that does not answer then is asked again a few times, after 2
-  seconds, then 5, 15, 60 and 300. The console keeps each server's list for five minutes, and an agent's call asks again for a list that is
+  seconds, then 5, 15, 60 and 300. After those tries, a server that has not answered once since the console started is asked every five minutes
+  until it answers or is forgotten. Example: Ana restarts the console while the Workspace is down for a ten-minute upgrade; the Workspace's tools
+  are listed at the first try after it is back, and nobody has to talk to an agent first. A server that answered before keeps its list after those
+  tries. The console keeps each server's list for five minutes, and an agent's call asks again for a list that is
   older. A server that does not answer keeps the tools it listed last. A server that has never answered is not listed. `agent check` and the
   Agents page check a definition against the lists the console holds, so a definition that names `file write on workspace` passes right after
   the console starts, before anyone has talked to an agent. An operation the console cannot
@@ -361,6 +364,11 @@ through `/mcp` or in the console's chat. Each reads definitions and needs `viewe
 An agent definition names them as commands. Example: an agent whose `tools:` has `- command: knowledge check` passes `agent check`, and in a
 conversation with Vic it checks the knowledge as Vic. `knowledge_orphans` needs the catalog of what exists, which the Knowledge page's subjects
 tab makes. Without it the tool fails with an error that says how to make the catalog, rather than answering an empty list, because an empty list would read as "nothing is orphaned" when nothing could be checked.
+
+`dbdatakit knowledge check` and `dbdatakit knowledge context` on the command line count an agent's tools as the running console counts the
+console's own operations. The command line runs without the console, so it does not know the operations of the servers the console manages: it leaves
+them out of an agent's fixed part and prints a line that says so. Example: for an agent whose `tools:` names `user update` and `file write on
+workspace`, the command line counts the description of `user update` only; the Knowledge page's Check tab counts both.
 
 The console's other command-line verbs, such as `bundle show` and the `service` verbs, describe the console's machine, not the work, and an agent
 is not offered them.

@@ -760,3 +760,9 @@ example the variable names of plan 33 SC31a).
 ## The console lists its servers' operations when it starts
 
 - **Changed: the console asks each paired server for its operations when it starts, and a server again as soon as it is paired or joins.** `agent check` and the Agents page used to know a server's operations only after an agent's call had asked for them, so after a restart a definition that names `file write on workspace` failed its check until someone talked to an agent. A server that does not answer is asked again a few times, up to five minutes after. What to do: nothing.
+
+## How the console and the Gateway answer about operations
+
+- **Changed: `dbdatakit knowledge check` and `dbdatakit knowledge context` count the console's own operations in an agent's fixed part.** They used to count no tool, so an agent that names `user update` could pass on the command line and be over its budget on the Knowledge page. The operations of the servers the console manages are still left out on the command line, and a line in the output says so (`budget_note` with `--json`). What to do: nothing; an agent near its budget may now fail the command-line check.
+- **New: `change-request list` says whether you may decide the change requests it lists.** Its answer has `can_decide` beside `decision_needs`, on the Gateway's `mcp` module and on the console's `/mcp`. Example: Bo, an author, lists the change requests of a model only an administrator decides and gets `can_decide: false`. What to do: nothing.
+- **Changed: a paired server that has not answered since the console started is asked for its operations every five minutes until it answers.** The console used to stop after five more tries, so a server that came back later was listed only when an agent's call needed it. What to do: nothing.
