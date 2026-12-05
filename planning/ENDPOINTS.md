@@ -35,22 +35,6 @@ listens on the same ports (`docs/install.md`, "Ports"). A client set to an old p
 
 None.
 
-## Open designs
-
-### The layout and settings of the public listener
-
-Decided in APPHOSTING's design (`planning/APPHOSTING.md`, "Design"): modules under `/-/` with fixed names, health under `/-/` on the public listener,
-one base path for the whole listener (APPHOSTING-2); return addresses at a home elsewhere listed with a warning (APPHOSTING-6); trusted proxies on the
-public listener (APPHOSTING-5). The root app is a host binding marked as the default app host (APPHOSTING-4), which replaces this subject's root-app task.
-
-### Docs and code that disagree
-
-Found while writing `docs/hosted-pages.md`. Each is a question for a task, not a decision:
-
-- `docs/apps.md` said domain binding is not built, while the same file's section "Names bound to an instance" and the code build it. The three stale sentences were fixed in the docs; nothing else is open there.
-- `docs/formats.json` has no entry for `app-instance`, although the definition kind is stored with format 2 when the instance has addresses (format 1 otherwise; `AppInstanceStore.InstanceKind`). APPHOSTING-4 adds the entry when it changes the format.
-- `apps instance-save` has `--name`, `--app`, `--pin`, `--title`, `--setting` and `--bind` and no flag for a host binding, so one is set only through `PUT /api/v1/app-instances/{name}` or the Apps screen. Open: whether the command takes the binding's name (APPHOSTING-4).
-
 ## Shared areas touched
 
 - `DbDataGateway.Server` hosting, `DbDataKit.Serving.*` module registration, `DbDataKit.Identity` (issuer and redirect URIs), `DbDataKit.Apps.*` (addresses).
