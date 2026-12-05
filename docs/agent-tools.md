@@ -243,7 +243,7 @@ tools](#the-runners-tools), [The Gateway's tools](#the-gateways-tools), [The ide
   you hold on that server and on the project the input names, the same roles the relay gives you there: the roles the identity home gives you on
   that server and on its projects, or your role in the console, each limited by what the server lets the console grant. Then the agent data rules apply, and a change waits in your inbox on the console, as for the console's own tools. When the call may run, the console sends it to the server as you, and the server
   checks the needs again with its own copy of the operation. A refusal or failure from the server is the tool's error, starting with the server's
-  name. The install's audit has one entry for the call, with the server in the operation's name (`package.publish.on.runner_east`).
+  name. When the server's failure lists problems, each with its line (a file that does not read), the agent reads each one on a line after the sentence. The install's audit has one entry for the call, with the server in the operation's name (`package.publish.on.runner_east`).
 - **What the server records**: the server records the call as yours, as it records a call you make on its screens. The console sends the name of
   the MCP client the agent called through with the call, and the server adds it to the details of its entry (`MCP client 'claude-desktop'`). The name travels in the header `X-DbData-Mcp-Client`. The
   server reads the client's name for its record only: it decides the call as yours. A call the console's built-in agent makes names the model
@@ -310,7 +310,7 @@ every other tool needs `admin`.
 | `connection_list` | the connections with their kind, endpoint and sign-in, each secret's reference and whether it can be read, and the file's problems |
 | `connection_template` | a starting file for a kind (`http`, `model-provider`, `smtp`, `sftp`, `s3` and the others), its secrets written as references |
 | `connection_check` | what is wrong with a file, each problem with its line; it saves nothing |
-| `connection_write` | save a file that reads; a file with errors is not saved, and its problems come back |
+| `connection_write` | save a file that reads; a file with errors is not saved, and the call fails with its problems, each on its line |
 | `connection_remove` | remove a connection; an external model connection takes its MCP clients and their tokens with it |
 | `connection_test` | sign in as the file says and call the system once: whether it was reached and accepted the sign-in |
 | `connection_revoke` | ask the provider to revoke an authorization-code connection's refresh token, and forget it here |
@@ -319,6 +319,16 @@ An agent's `connection_remove` asks you every time. Two steps of the screen are 
 secret into the secret store, and pasting a webhook address to split into its template and its secret parts. A secret told to an agent has already passed through its model provider and the conversation, so the agent tells its person to type it on the Connections screen instead. The consent page of an
 authorization-code connection is a step in the browser, so the screen's Authorize button stays the only way to give consent. The install's audit
 has one entry for each change, written by the operation, with the connection's name as its target and never a secret.
+
+Example: Ana saves `crm.yml` with a key typed into the file, on the Connections screen or through her agent's `connection_write`. The file is not
+saved. The screen shows the error on line 8. Her agent reads:
+
+```
+connections/crm.yml has errors, so it was not saved.
+connections/crm.yml:8:3: error DBD-CONN-006: `sign_in.key_secret` is not a secret reference: Unknown secret reference scheme; expected secret:, env:, file: or dpapi:. Use secret:, env:, file:, keyring: or dpapi: (a key is never written in the file).
+```
+
+The install's audit has the entry `connection.write` for `crm` with the outcome `failed`.
 
 ### The console's delivery
 
@@ -539,8 +549,9 @@ An administrator's agent also manages the Gateway's data sources with these tool
 | `data_source_remove_on_edge_gateway` | removes a data source | admin |
 | `data_source_test_on_edge_gateway` | connects to the data source's database once and says whether it was reached and accepted the sign-in; it reads no row | admin |
 
-These tools run the same code as the Data sources screen. The Gateway checks a file before writing it, and a file that would make the
-configuration invalid is refused with the validator's reasons. The file is committed in your name. A change or a removal names the version that
+These tools run the same code as the Data sources screen. The Gateway checks a file before writing it. A file that would make the
+configuration invalid is not written: the call fails with the validator's reasons, each with its line, and the Gateway's audit has the entry
+`data-source.write` with the outcome `failed`. The file is committed in your name. A change or a removal names the version that
 `data_source_show` gave (`expected_version`), so a change someone made since is refused instead of overwritten. A secret is named by reference in
 the file (`password_secret: 'env:SALES_READER_PASSWORD'`), never written in it.
 

@@ -98,9 +98,9 @@ public sealed class IdentityAdminApi(StateDatabase state, string publicUrl, Acce
         var result = await pipeline.InvokeAsync(found.Operation, caller, found.Input, cancellation: cancellation);
         if (result.Error is { } error)
         {
-            var body = error.Answer();
-            body["kind"] = error.Kind;
-            return new IdentityAdminResult(StatusOf(error), body);
+            var answer = error.Answer();
+            answer["kind"] = error.Kind;
+            return new IdentityAdminResult(StatusOf(error), answer);
         }
         return found.Empty ? IdentityAdminResult.NoContent() : IdentityAdminResult.Ok(result.Output!);
     }

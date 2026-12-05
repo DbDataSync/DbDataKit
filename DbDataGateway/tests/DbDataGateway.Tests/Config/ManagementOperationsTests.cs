@@ -56,10 +56,13 @@ public sealed partial class ManagementTests
         var (tested, test) = await OperationAsync(server, "data-source", "test", ServerRole.Admin, new { name = "scratch" });
         Assert.True(tested == HttpStatusCode.OK && (bool)test!["ok"]!, $"{tested} {test}");
 
-        // a file that would make the configuration invalid is refused with the validator's reasons, and the file stays as it was
-        var (invalid, reasons) = await OperationAsync(server, "data-source", "write", ServerRole.Admin, new { name = "scratch", text = Conn.Yaml("scratch", gateway: ["batch_size: 0"]), expected_version = version });
+        // a file that would make the configuration invalid fails with the validator's reasons as its diagnostics, each with its line, and the file stays as it was
+        var invalidText = Conn.Yaml("scratch", gateway: ["batch_size: 0"]);
+        var (invalid, reasons) = await OperationAsync(server, "data-source", "write", ServerRole.Admin, new { name = "scratch", text = invalidText, expected_version = version });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid);
-        Assert.Contains("nothing was written", reasons!.ToJsonString(), StringComparison.Ordinal);
+        Assert.Equal("The data source is not valid, so nothing was written.", (string)reasons!["error"]!);
+        var reason = Assert.Single(reasons["diagnostics"]!.AsArray(), d => (string?)d!["severity"] == "error")!;
+        Assert.Equal(invalidText.Split('\n').ToList().FindIndex(l => l.Contains("batch_size", StringComparison.Ordinal)) + 1, (int)reason["line"]!);
         Assert.Equal(Scratch("scratch"), File.ReadAllText(Path.Combine(ConfigDirectory, "connections", "scratch.yaml")));
 
         // a removal that names an old version is refused; one that names the version read removes it
@@ -74,6 +77,7 @@ public sealed partial class ManagementTests
         Assert.Contains(audit, a => (string?)a["command"] == "data-source write" && (string?)a["outcome"] == "created" && (string?)a["userId"] == "ada");
         Assert.Contains(audit, a => (string?)a["command"] == "data-source delete" && (string?)a["outcome"] == "removed");
         Assert.Contains(audit, a => (string?)a["command"] == "data-source.write" && ((string?)a["outcome"])?.StartsWith("role: 'data-source write' needs the role 'admin'", StringComparison.Ordinal) == true);
+        Assert.Contains(audit, a => (string?)a["command"] == "data-source.write" && (string?)a["target"] == "scratch" && (string?)a["outcome"] == "failed: The data source is not valid, so nothing was written.");
     }
 
     [Fact]

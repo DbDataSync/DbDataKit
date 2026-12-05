@@ -760,3 +760,17 @@ example the variable names of plan 33 SC31a).
 ## The console lists its servers' operations when it starts
 
 - **Changed: the console asks each paired server for its operations when it starts, and a server again as soon as it is paired or joins.** `agent check` and the Agents page used to know a server's operations only after an agent's call had asked for them, so after a restart a definition that names `file write on workspace` failed its check until someone talked to an agent. A server that does not answer is asked again a few times, up to five minutes after. What to do: nothing.
+
+## A failure carries its problems, each on its line
+
+- **Changed: an operation that fails with problems in what it was given answers them beside its sentence, through every way it is called.** A web
+  route answers 422 with `{"error": "...", "diagnostics": [{"code", "severity", "file", "line", "column", "message", "fix"}]}`, and `code` when the
+  failure has one (a server's `/api/v1/operations/<noun>/<verb>` gives `code` now too); an MCP tool, the built-in agent's tool and the command line
+  give the sentence, then each problem on a line of its own; the console passes a server's failure on with its problems. What to do: a script that
+  read the problems from the sentence reads `diagnostics` instead.
+- **Changed: saving a connection file with errors on the console (`PUT /api/outside-connections/<name>`, the tool `connection_write`) fails.** It
+  answers 422 with `error` and `diagnostics`, the console's audit records `connection.write` as `failed`, and the answer to a save that worked no
+  longer has `saved`. What to do: a script that checked `saved: false` checks the status (422) or `diagnostics` instead.
+- **Changed: the Gateway's `data-source write` (the tool `data_source_write_on_<gateway>`) and its publishing operations fail with the
+  validator's problems as diagnostics, each with its line, instead of adding their messages to the sentence.** The Gateway's audit records the
+  call as `failed`. What to do: nothing, unless a script read the problems from the sentence; it reads `diagnostics` instead.
