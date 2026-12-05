@@ -1,16 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:dbdatakit:schemas:evaluation:1",
-  "title": "evaluation/1: a case of an agent's evaluation set",
-  "description": "A file tests/evaluation/<name>.yml of an agent (plan 27a AG23): the task the agent is given, fixtures that go with it, and what a good result is. The reader (EvaluationCaseLoader) is the authority; a test keeps this file's keys equal to the reader's.",
+  "$id": "urn:dbdatakit:schemas:evaluation:2",
+  "title": "evaluation/2: a case of an agent's evaluation set",
+  "description": "A file tests/evaluation/<name>.yml of an agent (plan 27a AG23): the task the agent is given, what each tool returns when the agent calls it (the fixtures: nothing runs during an evaluation), and what a good result is. The reader (EvaluationCaseLoader) is the authority; a test keeps this file's keys equal to the reader's.",
   "type": "object",
   "additionalProperties": false,
   "required": ["evaluation", "task", "expect"],
   "properties": {
-    "evaluation": { "const": 1, "description": "The format number." },
+    "evaluation": { "const": 2, "description": "The format number." },
     "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$", "maxLength": 100, "description": "Left out, the file's name." },
     "task": { "type": "string", "minLength": 1, "maxLength": 4000, "description": "What the agent is asked." },
-    "fixtures": { "type": "object", "maxProperties": 20, "additionalProperties": { "type": "string", "minLength": 1 }, "description": "Named texts that go with the task." },
+    "fixtures": { "type": "object", "maxProperties": 50, "propertyNames": { "pattern": "^[A-Za-z0-9_.:-]+$" }, "additionalProperties": { "oneOf": [ { "type": "string", "minLength": 1 }, { "type": "object" }, { "type": "array" } ] }, "description": "What each tool returns when the agent calls it, by the tool's name: a text, or a mapping or a list given back as JSON. A tool the agent calls with no fixture fails the case." },
     "pass-at": { "type": "number", "exclusiveMinimum": 0, "maximum": 1, "default": 1, "description": "The score at which the case counts as passed." },
     "expect": {
       "type": "array",

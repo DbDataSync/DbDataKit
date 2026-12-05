@@ -37,6 +37,8 @@ A handler that ran and has to say no throws `OperationFailedException` with the 
 It may give a reason: `Reason = OperationFailures.NotFound` when what the input names is not there, `OperationFailures.Conflict` when it clashes
 with what is there (an address another account holds), `OperationFailures.Forbidden` when the thing belongs to someone else (another person's
 draft). A web endpoint answers those with 404, 409 and 403; the other adapters answer every failure the same way.
+It may also give a short word that a screen or a test tells failures apart by, `Code = "stale"`: a controller that runs the operation
+(`OperationActions` in `DbDataKit.Web`) answers it beside the message, as `{"error": "...", "code": "stale"}`.
 
 ## One path for every call
 

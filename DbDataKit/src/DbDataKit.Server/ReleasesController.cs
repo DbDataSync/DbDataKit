@@ -1,4 +1,6 @@
-using DbDataKit.State;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using DbDataKit.Operations;
 using DbDataKit.Web.Auth;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,71 +13,51 @@ public sealed record ReleaseItemBody(string Target, string Name, int Version, st
 public sealed record ReleaseBody(string Name, List<ReleaseItemBody>? Items);
 
 /// <summary>
-/// The releases of the console (plan 21 CH02): <c>GET api/releases[/{id}]</c> for everyone signed in; <c>POST api/releases</c> (a draft), <c>{id}/approve</c> (one approval, by someone who holds the administrator role on every item's target server, refused naming each
-/// item that lacks it), <c>{id}/start</c>, <c>{id}/resume</c> and <c>{id}/abandon</c> for administrators. Start and resume run the items in order as the signed-in person and answer when the release has succeeded or stopped; it is a sequence, not a transaction.
+/// The Releases screen's calls: <c>GET api/releases[/{id}]</c>, <c>POST api/releases</c> (a draft), <c>{id}/approve</c>, <c>{id}/start</c>, <c>{id}/resume</c> and <c>{id}/abandon</c>. Each runs one of
+/// <see cref="ReleaseOperations"/> as the signed-in person, which decides who may and records the call; start and resume answer when the release has succeeded or stopped.
 /// </summary>
 [ApiController]
+[Authorize(Policy = Policies.Viewer)]
 [Route("api/releases")]
-public sealed class ReleasesController(ConsoleReleases releases) : ControllerBase
+public sealed class ReleasesController(ReleaseOperations operations, OperationPipeline pipeline, CurrentUser currentUser) : ControllerBase
 {
-    private string PersonId => User.FindFirst(ConsoleHost.Auth.UserIdClaim)?.Value ?? User.Identity?.Name ?? "unknown";
-    private RelayPerson Person => new(PersonId, User.Identity?.Name, User.IsInRole(nameof(UserRole.Admin)) ? UserRole.Admin : UserRole.Viewer);
-
-    private object View(ReleaseRecord r) => new
+    private async Task<IActionResult> RunAsync(Operation operation, JsonObject input, Func<object?, IActionResult> answer, CancellationToken cancellation)
     {
-        r.Id, r.Name, r.State, r.CreatedBy, createdByName = releases.NameOf(r.CreatedBy), r.CreatedAt, r.ApprovedBy, approvedByName = releases.NameOf(r.ApprovedBy), r.ApprovedAt, r.StoppedAt, r.StoppedReason, r.UpdatedAt,
-        items = r.Items.Select(i => new { i.Position, i.Product, i.Target, i.Source, i.Kind, i.Name, i.Version, i.FromChannel, i.ToChannel, i.State, i.Error, i.FinishedAt }),
-    };
+        try
+        {
+            var result = await OperationActions.RunAsync(pipeline, operation, currentUser, input, cancellation);
+            return result.Error is { } error ? OperationActions.Refused(error) : answer(result.Value);
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            return StatusCode(499, new { error = "The request was cancelled; the release is stopped at its item and can be resumed." });
+        }
+    }
+
+    private static JsonObject Id(string id) => OperationActions.Input(("id", id));
 
     [HttpGet]
-    [Authorize(Policies.Viewer)]
-    public IActionResult List() => Ok(releases.Store.List().Select(View));
+    public Task<IActionResult> List(CancellationToken ct) => RunAsync(operations.List, OperationActions.Input(), v => Ok(((ReleaseList)v!).Releases), ct);
 
     [HttpGet("{id}")]
-    [Authorize(Policies.Viewer)]
-    public IActionResult Get(string id) => releases.Store.Get(id) is { } r ? Ok(View(r)) : NotFound(new { error = $"There is no release '{id}'." });
+    public Task<IActionResult> Get(string id, CancellationToken ct) => RunAsync(operations.Show, Id(id), Ok, ct);
 
     [HttpPost]
-    [Authorize(Policies.Admin)]
-    public async Task<IActionResult> Create([FromBody] ReleaseBody body, CancellationToken ct)
+    public Task<IActionResult> Create([FromBody] ReleaseBody body, CancellationToken ct)
     {
-        var items = (body.Items ?? []).Select(i =>
-        {
-            var product = i.Product ?? ConsoleReleases.Product;
-            return new ReleaseItem(0, product, i.Target, i.Kind ?? (product == ConsoleReleases.Product ? ConsoleReleases.Kind : ""), i.Name, i.Version, i.FromChannel, i.ToChannel, Source: string.IsNullOrWhiteSpace(i.Source) ? null : i.Source);
-        }).ToList();
-        for (var n = 0; n < items.Count; n++)
-            if (await releases.ProblemAsync(items[n], ct) is { } problem) return BadRequest(new { error = $"Item {n + 1}: {problem}" });
-        return Do(() => Created($"/api/releases/", View(releases.Store.Create(body.Name, PersonId, items))));
+        var items = JsonSerializer.SerializeToNode((body.Items ?? []).Select(i => new ReleaseItemInput(i.Target, i.Name, i.Version, i.FromChannel, i.ToChannel, i.Source, i.Product, i.Kind)).ToList(), OperationJson.Options);
+        return RunAsync(operations.Create, OperationActions.Input(("name", body.Name), ("items", items)), v => Created("/api/releases/", v), ct);
     }
 
     [HttpPost("{id}/approve")]
-    [Authorize(Policies.Admin)]
-    public IActionResult Approve(string id) => Do(() => Ok(View(releases.Approve(id, PersonId))));
+    public Task<IActionResult> Approve(string id, CancellationToken ct) => RunAsync(operations.Approve, Id(id), Ok, ct);
 
     [HttpPost("{id}/abandon")]
-    [Authorize(Policies.Admin)]
-    public IActionResult Abandon(string id) => Do(() => Ok(View(releases.Store.Abandon(id))));
+    public Task<IActionResult> Abandon(string id, CancellationToken ct) => RunAsync(operations.Abandon, Id(id), Ok, ct);
 
     [HttpPost("{id}/start")]
-    [Authorize(Policies.Admin)]
-    public Task<IActionResult> Start(string id, CancellationToken ct) => Run(id, false, ct);
+    public Task<IActionResult> Start(string id, CancellationToken ct) => RunAsync(operations.Start, Id(id), Ok, ct);
 
     [HttpPost("{id}/resume")]
-    [Authorize(Policies.Admin)]
-    public Task<IActionResult> Resume(string id, CancellationToken ct) => Run(id, true, ct);
-
-    private async Task<IActionResult> Run(string id, bool resume, CancellationToken ct)
-    {
-        try { return Ok(View(await releases.StartAsync(id, Person, resume, ct))); }
-        catch (ReleaseRefusedException ex) { return Conflict(new { error = ex.Message }); }
-        catch (OperationCanceledException) { return StatusCode(499, new { error = "The request was cancelled; the release is stopped at its item and can be resumed." }); }
-    }
-
-    private IActionResult Do(Func<IActionResult> act)
-    {
-        try { return act(); }
-        catch (ReleaseRefusedException ex) { return Conflict(new { error = ex.Message }); }
-        catch (ArgumentException ex) { return BadRequest(new { error = ex.Message }); }
-    }
+    public Task<IActionResult> Resume(string id, CancellationToken ct) => RunAsync(operations.Resume, Id(id), Ok, ct);
 }

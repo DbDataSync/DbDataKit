@@ -45,13 +45,21 @@ public static class CommandReference
                 sb.AppendLineLf();
                 sb.AppendLineLf("| Option | Meaning |");
                 sb.AppendLineLf("|---|---|");
-                foreach (var o in command.Options.OrderBy(o => o.Name, StringComparer.Ordinal)) sb.AppendLineLf($"| `{o.Name}`{(o.ValueType == typeof(bool) ? "" : $" `<{(Nullable.GetUnderlyingType(o.ValueType) ?? o.ValueType).Name.ToLowerInvariant().Replace("string", "text").Replace("int32", "number").Replace("directoryinfo", "path").Replace("fileinfo", "file").Replace("[]", " ...")}>`")} | {Cell(o.Description)} |");
+                foreach (var o in command.Options.OrderBy(o => o.Name, StringComparer.Ordinal)) sb.AppendLineLf($"| `{o.Name}`{(o.ValueType == typeof(bool) ? "" : $" `<{ValueName(o)}>`")} | {Cell(o.Description)} |");
             }
         }
         return sb.ToString();
     }
 
     private static string Anchor(string name) => name.Replace(' ', '-');
+
+    // An option's HelpName, when set, names its value; otherwise the name comes from the value type. A repeatable option ends in " ...".
+    private static string ValueName(Option o)
+    {
+        var type = Nullable.GetUnderlyingType(o.ValueType) ?? o.ValueType;
+        var name = o.HelpName ?? type.Name.ToLowerInvariant().Replace("[]", "").Replace("string", "text").Replace("int32", "number").Replace("directoryinfo", "path").Replace("fileinfo", "file");
+        return type.IsArray ? name + " ..." : name;
+    }
 
     private static string Cell(string? text) => (text ?? "").Replace("|", "\\|").Replace("\n", " ");
 }

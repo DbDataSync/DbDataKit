@@ -141,7 +141,7 @@ public sealed class WorkspaceOutboundTests
             Directory.CreateDirectory(served);
             Repository.Clone(work, Path.Combine(served, "project.git"), new CloneOptions { IsBare = true });
 
-            var port = FreePort();
+            var port = TestPorts.Free();
             daemon = Process.Start(new ProcessStartInfo("git", ["daemon", "--reuseaddr", "--export-all", "--listen=127.0.0.1", $"--port={port}", $"--base-path={served}", served])
             {
                 RedirectStandardError = true,
@@ -189,13 +189,6 @@ public sealed class WorkspaceOutboundTests
 
     /// <summary>A handler that connects directly: behind a proxy (a machine's HTTPS_PROXY) the gate checks the proxy's address, which is not what these tests are about.</summary>
     private static SocketsHttpHandler NoProxy() => new() { UseProxy = false };
-
-    private static int FreePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
-    }
 
     private static async Task WaitForPortAsync(int port)
     {

@@ -208,6 +208,50 @@ public sealed class ConsoleServerOperationsTests : IAsyncLifetime
         Assert.Empty(notes.Calls);
     }
 
+    /// <summary>What <c>agent check</c> says of a definition that names the fake server's <c>note add</c>: the diagnostics' messages, waiting a little for the console's own listing of the server.</summary>
+    private async Task<IReadOnlyList<string>> CheckNamingNoteAddAsync(string session)
+    {
+        const string yaml = "agent: 1\nname: notes\naudience: back-end\nmodel: { slot: default }\ntools:\n  - command: note add on fake\n";
+        var until = DateTime.UtcNow.AddSeconds(20);
+        while (true)
+        {
+            var (status, body) = await Send(HttpMethod.Post, "/api/agents/definitions/notes/check", session, new YamlBody(yaml));
+            Assert.Equal(HttpStatusCode.OK, status);
+            var messages = body!["diagnostics"]!.AsArray().Select(d => (string)d!["message"]!).ToList();
+            if (!messages.Any(m => m.Contains("note", StringComparison.Ordinal)) || DateTime.UtcNow > until) return messages;
+            await Task.Delay(200);
+        }
+    }
+
+    [Fact]
+    public async Task A_server_just_paired_has_its_operations_known_to_a_definitions_check_before_any_call()
+    {
+        var (_, session) = SignIn("Ana", UserRole.Admin);
+
+        // the fixture paired the fake server after the console started, and nobody called /mcp or talked to an agent
+        var messages = await CheckNamingNoteAddAsync(session);
+
+        Assert.DoesNotContain(messages, m => m.Contains("note", StringComparison.Ordinal));
+        Assert.Contains(app.Services.GetRequiredService<ConsoleServerOperations>().Known(), o => o.ToolName == "note_add_on_fake");
+    }
+
+    [Fact]
+    public async Task After_a_restart_the_console_lists_each_paired_servers_operations_before_any_call()
+    {
+        // the console starts again on the same folder, with the fake server paired before
+        http.Dispose();
+        await app.StopAsync();
+        await app.DisposeAsync();
+        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        await app.StartAsync();
+        http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
+        var (_, session) = SignIn("Ana", UserRole.Admin);
+
+        var messages = await CheckNamingNoteAddAsync(session);
+
+        Assert.DoesNotContain(messages, m => m.Contains("note", StringComparison.Ordinal));
+    }
+
     public sealed record NoteListInput;
 
     public sealed record NoteTitles(IReadOnlyList<string> Titles);

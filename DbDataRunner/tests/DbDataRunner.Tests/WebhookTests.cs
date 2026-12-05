@@ -80,7 +80,7 @@ public sealed class WebhookTests
         await h.StartAsync();
 
         var (status, _) = await h.PostRawAsync(Path, Body, Signed(Body, "the wrong secret"));
-        await Task.Delay(600);
+        await h.TicksAsync();
 
         Assert.Equal(HttpStatusCode.Unauthorized, status);
         var record = Assert.Single(Inbox(h).InboxRecords());

@@ -34,8 +34,8 @@ public sealed class DryRunAndSandboxTests
         Assert.Equal(HttpStatusCode.Accepted, status);
         var id = Text(body, "run_id");
         await h.WaitAsync(async () => (await h.RunsAsync($"?package=sample&channel={channel}&task={task}")).FirstOrDefault(r => Text(r, "id") == id && r!["finished"] is not null), $"the run {id} (dry: {dry}) to end; runs: " + (await h.RunsAsync($"?package=sample&channel={channel}&task={task}")).ToJsonString(), seconds: 60);
-        // the run record is written a moment before the scheduler lets go of the task's run lock: a start in that moment waits for the next tick (as RunTallyAsync of the staging tests also allows for)
-        await Task.Delay(1500);
+        // the run record is written a moment before the scheduler lets go of the task's run lock: the next ticks let go of it
+        await h.TicksAsync();
         Assert.True((await h.RunsAsync($"?package=sample&channel={channel}&task={task}")).Count > before);
         return id;
     }

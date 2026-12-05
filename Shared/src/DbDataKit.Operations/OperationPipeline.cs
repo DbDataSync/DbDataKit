@@ -56,6 +56,9 @@ public sealed record OperationError(string Kind, string Message)
     /// <summary>For a failure (<see cref="OperationErrorKinds.Failed"/>), the reason the handler gave (<see cref="OperationFailures"/>); null otherwise.</summary>
     public string? Reason { get; init; }
 
+    /// <summary>For a failure, the short word the handler gave it (<see cref="OperationFailedException.Code"/>); null otherwise.</summary>
+    public string? Code { get; init; }
+
     /// <summary>For a step that waits for the person (<see cref="OperationErrorKinds.Pending"/>), the id of the approval request; null otherwise.</summary>
     public string? Request { get; init; }
 }
@@ -285,7 +288,7 @@ public sealed class OperationPipeline
         catch (OperationFailedException ex)
         {
             Record(call, OperationErrorKinds.Failed, ex.Message);
-            return new OperationResult(null, null, new OperationError(OperationErrorKinds.Failed, ex.Message) { Reason = ex.Reason });
+            return new OperationResult(null, null, new OperationError(OperationErrorKinds.Failed, ex.Message) { Reason = ex.Reason, Code = ex.Code });
         }
         catch (Exception ex)
         {

@@ -71,6 +71,39 @@ The console runs `DbDataKit.Agents` for back-end agents (`ConsoleAgents`, `Agent
 - **The build helper** (`build-helper`, AG14): made on the Agents tab from what a Build server offered an agent. The Build server was deleted (plan 33 SC23), so it is not made and cannot run today: the console refuses its calls, until AG14 points it at a build project of the Workspace. It works on one Build project as **you**: its tools are Build's commands run on that server through the console's relay with a token that names you and the roles you hold there, never the console's own authority. It is offered only what you may run and only commands that read or change the project's own files; a command that touches a database (deploy, refresh, init, seeds, publish of metadata) and `project publish` are never offered, whatever your role. It changes files only in a workspace you name when you start the conversation (a branch of the project that is yours), and each such step waits for you (asked once per conversation by default); a denied step is not sent, so the workspace is unchanged. The skill it is given is the one of the Build server's own version.
 - **See the record**: per session who (the person), which agent and version, and each step asked, approved, denied, refused or run; usage per person, agent and install. The words of a conversation are kept 30 days; the audit rows stay (the `agents` state module).
 
+### Evaluation sets
+
+An agent's evaluation set is the files `agents/<name>/tests/evaluation/*.yml` beside its definition, in the format `evaluation/2`. An
+administrator starts a run on the agent's page. Each case is put to the agent as a conversation of its own, with the model its slot is bound to.
+
+The case's `fixtures` say what each tool returns when the agent calls it, by the tool's name. The tools run nothing during an evaluation: the
+console answers each call from the fixture, so a run changes nothing on the console or its servers, and the result does not depend on who started
+it. A fixture is a text, or a mapping or a list that the tool gives back as JSON. A tool returns its one fixture whatever the agent passes it.
+
+```yaml
+evaluation: 2
+task: Who can sign in?
+fixtures:
+  user_list:
+    users:
+      - { id: u1, name: Ana, role: admin, enabled: true, credentials: 1 }
+      - { id: u2, name: Bo, role: viewer, enabled: true, credentials: 1 }
+expect:
+  - tools-called: user_list
+  - answer-contains: Ana and Bo
+```
+
+The agent calls `user_list`, reads the two people, and the case passes, whether Ana started the run or an automatic run did.
+
+When the agent calls a tool the case gives no fixture for, the model reads an error, and the case fails with the reason:
+
+```
+The agent called user_update, and the case gives no fixture for it: add each under `fixtures` with what it returns.
+```
+
+A case in the earlier format, `evaluation: 1`, is refused with its file named. Its `fixtures` were texts given with the task; move them into
+`task`.
+
 ## MCP clients
 
 An MCP client is the program an outside agent connects through, such as Claude Desktop, Claude Code or Cursor. Its model runs outside the
@@ -182,8 +215,8 @@ claude mcp add --transport http dbdatakit https://console.example.com/mcp --head
 ```
 
 The tools are the console's operations: the same lines as the second part of the console's file of tools (`golden/mcp-tools.txt`, below), today
-`user_list`, `user_update`, `user_credential_remove`, `invite_create`, `invite_list`, the servers' tools ([The console's servers](#the-consoles-servers))
-and `approval_status`. Every tool runs as you, with your role
+`user_list`, `user_update`, `user_credential_remove`, `invite_create`, `invite_list`, the servers' tools ([The console's servers](#the-consoles-servers)),
+the knowledge tools ([The console's knowledge](#the-consoles-knowledge)) and `approval_status`. Every tool runs as you, with your role
 in the console. An agent of a viewer that calls `user_list` reads:
 
 ```
@@ -199,8 +232,12 @@ tools](#the-runners-tools), [The Gateway's tools](#the-gateways-tools), [The ide
 - **The tool's name** is the operation's, then `_on_` and the server's name in lower-case words. Example: the operation `package publish` of the
   Runner named `Runner East` is the tool `package_publish_on_runner_east`, and its description ends with "on the server runner-east". Its input and
   output schemas and its traits are the ones the server lists. Two servers whose names give the same words are told apart by their ids.
-- **Where the list comes from**: the console asks each paired server for its operations through its relay, as itself, and keeps each server's list
-  for five minutes. A server that does not answer keeps the tools it listed last. A server that has never answered is not listed. An operation the console cannot
+- **Where the list comes from**: the console asks each paired server for its operations through its relay, as itself. It asks every server when
+  the console starts, and a server again as soon as it is paired or joins. A server that does not answer then is asked again a few times, after 2
+  seconds, then 5, 15, 60 and 300. The console keeps each server's list for five minutes, and an agent's call asks again for a list that is
+  older. A server that does not answer keeps the tools it listed last. A server that has never answered is not listed. `agent check` and the
+  Agents page check a definition against the lists the console holds, so a definition that names `file write on workspace` passes right after
+  the console starts, before anyone has talked to an agent. An operation the console cannot
   read (an effect class or a trait it does not know) is left out, and the console's log names it and the reason.
 - **What happens to a call**: the console checks the operation's needs ([Who may run an operation](#who-may-run-an-operation)) against the roles
   you hold on that server and on the project the input names, the same roles the relay gives you there: the roles the identity home gives you on
@@ -244,6 +281,89 @@ An agent's `server_confirm`, `server_pair`, `server_join`, `server_forget` and `
 `server_reject` and `join_token_cancel` count as deletes (the trait `deletes`), and `server_link` asks as the policy says for a change. `join_token_create` keeps a
 role ceiling, the most the console may do on the server that joins, so it is marked as storing roles. The install's audit has one entry for each
 call, written by the operation, with the server's id, the address given to `server_pair` or the token's product as its target.
+
+### The console's releases
+
+The releases of the Releases screen are operations of the console. The screen calls them as the signed-in person, and an agent calls the same tools
+through `/mcp`. Reading needs `viewer` on the console; every change needs `admin`.
+
+| Tool | What it does |
+| --- | --- |
+| `release_list`, `release_show` | the releases with their items and each item's state |
+| `release_create` | a draft: packages on Runners and definitions on Gateways, each moved from one channel to the next, in order |
+| `release_approve` | the one approval of a draft; the approver needs `admin` on every item's target server, and a refusal names each item that lacks it |
+| `release_start`, `release_resume` | promote the items in order as the person, stopping at the first that fails; resume starts again at that item |
+| `release_abandon` | stop a release that has not finished; the items that ran stay promoted |
+
+An agent's `release_approve`, `release_start` and `release_resume` ask you every time. Example: Ana asks her agent to ship `november`; the agent
+makes the draft, and its approval waits in her inbox until she answers. The install's audit has one entry for each change, written by the
+operation, with the release's id (the name for `release_create`) as its target.
+
+### The console's connections
+
+The connections of outside systems that the Connections screen keeps (the files in `connections/`) are operations of the console. The screen calls
+them as the signed-in person, and an agent calls the same tools through `/mcp`. Listing needs `viewer` on the console and never shows a secret;
+every other tool needs `admin`.
+
+| Tool | What it does |
+| --- | --- |
+| `connection_list` | the connections with their kind, endpoint and sign-in, each secret's reference and whether it can be read, and the file's problems |
+| `connection_template` | a starting file for a kind (`http`, `model-provider`, `smtp`, `sftp`, `s3` and the others), its secrets written as references |
+| `connection_check` | what is wrong with a file, each problem with its line; it saves nothing |
+| `connection_write` | save a file that reads; a file with errors is not saved, and its problems come back |
+| `connection_remove` | remove a connection; an external model connection takes its MCP clients and their tokens with it |
+| `connection_test` | sign in as the file says and call the system once: whether it was reached and accepted the sign-in |
+| `connection_revoke` | ask the provider to revoke an authorization-code connection's refresh token, and forget it here |
+
+An agent's `connection_remove` asks you every time. Two steps of the screen are not offered to an agent, because their input is a secret: typing a
+secret into the secret store, and pasting a webhook address to split into its template and its secret parts. The consent page of an
+authorization-code connection is a step in the browser, so the screen's Authorize button stays the only way to give consent. The install's audit
+has one entry for each change, written by the operation, with the connection's name as its target and never a secret.
+
+### The console's delivery
+
+The Delivery page's channels, outbox, alert rules and subscriptions are operations of the console. The page calls them as the signed-in person, and
+an agent calls the same tools through `/mcp`. A person's own messages and subscriptions and everyone's are separate tools, so the role decides who
+may call each.
+
+| Tool | What it does | Role on the console |
+| --- | --- | --- |
+| `delivery_show` | each channel with the connection each release channel binds and whether it can be used, the outbox's counts and the retry policy | viewer |
+| `delivery_channel_test` | sends a marked test message through a channel's connection in a release channel (`prod` when none is given) and gives what the far side answered | admin |
+| `message_list`, `message_show` | your messages in the outbox, without their words, and one with each try | viewer |
+| `message_list_all`, `message_show_any` | everyone's messages, and anyone's one | admin |
+| `message_requeue` | sends a parked message again | admin |
+| `alert_list`, `alert_set` | the alert rules with what is failing now, and one rule changed | admin |
+| `subscription_list`, `subscription_create` | your subscriptions to dashboards, reports and pages, and a new one for you | viewer |
+| `subscription_update`, `subscription_remove`, `subscription_pause`, `subscription_resume`, `subscription_run`, `subscription_runs` | changes, removes, pauses, resumes or sends now a subscription that is for you or that you made, or lists its runs | viewer |
+| `subscription_list_all`, `subscription_create_for` | everyone's subscriptions, and a new one for another person | admin |
+| the same tools ending in `_any` | the same steps on anyone's subscription | admin |
+
+The Delivery page of an administrator calls the tools for everyone's; a viewer's page calls the tools for their own. A subscription or a message
+that is someone else's is not found for a viewer. A refusal carries the word the page tells refusals apart by, such as `stale` for a subscription
+changed since it was read or `not_bound` for a release channel the channel has no connection in. Example: Bo's agent calls `subscription_pause`
+with the id of Ana's subscription and is told there is no such subscription.
+
+`delivery_channel_test`, `message_requeue` and `subscription_run` send a message (the trait `outward`). The install's audit has one entry for each
+change, written by the operation, with the channel, message or subscription as its target (the subscription's name for `subscription_create`).
+
+### The console's knowledge
+
+The checks of the Knowledge page are operations of the console. The page calls them as the signed-in person, and an agent calls the same tools
+through `/mcp` or in the console's chat. Each reads definitions and needs `viewer` on the console.
+
+| Tool | What it does |
+| --- | --- |
+| `knowledge_check` | checks the install's and the project's knowledge as a publish would: each problem with its file and line, every subject against what exists, and what each item adds to the agents it reaches against their budgets |
+| `knowledge_orphans` | lists the items whose subjects are all gone, so they reach no agent |
+| `knowledge_context` | says what an agent would be given, in order, with each part's tokens against its budget, for the subjects in play |
+
+An agent definition names them as commands. Example: an agent whose `tools:` has `- command: knowledge check` passes `agent check`, and in a
+conversation with Vic it checks the knowledge as Vic. `knowledge_orphans` needs the catalog of what exists, which the Knowledge page's subjects
+tab makes; without it the tool's error says so.
+
+The console's other command-line verbs, such as `bundle show` and the `service` verbs, describe the console's machine, not the work, and an agent
+is not offered them.
 
 ### The Workspace's tools
 
@@ -295,6 +415,14 @@ paired under the name `Plant`.
 | `task_pause_on_plant`, `task_resume_on_plant` | stops a task's schedule, or starts it again | operator |
 | `run_list_on_plant`, `run_show_on_plant` | lists the runs, newest first, or shows one run with up to 200 lines of its log | viewer |
 | `run_cancel_on_plant` | cancels a run that has not started, or asks a running one to stop | operator |
+| `binding_set_on_plant`, `binding_remove_on_plant` | binds a package's slots to connections in a channel, or unbinds one slot | admin |
+| `setting_show_on_plant` | shows whether versions must be signed (`require_signatures`), whether production needs a trial run (`require_trial_run`), and the largest file | viewer |
+| `setting_set_on_plant` | turns `require_signatures` or `require_trial_run` on or off | admin |
+| `posture_list_on_plant` | lists the defaults the Runner may loosen on purpose, what loosening each does, and the choices made | viewer |
+| `posture_choose_on_plant`, `posture_revoke_on_plant` | loosens a default for a package, every package (`*`) or one version (`hello@4`), or takes a choice back | admin |
+| `label_list_on_plant` | lists an instance's labels, each with who set it: `admin` for a person, `reported` for what the instance says about itself | viewer |
+| `label_set_on_plant` | sets the labels an administrator gives a running instance, as a whole list, such as `["gpu", "site:oslo"]` | admin |
+| `lineage_show_on_plant` | shows the Runner's lineage: its packages' deployments, the outside systems their tasks read and write, the tables their designs name, and the newest run along each edge | viewer |
 
 `package_publish` takes the package's manifest (`package.yaml` as text) and its files. A file is given in one of two ways:
 
@@ -313,6 +441,21 @@ Example input:
 
 Publishing the same version again changes nothing, and the answer says `changed: false`. A version of a package that runs its own code starts
 only after an administrator allows it to run outside the sandbox, on the Runner's Packages screen.
+
+None of the Runner's tools reads data, so an agent data rule on `reads-data` never refuses them. `task_run`, `task_pause`, `task_resume` and
+`run_cancel` change what runs (the trait `writes-data`) and give the agent none of the task's rows, and each waits for your approval. Example:
+with the rule `match: { model-provider: outside-agents }`, `actions: { reads-data: refuse }`, Ana's agent through a client registered on
+`outside-agents` may still call `task_run_on_plant`, and the call waits in her inbox.
+
+`binding_set` takes the slots and the connections they are bound to, such as `{"package": "hello", "channel": "prod", "slots": {"warehouse":
+"sales-db"}}`. A bind that shares a production connection with another channel is refused, and the error names the scopes to confirm; the agent
+calls again with them in `confirm` and a `note`. `posture_choose` is refused until `confirm` is true, and the error states what loosening the default
+does. An agent's `setting_set` and `posture_choose` ask you every time, since each lets more run than before.
+
+`label_set` and `label_list` act on the instance the Runner itself is when the input names none (`instance`). The list replaces the labels an
+administrator set before, so a label left out is removed. A label the instance reports about itself is refused. Example: `{"labels": ["gpu"]}`
+removes `site:oslo` from the instance that had `gpu` and `site:oslo`. The Runner's audit records each label added or removed as yours, as it does
+for the Runner's screen.
 
 `task_run` does not start a task that creates, alters or drops tables (a task whose manifest declares the capability `ddl`). Such a task starts only
 from the console, after a person approves its statements, and the tool's error says so.
@@ -394,6 +537,7 @@ An administrator's agent also manages the Gateway's data sources with these tool
 | `data_source_show_on_edge_gateway` | shows a data source's connection file, its version and the secrets it names; its grants and serving policy are part of the file's text | admin |
 | `data_source_write_on_edge_gateway` | adds or changes a data source from its whole connection file | admin |
 | `data_source_remove_on_edge_gateway` | removes a data source | admin |
+| `data_source_test_on_edge_gateway` | connects to the data source's database once and says whether it was reached and accepted the sign-in; it reads no row | admin |
 
 These tools run the same code as the Data sources screen. The Gateway checks a file before writing it, and a file that would make the
 configuration invalid is refused with the validator's reasons. The file is committed in your name. A change or a removal names the version that
@@ -405,6 +549,29 @@ Example input of `data_source_write_on_edge_gateway`:
 ```
 {"name": "sales", "text": "schema: connection/1\nname: sales\nengine: postgres\nconnection_string: 'Host=db;Database=sales'\nauth: { mode: sql, user: reader, password_secret: 'env:SALES_READER_PASSWORD' }\n"}
 ```
+
+An agent also publishes semantic models and apps to the Gateway, and reads what the Gateway knows about them, with these tools. The console offers
+them; the Gateway's `mcp` module does not.
+
+| Tool | What it does | Role on the Gateway |
+| --- | --- | --- |
+| `semantic_model_definitions_on_edge_gateway`, `semantic_model_definition_on_edge_gateway` | lists the published semantic models, or shows one's catalog, the data source each source reads and its versions | admin |
+| `semantic_model_publish_on_edge_gateway` | publishes a model's catalog with the data source each source reads; the Gateway checks it first | admin |
+| `semantic_model_rollback_on_edge_gateway`, `semantic_model_remove_on_edge_gateway` | serves an earlier version again, or stops serving the model | admin |
+| `app_list_on_edge_gateway`, `app_show_on_edge_gateway` | lists the published apps, or shows one app's versions and the approval standing for each | viewer |
+| `app_publish_on_edge_gateway` | publishes a version of an app from its manifest and its files in base64 | admin |
+| `app_rollback_on_edge_gateway`, `app_remove_on_edge_gateway` | serves an earlier version of an app again, or stops serving it | admin |
+| `app_instance_list_on_edge_gateway` | lists the instances of apps, with the version each runs and its address | viewer |
+| `app_instance_save_on_edge_gateway`, `app_instance_remove_on_edge_gateway` | makes or changes an instance, or stops serving it | admin |
+| `mask_key_show_on_edge_gateway`, `mask_key_rotate_on_edge_gateway` | says whether the group has its key for hash masks, or replaces it | admin |
+| `data_source_schema_on_edge_gateway` | gives a data source's tables and views with their columns, read with the Gateway's login; it reads no row | admin |
+| `data_source_adopt_on_edge_gateway` | hands a data source made by hand over to a paired server client | admin |
+| `lineage_show_on_edge_gateway` | shows the Gateway's lineage: its data sources, what is served from them and who reads it | viewer |
+
+These tools run the same code as the Gateway's screens, so a publish is checked and recorded as the screen's is. A trusted app is served only once
+an approver approves its exact files on the Gateway's Apps screen. `mask_key_rotate` asks you every time, since every value masked before stops
+matching the same value masked after. Example: Ana's agent publishes `sales_catalog` with `{"name": "sales_catalog", "catalog": "<catalog.yaml>",
+"sources": {"sqlserver_sales": "sales-ro"}}`; the call waits in her inbox, and once she approves it the Gateway serves version 1.
 
 ### The identity home's tools
 
@@ -659,7 +826,7 @@ then reviews and saves the policy as any other change of it.
 | The agent project editor in a workspace, the form view of `agent.yml`, scripted conversations (AG16) | not started; the definition is edited as text in the console's folder |
 | Traits printed in `--help`, the run header and the JSON document | not started (traits exist on every verb and in the MCP tool list) |
 | Front-end agents in a serving-layer `mcp` module; an app's assistant panel | the `mcp` module is built ([serving-layer.md](serving-layer.md#the-mcp-module)); an app's assistant panel is not started |
-| Memories, subagents, evaluation sets | not started |
+| Memories, subagents | not started |
 | Actions (scripts as tools) and elevated actions | not started |
 
 The pages [agents/context.md](agents/context.md) and [agents/context-window.md](agents/context-window.md) explain the design of an agent's context and say so at the top; they become the agents' help when agents exist.

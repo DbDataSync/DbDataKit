@@ -65,6 +65,15 @@ internal sealed class PairedRunner : IAsyncDisposable
         return new PairedRunner(directory, server, host, state, publishing);
     }
 
+    /// <summary>Waits until the runner's staging follower has ended <paramref name="passes"/> more passes than when it was called: a test that says a staged version stays staged waits for the follower to have looked.</summary>
+    public async Task StagingPassesAsync(int passes)
+    {
+        var from = Host.StagingPasses;
+        using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        while (Host.StagingPasses < from + passes)
+            await Task.Delay(20, bound.Token);
+    }
+
     /// <summary>Pairs the console of <paramref name="app"/> with this runner, as an administrator does on the Servers page; the console may grant what its administrators hold.</summary>
     public Task PairAsync(WebApplication app, string name = "Runner one") =>
         app.Services.GetRequiredService<ConsoleInstances>().PairAsync(Server.Url, Server.NewCodeWith(ServerRole.Admin | ServerRole.Operator | ServerRole.Publisher), name, default);

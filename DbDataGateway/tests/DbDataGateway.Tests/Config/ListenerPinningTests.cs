@@ -123,6 +123,7 @@ public sealed class ListenerPinningTests : IDisposable
     {
         foreach (var setting in new[] { "--Gateway:Public:Listen", "--Gateway:FlightSql:Listen", "--Gateway:Management:Listen" })
         {
+            // the port is held by the test for the whole start, so the gateway finds it taken
             using var held = new TcpListener(IPAddress.Loopback, 0);
             if (OperatingSystem.IsWindows()) held.ExclusiveAddressUse = true;
             held.Start();

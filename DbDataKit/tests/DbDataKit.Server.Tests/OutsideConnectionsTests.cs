@@ -59,6 +59,21 @@ public sealed class OutsideConnectionsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_click_on_the_connections_screen_is_one_entry_written_by_the_operation_with_the_connections_name_and_never_the_secret()
+    {
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/outside-connections/crm", admin, new YamlBody(Crm))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Get, "/api/outside-connections", viewer)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/outside-connections/crm/secrets/key", admin, new SecretBody(Canary))).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await Call(HttpMethod.Delete, "/api/outside-connections/crm", admin)).Status);
+
+        var (_, audit) = await Call(HttpMethod.Get, "/api/audit", admin);
+        var entries = audit!["entries"]!.AsArray().Where(e => ((string)e!["verb"]!).StartsWith("connection.", StringComparison.Ordinal) || (string)e["verb"]! == "console.write")
+            .Select(e => ((string)e!["verb"]!, (string?)e["targetId"])).ToList();
+        Assert.Equal([("connection.remove", "crm"), ("connection.secret_set", "crm"), ("connection.write", "crm")], entries);
+        Assert.DoesNotContain(Canary, audit.ToJsonString());
+    }
+
+    [Fact]
     public async Task A_connection_of_kind_http_is_saved_listed_with_its_kind_and_its_secret_is_kept_in_the_store_never_in_the_file()
     {
         Assert.Empty((await Call(HttpMethod.Get, "/api/outside-connections", admin)).Body!["connections"]!.AsArray());
@@ -151,10 +166,7 @@ public sealed class OutsideConnectionsTests : IAsyncLifetime
     [Fact]
     public async Task A_file_server_connection_is_listed_with_its_address_keeps_its_private_key_as_a_secret_and_a_server_that_is_not_there_is_not_reached()
     {
-        var listening = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-        listening.Start();
-        var port = ((System.Net.IPEndPoint)listening.LocalEndpoint).Port;
-        listening.Stop();   // a port nothing listens on
+        using var nothing = TestPorts.Unanswered(out var port);   // a port nothing listens on
         var yaml = $"schema: connection/2\nkind: sftp\nname: drop\nfile_server:\n  host: 127.0.0.1\n  port: {port}\n  root: /upload\n  host_keys: [\"SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"]\nsign_in:\n  method: ssh_key\n  user: robot\n  private_key_secret: secret:dbdatakit:server:connection:drop:private_key\n";
         Assert.Equal(HttpStatusCode.OK, (await Call(HttpMethod.Put, "/api/outside-connections/drop", admin, new YamlBody(yaml))).Status);
 

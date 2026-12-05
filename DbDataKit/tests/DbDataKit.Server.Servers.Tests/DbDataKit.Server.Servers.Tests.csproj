@@ -20,6 +20,7 @@
     <ProjectReference Include="..\..\..\DbDataWorkspace\src\DbDataWorkspace.Server\DbDataWorkspace.Server.csproj" />   <!-- a real Workspace server in this process: the trace across the relay (plan 22a GP29) -->
     <ProjectReference Include="..\..\..\DbDataGateway\src\DbDataGateway.Core\DbDataGateway.Core.csproj" />   <!-- the Flight client (a library; the Gateway itself is still the program) -->
     <DbDataKitReference Include="Secrets" />
+    <DbDataKitReference Include="Testing.Ports" />
     <DbDataKitReference Include="Runner.Client" />   <!-- the client that sends the replication set and asks a runner what only a paired client may (plan 33 SC23d2) -->
     <!-- the runner's sample package, built (not referenced) so a test can publish its files to a real runner -->
     <ProjectReference Include="..\..\..\Shared\tests\DbDataKit.Runner.TestPackage\DbDataKit.Runner.TestPackage.csproj" ReferenceOutputAssembly="false" />

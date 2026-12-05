@@ -6,10 +6,11 @@ public sealed class TaskRunStoreTests : IDisposable
     private readonly StateDatabase _database;
     private readonly TaskRunStore _store;
     private readonly WorkQueueStore _queue;
+    private readonly SteppingClock _clock = new();
 
     public TaskRunStoreTests()
     {
-        _database = new StateDatabase(Path.Combine(_tempDir, "state.db"));
+        _database = new StateDatabase(Path.Combine(_tempDir, "state.db"), _clock);
         _store = new TaskRunStore(_database);
         _queue = new WorkQueueStore(_database);
     }
@@ -55,9 +56,9 @@ public sealed class TaskRunStoreTests : IDisposable
 
         Pass("orders", RunStatus.Succeeded, 0);                           // before the cutoff of orders
         // the state keeps times to the second, so the cutoff sits a whole second clear of the passes on both sides
-        Thread.Sleep(1100);
-        var cutoff = DateTimeOffset.UtcNow;
-        Thread.Sleep(1100);
+        _clock.Advance(TimeSpan.FromMilliseconds(1100));
+        var cutoff = _clock.GetUtcNow();
+        _clock.Advance(TimeSpan.FromMilliseconds(1100));
         Pass("orders", RunStatus.Succeeded, 0);                           // a pass that read nothing still counts
         Pass("orders", RunStatus.Succeeded, 500);
         Pass("orders", RunStatus.Failed, 10);                             // a failed pass does not
@@ -133,7 +134,7 @@ public sealed class TaskRunStoreTests : IDisposable
     {
         var runId = _queue.Enqueue("crm-sync", RunKind.Primary, "orders");
         var queued = _store.GetRun(runId)!;
-        Thread.Sleep(20);
+        _clock.Advance(TimeSpan.FromMilliseconds(20));
         _store.BeginRun(runId, pid: 7);
 
         var started = _store.GetRun(runId)!;
@@ -149,7 +150,7 @@ public sealed class TaskRunStoreTests : IDisposable
     /// The claim is written when the item is claimed, by TryClaimNext — not by BeginRun, which happens
     /// later and now writes StartedAtUtc instead.
     /// <para>
-    /// The sleeps put a real gap on either side of the claim, so the assertion is that the claim landed
+    /// The clock's moves put a real gap on either side of the claim, so the assertion is that the claim landed
     /// strictly between the enqueue and the start rather than coinciding with either. Both coincidences
     /// are exactly the bug this phase fixes, in the two directions it could be wrong.
     /// </para>
@@ -158,7 +159,7 @@ public sealed class TaskRunStoreTests : IDisposable
     public void TryClaimNext_RecordsTheClaimOnTheRun_BetweenTheEnqueueAndTheStart()
     {
         var runId = _queue.Enqueue("crm-sync", RunKind.Primary, "orders");
-        Thread.Sleep(20);
+        _clock.Advance(TimeSpan.FromMilliseconds(20));
 
         var item = _queue.TryClaimNext("crm-sync", "worker-1");
         Assert.NotNull(item);
@@ -171,7 +172,7 @@ public sealed class TaskRunStoreTests : IDisposable
             claimed.ClaimedAtUtc!.Value - claimed.EnqueuedAtUtc!.Value >= TimeSpan.FromMilliseconds(15),
             "the claim happens after the enqueue, by however long the item waited");
 
-        Thread.Sleep(20);
+        _clock.Advance(TimeSpan.FromMilliseconds(20));
         _store.BeginRun(runId, pid: 7);
 
         var started = _store.GetRun(runId)!;
@@ -219,7 +220,7 @@ public sealed class TaskRunStoreTests : IDisposable
     public void GetRunHistory_ReturnsNewestFirst()
     {
         var first = QueueAndBegin("crm-sync", "orders", pid: 1);
-        Thread.Sleep(5); // ensure EnqueuedAtUtc ordering is unambiguous
+        _clock.Advance(TimeSpan.FromMilliseconds(5)); // ensure EnqueuedAtUtc ordering is unambiguous
         var second = QueueAndBegin("crm-sync", "customers", pid: 2);
 
         var history = _store.GetRunHistory("crm-sync");
@@ -327,7 +328,7 @@ public sealed class TaskRunStoreTests : IDisposable
         for (var i = 0; i < 5; i++)
         {
             ids.Add(QueueAndBegin("crm-sync", $"mapping-{i}"));
-            Thread.Sleep(5);
+            _clock.Advance(TimeSpan.FromMilliseconds(5));
         }
 
         var page1 = _store.GetRunHistory("crm-sync", limit: 2);
@@ -339,7 +340,7 @@ public sealed class TaskRunStoreTests : IDisposable
         // New runs land at the top of the list exactly as a live poll would see them, in the gap
         // between reading page one and asking for page two.
         var lateArrival1 = QueueAndBegin("crm-sync", "late-1");
-        Thread.Sleep(5);
+        _clock.Advance(TimeSpan.FromMilliseconds(5));
         var lateArrival2 = QueueAndBegin("crm-sync", "late-2");
 
         var page2 = _store.GetRunHistory("crm-sync", cursor: page1.NextCursor, limit: 2);
@@ -404,7 +405,7 @@ public sealed class TaskRunStoreTests : IDisposable
         for (var i = 0; i < 3; i++)
         {
             ids.Add(QueueAndBegin("crm-sync", $"mapping-{i}"));
-            Thread.Sleep(5);
+            _clock.Advance(TimeSpan.FromMilliseconds(5));
         }
 
         var exact = _store.GetRunHistory("crm-sync", limit: 3);
@@ -436,7 +437,7 @@ public sealed class TaskRunStoreTests : IDisposable
     public void GetLastPrimaryEnqueueByMapping_ReturnsOneEntryPerMapping()
     {
         QueueAndBegin("crm-sync", "orders");
-        Thread.Sleep(5);
+        _clock.Advance(TimeSpan.FromMilliseconds(5));
         var latestOrders = QueueAndBegin("crm-sync", "orders");
         QueueAndBegin("crm-sync", "customers");
         QueueAndBegin("crm-sync", "products", runKind: RunKind.BulkLoad); // BulkLoad excluded

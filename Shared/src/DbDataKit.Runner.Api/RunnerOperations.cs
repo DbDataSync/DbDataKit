@@ -1,6 +1,9 @@
 using System.ComponentModel;
 using System.Text.Json.Nodes;
 using DbDataKit.Cli;
+using LineageGraphException = DbDataKit.Lineage.LineageGraphException;
+using LineageView = DbDataKit.Lineage.LineageView;
+using DbDataKit.Runner.Deployments;
 using DbDataKit.Monitoring;
 using DbDataKit.Operations;
 using DbDataKit.Runner.Scheduler;
@@ -172,6 +175,78 @@ public sealed record RunnerRunInput([property: Description("The run's id.")] str
 /// <summary>A run stopped: cancelled when it had not started, stopping when it runs.</summary>
 public sealed record RunnerRunCancelled(string Run, string? Task, string State);
 
+/// <summary>The input of <c>binding set</c>.</summary>
+public sealed record RunnerBindingSetInput(
+    [property: Description("The package whose slots are bound.")] string Package,
+    [property: Description("The channel the binding is for (dev, prod or another the Runner serves).")] string Channel,
+    [property: Description("Each slot and the connection it is bound to, by name.")] IReadOnlyDictionary<string, string> Slots,
+    [property: Description("The revision of the bindings you read; the bind is refused when they changed since. Leave out to bind regardless.")] int? ExpectedRevision = null,
+    [property: Description("The scopes a refused bind named, to confirm them (a production connection shared with another channel).")] IReadOnlyList<string>? Confirm = null,
+    [property: Description("A note kept with the choice the bind confirms.")] string? Note = null);
+
+/// <summary>The input of <c>binding remove</c>.</summary>
+public sealed record RunnerBindingRemoveInput(
+    [property: Description("The package.")] string Package,
+    [property: Description("The channel.")] string Channel,
+    [property: Description("The slot to unbind.")] string Slot);
+
+/// <summary>A slot unbound: whether it was bound.</summary>
+public sealed record RunnerBindingRemoved(string Package, string Channel, string Slot, bool Removed);
+
+/// <summary>One slot's binding.</summary>
+public sealed record RunnerBindingSlot(string Slot, string BoundTo, int Revision);
+
+/// <summary>What a package's slots are bound to in a channel, after the change.</summary>
+public sealed record RunnerBindings(string Package, string Channel, IReadOnlyList<RunnerBindingSlot> Bindings);
+
+/// <summary>The Runner's publishing settings.</summary>
+/// <param name="RequireSignatures">Whether a version must be signed by a trusted key to be published.</param>
+/// <param name="RequireTrialRun">Whether a version must have run in a non-production channel before it is served in production.</param>
+/// <param name="MaxArtifactBytes">The largest file a version may hold.</param>
+public sealed record RunnerPublishSettings(bool RequireSignatures, bool RequireTrialRun, long MaxArtifactBytes);
+
+/// <summary>The input of <c>setting set</c>.</summary>
+public sealed record RunnerSettingSetInput(
+    [property: Description("require_signatures or require_trial_run.")] string Setting,
+    [property: Description("true to require it, false not to.")] bool Value);
+
+/// <summary>A posture setting: a default that may be loosened on purpose, and what loosening it does.</summary>
+public sealed record RunnerPostureSetting(string Name, string? Default, string? Effect);
+
+/// <summary>A loosened default chosen for a scope, by whom and why.</summary>
+public sealed record RunnerPostureChoice(string Setting, string Scope, string? ChosenBy, string? ChosenAt, string? Note);
+
+/// <summary>The posture settings and the choices made.</summary>
+/// <param name="AllPackages">The scope that names every package.</param>
+public sealed record RunnerPosture(string AllPackages, IReadOnlyList<RunnerPostureSetting> Settings, IReadOnlyList<RunnerPostureChoice> Choices);
+
+/// <summary>The input of <c>posture choose</c> and <c>posture revoke</c>.</summary>
+public sealed record RunnerPostureInput(
+    [property: Description("The setting, as posture list names it.")] string Setting,
+    [property: Description("A package's name, '*' for every package, or for running outside the sandbox one version written package@version.")] string Scope,
+    [property: Description("Why: kept with the choice.")] string? Note = null,
+    [property: Description("For posture choose: true to confirm the effect posture list states; a choice not confirmed is refused naming the effect.")] bool Confirm = false);
+
+/// <summary>A posture choice made or taken back.</summary>
+public sealed record RunnerPostureChanged(string Setting, string Scope, bool Revoked);
+
+/// <summary>The input of <c>label list</c>.</summary>
+public sealed record RunnerLabelListInput([property: Description("The instance's id, as the Runner's screen of the group shows it; this instance when left out.")] string? Instance = null);
+
+/// <summary>The input of <c>label set</c>.</summary>
+public sealed record RunnerLabelSetInput(
+    [property: Description("Every label an administrator gives the instance, such as gpu or site:oslo: the list replaces the ones set before; the labels the instance reports itself stay.")] IReadOnlyList<string> Labels,
+    [property: Description("The instance's id; this instance when left out.")] string? Instance = null);
+
+/// <summary>One label of an instance and who set it: <c>admin</c> (a person) or <c>reported</c> (the instance itself).</summary>
+public sealed record RunnerLabel(string Label, string Source);
+
+/// <summary>An instance's labels; after <c>label set</c>, also what was added and removed.</summary>
+public sealed record RunnerInstanceLabels(string Instance, string? Host, IReadOnlyList<RunnerLabel> Labels, IReadOnlyList<string> Added, IReadOnlyList<string> Removed);
+
+/// <summary>The input of <c>lineage show</c>: it takes nothing.</summary>
+public sealed record RunnerLineageInput;
+
 /// <summary>
 /// How the Runner's operations see the person who calls: the actor its audit and its runs name, and the caller its publishing API decides by. The host makes both from the management token of the
 /// call, as its routes do, so a call through an operation is recorded as the same call made on a route.
@@ -290,6 +365,12 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         Text = list => list.Tasks.Count == 0 ? "No task is scheduled." : string.Join('\n', list.Tasks.Select(t => $"{t.Package}/{t.Channel}/{t.Task}{(t.Paused ? " (paused)" : "")}")),
     };
 
+    /// <summary>
+    /// The traits of starting, pausing, resuming and cancelling a run: they change what runs on the Runner's data, and hand the caller no row of it, so they write data and read none
+    /// (an agent data rule on <c>reads-data</c> leaves them alone; the approval of a change still asks).
+    /// </summary>
+    private const Traits DataWrite = Traits.WritesData;
+
     public Operation<RunnerTaskRunInput, RunnerTaskStarted> TaskRun => new("task", "run", "Starts a run of a task now, apart from its schedule; run show tells how it went", EffectClass.TargetDataWrites,
         async (caller, input, cancellation) =>
         {
@@ -312,6 +393,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
                 : throw new OperationFailedException($"{task} is queued or running already.") { Reason = OperationFailures.Conflict };
         })
     {
+        Traits = DataWrite,
         Needs = [Need.OnServer(OperationRoles.Operator)],
         TargetInput = ["package"],
         ChannelInput = "channel",
@@ -335,6 +417,7 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
             return Task.FromResult(new RunnerTaskPaused(task.ToString(), paused));
         })
     {
+        Traits = DataWrite,
         Needs = [Need.OnServer(OperationRoles.Operator)],
         TargetInput = ["package"],
         ChannelInput = "channel",
@@ -387,10 +470,128 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
             };
         })
     {
+        Traits = DataWrite,
         Needs = [Need.OnServer(OperationRoles.Operator)],
         TargetInput = ["run"],
         Text = done => $"The run {done.Run} is {done.State}.",
     };
+
+    public Operation<RunnerBindingSetInput, RunnerBindings> BindingSet => new("binding", "set",
+        "Binds a package's slots to connections in a channel; a production connection shared with another channel is refused until the bind confirms it", EffectClass.RepoFilesOnly,
+        async (caller, input, cancellation) =>
+        {
+            var body = new JsonObject { ["slots"] = new JsonObject([.. input.Slots.Select(s => KeyValuePair.Create(s.Key, (JsonNode?)JsonValue.Create(s.Value)))]) };
+            if (input.ExpectedRevision is { } revision) body["expected_revision"] = revision;
+            if (input.Confirm is { Count: > 0 } confirm) body["confirm"] = new JsonArray([.. confirm.Select(c => (JsonNode?)JsonValue.Create(c))]);
+            if (input.Note is { } note) body["note"] = note;
+            var answer = await publishing.Api.HandleAsync("PUT", $"bindings/{Uri.EscapeDataString(input.Channel)}/{RunnerPublishing.Kind}/{Uri.EscapeDataString(input.Package)}", body.ToJsonString(), callers.Publishing(caller), cancellation).ConfigureAwait(false);
+            return Bindings(input.Package, input.Channel, Answered(answer.Status, answer.Body));
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        TargetInput = ["package"],
+        ChannelInput = "channel",
+        Text = b => $"{b.Package} in {b.Channel}: {string.Join(", ", b.Bindings.Select(x => $"{x.Slot} -> {x.BoundTo}"))}",
+    };
+
+    public Operation<RunnerBindingRemoveInput, RunnerBindingRemoved> BindingRemove => new("binding", "remove", "Unbinds one slot of a package in a channel", EffectClass.RepoFilesOnly,
+        async (caller, input, cancellation) =>
+        {
+            var answer = await publishing.Api.HandleAsync("DELETE", $"bindings/{Uri.EscapeDataString(input.Channel)}/{RunnerPublishing.Kind}/{Uri.EscapeDataString(input.Package)}/{Uri.EscapeDataString(input.Slot)}", null, callers.Publishing(caller), cancellation).ConfigureAwait(false);
+            var removed = Answered(answer.Status, answer.Body);
+            return new RunnerBindingRemoved(input.Package, input.Channel, input.Slot, removed["removed"] is JsonValue r && r.TryGetValue<bool>(out var was) && was);
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        TargetInput = ["package"],
+        ChannelInput = "channel",
+        Traits = TraitTable.For(EffectClass.RepoFilesOnly) | Traits.Deletes,
+        Text = b => b.Removed ? $"{b.Slot} of {b.Package} in {b.Channel} is unbound." : $"{b.Slot} of {b.Package} in {b.Channel} was not bound.",
+    };
+
+    public Operation<RunnerNoInput, RunnerPublishSettings> SettingShow => new("setting", "show", "Shows the Runner's publishing settings: whether versions must be signed, whether production needs a trial run, the largest file", EffectClass.OfflineOnly,
+        (_, _, _) => Task.FromResult(new RunnerPublishSettings(publishing.RequireSignatures, publishing.RequireTrialRun, publishing.MaxArtifactBytes)));
+
+    public Operation<RunnerSettingSetInput, RunnerPublishSettings> SettingSet => new("setting", "set", "Sets require_signatures or require_trial_run on this Runner", EffectClass.RepoFilesOnly,
+        (caller, input, _) =>
+        {
+            switch (input.Setting)
+            {
+                case RunnerPublishing.RequireSignaturesSetting: publishing.SetRequireSignatures(input.Value, callers.Actor(caller)); break;
+                case RunnerPublishing.RequireTrialRunSetting: publishing.SetRequireTrialRun(input.Value, callers.Actor(caller)); break;
+                default: throw new OperationFailedException($"setting is {RunnerPublishing.RequireSignaturesSetting} or {RunnerPublishing.RequireTrialRunSetting}.");
+            }
+            return Task.FromResult(new RunnerPublishSettings(publishing.RequireSignatures, publishing.RequireTrialRun, publishing.MaxArtifactBytes));
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        TargetInput = ["setting"],
+        AsksEveryTime = true,
+        Text = s => $"require_signatures: {s.RequireSignatures}; require_trial_run: {s.RequireTrialRun}",
+    };
+
+    public Operation<RunnerNoInput, RunnerPosture> PostureList => new("posture", "list", "Lists the defaults this Runner may loosen on purpose, what each does, and the choices made", EffectClass.OfflineOnly,
+        (_, _, _) =>
+        {
+            var json = RunnerPublishApi.PostureChoices(publishing);
+            return Task.FromResult(new RunnerPosture(Text(json, "all_packages") ?? "*",
+                [.. (json["settings"] as JsonArray ?? []).OfType<JsonObject>().Select(x => new RunnerPostureSetting(Text(x, "name") ?? "", x["default"]?.ToString(), Text(x, "effect")))],
+                [.. (json["choices"] as JsonArray ?? []).OfType<JsonObject>().Select(Choice)]));
+        });
+
+    public Operation<RunnerPostureInput, RunnerPostureChanged> PostureChoose => Posture("choose", "Loosens a default on purpose for a package, every package, or one version; recorded with who chose it and why", revoke: false);
+
+    public Operation<RunnerPostureInput, RunnerPostureChanged> PostureRevoke => Posture("revoke", "Takes back a loosened default, so the default holds again for that scope", revoke: true);
+
+    private Operation<RunnerPostureInput, RunnerPostureChanged> Posture(string verb, string summary, bool revoke) => new("posture", verb, summary, EffectClass.RepoFilesOnly,
+        (caller, input, _) =>
+        {
+            var (status, body) = RunnerPublishApi.ChoosePosture(publishing, input.Setting, input.Scope, revoke, input.Confirm, input.Note, callers.Actor(caller).Id);
+            Answered(status, body);
+            return Task.FromResult(new RunnerPostureChanged(input.Setting, input.Scope, revoke));
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        TargetInput = ["setting"],
+        AsksEveryTime = !revoke,
+        Text = done => done.Revoked ? $"{done.Setting} for {done.Scope} is back to its default." : $"{done.Setting} is loosened for {done.Scope}.",
+    };
+
+    public Operation<RunnerLabelListInput, RunnerInstanceLabels> LabelList => new("label", "list", "Lists the labels of an instance of this Runner's group, each with who set it", EffectClass.OfflineOnly,
+        (_, input, _) =>
+        {
+            var (status, body) = RunnerGroupApi.ReadLabels(state, InstanceOf(input.Instance));
+            return Task.FromResult(Labels(Answered(status, body)));
+        })
+    { TargetInput = ["instance"] };
+
+    public Operation<RunnerLabelSetInput, RunnerInstanceLabels> LabelSet => new("label", "set", "Sets the labels an administrator gives a running instance, as a whole list; the tasks that ask for a label run where it is", EffectClass.RepoFilesOnly,
+        (caller, input, _) =>
+        {
+            var (status, body) = RunnerGroupApi.SetLabels(state, RunnerNames.ServiceId, InstanceOf(input.Instance), input.Labels, callers.Actor(caller));
+            return Task.FromResult(Labels(Answered(status, body)));
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        TargetInput = ["instance"],
+        Text = l => $"{l.Instance}: {string.Join(", ", l.Labels.Select(x => x.Label))}",
+    };
+
+    public Operation<RunnerLineageInput, LineageView> LineageShow => new("lineage", "show",
+        "Shows this Runner's lineage: its packages' deployments, the outside systems their tasks read and write, the tables their designs name, and the newest run along each edge", EffectClass.OfflineOnly,
+        (_, _, _) =>
+        {
+            var running = engine();
+            try
+            {
+                var (graph, problems, runs) = RunnerDeploymentLineage.BuildWithDesign(state, running.Group, running.Lease, ConnectionOf);
+                return Task.FromResult(LineageView.Of(graph, runs, problems));
+            }
+            catch (LineageGraphException ex) { throw new OperationFailedException($"The deployment lineage cannot be built: {ex.Message}", ex); }
+        });
+
+    /// <summary>The Runner's connection of a name, which names the tables of a package's design lineage by the connection a channel binds to their slot; null names them by the slot (as the lineage route does).</summary>
+    public Func<string, DbDataKit.Connections.ConnectionDefinition?>? ConnectionOf { get; init; }
 
     /// <summary>Every operation of the Runner, in the order of its golden list.</summary>
     public IReadOnlyList<Operation> All =>
@@ -399,7 +600,20 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
         ChannelList,
         TaskList, TaskRun, TaskPause, TaskResume,
         RunList, RunShow, RunCancel,
+        BindingSet, BindingRemove,
+        SettingShow, SettingSet,
+        PostureList, PostureChoose, PostureRevoke,
+        LabelList, LabelSet,
+        LineageShow,
     ];
+
+    private string InstanceOf(string? instance) =>
+        !string.IsNullOrWhiteSpace(instance) ? instance.Trim()
+        : engine().InstanceId?.ToString() ?? throw new OperationFailedException("This Runner has not joined its group yet; name the instance.");
+
+    private static RunnerInstanceLabels Labels(JsonObject answer) => new(Text(answer, "instance") ?? "", Text(answer, "host"),
+        [.. (answer["labels"] as JsonArray ?? []).OfType<JsonObject>().Select(l => new RunnerLabel(Text(l, "label") ?? "", Text(l, "source") ?? ""))],
+        [.. (answer["added"] as JsonArray ?? []).Select(l => (string?)l ?? "")], [.. (answer["removed"] as JsonArray ?? []).Select(l => (string?)l ?? "")]);
 
     private RunnerControl Control() =>
         engine().Control ?? throw new OperationFailedException("The runner is starting; try again in a moment.");
@@ -423,6 +637,11 @@ public sealed class RunnerOperations(StateDatabase state, RunnerPublishing publi
             Reason = status switch { 403 => OperationFailures.Forbidden, 404 => OperationFailures.NotFound, 409 => OperationFailures.Conflict, _ => null },
         };
     }
+
+    private static RunnerBindings Bindings(string package, string channel, JsonObject answer) => new(package, channel,
+        [.. (answer["bindings"] as JsonArray ?? []).OfType<JsonObject>().Select(b => new RunnerBindingSlot(Text(b, "slot") ?? "", Text(b, "bound_to") ?? "", Number(b, "revision") ?? 0))]);
+
+    private static RunnerPostureChoice Choice(JsonObject c) => new(Text(c, "setting") ?? "", Text(c, "scope") ?? "", Text(c, "chosen_by"), Text(c, "chosen_at"), Text(c, "note"));
 
     private static RunnerPackageSummary Summary(JsonObject row) => new(Text(row, "name") ?? "", Number(row, "latest_version") ?? 0, Text(row, "owner"), Channels(row),
         [.. (row["waiting_versions"] as JsonArray ?? []).OfType<JsonValue>().Select(v => v.GetValue<int>())]);

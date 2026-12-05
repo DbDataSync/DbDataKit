@@ -36,7 +36,7 @@ public sealed class IdentityHostTests : IAsyncLifetime
         public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + Offset;
     }
 
-    private static int FreePort() => TestPorts.Next();
+    private static int FreePort() => TestPorts.Free();
 
     private static async Task<(int Exit, string Out, string Err, IDictionary<string, object?> Data)> Cli(params string[] args)
     {

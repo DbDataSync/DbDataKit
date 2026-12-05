@@ -3,5 +3,6 @@
     <Using Include="Xunit" />
     <PackageReference Include="PdfPig" />
     <ProjectReference Include="..\..\src\DbDataKit.Views.Export\DbDataKit.Views.Export.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
   </ItemGroup>
 </Project>

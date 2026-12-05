@@ -41,7 +41,7 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
 
     private const string ServerAId = "server-a", ServerBId = "server-b";
 
-    private static int FreePort() => TestPorts.Next();
+    private static int FreePort() => TestPorts.Free();
 
     private sealed class Mask : ISigningKeyProtector
     {

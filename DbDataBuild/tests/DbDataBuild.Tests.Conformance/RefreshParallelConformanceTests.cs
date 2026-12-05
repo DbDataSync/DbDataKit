@@ -239,7 +239,7 @@ public partial class ApplyConformanceTests
         {
             var T = (string t) => $"{run.Q("dbdatabuild")}.{run.Q(t)}";
             var first = Task.Run(() => run.Cli("connection", "refresh", name, "par", "--parallel", "3"));
-            await Task.Delay(1500);                                                                                   // the first is inside the pauses of p1 to p3, each holding its lock
+            await UntilPausedAsync(engine, name, () => first.IsCompleted, pauses: 3);                                  // the first is inside the pauses of p1 to p3, each holding its lock
             var second = run.Cli("connection", "refresh", name, "par", "--parallel", "3");
             Ok(second, "a second refresh");
             Ok(await first, "the first refresh");

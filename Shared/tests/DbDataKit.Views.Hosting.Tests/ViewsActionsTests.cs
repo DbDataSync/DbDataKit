@@ -170,7 +170,7 @@ public sealed class ViewsActionsTests : IDisposable
         var first = Act(h, "west", "close-order", Request(key: "same"));
         var second = Act(h, "west", "close-order", Request(key: "same"));
         while (true) { lock (fake.Calls) if (fake.Calls.Count > 0) break; await Task.Delay(10); }
-        await Task.Delay(100);
+        await Task.Delay(100);   // on purpose: the second request reaches the key while the first holds it; no event says it waits there
         fake.Gate.SetResult();
         var replies = await Task.WhenAll(first, second);
         Assert.All(replies, r => Assert.Equal(200, r.Status));
@@ -402,7 +402,7 @@ public sealed class ViewsActionsTests : IDisposable
         var first = Submit(h, "west", Batch("d-1", Line("bump", 1, "1")));
         var second = Submit(h, "west", Batch("d-1", Line("bump", 1, "1")));
         while (true) { lock (fake.Batches) if (fake.Batches.Count > 0) break; await Task.Delay(10); }
-        await Task.Delay(100);
+        await Task.Delay(100);   // on purpose: the second request reaches the key while the first holds it; no event says it waits there
         fake.Gate.SetResult();
         Assert.All(await Task.WhenAll(first, second), r => Assert.Equal(200, r.Status));
         Assert.Single(fake.Batches);

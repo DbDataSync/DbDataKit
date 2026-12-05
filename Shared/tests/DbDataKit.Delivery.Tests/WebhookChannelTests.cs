@@ -14,18 +14,13 @@ public sealed record HttpSeen(string Method, string Path, string Body, Dictionar
 /// <summary>An HTTP server in the test's process (an <see cref="HttpListener"/> on the loopback address) that answers as it is told; the status 599 means it never answers (the call is held until the listener stops).</summary>
 public sealed class LocalHttp : IDisposable
 {
-    private readonly HttpListener _listener = new();
+    private readonly HttpListener _listener;
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _loop;
 
     public LocalHttp(Func<HttpSeen, (int Status, string Body, Dictionary<string, string>? Headers)>? answer = null)
     {
-        var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        Port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        probe.Stop();
-        _listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
-        _listener.Start();
+        (_listener, Port) = DbDataKit.Testing.TestPorts.StartHttpListener(port => $"http://127.0.0.1:{port}/");
         Answer = answer ?? (_ => (200, "ok", null));
         _loop = Task.Run(async () =>
         {

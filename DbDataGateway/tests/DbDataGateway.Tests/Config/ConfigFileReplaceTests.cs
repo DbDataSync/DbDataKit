@@ -21,6 +21,7 @@ public sealed class ConfigFileReplaceTests : IDisposable
         // a reader as the configuration folder's watcher opens a file: every share flag there is; on Windows a plain move over it still fails while it is open
         var reader = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var replacing = Task.Run(() => ConfigFileReplace.Replace(temporary, target));
+        // on purpose: the replace meets the open reader first and tries again; the test passes whether it does or not
         await Task.Delay(100);
         await reader.DisposeAsync();
         await replacing.WaitAsync(TimeSpan.FromSeconds(10));

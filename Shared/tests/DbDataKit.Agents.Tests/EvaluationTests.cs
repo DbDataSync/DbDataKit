@@ -9,13 +9,13 @@ using Microsoft.Extensions.AI;
 namespace DbDataKit.Agents.Tests;
 
 /// <summary>
-/// Plan 27a AG23: evaluation sets. A case is read strictly (<c>evaluation/1</c>); the suite decides the tools called, the answer's text, a check of the host's and the rows of the agent's query against a verified query; a judge model reads only a
+/// Plan 27a AG23: evaluation sets. A case is read strictly (<c>evaluation/2</c>); the suite decides the tools called, the answer's text, a check of the host's and the rows of the agent's query against a verified query; a judge model reads only a
 /// rubric, and what it says is a judgement apart from the measurements; a run records the agent version, the knowledge versions given, the model, the score per case and the cost; a promotion below the minimum is refused naming the score.
 /// </summary>
 public sealed class EvaluationTests
 {
     private const string Case = """
-        evaluation: 1
+        evaluation: 2
         name: revenue-by-region
         task: What was revenue by region last quarter?
         fixtures:
@@ -57,21 +57,21 @@ public sealed class EvaluationTests
     [Fact]
     public void The_name_is_the_files_when_left_out()
     {
-        var c = Read("evaluation: 1\ntask: Ask\nexpect:\n  - answer-contains: x");
+        var c = Read("evaluation: 2\ntask: Ask\nexpect:\n  - answer-contains: x");
 
         Assert.Equal("revenue-by-region", c.Name);
         Assert.Equal(1.0, c.PassAt);
     }
 
     [Theory]
-    [InlineData("evaluation: 1\nexpect:\n  - answer-contains: x", 1, "Required key `task`")]
-    [InlineData("evaluation: 1\ntask: t", 1, "Required key `expect`")]
-    [InlineData("evaluation: 1\ntask: t\nexpect:\n  - answer-contain: x", 4, "Did you mean `answer-contains`")]
-    [InlineData("evaluation: 1\ntask: t\nexpect:\n  - answer-matches: '('", 4, "regular expression")]
-    [InlineData("evaluation: 1\ntask: t\nexpect:\n  - answer-contains: x\n    rubric: y", 4, "one key")]
-    [InlineData("evaluation: 1\ntask: t\npass-at: 2\nexpect:\n  - answer-contains: x", 3, "above 0 and at most 1")]
-    [InlineData("evaluation: 1\ntask: t\nextra: 1\nexpect:\n  - answer-contains: x", 3, "Unknown key")]
-    [InlineData("evaluation: 1\ntask: t\nexpect: []", 3, "one to 50 checks")]
+    [InlineData("evaluation: 2\nexpect:\n  - answer-contains: x", 1, "Required key `task`")]
+    [InlineData("evaluation: 2\ntask: t", 1, "Required key `expect`")]
+    [InlineData("evaluation: 2\ntask: t\nexpect:\n  - answer-contain: x", 4, "Did you mean `answer-contains`")]
+    [InlineData("evaluation: 2\ntask: t\nexpect:\n  - answer-matches: '('", 4, "regular expression")]
+    [InlineData("evaluation: 2\ntask: t\nexpect:\n  - answer-contains: x\n    rubric: y", 4, "one key")]
+    [InlineData("evaluation: 2\ntask: t\npass-at: 2\nexpect:\n  - answer-contains: x", 3, "above 0 and at most 1")]
+    [InlineData("evaluation: 2\ntask: t\nextra: 1\nexpect:\n  - answer-contains: x", 3, "Unknown key")]
+    [InlineData("evaluation: 2\ntask: t\nexpect: []", 3, "one to 50 checks")]
     public void A_bad_case_is_refused_with_file_line_and_a_suggestion(string text, int line, string words)
     {
         var result = EvaluationCaseLoader.Load(text, "case.yml");
@@ -87,12 +87,36 @@ public sealed class EvaluationTests
     [Fact]
     public void A_newer_format_is_refused_naming_the_file_and_both_numbers()
     {
-        var result = EvaluationCaseLoader.Load("evaluation: 2\ntask: t\nexpect:\n  - answer-contains: x", "tests/evaluation/a.yml");
+        var result = EvaluationCaseLoader.Load("evaluation: 3\ntask: t\nexpect:\n  - answer-contains: x", "tests/evaluation/a.yml");
 
         var error = Assert.Single(result.Diagnostics);
         Assert.Contains("tests/evaluation/a.yml", error.Message, StringComparison.Ordinal);
+        Assert.Contains("format 3", error.Message, StringComparison.Ordinal);
         Assert.Contains("format 2", error.Message, StringComparison.Ordinal);
-        Assert.Contains("format 1", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_case_of_format_1_is_refused_naming_the_file_and_saying_what_fixtures_are_now()
+    {
+        var result = EvaluationCaseLoader.Load("evaluation: 1\ntask: t\nfixtures:\n  note: Use the Sales model.\nexpect:\n  - answer-contains: x", "tests/evaluation/a.yml");
+
+        var error = Assert.Single(result.Diagnostics);
+        Assert.Null(result.Case);
+        Assert.Contains("'tests/evaluation/a.yml' is in format 1", error.Message, StringComparison.Ordinal);
+        Assert.Contains("`fixtures` says what each tool returns", error.Message, StringComparison.Ordinal);
+        Assert.Contains("move the texts of a format-1 fixture into `task`", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_fixture_is_a_text_or_a_mapping_or_list_given_back_as_json_and_is_named_after_a_tool()
+    {
+        var c = Read("evaluation: 2\ntask: Who can sign in?\nfixtures:\n  user_list:\n    users:\n      - { name: Ana, enabled: true }\n      - { name: Bo, enabled: false }\n  note_show: Revenue means net revenue.\nexpect:\n  - tools-called: user_list");
+
+        Assert.Equal("""{"users":[{"name":"Ana","enabled":true},{"name":"Bo","enabled":false}]}""", c.Fixtures.Single(f => f.Key == "user_list").Value);
+        Assert.Equal("Revenue means net revenue.", c.Fixtures.Single(f => f.Key == "note_show").Value);
+
+        var bad = EvaluationCaseLoader.Load("evaluation: 2\ntask: t\nfixtures:\n  user list: x\nexpect:\n  - answer-contains: x", "tests/evaluation/a.yml");
+        Assert.Contains("is not a tool's name", Assert.Single(bad.Diagnostics).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -174,7 +198,7 @@ public sealed class EvaluationTests
     [Fact]
     public async Task A_verified_query_case_passes_and_fails_by_comparing_rows_whatever_their_order_and_the_way_a_number_is_written()
     {
-        var onlyRows = Read("evaluation: 1\ntask: t\nexpect:\n  - rows-match-verified-query: queries/revenue-by-region.md");
+        var onlyRows = Read("evaluation: 2\ntask: t\nexpect:\n  - rows-match-verified-query: queries/revenue-by-region.md");
         var host = new Host(_ => Good(calls: new RecordedToolCall("semantic_query", "{}", Rows(["APAC", "80"], ["EMEA", 120.5000001]), false))) { Verified = VerifiedRows };
 
         var same = (await EvaluationRunner.RunAsync([onlyRows], host, "a", "1", "test")).Cases.Single();
@@ -241,9 +265,9 @@ public sealed class EvaluationTests
     [Fact]
     public async Task A_check_the_host_does_not_know_is_not_decided_and_a_case_that_cannot_be_run_scores_nothing_and_the_set_goes_on()
     {
-        var unknown = Read("evaluation: 1\nname: a\ntask: t\nexpect:\n  - check: coverage-above-80");
-        var broken = Read("evaluation: 1\nname: b\ntask: t\nexpect:\n  - answer-contains: x");
-        var fine = Read("evaluation: 1\nname: c\ntask: t\nexpect:\n  - answer-contains: EMEA");
+        var unknown = Read("evaluation: 2\nname: a\ntask: t\nexpect:\n  - check: coverage-above-80");
+        var broken = Read("evaluation: 2\nname: b\ntask: t\nexpect:\n  - answer-contains: x");
+        var fine = Read("evaluation: 2\nname: c\ntask: t\nexpect:\n  - answer-contains: EMEA");
         var host = new Host(c => c.Name == "b" ? throw new InvalidOperationException("the model is down") : Good());
 
         var run = await EvaluationRunner.RunAsync([unknown, broken, fine], host, "a", "1", "test");
@@ -285,12 +309,15 @@ public sealed class EvaluationTests
     [Fact]
     public async Task The_runner_host_puts_the_case_to_the_agent_records_its_tool_calls_with_their_results_and_the_usage()
     {
-        var query = new AgentTool("semantic_query", "Run a query", Traits.ReadsData, new JsonObject { ["type"] = "object" }, "command semantic query", (_, _) => Task.FromResult(new ToolOutcome(Rows(["EMEA", 120.5], ["APAC", 80.0]), false)));
+        var ran = 0;
+        var query = new AgentTool("semantic_query", "Run a query", Traits.ReadsData, new JsonObject { ["type"] = "object" }, "command semantic query", (_, _) => { ran++; return Task.FromResult(new ToolOutcome("{}", false)); });
         var client = new ScriptedChatClient(ScriptStep.Call("semantic_query", new { }).WithUsage(500, 40), ScriptStep.Say("For Q3: EMEA 120.5 and APAC 80.").WithUsage(600, 60));
         var host = new AgentEvaluationHost(c => new EvaluationAgent(client, [query], new AgentRunOptions(), new AgentRunContext("evaluation", "sales-helper", "3"), "fake/model", ["policy/refunds.md@v3"], u => u.Tokens * 0.00001m),
             verifiedRows: (_, _) => Task.FromResult<RowSet?>(VerifiedRows));
 
-        var run = await EvaluationRunner.RunAsync([Read("evaluation: 1\ntask: Revenue by region?\nfixtures:\n  note: Sales.\nexpect:\n  - tools-called: semantic_query\n  - answer-contains: EMEA\n  - rows-match-verified-query: queries/revenue-by-region.md")], host, "sales-helper", "3", "test");
+        // the case gives what the query returns; the tool itself never runs
+        var fixture = $"evaluation: 2\ntask: Revenue by region?\nfixtures:\n  semantic_query: '{Rows(["EMEA", 120.5], ["APAC", 80.0])}'\nexpect:\n  - tools-called: semantic_query\n  - answer-contains: EMEA\n  - rows-match-verified-query: queries/revenue-by-region.md";
+        var run = await EvaluationRunner.RunAsync([Read(fixture)], host, "sales-helper", "3", "test");
 
         var result = run.Cases.Single();
         Assert.True(result.Passed, string.Join("; ", result.Checks.Select(c => c.Message)));
@@ -298,10 +325,24 @@ public sealed class EvaluationTests
         Assert.Equal(0.012m, result.Cost);
         Assert.Equal("fake/model", run.Model);
         Assert.Equal(["policy/refunds.md@v3"], run.KnowledgeVersions);
-        // the agent was put the task and the fixture the way a person would
-        var asked = client.Requests[0].Single(m => m.Role == ChatRole.User).Text;
-        Assert.Contains("Revenue by region?", asked, StringComparison.Ordinal);
-        Assert.Contains("[note]\nSales.", asked, StringComparison.Ordinal);
+        Assert.Equal(0, ran);
+        // the agent was put the task the way a person would
+        Assert.Equal("Revenue by region?", client.Requests[0].Single(m => m.Role == ChatRole.User).Text);
+    }
+
+    [Fact]
+    public async Task A_case_whose_agent_calls_a_tool_with_no_fixture_fails_saying_which()
+    {
+        var ran = 0;
+        var remove = new AgentTool("user_remove", "Remove a person", Traits.Deletes, new JsonObject { ["type"] = "object" }, "operation user remove", (_, _) => { ran++; return Task.FromResult(new ToolOutcome("{}", false)); });
+        var client = new ScriptedChatClient(ScriptStep.Call("user_remove", new { }), ScriptStep.Say("Done."));
+        var host = new AgentEvaluationHost(_ => new EvaluationAgent(client, [remove], new AgentRunOptions(), new AgentRunContext("evaluation", "a", "1"), "fake/model", []));
+
+        var result = (await EvaluationRunner.RunAsync([Read("evaluation: 2\ntask: Remove Bo.\nexpect:\n  - answer-contains: Done")], host, "a", "1", "test")).Cases.Single();
+
+        Assert.False(result.Passed);
+        Assert.Equal(0, ran);
+        Assert.Equal("The agent called user_remove, and the case gives no fixture for it: add each under `fixtures` with what it returns.", result.Problem);
     }
 
     [Fact]
@@ -310,7 +351,7 @@ public sealed class EvaluationTests
         var client = new ScriptedChatClient(ScriptStep.Refuse());
         var host = new AgentEvaluationHost(_ => new EvaluationAgent(client, [], new AgentRunOptions(), new AgentRunContext("evaluation", "a", "1"), "fake/model", []));
 
-        var result = (await EvaluationRunner.RunAsync([Read("evaluation: 1\ntask: t\nexpect:\n  - answer-contains: x")], host, "a", "1", "test")).Cases.Single();
+        var result = (await EvaluationRunner.RunAsync([Read("evaluation: 2\ntask: t\nexpect:\n  - answer-contains: x")], host, "a", "1", "test")).Cases.Single();
 
         Assert.False(result.Passed);
         Assert.Contains("stopped before an answer", result.Problem, StringComparison.Ordinal);

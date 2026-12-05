@@ -55,6 +55,9 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(consoleDirectory, "connections"));
         File.WriteAllText(Path.Combine(consoleDirectory, "connections", "outside-agents.yml"),
             "schema: connection/2\nkind: model-provider\nname: outside-agents\nmodel_provider:\n  provider: external\n  locality: cloud\n");
+        // the agent is kept from reading data: starting, pausing and cancelling runs hand it no row, so the rule leaves them to the person's approval
+        File.WriteAllText(Path.Combine(consoleDirectory, "agent-policy.yml"),
+            "agent-policy: 1\ndata-rules:\n  - { match: { model-provider: outside-agents }, actions: { reads-data: refuse } }\n");
         console = ConsoleHost.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
         await console.StartAsync();
         await console.Services.GetRequiredService<ConsoleInstances>().PairAsync(gatewayUrl, gatewayCode, "Edge gateway");
@@ -130,6 +133,13 @@ public sealed class AgentOperatesRunnerAndGatewayTests : IAsyncLifetime
         foreach (var name in new[] { "package_list_on_plant", "package_publish_on_plant", "channel_list_on_plant", "task_list_on_plant", "task_run_on_plant", "run_show_on_plant", "run_cancel_on_plant",
                      "data_source_list_on_edge_gateway", "data_source_write_on_edge_gateway", "data_source_remove_on_edge_gateway" })
             Assert.True(tools.ContainsKey(name), $"{name} is not offered: {string.Join(", ", tools.Keys)}");
+        foreach (var name in new[] { "task_run_on_plant", "task_pause_on_plant", "task_resume_on_plant", "run_cancel_on_plant" })
+            Assert.Equal(["writes-data"], tools[name]["annotations"]!["traits"]!.AsArray().Select(t => (string)t!));
+
+        // the rule refuses a read of data on the console, naming the rule, and the Gateway never sees the call
+        var query = await Call("semantic_model_query_on_edge_gateway", new JsonObject { ["model"] = "sales", ["request"] = new JsonObject { ["kind"] = "query" } });
+        Assert.True((bool)query["isError"]!);
+        Assert.Contains("'semantic-model query on edge-gateway' is refused for", Text(query));
 
         // the package's files go to the Runner the way the Packages screen sends them, as Ana; the agent names them by hash and size
         var ana = console.Services.GetRequiredService<IUserAccounts>().FindByEmail("ana@example.com")!;

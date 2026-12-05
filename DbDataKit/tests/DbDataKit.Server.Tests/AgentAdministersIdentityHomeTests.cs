@@ -30,9 +30,12 @@ public sealed class AgentAdministersIdentityHomeTests : IAsyncLifetime
     {
         homeDirectory = Path.Combine(root, "identity");
         Directory.CreateDirectory(homeDirectory);
-        var port = TestPorts.Next();
-        home = IdentityHost.Build(new IdentityHostSettings(homeDirectory, new Uri($"https://localhost:{port}")), ConsoleHost.Certificate(homeDirectory), _ => { });
-        await home.StartAsync();
+        var port = 0;
+        home = await TestPorts.StartAsync(() =>
+        {
+            port = TestPorts.Free();
+            return IdentityHost.Build(new IdentityHostSettings(homeDirectory, new Uri($"https://localhost:{port}")), ConsoleHost.Certificate(homeDirectory), _ => { });
+        });
         var code = new PairingFiles(Path.Combine(homeDirectory, "server.yaml")).Codes().Create(ServerRoles.Close(ServerRole.Admin));
 
         var consoleDirectory = Path.Combine(root, "console");

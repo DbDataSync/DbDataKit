@@ -64,6 +64,11 @@ public sealed class StagingFollower
         _instances = new RunnerInstances(state);
     }
 
+    private long _passes;
+
+    /// <summary>How many passes of <see cref="RunAsync"/> have ended (a failed one too), so a caller can wait for the follower to have looked again rather than for a length of time.</summary>
+    public long Passes => Interlocked.Read(ref _passes);
+
     /// <summary>Looks for staged versions until <paramref name="ct"/> ends.</summary>
     public async Task RunAsync(CancellationToken ct)
     {
@@ -75,6 +80,8 @@ public sealed class StagingFollower
             {
                 _options.Logger?.LogWarning("Staging pass failed: {Message}", ex.Message);
             }
+
+            Interlocked.Increment(ref _passes);
 
             try { await Task.Delay(_options.Poll, _state.Time, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { return; }

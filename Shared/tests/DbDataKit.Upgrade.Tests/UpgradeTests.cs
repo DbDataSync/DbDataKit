@@ -107,7 +107,7 @@ public sealed class UpgradeTests : IDisposable
         await service.PrepareAsync(null, default);
         var work = _machine.Drain.TrackWork(); // a query that is running
         var apply = service.ApplyAsync(default);
-        await Task.Delay(300);
+        await Task.Delay(300);   // on purpose: the apply does not end while work runs, which no event says
         Assert.False(apply.IsCompleted, "the drain waits for the work running");
         Assert.True(_machine.Drain.IsDraining);
         Assert.Equal("draining", (string?)service.Status()["state"]);

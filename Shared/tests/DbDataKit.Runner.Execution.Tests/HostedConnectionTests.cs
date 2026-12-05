@@ -146,17 +146,12 @@ public sealed class HostedConnectionTests : IDisposable
     /// <summary>An API on the loopback that answers <c>GET /orders</c> when the request carries the supplier's key, and records the key headers it saw.</summary>
     private sealed class SupplierApi : IDisposable
     {
-        private readonly HttpListener _listener = new();
+        private readonly HttpListener _listener;
         private readonly CancellationTokenSource _stop = new();
 
         public SupplierApi()
         {
-            var probe = new TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            Port = ((IPEndPoint)probe.LocalEndpoint).Port;
-            probe.Stop();
-            _listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
-            _listener.Start();
+            (_listener, Port) = DbDataKit.Testing.TestPorts.StartHttpListener(port => $"http://127.0.0.1:{port}/");
             _ = Task.Run(Serve);
         }
 

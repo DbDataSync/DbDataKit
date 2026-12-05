@@ -1,5 +1,6 @@
 import os
 import re
+import subprocess
 import sys
 import unittest
 
@@ -16,6 +17,17 @@ DOCS_ONLY = ["planning/ROLES.md", "planning/wip/X/X-1.md", ".claude/agents/revie
              "DbDataBuild/src/DbDataBuild.Cli/AgentKit/SKILL.md", "DbDataGateway/docs/review.md"]
 CODE = ["DbDataBuild/src/DbDataBuild.Cli/CliApp.cs", "Shared/web/shell/src/docs/DocsViewer.tsx", "Shared/src/DbDataKit.Store/Store.cs",
         "Directory.Packages.props", ".github/workflows/dbdatakit-ci.yml", "testenv/docker-compose.yml"]
+
+
+_GIT_FILES = None
+
+
+def git_files():
+    global _GIT_FILES
+    if _GIT_FILES is None:
+        out = subprocess.run(["git", "ls-files"], cwd=REPO, check=True, capture_output=True, text=True).stdout
+        _GIT_FILES = [line for line in out.splitlines() if line]
+    return _GIT_FILES
 
 
 def workflow(name):
@@ -74,6 +86,43 @@ class WorkflowFilterTests(unittest.TestCase):
                     continue                     # dist-msi-ci has no push trigger
                 for f in DOCS_ONLY:
                     self.assertFalse(ci_paths.would_run(paths, ignore, [f]), f"{name} {event} starts for {f}")
+
+    def test_a_change_to_the_data_of_the_checks_alone_starts_repository_checks_and_no_product_suite(self):
+        changed = ["scripts/kit_name_baseline.txt"]
+        for name in ci_paths.PRODUCT_WORKFLOWS + ["shared-ci.yml", "dist-ci.yml", "sandbox-wslc.yml"]:
+            text = workflow(name)
+            ignore = ci_paths.trigger_filter(text, "push", "paths-ignore")
+            if name in ci_paths.PRODUCT_WORKFLOWS:
+                for pattern in ci_paths.CHECK_DATA:
+                    self.assertIn(pattern, ignore, f"{name} push")
+            self.assertFalse(ci_paths.would_run(ci_paths.trigger_filter(text, "push", "paths"), ignore, changed), f"{name} starts for {changed}")
+        checks = workflow("repo-checks.yml")
+        self.assertTrue(ci_paths.would_run(ci_paths.trigger_filter(checks, "push", "paths"), ci_paths.trigger_filter(checks, "push", "paths-ignore"),
+                                           changed))
+
+    def test_every_file_of_the_checks_data_is_read_by_scripts_only(self):
+        # A file in CHECK_DATA starts no product suite, so no build, product test or product workflow may read it. Its name may appear in scripts,
+        # their tests, the workflows that are no product's, and the files no product suite starts for (planning, docs, Markdown).
+        files = [f for f in git_files() if ci_paths.matches(ci_paths.CHECK_DATA, f)]
+        self.assertIn("scripts/kit_name_baseline.txt", files)
+        self.assertIn("scripts/branches-to-delete.txt", files)
+        product = {f".github/workflows/{name}" for name in ci_paths.PRODUCT_WORKFLOWS} | {".github/workflows/_changes.yml"}
+        stems = {os.path.splitext(os.path.basename(data))[0]: data for data in files}
+        for path in git_files():
+            if path in files or ci_paths.matches(ci_paths.PRODUCT_IGNORE, path):
+                continue
+            if (path.startswith("scripts/") and "/" not in path[len("scripts/"):] or path.startswith("scripts/tests/")
+                    or path.startswith(".github/workflows/") and path not in product):
+                continue
+            try:
+                with open(os.path.join(REPO, path), encoding="utf-8") as f:
+                    text = f.read()
+            except (UnicodeDecodeError, OSError):
+                continue
+            if path in product:
+                text = text[text.find("\njobs:"):]     # the trigger names the files in its paths-ignore; a job must not
+            for stem, data in stems.items():
+                self.assertFalse(stem in text, f"{path} names {data}: a product reads it, so it cannot be in CHECK_DATA (scripts/ci_paths.py)")
 
     def test_code_changes_still_start_the_product_suites(self):
         for name in ci_paths.PRODUCT_WORKFLOWS:

@@ -195,7 +195,7 @@ Every write a person starts is a **manual-only task of a runner**, run under the
 | --- | --- | --- |
 | `apply_plan` | `connection deploy --apply-plan` | `connection`, `plan` (the id of a plan kept in the tracking tables, or the id of the text in `plan_text`), `allow_risky`, `allow_destructive`, `allow_consumers`, `input_pins` |
 | `ack` | `connection deploy --ack <kind>:<name> --reason` | `connection`, `kind` (`drift`, `definition`, `history`), `name`, `reason` |
-| `sample_data` | `connection sample-data --apply` | `connection`, `seed`, `scale`, `replace` |
+| `sample_data` | `connection sample-data --apply` | `connection`, `seed`, `scale`, `replace`, `confirm_replace` (the sample tables, comma separated, whose rows the person confirmed may be replaced) |
 | `seeds` | the seed load, a library call in the task (`SeedLoad`, no command) | `connection` |
 
 A person starts a task on the runner's screens (or the console asks the runner for them, `on_behalf_of`); the task checks its inputs (an option in the place of a name, a path in the place of a plan id is refused). The runner records the run as `Ada via Main console (sent by <caller>)` and gives the task process that text in `DBDATAKIT_RUN_REQUESTED_BY`; the task hands it to the command as `DBDATAKIT_BUILD_ACTOR`, so `migration_log.applied_by`, `ddl_log.invoker` and `block_log.ack_by` name the person, the console they came through and the caller that sent it. A run no one asked for names itself (`runner <package>/<channel>`). A dry run of the runner (`tasks run --dry-run`) is the command's own: `--dry-run` for an apply, a seed without `--apply`, and an acknowledgement refused with a log line. Each of the three declares the capability `dry-run` in the manifest, so the runner accepts the dry run.

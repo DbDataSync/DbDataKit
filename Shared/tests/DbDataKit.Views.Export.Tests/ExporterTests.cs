@@ -317,28 +317,8 @@ public sealed class ExporterTests
         Assert.Contains("whole number", Assert.Throws<ExportSettingsException>(() => ExportSettings.Read(JsonNode.Parse("""{"max_pages":0}""")!.AsObject(), "s.yaml")).Message);
     }
 
-    /// <summary>A started listener on a free loopback port. The port is picked first and bound after (an <see cref="HttpListener"/> has no port 0), so another process can take it in between: the start is tried again, up to five times.</summary>
-    private static (HttpListener Listener, int Port) StartListener()
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
-            probe.Start();
-            var port = ((IPEndPoint)probe.LocalEndpoint).Port;
-            probe.Stop();
-            var listener = new HttpListener();
-            listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-            try
-            {
-                listener.Start();
-                return (listener, port);
-            }
-            catch (HttpListenerException) when (attempt < 5)
-            {
-                listener.Close();
-            }
-        }
-    }
+    /// <summary>A started listener on a free loopback port (<see cref="DbDataKit.Testing.TestPorts.StartHttpListener"/>: a port taken before the listener binds it is replaced by a new one).</summary>
+    private static (HttpListener Listener, int Port) StartListener() => DbDataKit.Testing.TestPorts.StartHttpListener(port => $"http://127.0.0.1:{port}/");
 
     /// <summary>The browser processes whose command line carries an export profile folder (Linux; elsewhere zero, which the comparison tolerates).</summary>
     private static int BrowserProcesses()

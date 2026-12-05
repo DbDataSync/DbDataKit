@@ -2,5 +2,6 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="..\..\tools\DbDataKit.Tools.XmlaForwarder\DbDataKit.Tools.XmlaForwarder.csproj" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
   </ItemGroup>
 </Project>

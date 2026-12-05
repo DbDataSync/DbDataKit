@@ -22,9 +22,11 @@ public sealed class ConsoleBundleTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         server = await PairableServer.StartAsync();
-        announce = new Uri($"http://127.0.0.1:{TestPorts.Next()}");
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0"), null, announce), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
-        await app.StartAsync();
+        app = await TestPorts.StartAsync(() =>
+        {
+            announce = new Uri($"http://127.0.0.1:{TestPorts.Free()}");
+            return ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0"), null, announce), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        });
     }
 
     public async ValueTask DisposeAsync()

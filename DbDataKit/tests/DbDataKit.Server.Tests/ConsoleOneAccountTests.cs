@@ -31,7 +31,7 @@ public sealed class ConsoleOneAccountTests : IAsyncLifetime
 
     private const string ServerId = "server-a";
 
-    private static int FreePort() => TestPorts.Next();
+    private static int FreePort() => TestPorts.Free();
 
     private sealed class Mask : ISigningKeyProtector
     {

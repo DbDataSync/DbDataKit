@@ -100,6 +100,11 @@ public sealed partial class RunnerScheduler
     /// <summary>The number of runs this loop has going.</summary>
     public int RunningCount => _running.Count;
 
+    private long _ticks;
+
+    /// <summary>How many ticks of <see cref="RunAsync"/> have ended (a failed one too), so a caller can wait for the loop to have looked again rather than for a length of time.</summary>
+    public long Ticks => Interlocked.Read(ref _ticks);
+
     /// <summary>
     /// True while the state is in maintenance (plan 29b C05): a tick still renews the leases of the runs going on here and gives up what ran out, but takes nothing new (no schedule is evaluated, no trigger is
     /// asked, no item is claimed), so <see cref="RunningCount"/> falls to zero and the runner can report idle. Leaving it, the next tick evaluates the schedules again (a time that passed meanwhile is handled as a missed one).
@@ -124,6 +129,10 @@ public sealed partial class RunnerScheduler
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     Report("scheduler", $"A tick failed: {ex.GetType().Name}: {ex.Message}");
+                }
+                finally
+                {
+                    Interlocked.Increment(ref _ticks);
                 }
             }
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false));

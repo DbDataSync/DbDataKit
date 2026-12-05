@@ -69,6 +69,14 @@ public sealed record GatewayDataSourceWritten(string Name, string? Version, bool
 /// <summary>A data source removed.</summary>
 public sealed record GatewayDataSourceRemoved(string Name, bool Removed);
 
+/// <summary>Whether the Gateway reached the data source's database and signed in, in words.</summary>
+/// <param name="Name">The data source.</param>
+/// <param name="Ok">Whether it connected.</param>
+/// <param name="Message">What went wrong, when it did.</param>
+/// <param name="Kind">The kind of failure, when it failed.</param>
+/// <param name="ElapsedMs">How long the try took.</param>
+public sealed record GatewayDataSourceTested(string Name, bool Ok, string? Message, string? Kind, long ElapsedMs);
+
 /// <summary>
 /// One call of the Gateway's data sources API (<c>GET</c>, <c>PUT</c> or <c>DELETE</c> under <c>/api/v1/data-sources</c>) as the person an operation runs for: the method, the path after the
 /// prefix, the body, the version the caller names, the person.
@@ -148,8 +156,22 @@ public sealed class GatewayAdminOperations(GatewayDataSourceCall dataSources)
         Text = done => $"Removed the data source {done.Name}.",
     };
 
+    public Operation<GatewayDataSourceInput, GatewayDataSourceTested> DataSourceTest => new("data-source", "test", "Connects to a data source's database once and says whether it was reached and accepted the sign-in; reads no row",
+        EffectClass.TargetReadOnly, async (caller, input, cancellation) =>
+        {
+            var body = Answered(await dataSources("POST", [Uri.EscapeDataString(input.Name), "test"], null, null, caller, cancellation).ConfigureAwait(false));
+            return new GatewayDataSourceTested(input.Name, Flag(body, "ok"), Text(body, "message"), Text(body, "kind"), body["elapsed_ms"] is JsonValue ms && ms.TryGetValue<long>(out var elapsed) ? elapsed : 0);
+        })
+    {
+        Needs = [Need.OnServer(OperationRoles.Admin)],
+        // it signs in and reads no row, so an agent data rule on reading data leaves it alone
+        Traits = Traits.ReadsDefinitions,
+        TargetInput = ["name"],
+        Text = done => done.Ok ? $"{done.Name} connected in {done.ElapsedMs} ms." : $"{done.Name} did not connect: {done.Message}",
+    };
+
     /// <summary>Every operation of the Gateway for its administrators, in the order of its golden list.</summary>
-    public IReadOnlyList<Operation> All => [DataSourceList, DataSourceShow, DataSourceWrite, DataSourceRemove];
+    public IReadOnlyList<Operation> All => [DataSourceList, DataSourceShow, DataSourceWrite, DataSourceRemove, DataSourceTest];
 
     // the answer's body when it succeeded; else its sentence, with the validator's reasons when the file was refused for them
     private static JsonObject Answered(ManagementResult answer)

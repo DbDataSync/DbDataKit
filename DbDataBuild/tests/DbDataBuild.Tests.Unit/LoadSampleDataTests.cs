@@ -46,6 +46,20 @@ public class LoadSampleDataTests
     public void A_value_travels_as_the_type_its_column_declares(string logical, DbType expected) => Assert.Equal(expected, LoadSampleDataCommand.DbTypeOf(logical));
 
     [Fact]
+    public void A_replace_stops_at_tables_that_hold_rows_until_each_is_confirmed()
+    {
+        IReadOnlyList<(string, long)> holding = [("raw.customers", 1204), ("raw.orders", 0), ("raw.lines", 1)];
+
+        var refused = LoadSampleDataCommand.ReplaceRefusal(holding, [], "wh");
+        Assert.Equal("These tables on `wh` hold rows that a sample load replaces with generated ones: raw.customers (1,204 rows), raw.lines (1 row). Nothing was changed. "
+            + "If those rows may be lost, run again with --confirm-replace raw.customers --confirm-replace raw.lines.", refused);
+        Assert.Contains("raw.lines (1 row)", LoadSampleDataCommand.ReplaceRefusal(holding, ["RAW.CUSTOMERS"], "wh"));
+        Assert.DoesNotContain("raw.customers", LoadSampleDataCommand.ReplaceRefusal(holding, ["RAW.CUSTOMERS"], "wh"));
+        Assert.Null(LoadSampleDataCommand.ReplaceRefusal(holding, ["raw.customers", "raw.lines"], "wh"));
+        Assert.Null(LoadSampleDataCommand.ReplaceRefusal([], [], "wh"));
+    }
+
+    [Fact]
     public void Values_are_converted_to_what_the_driver_takes_and_null_stays_null()
     {
         Assert.Equal(new DateTime(2024, 3, 5), LoadSampleDataCommand.Convert(new DateOnly(2024, 3, 5), DbType.Date));

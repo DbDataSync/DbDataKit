@@ -81,6 +81,14 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
     /// <summary>The runs this instance has going now.</summary>
     public int RunningCount => _scheduler?.RunningCount ?? 0;
 
+    private StagingFollower? _follower;
+
+    /// <summary>How many ticks the scheduler's loop has ended since the start (<see cref="RunnerScheduler.Ticks"/>); 0 before the start.</summary>
+    public long SchedulerTicks => _scheduler?.Ticks ?? 0;
+
+    /// <summary>How many passes the staging follower has ended since the start (<see cref="StagingFollower.Passes"/>); 0 before the start or when staging is off.</summary>
+    public long StagingPasses => _follower?.Passes ?? 0;
+
     /// <summary>The runner group this instance belongs to.</summary>
     public string Group => settings.Group;
 
@@ -196,6 +204,7 @@ public class RunnerHost(RunnerHostSettings settings, StateDatabase state, ILogge
         // staging (plan 28a R17): every staged version of a package is prepared here and reported; whichever instance sees every live one ready activates it (R18: after the runs in flight, with the progress migration)
         var activator = new PackageActivator(state, publisher, new ActivationOptions { MaxWait = settings.ActivationMaxWait, Service = RunnerNames.EngineService, Logger = _log });
         var follower = new StagingFollower(state, publisher, cache, activator, new StagingOptions { Instance = () => _instance, Lease = settings.InstanceLease, Poll = settings.Tick, Contracts = settings.StagingContracts ?? RunnerContracts.Check, Gate = settings.VersionGate, Platform = settings.Platform, Logger = _log });
+        _follower = follower;
         if (settings.Staging) _staging = Task.Run(() => follower.RunAsync(_stopping.Token));
         _log.LogInformation("Runner {Instance} serving the channels {Channels} (task host {TaskHost}).", _instance, string.Join(", ", settings.Channels), TaskHostPath);
     }

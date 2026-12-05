@@ -9,7 +9,7 @@ namespace DbDataKit.Web.Auth;
 /// <summary>
 /// How a controller that keeps its own routes runs an operation as the signed-in person: the caller from the session, the call through <see cref="OperationPipeline"/>, and a refusal or failure as the
 /// status and <c>{ error }</c> body the controller answered before it called operations: 400 for an input or a refusal of the handler, 403 for the role, 404 when what the input names is not there, 409 when it
-/// clashes with what is there.
+/// clashes with what is there; a failure with a code (<see cref="OperationFailedException.Code"/>) carries it as <c>code</c>.
 /// </summary>
 public static class OperationActions
 {
@@ -40,7 +40,7 @@ public static class OperationActions
     public static IActionResult Refused(OperationError error)
     {
         ArgumentNullException.ThrowIfNull(error);
-        var body = new { error = error.Message };
+        object body = error.Code is { } code ? new { error = error.Message, code } : new { error = error.Message };
         return error.Kind switch
         {
             OperationErrorKinds.Input => new BadRequestObjectResult(body),

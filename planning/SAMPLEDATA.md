@@ -11,7 +11,9 @@ sync definition. The same sample data stands in for real data where an agent or 
 - **Build's sample queries** (`DbDataBuild/DESIGN.md`, 15.6): a source table can have `samples/<schema>/<table>.sql`, one deterministic DuckDB
   query (variables `seed` and `scale`, macros `rnd` and `pick` in `samples/macros.sql`); a query may read other queries' tables, in an order found
   from the tables they name. `project sample-data` runs them into `.dbdatabuild/sample-data.duckdb`; `connection sample-data` puts them on a SQL
-  Server or PostgreSQL sandbox; the operations package's manual Runner task `sample_data` runs `connection sample-data --apply`.
+  Server or PostgreSQL sandbox; the operations package's manual Runner task `sample_data` runs `connection sample-data --apply`. With
+  `--replace` (input `replace`), a sample table that exists and holds rows is dropped only when `--confirm-replace <schema.table>` (input
+  `confirm_replace`) names it; otherwise the load lists those tables with their row counts and stops before anything changes.
 - **The type-driven generator** (`SampleGenerator`, 15.2): fills a table with no query from its declared columns, deterministic from a seed, with
   the edge cases (NULLs, case, accents, trailing spaces, empty strings, rounding boundaries). `project sample` runs models on sample queries' or
   generated data.
@@ -23,7 +25,13 @@ sync definition. The same sample data stands in for real data where an agent or 
 - **Store models** (`Shared/src/DbDataKit.SampleData/README.md`, "Store models"): each entity of a store project is the table
   `<model>.<entity>`, filled from `samples/<model>/<entity>.sql` or `.yaml` or by the generator (`ModelSamples`). The Workspace's Sample
   tab of a store project runs them in the Workspace server's own process (`DbDataWorkspace/README.md`, "A store project's sample rows").
-- Nothing for sync definitions or agents.
+- **Sync projects' source tables** (`Shared/src/DbDataKit.SampleData/README.md`, "Sync projects"): the source tables of a replication's mappings,
+  typed by the draft's `catalog-cache.yaml` (each native type read by the source engine's reader, the cache's key columns as the key), are filled
+  from `samples/<schema>/<table>.sql` or `.yaml` or by the generator (`SyncSampleSources` in `DbDataKit.Authoring.Server`, `ModelSamples.Run` over
+  the shapes). The Workspace's Sample tab of a sync project runs them for one replication in the Workspace server's own process
+  (`DbDataWorkspace/README.md`, "A sync project's sample source tables"). Two mappings that read one table share its sample; a query-only or
+  multi-source mapping is listed as not sampled; a mapping's `filter` is not applied to the sample. No replication runs on the sample yet.
+- Nothing for agents.
 - **Table files and data files** (`Shared/src/DbDataKit.SampleData/README.md`, "Table files" and "Data files"): a table's rows in
   `<folder>/<schema>/<table>.yaml` (`columns`, `rows`, `hints`; the format `table-file` in `docs/formats.json`), typed by the model or by typed
   `columns`; with `hints`, the generator adds rows up to `scale` with keys unique. The hints built are `values` (with `weights`) and `references`
@@ -38,11 +46,10 @@ sync definition. The same sample data stands in for real data where an agent or 
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| SAMPLEDATA-4 | A sync project has sample data per source table, and a replication runs on it with no live system: sample source tables in, target rows out. The source tables of a replication's mappings are typed by the draft's `catalog-cache.yaml` (each native type read by the source engine's reader, the cache's key columns as the key) and filled from `samples/<schema>/<table>.sql` or `.yaml` or by the generator into a DuckDB file; the replication then runs with its source connection replaced by a `duckdb` connection on that file and its target by a second DuckDB file, the engine's `RunExecutor` with a SQLite state in a temporary folder (as `DbDataSync/tests/DbDataSync.TaskRunner.Tests/RunExecutorTests.cs` builds one), and the target's rows are read back. The Workspace runs it in process by the same route as a store draft's sample rows: `DbDataKit.Authoring.Server` maps the route and the Workspace server's own project hands it the runner, so no DuckDB runs in `DbDataKit.Authoring.Server`. A first draft of the source half (`SyncSamples`) is in this subject's history at commit `91ea836c6`; it ran DuckDB in `DbDataKit.Authoring.Server` and was removed. A mapping's `filter` and a query-only or multi-source mapping are not sampled by that draft. A draft with no `catalog-cache.yaml` gets "refresh the catalog" and no sample; two mappings that read one table share one sample of it; the sample file is `samples/<schema>/<table>.*` with the source schema as the cache spells it (`samples/sales/orders.yaml`). | none | M | A test runs a replication on sample data and checks the target rows, in CI |
-| SAMPLEDATA-5 | Sample deployments: deploying a version can choose "with sample data", a seed number and a scale; it loads the version's `samples/` into the source tables and the seeds as usual, and when the tables already hold rows it warns plainly and asks for a second confirmation, in every channel. | none | M | a test deploys a demo build project with sample data, and a browser story sees the warning and the second confirmation, in CI |
+| SAMPLEDATA-4 | A replication runs on its sample source tables with no live system: sample source tables in, target rows out. The source tables are filled as the Sample tab of a sync project fills them ("Sync projects' source tables", "What exists today"); the replication then runs with its source connection replaced by a `duckdb` connection on a file of them and its target by a second DuckDB file, the engine's `RunExecutor` with a SQLite state in a temporary folder (as `DbDataSync/tests/DbDataSync.TaskRunner.Tests/RunExecutorTests.cs` builds one), and the target's rows are read back and shown on the Sample tab. Where the engine runs and what writes the DuckDB target wait for SAMPLEDATA-P17. | none | M | A test runs a replication on sample data and checks the target rows, in CI |
+| SAMPLEDATA-5 | Sample deployments of a build project: publishing a version from the Builds tab can choose "with sample data", a seed number and a scale. After the deploy it runs the operations package's `sample_data` with `replace` on each connection the project's mapped models are on, and the seeds as usual. A connection whose sample tables hold rows refuses that run with the tables and their counts (`confirm_replace`, "What exists today"); the panel shows that refusal plainly as the warning, asks for a second, explicit confirmation, in every channel, and runs again with those tables in `confirm_replace`. The deploy record keeps that it was a sample deployment with its seed and scale. | AUTHORING-1 | M | a test deploys a demo build project with sample data, and a browser story sees the warning and the second confirmation, in CI |
 | SAMPLEDATA-10 | The paste button of a Store entity's grid (`Shared/web/store-ui/README.md`, "The grid and pasted rows") also counts the values the paste clears: an empty cell of a row that is updated clears its value, and the button says so before anything is sent ("Update 3 rows, clearing 2 values") | none | S | a vitest of the paste grid: a paste of `EU \| Europe \| (empty) \| TRUE` over `EU \| Europe \| gold \| TRUE` shows "clearing 1 value"; the browser story of pasted rows checks the button's text, in CI |
 | SAMPLEDATA-11 | A pasted row whose key the Store cannot fill is marked before sending: when a key attribute has no default and is not generated, a row that leaves it empty (or a grid that does not show it) has its key cell marked "the key is needed to add or update a row", and the button does not send it; a key the Store fills is sent as it is now (`Shared/web/store-ui/README.md`, "The grid and pasted rows") | none | S | a vitest of the paste grid: an empty key with no default is marked and not sent, an empty key with a default is sent as an insert; in CI |
-| SAMPLEDATA-12 | The console's audit trail does not record a store project's Sample tab: `store-sample` joins the last segments of a POST that only checks or previews (`check`, `preview`, `sample` and the others, `ConsoleAuditTrail`), so a run of `POST .../store-sample` relayed to the Workspace, which changes nothing in the draft, writes no `relay.write`; the list in `DbDataKit/README.md`, "The audit trail", names it. Example: Ada tries seeds 1, 2 and 3 on the Sample tab of the store project `mdm`, and the console's Audit page shows no entry for them, while her commits and merges are listed | none | S | a console test: a relayed `POST .../store-sample` writes no audit entry and a relayed commit still writes `relay.write`; in CI |
 
 ## Open designs
 
@@ -140,8 +147,37 @@ command, and nothing is refreshed silently.
 ones for an operation that reads data. **Open questions:** whether the substitute is drawn from the version's published sample queries (as a sample deployment runs them)
 or generated per call from the model's structure; how a person sees that an answer was sample data.
 
+## Proposed decisions
+
+### SAMPLEDATA-P17: where a replication runs on sample data, and what writes its DuckDB target (awaiting the owner)
+
+**Context.** The Sample tab of a sync project fills a replication's source tables with sample rows in the Workspace server's process. Running the
+replication on them needs two things that do not exist. The engine (`RunExecutor`, in the program `DbDataSync.TaskRunner`, and the drivers it
+composes, in `DbDataSync/src`) is a product's code, and the Workspace does not reference a product's assemblies; the rule is that code a second
+product needs moves to `Shared/src` first. And Sync's DuckDB driver is a source only: it has a reader and no staging or writer, so a second DuckDB
+file cannot be a replication's target today.
+
+**Scenario.** Ana samples the replication `orders` with seed 7 and scale 20 and wants to see the rows its mappings would write into
+`dw.public.orders`, with no database opened, before she publishes.
+
+**Options.**
+
+1. Move the engine into `Shared/src` (a library `DbDataKit.Sync.Engine` holding `RunExecutor` and the drivers it composes, the program keeping only
+   its entry), give the DuckDB driver the generic staging table and the `ChangeApply` and `DeleteInsert` writers, and run the replication in the
+   Workspace's process as the task row says. It follows the architecture's direction (the Workspace calls Sync as a library), and overlaps CLI-4,
+   which changes how the Runner hosts the engine. Size: L, a task of its own.
+2. Run it on a Runner as a task of the set (`sample-run`, beside `script-test`): the engine stays where it runs today, the package carries
+   `samples/`, the task makes the DuckDB source and target in its own folder and answers the target's first rows; the Sample tab starts it through
+   the console on a channel that is not production, as a script's Test does. It needs a build and a deploy before each run. Size: M, plus the
+   DuckDB writer.
+3. Do not run the replication: the Sample tab shows the source tables only, and a mapping's target is checked by the offline check as today.
+
+**Recommendation.** Option 1, after CLI-4: it gives an author the answer in a second on the draft as it is, and a Runner is not needed to try a
+mapping. It does not fit within SAMPLEDATA-4 (it moves another product's engine and changes its DuckDB driver), so SAMPLEDATA-4 waits for this answer.
+
 ## Needs from other subjects
 
+- AUTHORING-1: the Workspace builds the operations package and the console deploys it beside the refresh package, so a sample deployment of a build project (SAMPLEDATA-5) can run its task `sample_data` after the deploy.
 - The result stage of an operation's pipeline (`IOperationResultStage` in `Shared/src/DbDataKit.Operations`) is where sample data replaces real rows for an agent; it gets the output with its closed schema and the whole caller (channel, model provider or MCP client).
 
 ## Shared areas touched

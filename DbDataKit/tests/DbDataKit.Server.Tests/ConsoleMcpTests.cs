@@ -217,6 +217,51 @@ public sealed class ConsoleMcpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_persons_list_of_releases_and_connections_is_not_recorded_and_an_agents_same_call_is_and_an_agent_is_given_no_secret_to_keep()
+    {
+        var (ana, session) = SignIn("Ana", UserRole.Admin);
+        var token = await TokenFor(session, "claude-desktop");
+        async Task<List<string>> Verbs() => [.. (await Send(HttpMethod.Get, "/api/audit?verb=", session)).Body!["entries"]!.AsArray().Select(e => (string)e!["verb"]!)];
+
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/api/releases", session)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/api/outside-connections", session)).Status);
+        Assert.DoesNotContain("release.list", await Verbs());
+        Assert.DoesNotContain("connection.list", await Verbs());
+
+        var listed = await Call(token, "release_list");
+        Assert.False((bool?)listed["result"]!["isError"] ?? false, Text(listed));
+        await Call(token, "connection_list");
+        var entries = (await Send(HttpMethod.Get, "/api/audit?verb=", session)).Body!["entries"]!.AsArray();
+        Assert.Equal(ana.Id, (string)Assert.Single(entries, e => (string)e!["verb"]! == "release.list")!["actor"]!);
+        Assert.Contains(entries, e => (string)e!["verb"]! == "connection.list");
+
+        // a secret never passes through an agent: keeping one is the screen's alone
+        var tools = (await Rpc(token, "tools/list"))["result"]!["tools"]!.AsArray().Select(t => (string)t!["name"]!).ToList();
+        Assert.DoesNotContain("connection_secret_set", tools);
+        Assert.DoesNotContain("connection_webhook_split", tools);
+    }
+
+    [Fact]
+    public async Task A_persons_list_of_subscriptions_is_not_recorded_and_an_agents_same_call_is_and_an_agent_is_offered_a_persons_own_and_everyones_apart()
+    {
+        var (ana, session) = SignIn("Ana", UserRole.Admin);
+        var token = await TokenFor(session, "claude-desktop");
+        async Task<List<string>> Verbs() => [.. (await Send(HttpMethod.Get, "/api/audit?verb=", session)).Body!["entries"]!.AsArray().Select(e => (string)e!["verb"]!)];
+
+        Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/api/delivery/subscriptions", session)).Status);
+        Assert.DoesNotContain("subscription.list", await Verbs());
+
+        var listed = await Call(token, "subscription_list");
+        Assert.False((bool?)listed["result"]!["isError"] ?? false, Text(listed));
+        Assert.Equal(ana.Id, (string)Assert.Single((await Send(HttpMethod.Get, "/api/audit?verb=", session)).Body!["entries"]!.AsArray(), e => (string)e!["verb"]! == "subscription.list")!["actor"]!);
+
+        var tools = (await Rpc(token, "tools/list"))["result"]!["tools"]!.AsArray().Select(t => (string)t!["name"]!).ToList();
+        Assert.Contains("subscription_list_all", tools);
+        Assert.Contains("message_show_any", tools);
+        Assert.Contains("delivery_channel_test", tools);
+    }
+
+    [Fact]
     public async Task An_agent_has_its_persons_role_and_no_more()
     {
         var (_, session) = SignIn("Tess", UserRole.Viewer);

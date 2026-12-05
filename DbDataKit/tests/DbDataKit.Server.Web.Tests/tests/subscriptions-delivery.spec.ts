@@ -15,6 +15,7 @@ test('a webhook channel is tested and arrives at a local listener, and a subscri
     req.on('data', (c) => { body += c })
     req.on('end', () => { received.push({ signature: req.headers['x-dbdata-signature'] as string | undefined, body }); res.writeHead(200); res.end('ok') })
   })
+  // the receiver binds port 0 itself and is kept listening until the story ends
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const port = (server.address() as { port: number }).port
   fs.writeFileSync(path.join(scratchDirectory, 'delivery-hook-url.txt'), `http://127.0.0.1:${port}/in/e2e-token`)

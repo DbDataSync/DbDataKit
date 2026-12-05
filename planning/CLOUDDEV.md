@@ -59,10 +59,10 @@ offers the running instance's MCP endpoints to the session through a development
   https://7800-preview.example/`, answered 200 to a request whose Host header was that name, and a headless Chromium (`$CHROME_BIN`, certificate
   errors ignored) showed its home page with the "Development mode" banner; a plain http request to its https port got no answer.
 - The development MCP forwarder: `scripts/dev-mcp.py` (Python, standard library only), the stdio MCP server `dbdatakit-dev` of `.mcp.json`. It lists
-  the committed tools of `scripts/dev-mcp-tools.json` (48 today) from the session's start: the console's operations under their names (`user_list`,
-  `approval_status`), a managed server's operations as `<operation>_on_<service>` (`project_list_on_workspace`, `semantic_model_list_on_gateway`),
-  and the Gateway's `mcp` module's tools as `gateway_<tool>` (`gateway_list_semantic_models`). A call goes to the console's `/mcp` with
-  `.dev/console-token`, or to the Gateway's public listener's `/mcp` with `.dev/token`, at the address the service pinned under `.dev/` (a loopback
+  the committed tools of `scripts/dev-mcp-tools.json` (73 today) from the session's start, the console's MCP configuration as its administrator: the
+  console's operations under their names (`user_list`, `approval_status`) and a managed server's operations as `<operation>_on_<service>`
+  (`project_list_on_workspace`, `semantic_model_list_on_gateway`), nothing of the Gateway's `mcp` module. A call goes to the console's `/mcp` with
+  `.dev/console-token` at the address the console pinned under `.dev/` (a loopback
   address only), over TLS that trusts only the console's certificate (`.dev/run/console.sha256`) and those the console pinned when the servers
   joined (`.dev/server/instances.yaml`). The console names a server's tools after the server's name, which here is the machine's (the second server of
   the same name by its id: `project_list_on_workspace_cb25...`), so the forwarder finds each service's server in `instances.yaml` by its port and calls
@@ -102,8 +102,7 @@ offers the running instance's MCP endpoints to the session through a development
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CLOUDDEV-4 | The preview, checked by hand: what is left of the task is the check in the Claude app. `start` prints the console's port for the preview and `DBDATAKIT_DEV_PUBLIC_URL` sets the console's public address (What exists today); the check finds out what the preview opens (a plain http or an https connection to the port, and its address), and CLOUDDEV-P15 decides what changes if it is plain http | none | S | by hand: the console's page in the preview of the Claude app, as the development administrator, with the development mode banner |
-| CLOUDDEV-10 | The development MCP forwarder offers only the console's MCP configuration, as its administrator: the `gateway_<tool>` tools leave `scripts/dev-mcp.py` and `scripts/dev-mcp-tools.json`, and so does the forwarder's call to the Gateway's public listener with `.dev/token`; the Gateway's operations stay reachable as `<operation>_on_gateway` through the console, a change waiting in the console's inbox. `docs/cloud-dev.md`, "The development MCP server", then says: "The development instance's MCP configuration is the console's, as its administrator: the `<operation>_on_<service>` tools and nothing of the Gateway's `mcp` module. The Gateway gets its own MCP configuration later, a separate proxy that signs in to the Gateway's module as an end user, never mixed with the console's." | none | S | `scripts/tests/test_dev_mcp.py`: the tool list has no `gateway_` tool and no call goes to the Gateway's listener; `check_dev_mcp_tools.py` passes on the new list; in CI |
-| CLOUDDEV-11 | The Gateway's own MCP configuration for the development instance: a separate proxy, apart from the console's, that signs in to the Gateway's `mcp` module as an end user, so a session can try what an end user's agent sees, its changes waiting in the Gateway's inbox. Not started until the owner asks for it | CLOUDDEV-10 | S | the proxy's tests: it lists the module's tools and calls one as the end user, with no console tool in its list; in CI |
+| CLOUDDEV-11 | The Gateway's own MCP configuration for the development instance: a separate proxy, apart from the console's, that signs in to the Gateway's `mcp` module as an end user, so a session can try what an end user's agent sees, its changes waiting in the Gateway's inbox. Not started until the owner asks for it | none | S | the proxy's tests: it lists the module's tools and calls one as the end user, with no console tool in its list; in CI |
 
 ## Needs from other subjects
 

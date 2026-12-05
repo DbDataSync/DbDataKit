@@ -102,6 +102,8 @@ public static class ConsoleHost
         builder.Services.AddSingleton(sp => new DbDataKit.Operations.OperationPipeline(sp.GetRequiredService<DbDataKit.Operations.OperationPipelineOptions>()));
         // the operations of the servers the console manages, offered on its MCP endpoint beside its own and relayed to each server as the person
         builder.Services.AddSingleton<ConsoleServerOperations>();
+        // each server's operations listed at the start and when it is paired or joins, so a definition's check knows them before any call
+        builder.Services.AddHostedService<ConsoleServerOperationsListing>();
         builder.Services.AddSingleton<ConsoleMcp>();
         builder.Services.AddSessionAuth(Auth,
             sp => sp.GetRequiredService<StateDatabase>(),
@@ -142,6 +144,10 @@ public static class ConsoleHost
         builder.Services.TryAddSingleton<ModelHttp>();
         // the connections of outside systems (plan 27a IX01): connections/ in the console's directory
         builder.Services.AddSingleton<ServerAreaOperations>();
+        builder.Services.AddSingleton<KnowledgeOperations>();
+        builder.Services.AddSingleton<ReleaseOperations>();
+        builder.Services.AddSingleton<ConnectionOperations>();
+        builder.Services.AddSingleton<DeliveryOperations>();
         builder.Services.AddSingleton(sp => new ConsoleConfigRepository(settings.Directory, sp.GetService<ILogger<ConsoleConfigRepository>>()));
         builder.Services.AddSingleton(sp => new ConsoleConnections(settings, sp.GetRequiredService<EncryptedFileSecretStore>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });
         builder.Services.AddSingleton(sp => new ConsoleBindings(settings, sp.GetRequiredService<ConsoleConnections>(), sp.GetRequiredService<AuditLog>(), sp.GetRequiredService<StateDatabase>()) { Config = sp.GetRequiredService<ConsoleConfigRepository>() });

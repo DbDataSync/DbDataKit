@@ -112,18 +112,19 @@ public class HostTests
     public async Task Concurrency_limit_sheds_load()
     {
         var gate = new TaskCompletionSource();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.UseDbDataHost(o => { o.Product = "P"; o.Limits.MaxConcurrentRequests = 1; }, args: []);
         var app = builder.Build();
         app.UseDbDataPipeline();
-        app.MapGet("/slow", async () => { await gate.Task; return "done"; });
+        app.MapGet("/slow", async () => { entered.TrySetResult(); await gate.Task; return "done"; });
         await app.StartAsync();
         await using (app)
         {
             var client = app.GetTestClient();
             var first = client.GetAsync("/slow");
-            await Task.Delay(200);
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(30));   // the first request holds the one place
             var second = await client.GetAsync("/slow");
             Assert.Equal(HttpStatusCode.ServiceUnavailable, second.StatusCode);
             gate.SetResult();
