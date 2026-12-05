@@ -51,6 +51,11 @@ public sealed partial class ManagementTests
         Assert.Equal(Scratch("scratch"), (string)shown!["text"]!);
         var version = (string)shown["version"]!;
 
+        // a test connects once and reads no row; a viewer may not test
+        Assert.Equal(HttpStatusCode.Forbidden, (await OperationAsync(server, "data-source", "test", ServerRole.Viewer, new { name = "scratch" })).Status);
+        var (tested, test) = await OperationAsync(server, "data-source", "test", ServerRole.Admin, new { name = "scratch" });
+        Assert.True(tested == HttpStatusCode.OK && (bool)test!["ok"]!, $"{tested} {test}");
+
         // a file that would make the configuration invalid is refused with the validator's reasons, and the file stays as it was
         var (invalid, reasons) = await OperationAsync(server, "data-source", "write", ServerRole.Admin, new { name = "scratch", text = Conn.Yaml("scratch", gateway: ["batch_size: 0"]), expected_version = version });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, invalid);

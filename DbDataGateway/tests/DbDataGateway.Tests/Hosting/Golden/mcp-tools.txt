@@ -25,3 +25,4 @@ data_source_list  reads-definitions
 data_source_show  reads-definitions
 data_source_write  reads-definitions,writes-definitions
 data_source_remove  reads-definitions,writes-definitions,deletes
+data_source_test  reads-definitions

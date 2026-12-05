@@ -388,6 +388,11 @@ paired under the name `Plant`.
 | `task_pause_on_plant`, `task_resume_on_plant` | stops a task's schedule, or starts it again | operator |
 | `run_list_on_plant`, `run_show_on_plant` | lists the runs, newest first, or shows one run with up to 200 lines of its log | viewer |
 | `run_cancel_on_plant` | cancels a run that has not started, or asks a running one to stop | operator |
+| `binding_set_on_plant`, `binding_remove_on_plant` | binds a package's slots to connections in a channel, or unbinds one slot | admin |
+| `setting_show_on_plant` | shows whether versions must be signed (`require_signatures`), whether production needs a trial run (`require_trial_run`), and the largest file | viewer |
+| `setting_set_on_plant` | turns `require_signatures` or `require_trial_run` on or off | admin |
+| `posture_list_on_plant` | lists the defaults the Runner may loosen on purpose, what loosening each does, and the choices made | viewer |
+| `posture_choose_on_plant`, `posture_revoke_on_plant` | loosens a default for a package, every package (`*`) or one version (`hello@4`), or takes a choice back | admin |
 
 `package_publish` takes the package's manifest (`package.yaml` as text) and its files. A file is given in one of two ways:
 
@@ -411,6 +416,11 @@ None of the Runner's tools reads data, so an agent data rule on `reads-data` nev
 `run_cancel` change what runs (the trait `writes-data`) and give the agent none of the task's rows, and each waits for your approval. Example:
 with the rule `match: { model-provider: outside-agents }`, `actions: { reads-data: refuse }`, Ana's agent through a client registered on
 `outside-agents` may still call `task_run_on_plant`, and the call waits in her inbox.
+
+`binding_set` takes the slots and the connections they are bound to, such as `{"package": "hello", "channel": "prod", "slots": {"warehouse":
+"sales-db"}}`. A bind that shares a production connection with another channel is refused, and the error names the scopes to confirm; the agent
+calls again with them in `confirm` and a `note`. `posture_choose` is refused until `confirm` is true, and the error states what loosening the default
+does. An agent's `setting_set` and `posture_choose` ask you every time, since each lets more run than before.
 
 `task_run` does not start a task that creates, alters or drops tables (a task whose manifest declares the capability `ddl`). Such a task starts only
 from the console, after a person approves its statements, and the tool's error says so.
@@ -492,6 +502,7 @@ An administrator's agent also manages the Gateway's data sources with these tool
 | `data_source_show_on_edge_gateway` | shows a data source's connection file, its version and the secrets it names; its grants and serving policy are part of the file's text | admin |
 | `data_source_write_on_edge_gateway` | adds or changes a data source from its whole connection file | admin |
 | `data_source_remove_on_edge_gateway` | removes a data source | admin |
+| `data_source_test_on_edge_gateway` | connects to the data source's database once and says whether it was reached and accepted the sign-in; it reads no row | admin |
 
 These tools run the same code as the Data sources screen. The Gateway checks a file before writing it, and a file that would make the
 configuration invalid is refused with the validator's reasons. The file is committed in your name. A change or a removal names the version that
