@@ -172,7 +172,9 @@ later is removed (owner, 2026-12-06). Each removal task names the tasks and docu
   proxy;
 - DPAPI key protection (`DbDataKit.Secrets.Windows`), for the master key;
 - the access-list code of the startup library, for the host service's folder checks and the proxy;
-- the Gateway's 32-bit worker (`DbDataGateway.Worker`), which becomes the proxy;
+- the Gateway's 32-bit worker (`DbDataGateway.Worker`), which becomes the proxy, and the SSAS executor (`DbDataKit.Semantic.Ssas`), which the
+  proxy runs, each with its tests and the Windows CI jobs that run them (`semantic-ssas`); between CTRIMAGE-5 and the proxy, 32-bit ODBC sources and
+  SSAS have no path from the containers, a gap the owner accepts as long as nothing is lost for good;
 - the AD CS enroller (`DbDataKit.Hosting.Certificates.Windows`), for the certificates open design;
 - the sandbox launcher's request checks (`SandboxRequestCheck`), unchanged inside the host service;
 - the Windows sign-in code (`WindowsSignIn`, the Gateway's Negotiate path), which the front and the keytab path call.
