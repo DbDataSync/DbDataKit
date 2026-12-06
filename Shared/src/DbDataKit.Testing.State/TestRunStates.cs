@@ -22,12 +22,22 @@ public sealed class TestRunStates : IDisposable
         }
     }
 
+    /// <summary>
+    /// Makes the database of <paramref name="from"/> the one of <paramref name="to"/>: a service whose folder is moved keeps naming the database it
+    /// used (the state stays on the server; only the folder moves).
+    /// </summary>
+    public static void Move(string from, string to)
+    {
+        var database = For(from);
+        lock (Databases) Databases[Path.GetFullPath(to).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)] = database;
+    }
+
     public void Dispose()
     {
         TestStateDatabase[] all;
         lock (Databases)
         {
-            all = [.. Databases.Values];
+            all = [.. Databases.Values.Distinct()];
             Databases.Clear();
         }
 

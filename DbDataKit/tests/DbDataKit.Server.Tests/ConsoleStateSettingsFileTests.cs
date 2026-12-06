@@ -108,8 +108,8 @@ public sealed class ConsoleStateSettingsFileTests : IDisposable
         WriteAndRead(ConsoleState.Open(directory, flagged.Settings, Env));
         Assert.True(onFlag.Tables("%") > 0, "the flag's database holds the state");
         Assert.Equal(0L, inFile.Tables("%"));
-        var fromFlag = await Run(Env, "state", "show", "--offline", "--connection", onFlag.Connection);
-        Assert.Contains("flag --connection", fromFlag.Out);
+        var fromFlag = await Run(Env, "state", "show", "--offline", "--engine", engine);
+        Assert.Contains("flag --engine", fromFlag.Out);
     }
 
     [Fact]

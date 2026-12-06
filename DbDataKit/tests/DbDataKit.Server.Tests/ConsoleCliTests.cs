@@ -66,7 +66,9 @@ public sealed class ConsoleCliTests : IDisposable
         Assert.Equal(0, empty.Exit);
         Assert.Contains("not created yet", empty.Out);
         Assert.Contains("identity", empty.Out);
-        Assert.False(Directory.Exists(directory), "state show made the console's directory");
+        // on a server engine the password is read through the console's secret store, which makes its folder; the state itself is not made
+        Assert.Equal(0L, TestRunStates.For(directory).Tables("%"));
+        Assert.False(File.Exists(Path.Combine(directory, "state.db")));
 
         // after it: every module of the console at its version
         TestConsole.StateOf(directory).OpenConnection().Dispose();
@@ -82,7 +84,8 @@ public sealed class ConsoleCliTests : IDisposable
 
         Assert.Equal(2, (await Run("state", "test", "--repo", directory, "--bogus")).Exit);
         Assert.Equal(DbDataKit.State.Cli.StateExit.Settings, (await Run("state", "test", "--repo", directory, "--engine", "oracle")).Exit);
-        Assert.Equal(DbDataKit.State.Cli.StateExit.Settings, (await Run("state", "show", "--repo", directory, "--engine", "postgres")).Exit);   // a server engine with no connection
+        // a server engine with no connection: no variable names one
+        Assert.Equal(DbDataKit.State.Cli.StateExit.Settings, await ConsoleCli.Router(_ => null).RunAsync(["state", "show", "--repo", directory, "--engine", "postgres"], new CliContext(TextWriter.Null, TextWriter.Null, TextReader.Null)));
     }
 
     [Fact]

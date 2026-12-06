@@ -21,9 +21,24 @@ public static class TestConsole
     public static WebApplication Build(IdentityHostSettings settings, X509Certificate2 certificate, Action<string> log, Action<IServiceCollection>? configure = null) =>
         IdentityHost.Build(settings.State is null ? settings with { State = TestRunStates.For(settings.Directory).Settings } : settings, certificate, log, configure);
 
-    /// <summary>A Workspace server in this process, on the database of its directory when its settings name no state.</summary>
-    public static WebApplication Build(DbDataWorkspace.Server.WorkspaceSettings settings, X509Certificate2 certificate, Action<string> log) =>
-        DbDataWorkspace.Server.WorkspaceServer.Build(settings.State is null ? settings with { State = TestRunStates.For(settings.Directory).Settings } : settings, certificate, log);
+    /// <summary>
+    /// A Workspace server in this process, on the database of its directory when neither its settings nor its <c>server.yaml</c> name a state: the
+    /// <c>state:</c> section is written into its <c>server.yaml</c> as well, so what reads the folder (its pairing codes, a command) finds the same state.
+    /// </summary>
+    public static WebApplication Build(DbDataWorkspace.Server.WorkspaceSettings settings, X509Certificate2 certificate, Action<string> log)
+    {
+        if (settings.State is not null) return DbDataWorkspace.Server.WorkspaceServer.Build(settings, certificate, log);
+        var file = Path.Combine(settings.Directory, "server.yaml");
+        var named = File.Exists(file) ? StateSettingsWriter.Load(file) : null;
+        if (named is null || named.IsSqlite)
+        {
+            System.IO.Directory.CreateDirectory(settings.Directory);
+            named = TestRunStates.For(settings.Directory).Settings;
+            new StateSettingsWriter().Write(file, named);
+        }
+
+        return DbDataWorkspace.Server.WorkspaceServer.Build(settings with { State = named }, certificate, log);
+    }
 
     /// <summary>The console's state in <paramref name="directory"/>, opened by <see cref="ConsoleState.Open"/> on the database <see cref="Build(ConsoleSettings, X509Certificate2, Action{string}, string?, Action{IServiceCollection}?)"/> names for it.</summary>
     public static StateDatabase StateOf(string directory) => ConsoleState.Open(directory, TestRunStates.For(directory).ResolvedSettings);

@@ -170,11 +170,28 @@ public sealed class IdentityHostTests : IAsyncLifetime
 
     private static string[] Roles(JsonNode echo) => [.. echo["roles"]!.AsArray().Select(r => (string)r!)];
 
+    /// <summary>
+    /// Copies the home's folder as an operator moving it does (<c>cp -a</c>: the key ring keeps its 700 mode, which the secret store checks); the
+    /// state stays on its database server, which the moved home names as before.
+    /// </summary>
     private static void Copy(string from, string to)
     {
+        CopyFolder(from, to);
+        TestRunStates.Move(from, to);
+    }
+
+    private static void CopyFolder(string from, string to)
+    {
         Directory.CreateDirectory(to);
-        foreach (var file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
-        foreach (var directory in Directory.GetDirectories(from)) Copy(directory, Path.Combine(to, Path.GetFileName(directory)));
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(to, File.GetUnixFileMode(from));
+        foreach (var file in Directory.GetFiles(from))
+        {
+            var target = Path.Combine(to, Path.GetFileName(file));
+            File.Copy(file, target);
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(target, File.GetUnixFileMode(file));
+        }
+
+        foreach (var directory in Directory.GetDirectories(from)) CopyFolder(directory, Path.Combine(to, Path.GetFileName(directory)));
     }
 
     private static readonly TimeSpan PastTheInterval = FederationPolicy.DefaultRefreshInterval + TimeSpan.FromSeconds(5);

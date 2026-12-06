@@ -87,6 +87,9 @@ engine's removal is CTRIMAGE-8 (M, on its own branch `backup/ctrimage-8`, starte
 - Run the console's suite and the Servers suite on PostgreSQL and fix what fails (the Gateway's: see "Runs").
 - `Support/PostgresEnv.cs` in the Gateway's suite is a data source's connection (the PostgreSQL tests of the Gateway's data sources), not state: it
   stays.
+- Owner's answer (2026-12-06, on `main` in CTRIMAGE-8's row): SQLite stays in `DbDataKit.State` for local, single-process uses (Sync's run
+  state, `RunSimulator`, `dbdatabuild connection refresh --results`). So in Build's and Sync's TaskRunner tests only what opens a service's state
+  moves to PostgreSQL; the tests of Sync's run state, `RunSimulator` and Build's local results stay on SQLite.
 - Build: 6 files in `DbDataBuild/tests` (`ScratchStateDatabase`, `BuildState` on SQLite in a results directory); Build tests on xunit v2, so
   `DbDataKit.Testing.State` (xunit v3 skips) does not fit them as it is.
 - Sync's `DbDataSync.TaskRunner.Tests`: 12 files mention SQLite; to sort which open the suite's state (moved) and which open Sync's own run
