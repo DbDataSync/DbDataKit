@@ -20,8 +20,9 @@ Proving it takes two tasks and one run by the owner:
 The Linux half needs no separate proof: Docker on Linux is what the sandbox already runs on. CTRIMAGE-2 and CTRHOST-1 prove it as they are built.
 Kerberos on Linux is in the spike (S23).
 
-**The gate:** phase 1 starts when the spike is done, with its CI checks and the owner's run. CLOUDDEV-8 and CTRIMAGE-4 (SQLite out) depend on
-nothing in the spike and can start at once if the owner wants.
+**The gate:** phase 1 is Linux work and starts now (owner, 2026-12-06): the spike's CI run already answered what phase 1 needed from Windows
+(a volume per run, no host loopback, users per image), and phase 1's images and Linux host service are needed whichever way the Windows run goes
+(the fallback, a Linux VM the host service manages, runs the same images). Phase 2 waits for the owner's run in the test-domain lab.
 
 ## Phases
 
