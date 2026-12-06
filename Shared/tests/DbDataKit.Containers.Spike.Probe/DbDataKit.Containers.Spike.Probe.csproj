@@ -19,5 +19,7 @@
     <PackageReference Include="Npgsql" />
     <PackageReference Include="System.DirectoryServices.Protocols" />
     <InternalsVisibleTo Include="DbDataKit.Containers.Spike.Tests" />
+    <!-- the relay's framing, as the sandbox launcher's relay carries it (relay, host-check) -->
+    <ProjectReference Include="..\..\src\DbDataKit.Sandbox.Relay\DbDataKit.Sandbox.Relay.csproj" />
   </ItemGroup>
 </Project>

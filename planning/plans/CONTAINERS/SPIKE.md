@@ -93,6 +93,7 @@ to a file of its own; `results.md` lists them for a person.
 | S21 | A Negotiate endpoint in a container accepting a person's ticket for `HTTP/<name>` registered on the service account, from the keytab, with the groups read from LDAP | yes | under Docker, against Samba AD |
 | S23 | S19 to S21 repeated under Docker on Linux (`linux-check.sh`) | yes | against Samba AD |
 | S24 | The soak: the containers' health every minute, the clock difference between the container and Windows, and the session's memory, for as long as the owner leaves it | no | no |
+| S25 | The host channel, in a second wslc session with host loopback off: the host starts a relay process in each of two service containers, serving a Unix socket there, and serves their calls, telling them apart by the relay that carried each call; two container networks in the session, each reaching only its own containers; a run on its own volume, with no network, reaching the Runner's socket inside the Runner's container through relays the host carries, with inputs the host copied into its volume, the package's files on a read-only volume the host made, and its outputs handed back; each step timed | no | yes, and under Docker on Linux (`spike-probe host-check`) |
 
 S17's gRPC stream is gRPC's framing over HTTP/2 with `grpc-status` in the trailers, without generated code: it shows what gRPC needs of the path
 (HTTP/2 end to end, streaming, trailers). Flight SQL through the front is tried by CTRHOST-8 in its own tests.

@@ -122,13 +122,14 @@ Each check writes a record with one of these results:
 | S21 | A Negotiate endpoint in a container accepting a person's ticket for `HTTP/<SpnHost>` (the SPN on the service account), with groups from LDAP | `run`, `remote-check.ps1` |
 | S23 | S19 to S21 under Docker on Linux | `linux-check.sh` |
 | S24 | The soak: health, clock difference and memory, every minute | `soak`, `collect` |
+| S25 | The host channel, in a second wslc session with host loopback off: a relay the service starts in each container, two container networks, and a run on its own volume reaching the Runner through the service | `run`, and `spike-probe host-check` under Docker |
 
 ## What install changes on the machine
 
 - The Windows service `DbDataKitSpike`, running as `NT SERVICE\DbDataKitSpike` and started at boot. The service manager restarts it five seconds
   after it stops unexpectedly.
-- The folder `C:\ProgramData\DbDataKitSpike`: the program, the images, the wslc session's data (`WslcData`), the results, the service's log and
-  its settings. Only SYSTEM, the administrators and the service's account can open it.
+- The folder `C:\ProgramData\DbDataKitSpike`: the program, the images, the wslc sessions' data (`WslcData`, and `WslcData-s25` for S25's
+  session), the results, the service's log and its settings. Only SYSTEM, the administrators and the service's account can open it.
 - URL reservations for HTTP.sys on ports 18480 (the front), 18443 (the front with TLS) and `localhost:18481` (the control port `spike.ps1` uses).
 - A self-signed certificate in `LocalMachine\My`, bound to port 18443, unless `CertificateThumbprint` names one of your own.
 - Inbound firewall rules in the group "DbDataKit spike": the front's two ports, and the ports wslc publishes for the first service (18490 to
@@ -149,7 +150,8 @@ the package, and runs `spike.ps1 install -NoDomain`, `run -NoDomain`, `collect` 
 S03, S16, S18 to S23 and the soak do not run there. The run's artifacts hold the package (`dbdatakit-spike`) and the results
 (`dbdatakit-spike-results`). The package to send to a test domain is that artifact. A Linux job of the same workflow runs `linux-check.sh` against
 a Samba AD domain controller (testenv's profile `samba-ad`), so S19, S20 (PostgreSQL, HTTP and LDAP) and S21 run on every run; its records are
-the artifact `spike-linux-results`.
+the artifact `spike-linux-results`. The same job runs S25 under Docker (`spike-probe host-check` on the runner itself, with Docker's command line
+in place of wslc), and its record is the artifact `spike-s25-linux`.
 
 ## Building the package yourself
 

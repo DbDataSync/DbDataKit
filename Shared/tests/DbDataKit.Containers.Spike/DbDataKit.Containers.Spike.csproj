@@ -32,5 +32,8 @@
     <!-- the header the front signs and the container checks, and the options both programs read: one source for both -->
     <Compile Include="..\DbDataKit.Containers.Spike.Probe\FrontHeader.cs" Link="FrontHeader.cs" />
     <Compile Include="..\DbDataKit.Containers.Spike.Probe\Options.cs" Link="Options.cs" />
+    <!-- the host channel check (S25), run here on wslc and by the probe under Docker, and the relay's framing it carries -->
+    <Compile Include="..\DbDataKit.Containers.Spike.Probe\HostChannel.cs" Link="HostChannel.cs" />
+    <ProjectReference Include="..\..\src\DbDataKit.Sandbox.Relay\DbDataKit.Sandbox.Relay.csproj" />
   </ItemGroup>
 </Project>

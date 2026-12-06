@@ -16,7 +16,7 @@ name: Sandbox wslc check (Windows Server 2025)
 # changed (scripts/affected.py).
 on:
   push:
-    branches: [main, next]
+    branches: [main, next, backup/ctrimage-11]
     paths:
       - ".github/workflows/sandbox-wslc.yml"
       - "Shared/tests/DbDataKit.Sandbox.WslcProbe/**"
@@ -129,7 +129,8 @@ jobs:
 
   # The container spike's four images (a base with Kerberos and the probe, two service images with users of their own, a run image as nobody),
   # built with Docker and saved to one file for the Windows job, which has no Docker. Then the spike's Kerberos checks (S19 to S21, as
-  # linux-check.sh runs them for S23) in the first service image against testenv's Samba AD domain controller.
+  # linux-check.sh runs them for S23) in the first service image against testenv's Samba AD domain controller, and the host channel check
+  # (S25) under Docker.
   spike-images:
     name: The container spike's images, and its Kerberos checks against Samba AD
     runs-on: ubuntu-latest
@@ -165,6 +166,24 @@ jobs:
             --account "$DBDATAKIT_TEST_SAMBA_AD_SERVICE_ACCOUNT" --spn-host "$DBDATAKIT_TEST_SAMBA_AD_SPN_HOST" --network "$DBDATAKIT_TEST_SAMBA_AD_NETWORK" \
             --kdc "$DBDATAKIT_TEST_SAMBA_AD_DC_NAME" --ldap-server "$DBDATAKIT_TEST_SAMBA_AD_DC_NAME" --password-file "$RUNNER_TEMP/samba-ad-password" \
             --user "$DBDATAKIT_TEST_SAMBA_AD_USER" --user-password-file "$RUNNER_TEMP/samba-ad-password" --pg pg.dbkit.test --pg-user "$DBDATAKIT_TEST_SAMBA_AD_SERVICE_ACCOUNT"
+      # S25 under Docker: the probe plays the host on the runner itself, with Docker's command line in place of wslc
+      - uses: actions/setup-dotnet@v6
+        if: ${{ always() }}
+        with:
+          dotnet-version: "10.0.x"
+      - name: The spike's host channel check under Docker (S25)
+        if: ${{ always() }}
+        run: |
+          id=$(docker create dbdatakit-spike-base:1)
+          docker cp "$id:/opt/spike-probe" "$RUNNER_TEMP/spike-probe"
+          docker rm "$id"
+          dotnet "$RUNNER_TEMP/spike-probe/spike-probe.dll" host-check --out "$RUNNER_TEMP/s25-linux.json"
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: spike-s25-linux
+          path: ${{ runner.temp }}/s25-linux.json
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
