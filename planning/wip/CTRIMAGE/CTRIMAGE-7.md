@@ -22,14 +22,11 @@
   SQL Server's install, IIS, chrony serving the lab, the snapshot and revert of running Windows VMs.
 - After that run: fixes it needs, and the row's "Done when" (the steps and the result in the README).
 
-## Defaults taken (proposed decisions in planning/CTRIMAGE.md)
+## Answered by the owner
 
-- CTRIMAGE-P8: the test group may sign in at the domain controllers. Example: the owner signs in at `dc1` as `LAB\spike-user` and runs
-  `remote-check.ps1`; without the policy edit Windows refuses the sign-in.
-- CTRIMAGE-P9: SQL Server 2022 Developer. Example: `lab.sh up` installs 2022; the owner sets `SQL_SERVER_INSTALLER` to get 2025.
-- CTRIMAGE-P10: Windows updates in the image build. Example: `lab.sh image` takes about an hour longer per image.
-- CTRIMAGE-P11: BIOS boot, no TPM. Example: Credential Guard is off on `srv1`.
-- CTRIMAGE-P12: CI unchanged. Example: a pull request that changes a lab role runs every product suite.
+- CTRIMAGE-P8 to CTRIMAGE-P12 confirmed as chosen, with a third VM allowed if it fits 32 GB of RAM: recorded in the README ("What the lab has",
+  "Memory"), `lab.conf` (the commented `cli1` line, the SQL Server and Windows update comments) and `planning/CI.md` (the follow-up for
+  `testenv/windows-domain/**`).
 
 ## Settings chosen, not proposals (each is a line in lab.conf)
 

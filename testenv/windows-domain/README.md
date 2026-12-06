@@ -18,6 +18,9 @@ with the steps below.
 - The network `dbdatakit-lab` is 192.168.150.0/24 with NAT, so the VMs reach the internet through this machine. This machine is 192.168.150.1
   on it.
 - The domain is `lab.test` (NetBIOS name `LAB`). `dc1` takes its time from this machine, and every other VM takes it from `dc1`.
+- The VMs boot with BIOS and have no TPM, so virtualization-based security and Credential Guard are off on them. A difference that only shows
+  with Credential Guard on needs a server that has it.
+- The image build installs every Windows update, and SQL Server is the 2022 Developer edition unless `lab.conf` names another installer.
 - The spike's names in the domain:
   - `svc-dbdatakit` is the spike's service account. It has AES keys only (`msDS-SupportedEncryptionTypes` = 24) and the SPN
     `HTTP/spike.lab.test`. A container on `srv1` signs people in for that name with a keytab made from the account's password (check S21).
@@ -26,16 +29,35 @@ with the steps below.
     as `srv1.lab.test`: Windows covers `HTTP/srv1.lab.test` with the computer's `HOST/srv1.lab.test` SPN. A ticket for `spike.lab.test` is
     for the service account, so the front cannot read it.
   - `spike-user` is an ordinary domain user in the group `spike-users`. That group may sign in at a domain controller's screen, so the user
-    can sign in at `dc1`.
+    can sign in at `dc1`. The playbook adds the group to "Allow log on locally" in the Default Domain Controllers Policy when a domain controller
+    is the spike's second machine.
   - SQL Server on `srv1` has a login for `LAB\svc-dbdatakit`. Its sysadmins are the local Administrators and `LAB\Domain Admins`.
   - IIS on `srv1` signs people in to `http://srv1.lab.test/` with Windows authentication only.
 
 ## What you need
 
 - Ubuntu 26.04 on a machine whose processor has virtualization (Intel VT-x or AMD-V), turned on in the firmware.
-- 32 GB of memory. The VMs take 20 GB; an image build takes 8 GB and runs before the VMs start.
+- 32 GB of memory (see "Memory").
 - 200 GB free on the disk that holds `/var/lib/libvirt/images`, and 60 GB free in your home folder.
 - Internet access. The VMs download Windows updates, WSL and SQL Server.
+
+## Memory
+
+On a machine with 32 GB of memory:
+
+| What | Memory |
+| --- | --- |
+| `dc1` (Server Core) | 4 GB |
+| `srv1` (Desktop Experience) | 16 GB |
+| `cli1` (Server Core), when you add it | 2 GB |
+| Ubuntu, libvirt and your own programs | about 10 GB is left |
+
+- The two VMs take 20 GB, and with `cli1` 22 GB.
+- An image build takes 8 GB. `lab.sh up` builds the images before it starts the VMs. Build an image again only while the VMs are stopped.
+- `lab.sh preflight` checks that the memory available now covers the VMs and 2 GB more.
+
+To add `cli1`, remove the `# ` before its line in `lab.conf`, then run `lab.sh create`, `lab.sh provision`, `lab.sh spike <zip>` and
+`lab.sh snapshot`. It is a small member server that becomes the spike's second machine, where `LAB\spike-user` signs in as on any member.
 
 ## Build the lab
 
@@ -138,7 +160,8 @@ with the steps below.
    It prints S01 and then `The machine is ready for the spike: .\spike.ps1 install`.
 
 4. Go on with the steps in `C:\spike\README.md`. `spike.ps1 run` asks for the service account's password, `spike_service_account_password`.
-   For the checks from the second machine, open `dc1`'s screen (`lab.sh console dc1`), sign in as `LAB\spike-user` and run
+   For the checks from the second machine, open `dc1`'s screen (`lab.sh console dc1`, or `cli1` when you added it), sign in as
+   `LAB\spike-user` and run
    `C:\spike\remote-check.ps1 -Server srv1.lab.test`. The front answers on `srv1.lab.test`; the check of the container's own sign-in
    (S21) still goes to `spike.lab.test`, the name in `SpnHost`. Then copy `remote-results.zip` from `dc1` to `srv1` through this machine:
 

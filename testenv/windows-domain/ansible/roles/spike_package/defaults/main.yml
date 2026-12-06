@@ -2,12 +2,17 @@
 # The spike package's zip on the Ansible machine (lab.sh spike <zip> sets it), and where it goes on the VMs.
 spike_package_zip: ""
 spike_package_dir: C:\spike
-# The values written into spike.settings.psd1. A key left empty here keeps the package's own value.
+# The values written into spike.settings.psd1. A key left empty here keeps the package's own value. The second machine is a member with
+# the feature spike_remote when there is one, else the domain controller that has it.
 spike_package_settings:
   Domain: "{{ lab_domain }}"
   ServiceAccount: "{{ spike_service_account }}"
   SpnHost: "{{ spike_spn_host }}.{{ lab_domain }}"
-  SecondMachine: "{{ (groups['spike_remote'] | default([]) | first) | default('') }}"
+  SecondMachine: "{{ spike_package_remote_hosts | first | default('') }}"
   SqlServer: "{{ ((groups['sql_server'] | first) ~ '.' ~ lab_domain) if groups['sql_server'] | default([]) | length > 0 else '' }}"
   IisUrl: "{{ ('http://' ~ (groups['iis_windows_auth'] | first) ~ '.' ~ lab_domain ~ '/') if groups['iis_windows_auth'] | default([]) | length > 0 else '' }}"
   LdapUser: "{{ spike_test_user }}"
+# The spike_remote VMs, members first.
+spike_package_remote_hosts: >-
+  {{ groups['spike_remote'] | default([]) | difference(groups['domain_controller'] | default([]))
+  + groups['spike_remote'] | default([]) }}

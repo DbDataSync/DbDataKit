@@ -40,7 +40,7 @@ declare -A VM_IMAGE=() VM_ROLE=() VM_CPUS=() VM_MEMORY=() VM_DISK=() VM_ADDRESS=
 load_settings() {
     local file="$LAB_DIR/lab.conf"
     [[ -f "$file" ]] || file="$HERE/lab.conf"
-    # shellcheck source=lab.conf
+    # shellcheck source-path=SCRIPTDIR source=lab.conf
     source "$file"
     SETTINGS_FILE="$file"
     GATEWAY="$NETWORK_PREFIX.1"
