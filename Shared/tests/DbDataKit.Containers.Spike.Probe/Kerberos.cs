@@ -86,6 +86,8 @@ internal static class Kerberos
         var result = new JsonObject { ["dir"] = dir, ["realm"] = realm, ["account"] = account, ["steps"] = steps };
 
         var domain = (options.Get("domain") ?? realm).ToLowerInvariant();
+        // --kdc names the KDC when the domain's SRV records should not be used to find it
+        var realms = options.Get("kdc") is { } kdc ? $"[realms]\n    {realm} = {{\n        kdc = {kdc}\n    }}\n" : "";
         File.WriteAllText(config, $"""
             [libdefaults]
                 default_realm = {realm}
@@ -98,7 +100,7 @@ internal static class Kerberos
             [domain_realm]
                 .{domain} = {realm}
                 {domain} = {realm}
-            """);
+            """ + "\n" + realms);
         steps["krb5.conf"] = File.ReadAllText(config);
 
         // The password signs in once, which proves it and gives a ticket to ask the account's key version with.
@@ -362,8 +364,15 @@ internal static class Kerberos
         {
             var output = process.StandardOutput.ReadToEndAsync();
             var error = process.StandardError.ReadToEndAsync();
-            if (input is not null) await process.StandardInput.WriteAsync(input);
-            process.StandardInput.Close();
+            try
+            {
+                if (input is not null) await process.StandardInput.WriteAsync(input);
+                process.StandardInput.Close();
+            }
+            catch (IOException)
+            {
+                // the program ended before it read its input (kinit does when it finds no KDC); its exit and output say why
+            }
             using var cancel = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(30));
             try
             {
