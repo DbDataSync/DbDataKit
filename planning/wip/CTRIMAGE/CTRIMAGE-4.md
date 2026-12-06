@@ -44,9 +44,12 @@ engine's removal is CTRIMAGE-8 (M, on its own branch `backup/ctrimage-8`, starte
   the test environment names, with the password as an `env:` reference, a `state:` section (`Yaml`), settings, an environment reader that names
   it to a product's command line (`DBDATAKIT_STATE_ENGINE`, `DBDATAKIT_STATE_CONNECTION`) and drops it at the end; `TestStateDatabases` holds
   several by name. It skips without the engine, and fails with `DBDATAKIT_TEST_REQUIRE_POSTGRES=true`.
-- On PostgreSQL (and SQL Server where the suite has theories): the Runner's suite (302 tests pass), the Workspace's (249 run, the 12 skips are
-  the Bun app builds), Apps.Host (148 pass), and these Shared suites: Agents, Apps.Instances, Authoring, Backlog, Delivery, Identity, Jobs,
-  Knowledge.Cli, Knowledge.Onnx, Lineage, Quality.Runner, ReportCatalogs, Runner, Runner.Connectors, Runner.Execution, Views, Views.Hosting, Web.
+- On PostgreSQL (and SQL Server where a suite has engine theories), each run here with both engines required: the Runner's suite (302 pass),
+  the Workspace's (249: 237 pass, 12 skip, the Bun app builds), and the Shared suites Agents (250), Apps.Host (148), Apps.Instances (31),
+  Authoring (29), Backlog (61), Delivery (170), Identity (123, 1 Windows-only skip), Jobs (220, 1 skip), Knowledge.Cli (72), Knowledge.Onnx (8,
+  4 skip without the model), Lineage (72), Quality.Runner (45), ReportCatalogs (50), Runner (284, 2 skip), Runner.Connectors (21),
+  Runner.Execution (86, 2 skip), Scheduling (168), Views (837), Views.Hosting (132, 9 skip; with `scripts/fetch-fonts.sh` run), Web (380),
+  Testing.State (5).
 - CI: the Runner's and the Workspace's test jobs and every Linux leg of the Shared job start PostgreSQL; `testenv/env/dbdatakit.map` requires
   PostgreSQL whenever it is up.
 - Measured on this machine (4 cores, load 7 to 10, main at d29022705): the State suite's PostgreSQL rows take 0.79 s a test on average, SQLite's
@@ -54,14 +57,19 @@ engine's removal is CTRIMAGE-8 (M, on its own branch `backup/ctrimage-8`, starte
 
 ## Left to do
 
-- The Gateway's suite (54 files on SQLite, 868 tests; its `ScratchStateDatabase` goes) and its Linux CI job.
-- The console's suites: `DbDataKit.Server.Tests` (73 files build `ConsoleSettings` with no state, `ConsoleState.Open(directory)` on SQLite;
-  its `ScratchStateDatabase` and `StateVerbDatabases` go), `DbDataKit.Server.Servers.Tests` (the Servers suite) and their CI jobs.
-- Build: `DbDataBuild.Tests.Unit` (`ScratchStateDatabase`, `BuildState` on SQLite) and the conformance suite's model checks; Store's suite if
-  it opens a state.
-- The Shared suites with one file each still to check: Hosting.Startup, Hosting.Certificates.Windows, Upgrade, Odbc.Metadata, Sync.Core,
-  Jobs.Outbound, Apps.Bundling (its `state.db` is the bundler's own file, to confirm).
-- Sync's TaskRunner tests that open the suite's state (not Sync's own run state) to check.
+- The Gateway's suite: 57 files (868 tests) start a host on the default state, call `GatewayState.Open(directory)` or name `sqlite`; its
+  `Config/ScratchStateDatabase.cs`, `Hosting/StateVerbDatabases.cs` and `Support/PostgresEnv.cs` overlap `DbDataKit.Testing.State`. Its Linux
+  CI job (`dbdatagateway-ci.yml`, `linux`) already starts PostgreSQL.
+- The console's suites: `DbDataKit.Server.Tests` (66 files build `ConsoleSettings` with no state or open `ConsoleState.Open(directory)`; its
+  `ScratchStateDatabase` and `StateVerbDatabases` overlap the library) and `DbDataKit.Server.Servers.Tests` (19 files; the Servers suite joins
+  real servers on each engine). The console's `test` and `servers` jobs start PostgreSQL already when engines run; the `test` job needs it always.
+- Build: 6 files in `DbDataBuild/tests` (`ScratchStateDatabase`, `BuildState` on SQLite in a results directory); Build tests on xunit v2, so
+  `DbDataKit.Testing.State` (xunit v3 skips) does not fit them as it is.
+- Sync's `DbDataSync.TaskRunner.Tests`: 12 files mention SQLite; to sort which open the suite's state (moved) and which open Sync's own run
+  state (stays).
+- The Shared suites outside the State suites that still mention SQLite do not open a state (ODBC data sources, an in-memory SQLite in
+  Jobs.Outbound, comments).
+- The State suites (State, State.Engines, State.Cli, State.Api, Scheduling) keep their SQLite rows for CTRIMAGE-8 (default 2).
 
 ## Defaults taken
 
