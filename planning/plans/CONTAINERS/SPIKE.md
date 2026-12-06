@@ -56,6 +56,10 @@ One zip, built by CI from the repository:
   the container saw, and measures throughput through the front and directly.
 - `linux-check.sh`: the container checks under Docker on Linux, against the same domain.
 
+The package is built from `Shared/tests/DbDataKit.Containers.Spike` (the Windows program, and the scripts, settings and Dockerfiles in its
+`package` folder) and `Shared/tests/DbDataKit.Containers.Spike.Probe` (the probe). The owner's steps, what each check needs and what `install`
+changes on the machine are in `package/README.md`, which the zip carries.
+
 ## The checks
 
 Each check writes one record to `results.json` (its id, what it checks, pass, fail, skipped with the reason, or a measurement) and its raw output
@@ -93,6 +97,10 @@ to a file of its own; `results.md` lists them for a person.
 A job of `sandbox-wslc.yml` on Windows Server 2025 builds the spike package and runs `spike.ps1 run -NoDomain`, which runs every check marked "yes" above and
 skips the rest naming why. The same job publishes the spike package's zip as an artifact, which is what the owner downloads.
 
+The images are built by a job on Linux with Docker (`spike-images`), saved to one file, and loaded into the wslc session by the spike's service; the
+Windows job (`spike`) makes the package, runs `spike.ps1 install`, `run`, `collect` and `remove` with `-NoDomain`, and publishes the package
+(`dbdatakit-spike`) and the results (`dbdatakit-spike-results`).
+
 ## What the results decide
 
 - The choice between a volume and a host folder per run (CTRSANDBOX-2).
@@ -108,5 +116,6 @@ The session that receives `results.zip` writes the results into [DIRECTION.md](D
 
 - The front (HTTP.sys, Negotiate, the reverse proxy, the signed header) is the start of CTRHOST-8.
 - The session, volume and container code is the start of CTRHOST-2, beside `DbDataKit.Sandbox.Wslc`.
-- The probe's Kerberos and Negotiate code is the start of KERBEROS-3 and KERBEROS-5.
+- The probe's Kerberos and Negotiate code is the start of KERBEROS-3 and KERBEROS-5; its keytab writer (AES keys from a password, MIT's keytab
+  format, checked against RFC 3961 and 3962 and MIT's ktutil in `DbDataKit.Containers.Spike.Tests`) is the start of KERBEROS-2.
 - The Dockerfiles are the start of CTRIMAGE-2.
