@@ -42,7 +42,7 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
-### CTRIMAGE-P1: a service's systemd unit, Linux user, logs folder and startup-failure file keep the product's name (default, awaiting the owner)
+### CTRIMAGE-P16: a service's systemd unit, Linux user, logs folder and startup-failure file keep the product's name (default, awaiting the owner)
 
 **Context.** The programs are renamed `dbdatakit-<service>`. `SuiteService` used one name, `Program`, for the program and for the service's systemd
 unit, Linux user, logs folder (`/var/log/dbdatakit/<name>`) and startup-failure file. It now holds both: `Name` (`dbdatagateway`) and `Program`
@@ -58,7 +58,7 @@ file permissions move, and the install tests change, for code CTRIMAGE-5 deletes
 
 **Recommendation.** (a).
 
-### CTRIMAGE-P2: a command's JSON document names the new program in its `schema` (default, awaiting the owner)
+### CTRIMAGE-P17: a command's JSON document names the new program in its `schema` (default, awaiting the owner)
 
 **Context.** The shared command line writes `--format json` as `{"schema": "<program>.output/1", ...}` and the Gateway's checked-in
 `schemas/output.schema.json` has the same id. Nothing in the suite reads the field.
@@ -71,7 +71,7 @@ each product passes a second name to the command line, for a field nobody reads.
 
 **Recommendation.** (a).
 
-### CTRIMAGE-P3: an in-place upgrade across the rename leaves a Windows service naming the old file (awaiting the owner)
+### CTRIMAGE-P18: an in-place upgrade across the rename leaves a Windows service naming the old file (awaiting the owner)
 
 **Context.** The MSI keeps a service's registration on an upgrade, and the console's Upgrades screen swaps the program folder under the registered
 service. Both were written when a program's file never changed name.
@@ -86,7 +86,7 @@ cannot be fixed from this release.
 
 **Recommendation.** (a): no install of the suite is in use yet, and the routes that break are the ones CTRIMAGE-5 removes.
 
-### CTRIMAGE-P4: the owner's files name the new programs (awaiting the owner)
+### CTRIMAGE-P19: the owner's files name the new programs (awaiting the owner)
 
 **Context.** Three files change only with the owner's approval and still name an old program; `scripts/program_names_baseline.txt` tolerates the
 two lines the check finds, and the check fails when they change without the baseline.
@@ -103,7 +103,7 @@ two lines the check finds, and the check fails when they change without the base
 
 **Recommendation.** Apply the text, then delete the two lines of `scripts/program_names_baseline.txt`.
 
-### CTRIMAGE-P5: the Gateway's 32-bit ODBC worker keeps the name `dbdatagateway-worker` (default, awaiting the owner)
+### CTRIMAGE-P20: the Gateway's 32-bit ODBC worker keeps the name `dbdatagateway-worker` (default, awaiting the owner)
 
 **Context.** The row renames the four services' programs. The Gateway also starts a 32-bit worker, `worker/dbdatagateway-worker.exe`, kept through
 CTRIMAGE-5 until the ODBC proxy (`dbdatakit-proxy-x32`, ODBCPROXY) takes it over.
