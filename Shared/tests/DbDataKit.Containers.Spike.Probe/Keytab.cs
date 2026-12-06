@@ -7,7 +7,7 @@ namespace DbDataKit.Containers.Spike.Probe;
 /// <summary>
 /// The AES keys of a Kerberos account from its password (RFC 3962, "string-to-key"), with no Kerberos library: PBKDF2-HMAC-SHA1 over the password
 /// and the salt, then the derivation DK(key, "kerberos") of RFC 3961. An Active Directory user's salt is the realm in capitals followed by the
-/// account's sAMAccountName (<see cref="ActiveDirectorySalt"/>). Only the AES types are made: the RC4 key is the account's NT hash, which a keytab
+/// account's sAMAccountName (<see cref="ActiveDirectorySalt"/>). Only the AES types are made: the arcfour-hmac key is the account's NT hash, which a keytab
 /// should never hold.
 /// </summary>
 internal static class KerberosKeys

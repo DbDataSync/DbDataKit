@@ -10,7 +10,7 @@ ARG APT_PACKAGES="krb5-user libsasl2-modules-gssapi-mit ldap-utils"
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS probe
 WORKDIR /src
-COPY Directory.Build.props Directory.Packages.props global.json ./
+COPY Directory.Build.props Directory.Packages.props global.json bun.pin ./
 COPY Shared/Directory.Build.props Shared/global.json Shared/
 COPY Shared/tests/Directory.Build.props Shared/tests/
 COPY Shared/tests/DbDataKit.Containers.Spike.Probe Shared/tests/DbDataKit.Containers.Spike.Probe

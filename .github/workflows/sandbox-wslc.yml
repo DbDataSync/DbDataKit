@@ -6,6 +6,8 @@
 # DbDataSandbox under NT SERVICE\DbDataSandbox, with our runtime image built by the wslc command; a Runner's task written for hosted connections
 # run by that service (the Runner's SandboxedTaskTests on Windows: its connections go out of the container only through the launcher's relay); and
 # the launcher's own suite (DbDataKit.Sandbox.Tests: the request checks, the relay and the named pipe) on Windows Server 2025.
+# The container spike (Shared/tests/DbDataKit.Containers.Spike, package/README.md): its images built with Docker on Linux, then its package made and
+# its checks that need no domain run under the spike's Windows service; the package and the results are the run's artifacts.
 # Design: docs/sandbox.md. docs/ci-lessons.md, "Sandbox launcher (containers)".
 
 name: Sandbox wslc check (Windows Server 2025)
@@ -14,10 +16,12 @@ name: Sandbox wslc check (Windows Server 2025)
 # changed (scripts/affected.py).
 on:
   push:
-    branches: [main, next]
+    branches: [main, next, backup/ctrimage-1]
     paths:
       - ".github/workflows/sandbox-wslc.yml"
       - "Shared/tests/DbDataKit.Sandbox.WslcProbe/**"
+      - "Shared/tests/DbDataKit.Containers.Spike/**"
+      - "Shared/tests/DbDataKit.Containers.Spike.Probe/**"
       - "Shared/src/DbDataKit.Sandbox/**"
       - "Shared/src/DbDataKit.Sandbox.Wslc/**"
       - "Shared/src/DbDataKit.Sandbox.Relay/**"
@@ -121,3 +125,74 @@ jobs:
           wslc run --rm mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine true 2>&1
           "exit $LASTEXITCODE in $($w.ElapsedMilliseconds) ms"
           wslc ps -a 2>&1
+
+  # The container spike's four images (a base with Kerberos and the probe, two service images with users of their own, a run image as nobody),
+  # built with Docker and saved to one file for the Windows job, which has no Docker.
+  spike-images:
+    name: The container spike's images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: spike-base
+          dockerfile: Shared/tests/DbDataKit.Containers.Spike/package/images/Dockerfile.base
+      - name: Build the images and save them
+        run: Shared/tests/DbDataKit.Containers.Spike/package/images/build-images.sh "$RUNNER_TEMP/spike-images/spike-images.tar" "$GITHUB_WORKSPACE"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: spike-images
+          path: ${{ runner.temp }}/spike-images/spike-images.tar
+          retention-days: 3
+          compression-level: 1
+
+  # The spike package, and its checks that need no domain: spike.ps1 install, run, collect and remove. The runner has no domain, no second machine
+  # and no restart, so S03, S16, S18 to S24 do not run here (package/README.md).
+  spike:
+    name: The container spike on wslc (no domain)
+    needs: spike-images
+    runs-on: windows-2025
+    timeout-minutes: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && 20 || 40 }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/download-artifact@v8
+        with:
+          name: spike-images
+          path: C:\spike-images
+      - name: Make the spike package
+        shell: pwsh
+        run: ./Shared/tests/DbDataKit.Containers.Spike/package/make-package.ps1 -Images C:\spike-images\spike-images.tar -Out C:\spike\package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dbdatakit-spike
+          path: C:\spike\package
+          retention-days: 30
+      - name: Install the spike's service
+        shell: pwsh
+        working-directory: C:\spike\package
+        run: |
+          # a smaller download than a test domain's run, to keep the job short
+          (Get-Content spike.settings.psd1) -replace 'DownloadMB(\s*)= 1024', 'DownloadMB$1= 256' | Set-Content spike.settings.psd1
+          ./spike.ps1 install -NoDomain
+      - name: Run the spike's checks that need no domain
+        shell: pwsh
+        working-directory: C:\spike\package
+        run: ./spike.ps1 run -NoDomain
+      - name: Collect the results and remove the spike
+        if: ${{ always() }}
+        shell: pwsh
+        working-directory: C:\spike\package
+        run: |
+          ./spike.ps1 collect -NoDomain
+          ./spike.ps1 remove -NoDomain
+          Expand-Archive results.zip results -Force
+          Get-Content results/results.md
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: dbdatakit-spike-results
+          path: C:\spike\package\results.zip
