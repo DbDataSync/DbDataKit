@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Routing;
 namespace DbDataKit.Runner.Api;
 
 /// <summary>
-/// The calls through which a product hands a runner a login it will run with (plan 28c E20d, E19), on the management API of <c>dbdatarunner</c>:
+/// The calls through which a product hands a runner a login it will run with (plan 28c E20d, E19), on the management API of <c>dbdatakit-runner</c>:
 /// <list type="bullet">
 /// <item><c>PUT /api/v1/secrets/{name}</c>, body <c>{"value": "..."}</c>: stores the value under the name (<c>dbdatakit:&lt;service&gt;:&lt;kind&gt;:&lt;name&gt;[:&lt;part&gt;]</c>) in the runner's encrypted store. Administrator.</item>
 /// <item><c>GET /api/v1/secrets[?prefix=]</c>: the names the store holds, never a value. Administrator. <c>DELETE /api/v1/secrets/{name}</c>: removes one. Administrator.</item>

@@ -78,7 +78,7 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
         return Tokens.Update(id, current => current.StateAt(now) == JoinTokenState.Waiting ? current with { CancelledAt = now } : current);
     }
 
-    /// <summary>The command a person runs on the server's machine: <c>dbdatarunner pair --host https://console:7800 --token ... --console-thumbprint sha256:...</c>.</summary>
+    /// <summary>The command a person runs on the server's machine: <c>dbdatakit-runner pair --host https://console:7800 --token ... --console-thumbprint sha256:...</c>.</summary>
     public static string Command(string product, Uri console, string token, string certificateFingerprint) =>
         $"{Products[product]} {JoinPairCommand.Name} --host {console.GetLeftPart(UriPartial.Authority)} --token {token} --console-thumbprint {Thumbprints.Format(certificateFingerprint)}";
 

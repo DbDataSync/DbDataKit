@@ -237,7 +237,7 @@ jobs:
   # The export component (plan 32 DBR16, owner decision 2026-11-12): the pinned Chromium, the bundled fonts and the print page, one zip per platform
   # (dbdatagateway-export-v<version>-<rid>.zip, about 420 MB installed), a release asset of its own beside the product zips. It is built on Ubuntu for both
   # platforms (the fetch scripts download and hash-check either browser there; dist/export_component.py only copies, verifies and zips), and the release job's
-  # SHA256SUMS lists it. `dbdatagateway export install` (and the console's button) downloads the zip for its platform and checks it against that file and the
+  # SHA256SUMS lists it. `dbdatakit-gateway export install` (and the console's button) downloads the zip for its platform and checks it against that file and the
   # pins inside it. Untested until a release runs.
   package-export:
     needs: package

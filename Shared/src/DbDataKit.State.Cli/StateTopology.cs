@@ -95,9 +95,20 @@ public static class StateTopology
     public static StateScope ScopeFor(StateTopologyKind kind, StateScope product, string? group, string program) =>
         kind switch
         {
-            StateTopologyKind.Install => new StateScope(Valid(group ?? product.Group ?? "main", "--group"), Valid(product.Service ?? program, "the service name")),
+            StateTopologyKind.Install => new StateScope(Valid(group ?? product.Group ?? "main", "--group"), Valid(product.Service ?? ServiceOf(program), "the service name")),
             _ => new StateScope(Valid(group ?? product.Group ?? "main", "--group"), product.Service ?? "main"),
         };
+
+    /// <summary>
+    /// The service a program of the suite runs, by the service's name: <c>dbdatakit-gateway</c> runs <c>dbdatagateway</c>, and the console's
+    /// <c>dbdatakit-console</c> runs <c>dbdatakit</c>. Any other program is its own service's name.
+    /// </summary>
+    public static string ServiceOf(string program) => program switch
+    {
+        "dbdatakit-console" => "dbdatakit",
+        _ when program.StartsWith("dbdatakit-", StringComparison.Ordinal) => "dbdata" + program["dbdatakit-".Length..],
+        _ => program,
+    };
 
     private static string Valid(string name, string what) =>
         name.Length > 0 && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_') && !char.IsAsciiDigit(name[0])

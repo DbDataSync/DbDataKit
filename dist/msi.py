@@ -219,7 +219,7 @@ def wxs(meta, version, payload):
                                                ignore=False, immediate=True)
         sequence.append(f'<Custom Action="{check_id}" Sequence="1460">{check_condition}</Custom>')
     if meta.get("announces"):
-        # msiexec /i <file>.msi ANNOUNCEURL=http://console:7801: the server then waits in the console's pending list (dbdatakit instance pending); an administrator confirms.
+        # msiexec /i <file>.msi ANNOUNCEURL=http://console:7801: the server then waits in the console's pending list (dbdatakit-console instance pending); an administrator confirms.
         # The variable is shared by the products on the machine, so a removal leaves it, as it leaves the data folders.
         announce_id, announce_condition = powershell("SetAnnounceUrl", _announce_set(), 'ANNOUNCEURL AND NOT Installed', ignore=False, immediate=True)
         sequence.append(f'<Custom Action="{announce_id}" Sequence="1470">{announce_condition}</Custom>')

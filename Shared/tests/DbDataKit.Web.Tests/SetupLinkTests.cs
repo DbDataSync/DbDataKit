@@ -88,7 +88,7 @@ public sealed class SetupLinkTests : IDisposable
     public async Task The_first_run_host_writes_the_link_the_setting_asks_for_and_the_command_that_makes_a_new_one()
     {
         var (users, invites) = Stores();
-        var product = new AuthProduct("DbDataKit", "dbdatakit user invite", "dbdatakit setup link");
+        var product = new AuthProduct("DbDataKit", "dbdatakit-console user invite", "dbdatakit-console setup link");
         var bootstrap = new BootstrapInvite(users, invites, new AuthOptions { Product = product, AdminGroup = "g", NetworkAdmin = AdminNetworkTrust.Disabled },
             new BootstrapInviteLocation(_root, "https://console.example:8480"), NullLogger<BootstrapInvite>.Instance, new SetupLinkSettings(TimeSpan.FromHours(3)));
 
@@ -96,7 +96,7 @@ public sealed class SetupLinkTests : IDisposable
 
         var text = File.ReadAllText(Path.Combine(_root, BootstrapInvite.FileName));
         Assert.Contains("https://console.example:8480/invite#", text);
-        Assert.Contains("`dbdatakit setup link`", text);
+        Assert.Contains("`dbdatakit-console setup link`", text);
         Assert.DoesNotContain("user invite", text);
         var invite = Assert.Single(invites.ListOutstanding());
         Assert.InRange(invite.ExpiresAtUtc - DateTimeOffset.UtcNow, TimeSpan.FromHours(2.9), TimeSpan.FromHours(3.1));

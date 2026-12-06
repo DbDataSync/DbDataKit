@@ -35,7 +35,7 @@ public sealed class CatalogReadTasks(Func<IReadOnlyList<CatalogSource>> sources,
         var task = new PackageTask(Task, new TaskEntry(), Schedule.Interval(settings.Every ?? TimeSpan.FromMinutes(15)), [],
             [new TaskInput(CatalogInput, ProgressType.Text, Required: false, Default: null, Description: "A catalog's name: read that one now. Empty: every external catalog.")],
             [], ProgressDeclaration.Empty, TaskLimits.None, [], []);
-        var manifest = new PackageManifest(Package, "Reads each external report catalog and publishes a snapshot when it changed.", new PackageLaunch(LaunchKind.Executable, Command: "dbdatakit"),
+        var manifest = new PackageManifest(Package, "Reads each external report catalog and publishes a snapshot when it changed.", new PackageLaunch(LaunchKind.Executable, Command: "dbdatakit-console"),
             new BuiltAgainst(RunnerContracts.Dotnet, null, RunnerContracts.Protocol), [task]);
         return PackageManifestWriter.Write(manifest);
     }

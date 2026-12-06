@@ -247,11 +247,11 @@ internal static class Programs
         return path;
     }
 
-    public static string Gateway => Built("DbDataGateway/src/DbDataGateway.Server", "dbdatagateway.dll");
+    public static string Gateway => Built("DbDataGateway/src/DbDataGateway.Server", "dbdatakit-gateway.dll");
 
     public static string Sync => Built("DbDataSync/src/DbDataSync.Cli", "DbDataSync.Cli.dll");
 
-    public static string Runner => Built("DbDataRunner/src/DbDataRunner.Server", "dbdatarunner.dll");
+    public static string Runner => Built("DbDataRunner/src/DbDataRunner.Server", "dbdatakit-runner.dll");
 
     /// <summary>The dbdatastore program as built, the files of the runtime package <c>dbdatastore-runtime</c> in the tests (plan 33 SC24).</summary>
     public static string StoreBuildOutput

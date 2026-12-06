@@ -17,24 +17,26 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 TABLE = pathlib.Path("Shared") / "src" / "DbDataKit.Hosting.Startup" / "SuiteServices.cs"
 
-# public static SuiteService Gateway { get; } = new("dbdatagateway", "DbDataGateway", "<description>", "gateway", 2);
+# public static SuiteService Gateway { get; } = new("dbdatagateway", "dbdatakit-gateway", "DbDataGateway", "<description>", "gateway", 2);
 _ENTRY = re.compile(
     r'public\s+static\s+SuiteService\s+(\w+)\s*\{\s*get;\s*\}\s*=\s*new\(\s*'
-    r'"([a-z][a-z0-9]*)"\s*,\s*"(\w+)"\s*,\s*"([^"\\]+)"\s*,\s*"([a-z][a-z0-9]*)"\s*,\s*(\d+)\s*\)\s*;'
+    r'"([a-z][a-z0-9]*)"\s*,\s*"([a-z][a-z0-9-]*)"\s*,\s*"(\w+)"\s*,\s*"([^"\\]+)"\s*,\s*"([a-z][a-z0-9]*)"\s*,\s*(\d+)\s*\)\s*;'
 )
 
 
 def load(root=ROOT):
-    """The services in start order: [{key, program, windowsName, account, displayName, description, dataFolder, startOrder}]."""
+    """The services in start order: [{key, name, program, windowsName, account, displayName, description, dataFolder, startOrder}]; `name` is the
+    product's id (`dbdatagateway`), `program` what a person types (`dbdatakit-gateway`)."""
     path = pathlib.Path(root) / TABLE
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as e:
         raise SystemExit(f"{path}: the suite's table of services cannot be read ({e})")
     services = []
-    for key, program, windows, description, folder, order in _ENTRY.findall(text):
+    for key, name, program, windows, description, folder, order in _ENTRY.findall(text):
         services.append({
             "key": key,
+            "name": name,
             "program": program,
             "windowsName": windows,
             "account": "NT SERVICE\\" + windows,
@@ -47,12 +49,13 @@ def load(root=ROOT):
     declared = len(re.findall(r"public\s+static\s+SuiteService\s+\w+\s*\{", text))
     if not services or declared != len(services):
         raise SystemExit(f"{path}: read {len(services)} of the {declared} services declared there; "
-                         "each is written new(\"<program>\", \"<WindowsName>\", \"<description>\", \"<folder>\", <order>), the description without quotes")
+                         "each is written new(\"<name>\", \"<program>\", \"<WindowsName>\", \"<description>\", \"<folder>\", <order>), the description without quotes")
     return sorted(services, key=lambda s: s["startOrder"])
 
 
-def by_program(root=ROOT):
-    return {s["program"]: s for s in load(root)}
+def by_name(root=ROOT):
+    """The services by name, the product's id in dist/suite.json and a dist.json (`dbdatagateway`)."""
+    return {s["name"]: s for s in load(root)}
 
 
 def main():

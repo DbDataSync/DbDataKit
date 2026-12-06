@@ -53,7 +53,7 @@ public sealed class RunnerCliTests : IDisposable
         var (output, error) = (new StringWriter(), new StringWriter());
         var exit = await RunnerCli.RunAsync(["package", verb, .. rest], new CliContext(output, error, TextReader.Null));
         Assert.Equal(CliExit.Usage, exit);
-        Assert.Equal($"dbdatarunner package: '{verb}' is not a verb. Run 'dbdatarunner package help' for the list.", error.ToString().Trim());
+        Assert.Equal($"dbdatakit-runner package: '{verb}' is not a verb. Run 'dbdatakit-runner package help' for the list.", error.ToString().Trim());
         Assert.Empty(output.ToString());
         Assert.DoesNotContain(RunnerCli.Router(_ => null).Nouns.Single(n => n.Name == "package").Verbs, v => v.Name == verb);
     }

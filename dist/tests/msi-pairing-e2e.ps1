@@ -42,7 +42,7 @@ function WaitHealthy([string]$exe, [string]$url) {
 Write-Host '=== install the MSIs'
 Msi $ConsoleMsi 'console'
 if ($ProductMsi) { Msi $ProductMsi 'product'; $ProductExe = Join-Path (Join-Path $env:ProgramFiles $ProductDisplayName) $ProductExe }
-$console = Join-Path $consoleDir 'dbdatakit.exe'
+$console = Join-Path $consoleDir 'dbdatakit-console.exe'
 $product = $ProductExe
 Assert (Test-Path $console) "the console is in $consoleDir"
 Assert (Test-Path (Join-Path $consoleDir 'wwwroot\index.html')) 'the console has its web app'

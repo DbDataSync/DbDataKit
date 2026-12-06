@@ -19,16 +19,16 @@ public class WindowsServiceAccountsTests
 
     [Theory]
     // the console, the Runner and the Workspace are registered with their folder on the command line
-    [InlineData("\"C:\\ProgramData\\DbDataKit\\bin\\1\\console\\dbdatakit.exe\" server run --repo C:\\ProgramData\\DbDataKit\\server", "C:\\ProgramData\\DbDataKit\\server", true)]
-    [InlineData("\"C:\\ProgramData\\DbDataKit\\bin\\1\\console\\dbdatakit.exe\" server run --repo C:\\ProgramData\\DbDataKit\\server", "C:\\ProgramData\\DbDataKit\\gateway", false)]
+    [InlineData("\"C:\\ProgramData\\DbDataKit\\bin\\1\\console\\dbdatakit-console.exe\" server run --repo C:\\ProgramData\\DbDataKit\\server", "C:\\ProgramData\\DbDataKit\\server", true)]
+    [InlineData("\"C:\\ProgramData\\DbDataKit\\bin\\1\\console\\dbdatakit-console.exe\" server run --repo C:\\ProgramData\\DbDataKit\\server", "C:\\ProgramData\\DbDataKit\\gateway", false)]
     // the Gateway is registered as `server run` and keeps the folder the environment gives it, else %ProgramData%\DbDataKit\gateway
-    [InlineData("\"C:\\ProgramData\\DbDataKit\\bin\\1\\gateway\\dbdatagateway.exe\" server run", "C:\\ProgramData\\DbDataKit\\gateway", true)]
-    [InlineData("\"C:\\ProgramData\\DbDataKit\\bin\\1\\gateway\\dbdatagateway.exe\" server run", "c:\\programdata\\dbdatakit\\gateway\\", true)]
-    [InlineData("\"C:\\ProgramData\\DbDataKit\\bin\\1\\gateway\\dbdatagateway.exe\" server run", "C:\\ProgramData\\DbDataKit\\server", false)]
-    [InlineData("C:\\Program Files\\DbDataGateway\\dbdatagateway.exe server run", "C:\\ProgramData\\DbDataKit\\gateway", true)]
+    [InlineData("\"C:\\ProgramData\\DbDataKit\\bin\\1\\gateway\\dbdatakit-gateway.exe\" server run", "C:\\ProgramData\\DbDataKit\\gateway", true)]
+    [InlineData("\"C:\\ProgramData\\DbDataKit\\bin\\1\\gateway\\dbdatakit-gateway.exe\" server run", "c:\\programdata\\dbdatakit\\gateway\\", true)]
+    [InlineData("\"C:\\ProgramData\\DbDataKit\\bin\\1\\gateway\\dbdatakit-gateway.exe\" server run", "C:\\ProgramData\\DbDataKit\\server", false)]
+    [InlineData("C:\\Program Files\\DbDataGateway\\dbdatakit-gateway.exe server run", "C:\\ProgramData\\DbDataKit\\gateway", true)]
     // a folder on the command line decides alone
-    [InlineData("\"C:\\x\\dbdatagateway.exe\" server run --Gateway:DataDirectory=D:\\gw", "C:\\ProgramData\\DbDataKit\\gateway", false)]
-    [InlineData("\"C:\\x\\dbdatagateway.exe\" server run --Gateway:DataDirectory=D:\\gw", "D:\\gw", true)]
+    [InlineData("\"C:\\x\\dbdatakit-gateway.exe\" server run --Gateway:DataDirectory=D:\\gw", "C:\\ProgramData\\DbDataKit\\gateway", false)]
+    [InlineData("\"C:\\x\\dbdatakit-gateway.exe\" server run --Gateway:DataDirectory=D:\\gw", "D:\\gw", true)]
     // anything that is not a product of the suite never runs on a folder it does not name
     [InlineData("\"C:\\Windows\\System32\\svchost.exe\" -k netsvcs", "C:\\ProgramData\\DbDataKit\\gateway", false)]
     [InlineData("\"C:\\tools\\notdbdatagateway.exe\" server run", "C:\\ProgramData\\DbDataKit\\gateway", false)]
@@ -38,7 +38,7 @@ public class WindowsServiceAccountsTests
     [Fact]
     public void The_folder_a_service_resolves_follows_its_variables_in_the_products_order()
     {
-        const string gateway = "\"C:\\x\\dbdatagateway.exe\" server run";
+        const string gateway = "\"C:\\x\\dbdatakit-gateway.exe\" server run";
         // DBDATAKIT_DATA (a machine variable, plan 33 SC31) moves every folder; the service's own DBDATAKIT_DATA_GATEWAY wins over it
         Assert.True(WindowsServiceAccounts.RunsOn(gateway, "D:\\data\\gateway", Environment(("DBDATAKIT_DATA", "D:\\data")), ProgramData));
         Assert.False(WindowsServiceAccounts.RunsOn(gateway, "C:\\ProgramData\\DbDataKit\\gateway", Environment(("DBDATAKIT_DATA", "D:\\data")), ProgramData));
@@ -92,7 +92,7 @@ public class WindowsServiceAccountsTests
             // a service of the suite on the directory, as `service install` registers one (the key alone: the service manager does not know it until a restart)
             using (var key = Registry.LocalMachine.CreateSubKey(services + serviceName))
             {
-                key.SetValue("ImagePath", $"\"C:\\x\\dbdatakit.exe\" server run --repo {directory}", RegistryValueKind.ExpandString);
+                key.SetValue("ImagePath", $"\"C:\\x\\dbdatakit-console.exe\" server run --repo {directory}", RegistryValueKind.ExpandString);
                 key.SetValue("ObjectName", "NT AUTHORITY\\LocalService");
             }
 

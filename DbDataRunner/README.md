@@ -3,40 +3,40 @@
 The runner: it schedules and runs the tasks of published packages, each in a process of its own, with retries, time and memory limits, a run history, logs and the progress a task keeps between runs. A package is a manifest (`package/1`: its tasks, schedules, inputs and limits) and its code; the first kind it runs is a compiled .NET project, started through the task host. This is the runner's host: the engine is the library `DbDataKit.Runner` (its README has the rules the engine keeps), the host adds a management API a console pairs with, its own state database, the publish API and its command line. Groups of runners share one state database; the console hosts a copy of the engine too (below).
 
 ```
-dbdatarunner server run [--repo <server directory>] [--listen https://127.0.0.1:7840] [--channels prod,dev] [--group main]
-dbdatarunner server pair --max-role <roles> [--repo <server directory>]
-dbdatarunner pair --host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit setup invite): joins it at the next start; `--no-restart` leaves the installed service running
-dbdatarunner server clients | unpair <client> [--repo <server directory>]
-dbdatarunner package require-signatures [on|off] [--repo <server directory>]
-dbdatarunner package require-trial-run [on|off] [--repo <server directory>]   # require-sandbox-run, the former name, still works and warns
-dbdatarunner package allow-production-binding <package> <slot> <channel> [--confirm] [--revoke] [--note <text>] [--repo <server directory>]
-dbdatarunner package install <manifest.yaml> <directory> [--channel dev] [--repo <server directory>]   # the development path, see below
-dbdatarunner package build <project directory> --out <directory> [--source <feed>]... [--cache <directory>] [--offline] [--locked] [--no-lock-write]   # an integration project into package.yaml and files/, csx without the SDK
-dbdatarunner package test <project directory> [--source <feed>]... [--cache <directory>] [--offline] [--locked] [--no-lock-write]   # build, then run tests/*.csx against the package with RunSimulator
-dbdatarunner tasks list [--repo <server directory>]
-dbdatarunner tasks run <package>/<channel>/<task> [name=value ...] [--dry-run] [--repo <server directory>]
-dbdatarunner tasks pause <package>/<channel>/<task> [--repo <server directory>]
-dbdatarunner tasks resume <package>/<channel>/<task> [--repo <server directory>]
-dbdatarunner label add <label> --instance <id|this> [--repo <server directory>] [--group <name>]
-dbdatarunner label remove <label> --instance <id|this> [--repo <server directory>] [--group <name>]
-dbdatarunner label list [--instance <id|this>] [--repo <server directory>] [--group <name>]
-dbdatarunner lineage graph [--kind <kind>] [--repo <server directory>] [--group <name>]   # the deployment lineage of the group (plan 28c E24): packages, versions, channels, runners, runs; the directory and group are the other local verbs'
-dbdatarunner lineage impact <node> [--depth <n>] [--repo <server directory>] [--group <name>]
-dbdatarunner lineage provenance <node> [--depth <n>] [--repo <server directory>] [--group <name>]
-dbdatarunner lineage where <definition> [--channel <channel>] [--repo <server directory>] [--group <name>]   # where is this deployed: channels, active and previous version, who activated and when, the runners ready or active
-dbdatarunner lineage on <runner> [--repo <server directory>] [--group <name>]   # what is deployed on a runner (an instance id or a host)
-dbdatarunner gateway add <name> --url <https address> --code <pairing code> [--repo <server directory>]   # pair this runner with a serving group (Gateway) as a server client: it then tells the group when a task wrote a dataset (plan 24a UC13); the Gateway's administrator makes the code with `dbdatagateway server pair --max-role publisher`
-dbdatarunner gateway list [--repo <server directory>]   # the serving groups this runner is paired with (`gateways.json` in the directory)
-dbdatarunner gateway remove <name> [--repo <server directory>]
-dbdatarunner lineage runs <definition> <version> [--repo <server directory>] [--group <name>]   # the runs that named a version
-dbdatarunner runs list [--package <name>] [--channel <name>] [--task <name>] [--outcome <outcome>] [--limit <n>] [--repo <server directory>]
-dbdatarunner state show [--offline] [--engine mssql|postgres] [--repo <server directory>]    # the state database: engine, namespaces, module versions, pending migrations; creates nothing
-dbdatarunner state test [--engine mssql|postgres] [--repo <server directory>]                  # opens it read-only and checks rights, engine version and clashes; stops at the first failure with the fix
-dbdatarunner state grants [--login <database role or user>] [--migrate] [--engine mssql|postgres] [--repo <server directory>]
-dbdatarunner state init|export|import|verify|move ...   # the shared verbs over the `state:` section of `server.yaml` (plan 29b C07); `move` also takes `--to-sqlite <file>`
-dbdatarunner service install|uninstall|status|start|stop|restart|check|unit
-dbdatarunner cert show|ensure|check|renew [--repo <server directory>]
-dbdatarunner health check [--url <url>] [--repo <server directory>]
+dbdatakit-runner server run [--repo <server directory>] [--listen https://127.0.0.1:7840] [--channels prod,dev] [--group main]
+dbdatakit-runner server pair --max-role <roles> [--repo <server directory>]
+dbdatakit-runner pair --host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` leaves the installed service running
+dbdatakit-runner server clients | unpair <client> [--repo <server directory>]
+dbdatakit-runner package require-signatures [on|off] [--repo <server directory>]
+dbdatakit-runner package require-trial-run [on|off] [--repo <server directory>]   # require-sandbox-run, the former name, still works and warns
+dbdatakit-runner package allow-production-binding <package> <slot> <channel> [--confirm] [--revoke] [--note <text>] [--repo <server directory>]
+dbdatakit-runner package install <manifest.yaml> <directory> [--channel dev] [--repo <server directory>]   # the development path, see below
+dbdatakit-runner package build <project directory> --out <directory> [--source <feed>]... [--cache <directory>] [--offline] [--locked] [--no-lock-write]   # an integration project into package.yaml and files/, csx without the SDK
+dbdatakit-runner package test <project directory> [--source <feed>]... [--cache <directory>] [--offline] [--locked] [--no-lock-write]   # build, then run tests/*.csx against the package with RunSimulator
+dbdatakit-runner tasks list [--repo <server directory>]
+dbdatakit-runner tasks run <package>/<channel>/<task> [name=value ...] [--dry-run] [--repo <server directory>]
+dbdatakit-runner tasks pause <package>/<channel>/<task> [--repo <server directory>]
+dbdatakit-runner tasks resume <package>/<channel>/<task> [--repo <server directory>]
+dbdatakit-runner label add <label> --instance <id|this> [--repo <server directory>] [--group <name>]
+dbdatakit-runner label remove <label> --instance <id|this> [--repo <server directory>] [--group <name>]
+dbdatakit-runner label list [--instance <id|this>] [--repo <server directory>] [--group <name>]
+dbdatakit-runner lineage graph [--kind <kind>] [--repo <server directory>] [--group <name>]   # the deployment lineage of the group (plan 28c E24): packages, versions, channels, runners, runs; the directory and group are the other local verbs'
+dbdatakit-runner lineage impact <node> [--depth <n>] [--repo <server directory>] [--group <name>]
+dbdatakit-runner lineage provenance <node> [--depth <n>] [--repo <server directory>] [--group <name>]
+dbdatakit-runner lineage where <definition> [--channel <channel>] [--repo <server directory>] [--group <name>]   # where is this deployed: channels, active and previous version, who activated and when, the runners ready or active
+dbdatakit-runner lineage on <runner> [--repo <server directory>] [--group <name>]   # what is deployed on a runner (an instance id or a host)
+dbdatakit-runner gateway add <name> --url <https address> --code <pairing code> [--repo <server directory>]   # pair this runner with a serving group (Gateway) as a server client: it then tells the group when a task wrote a dataset (plan 24a UC13); the Gateway's administrator makes the code with `dbdatakit-gateway server pair --max-role publisher`
+dbdatakit-runner gateway list [--repo <server directory>]   # the serving groups this runner is paired with (`gateways.json` in the directory)
+dbdatakit-runner gateway remove <name> [--repo <server directory>]
+dbdatakit-runner lineage runs <definition> <version> [--repo <server directory>] [--group <name>]   # the runs that named a version
+dbdatakit-runner runs list [--package <name>] [--channel <name>] [--task <name>] [--outcome <outcome>] [--limit <n>] [--repo <server directory>]
+dbdatakit-runner state show [--offline] [--engine mssql|postgres] [--repo <server directory>]    # the state database: engine, namespaces, module versions, pending migrations; creates nothing
+dbdatakit-runner state test [--engine mssql|postgres] [--repo <server directory>]                  # opens it read-only and checks rights, engine version and clashes; stops at the first failure with the fix
+dbdatakit-runner state grants [--login <database role or user>] [--migrate] [--engine mssql|postgres] [--repo <server directory>]
+dbdatakit-runner state init|export|import|verify|move ...   # the shared verbs over the `state:` section of `server.yaml` (plan 29b C07); `move` also takes `--to-sqlite <file>`
+dbdatakit-runner service install|uninstall|status|start|stop|restart|check|unit
+dbdatakit-runner cert show|ensure|check|renew [--repo <server directory>]
+dbdatakit-runner health check [--url <url>] [--repo <server directory>]
 ```
 
 ## The server's directory
@@ -63,7 +63,7 @@ SQLite in `state.db` by default, and on a server engine when the shared `state:`
 
 A package reaches a runner through the console. The Workspace publishes a project's build to a Runner it manages, and "Publish a package from files" on the Runner's Packages screen publishes a folder that holds a `package.yaml` and the files it launches. The console makes the runner's publish calls through its relay, as the signed-in administrator. It asks the runner for every file's hash (`HEAD /api/v1/artifacts/<sha256>`), uploads only the files the runner does not have (`PUT`, streamed, one file at a time), then publishes the version in one call (`PUT /api/v1/definitions/integration/<name>`). A second publish with one changed file sends one file. A staged version is stored without being served: it is not scheduled or run until an administrator activates it.
 
-A program that publishes for itself is paired with the runner as a **Publisher**: the administrator makes a single-use code with `dbdatarunner server pair --max-role publisher`, and the program pairs with it through the client library `DbDataKit.Runner.Client` (`RunnerPublishClient`). The certificate is pinned; the signing key is kept in the encrypted secret store of the client directory (`DBDATAKIT_RUNNER_CLIENT_DIR`).
+A program that publishes for itself is paired with the runner as a **Publisher**: the administrator makes a single-use code with `dbdatakit-runner server pair --max-role publisher`, and the program pairs with it through the client library `DbDataKit.Runner.Client` (`RunnerPublishClient`). The certificate is pinned; the signing key is kept in the encrypted secret store of the client directory (`DBDATAKIT_RUNNER_CLIENT_DIR`).
 
 The `dbdatarunner` command line does not publish or promote a package; the console deploys it.
 
@@ -79,7 +79,7 @@ After a publish with `serve` (the default of a published version is `stage`; `pa
 
 ## Packages: `package install` is the development path
 
-`dbdatarunner package install <manifest.yaml> <directory> --channel dev` is the same code in process, without HTTP or pairing: it reads a `package/1` manifest and a directory of files (the published output of a .NET project, for instance), checks the manifest with the manifest's own validator, stores the files and makes the version active on the channel in the runner's own state, and replaces that channel's task schedule with the manifest's tasks. Installing the same content again changes nothing; changed content is the next version, which the scheduler switches to between runs. It needs the server's directory, not the server: it can run before the first start. The launch assembly must be among the files.
+`dbdatakit-runner package install <manifest.yaml> <directory> --channel dev` is the same code in process, without HTTP or pairing: it reads a `package/1` manifest and a directory of files (the published output of a .NET project, for instance), checks the manifest with the manifest's own validator, stores the files and makes the version active on the channel in the runner's own state, and replaces that channel's task schedule with the manifest's tasks. Installing the same content again changes nothing; changed content is the next version, which the scheduler switches to between runs. It needs the server's directory, not the server: it can run before the first start. The launch assembly must be among the files.
 
 The runner serves the channels `prod` and `dev` by default (`--channels`, or `DBDATAKIT_RUNNER_CHANNELS`, to change that); a task on another channel is stored but not scheduled.
 
@@ -134,7 +134,7 @@ tasks:
 
 The Runner queues a dry run only of a task that declares it. A task that does not would ignore the word `dbdatakit.dry_run` and run for real, writing what it writes. So the Runner refuses the dry run before anything is queued:
 
-- `dbdatarunner tasks run sample/dev/drain --dry-run` exits 1 with: ``sample/dev/drain does not declare a dry run (`capabilities: [dry-run]` in its package's manifest): it would run for real and write what it writes. It was not started; run it without the dry run, or run a task that has one.``
+- `dbdatakit-runner tasks run sample/dev/drain --dry-run` exits 1 with: ``sample/dev/drain does not declare a dry run (`capabilities: [dry-run]` in its package's manifest): it would run for real and write what it writes. It was not started; run it without the dry run, or run a task that has one.``
 - `POST /api/v1/tasks/sample/dev/drain/run` with `{"dry_run": true}` answers 400 with the same text.
 - The refusal is audited as `runner.task.run`, outcome refused.
 - A task the Runner does not have is answered as unknown (404 on the API), as without the dry run.
@@ -256,10 +256,10 @@ Runners on Linux.
 A Runner group has one outbound list: the places the Runner server's own process may connect to. The list is kept in the group's state, so every instance of the group checks the same list. An administrator edits it in the console, on the Runner's Packages page (the card **Outbound list**), or with a command for a scripted install:
 
 ```
-dbdatarunner outbound set https://gateway.internal:8443 tcp://sql01.internal:1433
-dbdatarunner outbound show
-dbdatarunner outbound set --none      # only the destinations the service adds itself
-dbdatarunner outbound clear           # no list: the server connects anywhere
+dbdatakit-runner outbound set https://gateway.internal:8443 tcp://sql01.internal:1433
+dbdatakit-runner outbound show
+dbdatakit-runner outbound set --none      # only the destinations the service adds itself
+dbdatakit-runner outbound clear           # no list: the server connects anywhere
 ```
 
 - The group has no list: the server connects anywhere.
@@ -362,7 +362,7 @@ The Runner starts such a task only on a request the console signed after a perso
 
 The audit entry of an approved run names the person who approved (`approved_by`) and the SHA-256 of the statements they approved (`statements_sha256`), never the statements or the input values. An approval for other inputs, another task or another version, one signed by a key the Runner does not know, and one used before are refused.
 
-Example: an author approves the plan of an `apply_plan` task in the console. The console signs the request and the Runner queues the run. Pressing Run now on the Runner's task page is not possible, and `dbdatarunner tasks run orders-ops/prod/apply_plan` answers that the task starts only from the console.
+Example: an author approves the plan of an `apply_plan` task in the console. The console signs the request and the Runner queues the run. Pressing Run now on the Runner's task page is not possible, and `dbdatakit-runner tasks run orders-ops/prod/apply_plan` answers that the task starts only from the console.
 
 ## What an operator answers
 
@@ -384,7 +384,7 @@ At start it listens on the socket its tasks use, registers an instance in the `r
 
 ## In a service
 
-`dbdatarunner service install` registers `server run` with Windows (as `NT SERVICE\DbDataRunner`, the low-privilege account every task then runs as) or prints a hardened systemd unit with `service unit`; its directory is then `%ProgramData%\DbDataKit\runner` (`/var/lib/dbdatakit/runner` for the Linux unit). `dbdatarunner server pair --max-role admin` makes the code a console pairs with.
+`dbdatakit-runner service install` registers `server run` with Windows (as `NT SERVICE\DbDataRunner`, the low-privilege account every task then runs as) or prints a hardened systemd unit with `service unit`; its directory is then `%ProgramData%\DbDataKit\runner` (`/var/lib/dbdatakit/runner` for the Linux unit). `dbdatakit-runner server pair --max-role admin` makes the code a console pairs with.
 
 ## Groups, labels and routing
 
@@ -406,14 +406,14 @@ An **integration** is a package of the kind `integration` (the kind every packag
 | Deployment lineage of packages, versions, channels, runners and runs | Lineage nodes for outside systems ("read from" and "wrote to" calls); landing helpers (staging tables through `DbDataKit.Transfer`, DbDataStore rows through its API, documents); change detection as a library; dry runs; project templates |
 | Posture choices and per-channel connection bindings | The rule that an outbound step in a non-production channel uses that channel's connection or is refused |
 
-**[`docs/integrations.md`](../docs/integrations.md) is the one page for integrations** (what one is, the package kinds, the manifest, authoring, build and test, publish, and what is built per part). A csx integration (C# files with `#r "nuget:"` lines) is built and tested with `dbdatarunner package build` and `package test`, which need only the .NET runtime, not the SDK; a compiled .NET project needs the SDK. Both are authored in a workspace as an `integration` project (IX20, IX24), or built with `package build --out` and published from a folder with "Publish a package from files" on the Runner's Packages screen.
+**[`docs/integrations.md`](../docs/integrations.md) is the one page for integrations** (what one is, the package kinds, the manifest, authoring, build and test, publish, and what is built per part). A csx integration (C# files with `#r "nuget:"` lines) is built and tested with `dbdatakit-runner package build` and `package test`, which need only the .NET runtime, not the SDK; a compiled .NET project needs the SDK. Both are authored in a workspace as an `integration` project (IX20, IX24), or built with `package build --out` and published from a folder with "Publish a package from files" on the Runner's Packages screen.
 
 ## What a task reports it read and wrote
 
 A task says what it touched with the `DbDataKit.Jobs` library's `run.Lineage(reads, writes)`: plain strings, kept per task in the runner's state (`task_lineage` of the `runner` module: one row per task, direction and name, with the run that said it last; a rerun adds no row). Two kinds of line have a meaning (plan 27a IX12, plan 24a UC13):
 
-- `external://<kind>/<name>` (for example `external://http-api/crm`, `external://sftp/exports`): an outside system. `GET /api/v1/lineage` (and `dbdatarunner lineage graph`) lays a job node under the task's package and an outside-system node for each one, so `lineage provenance` of a table the task wrote shows the API upstream. A task whose systems would close a circle with another's is left out and named in `problems`.
-- a dataset identity (`engine://server/database.schema.table`, what `LineageIdentity.Dataset` gives): when the run ends, the runner tells the serving groups it is paired with (`dbdatarunner gateway add`, the console's Link, or `POST /api/v1/gateways`) that the dataset changed, so a Gateway empties the cached answers that read it. The runner signs the message as itself with the role Publisher; a failed delivery never changes the run; with no pairing nothing is sent.
+- `external://<kind>/<name>` (for example `external://http-api/crm`, `external://sftp/exports`): an outside system. `GET /api/v1/lineage` (and `dbdatakit-runner lineage graph`) lays a job node under the task's package and an outside-system node for each one, so `lineage provenance` of a table the task wrote shows the API upstream. A task whose systems would close a circle with another's is left out and named in `problems`.
+- a dataset identity (`engine://server/database.schema.table`, what `LineageIdentity.Dataset` gives): when the run ends, the runner tells the serving groups it is paired with (`dbdatakit-runner gateway add`, the console's Link, or `POST /api/v1/gateways`) that the dataset changed, so a Gateway empties the cached answers that read it. The runner signs the message as itself with the role Publisher; a failed delivery never changes the run; with no pairing nothing is sent.
 
 Any other text is the task's own name for a table: it is kept and is not a node.
 

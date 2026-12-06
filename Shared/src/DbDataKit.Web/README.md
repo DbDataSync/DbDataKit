@@ -44,7 +44,7 @@ A client is a console, another server or a command line (`ClientKind`); the serv
 
 A server joins a console with a single-use token the console made for it (`docs/install.md`, "Pairing"). This library has both halves of the
 exchange, the token table, the servers' `pair` command and their join step. The console maps the join route and makes tokens with
-`dbdatakit setup invite` and its Add a server screen (`/api/join-tokens`: make one, list the waiting ones, cancel one); the Gateway, the Runner and
+`dbdatakit-console setup invite` and its Add a server screen (`/api/join-tokens`: make one, list the waiting ones, cancel one); the Gateway, the Runner and
 the Workspace have the `pair` command and run the join step at their start.
 
 **The token.** `JoinTokens.Mint(scope, madeBy)` makes 128 random bits, written as 26 lower-case letters and digits, for one product, a role
@@ -117,7 +117,7 @@ the callback), adds the console as a paired client, keeps the console's address 
 start stops and `startup-failure-<program>.txt` names the console and what it said.
 
 ```
-$ dbdatarunner pair --host https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c...
+$ dbdatakit-runner pair --host https://console.example.com:7800 --token k7d2mq4x5vbn6r3ta2wq4zj7pa --console-thumbprint sha256:3f0c...
 Wrote the join request /var/lib/dbdatakit/runner/join-request.yaml; the server joins https://console.example.com:7800 at its next start.
 Restarted the service; waiting for it to join ...
 Joined https://console.example.com:7800.
@@ -186,7 +186,7 @@ The start refuses the flag at the folder step, naming it, when a listener is not
 process runs as a Windows service or a systemd unit (`DevelopmentFlag` in `DbDataKit.Hosting.Startup`). Example of a refusal:
 
 ```
-$ dbdatarunner server run --repo ~/dev/runner --listen https://0.0.0.0:7840 --development
+$ dbdatakit-runner server run --repo ~/dev/runner --listen https://0.0.0.0:7840 --development
 The start failed at the folder step: The server would listen on https://0.0.0.0:7840, which is not a loopback address. The flag --development
 makes every request without credentials the development administrator, so it is for a server on this machine only. Start the server without
 --development, or run it from a shell with every listener on 127.0.0.1, ::1 or localhost. The full reason is in ...

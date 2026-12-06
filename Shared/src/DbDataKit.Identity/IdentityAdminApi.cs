@@ -15,7 +15,7 @@ public sealed record IdentityAdminResult(int Status, JsonNode Body)
 
 /// <summary>
 /// The identity home's admin API: the calls the screens make to administer people, groups, role assignments, app clients, external group and attribute mappings, access tokens and service accounts, on the
-/// management API of whatever hosts the home (the Gateway's management listener, <c>dbdatakit identity run</c>'s), under <see cref="Prefix"/>. A console pairs with that host like any server and shows
+/// management API of whatever hosts the home (the Gateway's management listener, <c>dbdatakit-console identity run</c>'s), under <see cref="Prefix"/>. A console pairs with that host like any server and shows
 /// the screens through its relay. Each call runs one of the home's operations (<see cref="IdentityOperations"/>) through the host's pipeline as the person the console's token names: the route turns
 /// the request into the operation's input and its output into the answer the screens read, and checks no role. A call without the role reaches the operation, which refuses it with the sentence an
 /// agent's call gets, and the host's audit records the refusal. Transport-agnostic: a host passes the method, the path below the prefix, the body and the caller.

@@ -90,7 +90,7 @@ public sealed class StartupContext
             return;
         }
 
-        var warning = $"Warning: {Service.Program} skips the folder permissions check ({skip.Source}): the data folder '{folder}' is used whatever its "
+        var warning = $"Warning: {Service.Name} skips the folder permissions check ({skip.Source}): the data folder '{folder}' is used whatever its "
                       + "owner and access list. "
                       + (problems.Count > 0
                           ? $"The check would refuse it: {string.Join(" ", problems)}"

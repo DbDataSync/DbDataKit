@@ -11,7 +11,7 @@ import { scratchDirectory, upgradeRunner } from '../playwright.config'
 // swap, health, rollback) needs a service, so it is the library's tests (`DbDataKit.Upgrade.Tests`), not this story.
 // Sorts after `identity-home` (it invites an administrator, which uses the first-run invitation up): see docs/ci-lessons.md.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit.dll')
+const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
 const serverName = 'Upgrade runner'
 const mirror = upgradeRunner.mirror
 const newest = '2099.1.1.1200'

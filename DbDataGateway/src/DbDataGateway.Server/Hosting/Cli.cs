@@ -7,12 +7,12 @@ using DbDataGateway.Server.Configuration;
 namespace DbDataGateway.Server.Hosting;
 
 /// <summary>
-/// The command line: <c>dbdatagateway &lt;noun&gt; &lt;verb&gt;</c>, the grammar every DbData product shares (plan 13, W4). There is no default command: <c>server run</c> runs the gateway,
+/// The command line: <c>dbdatakit-gateway &lt;noun&gt; &lt;verb&gt;</c>, the grammar every DbData product shares (plan 13, W4). There is no default command: <c>server run</c> runs the gateway,
 /// which is what the Windows service, the systemd unit and the container run.
 /// </summary>
 public static class Cli
 {
-    public const string Program = "dbdatagateway";
+    public const string Program = "dbdatakit-gateway";
 
     public static Task<int> RunAsync(string[] args) => RunAsync(args, CliContext.Console());
 
@@ -36,7 +36,7 @@ public static class Cli
             args => args.Get("repo") is { Length: > 0 } repo ? Path.GetFullPath(repo) : GatewayConfigFile.ResolveDataDirectory(),
             async _ =>
             {
-                var (registered, problem) = await DbDataKit.Hosting.Cli.ServiceRestarter.RestartAsync(GatewayHost.RegistrationName, DbDataKit.Hosting.Startup.SuiteServices.Gateway.Program);
+                var (registered, problem) = await DbDataKit.Hosting.Cli.ServiceRestarter.RestartAsync(GatewayHost.RegistrationName, DbDataKit.Hosting.Startup.SuiteServices.Gateway.Name);
                 return new DbDataKit.Web.Trust.ServiceRestartResult(registered, problem);
             })),
         CertNoun(),
@@ -109,7 +109,7 @@ public static class Cli
         // --repo names the data folder, as for the other commands; the host reads it as the setting Gateway:DataDirectory
         if (GatewayConfigFile.RepoAsDataDirectory(args) is not { } withFolder)
         {
-            await context.Error.WriteLineAsync("--repo needs the data folder after it: dbdatagateway server run --repo <folder>.");
+            await context.Error.WriteLineAsync("--repo needs the data folder after it: dbdatakit-gateway server run --repo <folder>.");
             return CliExit.Usage;
         }
         args = withFolder;
@@ -264,7 +264,7 @@ public static class Cli
         Service("stop", "Stop the service", EffectClass.TargetWrites, "[--name N]"),
         Service("restart", "Stop and start the service", EffectClass.TargetWrites, "[--name N]"),
         Service("check", "Check the registration, the account and the directory permissions", EffectClass.OfflineOnly, "[--name N]"),
-        Service("unit", "Print a hardened systemd unit that runs 'server run'", EffectClass.OfflineOnly, "[--name N] [--exec /path/to/dbdatagateway]"),
+        Service("unit", "Print a hardened systemd unit that runs 'server run'", EffectClass.OfflineOnly, "[--name N] [--exec /path/to/dbdatakit-gateway]"),
     ]);
 
     private static Verb Service(string name, string summary, EffectClass effect, string usage) =>

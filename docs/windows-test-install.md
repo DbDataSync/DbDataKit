@@ -42,7 +42,7 @@ The services run from a copy of the programs in `C:\ProgramData\DbDataKit\bin\<v
 
 Open the setup link (`https://localhost:7800/invite#<code>`) in a browser on the machine and register a passkey: you are the first administrator. The
 browser warns about the certificate, because the console made a self-signed one. Accept it for `localhost`. The link works once and ends after 24 hours;
-`dbdatakit setup link` makes a new one.
+`dbdatakit-console setup link` makes a new one.
 
 To open the console from another machine, use the machine's name instead of `localhost` both in that command and in the browser.
 
@@ -51,7 +51,7 @@ To open the console from another machine, use the machine's name instead of `loc
 ## 3. Check the servers
 
 ```powershell
-dbdatakit instance list
+dbdatakit-console instance list
 Get-Service DbDataKit, DbDataGateway, DbDataRunner, DbDataWorkspace
 ```
 
@@ -78,8 +78,8 @@ Each task below names where its full description lives. The console's **Docs** h
 
 | # | Service | Task | Pass when | Details |
 | --- | --- | --- | --- | --- |
-| 4.3 | Gateway | Add `demo` as a `sqlserver` data source (the Gateway's **Data sources** screen, or `server.yaml` as the Gateway README describes) open to everyone for this test (`everyone: true`; a source that names no group and is not open is refused), make a service account and token (`dbdatagateway identity service-account-add --name me`, then `identity token-create --account me --name test`), and query it | `dbdatagateway query run --insecure --user <account> --password <token> --datasource demo --sql "SELECT count(*) FROM dbo.orders"` prints 5 | `DbDataGateway/README.md` ("Quick start", "Data sources") |
-| 4.5 | Workspace | `dbdataworkspace project create hello --kind app`, then open the Workspace from **Servers** and edit, commit and merge a file of a workspace of `hello` | the commit is on the project's main branch | `DbDataWorkspace/README.md` |
+| 4.3 | Gateway | Add `demo` as a `sqlserver` data source (the Gateway's **Data sources** screen, or `server.yaml` as the Gateway README describes) open to everyone for this test (`everyone: true`; a source that names no group and is not open is refused), make a service account and token (`dbdatakit-gateway identity service-account-add --name me`, then `identity token-create --account me --name test`), and query it | `dbdatakit-gateway query run --insecure --user <account> --password <token> --datasource demo --sql "SELECT count(*) FROM dbo.orders"` prints 5 | `DbDataGateway/README.md` ("Quick start", "Data sources") |
+| 4.5 | Workspace | `dbdatakit-workspace project create hello --kind app`, then open the Workspace from **Servers** and edit, commit and merge a file of a workspace of `hello` | the commit is on the project's main branch | `DbDataWorkspace/README.md` |
 | 4.6 | Runner | Open the Runner from **Servers** and look at its packages, channels and runs | the Runner's pages open and say what it serves (none yet) | `DbDataRunner/README.md` |
 
 ### 4b. Build and Sync authored in the Workspace

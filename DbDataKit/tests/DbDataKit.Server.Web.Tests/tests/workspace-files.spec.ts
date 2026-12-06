@@ -9,7 +9,7 @@ import { scratchDirectory, workspaceEditServer } from '../playwright.config'
 // refused as they type), edits it in the code editor and saves, reads what changed side by side, commits, moves the file, sees the server's own words for a push (the project has no git remote), commits again and merges: the project's own copy
 // then holds the file and the workspace is gone. Everything goes through the console's relay as the signed-in administrator. It invites an administrator, so it sorts after identity-home, which needs a console with no user.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit.dll')
+const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
 const name = 'Workspace files e2e'
 
 async function signInAsAdmin(page: Page, context: BrowserContext, baseURL: string) {

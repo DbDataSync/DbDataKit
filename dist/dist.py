@@ -50,7 +50,7 @@ def service_of(meta, path, services=None):
     service = meta.get("service")
     if not service:
         return
-    services = suite_services.by_program() if services is None else services
+    services = suite_services.by_name() if services is None else services
     suite = services.get(meta["product"])
     if suite:
         if service.get("name") not in (None, suite["windowsName"]):
@@ -260,7 +260,7 @@ def suite_notes(members):
             f"{n}. Pair {_alias(meta)}: run '{_alias(meta)} server pair --max-role {_PAIR_ROLES.get(meta['product'], _PAIR_ROLES_DEFAULT)}' (it prints a single-use code), then "
             f"'{console} instance add {target} --code <code> --name {meta['product']}'{note}."
         )
-    lines.append("The first administrator opens the setup link the console wrote to %ProgramData%\\DbDataKit\\server\\FIRST-RUN.txt; 'dbdatakit setup link' on the machine prints a new one.")
+    lines.append("The first administrator opens the setup link the console wrote to %ProgramData%\\DbDataKit\\server\\FIRST-RUN.txt; 'dbdatakit-console setup link' on the machine prints a new one.")
     return "\n".join(lines)
 
 

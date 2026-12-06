@@ -58,7 +58,7 @@ public class DetectorTests
         => Assert.Equal(InstallMethod.Archive, InstallMethodDetector.Detect(E(@"C:\apps\x\x.exe", env: new() { ["DOTNET_RUNNING_IN_CONTAINER"] = "false" })).Method);
 
     [Theory]
-    [InlineData(@"C:\Program Files\DbDataGateway\versions\1.4.0\dbdatagateway.exe")]
+    [InlineData(@"C:\Program Files\DbDataGateway\versions\1.4.0\dbdatakit-gateway.exe")]
     [InlineData("/opt/dbdatagateway/versions/1.4.0-beta.1/dbdatagateway")]
     public void ServiceSwap(string p) => Assert.Equal(InstallMethod.ServiceSwap, InstallMethodDetector.Detect(E(p)).Method);
 

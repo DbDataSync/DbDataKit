@@ -4,7 +4,7 @@ namespace DbDataWorkspace.Tests;
 
 /// <summary>
 /// Stand-ins for the two programs the <c>integration</c> kind runs (plan 27a IX20), shell scripts that answer the way the real ones do, so the Workspace's tests need neither a Runner build nor an SDK. <see cref="Runner"/> is
-/// <c>dbdatarunner package build|test</c> with <c>--format json</c>: a source file holding <c>BROKEN</c> does not compile (finding with file and line), a test file holding <c>FAILING</c> fails, otherwise <c>build --out</c> writes
+/// <c>dbdatakit-runner package build|test</c> with <c>--format json</c>: a source file holding <c>BROKEN</c> does not compile (finding with file and line), a test file holding <c>FAILING</c> fails, otherwise <c>build --out</c> writes
 /// <c>package.yaml</c> (the project's own) and <c>files/bin/&lt;name&gt;.dll</c>. <see cref="Dotnet"/> is <c>dotnet --list-sdks</c> and <c>dotnet publish -o</c>. The real tool is the test of <c>DBDATAKIT_TEST_DBDATARUNNER</c>.
 /// </summary>
 internal static class FakeIntegrationTools

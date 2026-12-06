@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  `dbdatakit setup single-server` on a real Windows machine (docs/install.md, "Setting up one machine, or inviting another"), from the dry run's zips,
+  `dbdatakit-console setup single-server` on a real Windows machine (docs/install.md, "Setting up one machine, or inviting another"), from the dry run's zips,
   extracted as a person would, with no Scoop and no MSI: each member's win-x64 zip in a folder of its own under one program folder
   (%ProgramFiles%\DbDataKit\console, gateway, runner, workspace). It checks that:
   - one run registers, starts and joins every service: four progress lines reach their last stage, each service runs as NT SERVICE\<name> from its
@@ -39,13 +39,13 @@ $services = @(
 function Assert([bool]$condition, [string]$message) { if (-not $condition) { throw "FAILED: $message" } else { Write-Host "ok: $message" } }
 function Heading([string]$text) { Write-Host "=== $text" }
 $step = 0
-# `dbdatakit setup single-server` with the given arguments, its output written to a file and shown; returns the exit code and the text
+# `dbdatakit-console setup single-server` with the given arguments, its output written to a file and shown; returns the exit code and the text
 function Setup([string]$name, [string[]]$arguments) {
   $script:step++
   $file = Join-Path $log ("{0:00}-{1}.txt" -f $script:step, $name)
   $old = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
-  try { & (Join-Path $programs 'console\dbdatakit.exe') setup single-server @arguments *>&1 | Tee-Object -FilePath $file | Out-Host; $code = $LASTEXITCODE }
+  try { & (Join-Path $programs 'console\dbdatakit-console.exe') setup single-server @arguments *>&1 | Tee-Object -FilePath $file | Out-Host; $code = $LASTEXITCODE }
   finally { $ErrorActionPreference = $old }
   if (-not (Test-Path -LiteralPath $file)) { New-Item -ItemType File -Path $file | Out-Null }
   return [pscustomobject]@{ Code = $code; Text = (Get-Content $file -Raw) }

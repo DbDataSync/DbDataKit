@@ -148,7 +148,7 @@ jobs:
           mkdir "$RUNNER_TEMP/zip-smoke"
           unzip -q "assets/dbdatakit-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
           test -f "$RUNNER_TEMP/zip-smoke/wwwroot/index.html"
-          "$RUNNER_TEMP/zip-smoke/dbdatakit" help | grep -q 'Usage: dbdatakit'
+          "$RUNNER_TEMP/zip-smoke/dbdatakit-console" help | grep -q 'Usage: dbdatakit-console'
       - uses: ./.github/actions/build-msi
         with:
           product: dbdatakit
@@ -509,7 +509,7 @@ jobs:
           path: ${{ runner.temp }}/suite-scoop/logs/*.txt
 
   suite-single-server-windows:
-    # `dbdatakit setup single-server` on a real Windows machine from this dry run's zips, extracted with no Scoop and no MSI: every service registered as
+    # `dbdatakit-console setup single-server` on a real Windows machine from this dry run's zips, extracted with no Scoop and no MSI: every service registered as
     # NT SERVICE\<name>, started and joined, the program folders closed to writes by Users, a second run with nothing to do, a failed start (a held port)
     # printed and named and finished by the next run, the switch on each registered command line, and --stop (dist/tests/suite-single-server-e2e.ps1).
     # Written without a Windows machine: its first run is its proof.
@@ -530,7 +530,7 @@ jobs:
         with:
           pattern: release-*
           path: release
-      - name: Set up the machine with dbdatakit setup single-server
+      - name: Set up the machine with dbdatakit-console setup single-server
         shell: pwsh
         run: ./dist/tests/suite-single-server-e2e.ps1 -Packages "$PWD\release" -Version "${{ needs.guard.outputs.version }}"
       - uses: actions/upload-artifact@v7
@@ -561,5 +561,5 @@ jobs:
           path: release
       - name: Install, start and check the four services with install.sh --system
         run: dist/tests/suite-systemd-e2e.sh "$PWD/release" "${{ needs.guard.outputs.version }}"
-      - name: Set up the machine with dbdatakit setup single-server (registered, joined, a failed start named, --stop)
+      - name: Set up the machine with dbdatakit-console setup single-server (registered, joined, a failed start named, --stop)
         run: dist/tests/suite-single-server-e2e.sh

@@ -29,12 +29,12 @@ RETIRED = [
     (r"\bdbdatasync(?:\.exe)?\s+serve\b", "dbdatasync server run"),
     (r"\bdbdatasync(?:\.exe)?\s+setup\b", "dbdatasync server setup"),
     (r"\bdbdatasync(?:\.exe)?\s+config\s+(cert|secret|library|driver)\b", "dbdatasync <cert|secret|library|driver> ... (no longer under config)"),
-    (r"\bdbdatagateway(?:\.exe)?\s+(?:hash-password|secret\s+hash)\b", "a home token: dbdatagateway identity service-account-add / token-create (Gateway has no users of its own to hash a password for)"),
-    (r"\bdbdatagateway(?:\.exe)?\s+protect-secret\b", "dbdatagateway secret protect"),
-    (r"\bdbdatagateway(?:\.exe)?\s+(install|uninstall)\b", "dbdatagateway service install|uninstall"),
-    (r"\bdbdatagateway(?:\.exe)?\s+query(?!\s+run)\b", "dbdatagateway query run"),
-    (r"\bdbdatagateway(?:\.exe)?\s+--healthcheck\b", "dbdatagateway health check"),
-    (r"\bDbDataGateway(?:\.Worker)?\.exe\b", "dbdatagateway.exe / dbdatagateway-worker.exe (lower case)"),
+    (r"\bdbdatagateway(?:\.exe)?\s+(?:hash-password|secret\s+hash)\b", "a home token: dbdatakit-gateway identity service-account-add / token-create (Gateway has no users of its own to hash a password for)"),
+    (r"\bdbdatagateway(?:\.exe)?\s+protect-secret\b", "dbdatakit-gateway secret protect"),
+    (r"\bdbdatagateway(?:\.exe)?\s+(install|uninstall)\b", "dbdatakit-gateway service install|uninstall"),
+    (r"\bdbdatagateway(?:\.exe)?\s+query(?!\s+run)\b", "dbdatakit-gateway query run"),
+    (r"\bdbdatagateway(?:\.exe)?\s+--healthcheck\b", "dbdatakit-gateway health check"),
+    (r"\bDbDataGateway(?:\.Worker)?\.exe\b", "dbdatakit-gateway.exe / dbdatagateway-worker.exe (lower case)"),
 ]
 
 # Words no tracked file may contain, in any case, alone or inside an identifier, with the word to use instead.

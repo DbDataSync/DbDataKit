@@ -221,8 +221,20 @@ public sealed class StateInitTests : IDisposable
         Assert.Equal("dbdatakit_workspace_main", StateLogins.Name("dbdataworkspace", "main", "dbdataworkspace"));
         Assert.Equal("dbdatakit_console", StateLogins.Name(null, null, "dbdatakit"));
         Assert.Equal("dbdatakit_console", StateLogins.Name(null, "console", "dbdatakit"));   // the group the console keeps its join tokens under names no other login
+        // a scope that names no service falls back to the program, whose login is the service's
+        Assert.Equal("dbdatakit_console", StateLogins.Name(null, null, "dbdatakit-console"));
+        Assert.Equal("dbdatakit_gateway_sales", StateLogins.Name(null, "sales", "dbdatakit-gateway"));
+        Assert.Equal("dbdatakit_runner", StateLogins.Name("", null, "dbdatakit-runner"));
         Assert.Equal("dbdatakit_gateway_north_east", StateLogins.Name("dbdatagateway", "North East", "x"));
         Assert.NotEqual(StateLogins.Name("dbdatagateway", "sales", "g"), StateLogins.Name("dbdatagateway", "finance", "g"));
+    }
+
+    [Fact]
+    public void A_program_that_names_no_service_lays_out_its_state_under_the_service_it_runs()
+    {
+        Assert.Equal("dbdatakit", StateTopology.ScopeFor(StateTopologyKind.Install, new StateScope(Group: "console"), null, "dbdatakit-console").Service);
+        Assert.Equal("dbdatagateway", StateTopology.ServiceOf("dbdatakit-gateway"));
+        Assert.Equal("dbdatastore", StateTopology.ServiceOf("dbdatastore"));
     }
 
     [Theory]

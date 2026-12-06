@@ -28,7 +28,7 @@ public sealed class SystemdSuiteServiceHost(RunCommand? run = null, string unitF
     public bool IsElevated => (isRoot ?? (() => Environment.IsPrivilegedProcess))();
 
     /// <summary>The unit file of <paramref name="service"/>.</summary>
-    public string UnitPath(SuiteService service) => Path.Combine(unitFolder, service.Program + ".service");
+    public string UnitPath(SuiteService service) => Path.Combine(unitFolder, service.Name + ".service");
 
     public RegistrationCheck Check(SuiteRegistration registration)
     {
@@ -38,7 +38,7 @@ public sealed class SystemdSuiteServiceHost(RunCommand? run = null, string unitF
         var registered = text.ReplaceLineEndings("\n").Split('\n').FirstOrDefault(l => l.StartsWith("ExecStart=", StringComparison.Ordinal))?["ExecStart=".Length..];
         var same = text == SystemdUnitGenerator.Generate(registration.Unit)
                    && Ok("id", ["-u", registration.Service.LinuxUser])
-                   && Ok("systemctl", ["is-enabled", "--quiet", registration.Service.Program]);
+                   && Ok("systemctl", ["is-enabled", "--quiet", registration.Service.Name]);
         return new(same ? RegistrationState.Same : RegistrationState.Different, registered);
     }
 
@@ -63,7 +63,7 @@ public sealed class SystemdSuiteServiceHost(RunCommand? run = null, string unitF
         }
         Must("systemctl", ["daemon-reload"]);
         // started at boot, as the Windows service is
-        Must("systemctl", ["enable", "--quiet", service.Program]);
+        Must("systemctl", ["enable", "--quiet", service.Name]);
     }
 
     public void PrepareFolders(SuiteRegistration registration)
@@ -87,7 +87,7 @@ public sealed class SystemdSuiteServiceHost(RunCommand? run = null, string unitF
     public SuiteServiceState State(SuiteService service)
     {
         if (!File.Exists(UnitPath(service))) return SuiteServiceState.NotRegistered;
-        var state = _run("systemctl", ["show", "--property=ActiveState", "--value", service.Program]).Output.Trim();
+        var state = _run("systemctl", ["show", "--property=ActiveState", "--value", service.Name]).Output.Trim();
         return state switch
         {
             "active" => SuiteServiceState.Running,
@@ -98,11 +98,11 @@ public sealed class SystemdSuiteServiceHost(RunCommand? run = null, string unitF
     }
 
     // a unit of type notify would make a blocking start wait for the service's whole start; setup watches the start itself
-    public void Start(SuiteService service) => Must("systemctl", ["start", "--no-block", service.Program]);
+    public void Start(SuiteService service) => Must("systemctl", ["start", "--no-block", service.Name]);
 
     public Task StopAsync(SuiteService service, TimeSpan timeout)
     {
-        Must("systemctl", ["stop", service.Program]);
+        Must("systemctl", ["stop", service.Name]);
         return Task.CompletedTask;
     }
 

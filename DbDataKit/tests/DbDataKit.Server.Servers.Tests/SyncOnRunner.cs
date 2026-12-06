@@ -17,7 +17,7 @@ namespace DbDataKit.Server.Servers.Tests;
 /// The end-to-end harness of plan 28c E12e, without a Sync server (plan 33 SC23d2): replications that really are run by a runner, SQL Server to PostgreSQL and SQL Server to SQL Server, with every piece the program it is.
 /// <list type="bullet">
 /// <item>the configuration repository is <b>files</b> (<c>config/connections</c>, <c>config/replications/&lt;name&gt;/task.yaml</c> and its mappings with their column cache), as a person or the Workspace writes them; no Sync server reads them;</item>
-/// <item>a <b>runner</b> (<c>dbdatarunner server run</c>, its own directory) with the engine as the runtime package <c>dbdatasync-runtime</c>, installed and active in the channel (the TaskRunner's build output with the manifest
+/// <item>a <b>runner</b> (<c>dbdatakit-runner server run</c>, its own directory) with the engine as the runtime package <c>dbdatasync-runtime</c>, installed and active in the channel (the TaskRunner's build output with the manifest
 /// <c>scripts/runtime-manifest.sh</c> prints);</item>
 /// <item>the replication set written as a package by the real <c>dbdatasync package publish --to runner --out</c> and sent with the runner client the console's deploy uses (the command line sends nothing), its slots
 /// bound to the connections the runner knows: <c>connection/2</c> files in the runner's <c>connections</c> directory and the

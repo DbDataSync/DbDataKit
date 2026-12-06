@@ -46,7 +46,7 @@ public sealed class WorkspaceIsolationTests
         var exit = await WorkspaceCli.RunAsync(["publisher", "pair", "edge", "--url", "https://gateway.example", "--code", "x"], new CliContext(TextWriter.Null, error, TextReader.Null));
 
         Assert.Equal(CliExit.Usage, exit);
-        Assert.Equal("dbdataworkspace: 'publisher' is not a command. Run 'dbdataworkspace help' for the list.", error.ToString().Trim());
+        Assert.Equal("dbdataworkspace: 'publisher' is not a command. Run 'dbdatakit-workspace help' for the list.", error.ToString().Trim());
     }
 
     [Fact]

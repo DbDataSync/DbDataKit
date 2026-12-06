@@ -11,7 +11,7 @@
 #   start     prepares the services, then starts each one that is not running, console first, as a process of its own from its build output
 #             (`server run`). Its data folder is under .dev/ (.dev/server, .dev/gateway, .dev/runner, .dev/workspace): SQLite state, and the port the
 #             service took from its block of the suite's ports and pinned in its settings. A service that has not joined this console joins it the way
-#             an install does: `dbdatakit setup invite <service>` makes a single-use token, the service's own `pair --no-restart` writes the join request,
+#             an install does: `dbdatakit-console setup invite <service>` makes a single-use token, the service's own `pair --no-restart` writes the join request,
 #             and the service joins at its start; the console is started for that when it is not running. start waits until each service answers its
 #             `health check`; a service that stops on the way is reported with its startup-failure file. A start with nothing to do prints nothing; a
 #             running service whose build is newer than its process is named, with the restart that serves the new build.
@@ -161,7 +161,7 @@ prepare() {
 }
 
 # The service's data folder under .dev/ (its folder name in SuiteServices, so its logs and startup-failure file go to .dev/logs, beside it), its
-# settings file in that folder (SuiteService.SettingsFile) and its word in `dbdatakit setup invite`.
+# settings file in that folder (SuiteService.SettingsFile) and its word in `dbdatakit-console setup invite`.
 data() {
   case "$1" in
     console)   echo "server settings.yaml -" ;;

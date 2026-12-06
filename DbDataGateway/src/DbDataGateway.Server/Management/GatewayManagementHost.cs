@@ -150,7 +150,7 @@ public static class GatewayManagementHost
         // the pairing codes wait in the data directory, not in the configuration folder a person keeps under version control; a group keeps them, its paired clients and its instance id in its state (plan 20 O04)
         var state = app.Services.GetRequiredService<DbDataKit.State.StateDatabase>();
         var files = new PairingFiles(serverYaml, Path.Combine(dataDirectory, "pairing-codes.json"), DbDataGateway.Server.State.GatewayState.IsGroup(state) ? state : null);
-        var instanceId = files.InstanceId("gateway", "dbdatagateway server");
+        var instanceId = files.InstanceId("gateway", "dbdatakit-gateway server");
         if (files.Group is not null && GroupIdentity.Differs(instanceId, serverYaml) is { } own)
             app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DbDataGateway.Management").LogWarning(
                 "{File} names this instance {Own}, and it serves as its group, {Group}: a client paired with {Own} alone pairs again with the group.", serverYaml, own, instanceId, own);
@@ -203,7 +203,7 @@ public static class GatewayManagementHost
         var certificate = new GatewayCertificate(holder, () => app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<GatewayOptions>>().CurrentValue, dataDirectory, app.Services.GetRequiredService<RecentFailures>(), audit, group: app.Services.GetRequiredService<GroupCertificate>());
         // the state endpoints and the maintenance mode (plan 29b, C05). The Gateway has no loop that claims work (its serving is requests), so the gate has no hook: refusing requests is all it stops.
         var stateApi = new StateManagement(new StateManagementOptions(
-            "dbdatagateway", "dbdatagateway", "the gateway",
+            "dbdatagateway", DbDataGateway.Server.Hosting.Cli.Program, "the gateway",
             () =>
             {
                 try

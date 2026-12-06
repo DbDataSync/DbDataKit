@@ -7,7 +7,7 @@ namespace DbDataKit.Web.Trust;
 public sealed record ServiceRestartResult(bool Registered, string? Problem = null);
 
 /// <summary>What a product tells the <c>pair</c> command about itself.</summary>
-/// <param name="Program">The program as typed (<c>dbdatarunner</c>).</param>
+/// <param name="Program">The program as typed (<c>dbdatakit-runner</c>).</param>
 /// <param name="DataFolder">The server's data folder for these arguments (<c>--repo</c>, else the program's default).</param>
 /// <param name="Restart">Restarts the server's registered service, or says none is registered.</param>
 public sealed record PairCommandOptions(string Program, Func<CliArgs, string> DataFolder, Func<CancellationToken, Task<ServiceRestartResult>> Restart)
@@ -45,7 +45,7 @@ public static class JoinPairCommand
         if (parsed.Unknown.Count > 0 || parsed.Words.Count > 0 || parsed.Get("host") is not { } host || parsed.Get("token") is not { } token || parsed.Get("console-thumbprint") is not { } thumbprint)
         {
             await context.Error.WriteLineAsync($"Usage: {options.Program} {Name} {Usage}");
-            await context.Error.WriteLineAsync("Run the command the console printed (dbdatakit setup invite, or the console's Add a server screen) as it is.");
+            await context.Error.WriteLineAsync("Run the command the console printed (dbdatakit-console setup invite, or the console's Add a server screen) as it is.");
             return CliExit.Usage;
         }
         if (token == "-") token = (await context.In.ReadLineAsync(context.Cancellation))?.Trim() ?? "";

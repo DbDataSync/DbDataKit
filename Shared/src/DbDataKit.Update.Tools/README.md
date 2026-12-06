@@ -5,7 +5,7 @@ dotnet tool for CI: create, sign and verify `release.json`.
 ```
 dbdata-update keys generate  --key-id 2026-a --out-private k.key [--out-public k.pub]
 dbdata-update keys rotate    --sequence 1 --signer-id 2026-a --key-file k.key --add 2027-a=<b64pub> [--retire 2026-a] --out keys.json
-dbdata-update manifest create --product dbdatagateway --version 1.4.0 --artifacts dist/ --base-url https://github.com/o/r/releases/download/v1.4.0
+dbdata-update manifest create --product dbdatakit-gateway --version 1.4.0 --artifacts dist/ --base-url https://github.com/o/r/releases/download/v1.4.0
                               [--channel stable] [--min-updater 1.0] [--requires-config-migration] [--schema-version config=3]
                               [--supersedes 1.3.0] [--minimum-safe-version 1.3.5] [--revoked] [--notes ...] [--out dist/release.json]
 dbdata-update manifest sign   --manifest dist/release.json --key-id 2026-a [--key-file k.key]   # or env DBDATAKIT_SIGNING_KEY

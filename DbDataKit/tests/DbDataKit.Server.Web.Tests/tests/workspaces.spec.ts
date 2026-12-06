@@ -9,7 +9,7 @@ import { scratchDirectory, workspaceServer } from '../playwright.config'
 // server), sees it listed as theirs with its history ("made"), makes a second project from the screen, and abandons the workspace (asked twice), after which the history of the project says so. Everything is asked of the server through the
 // console's relay, as the signed-in administrator. It invites an administrator, so it sorts after identity-home, which needs a console with no user.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit.dll')
+const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
 const name = 'Workspace e2e'
 
 async function signInAsAdmin(page: Page, context: BrowserContext, baseURL: string) {

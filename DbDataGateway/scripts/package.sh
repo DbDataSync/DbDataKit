@@ -21,7 +21,7 @@ trap 'rm -rf "$STAGE"' EXIT
 dotnet publish src/DbDataGateway.Server -c Release -r "$RID" --self-contained false -p:BuildViewsRuntime=true \
   -p:Version="${VERSION%%-*}" -p:InformationalVersion="$VERSION" \
   -p:DebugType=none -p:DebugSymbols=false -o "$STAGE"
-[ -f "$STAGE/dbdatagateway" ] || { echo "the package has no dbdatagateway" >&2; exit 1; }
+[ -f "$STAGE/dbdatakit-gateway" ] || { echo "the package has no dbdatakit-gateway" >&2; exit 1; }
 [ -f "$STAGE/libduckdb.so" ] || { echo "libduckdb.so is not in the published folder: the DuckDB engine would be missing from the package" >&2; exit 1; }
 [ -d "$STAGE/apps-views" ] || { echo "the package has no apps-views (the views runtime)" >&2; exit 1; }
 if find "$STAGE" -iname 'DbDataGateway.Worker*' -o -iname 'dbdatagateway-worker*' | grep -q .; then

@@ -6,7 +6,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataWorkspace.Tests;
 
 /// <summary>
-/// The <c>integration</c> kind (plan 27a IX20, docs/integrations.md): a new project is a manifest, a job class and a test; a draft is checked, tested and built by <c>dbdatarunner package build|test</c> as a child process (stand-ins here,
+/// The <c>integration</c> kind (plan 27a IX20, docs/integrations.md): a new project is a manifest, a job class and a test; a draft is checked, tested and built by <c>dbdatakit-runner package build|test</c> as a child process (stand-ins here,
 /// <see cref="FakeIntegrationTools"/>; the real program is the test of <c>DBDATAKIT_TEST_DBDATARUNNER</c>); a compiled project needs the SDK and a server without one says so; the package is staged on a channel of a (fake) Runner.
 /// </summary>
 [Collection(ServerCollection.Name)]

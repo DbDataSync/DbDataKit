@@ -2,7 +2,7 @@
 # The Build runtime package for a platform (plan 28c E05): the engine as files a runner stores by hash, and the manifest that says how to start it.
 #   scripts/publish-runtime.sh [rid] [outdir] [--framework-dependent] [--no-dependencies]     rid is win-x64 or linux-x64 (default linux-x64), outdir defaults to ./publish/runtime-<rid>
 # Writes <outdir>/package.yaml, <outdir>/files/bin/... and <outdir>/sizes.txt, then checks the sizes (scripts/runtime-sizes.sh: a file above 400 MiB fails the script). Install for a try:
-#   dbdatarunner package install <outdir>/package.yaml <outdir>/files --channel <channel>
+#   dbdatakit-runner package install <outdir>/package.yaml <outdir>/files --channel <channel>
 # The default layout is the single file of scripts/publish.sh (about 285 MB; it unpacks its natives on first start, into the directory the runner gives it). --framework-dependent
 # is the fallback if a file is ever too big for the cache: the program and its natives as separate files, started through the dotnet host of the runner; it needs views made of copies.
 # --no-dependencies compiles only the tool (scripts/publish.sh): the projects it references must already be built in Release.

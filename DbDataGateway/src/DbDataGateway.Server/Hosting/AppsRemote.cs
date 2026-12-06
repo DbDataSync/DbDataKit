@@ -64,7 +64,7 @@ public sealed class AppsClientStore(string directory)
 public sealed record RemoteAnswer(JsonObject Body);
 
 /// <summary>
-/// Publishes apps to a Gateway over its management API as a paired server client (plan 26, AP26): it pairs once with a single-use code (<c>dbdatagateway server pair --max-role publisher</c> on the Gateway), pins the certificate, and signs each
+/// Publishes apps to a Gateway over its management API as a paired server client (plan 26, AP26): it pairs once with a single-use code (<c>dbdatakit-gateway server pair --max-role publisher</c> on the Gateway), pins the certificate, and signs each
 /// call with the client's own key. The token names the paired client (its subject is <c>client:&lt;id&gt;</c>, its name is the one it was paired under), and that is the author the Gateway records, never the operating-system user here. A pairing has a
 /// ceiling: publishing, instances and rollback ask for the publisher role, approving for the approver role (a second pairing), and a call whose role the pairing lacks is refused here, naming the pairing to make, before it is sent.
 /// </summary>
@@ -72,11 +72,11 @@ public sealed class AppsRemote(AppsClientStore store, Func<string, string?>? env
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    /// <summary>Pairs with the Gateway at <paramref name="url"/> using its code and remembers it as <paramref name="name"/> (default: its address) with the client name <paramref name="clientName"/> (default <c>dbdatagateway-cli@&lt;machine&gt;</c>).</summary>
+    /// <summary>Pairs with the Gateway at <paramref name="url"/> using its code and remembers it as <paramref name="name"/> (default: its address) with the client name <paramref name="clientName"/> (default <c>dbdatakit-gateway-cli@&lt;machine&gt;</c>).</summary>
     public async Task<PairedGatewayServer> PairAsync(Uri url, string code, string? name, string? clientName, CancellationToken ct = default)
     {
         var self = await store.IdentityAsync(environment, ct);
-        var label = clientName is { Length: > 0 } ? clientName : $"dbdatagateway-cli@{Environment.MachineName}";
+        var label = clientName is { Length: > 0 } ? clientName : $"dbdatakit-gateway-cli@{Environment.MachineName}";
         PairedServer paired;
         try { paired = await PairingClient.PairAsync(url, code, self, ClientKind.Server, label, ct); }
         catch (Exception ex) when (ex is PairingFailedException or IncompatibleServerException) { throw new AppsRemoteException(ex.Message); }
@@ -140,7 +140,7 @@ public sealed class AppsRemote(AppsClientStore store, Func<string, string?>? env
         if (gateway is null)
         {
             if (code is null || !Uri.TryCreate(server, UriKind.Absolute, out var url))
-                throw new AppsRemoteException($"This machine is not paired with a gateway called or at '{server}'. Pair with --to <https address> --code <code> (a single-use code made by 'dbdatagateway server pair --max-role publisher' on the gateway; for approving, --max-role approver).");
+                throw new AppsRemoteException($"This machine is not paired with a gateway called or at '{server}'. Pair with --to <https address> --code <code> (a single-use code made by 'dbdatakit-gateway server pair --max-role publisher' on the gateway; for approving, --max-role approver).");
             gateway = await PairAsync(url, code, alias, clientName, ct);
             log?.Invoke($"Paired with {gateway.Url} (instance {gateway.InstanceId}) as '{gateway.ClientName}' with the roles {string.Join(", ", gateway.Roles)}; its certificate is pinned: {gateway.Fingerprint}");
         }
@@ -155,8 +155,8 @@ public sealed class AppsRemote(AppsClientStore store, Func<string, string?>? env
         };
         if (role == ServerRole.None)
             throw new AppsRemoteException(needed == ServerRole.Approver
-                ? $"This machine is paired with {gateway.Url} with the roles {string.Join(", ", gateway.Roles)}, and approving an app needs the approver role. Pair again with a code made by 'dbdatagateway server pair --max-role approver' on the gateway (--to <address> --code <code>)."
-                : $"This machine is paired with {gateway.Url} with the roles {string.Join(", ", gateway.Roles)}, and publishing apps needs the publisher role (or admin). Pair again with a code made by 'dbdatagateway server pair --max-role publisher' on the gateway.");
+                ? $"This machine is paired with {gateway.Url} with the roles {string.Join(", ", gateway.Roles)}, and approving an app needs the approver role. Pair again with a code made by 'dbdatakit-gateway server pair --max-role approver' on the gateway (--to <address> --code <code>)."
+                : $"This machine is paired with {gateway.Url} with the roles {string.Join(", ", gateway.Roles)}, and publishing apps needs the publisher role (or admin). Pair again with a code made by 'dbdatakit-gateway server pair --max-role publisher' on the gateway.");
 
         var self = await store.IdentityAsync(environment, ct);
         using var http = new HttpClient(PairingClient.Pinned(gateway.Fingerprint)) { BaseAddress = new Uri(gateway.Url + "/"), Timeout = TimeSpan.FromMinutes(5) };

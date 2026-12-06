@@ -9,7 +9,7 @@ namespace DbDataKit.Server.Servers.Tests;
 /// <summary>
 /// Servers join the console by the command it prints, with the real programs: a console in this process (its state on SQLite, SQL Server or PostgreSQL,
 /// where the join tokens are rows of the <c>trust</c> module), and a Gateway, a Runner and a Workspace started from their built output. Each runs
-/// <c>pair</c> with the command <c>dbdatakit setup invite</c> printed and then starts; it joins at its start, the console lists it at the address and with
+/// <c>pair</c> with the command <c>dbdatakit-console setup invite</c> printed and then starts; it joins at its start, the console lists it at the address and with
 /// the certificate it reported, and the console's calls to it succeed through that pin. The same token used again is refused, and the server's start
 /// fails at the join step saying so.
 /// </summary>
@@ -21,7 +21,7 @@ public sealed class JoinByTokenTests
     {
         get
         {
-            var path = Path.Combine(Programs.RepositoryRoot, "DbDataWorkspace/src/DbDataWorkspace.Server", "bin", new DirectoryInfo(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)).Parent!.Name, "net10.0", "dbdataworkspace.dll");
+            var path = Path.Combine(Programs.RepositoryRoot, "DbDataWorkspace/src/DbDataWorkspace.Server", "bin", new DirectoryInfo(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)).Parent!.Name, "net10.0", "dbdatakit-workspace.dll");
             Assert.True(File.Exists(path), $"{path} is not built. Build it first: dotnet build DbDataWorkspace/src/DbDataWorkspace.Server");
             return path;
         }
@@ -118,7 +118,7 @@ public sealed class JoinByTokenTests
             Directory.CreateDirectory(runnerDirectory);
             var runnerPair = await InviteAsync(cli, consoleDirectory, consoleUrl, "runner");
             var said = await RealProcess.RunAsync(Programs.Runner, [.. runnerPair, "--repo", runnerDirectory]);
-            Assert.Contains("Start the server to join: dbdatarunner server run --repo", said);
+            Assert.Contains("Start the server to join: dbdatakit-runner server run --repo", said);
             var (runner, runnerUrl) = await RealProcess.StartRunnerAsync(Programs.Runner, runnerDirectory);
             started.Add(runner);
             var runnerListed = await ListedAsync(registry, i => i.Url.Port == runnerUrl.Port, runner);

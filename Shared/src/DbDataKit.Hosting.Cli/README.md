@@ -16,9 +16,9 @@ UAC relaunch is not implemented (message only).
 
 `SuiteServiceRegistration` is how each of the four services is registered: `Context(service, program, data folder, ...)` gives the Windows service (its
 command line, start mode, failure actions and folders) and `UnitOptions(service, program)` the systemd unit. Each server's `service install` and
-`service unit` call it, and so does `dbdatakit setup single-server`, so a service is registered the same way by either.
+`service unit` call it, and so does `dbdatakit-console setup single-server`, so a service is registered the same way by either.
 
-`SingleServerSetup` is `dbdatakit setup single-server` and `--stop` (`docs/install.md`, "Setting up one machine, or inviting another"). `SuiteDiscovery`
+`SingleServerSetup` is `dbdatakit-console setup single-server` and `--stop` (`docs/install.md`, "Setting up one machine, or inviting another"). `SuiteDiscovery`
 finds the programs installed beside `dbdatakit`; `WindowsSuiteServiceHost` (the service control manager and the folders' access lists) and
 `SystemdSuiteServiceHost` (the system user, the unit, `systemctl`, the folders' owners) register and start them; the console supplies the join
 requests and says which servers it lists (`ISingleServerConsole`, in `DbDataKit.Server`). Each service is set up in start order: registered when it is

@@ -360,7 +360,7 @@ public sealed class SingleServerSetupTests : IDisposable
         var acl = new RecordingAcl();
         var logsWriters = new List<(string Folder, string Writer)>();
         var host = new WindowsSuiteServiceHost(scm, acl, new Elevated(), (folder, writer) => logsWriters.Add((folder, writer)));
-        var member = new SetupMember(SuiteServices.Runner, @"C:\Program Files\DbDataKit\runner\dbdatarunner.exe", @"C:\ProgramData\DbDataKit\runner");
+        var member = new SetupMember(SuiteServices.Runner, @"C:\Program Files\DbDataKit\runner\dbdatakit-runner.exe", @"C:\ProgramData\DbDataKit\runner");
         var registration = SuiteRegistration.For(member, skipFolderPermissionsCheck: true, _ => new WellKnownPrincipalResolver("S-1-5-80-7"));
 
         Assert.Equal(RegistrationState.NotRegistered, host.Check(registration).State);

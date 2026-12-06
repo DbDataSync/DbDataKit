@@ -6,10 +6,10 @@
   "license": "MIT",
   "platforms": {
     "win-x64": {
-      "exe": "dbdatarunner.exe"
+      "exe": "dbdatakit-runner.exe"
     },
     "linux-x64": {
-      "exe": "dbdatarunner"
+      "exe": "dbdatakit-runner"
     }
   },
   "windowsScope": "machine",
@@ -23,7 +23,7 @@
   },
   "requiresDotnet": "10.0",
   "requiresVcRuntime": true,
-  "notes": "The state, certificate, package cache and scratch space live in the server's data directory, away from the program files; the task host is installed in the taskhost folder beside the program. The state database is a SQLite file in that directory (one runner); for a group of runners sharing one database run: dbdatarunner state init. Start it with: dbdatarunner server run. Pair a console with it: dbdatarunner server pair --max-role admin. Put a package in for development with: dbdatarunner package install <manifest.yaml> <directory>.",
+  "notes": "The state, certificate, package cache and scratch space live in the server's data directory, away from the program files; the task host is installed in the taskhost folder beside the program. The state database is a SQLite file in that directory (one runner); for a group of runners sharing one database run: dbdatakit-runner state init. Start it with: dbdatakit-runner server run. Pair a console with it: dbdatakit-runner server pair --max-role admin. Put a package in for development with: dbdatakit-runner package install <manifest.yaml> <directory>.",
   "msi": {
     "upgradeCode": "0F7142E4-5444-4E14-95AB-7AF46EE02CB4"
   }

@@ -19,13 +19,13 @@ Open it once and register a passkey. That person is the first administrator, and
 - **A new one is made on the machine.** If the link ended or was lost, run this on the machine the console runs on:
 
   ```
-  dbdatakit setup link --url https://localhost:7800
+  dbdatakit-console setup link --url https://localhost:7800
   ```
 
   It prints the new link, writes it to `FIRST-RUN.txt` and makes every unused link stop working, so only the newest opens. `--url` is the address people open the console at (the default is the console's own listen address); `--repo` names the console's directory when it is not the default. The audit records that a setup link was made, when it ends and which account ran the command, never the code.
-- **Only on the machine.** There is no web route that makes a setup link, so nothing remote can ask for one. Once the console has a user the command refuses, and says that to let someone else in you make an invitation (`dbdatakit user invite --email <address>`, or the invitation form on the Users page).
+- **Only on the machine.** There is no web route that makes a setup link, so nothing remote can ask for one. Once the console has a user the command refuses, and says that to let someone else in you make an invitation (`dbdatakit-console user invite --email <address>`, or the invitation form on the Users page).
 
-A refused invitation says only that it is not valid, used or expired, so a person guessing learns nothing; it also names `dbdatakit setup link`.
+A refused invitation says only that it is not valid, used or expired, so a person guessing learns nothing; it also names `dbdatakit-console setup link`.
 
 ## The setup checklist
 
@@ -63,12 +63,12 @@ The Quality page says what is set, whether the channel exists and what is wrong 
 
 ## The single-machine bundle
 
-When the console and its back-ends (Sync, Build, the Gateway, the Store, a runner) are installed on **one machine**, nobody has to confirm each server. `dbdatakit bundle init` makes a **bundle token** (a file only your account can read, `bundle.token` in the console's directory) and `bundle.json` (which products the bundle holds; none named means any). A server that is given the token file as `DBDATAKIT_BUNDLE_TOKEN_FILE` puts the token in its announcement, and the console pairs with it when it announces, as if an administrator had pressed Confirm, and records `pairing.auto` in the audit (never the token):
+When the console and its back-ends (Sync, Build, the Gateway, the Store, a runner) are installed on **one machine**, nobody has to confirm each server. `dbdatakit-console bundle init` makes a **bundle token** (a file only your account can read, `bundle.token` in the console's directory) and `bundle.json` (which products the bundle holds; none named means any). A server that is given the token file as `DBDATAKIT_BUNDLE_TOKEN_FILE` puts the token in its announcement, and the console pairs with it when it announces, as if an administrator had pressed Confirm, and records `pairing.auto` in the audit (never the token):
 
 ```
-dbdatakit bundle init --members dbdatasync,dbdatabuild
+dbdatakit-console bundle init --members dbdatasync,dbdatabuild
 ./install.sh --system --announce-url http://127.0.0.1:7801 --bundle-token-file /var/lib/dbdatakit/server/bundle.token   # each server on this machine
-dbdatakit bundle show
+dbdatakit-console bundle show
 ```
 
-The rules that keep it from being a way in: the token is accepted **only from this machine** (a loopback address); a server on another machine, or one that holds no token or another, still announces and waits in the pending list for a person; a token file that other accounts can read is not used (the console says so in the log) and `dbdatakit bundle init --rotate` makes a new one; a server that cannot read the file simply waits. Scaling out later is not a reinstall: move state with `state move`, add servers on other machines and pair them as before.
+The rules that keep it from being a way in: the token is accepted **only from this machine** (a loopback address); a server on another machine, or one that holds no token or another, still announces and waits in the pending list for a person; a token file that other accounts can read is not used (the console says so in the log) and `dbdatakit-console bundle init --rotate` makes a new one; a server that cannot read the file simply waits. Scaling out later is not a reinstall: move state with `state move`, add servers on other machines and pair them as before.

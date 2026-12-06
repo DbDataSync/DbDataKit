@@ -8,7 +8,7 @@ using DbDataKit.Views.Export;
 namespace DbDataGateway.Tests.Hosting;
 
 /// <summary>
-/// <c>dbdatagateway export install|status</c> (plan 32 DBR16): a person (or an installer script) installs the component from a release folder and the command sets <c>views.export</c>; the output document follows the schema. A tiny fake
+/// <c>dbdatakit-gateway export install|status</c> (plan 32 DBR16): a person (or an installer script) installs the component from a release folder and the command sets <c>views.export</c>; the output document follows the schema. A tiny fake
 /// component stands in for the real one.
 /// </summary>
 public sealed class ExportCommandTests : IDisposable

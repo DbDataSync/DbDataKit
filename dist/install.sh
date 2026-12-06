@@ -49,7 +49,7 @@ Usage: install.sh [options]
   --no-link           do not put the program on the PATH
   --announce-url <u>  the console's announce address (http://console:7801). With --system (root) it writes the systemd drop-in that sets DBDATAKIT_ANNOUNCE_URL for the
                       unit named for the product (/etc/systemd/system/<product>.service.d/announce.conf); otherwise it prints the line the service needs
-  --bundle-token-file <f>  with --announce-url, for a console on this machine: the bundle token file (made by `dbdatakit bundle init`); the drop-in also sets
+  --bundle-token-file <f>  with --announce-url, for a console on this machine: the bundle token file (made by `dbdatakit-console bundle init`); the drop-in also sets
                       DBDATAKIT_BUNDLE_TOKEN_FILE, and the console pairs with this server by itself when it announces. Give the service's account read access to the file (it is mode 600)
   --with-pdf-export   also install the PDF export component (the pinned Chromium, fonts and print page, about 420 MB, a release asset of its own; only for a product that has
                       one): runs '<program> export install' for this release after the install. Without it, run that command later, or use the console's button
@@ -319,19 +319,19 @@ if [ -n "$ANNOUNCE_URL" ]; then
     DROPIN_DIR="$DROPIN_ROOT/$PRODUCT.service.d"
     mkdir -p "$DROPIN_DIR"
     {
-      echo "# Written by install.sh --announce-url: $DISPLAY_NAME announces itself to the console at this address and waits in 'dbdatakit instance pending' until an administrator confirms it."
+      echo "# Written by install.sh --announce-url: $DISPLAY_NAME announces itself to the console at this address and waits in 'dbdatakit-console instance pending' until an administrator confirms it."
       echo "[Service]"
       echo "Environment=\"DBDATAKIT_ANNOUNCE_URL=$ANNOUNCE_URL\""
       [ -z "$BUNDLE_TOKEN_FILE" ] || echo "Environment=\"DBDATAKIT_BUNDLE_TOKEN_FILE=$BUNDLE_TOKEN_FILE\""
     } > "$DROPIN_DIR/announce.conf"
     chmod 644 "$DROPIN_DIR/announce.conf"
-    echo "Wrote $DROPIN_DIR/announce.conf: the $PRODUCT service announces itself to the console at $ANNOUNCE_URL and then waits in 'dbdatakit instance pending'."
+    echo "Wrote $DROPIN_DIR/announce.conf: the $PRODUCT service announces itself to the console at $ANNOUNCE_URL and then waits in 'dbdatakit-console instance pending'."
     [ -z "$BUNDLE_TOKEN_FILE" ] || echo "It also holds the bundle token file $BUNDLE_TOKEN_FILE: a console on this machine with a bundle pairs with the service by itself (the service's account must be able to read that file)."
     if [ -z "$SYSTEMD_DIR" ] && [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
       systemctl daemon-reload || echo "Note: systemctl daemon-reload failed; run it before starting the service." >&2
       echo "Restart the service if it is running: systemctl restart $PRODUCT"
     fi
   else
-    echo "To announce to the console at $ANNOUNCE_URL (it then waits in 'dbdatakit instance pending'), run the server with DBDATAKIT_ANNOUNCE_URL=$ANNOUNCE_URL (in a systemd unit: Environment=DBDATAKIT_ANNOUNCE_URL=$ANNOUNCE_URL). A system install (--system, as root) writes that as a drop-in for the $PRODUCT service."
+    echo "To announce to the console at $ANNOUNCE_URL (it then waits in 'dbdatakit-console instance pending'), run the server with DBDATAKIT_ANNOUNCE_URL=$ANNOUNCE_URL (in a systemd unit: Environment=DBDATAKIT_ANNOUNCE_URL=$ANNOUNCE_URL). A system install (--system, as root) writes that as a drop-in for the $PRODUCT service."
   fi
 fi

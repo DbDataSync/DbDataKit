@@ -9,7 +9,7 @@ using DbDataKit.Views.Export;
 namespace DbDataGateway.Server.Hosting;
 
 /// <summary>
-/// <c>dbdatagateway export install|status</c> (plan 32 DBR16, owner decision 2026-11-12): the PDF export component (the pinned Chromium, the bundled fonts and the print page, about 420 MB installed) is a release asset of its own,
+/// <c>dbdatakit-gateway export install|status</c> (plan 32 DBR16, owner decision 2026-11-12): the PDF export component (the pinned Chromium, the bundled fonts and the print page, about 420 MB installed) is a release asset of its own,
 /// <c>dbdatagateway-export-v&lt;version&gt;-&lt;rid&gt;.zip</c> beside the product zips, and this command downloads the one for this platform, checks it against the release's <c>SHA256SUMS</c> and the pins inside it, puts it in the data
 /// directory's <c>export-component</c> folder and sets <c>views.export</c> in <c>server.yaml</c> to use it. The console's "Install" button on the server settings screen runs the same <see cref="ExportInstaller"/>. A host with no
 /// internet reads the release's files from a folder (<c>--source D:\release-files</c> or <c>DBDATAKIT_EXPORT_RELEASE_BASE</c>). The views module reads <c>views.export</c> when the gateway starts: restart it after an install.

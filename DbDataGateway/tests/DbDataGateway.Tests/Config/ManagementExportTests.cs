@@ -7,7 +7,7 @@ using DbDataGateway.Tests.Support;
 
 namespace DbDataGateway.Tests.Config;
 
-/// <summary>Plan 32 DBR16: the console's "PDF export is not installed: Install" card on the management API. It runs the installer of <c>dbdatagateway export install</c> against a release folder holding a tiny fake component (the real Chromium is never downloaded).</summary>
+/// <summary>Plan 32 DBR16: the console's "PDF export is not installed: Install" card on the management API. It runs the installer of <c>dbdatakit-gateway export install</c> against a release folder holding a tiny fake component (the real Chromium is never downloaded).</summary>
 public sealed partial class ManagementTests
 {
     private async Task<(HttpStatusCode Status, JsonNode Body)> ExportAsync(PairedServer admin, HttpMethod method, string suffix = "", object? body = null, ServerRole roles = ServerRole.Admin)

@@ -14,13 +14,13 @@ using DbDataKit.Web.Trust;
 namespace DbDataRunner.Server;
 
 /// <summary>
-/// The command line, in the grammar every DbData product shares (plan 13, C02): <c>dbdatarunner server run|pair|clients|unpair</c>, <c>state</c>, <c>service</c>, <c>cert</c> and <c>health check</c>, and the runner's own
+/// The command line, in the grammar every DbData product shares (plan 13, C02): <c>dbdatakit-runner server run|pair|clients|unpair</c>, <c>state</c>, <c>service</c>, <c>cert</c> and <c>health check</c>, and the runner's own
 /// nouns: <c>runs list</c>, <c>tasks list|run|pause|resume</c> and <c>package install</c>. <c>--repo</c> names the server's directory (<see cref="RunnerSettings.DirectoryVariable"/> by default), as it does for the other
 /// products' pairing verbs. The verbs that are not <c>server run</c> read and write the same state the server does, so they work with the server stopped (what they queue, a running server runs).
 /// </summary>
 public static class RunnerCli
 {
-    public const string Program = "dbdatarunner";
+    public const string Program = "dbdatakit-runner";
 
     /// <summary>Where <c>health check</c> asks when the server's settings file pins no address: the server's default address.</summary>
     public const string HealthUrl = "https://localhost:7840/health/live";
@@ -47,7 +47,7 @@ public static class RunnerCli
         JoinPairCommand.Create(new PairCommandOptions(Program, args => DirectoryOf(args, environment),
             async _ =>
             {
-                var (registered, problem) = await ServiceRestarter.RestartAsync(RunnerService.RegistrationName, SuiteServices.Runner.Program);
+                var (registered, problem) = await ServiceRestarter.RestartAsync(RunnerService.RegistrationName, SuiteServices.Runner.Name);
                 return new ServiceRestartResult(registered, problem);
             })),
         RunsNoun(environment),
@@ -198,7 +198,7 @@ public static class RunnerCli
             return settingsExit ?? result.ExitCode;
         }
 
-        await context.Out.WriteLineAsync($"Serving on {listen!.Address} (instance {RunnerServer.InstanceId(state!)}, state on {state!.Dialect.Engine}, channels {string.Join(", ", settings!.Channels)}). Pair a client with: dbdatarunner server pair --max-role <roles> [--repo <server directory>]");
+        await context.Out.WriteLineAsync($"Serving on {listen!.Address} (instance {RunnerServer.InstanceId(state!)}, state on {state!.Dialect.Engine}, channels {string.Join(", ", settings!.Channels)}). Pair a client with: dbdatakit-runner server pair --max-role <roles> [--repo <server directory>]");
         try
         {
             // the host's own lifetime: Ctrl+C, SIGTERM, systemd and the Windows service manager all stop it the same way; the runner stops its tasks with their grace period first

@@ -30,7 +30,8 @@ New-Item -ItemType Directory -Force $Work, $log | Out-Null
 
 function Assert([bool]$condition, [string]$message) { if (-not $condition) { throw "FAILED: $message" } else { Write-Host "ok: $message" } }
 function Heading([string]$text) { Write-Host "=== $text" }
-function Exe([string]$product) { Join-Path $scoopApp ("current\{0}\{1}.exe" -f ($members | Where-Object { $_.product -eq $product }).folder, $product) }
+# a member's program in Scoop's folder: the product's folder, and its program as the suite's table names it (dbdatagateway runs dbdatakit-gateway.exe)
+function Exe([string]$product) { Join-Path $scoopApp ("current\{0}\{1}.exe" -f ($members | Where-Object { $_.product -eq $product }).folder, ($table | Where-Object { $_.name -eq $product }).program) }
 
 # A native command with its output captured to a file and shown; returns the exit code. Never throws for a non-zero exit.
 function Native([string]$name, [scriptblock]$command) {
@@ -62,8 +63,8 @@ if ($LASTEXITCODE -ne 0 -or $table.Count -eq 0) { throw "dist/suite_services.py 
 function Services {
   foreach ($m in $members) {
     $meta = Get-Content (Join-Path $repoRoot $m.meta) -Raw | ConvertFrom-Json
-    $entry = $table | Where-Object { $_.program -eq $m.product }
-    if ($meta.service -and $entry) { [pscustomobject]@{ Product = $m.product; Name = $entry.windowsName; Account = $entry.account; DisplayName = $entry.displayName; Description = $entry.description; DataFolder = $entry.dataFolder } }
+    $entry = $table | Where-Object { $_.name -eq $m.product }
+    if ($meta.service -and $entry) { [pscustomobject]@{ Product = $m.product; Program = $entry.program; Name = $entry.windowsName; Account = $entry.account; DisplayName = $entry.displayName; Description = $entry.description; DataFolder = $entry.dataFolder } }
   }
 }
 # Each service as the service manager has it: the exact name, the display name and account (`sc qc`) and the description (`sc qdescription`), all as the table says
@@ -281,7 +282,7 @@ try {
   $other = Join-Path $Work 'other-route'
   New-Item -ItemType Directory -Force $other | Out-Null
   Expand-Archive (Join-Path $serve "dbdatarunner\v$Version\dbdatarunner-v$Version-win-x64.zip") $other -Force
-  $otherExe = Join-Path $other 'dbdatarunner.exe'
+  $otherExe = Join-Path $other 'dbdatakit-runner.exe'
   $r = Native 'other-route-register' { & $otherExe service install }
   Assert ($r.Code -eq 0) 'a runner is registered from another folder (as a product''s own install would)'
   $r = Native 'other-route-install' { scoop install -g $manifest }
@@ -300,7 +301,7 @@ try {
     $to = Join-Path $own $s.Product
     New-Item -ItemType Directory -Force $to | Out-Null
     Expand-Archive (Join-Path $serve "$($s.Product)\v$Version\$($s.Product)-v$Version-win-x64.zip") $to -Force
-    $r = Native "own-register-$($s.Product)" { & (Join-Path $to "$($s.Product).exe") service install }
+    $r = Native "own-register-$($s.Product)" { & (Join-Path $to "$($s.Program).exe") service install }
     Assert ($r.Code -eq 0) "$($s.Product) service install succeeds"
   }
   $tops = @(Get-ChildItem -LiteralPath $data -Force)
@@ -315,7 +316,7 @@ try {
     Start-Service -Name $s.Name
     (Get-Service -Name $s.Name).WaitForStatus('Running', '00:01:00')
     $healthy = $false
-    for ($i = 0; $i -lt 60 -and -not $healthy; $i++) { if ((Native "own-health-$($s.Product)" { & (Join-Path (Join-Path $own $s.Product) "$($s.Product).exe") health check }).Code -eq 0) { $healthy = $true } else { Start-Sleep -Seconds 2 } }
+    for ($i = 0; $i -lt 60 -and -not $healthy; $i++) { if ((Native "own-health-$($s.Product)" { & (Join-Path (Join-Path $own $s.Product) "$($s.Program).exe") health check }).Code -eq 0) { $healthy = $true } else { Start-Sleep -Seconds 2 } }
     Assert $healthy "$($s.Product) started on the folder the install made and answers its health check"
   }
   $logs = Join-Path $data 'logs'
@@ -385,7 +386,7 @@ try {
   $remove = Native 'uninstall' { scoop uninstall -g dbdatakit-full }
   Assert ($remove.Code -eq 0) 'scoop uninstall -g succeeded'
   foreach ($s in Services) { Assert (-not (ServiceExists $s.Name)) "$($s.Name) no longer exists" }
-  $listed = Native 'instance-list-after' { & (Join-Path $copy 'dbdatakit.exe') instance list --offline }
+  $listed = Native 'instance-list-after' { & (Join-Path $copy 'dbdatakit-console.exe') instance list --offline }
   # the data stays, and so do the key files the service made: the administrator still opens them once the service is gone
   Assert ($listed.Code -eq 0 -and $listed.Text -notmatch 'Unhandled exception|KeyPermissionException') 'the administrator reads the console''s list after the uninstall'
   foreach ($s in Services) { if ($s.Product -ne 'dbdatakit') { Assert ($listed.Text -notmatch [regex]::Escape($s.Product)) "the console no longer lists $($s.Product)" } }

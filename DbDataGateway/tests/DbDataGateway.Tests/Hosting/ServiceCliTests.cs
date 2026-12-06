@@ -11,7 +11,7 @@ namespace DbDataGateway.Tests.Hosting;
 /// </summary>
 public sealed class ServiceCliTests
 {
-    private const string Exe = @"C:\Program Files\DbDataGateway\dbdatagateway.exe";
+    private const string Exe = @"C:\Program Files\DbDataGateway\dbdatakit-gateway.exe";
     private const string DataDir = @"C:\ProgramData\DbDataGateway";
 
     private sealed class Elevated(bool value) : IElevationChecker
@@ -284,7 +284,7 @@ public sealed class ServiceCliTests
         Assert.Equal(ExitCodes.Failure, rig.Run("install"));
         Assert.Contains("only available on Windows", rig.Err);
         Assert.Equal(0, rig.Run("unit"));
-        Assert.Contains("ExecStart=/opt/dbdatagateway/dbdatagateway server run", rig.Out);
+        Assert.Contains("ExecStart=/opt/dbdatagateway/dbdatakit-gateway server run", rig.Out);
     }
 
     [Fact]

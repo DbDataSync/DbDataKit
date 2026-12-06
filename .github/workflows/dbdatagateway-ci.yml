@@ -179,7 +179,7 @@ jobs:
         with:
           name: gateway-linux
 
-  # The shared Flight SQL client (DbDataKit.Connections.FlightSql) against a real `dbdatagateway server` in front of SQL Server and DuckDB: queries, every
+  # The shared Flight SQL client (DbDataKit.Connections.FlightSql) against a real `dbdatakit-gateway server` in front of SQL Server and DuckDB: queries, every
   # compression, prepared and inline parameters, login failures, and the read-only checks. The script builds and starts the gateway; see its header.
   flightsql-e2e:
     needs: changes

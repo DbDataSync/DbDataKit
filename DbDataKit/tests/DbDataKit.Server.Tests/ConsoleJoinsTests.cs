@@ -36,7 +36,7 @@ public sealed class ConsoleJoinsTests : IDisposable
         var made = await Run("setup", "invite", "runner", "--role", "operator", "--group", "night", "--minutes", "30", "--url", "https://console.example.com:7800");
         Assert.True(made.Exit == 0, made.Err);
         var command = (string)made.Data["command"]!;
-        Assert.StartsWith("dbdatarunner pair --host https://console.example.com:7800 --token ", command);
+        Assert.StartsWith("dbdatakit-runner pair --host https://console.example.com:7800 --token ", command);
         Assert.EndsWith($"--console-thumbprint {Thumbprints.Format(PairingProof.CertificateFingerprint(certificate))}", command);
         var token = command.Split(' ')[5];
         Assert.NotNull(JoinTokens.Normalize(token));

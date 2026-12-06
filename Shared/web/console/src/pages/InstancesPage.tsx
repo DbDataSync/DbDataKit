@@ -152,7 +152,7 @@ export function InstancesPage() {
           <div className="card" style={{ marginTop: 20 }} data-testid="join-card">
             <div className="card-head"><span className="card-title">Join an instance to a runner group</span></div>
             <div className="card-body">
-              <span className="hint">Instances of a runner on one state database are one group. Pairing joins the instance paired with; join each other instance by its address and a code made on it (<span className="mono">dbdatarunner server pair</span>). The console hands it the group&apos;s key, so a login sent to any instance is read by all. Leave the address empty to give the registered instance the key again.</span>
+              <span className="hint">Instances of a runner on one state database are one group. Pairing joins the instance paired with; join each other instance by its address and a code made on it (<span className="mono">dbdatakit-runner server pair</span>). The console hands it the group&apos;s key, so a login sent to any instance is read by all. Leave the address empty to give the registered instance the key again.</span>
               <ErrorBanner error={join.error} />
               <Field label="Runner group">
                 <select className="input" value={joinServer} onChange={(e) => { setJoinServer(e.target.value); join.reset() }} data-testid="join-server-select">

@@ -21,9 +21,9 @@ dotnet publish src/DbDataWorkspace.Server -c Release -r "$RID" --self-contained 
   -p:DebugType=none -p:DebugSymbols=false -o "$STAGE"
 [ -f "$STAGE/sandbox/dbdatakit-sandbox.dll" ] || { echo "the package has no sandbox launcher (sandbox/dbdatakit-sandbox.dll)" >&2; exit 1; }
 case "$RID" in
-  win-*) [ -f "$STAGE/dbdataworkspace.exe" ] || { echo "the package has no dbdataworkspace.exe" >&2; exit 1; }
+  win-*) [ -f "$STAGE/dbdatakit-workspace.exe" ] || { echo "the package has no dbdatakit-workspace.exe" >&2; exit 1; }
          [ -f "$STAGE/duckdb.dll" ] || { echo "duckdb.dll is not in the published folder: the DuckDB engine would be missing from the package" >&2; exit 1; } ;;
-  *)     [ -f "$STAGE/dbdataworkspace" ] || { echo "the package has no dbdataworkspace" >&2; exit 1; }
+  *)     [ -f "$STAGE/dbdatakit-workspace" ] || { echo "the package has no dbdatakit-workspace" >&2; exit 1; }
          [ -f "$STAGE/libduckdb.so" ] || { echo "libduckdb.so is not in the published folder: the DuckDB engine would be missing from the package" >&2; exit 1; } ;;
 esac
 # The polyglot-sql library: Build's engine parses a build project's SQL with it. The build copies every platform's copy it finds; the package keeps its own platform's only.

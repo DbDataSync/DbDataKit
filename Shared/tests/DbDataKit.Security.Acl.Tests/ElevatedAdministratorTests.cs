@@ -79,11 +79,11 @@ public class ElevatedAdministratorTests
     }
 
     [Theory]
-    [InlineData("\"c:\\program files\\x\\dbdatakit.exe\" server run --repo c:\\programdata\\dbdatakit\\server", "c:\\programdata\\dbdatakit\\server", true)]
-    [InlineData("c:\\x\\dbdatarunner.exe server run --repo \"c:\\programdata\\dbdatakit\\runner\" --other", "c:\\programdata\\dbdatakit\\runner", true)]
-    [InlineData("c:\\x\\dbdatakit.exe server run --repo c:\\programdata\\dbdatakit\\server2", "c:\\programdata\\dbdatakit\\server", false)]
-    [InlineData("c:\\x\\dbdatakit.exe server run --repo c:\\programdata\\dbdatakit\\runner", "c:\\programdata\\dbdatakit\\server", false)]
-    [InlineData("c:\\x\\dbdatakit.exe server run --repo c:\\programdata\\dbdatakit\\server\\", "c:\\programdata\\dbdatakit\\server\\", true)]
+    [InlineData("\"c:\\program files\\x\\dbdatakit-console.exe\" server run --repo c:\\programdata\\dbdatakit\\server", "c:\\programdata\\dbdatakit\\server", true)]
+    [InlineData("c:\\x\\dbdatakit-runner.exe server run --repo \"c:\\programdata\\dbdatakit\\runner\" --other", "c:\\programdata\\dbdatakit\\runner", true)]
+    [InlineData("c:\\x\\dbdatakit-console.exe server run --repo c:\\programdata\\dbdatakit\\server2", "c:\\programdata\\dbdatakit\\server", false)]
+    [InlineData("c:\\x\\dbdatakit-console.exe server run --repo c:\\programdata\\dbdatakit\\runner", "c:\\programdata\\dbdatakit\\server", false)]
+    [InlineData("c:\\x\\dbdatakit-console.exe server run --repo c:\\programdata\\dbdatakit\\server\\", "c:\\programdata\\dbdatakit\\server\\", true)]
     public void A_service_runs_on_a_directory_only_when_its_command_line_names_the_whole_path(string commandLine, string directory, bool expected) =>
         Assert.Equal(expected, WindowsServiceAccounts.Names(commandLine, directory));
 }

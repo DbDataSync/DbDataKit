@@ -45,7 +45,7 @@
     <ProjectReference Include="..\..\src\DbDataBuild.Cli\DbDataBuild.Cli.csproj" />
     <DbDataKitReference Include="Runner.Client" />   <!-- the publishing client the publish and operation tests send packages to a runner with -->
     <DbDataKitReference Include="Jobs.Testing" />   <!-- the DbDataKit.Jobs library's run simulator: the operation tasks of plan 28c E21 run in process against a real engine -->
-    <!-- a real dbdatarunner server, in process, runs a refresh plan as a task (plan 28c, E01: RefreshOnRunnerConformanceTests) -->
+    <!-- a real dbdatakit-runner server, in process, runs a refresh plan as a task (plan 28c, E01: RefreshOnRunnerConformanceTests) -->
     <ProjectReference Include="..\..\..\DbDataRunner\src\DbDataRunner.Server\DbDataRunner.Server.csproj" />
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>BuildCliProject</_Parameter1>

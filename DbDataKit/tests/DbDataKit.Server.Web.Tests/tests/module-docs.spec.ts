@@ -8,7 +8,7 @@ import { scratchDirectory } from '../playwright.config'
 // the module showed inside its server's screens. The person is a viewer made with the console's command line: the docs are readable by every role. This file is named to run after
 // first-run.spec.ts (files run in name order): redeeming any invitation spends the first-run one, which that story needs, and a second administrator would change what it checks.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit.dll')
+const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
 
 test('the docs of every module are listed, and a module\'s page opens in the console with its pictures and its links', async ({ page, context, baseURL }) => {
   const cdp = await context.newCDPSession(page)

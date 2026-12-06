@@ -31,7 +31,7 @@ param(
   [switch]$NoPath,
   # Register the product's Windows service, for a product that has one. A service belongs in Program Files, so this implies -Machine.
   [switch]$InstallService,
-  # The console's announce address (http://console:7801): the server announces itself there and waits in `dbdatakit instance pending` to be confirmed. Sets DBDATAKIT_ANNOUNCE_URL
+  # The console's announce address (http://console:7801): the server announces itself there and waits in `dbdatakit-console instance pending` to be confirmed. Sets DBDATAKIT_ANNOUNCE_URL
   # for the machine (-Machine, elevated) or for the user; only for a product that announces.
   [string]$AnnounceUrl,
   # Also install the PDF export component (the pinned Chromium, fonts and print page, about 420 MB, a release asset of its own), for a product that has one: runs `<program> export install`
@@ -191,7 +191,7 @@ try {
       $scope = 'User'
       if ($machineWide) { $scope = 'Machine' }
       [Environment]::SetEnvironmentVariable('DBDATAKIT_ANNOUNCE_URL', $AnnounceUrl, $scope)
-      Write-Host "Set DBDATAKIT_ANNOUNCE_URL for the $($scope.ToLower()): the server announces itself to $AnnounceUrl and waits in 'dbdatakit instance pending' (confirm it with 'dbdatakit instance confirm')."
+      Write-Host "Set DBDATAKIT_ANNOUNCE_URL for the $($scope.ToLower()): the server announces itself to $AnnounceUrl and waits in 'dbdatakit-console instance pending' (confirm it with 'dbdatakit-console instance confirm')."
     }
   }
   # The component is put in place before the service starts again, so the one restart picks up views.export.

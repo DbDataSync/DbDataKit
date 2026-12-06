@@ -8,7 +8,7 @@ import { announcers, scratchDirectory } from '../playwright.config'
 // the address to give (see playwright.config.ts); nobody pairs them with a code. The administrator here is made with the console's own command line (an invitation, redeemed with a passkey), so this
 // file does not depend on the first-run story having run before it.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit.dll')
+const consoleDll = path.join(repoRoot, 'DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit-console.dll')
 const [toConfirm, toReject] = announcers
 
 async function addAuthenticator(context: BrowserContext, page: Page) {

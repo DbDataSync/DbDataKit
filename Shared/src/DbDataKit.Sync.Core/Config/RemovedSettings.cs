@@ -34,7 +34,7 @@ public static class RemovedSettings
         {
             var reason = Removed.First(r => Matches(key, r.Prefix)).Reason;
             return $"The setting '{key}' ({where}) is a setting of an earlier release and is no longer read: {reason}. People sign in at the dbdatakit console " +
-                   "(`dbdatakit user invite` makes an invitation) and the console's calls reach this server as signed tokens; the way in when no console answers is the `dbdatasync` command line on the server. " +
+                   "(`dbdatakit-console user invite` makes an invitation) and the console's calls reach this server as signed tokens; the way in when no console answers is the `dbdatasync` command line on the server. " +
                    "Delete every DbDataSync:Auth:Passkeys:*, DbDataSync:Auth:Windows:*, DbDataSync:Auth:Network:* and DbDataSync:App:AlternateUrls setting " +
                    "(in server.yaml, the environment and the command line), then start again.";
         }

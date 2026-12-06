@@ -30,12 +30,12 @@ class CheckDocsCommands(unittest.TestCase):
         self.assertIn("dbdatasync server run", problems[0])
 
     def test_each_retired_gateway_form_is_found(self):
-        for text in ["dbdatagateway hash-password", "dbdatagateway secret hash", "dbdatagateway install", "dbdatagateway query select 1", "dbdatagateway --healthcheck", "DbDataGateway.exe"]:
+        for text in ["dbdatagateway hash-password", "dbdatakit-gateway secret hash", "dbdatagateway install", "dbdatakit-gateway query select 1", "dbdatagateway --healthcheck", "DbDataGateway.exe"]:
             with self.subTest(text=text):
                 self.assertEqual(1, len(check.check(tree({"DbDataGateway/README.md": text + "\n"}))))
 
     def test_the_new_gateway_forms_pass(self):
-        root = tree({"DbDataGateway/README.md": "dbdatagateway query run \"select 1\"\ndbdatagateway secret protect\ndbdatagateway.exe server run\n"})
+        root = tree({"DbDataGateway/README.md": "dbdatakit-gateway query run \"select 1\"\ndbdatagateway secret protect\ndbdatagateway.exe server run\n"})
         self.assertEqual([], check.check(root))
 
     def test_history_is_not_checked(self):
@@ -54,7 +54,7 @@ class CheckDocsCommands(unittest.TestCase):
                 self.assertEqual([], check.check(tree({rel: "Run dbdatasync serve --repo x and dbdatagateway install\n"})))
 
     def test_a_line_can_name_the_old_form_on_purpose(self):
-        root = tree({"x/README.md": "# retired-name-ok\nmv DbDataGateway.exe dbdatagateway.exe\n"})
+        root = tree({"x/README.md": "# retired-name-ok\nmv DbDataGateway.exe dbdatakit-gateway.exe\n"})
         self.assertEqual([], check.check(root))
 
 
@@ -168,17 +168,17 @@ public static class RunnerCli {
         self.assertEqual({("server", "run"), ("pair",), ("hello",)}, check.commands_of(root, "dbdatarunner"))
 
     def test_a_command_that_exists_passes(self):
-        text = "```\ndbdatakit server run --listen https://x\ndbdatakit instance add https://b --code c\n```\nOr `dbdatakit user invite`, `dbdatakit instance` and `dbdatakit.exe server pair`.\n"
+        text = "```\ndbdatakit server run --listen https://x\ndbdatakit instance add https://b --code c\n```\nOr `dbdatakit-console user invite`, `dbdatakit-console instance` and `dbdatakit-console.exe server pair`.\n"
         self.assertEqual([], self.problems(text))
 
     def test_a_build_command_of_three_words_passes(self):
         self.assertEqual([], self.problems("`dbdatabuild project show graph --format json`\n", "DbDataBuild/README.md"))
 
     def test_a_verb_that_does_not_exist_fails_and_names_the_ones_that_do(self):
-        problems = self.problems("`dbdatakit user remove bob`\n")
+        problems = self.problems("`dbdatakit-console user remove bob`\n")
         self.assertEqual(1, len(problems))
         self.assertIn("DbDataKit/README.md:1", problems[0])
-        self.assertIn("dbdatakit user remove", problems[0])
+        self.assertIn("dbdatakit-console user remove", problems[0])
         self.assertIn("invite", problems[0])
 
     def test_a_noun_that_does_not_exist_fails(self):
@@ -206,9 +206,9 @@ public static class RunnerCli {
         self.assertIn("DbDataStore", problems[0])
 
     def test_the_consoles_readme_must_show_every_noun(self):
-        problems = check.check_readmes(self.tree({"DbDataKit/README.md": "`dbdatakit server run`\n`dbdatakit user invite`\n"}))
-        self.assertEqual(["DbDataKit/README.md: the command line has `dbdatakit instance` and the README does not show it"], problems)
-        self.assertEqual([], check.check_readmes(self.tree({"DbDataKit/README.md": "dbdatakit server run\ndbdatakit user invite\ndbdatakit instance add\n"})))
+        problems = check.check_readmes(self.tree({"DbDataKit/README.md": "`dbdatakit-console server run`\n`dbdatakit-console user invite`\n"}))
+        self.assertEqual(["DbDataKit/README.md: the command line has `dbdatakit-console instance` and the README does not show it"], problems)
+        self.assertEqual([], check.check_readmes(self.tree({"DbDataKit/README.md": "dbdatakit-console server run\ndbdatakit user invite\ndbdatakit instance add\n"})))
 
     def test_the_repository_itself_passes(self):
         self.assertEqual([], check.check(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))))
@@ -218,7 +218,7 @@ class ForbiddenWords(unittest.TestCase):
     """The verb that checks a service was renamed `service check`; its old name, `doctor`, must not come back in any tracked file."""
 
     def test_a_file_naming_the_word_fails_with_its_line(self):
-        problems = check.check_words(tree({"docs/x.md": "intro\nRun `dbdatakit service doctor` to see what is wrong.\n"}))
+        problems = check.check_words(tree({"docs/x.md": "intro\nRun `dbdatakit-console service doctor` to see what is wrong.\n"}))
         self.assertEqual(1, len(problems))
         self.assertTrue(problems[0].startswith("docs/x.md:2: `doctor`"), problems[0])
         self.assertIn("use `check`", problems[0])

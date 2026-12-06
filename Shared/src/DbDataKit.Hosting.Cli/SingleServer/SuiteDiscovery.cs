@@ -6,15 +6,15 @@ using YamlDotNet.RepresentationModel;
 namespace DbDataKit.Hosting.Cli;
 
 /// <summary>
-/// The suite's programs installed beside <c>dbdatakit</c>. Every package puts each program in a folder of its own next to the console's: the zips and
-/// the Scoop package in a folder named for the service (<c>...\gateway\dbdatagateway.exe</c> beside <c>...\console\dbdatakit.exe</c>), <c>install.sh</c>
-/// in a folder named for the program (<c>/opt/dbdatagateway/dbdatagateway</c> beside <c>/opt/dbdatakit/dbdatakit</c>). A program in the console's own
+/// The suite's programs installed beside <c>dbdatakit-console</c>. Every package puts each program in a folder of its own next to the console's: the zips and
+/// the Scoop package in a folder named for the service (<c>...\gateway\dbdatakit-gateway.exe</c> beside <c>...\console\dbdatakit-console.exe</c>), <c>install.sh</c>
+/// in a folder named for the service (<c>/opt/dbdatagateway/dbdatakit-gateway</c> beside <c>/opt/dbdatakit/dbdatakit-console</c>). A program in the console's own
 /// folder is found too.
 /// Design: docs/install.md#setting-up-one-machine-or-inviting-another
 /// </summary>
 public static class SuiteDiscovery
 {
-    /// <summary>The file name of <paramref name="service"/>'s program on this operating system: <c>dbdatagateway.exe</c> on Windows.</summary>
+    /// <summary>The file name of <paramref name="service"/>'s program on this operating system: <c>dbdatakit-gateway.exe</c> on Windows.</summary>
     public static string ProgramFile(SuiteService service) => OperatingSystem.IsWindows() ? service.Program + ".exe" : service.Program;
 
     /// <summary>Where the program of <paramref name="service"/> is looked for, beside the console's program <paramref name="consoleBinary"/>, in that order.</summary>
@@ -27,7 +27,7 @@ public static class SuiteDiscovery
         if (parent is not null)
         {
             found.Add(Path.Combine(parent, service.DataFolder, file));
-            found.Add(Path.Combine(parent, service.Program, file));
+            found.Add(Path.Combine(parent, service.Name, file));
         }
         found.Add(Path.Combine(consoleFolder, file));
         return [.. found.Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)];

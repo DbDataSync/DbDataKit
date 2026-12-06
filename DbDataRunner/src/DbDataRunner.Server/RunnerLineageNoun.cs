@@ -5,7 +5,7 @@ using DbDataKit.Runner.Deployments;
 namespace DbDataRunner.Server;
 
 /// <summary>
-/// <c>dbdatarunner lineage graph|impact|provenance|where|on|runs</c> (plan 28c E24): the deployment lineage of the group (<see cref="RunnerDeploymentLineage"/>) read from the runner's own state, with the server stopped or running.
+/// <c>dbdatakit-runner lineage graph|impact|provenance|where|on|runs</c> (plan 28c E24): the deployment lineage of the group (<see cref="RunnerDeploymentLineage"/>) read from the runner's own state, with the server stopped or running.
 /// <c>where &lt;package&gt;</c> says where a package is deployed (channels, active and previous version, who activated and when, the runners with ready or active), <c>on &lt;runner&gt;</c> what a runner has, <c>runs &lt;package&gt; &lt;version&gt;</c>
 /// the runs that named a version. <c>--repo</c> and <c>--group</c> are the other local verbs' (the directory and the group the environment names by default).
 /// </summary>

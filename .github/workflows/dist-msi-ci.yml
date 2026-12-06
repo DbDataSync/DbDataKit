@@ -76,9 +76,9 @@ jobs:
             fi
             # Transitional (O14): the newest published Gateway package still has its former executable name; rename it in the unpacked copy so the
             # MSI is built from dist.json as it is now. Delete this once a release has the new name.
-            if [ "$product" = dbdatagateway ] && [ ! -f "$work/payload/dbdatagateway.exe" ]; then
-              for old in dbdataproxy.exe DbDataProxy.exe DbDataGateway.exe; do # retired-name-ok
-                if [ -f "$work/payload/$old" ]; then mv "$work/payload/$old" "$work/payload/dbdatagateway.exe"; break; fi
+            if [ "$product" = dbdatagateway ] && [ ! -f "$work/payload/dbdatakit-gateway.exe" ]; then
+              for old in dbdatagateway.exe dbdataproxy.exe DbDataProxy.exe DbDataGateway.exe; do # retired-name-ok
+                if [ -f "$work/payload/$old" ]; then mv "$work/payload/$old" "$work/payload/dbdatakit-gateway.exe"; break; fi
               done
             fi
             python3 dist/msi.py build --meta "${META[$product]}/dist.json" --version 2026.1.1.0 --payload "$work/payload" --out "out/$product/v1.msi"
@@ -100,9 +100,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { product: dbdatagateway, display: DbDataGateway, exe: dbdatagateway.exe, service: dbdatagateway, runs: true,  path: false }
-          - { product: dbdatakit,   display: DbDataKit,   exe: dbdatakit.exe,   service: DbDataKit, runs: false, path: false }
-          - { product: dbdatarunner, display: DbDataRunner, exe: dbdatarunner.exe, service: DbDataRunner, runs: false, path: false }
+          - { product: dbdatagateway, display: DbDataGateway, exe: dbdatakit-gateway.exe, service: dbdatagateway, runs: true,  path: false }
+          - { product: dbdatakit,   display: DbDataKit,   exe: dbdatakit-console.exe,   service: DbDataKit, runs: false, path: false }
+          - { product: dbdatarunner, display: DbDataRunner, exe: dbdatakit-runner.exe, service: DbDataRunner, runs: false, path: false }
     name: windows (${{ matrix.product }})
     steps:
       - uses: actions/checkout@v7
@@ -196,11 +196,11 @@ jobs:
       - name: Install the console and pair DbDataRunner with it
         shell: pwsh
         run: |
-          ./dist/tests/msi-pairing-e2e.ps1 -ConsoleMsi "$PWD\msi\dbdatakit\v1.msi" -ProductExe "$env:RUNNER_TEMP\runner-out\dbdatarunner.exe" -ProductPort 18495
+          ./dist/tests/msi-pairing-e2e.ps1 -ConsoleMsi "$PWD\msi\dbdatakit\v1.msi" -ProductExe "$env:RUNNER_TEMP\runner-out\dbdatakit-runner.exe" -ProductPort 18495
       - name: A product installed with ANNOUNCEURL waits in the console's pending list
         shell: pwsh
         run: |
-          ./dist/tests/msi-announce-e2e.ps1 -ConsoleMsi "$PWD\msi\dbdatakit\v1.msi" -ProductMsi "$PWD\msi\dbdatarunner\v1.msi" -ProductExe "$env:RUNNER_TEMP\runner-out\dbdatarunner.exe" -ProductProduct dbdatarunner -ProductPort 18495
+          ./dist/tests/msi-announce-e2e.ps1 -ConsoleMsi "$PWD\msi\dbdatakit\v1.msi" -ProductMsi "$PWD\msi\dbdatarunner\v1.msi" -ProductExe "$env:RUNNER_TEMP\runner-out\dbdatakit-runner.exe" -ProductProduct dbdatarunner -ProductPort 18495
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

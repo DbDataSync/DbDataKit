@@ -184,7 +184,7 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
             var failure = Assert.Throws<OutboundSettingsException>(() => RunnerServer.Build(new RunnerSettings(directory, new Uri("https://127.0.0.1:0")), RunnerServer.Certificate(directory), _ => { }));
             Assert.Contains("server.yaml", failure.Message);
             Assert.Contains("group's state", failure.Message);
-            Assert.Contains("dbdatarunner outbound set", failure.Message);
+            Assert.Contains("dbdatakit-runner outbound set", failure.Message);
         }
         finally
         {

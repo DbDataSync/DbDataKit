@@ -81,7 +81,7 @@ public sealed class WorkspaceOutboundTests
             File.WriteAllText(Path.Combine(directory, "server.yaml"), "outbound:\n  - https://api.nuget.org\n");
             var failure = Assert.Throws<OutboundSettingsException>(() => WorkspaceServer.Build(new WorkspaceSettings(directory, new Uri("https://127.0.0.1:0")), WorkspaceServer.Certificate(directory), _ => { }));
             Assert.Contains("server.yaml", failure.Message);
-            Assert.Contains("dbdataworkspace outbound set", failure.Message);
+            Assert.Contains("dbdatakit-workspace outbound set", failure.Message);
         }
         finally
         {

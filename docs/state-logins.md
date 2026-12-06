@@ -38,7 +38,7 @@ Settings that already name a schema, a prefix, a file or a registry are kept as 
 By default an administrator creates the login (its password is never printed or made by the suite), then runs the statements `state grants` prints:
 
 ```
-$ dbdatarunner state grants
+$ dbdatakit-runner state grants
 -- login dbdatakit_runner_main: the one login of the runner, group main; it is granted these schemas and no others
 GRANT USAGE ON SCHEMA dbdatakit_runner_main_runs TO dbdatakit_runner_main;
 ...

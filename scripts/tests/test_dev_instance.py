@@ -491,7 +491,7 @@ class Lifecycle(Checkout):
     def test_each_start_with_the_gateway_running_makes_sure_of_the_proxys_end_user_token(self):
         result, _ = self.run_script("start")
         self.assertEqual(0, result.returncode, result.stderr)
-        dll = self.repo / "DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatagateway.dll"
+        dll = self.repo / "DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll"
         self.assertEqual([f"--end-user-token dotnet {dll}"], self.gateway_mcp_calls(), "the proxy runs the Gateway's own command line")
         result, _ = self.run_script("start")
         self.assertEqual("", result.stdout + result.stderr, "with the token current it prints nothing")
@@ -587,7 +587,7 @@ class Lifecycle(Checkout):
     def test_a_running_service_with_a_newer_build_is_named(self):
         self.run_script("start")
         time.sleep(0.01)
-        os.utime(self.repo / "DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatarunner.dll", (time.time() + 5, time.time() + 5))
+        os.utime(self.repo / "DbDataRunner/src/DbDataRunner.Server/bin/Debug/net10.0/dbdatakit-runner.dll", (time.time() + 5, time.time() + 5))
         result, ran = self.run_script("start")
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("runner runs an older build than the one prepared; scripts/dev-instance.sh restart runner serves the new one", result.stdout)

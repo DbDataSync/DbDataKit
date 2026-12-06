@@ -98,7 +98,7 @@ export function ServerStatePage() {
                     )}
                   </div>
                 )}
-                {own && <div className="page-note">The console&apos;s maintenance and its move are on its own machine: <span className="mono">dbdatakit state move</span> (it cannot stop itself).</div>}
+                {own && <div className="page-note">The console&apos;s maintenance and its move are on its own machine: <span className="mono">dbdatakit-console state move</span> (it cannot stop itself).</div>}
               </div>
             </div>
             {!own && isAdmin && server && <MoveWizard serverId={server.id} serverName={server.name} product={server.product ?? ''} state={data} />}

@@ -4,25 +4,25 @@ The server where people (and, later, agents) author projects in git workspaces (
 **Built:** editing a draft's files, commit, push and merge (GP35a); an app project starts as the app template (GP32); builds from a vendored package store and a read-only preview (GP35b, below); the console reads a build and deploys it as the person ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)), and the Workspace server never calls a Runner or a Gateway. **Not built:** a preview with live data (the semantic route and the apps host's preview channel), a git remote for a project. The builds write the `build` table of the state module.
 
 ```
-dbdataworkspace server run [--repo <server directory>] [--listen https://127.0.0.1:7860] [--state-engine sqlite|mssql|postgres --state-connection <connection string>]
-dbdataworkspace server pair --max-role <roles> [--repo <server directory>]
-dbdataworkspace pair --host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit setup invite): joins it at the next start; `--no-restart` leaves the installed service running
-dbdataworkspace server clients | unpair <client> [--repo <server directory>]
-dbdataworkspace project create <id> [--title <text>] [--kind app|build|store|sync|integration] [--template <name>] [--repo <server directory>]   # a git repository in projects/<id> with a first commit
-dbdataworkspace project add <id> --path <repository folder> [--title <text>] [--kind app|build|store|sync|integration] [--template <name>] [--repo <server directory>]   # host a repository that is already on this machine, in place
-dbdataworkspace project list [--repo <server directory>]
-dbdataworkspace workspace list [--project <id>] [--repo <server directory>]
-dbdataworkspace service install|uninstall|status|start|stop|restart|check|unit
-dbdataworkspace state init --topology service|group|install [--engine mssql|postgres --connection <connection with Password=secret:NAME or env:NAME>] [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>] [--repo <server directory>]   # writes the state section of server.yaml (a SQLite file per service is the default)
-dbdataworkspace state show [--offline] [--engine mssql|postgres] [--repo <server directory>]      # the state database: engine, where each setting came from, namespaces, module versions, pending migrations; creates nothing
-dbdataworkspace state test [--repo <server directory>]                   # opens it read-only and checks rights, engine version and clashes; stops at the first failure with the fix
-dbdataworkspace state grants [--login <database role or user>] [--migrate] [--repo <server directory>]
-dbdataworkspace state export --to <directory> [--include-secrets-check] [--repo <server directory>]   # the state as a snapshot; stop the server first
-dbdataworkspace state import --from <directory> [--migrate-after true|false] [--repo <server directory>]   # into an empty directory's state
-dbdataworkspace state verify --snapshot <directory> [--db] [--rehash-payloads] [--repo <server directory>]   # the snapshot against itself, or the state against it
-dbdataworkspace state move --to-engine sqlite|mssql|postgres [--to-connection <string with secret references>] [--yes] [--repo <server directory>]   # offline: export, import into the empty target, verify, then write the new settings
-dbdataworkspace secret set|list|delete|... [--repo <server directory>]   # the server's own secret store (the shared secret verbs)
-dbdataworkspace health check [--url <url>] [--repo <server directory>]
+dbdatakit-workspace server run [--repo <server directory>] [--listen https://127.0.0.1:7860] [--state-engine sqlite|mssql|postgres --state-connection <connection string>]
+dbdatakit-workspace server pair --max-role <roles> [--repo <server directory>]
+dbdatakit-workspace pair --host <console address> --token <token|-> --console-thumbprint sha256:<hex> [--address <https address>] [--repo <server directory>] [--no-restart]   # the command the console prints (dbdatakit-console setup invite): joins it at the next start; `--no-restart` leaves the installed service running
+dbdatakit-workspace server clients | unpair <client> [--repo <server directory>]
+dbdatakit-workspace project create <id> [--title <text>] [--kind app|build|store|sync|integration] [--template <name>] [--repo <server directory>]   # a git repository in projects/<id> with a first commit
+dbdatakit-workspace project add <id> --path <repository folder> [--title <text>] [--kind app|build|store|sync|integration] [--template <name>] [--repo <server directory>]   # host a repository that is already on this machine, in place
+dbdatakit-workspace project list [--repo <server directory>]
+dbdatakit-workspace workspace list [--project <id>] [--repo <server directory>]
+dbdatakit-workspace service install|uninstall|status|start|stop|restart|check|unit
+dbdatakit-workspace state init --topology service|group|install [--engine mssql|postgres --connection <connection with Password=secret:NAME or env:NAME>] [--login <role or user> [--migrate]] [--admin-connection <reference> --apply] [--group <name>] [--settings <file>] [--repo <server directory>]   # writes the state section of server.yaml (a SQLite file per service is the default)
+dbdatakit-workspace state show [--offline] [--engine mssql|postgres] [--repo <server directory>]      # the state database: engine, where each setting came from, namespaces, module versions, pending migrations; creates nothing
+dbdatakit-workspace state test [--repo <server directory>]                   # opens it read-only and checks rights, engine version and clashes; stops at the first failure with the fix
+dbdatakit-workspace state grants [--login <database role or user>] [--migrate] [--repo <server directory>]
+dbdatakit-workspace state export --to <directory> [--include-secrets-check] [--repo <server directory>]   # the state as a snapshot; stop the server first
+dbdatakit-workspace state import --from <directory> [--migrate-after true|false] [--repo <server directory>]   # into an empty directory's state
+dbdatakit-workspace state verify --snapshot <directory> [--db] [--rehash-payloads] [--repo <server directory>]   # the snapshot against itself, or the state against it
+dbdatakit-workspace state move --to-engine sqlite|mssql|postgres [--to-connection <string with secret references>] [--yes] [--repo <server directory>]   # offline: export, import into the empty target, verify, then write the new settings
+dbdatakit-workspace secret set|list|delete|... [--repo <server directory>]   # the server's own secret store (the shared secret verbs)
+dbdatakit-workspace health check [--url <url>] [--repo <server directory>]
 ```
 
 Merging a draft of a project that has a git remote pushes the draft's branch there, and the person opens the pull request where the remote is hosted;
@@ -270,9 +270,9 @@ The Workspace holds no login of a customer database and never opens one. What a 
 The Workspace's outbound list names the places the Workspace server's own process may connect to: the package sources and the git remotes of the projects. The list is kept in the server's state. An administrator edits it in the console, on the Workspace's page of projects (the card **Outbound list**), or with a command for a scripted install:
 
 ```
-dbdataworkspace outbound set https://api.nuget.org https://nuget.example.com ssh://github.com
-dbdataworkspace outbound show
-dbdataworkspace outbound clear      # no list: the server connects anywhere
+dbdatakit-workspace outbound set https://api.nuget.org https://nuget.example.com ssh://github.com
+dbdatakit-workspace outbound show
+dbdatakit-workspace outbound clear      # no list: the server connects anywhere
 ```
 
 - The server has no list: it connects anywhere.
@@ -347,7 +347,7 @@ is taken, a file too large or not text) answers 422 with its sentence, and nothi
 
 A build of a project whose kind produces something to publish (`build`, `sync`, `store`, `integration`) is the kind's check followed by its artifact in `builds/<project>/<id>/artifact/` (`package.yaml` and `files/` for a Runner, `models/` for a Gateway); the console deploys it to a Runner or a Gateway as the person (`POST /api/deploys`). The calls that sent a build, ran its tasks, read a Gateway's catalog or kept publisher keys answer `410 Gone` with the console's call to use instead ([docs/publishing.md](../docs/publishing.md#deploying-a-build-from-the-control-service)).
 
-The `integration` kind (IX20) is a manifest (`package.yaml`), job classes in `src/*.csx` (or a `.csproj` for a compiled project), and test scripts in `tests/`: the check is `dbdatarunner package build` into a scratch folder (no .NET SDK needed for csx), a build runs `package test` first and then writes the package, and a compiled project is built with `dotnet publish` only where the SDK is installed (a server without it says so, `DBD-WS-INTEGRATION-SDK`). The programs are `dbdatarunner` and `dotnet`, found beside the server or on PATH (`RunnerExecutable`, `DotnetExecutable`, `IntegrationSources` and `IntegrationCache` name them and the NuGet feeds otherwise); see [`docs/integrations.md`](../docs/integrations.md).
+The `integration` kind (IX20) is a manifest (`package.yaml`), job classes in `src/*.csx` (or a `.csproj` for a compiled project), and test scripts in `tests/`: the check is `dbdatakit-runner package build` into a scratch folder (no .NET SDK needed for csx), a build runs `package test` first and then writes the package, and a compiled project is built with `dotnet publish` only where the SDK is installed (a server without it says so, `DBD-WS-INTEGRATION-SDK`). The programs are `dbdatarunner` and `dotnet`, found beside the server or on PATH (`RunnerExecutable`, `DotnetExecutable`, `IntegrationSources` and `IntegrationCache` name them and the NuGet feeds otherwise); see [`docs/integrations.md`](../docs/integrations.md).
 
 The `sync` kind is checked and packaged in the server's own process with Sync's packaging library (`DbDataKit.Sync.Packaging`); the server does not need `dbdatasync`. The check reads every file of the draft with the readers a Runner uses, compiles and runs nothing, and reads no secret. The package holds a task per replication, the set's own manual tasks (`provision`, `preflight`, `preview`, `try-strategy`, `script-test`, `discover`, `describe`) and the libraries the set's connections need, restored for the platform the Workspace server runs on. It accepts the Sync runtime of the Workspace server's own release line: a Workspace server of version 2026.12.3 makes packages that need `dbdatasync-runtime` 2026.12.x, and a Runner whose channel has only `dbdatasync-runtime` 2026.11.4 refuses the version and names the runtime it needs. Install the Workspace and the Runners of an install from the same release. The Scripts tab's list and the Provisioning tab's plan are read with Sync's own code in the same process, from the draft in place. Example: Ana builds the draft `add-order-lines` of `erp-sync`, whose target is SQL Server, on a Workspace server that runs on Linux; the build's package carries Microsoft.Data.SqlClient for `linux-x64`, and a Runner on Linux runs it.
 

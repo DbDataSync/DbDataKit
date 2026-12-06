@@ -13,7 +13,7 @@ It is a project of its own because it needs `DbDataKit.State.Cli` (the read-only
 
 **The runner** (`dbdatarunner`) registers them too: its maintenance gate sets `RunnerHost.Draining`, so the scheduler still renews the leases of the runs going on and gives up what ran out but evaluates no schedule, asks no trigger and claims nothing; `idle` turns true when the last run has ended, and leaving maintenance schedules again (a time that passed meanwhile counts as a missed one). The console relays the calls to a runner (`ServerProducts.RunnerRoutes`: viewer reads, admin changes).
 
-The identity home's own host (`dbdatakit identity run`) registers them under its management prefix (marked anonymous: the token check is their authentication, the home's session policy is for people at the home); its state settings are read from the `state:` section of its `server.yaml` in the shared order. `Move: true`, its audit is `management-audit.log` beside `server.yaml`.
+The identity home's own host (`dbdatakit-console identity run`) registers them under its management prefix (marked anonymous: the token check is their authentication, the home's session policy is for people at the home); its state settings are read from the `state:` section of its `server.yaml` in the shared order. `Move: true`, its audit is `management-audit.log` beside `server.yaml`.
 
 ## What a product does
 

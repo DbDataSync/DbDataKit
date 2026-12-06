@@ -141,7 +141,7 @@ public sealed class StartupSequenceTests : StartupTestBase
         Assert.Contains($"Folder: {Data}", text);
         Assert.Contains($"Owner: {FileOwnership.DescribeOwner(Data)}", text);
         Assert.Contains($"Account: {StartupAccount.Current()}", text);
-        Assert.Contains("`dbdatakit setup single-server` sets the folder up", text);
+        Assert.Contains("`dbdatakit-console setup single-server` sets the folder up", text);
     }
 
     [Fact]

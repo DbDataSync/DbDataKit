@@ -124,7 +124,7 @@ export function WaitingTokensView({ tokens, loading, listError, busy, failure, n
     <div className="card" style={{ marginTop: 20 }} data-testid="add-server-waiting">
       <div className="card-head"><span className="card-title">Waiting to be used</span></div>
       <div className="card-body">
-        <span className="hint">Each command made here or with <span className="mono">dbdatakit setup invite</span> until a server uses it or it ends. Cancel one you no longer need: the command made with it then joins nothing.</span>
+        <span className="hint">Each command made here or with <span className="mono">dbdatakit-console setup invite</span> until a server uses it or it ends. Cancel one you no longer need: the command made with it then joins nothing.</span>
         {(listError ?? failure) && <div className="banner error" role="alert" data-testid="add-server-waiting-error"><span className="mark">!</span><span>{listError ?? failure}</span></div>}
       </div>
       <div className="card flush">
@@ -154,7 +154,7 @@ export function WaitingTokensView({ tokens, loading, listError, busy, failure, n
 
 /**
  * Add a server: an administrator makes the command a Gateway, a Runner or a Workspace joins the console with, copies it to that server's machine, and
- * sees the tokens still waiting, each of which they can cancel. The same token as `dbdatakit setup invite` makes.
+ * sees the tokens still waiting, each of which they can cancel. The same token as `dbdatakit-console setup invite` makes.
  *
  * Design: docs/install.md#pairing
  */

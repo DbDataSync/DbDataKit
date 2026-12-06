@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 // The fixture of `gateway-apps-editors.spec.ts` (plan 33, UE01 to UE03): a real Gateway with its identity home and its apps host, in a directory and on ports of its own (8520 is reserved for its Flight SQL listener, which its
 // modules do not start; 8521 is the management API, 8522 the identity home, 8523 the apps host), and the pairing of the console with it as a person who may publish and approve.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..')
-export const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatagateway.dll')
+export const gatewayDll = path.join(repoRoot, 'DbDataGateway/src/DbDataGateway.Server/bin/Debug/net10.0/dbdatakit-gateway.dll')
 export const gatewayDirectory = path.join(os.tmpdir(), 'dbdatakit-console-e2e-gateway-apps-editors')
 export const managementPort = 8521
 export const homePort = 8522

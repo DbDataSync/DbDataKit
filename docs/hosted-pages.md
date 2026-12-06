@@ -20,7 +20,7 @@ On the public listener:
 
 ## Identity
 
-Pages are HTML. On the public listener the home is under `/identity` (`identity.path`), and its issuer is the listener's address with that path, `https://gateway:7820/identity`. A home that runs on its own (`dbdatakit identity run`, port 7819) has no path: its issuer is `https://localhost:7819`, its pages and calls are the paths of the second column of the table, and `/invite` and `/api/...` are at its root. The table gives the paths on the public listener.
+Pages are HTML. On the public listener the home is under `/identity` (`identity.path`), and its issuer is the listener's address with that path, `https://gateway:7820/identity`. A home that runs on its own (`dbdatakit-console identity run`, port 7819) has no path: its issuer is `https://localhost:7819`, its pages and calls are the paths of the second column of the table, and `/invite` and `/api/...` are at its root. The table gives the paths on the public listener.
 
 | Path | What | Format | Who |
 | --- | --- | --- | --- |

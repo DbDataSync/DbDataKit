@@ -132,7 +132,7 @@ No new file format is introduced: the manifest is `package/1` (registered, froze
 
 ### Commands (built)
 
-`dbdatarunner package build <project> --out <folder> [--source <feed>]... [--cache <dir>] [--offline] [--locked] [--no-lock-write]` reads the manifest with the Runner's own strict reader, restores the packages, compiles, checks that the manifest's tasks and the `[RunnerTask]` job classes are the same set, and writes `<folder>/package.yaml` and `<folder>/files/` (`bin/<name>.dll`, the packages' assemblies beside it, the project's `files/`), which is the folder "Publish a package from files" on the Runner's Packages screen takes. `dbdatarunner package test <project>` builds into a scratch folder and runs each script of `tests/` against the built assembly, `DbDataKit.Jobs` and `RunSimulator`, in a load context of its own; `True`, `Equal`, `Fail` and `Project` (the project's folder, for fixtures) are in scope. Both print findings with file and line (`--format json` for the Workspace); both refuse a compiled project on a machine with no SDK with the message `DotnetSdk.Missing` says.
+`dbdatakit-runner package build <project> --out <folder> [--source <feed>]... [--cache <dir>] [--offline] [--locked] [--no-lock-write]` reads the manifest with the Runner's own strict reader, restores the packages, compiles, checks that the manifest's tasks and the `[RunnerTask]` job classes are the same set, and writes `<folder>/package.yaml` and `<folder>/files/` (`bin/<name>.dll`, the packages' assemblies beside it, the project's `files/`), which is the folder "Publish a package from files" on the Runner's Packages screen takes. `dbdatakit-runner package test <project>` builds into a scratch folder and runs each script of `tests/` against the built assembly, `DbDataKit.Jobs` and `RunSimulator`, in a load context of its own; `True`, `Equal`, `Fail` and `Project` (the project's folder, for fixtures) are in scope. Both print findings with file and line (`--format json` for the Workspace); both refuse a compiled project on a machine with no SDK with the message `DotnetSdk.Missing` says.
 
 ```csharp
 // tests/pull.csx
@@ -152,9 +152,9 @@ The `integration` kind of the Workspace server (plan 33's project-kind seam, `IP
 | Step | What happens | Where |
 | --- | --- | --- |
 | New project | template: a manifest, one job class, one test | the kind's `Template` |
-| Check | the offline build into a scratch folder, nothing kept; the findings are the check's | child process `dbdatarunner package build` (csx), or a file check plus the SDK test (compiled) |
+| Check | the offline build into a scratch folder, nothing kept; the findings are the check's | child process `dbdatakit-runner package build` (csx), or a file check plus the SDK test (compiled) |
 | Build | the kind's artifact: `package.yaml` and `files/` in `builds/<project>/<id>/artifact/` | the same verb with `--out`; a compiled project: `dotnet publish` in a child process |
-| Test | the scripts of `tests/` | child process `dbdatarunner package test` |
+| Test | the scripts of `tests/` | child process `dbdatakit-runner package test` |
 | Version | the Workspace's own: a commit in the project's git workspace is the version; the Runner numbers what it receives | |
 | Publish | `POST .../builds/{build}/publish` with a Runner target and channel: the package is staged on the channel, files the Runner has are not sent; `bind` fills the channel's slots | the existing publish path (SC20d is the model), `RunnerPublishClient` |
 
@@ -206,7 +206,7 @@ Templates generate ordinary code an author then owns (plan 27 section 4.1: "temp
 | `rest-api-to-staging` | the task `pull-orders`: `OutsideHttp` with cursor paging (retries, rate limit, failure classes), each page landed by `StagingLander` under the cursor it was asked with, the cursor kept as progress; slots `api` (kind `http`) and `staging` (a database); tests that read the API's answers from `tests/recordings/orders.json` and land into a `MemoryWarehouse` |
 | `csv-files-from-share` | the task `pick-up-csv`: finished files only, a content seen before skipped (`Files.ClaimAsync`), `DelimitedReader`, `StagingLander` under the file's hash, bad records collected, the file moved to `/done`; slots `share` (kind `folder`) and `staging`; tests over a `FakeFileShare` and a `MemoryWarehouse` |
 
-Each builds with `dbdatarunner package build` and passes `package test` with nothing edited, and with no network and no database (`IntegrationTemplatesTests` proves it with the real build and test code). The templates are files in `Shared/src/DbDataKit.Authoring.Server/IntegrationTemplates/`. A csx project can use the integration libraries of `DbDataKit.Jobs` for integrations (`DbDataKit.Jobs.Http`, `.Formats`, `.Landing`): the build compiles against them and copies them, with what they stand on, into the package's `bin/`.
+Each builds with `dbdatakit-runner package build` and passes `package test` with nothing edited, and with no network and no database (`IntegrationTemplatesTests` proves it with the real build and test code). The templates are files in `Shared/src/DbDataKit.Authoring.Server/IntegrationTemplates/`. A csx project can use the integration libraries of `DbDataKit.Jobs` for integrations (`DbDataKit.Jobs.Http`, `.Formats`, `.Landing`): the build compiles against them and copies them, with what they stand on, into the package's `bin/`.
 
 **What a template does not do for you** (each is said in the generated README and in the code where it matters):
 

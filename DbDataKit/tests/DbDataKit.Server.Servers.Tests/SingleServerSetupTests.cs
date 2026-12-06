@@ -7,7 +7,7 @@ using DbDataKit.Web.Trust;
 namespace DbDataKit.Server.Servers.Tests;
 
 /// <summary>
-/// <c>dbdatakit setup single-server</c> with the real programs: the console, a Gateway, a Runner and a Workspace started from their built output by a
+/// <c>dbdatakit-console setup single-server</c> with the real programs: the console, a Gateway, a Runner and a Workspace started from their built output by a
 /// service manager that runs each registered command line as a process of this test (the Windows service manager and systemd legs are the
 /// <c>suite-release.yml</c> dry run's). One run registers, starts and joins the four, and the console lists the three servers; a second run has nothing
 /// to do; a Runner whose configured port another program holds stops at its start, its startup-failure file is printed and the summary names it; a run
@@ -87,13 +87,13 @@ public sealed class SingleServerSetupTests
     [Fact]
     public async Task One_run_registers_starts_and_joins_the_four_services_a_second_has_nothing_to_do_and_a_failed_start_is_named_and_finished_later()
     {
-        var console = Built("DbDataKit/src/DbDataKit.Server", "dbdatakit.dll");
+        var console = Built("DbDataKit/src/DbDataKit.Server", "dbdatakit-console.dll");
         var programs = new Dictionary<SuiteService, string>
         {
             [SuiteServices.Console] = console,
             [SuiteServices.Gateway] = Programs.Gateway,
             [SuiteServices.Runner] = Programs.Runner,
-            [SuiteServices.Workspace] = Built("DbDataWorkspace/src/DbDataWorkspace.Server", "dbdataworkspace.dll"),
+            [SuiteServices.Workspace] = Built("DbDataWorkspace/src/DbDataWorkspace.Server", "dbdatakit-workspace.dll"),
         };
 
         // one run: the four reach their last stage, the console lists the three servers, the summary has the console's address and the setup link.

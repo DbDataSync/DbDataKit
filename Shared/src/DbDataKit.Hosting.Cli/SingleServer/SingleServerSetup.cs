@@ -42,7 +42,7 @@ public sealed class SingleServerSetupOptions
 }
 
 /// <summary>
-/// <c>dbdatakit setup single-server</c>: registers, starts and joins every suite service installed on the machine, one after another in start order, and
+/// <c>dbdatakit-console setup single-server</c>: registers, starts and joins every suite service installed on the machine, one after another in start order, and
 /// <c>--stop</c>. For each service it registers the service when it is not registered as it should be, gives its top folder its owner and access list
 /// and its program folder its access list, writes a join request with a fresh single-use token (not for the console), and starts it; it then waits for
 /// the service to listen and to be listed by the console, printing how far each got (<c>registered · started · listening · joined</c>) and, for a service
@@ -71,7 +71,7 @@ public sealed class SingleServerSetup(ISuiteServiceHost host, ISingleServerConso
             return ExitCodes.NotElevated;
         }
 
-        var width = members.Select(m => m.Service.Program.Length).DefaultIfEmpty(0).Max();
+        var width = members.Select(m => m.Service.Name.Length).DefaultIfEmpty(0).Max();
         var outcomes = new List<(SetupMember Member, bool Ready, string? Why)>();
         var consoleReady = false;
         var anyWork = false;
@@ -80,7 +80,7 @@ public sealed class SingleServerSetup(ISuiteServiceHost host, ISingleServerConso
             var isConsole = member.Service == SuiteServices.Console;
             if (!isConsole && !consoleReady)
             {
-                await output.WriteLineAsync($"{member.Service.Program.PadRight(width)}  not set up: the console is not ready, so it cannot join");
+                await output.WriteLineAsync($"{member.Service.Name.PadRight(width)}  not set up: the console is not ready, so it cannot join");
                 outcomes.Add((member, false, "the console is not ready"));
                 continue;
             }
@@ -88,7 +88,7 @@ public sealed class SingleServerSetup(ISuiteServiceHost host, ISingleServerConso
             var result = await SetUpAsync(member, isConsole, options, ct);
             anyWork |= result.Worked;
             var line = string.Join(" · ", Stages.Take(result.Reached)) + (result.Worked ? "" : " (already)");
-            await output.WriteLineAsync($"{member.Service.Program.PadRight(width)}  {(result.Reached == 0 ? "not registered" : line)}");
+            await output.WriteLineAsync($"{member.Service.Name.PadRight(width)}  {(result.Reached == 0 ? "not registered" : line)}");
             foreach (var note in result.Notes) await output.WriteLineAsync($"{"".PadRight(width)}  {note}");
             if (result.Failure is { } failure)
                 foreach (var text in failure.ReplaceLineEndings("\n").Split('\n')) await output.WriteLineAsync($"{"".PadRight(width)}  {text}");
@@ -97,18 +97,18 @@ public sealed class SingleServerSetup(ISuiteServiceHost host, ISingleServerConso
         }
 
         foreach (var (service, lookedIn) in missing ?? [])
-            await output.WriteLineAsync($"{service.Program.PadRight(width)}  not installed beside dbdatakit (looked for {string.Join(", ", lookedIn)})");
+            await output.WriteLineAsync($"{service.Name.PadRight(width)}  not installed beside dbdatakit-console (looked for {string.Join(", ", lookedIn)})");
 
         await output.WriteLineAsync();
         if (!anyWork && outcomes.All(o => o.Ready))
             await output.WriteLineAsync("Nothing to do: every service is registered, running and joined.");
-        var ready = outcomes.Where(o => o.Ready).Select(o => o.Member.Service.Program).ToList();
+        var ready = outcomes.Where(o => o.Ready).Select(o => o.Member.Service.Name).ToList();
         var notReady = outcomes.Where(o => !o.Ready).ToList();
         await output.WriteLineAsync(ready.Count > 0 ? $"Ready: {string.Join(", ", ready)}." : "Ready: none.");
         if (notReady.Count > 0)
         {
-            await output.WriteLineAsync($"Not ready: {string.Join("; ", notReady.Select(o => $"{o.Member.Service.Program} ({o.Why})"))}.");
-            await output.WriteLineAsync("Fix what is said above and run `dbdatakit setup single-server` again: it leaves what is ready alone and picks up where it stopped.");
+            await output.WriteLineAsync($"Not ready: {string.Join("; ", notReady.Select(o => $"{o.Member.Service.Name} ({o.Why})"))}.");
+            await output.WriteLineAsync("Fix what is said above and run `dbdatakit-console setup single-server` again: it leaves what is ready alone and picks up where it stopped.");
         }
         var consoleMember = members.FirstOrDefault(m => m.Service == SuiteServices.Console);
         if (consoleMember is not null && SuiteListen.Address(SuiteServices.Console, consoleMember.DataFolder) is { } address)
@@ -275,7 +275,7 @@ public sealed class SingleServerSetup(ISuiteServiceHost host, ISingleServerConso
             return ExitCodes.NotElevated;
         }
 
-        var width = SuiteServices.All.Max(s => s.Program.Length);
+        var width = SuiteServices.All.Max(s => s.Name.Length);
         var failed = false;
         foreach (var service in SuiteServices.All.OrderByDescending(s => s.StartOrder))
         {
@@ -296,7 +296,7 @@ public sealed class SingleServerSetup(ISuiteServiceHost host, ISingleServerConso
                     said = $"not stopped: {ex.Message}";
                 }
             }
-            await output.WriteLineAsync($"{service.Program.PadRight(width)}  {said}");
+            await output.WriteLineAsync($"{service.Name.PadRight(width)}  {said}");
         }
         return failed ? ExitCodes.Failure : ExitCodes.Ok;
     }

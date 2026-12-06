@@ -19,7 +19,7 @@ namespace DbDataGateway.Server.Hosting;
 /// state database, with the Gateway's certificate.
 /// <para>
 /// The signing keys live in the state, protected with the key in the secret <see cref="SigningKeySecret"/>: made on the first start, and copied to every other instance of a group that shares the state
-/// (<c>dbdatagateway secret set dbdatakit:gateway:identity:signing-keys --stdin</c>). An instance with another key refuses to start, naming the secret.
+/// (<c>dbdatakit-gateway secret set dbdatakit:gateway:identity:signing-keys --stdin</c>). An instance with another key refuses to start, naming the secret.
 /// </para>
 /// </summary>
 public sealed class GatewayIdentityModule(
@@ -29,7 +29,7 @@ public sealed class GatewayIdentityModule(
     public const string SigningKeySecret = "dbdatakit:gateway:identity:signing-keys";
 
     /// <summary>The home's own sign-in: its cookie, its configuration section, and what a person is told to run for an invitation.</summary>
-    public static readonly AuthProduct Auth = new("DbDataGatewayIdentity", "dbdatagateway identity invite --email <address>");
+    public static readonly AuthProduct Auth = new("DbDataGatewayIdentity", "dbdatakit-gateway identity invite --email <address>");
 
     private readonly ILogger _log = loggers.CreateLogger("DbDataGateway.Identity");
     private WebApplication? _app;
@@ -144,7 +144,7 @@ public sealed class GatewayIdentityModule(
             if (made) await store.DeleteAsync(name, cancellationToken);
             throw new SecretConfigurationException(SigningKeySecret,
                 $"The identity home's signing keys in the state database were protected with another key than the one in {SigningKeySecret}. Every instance that shares the state needs the same key: " +
-                $"copy it from the instance that made it (dbdatagateway secret export there) into this one's store (dbdatagateway secret set {SigningKeySecret} --stdin).");
+                $"copy it from the instance that made it (dbdatakit-gateway secret export there) into this one's store (dbdatakit-gateway secret set {SigningKeySecret} --stdin).");
         }
         return protector;
     }

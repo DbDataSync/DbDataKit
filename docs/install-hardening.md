@@ -72,12 +72,12 @@ Use it only on machines that hold no real data. A server that skips the check sa
 ## Joining a server to the console
 
 A server joins a console by a command that the console generates. The command works once, for one kind of server, with a role limit and a group you
-choose. You can make it on the console's **Add a server** page or with `dbdatakit setup invite`:
+choose. You can make it on the console's **Add a server** page or with `dbdatakit-console setup invite`:
 
 ```
-$ dbdatakit setup invite runner --group nightly --minutes 15
+$ dbdatakit-console setup invite runner --group nightly --minutes 15
 Run this on the runner's machine, as an administrator, before 2026-11-21 14:15:00Z. It works once:
-    dbdatarunner pair --host https://console.example.com:7800 --token <token> --console-thumbprint sha256:4f1c...
+    dbdatakit-runner pair --host https://console.example.com:7800 --token <token> --console-thumbprint sha256:4f1c...
 ```
 
 On the server's machine, the command writes a small join request into the service's folder and restarts the service. At its next start the service

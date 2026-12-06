@@ -32,7 +32,7 @@ public sealed class ExportProgressSink(Action<ExportInstallProgress> report) : I
 /// <summary>
 /// Installs the export component from a release (plan 32 DBR16): downloads <c>dbdatagateway-export-v&lt;version&gt;-&lt;rid&gt;.zip</c> and the release's <c>SHA256SUMS</c> from the release address, a folder or a mirror,
 /// refuses an archive whose SHA-256 is not the one the checksums name, extracts it beside the host (never into the program folder, so an upgrade keeps it), runs <see cref="ExportComponent.Verify"/> over the result
-/// (the browser, every font and licence against the pins inside it, the print files against the manifest) and only then moves it into place, replacing an older one. The command <c>dbdatagateway export install</c> and the
+/// (the browser, every font and licence against the pins inside it, the print files against the manifest) and only then moves it into place, replacing an older one. The command <c>dbdatakit-gateway export install</c> and the
 /// console's button both call this one class. It changes nothing in <c>server.yaml</c>: the caller does, with <see cref="ExportComponent.SettingsFor"/>.
 /// </summary>
 public sealed class ExportInstaller(IContentFetcher fetcher, string dataDirectory, string programVersion, Func<string?>? environment = null)

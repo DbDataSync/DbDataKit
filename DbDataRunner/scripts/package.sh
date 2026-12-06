@@ -29,8 +29,8 @@ for other in "$STAGE"/runtimes/*/native/libpolyglot_sql_ffi.so "$STAGE"/runtimes
 done
 rm -f "$STAGE"/runtimes/*/native/.polyglot-commit
 case "$RID" in
-  win-*) [ -f "$STAGE/dbdatarunner.exe" ] || { echo "the package has no dbdatarunner.exe" >&2; exit 1; } ;;
-  *)     [ -f "$STAGE/dbdatarunner" ] || { echo "the package has no dbdatarunner" >&2; exit 1; } ;;
+  win-*) [ -f "$STAGE/dbdatakit-runner.exe" ] || { echo "the package has no dbdatakit-runner.exe" >&2; exit 1; } ;;
+  *)     [ -f "$STAGE/dbdatakit-runner" ] || { echo "the package has no dbdatakit-runner" >&2; exit 1; } ;;
 esac
 rm -f "$STAGE/web.config"
 cp ../LICENSE README.md "$STAGE/"

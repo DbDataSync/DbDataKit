@@ -4,7 +4,7 @@ A Store model's tables deployed as a manual Runner task (plan 33 SC24, the Store
 
 - `ModelDeployPackage.Build(modelText, problems)` makes a model's definition package: `package.yaml` with one manual-only task,
   `deploy`, run by the runtime `dbdatastore-runtime` (`DbDataStore/scripts/runtime-manifest.sh`), with one connection slot,
-  `storage`, and the model as `files/model/model.yaml`. `Write` puts it in a folder that `dbdatarunner package install` or a
+  `storage`, and the model as `files/model/model.yaml`. `Write` puts it in a folder that `dbdatakit-runner package install` or a
   publish takes.
 - `ModelDeployJob` is the task. Its inputs are `dry_run` (default `true`: report, change nothing), `schema` (default the
   model's name) and `model_file`. It opens the `storage` slot with the login the channel binds and creates the model's

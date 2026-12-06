@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Builder;
 namespace DbDataKit.Server.Tests;
 
 /// <summary>
-/// Plan 13a U21: the identity home's admin API on the management API of <c>dbdatakit identity run</c>. A console pairs with the home like any server; each kind (people, groups, role assignments, app clients, external group
+/// Plan 13a U21: the identity home's admin API on the management API of <c>dbdatakit-console identity run</c>. A console pairs with the home like any server; each kind (people, groups, role assignments, app clients, external group
 /// mappings, personal access tokens, service accounts) is listed, created and removed by an administrator, and refused to anyone else. The home serves no web app of its own any more.
 /// </summary>
 public sealed class IdentityAdminApiTests : IAsyncLifetime

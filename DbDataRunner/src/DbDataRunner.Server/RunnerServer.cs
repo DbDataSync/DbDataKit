@@ -59,7 +59,7 @@ public static class RunnerServer
 
     /// <summary><c>GET /api/v1/state</c> and the maintenance and move calls over this runner's state (plan 29b C05, C06): the audit is the runner's own (<c>audit</c> module), the instances are the group's live runners.</summary>
     private static DbDataKit.State.Api.StateManagement StateApi(RunnerSettings settings, string instanceId, DbDataKit.State.Api.IMaintenanceGate gate, StateDatabase state) => new(new DbDataKit.State.Api.StateManagementOptions(
-        RunnerSettings.Product, RunnerSettings.Product, "the runner",
+        RunnerSettings.Product, RunnerCli.Program, "the runner",
         () =>
         {
             var resolved = RunnerState.Resolve(settings.Directory);
