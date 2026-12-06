@@ -30,7 +30,7 @@ volume and endpoint, as it is today, with containers in place of operating-syste
   over container networking and Unix sockets, as they do under Docker on Linux.
 - **A Windows ODBC proxy.** Windows-only ODBC drivers (and every 32-bit driver) are read through a proxy that runs as a Windows service outside the
   containers. It is the Gateway's 32-bit worker made into a paired, read-only service, built for x64 and for x86. It moves data only: no end user
-  connects to it, and no Sync target writes through it. The x64 and x86 builds run as two services of the same code, unless one service with a 32-bit
+  connects to it, and no Sync target writes through it. It also reads SSAS with ADOMD.NET, which runs only on Windows (owner, 2026-12-06). The x64 and x86 builds run as two services of the same code, unless one service with a 32-bit
   child process proves simpler.
 - **Kerberos from a keytab.** A service account's password is turned into a keytab of AES keys inside the suite. The containers sign in to SQL
   Server, PostgreSQL and HTTP with it, and on Linux the console and the Gateway accept people's Windows sign-in with it (an SPN registered on the

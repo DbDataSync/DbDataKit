@@ -25,8 +25,9 @@ its own (design: [CONTAINERS/DIRECTION.md](CONTAINERS/DIRECTION.md); phases: [CO
 19. ODBCPROXY-2: phase 3, the proxy as a paired Windows service, x64 and x86
 20. ODBCPROXY-3: phase 3, the proxy's configuration published by the console
 21. ODBCPROXY-4: phase 3, the Runner and the Gateway read through the proxy
-22. CTRHOST-4: phase 4, upgrades by image, with a way back
-23. CTRHOST-5: phase 4, the host API versioned, the call matrix, other commands through the console
-24. CTRHOST-6: phase 4, the event log and the configuration, backup and log commands
-25. CTRSANDBOX-3: phase 4, gVisor picked up on Linux when it is installed
-26. CTRHOST-7: phase 4, the waiting text copied into the protected files
+22. ODBCPROXY-5: phase 3, SSAS through the proxy with ADOMD.NET
+23. CTRHOST-4: phase 4, upgrades by image, with a way back
+24. CTRHOST-5: phase 4, the host API versioned, the call matrix, other commands through the console
+25. CTRHOST-6: phase 4, the event log and the configuration, backup and log commands
+26. CTRSANDBOX-3: phase 4, gVisor picked up on Linux when it is installed
+27. CTRHOST-7: phase 4, the waiting text copied into the protected files

@@ -41,6 +41,9 @@ configurable by form, and Analysis Services sources are bounded and cancellable.
 
 ## Needs from other subjects
 
+- ODBCPROXY-5: under the plan CONTAINERS the Gateway runs in a Linux container, where ADOMD.NET does not run; SSAS is reached through the Windows
+  proxy, which runs the SSAS executor (owner, 2026-12-06: ADOMD.NET in the proxy, not a third-party ODBC driver or `OPENQUERY`). SEMANTICS-6, -8
+  and -9 build on that executor.
 - AUTHORING-5: the `queries:` editor in a build project.
 
 ## Open designs
