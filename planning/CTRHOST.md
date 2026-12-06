@@ -26,7 +26,7 @@ is its event-log source. In the docs and planning it is "the host service". The 
 | --- | --- | --- | --- | --- |
 | CTRHOST-1 | The host service's program and library on Linux: `Shared/src/DbDataKit.Host` and the program `dbdatakit` (folder `DbDataHost/`), growing from the sandbox launcher, which keeps working until CTRIMAGE-5; its settings file (which services this machine runs, the image digests) as an open format in `docs/formats.json` with its row in `docs/ui-editors.md`; it starts the service containers (Docker or Podman) behind the platform interface with fixed options (every capability dropped, a read-only root, `no-new-privileges`, no platform socket, only the service's own host folder and volume, a network shared only by the pairs that call each other), checks their health, restarts a container that stops, adopts the containers already running after the host itself restarts (on wslc they do not survive, so there it starts them again), and checks each host folder's owner and mode before mounting it. It writes the host service's product doc and its section of `docs/install.md` | CTRIMAGE-3, CTRIMAGE-6 | M | a test starts the services through the host on Docker and reads each container's options back; a stopped container is restarted; a restarted host adopts the running containers |
 | CTRHOST-9 | The host joins the services it starts: it runs `dbdatakit-console setup invite <product>` inside the console's container (the command opens the console's state), writes the join request into the service's host folder, and the console calls the service back on its container-network name | CTRHOST-1, INSTALLER-18 | S | a test: the host starts the console and a Runner, and the Runner is joined with nothing typed |
-| CTRHOST-10 | State through the host: an external SQL Server or PostgreSQL named in the host's settings, or a PostgreSQL or SQL Server container the host starts; a login per service; each service's login and its password handled as CTRHOST-P1 decides, never in a variable or a file | CTRHOST-3, INSTALLER-21 | M | a test starts the four services on a state container the host made, each with its own login; a second test on an external PostgreSQL |
+| CTRHOST-10 | State through the host: an external SQL Server or PostgreSQL named in the host's settings, or a PostgreSQL or SQL Server container the host starts; a login per service. For a state container the host starts, the host makes the logins and their passwords itself; for an external server the administrator makes the logins (`state grants` prints the statements) and gives each password once through the host's command, or gives the host an administrator login once and the host makes them; either way the host writes each password into the service's own secret store by running the service's `secret set` in its container, reading standard input, before its first start, never through a variable or a file. A login with no password through a Kerberos account comes with KERBEROS-3 | CTRHOST-3, INSTALLER-21 | M | a test starts the four services on a state container the host made, each with its own login; a second test on an external PostgreSQL |
 | CTRHOST-11 | The install on Linux: `install.sh` installs the host service as one systemd unit from its release (CTRIMAGE-10) and the images by digest | CTRHOST-1, CTRHOST-9, CTRIMAGE-10 | M | an install test on Linux installs with `install.sh`, and the four services answer their health checks and join the console |
 | CTRHOST-12 | The protected files' text for phase 1, for the owner's approval: CLAUDE.md's SQLite and program-name lines, its folder table's row for the host service and `DbDataSandbox/`, and `testenv`'s `samba-ad` profile | CTRIMAGE-8, CTRIMAGE-6, CTRHOST-1 | S | the owner approves the pull request, and `scripts/checks.py` passes |
 | CTRHOST-2 | The host service on Windows with wslc: it runs under a virtual account; the session on `C:\ProgramData\DbDataKit\WslcData` with Full Control for that account only and the antivirus exclusion for its `.vhdx` files where Defender is used; a volume per service made with `WslcCreateSessionVhdVolume`, owned by the service image's user; each host folder's access list checked before it is mounted, the result on the console's posture page; the WSL version checked against the tested one at start; each container's memory watched and a container over its budget restarted (wslc limits only the whole session); after a crash, a session whose name stays taken is waited for, then `WSLService` restarted; the session never turns on host loopback; Scoop calls the program's service-install command. A SQL Server or PostgreSQL container in wslc is offered for development and test only | CTRHOST-1, CTRIMAGE-12 | M | a job of `sandbox-wslc.yml` installs with Scoop and the four services answer their health checks |
@@ -53,30 +53,6 @@ release.
   certificates), added with CTRHOST-1.
 
 ## Proposed decisions
-
-### CTRHOST-P1: who makes a service's state login and its password (default, awaiting the owner)
-
-**Context.** Each service has a login of its own on the state database (`docs/state-logins.md`), and its password belongs in the service's own
-secret store. Today the administrator makes the login (`state grants` prints the statements) and no password passes through the suite. Under the
-host service nothing may pass through an environment variable or a file, and a service's secret store opens only with the key the host gives it
-(CTRHOST-3).
-
-**Scenario.** Lena installs the suite on a Linux machine with no database server. The host service starts a PostgreSQL container for state. The
-Runner needs a login and a password before its first start, and Lena has never seen either.
-
-**Options.**
-
-1. The host makes the logins and their passwords for a state container it starts (it holds the container's administrator password, generated at
-   its first start), and for an external server whose administrator login the administrator gave the host once; it writes each password into the
-   service's own secret store by running the service's `secret set` in its container, reading standard input, before the service's first start.
-   Nothing is printed or written to a file.
-2. The administrator always makes the logins (`state grants`), and gives each password once through the host's command, which passes it the same
-   way as option 1.
-3. Kerberos only (KERBEROS-3): no password for an external SQL Server or PostgreSQL that accepts the service's Kerberos account.
-
-**Recommendation.** Option 1 for a state container the host starts, option 2 for an external server unless the administrator gives the host an
-administrator login, and option 3 added with KERBEROS-3. A person never types a password for a state container, and the suite still makes nothing on
-a server it was not given rights to.
 
 ## Shared areas touched
 

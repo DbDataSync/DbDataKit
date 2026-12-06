@@ -121,7 +121,7 @@ These stay until SQLite and the Windows legs are gone, then go with them (noted 
 - the Windows runs of four suites;
 - about 30 rows of the flake backlog;
 - SQLite as a third state engine;
-- the relay for runs on Windows;
+- the relay's path through a folder shared from Windows (the relay itself stays, as the run's channel on both platforms);
 - each install-path bug that comes from those.
 
 These are ongoing costs, not tasks, and they shrink every later subject that touches installs, state or CI.

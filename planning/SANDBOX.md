@@ -127,7 +127,8 @@ ships wslc, so the Windows checks run in CI there; CI has no Windows 11 runner, 
 
 - **The plan CONTAINERS** (`planning/plans/CONTAINERS/DIRECTION.md`) makes the launcher part of the host service, which runs the services as
   containers and starts runs beside them (CTRSANDBOX); its runtime image becomes the minimal runtime image of CTRIMAGE-2, and the review of how the
-  launcher is installed and updated is answered by the host service (CTRHOST-1, CTRHOST-2). The relay for runs goes with CTRSANDBOX-2.
+  launcher is installed and updated is answered by the host service (CTRHOST-1, CTRHOST-2). The relay stays as the run's channel on both platforms, carried by the host service (CTRSANDBOX-1); its path through a
+  folder shared from Windows goes with CTRSANDBOX-4.
 
 - **App builds on the Workspace:** Bun runs in a container of the sandbox launcher, with no network and only the build's own folder, the pinned
   Bun and the package store (`docs/apps.md`). Where no launcher answers and `sandbox.missing` is `allow`, Bun runs as before: in a network
