@@ -240,3 +240,5 @@ backup/ci-16-status-target
 backup/ci-23-try
 # --- group 36: the owner's answers of 2026-12-03 (2026-12-03): backup/owner-answers held only the list planning/wip/ANSWERS/2026-12-03.md, never merged; the answers are recorded on work/answers-2026-12-03
 backup/owner-answers
+# --- group 37: pull request #447's branch (2026-12-06): the session-start hook starting PostgreSQL, closed by the owner; CLOUDDEV-8 ported what still fit onto today's hook (backup/clouddev-8, batch 23)
+claude/gifted-wozniak-8lddde
