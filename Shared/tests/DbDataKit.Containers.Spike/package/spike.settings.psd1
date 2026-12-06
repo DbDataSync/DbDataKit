@@ -16,7 +16,7 @@
     Realm                 = ''          # the Kerberos realm; empty: the domain in capitals
     ServiceAccount        = ''          # the service account's sAMAccountName, such as 'svc-dbdatakit' (its AES keys enabled: msDS-SupportedEncryptionTypes = 24)
     ServiceAccountKvno    = 0           # its key version number; 0: read with kvno (needs the SPN below)
-    SpnHost               = ''          # the host name of the SPN HTTP/<SpnHost> registered on the service account (setspn -S HTTP/<SpnHost> <account>)
+    SpnHost               = ''          # S21 only: a name (its own DNS A record, pointing to this machine) whose SPN HTTP/<SpnHost> is registered on the service account (setspn -S HTTP/<SpnHost> <account>)
     Salt                  = ''          # empty: the realm in capitals followed by the account name, as Active Directory makes it
     SecondMachine         = ''          # the second machine's name, for the record
 

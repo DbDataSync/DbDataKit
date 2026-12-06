@@ -1,7 +1,7 @@
 <#
 The spike's checks from the second machine (S16, S17, S18 and S21), run as an ordinary domain user, not elevated:
 
-  .\remote-check.ps1 -Server <the spike machine's name>
+  .\remote-check.ps1 -Server <the spike machine's full name>     (its computer account's HOST SPN covers the front; not the settings' SpnHost)
 
 It signs in to the front with the signed-in Windows user, reads back the person and the address the container was told, measures throughput
 through the front and directly, and, when the settings name an SPN host, signs in to the container's own Negotiate endpoint. Its results go to

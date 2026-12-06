@@ -11,15 +11,21 @@ The spike is a test: nothing in it is used by the suite's services. `.\spike.ps1
 - A domain-joined Windows Server 2025 (or 2022) with virtualization enabled, WSL 3.0.5 or later (`wsl --install --no-distribution`, then a
   restart) and an administrator account. The package carries its images, so the machine does not need to reach a container registry.
 - A second domain-joined Windows machine on the same network, with a browser, signed in as an ordinary domain user.
-- A service account in the test domain with a password you know and AES enabled (`msDS-SupportedEncryptionTypes` = 24), and an SPN for the front's
-  host name registered on it: `setspn -S HTTP/spike.test.example.com svc-dbdatakit`. The name must resolve to the spike machine.
+- A service account in the test domain with a password you know and AES enabled (`msDS-SupportedEncryptionTypes` = 24), and an SPN registered
+  on it for S21 only, the Negotiate endpoint in the container on port 18492: `setspn -S HTTP/spike-app.test.example.com svc-dbdatakit`. That
+  name (`SpnHost` in the settings) is a DNS A record of its own that points to the spike machine; a CNAME does not work, because Windows asks for
+  the SPN of the name a CNAME points to.
+- The front needs no SPN of its own when the second machine uses the spike machine's own name: HTTP.sys decrypts the ticket with the computer
+  account, whose `HOST` SPN covers `HTTP/<the machine's name>`. To reach the front by another name, register that name on the computer account:
+  `setspn -S HTTP/front.test.example.com SPIKE01$`.
 - Optional, each check is skipped when its setting is empty: a SQL Server with a login for the service account, a PostgreSQL with GSSAPI, an IIS
   site with Windows authentication, and a Linux machine with Docker.
 
 ## Steps
 
 1. Unzip the package on the spike machine, for example to `C:\spike`. Open PowerShell as an administrator in that folder.
-2. Fill in `spike.settings.psd1`: the domain, the service account's name, `SpnHost` and the optional servers. The password is not written there;
+2. Fill in `spike.settings.psd1`: the domain, the service account's name, `SpnHost` (the name with the SPN on the service account, for S21) and
+   the optional servers. The password is not written there;
    step 5 asks for it.
 3. Check the machine. This changes nothing:
 
@@ -43,10 +49,11 @@ The spike is a test: nothing in it is used by the suite's services. `.\spike.ps1
 6. On the second machine, as a domain user (not elevated), unzip the same package and run:
 
    ```
-   .\remote-check.ps1 -Server spike.test.example.com
+   .\remote-check.ps1 -Server spike01.test.example.com
    ```
 
-   Use the name that has the SPN. Copy the `remote-results.zip` it makes beside `spike.ps1` on the spike machine.
+   Give the spike machine's own full name (or a front name registered on its computer account), not `SpnHost`. Copy the `remote-results.zip`
+   it makes beside `spike.ps1` on the spike machine.
 7. Optional, on the Linux machine with Docker, from the unzipped package:
 
    ```
@@ -112,7 +119,7 @@ Each check writes a record with one of these results:
 | S18 | The client address a container sees on a port wslc publishes, from the second machine | `remote-check.ps1` |
 | S19 | A keytab made from the service account's password in a container, `kinit -k`, and the ticket's encryption type | `run` |
 | S20 | With that ticket from .NET in the container: SQL Server, PostgreSQL, HTTP Negotiate, LDAP `tokenGroups` | `run` |
-| S21 | A Negotiate endpoint in a container accepting a person's ticket for `HTTP/<SpnHost>`, with groups from LDAP | `run`, `remote-check.ps1` |
+| S21 | A Negotiate endpoint in a container accepting a person's ticket for `HTTP/<SpnHost>` (the SPN on the service account), with groups from LDAP | `run`, `remote-check.ps1` |
 | S23 | S19 to S21 under Docker on Linux | `linux-check.sh` |
 | S24 | The soak: health, clock difference and memory, every minute | `soak`, `collect` |
 
