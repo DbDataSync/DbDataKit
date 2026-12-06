@@ -125,7 +125,7 @@ Measured on local containers with generated projects (a Debug build; a release b
 
 ## 9. The runtime package (running refresh plans on a dbdatarunner)
 
-A `dbdatarunner` runs a refresh plan as a task of a **definition package** (a project's committed files: `dbdatabuild.yml`, `rendered/`, the scripts they name) that names the engine by version range. The engine is a second package, the **runtime package** `dbdatabuild-runtime`, published once per platform and shared by every project. Upgrading the engine is one publish and one activation; no project is republished (plan 28c, decision ED1). Two platforms only: `win-x64` and `linux-x64` (decision QE8).
+A `dbdatakit-runner` runs a refresh plan as a task of a **definition package** (a project's committed files: `dbdatabuild.yml`, `rendered/`, the scripts they name) that names the engine by version range. The engine is a second package, the **runtime package** `dbdatabuild-runtime`, published once per platform and shared by every project. Upgrading the engine is one publish and one activation; no project is republished (plan 28c, decision ED1). Two platforms only: `win-x64` and `linux-x64` (decision QE8).
 
 ```
 scripts/publish-runtime.sh linux-x64 out/runtime      # or win-x64 (fetch the polyglot library for it first: scripts/fetch-native.sh win-x64)

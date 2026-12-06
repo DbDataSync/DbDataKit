@@ -35,7 +35,7 @@ of its features went:
 
 | What the server did | Where it is now |
 | --- | --- |
-| hosted projects; their files, models, graph, checks, compile, sample, import, views, deploy plans | a build project of the Workspace (`dbdataworkspace`), edited in the console |
+| hosted projects; their files, models, graph, checks, compile, sample, import, views, deploy plans | a build project of the Workspace (`dbdatakit-workspace`), edited in the console |
 | ran refresh plans on their schedules (`server run --scheduler`, `server schedule`) | the Runner: the Workspace's publish of the project (or the package `project publish --to runner --out` writes, published from the Runner's Packages screen) and the Runner's own schedule; the runner schedules from the first activation |
 | the project's tests, the status of a connection, compare (its Tests, Status and Compare tabs) | the read-only manual tasks `tests`, `status` and `compare` of the refresh package, each recording the command's JSON document as the step `view-result`; the Workspace's Runs tab starts them and shows the document |
 | re-checking a model's checks after the data was fixed | the read-only manual task `check` of the refresh package (plan 35 I3a, `CheckJob` over the shared `QualityCheckJob`): every model with checks, or one, evaluated again with the package's read logins and recorded on the Runner, so a block clears without a refresh; the Workspace's Runs tab (Re-check) and the console's Quality page start it |

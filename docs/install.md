@@ -28,8 +28,8 @@ Example: right after `dbdatakit-gateway service install`, `C:\ProgramData\DbData
 start the Gateway writes `config\server.yaml` (only `schemaVersion: 2`), its keys, its certificate and its state there, each owned by
 `NT SERVICE\DbDataGateway`.
 
-On Linux, `install.sh --system` makes a system user for the service, named as the program (`dbdatagateway`), in the group `dbdatakit`, and writes the
-service's unit to `/etc/systemd/system/<program>.service`. The unit runs as that user. At each start systemd makes the service's data folder
+On Linux, `install.sh --system` makes a system user for the service, named as the service (`dbdatagateway`), in the group `dbdatakit`, and writes the
+service's unit to `/etc/systemd/system/<service>.service`. The unit runs as that user. At each start systemd makes the service's data folder
 (`StateDirectory=`, `/var/lib/dbdatakit/gateway`) and logs folder (`LogsDirectory=`, `/var/log/dbdatakit/dbdatagateway`), owned by that user with mode
 `0700`. The install itself makes nothing under `/var/lib/dbdatakit` or `/var/log/dbdatakit`. Running `install.sh --system` again changes no user,
 group or unit that is already right.
@@ -108,7 +108,27 @@ Example: when `dbdatakit-runner server run --repo C:\dev\runner-dev` fails at th
 `C:\dev\runner-dev\logs\startup-failure-dbdatarunner.txt`. On Linux, `--repo /home/ana/runner-dev` writes
 `/home/ana/runner-dev/logs/dbdatarunner/startup-failure-dbdatarunner.txt`.
 
-`<service>` in these names is the program in lower case (`dbdatagateway`), the same as its systemd unit. On Windows the `logs` folder gives Administrators and SYSTEM full control, each service account "create files" and "create folders" on that folder only, and CREATOR OWNER full control, so each service owns what it creates there and nothing else; on Linux systemd creates each service's `/var/log/dbdatakit/<service>/` when it starts the unit (`LogsDirectory=`), owned by the service's user with mode `0700`, and the failure file is `/var/log/dbdatakit/<service>/startup-failure-<service>.txt`, mode `0600`. A service that finds its own subfolder or failure file owned by another account writes nothing there and says so in the event log.
+`<service>` in these names is the service's name in lower case (`dbdatagateway`), the same as its systemd unit. On Windows the `logs` folder gives Administrators and SYSTEM full control, each service account "create files" and "create folders" on that folder only, and CREATOR OWNER full control, so each service owns what it creates there and nothing else; on Linux systemd creates each service's `/var/log/dbdatakit/<service>/` when it starts the unit (`LogsDirectory=`), owned by the service's user with mode `0700`, and the failure file is `/var/log/dbdatakit/<service>/startup-failure-<service>.txt`, mode `0600`. A service that finds its own subfolder or failure file owned by another account writes nothing there and says so in the event log.
+
+## Program names
+
+Each of the four services has a program of its own. The program's name is what a person types and the name of its file:
+
+| Service | Program | Product (release tag, package, service name) |
+| --- | --- | --- |
+| Console | `dbdatakit-console` | `dbdatakit` |
+| Gateway | `dbdatakit-gateway` | `dbdatagateway` |
+| Runner | `dbdatakit-runner` | `dbdatarunner` |
+| Workspace | `dbdatakit-workspace` | `dbdataworkspace` |
+
+The name `dbdatakit` on its own is kept for the program of the host service, which starts the four services' containers. The product names stay
+as they are: a release is tagged `dbdatagateway/v<version>`, its zip is `dbdatagateway-v<version>-win-x64.zip`, the systemd unit and the Linux user
+are `dbdatagateway`, and a failed start writes `startup-failure-dbdatagateway.txt`. Inside the zip the program is `dbdatakit-gateway.exe` on
+Windows and `dbdatakit-gateway` on Linux. Example: `dbdatakit-gateway server pair --max-role admin` prints a pairing code, and `systemctl status
+dbdatagateway` shows the service that runs `/opt/dbdatagateway/dbdatakit-gateway server run`.
+
+`SuiteServices` (`Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs`) holds each service's name and program. `scripts/check_program_names.py`
+fails when a document, a script or the code still types an old program name, such as `dbdatagateway server run` or `dbdatakit.dll`.
 
 ## Service names, accounts and descriptions
 
@@ -122,8 +142,8 @@ descriptions:
 
 Each Windows service's display name, the name `services.msc` lists, is its service name (`DbDataRunner`).
 
-On Linux each service has a system user named as the program (`dbdatagateway`) in the group `dbdatakit`, made by `install.sh --system`. Its systemd
-unit is named as the program too (`dbdatarunner.service`), and the unit's `Description=` is the service's description above. Example: `systemctl
+On Linux each service has a system user named as the service (`dbdatagateway`) in the group `dbdatakit`, made by `install.sh --system`. Its systemd
+unit is named as the service too (`dbdatarunner.service`), and the unit's `Description=` is the service's description above. Example: `systemctl
 status dbdatarunner` shows `dbdatarunner.service - DbDataKit runner: runs published tasks (data loads, replication, deployments and quality checks)
 on schedule or on demand.`
 
@@ -421,7 +441,7 @@ The command lines do not send a package or an app to a Runner or a Gateway; the 
 `dbdatakit-console setup single-server` registers, starts and joins every suite service installed on the machine, through the shared service library (a library
 call, not a command line), each with a single-use join token in its settings:
 
-1. It finds the suite's programs installed beside `dbdatakit` (the folders of the suite's table of services, the layout every package uses) and, for each,
+1. It finds the suite's programs installed beside `dbdatakit-console` (the folders of the suite's table of services, the layout every package uses) and, for each,
    the service it should register.
 2. For each, in start order: it registers the service if it is not registered (or registers it again when it points elsewhere); sets the top folder's
    owner and access list; sets the program folder's access list (Administrators and SYSTEM full control, everyone else read and execute, inheritance cut,

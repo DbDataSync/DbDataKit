@@ -6,7 +6,7 @@ name: Republish install files
 #   gh workflow run dist-republish.yml --ref main -f product=dbdatagateway
 # `dbdatakit-full` is the one Scoop manifest for every member (dist/suite.json): it is bound again from the members' own SHA256SUMS at one
 # suite version, with the generator of the ref this is run against, and replaces the asset of the fixed release of that version's channel
-# (dbdatakit-full/dist, dist-beta or dist-snapshot). `version` names the suite version (default: the newest stable dbdatakit release's):
+# (dbdatakit-full/dist, dist-beta or dist-snapshot). `version` names the suite version (default: the version of the newest stable dbdatakit/v release):
 #   gh workflow run dist-republish.yml --ref main -f product=dbdatakit-full -f version=2026.11.10.1900-snapshot.gabcdef1
 
 on:
@@ -18,7 +18,7 @@ on:
         options: [dbdatakit, dbdatabuild, dbdatasync, dbdatagateway, dbdatarunner, dbdatakit-full]
         required: true
       version:
-        description: Only for dbdatakit-full - the suite version to bind (a stable, -beta or -snapshot.g<sha> version); empty means the newest stable dbdatakit release's.
+        description: Only for dbdatakit-full - the suite version to bind (a stable, -beta or -snapshot.g<sha> version); empty means the version of the newest stable dbdatakit/v release.
         type: string
         required: false
         default: ''

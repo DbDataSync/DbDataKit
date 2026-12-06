@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # `dbdatakit-console setup single-server` on a real Linux machine with systemd (docs/install.md, "Setting up one machine, or inviting another"), after
-# suite-systemd-e2e.sh installed the four programs with install.sh --system (/opt/<program>/<program>) and left their services stopped:
+# suite-systemd-e2e.sh installed the four programs with install.sh --system (/opt/<product>/<program>) and left their services stopped:
 #   - one run registers (each unit enabled), starts and joins every service: four progress lines reach their last stage, the console lists the three
 #     servers in its instances.yaml, and the summary prints the console's address and the first administrator's setup link;
 #   - each program folder is root's and nobody else can write to it or to anything in it;
@@ -15,9 +15,9 @@
 set -euo pipefail
 
 WORK="${RUNNER_TEMP:-/tmp}/suite-single-server"
-DBDATAKIT=/opt/dbdatakit/dbdatakit
-# program, data folder under /var/lib/dbdatakit; in start order (SuiteServices)
-SERVICES=("dbdatakit-console server" "dbdatagateway gateway" "dbdatarunner runner" "dbdatakit-workspace workspace")
+DBDATAKIT=/opt/dbdatakit/dbdatakit-console
+# service (its unit, its user and its folder under /opt), data folder under /var/lib/dbdatakit; in start order (SuiteServices)
+SERVICES=("dbdatakit server" "dbdatagateway gateway" "dbdatarunner runner" "dbdataworkspace workspace")
 MEMBERS=(dbdatagateway dbdatarunner dbdataworkspace)
 
 ok() { echo "ok: $*"; }

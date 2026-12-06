@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Installs the four services on a real Linux machine with systemd from a dry run's packages, with each product's install.sh --system, and checks that each
 # service owns its data (docs/install.md, "A service owns its data"):
-#   - install.sh makes one system user per service, named as the program, in the group dbdatakit, and a unit that runs as it; a second run changes nothing;
+#   - install.sh makes one system user per service, named as the service (its product), in the group dbdatakit, and a unit that runs as it; a second run changes nothing;
 #   - the install makes nothing under /var/lib/dbdatakit or /var/log/dbdatakit: systemd makes each service's folders at its start;
-#   - after the first start every file under each service's data and logs folders is owned by its user, and /var/log/dbdatakit/<program> is mode 0700;
+#   - after the first start every file under each service's data and logs folders is owned by its user, and /var/log/dbdatakit/<service> is mode 0700;
 #   - a failed start (the Runner's port held) leaves /var/log/dbdatakit/dbdatarunner/startup-failure-dbdatarunner.txt, and a start after the fix removes it.
 # Run by the job suite-install-linux of .github/workflows/suite-release.yml (a dry run), as a user with passwordless sudo, on a machine with the .NET 10
 # runtime (ASP.NET Core) in /usr/share/dotnet.
@@ -17,7 +17,7 @@ WORK="${RUNNER_TEMP:-/tmp}/suite-systemd"
 PORT=8098
 REPO=dbdatakit-test/suite
 GROUP=dbdatakit
-# program, product folder, data folder under /var/lib/dbdatakit; in start order (SuiteServices)
+# service (its user, its unit and its logs folder), product folder, data folder under /var/lib/dbdatakit; in start order (SuiteServices)
 SERVICES=("dbdatakit DbDataKit server" "dbdatagateway DbDataGateway gateway" "dbdatarunner DbDataRunner runner" "dbdataworkspace DbDataWorkspace workspace")
 
 ok() { echo "ok: $*"; }
@@ -37,7 +37,7 @@ python3 -I "$ROOT/dist/tests/fake_releases.py" --packages "$PACKAGES" --version 
 SERVER_PID=$!
 sleep 2
 
-install_all() { # install_all <run name>: each product's output in $WORK/install-<program>-<run name>.txt
+install_all() { # install_all <run name>: each product's output in $WORK/install-<service>-<run name>.txt
   local run="$1"
   for s in "${SERVICES[@]}"; do
     set -- $s

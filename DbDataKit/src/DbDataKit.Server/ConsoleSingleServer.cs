@@ -22,8 +22,8 @@ public sealed partial class ConsoleSingleServer(string directory, Func<string, s
 
     public string WriteJoinRequest(SetupMember member)
     {
-        var product = ConsoleJoins.Products.FirstOrDefault(p => p.Value == member.Service.Name).Key
-            ?? throw new InvalidOperationException($"{member.Service.Name} does not join the console.");
+        var product = ConsoleJoins.Products.FirstOrDefault(p => p.Value == member.Service.Program).Key
+            ?? throw new InvalidOperationException($"{member.Service.Program} does not join the console.");
         if (!CanMakeTokens) throw new InvalidOperationException($"The console in {Directory} has no certificate yet: it makes one at its first start.");
         var listen = ListenPorts.ReadPinned(ConsoleState.SettingsFileIn(Directory))
                      ?? throw new InvalidOperationException($"The console in {Directory} has not written its address to {ConsoleState.SettingsFileIn(Directory)} yet.");

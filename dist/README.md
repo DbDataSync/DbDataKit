@@ -101,7 +101,7 @@ file the product lists as `preserve` (none today: DbDataGateway keeps its settin
 | a specific version | `-Version 2026.10.19.1200` | `--version 2026.10.19.1200` |
 | allow a prerelease as "latest" | `-IncludePrerelease` | `--prerelease` |
 | show what would happen | `-DryRun` | `--dry-run` |
-| install for all users | `-Machine` (elevated) | `--system` (root); for a service it also makes the system user the service runs as (named as the program, in the group `dbdatakit`) and writes `/etc/systemd/system/<product>.service`, which runs as that user |
+| install for all users | `-Machine` (elevated) | `--system` (root); for a service it also makes the system user the service runs as (named as the product, in the group `dbdatakit`) and writes `/etc/systemd/system/<product>.service`, which runs as that user |
 | install directory | `-InstallDir` | `--install-dir` |
 | leave PATH alone | `-NoPath` | `--no-link` |
 | register the Windows service | `-InstallService` | n/a (the unit is printed by `<program> service unit`) |
@@ -123,10 +123,10 @@ product's `windowsScope` is `machine` (`%ProgramFiles%`, elevated), as for a pro
 
 | member | folder | program |
 | --- | --- | --- |
-| `dbdatakit` (the console) | `console` | `dbdatakit` |
-| `dbdatagateway` | `gateway` | `dbdatagateway` |
-| `dbdatarunner` | `runner` | `dbdatarunner` |
-| `dbdataworkspace` | `workspace` | `dbdataworkspace` |
+| `dbdatakit` (the console) | `console` | `dbdatakit-console` |
+| `dbdatagateway` | `gateway` | `dbdatakit-gateway` |
+| `dbdatarunner` | `runner` | `dbdatakit-runner` |
+| `dbdataworkspace` | `workspace` | `dbdatakit-workspace` |
 
 ```powershell
 scoop install -g https://github.com/<owner>/DbDataKit/releases/download/dbdatakit-full/dist/dbdatakit-full.json
@@ -168,7 +168,7 @@ That is all: when it returns, every member's service is registered, running and 
 | --- | --- |
 | `%ProgramData%\scoop\apps\dbdatakit-full` | the members' programs, one folder each (`console`, `gateway`, `runner`, ...), where the shims point; no service runs from here |
 | `%ProgramData%\DbDataKit\bin\<version>` | the copy of those programs the services run from; replaced by an update, removed by an uninstall |
-| the machine `PATH` (Scoop's shims) | `dbdatakit`, `dbdatagateway`, `dbdatarunner`, `dbdataworkspace` |
+| the machine `PATH` (Scoop's shims) | `dbdatakit-console`, `dbdatakit-gateway`, `dbdatakit-runner`, `dbdatakit-workspace` |
 | the Service Control Manager | one service per member (`DbDataKit`, `DbDataGateway`, `DbDataRunner`, `DbDataWorkspace`), set up by the member's own `service install` (its start mode and account) |
 | machine variable | `DBDATAKIT_DATA=%ProgramData%\DbDataKit`, under which each service keeps a folder (`server`, `gateway`, `runner`, ...) with its state, certificate and settings |
 | the console's and each member's data folder | the pairings (the console pins each member's certificate; each member lists the console as a paired client) |
@@ -203,7 +203,7 @@ Edit `<Product>/dist.json`:
 | `notes` | printed after install and shown by Scoop |
 | `globalEnv` | `[ { "name": "<VARIABLE>", "programData": "<folder under %ProgramData%>" } ]`: the Scoop manifest sets these **machine** variables after `scoop install -g` and removes them (only while they still hold that value) on uninstall; a per-user install sets nothing. **`DBDATAKIT_DATA` is the exception (plan 33 SC31):** every product's manifest sets it to the same `%ProgramData%\DbDataKit`, the root under which each service keeps a folder named for it (`server`, `gateway`, `runner`, `sync`, `build`, `store`, `workspace`), so an uninstall **never removes it**: another product still installed reads it, and the manifest's notes say it is left for the administrator to remove with the last product (a manifest whose only variable is `DBDATAKIT_DATA` has no `pre_uninstall` at all; the suite manifest emits it once). The folder must be the one the product defaults to for a service (`dist/tests` checks it against the source) |
 
-**State settings.** No installer writes state settings: every product's default, a SQLite file in its own directory, is the `service` topology of plan 29 section 5 and needs none, so a fresh install of any package works as it is (the install tests of this folder start the product with no `state` section). An administrator who wants one database for a group or for the whole install runs the product's own verb after installing: `<program> state init --topology group|install --engine mssql|postgres --connection "<connection with Password=secret:NAME>" --login <role> [--admin-connection <reference> --apply]` (`<program> state init --topology service` returns to the default and writes nothing when it already is). `<program>` is `dbdatakit`, `dbdatagateway`, `dbdatarunner` or `dbdataworkspace`. Each package's `notes` say so, and `scripts/check_dist_state.py` fails when a product that has the verb has no such note. Neither the MSI nor Scoop runs the verb: they would need a database, an administrator's credentials and a secret, none of which an installer has.
+**State settings.** No installer writes state settings: every product's default, a SQLite file in its own directory, is the `service` topology of plan 29 section 5 and needs none, so a fresh install of any package works as it is (the install tests of this folder start the product with no `state` section). An administrator who wants one database for a group or for the whole install runs the product's own verb after installing: `<program> state init --topology group|install --engine mssql|postgres --connection "<connection with Password=secret:NAME>" --login <role> [--admin-connection <reference> --apply]` (`<program> state init --topology service` returns to the default and writes nothing when it already is). `<program>` is `dbdatakit-console`, `dbdatakit-gateway`, `dbdatakit-runner` or `dbdatakit-workspace`. Each package's `notes` say so, and `scripts/check_dist_state.py` fails when a product that has the verb has no such note. Neither the MSI nor Scoop runs the verb: they would need a database, an administrator's credentials and a secret, none of which an installer has.
 
 The release workflow builds the zips and `SHA256SUMS`, then calls `.github/actions/publish-dist`, which runs `dist/dist.py bind` to bake
 `dist.json` into copies of the templates here (the installers refuse to run unbound) and uploads them. Tests are in `dist/tests`: they run

@@ -43,8 +43,8 @@ Usage: install.sh [options]
   --prerelease        let 'latest' pick a prerelease
   --dry-run           show what would be installed, change nothing
   --system            install for all users (/opt, /usr/local/bin); needs root. For a service on Linux it also makes the system user the service runs as
-                      (named as the program, in the group dbdatakit) and writes its systemd unit (/etc/systemd/system/<program>.service), which runs as that
-                      user; start it with 'systemctl enable --now <program>'. Running it again changes nothing that is already in place
+                      (named as the product, in the group dbdatakit) and writes its systemd unit (/etc/systemd/system/<product>.service), which runs as that
+                      user; start it with 'systemctl enable --now <product>'. Running it again changes nothing that is already in place
   --install-dir <d>   install into <d>
   --no-link           do not put the program on the PATH
   --announce-url <u>  the console's announce address (http://console:7801). With --system (root) it writes the systemd drop-in that sets DBDATAKIT_ANNOUNCE_URL for the
@@ -252,8 +252,8 @@ if [ "$WITH_PDF_EXPORT" = 1 ]; then
   fi
 fi
 # --- The service's user and unit (Linux, --system) ---
-# Each service runs as a system user of its own, named as the program, in the group dbdatakit; the unit names that user, and systemd makes the service's
-# folders (/var/lib/dbdatakit/<folder>, /var/log/dbdatakit/<program>) for it at each start, so the service creates everything it keeps as itself.
+# Each service runs as a system user of its own, named as the product, in the group dbdatakit; the unit names that user, and systemd makes the service's
+# folders (/var/lib/dbdatakit/<folder>, /var/log/dbdatakit/<product>) for it at each start, so the service creates everything it keeps as itself.
 # Design: docs/install.md#a-service-owns-its-data
 if [ "${SERVICE:-0}" = 1 ] && [ "$SYSTEM" = 1 ] && [ "$(uname -s)" = Linux ]; then
   GROUP=dbdatakit

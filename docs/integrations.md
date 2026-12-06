@@ -13,7 +13,7 @@ An **integration** is ordinary code that moves data between the suite and a syst
 | The package manifest `package/1` and publishing it to a Runner (the Workspace's publish with a Runner target, or "Publish a package from files" on the Runner's Packages screen) | **built** (`DbDataKit.Runner.Abstractions`, `DbDataKit.Runner.Client`) |
 | Outside systems as connections: kinds `http` and `model-provider` in `connection/2`, sign-in by API key, basic, OAuth 2 client credentials and client certificate, failure classification | **built** (IX01, IX02; `DbDataKit.Connections.Http`) |
 | **csx integrations built with no .NET SDK**: `package build` and `package test` (this page, section 6) | **built** (IX20, `DbDataKit.Runner.Packaging`) |
-| The `integration` project kind in the Workspace server: template, check, build in a child process (tests run first), publish to a Runner | **built** (IX20, `IntegrationProjectKind`; 9 tests in `WorkspaceIntegrationKindTests`, one against the real `dbdatarunner`); compiled .NET projects build only where the SDK is installed (tested with a stand-in `dotnet`, not a real project build) |
+| The `integration` project kind in the Workspace server: template, check, build in a child process (tests run first), publish to a Runner | **built** (IX20, `IntegrationProjectKind`; 9 tests in `WorkspaceIntegrationKindTests`, one against the real `dbdatakit-runner`); compiled .NET projects build only where the SDK is installed (tested with a stand-in `dotnet`, not a real project build) |
 | The integration editor in the Workspace's web screens (manifest as form and text, code files, run tests, publish) | **built, minimal** (IX24, `IntegrationPanel.tsx`: manifest as form and YAML, tasks, code and tests listed with their errors, new task, run the tests as a build, publish on the Builds tab; vitest 12 tests; the Playwright story `integration-editor.spec.ts` is written and not run) |
 | Project templates "pull pages from a REST API into a staging table" and "pick up CSV files from a share" | **built** (IX21; the Workspace's New project offers them; section 9) |
 | `DbDataKit.Jobs` services for outside systems: file formats (CSV, TSV, JSON, JSON Lines, XML, fixed width, Excel, Parquet, gzip, zip, OpenPGP) and the HTTP client with paging, rate limits and retries | **built** (IX08 to IX10; `DbDataKit.Jobs.Formats`, `DbDataKit.Jobs.Http`) |
@@ -49,7 +49,7 @@ The Runner starts two things (`Shared/src/DbDataKit.Runner/README.md`): a .NET *
 
 | Kind | What the author writes | What is published | Needs to build | State |
 | --- | --- | --- | --- | --- |
-| **csx** | C# files in `src/*.csx` with `#r "nuget: Id, 1.2.3"` lines: the job classes | one assembly in `bin/`, the packages' run-time assemblies beside it, `package.yaml` | the .NET **runtime** only (Roslyn and the NuGet client run inside `dbdatarunner`) | **built** (IX20) |
+| **csx** | C# files in `src/*.csx` with `#r "nuget: Id, 1.2.3"` lines: the job classes | one assembly in `bin/`, the packages' run-time assemblies beside it, `package.yaml` | the .NET **runtime** only (Roslyn and the NuGet client run inside `dbdatakit-runner`) | **built** (IX20) |
 | **Compiled .NET project** | a `.csproj` (root or `src/`) of job classes, NuGet dependencies by the usual means | the output of `dotnet publish`, `package.yaml` | the **.NET SDK** | **built** for the build and publish route; the Workspace says so when the SDK is missing |
 | **Any executable** | a program in any language that speaks the runner protocol (`DbDataKit.Runner.Protocol`, gRPC over the runner's socket) with a hand-written manifest; `launch: { kind: executable, command: ..., args: [...] }` | the files as they are | whatever the author's toolchain needs | **built** at the Runner (it starts executables); **no** Workspace build step: it is published as files, not authored here |
 | **Notebook** | a .NET notebook over a project's APIs, run headless | | | **parked** |
@@ -166,13 +166,13 @@ It validates the manifest, stages the version, and when every instance is ready 
 
 ## 7. csx without the .NET SDK: the answer
 
-**Yes, for the csx kind, with the limits below.** A csx integration is compiled and packaged by `dbdatarunner` using only the .NET **runtime**, Roslyn (`Microsoft.CodeAnalysis.CSharp`, which `DbDataKit.Scripting` already uses) and the NuGet client libraries (`NuGet.Protocol`, `NuGet.Packaging`, which `DbDataKit.Scripting` already uses for `#r "nuget:"`). It runs no `dotnet`, no MSBuild and no restore.
+**Yes, for the csx kind, with the limits below.** A csx integration is compiled and packaged by `dbdatakit-runner` using only the .NET **runtime**, Roslyn (`Microsoft.CodeAnalysis.CSharp`, which `DbDataKit.Scripting` already uses) and the NuGet client libraries (`NuGet.Protocol`, `NuGet.Packaging`, which `DbDataKit.Scripting` already uses for `#r "nuget:"`). It runs no `dotnet`, no MSBuild and no restore.
 
 **Evidence.**
 
 - The pieces already existed: `DbDataKit.Scripting` resolves `#r "nuget: Id, 1.2.3"` into a closure on disk with the runtime only (exact versions, NuGet's version rules, hash pins in a lock file, a folder as an offline feed, source mapping), and `CsxCompiler` compiles against the shared framework found in the running process. Its README says "run with only the .NET runtime installed, no SDK and no MSBuild".
 - What was missing was the **package** step. `DbDataKit.Runner.Packaging` (`CsxPackageBuilder`) adds it: manifest, restore, compile (a regular library compilation of all `src/**/*.csx`, deterministic, embedded PDB), the check of manifest against job classes, and the package folder. 17 tests (`DbDataKit.Runner.Packaging.Tests`) pass: a package from a real compiled NuGet package in an offline folder feed, byte-identical output on a second build, compile errors with the file and line of the source, a changed package refused under its pin, a range or two versions refused, files of the project carried, the test scripts run in the simulator (pass, fail with the message, compile error with the line).
-- **Without the SDK, by hand (2026-11-11):** the built `dbdatarunner` apphost was started with `env -i PATH=/nonexistent DOTNET_ROOT=<folder holding only host/ and shared/ of the install, no sdk/ and no packs/>`; `package build` and `package test` both exited 0 on a project that restores `Humanizer.Core 2.14.1` from an offline feed (the `~/.nuget` cache copied as a folder feed) and counts words in a job. The resulting package was then `package install`ed into a runner, `server run` started, `tasks run proof/dev/hello` queued, and the run **succeeded** through the real task host (`runs list`: `succeeded proof/dev/hello v1 attempt 1`). That run is the proof that a csx-built package is a package the Runner takes without knowing how it was made.
+- **Without the SDK, by hand (2026-11-11):** the built `dbdatakit-runner` apphost was started with `env -i PATH=/nonexistent DOTNET_ROOT=<folder holding only host/ and shared/ of the install, no sdk/ and no packs/>`; `package build` and `package test` both exited 0 on a project that restores `Humanizer.Core 2.14.1` from an offline feed (the `~/.nuget` cache copied as a folder feed) and counts words in a job. The resulting package was then `package install`ed into a runner, `server run` started, `tasks run proof/dev/hello` queued, and the run **succeeded** through the real task host (`runs list`: `succeeded proof/dev/hello v1 attempt 1`). That run is the proof that a csx-built package is a package the Runner takes without knowing how it was made.
 
 **Limits, and what to do about them.**
 
@@ -184,8 +184,8 @@ It validates the manifest, stages the version, and when every instance is ready 
 | **Debugging** | An embedded portable PDB is written, so stack traces and logs name the file and line of `src/*.csx`. Attaching a debugger to a csx project in an editor is not supported (no project file); run the tests. |
 | **Language** | Types and namespaces only; no top-level statements; `#load` is not supported (all files of `src/` are one compilation). Not Roslyn's interactive script with its `Submission#0`. |
 | **Trust** | No syntax guard: integration code is trusted code (plan 27 section 4.7). The build and the test run it (the test in the tool's process); the Workspace runs the tool as a child process with a cleared environment, which is the boundary. |
-| **Footprint** | `dbdatarunner` now carries Roslyn (about 10 MB more in a package). |
-| **Self-contained hosts** | A single-file, self-contained `dbdatarunner` has no runtime folder on disk; the builder then looks for an install in `DOTNET_ROOT`, on `PATH` and in the usual places, and says so if there is none (`DBD-INT-RUNTIME`). The task host is framework-dependent anyway, so a machine that runs tasks has the runtime. |
+| **Footprint** | `dbdatakit-runner` now carries Roslyn (about 10 MB more in a package). |
+| **Self-contained hosts** | A single-file, self-contained `dbdatakit-runner` has no runtime folder on disk; the builder then looks for an install in `DOTNET_ROOT`, on `PATH` and in the usual places, and says so if there is none (`DBD-INT-RUNTIME`). The task host is framework-dependent anyway, so a machine that runs tasks has the runtime. |
 
 **Compiled .NET projects still need the SDK**, and say so. The Workspace's kind reports `DBD-WS-INTEGRATION-SDK` (the words of `DotnetSdk.Missing`) from the check and the build on a server with no SDK, instead of a failing build program; so does `package build` on the command line. A compiled project is the choice for native libraries, analyzers, a project file an IDE opens, and code that wants the full MSBuild.
 
@@ -336,7 +336,7 @@ The Runner labels every run of a package on the run's page, and every version on
 
 - **Provided by the suite:** code the suite ships runs in a process of its own with its own connections. This covers a package run by a runtime
   package (a Sync replication set, a Build project, a data model), the built-in package `dbdatakit-metadata`, and an executable whose command is a
-  program of the suite on the Runner, such as `dbdatakit`.
+  program of the suite on the Runner, such as `dbdatakit-console`.
 - **Sandboxed:** a task of author code that declares the capability `hosted-connections` runs in a container of the sandbox launcher
   ([sandbox.md](sandbox.md)). The container has no network, sees only its run folder and the package read only, and runs as the sandbox account.
   The task reaches its slots only as hosted connections. The Runner gives it no login: `ResolveConnection` is refused, and no slot's login is put

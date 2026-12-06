@@ -20,9 +20,9 @@ public sealed class ConsoleJoins(StateDatabase state, ConsoleKeyStore? keys = nu
     /// <summary>The products a token can be made for, as <c>setup invite</c> names them, and the program each runs <c>pair</c> with.</summary>
     public static readonly IReadOnlyDictionary<string, string> Products = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["gateway"] = "dbdatagateway",
-        ["runner"] = "dbdatarunner",
-        ["workspace"] = "dbdataworkspace",
+        ["gateway"] = "dbdatakit-gateway",
+        ["runner"] = "dbdatakit-runner",
+        ["workspace"] = "dbdatakit-workspace",
     };
 
     public const string InviteVerb = "server.invite";
