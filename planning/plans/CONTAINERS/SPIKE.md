@@ -47,9 +47,12 @@ One zip, built by CI from the repository:
   the SPN's host name, the second machine's name, and the optional servers.
 - `dbdatakit-spike.exe`: a self-contained Windows program that stands in for the host service: it runs as a Windows service under a virtual
   account, keeps the wslc session, makes the volumes and containers, and serves the Windows front (ASP.NET Core on HTTP.sys with Negotiate, and a
-  reverse proxy to the containers).
+  reverse proxy to the containers). `spike.ps1` asks it for each check on its control port, `http://localhost:18481/spike-control/`, which
+  answers this machine only and a caller with the token in `control.token` (readable by administrators and the service only); a password a check
+  needs goes in the call's body, and the service passes it to the container's probe on standard input without storing it.
 - `images/`: the spike's base image, two service images built on it with different users, and a run image, as Dockerfiles and as image files CI
-  built, so a machine that cannot pull still runs the spike package.
+  built, so a machine that cannot pull still runs the spike package. CI builds them with Docker on Linux and saves them to one file, which the
+  spike's service loads into its session at its first start; rebuilding them needs the repository and Docker on Linux (`images/build-images.sh`).
 - `spike-probe`: a small Linux .NET program in the images that runs each check inside a container (its own user, capabilities, profile, a socket
   server and client, an HTTP server that echoes the front's header, a memory hog, the Kerberos sign-ins and a Negotiate endpoint with a keytab).
 - `remote-check.ps1`: run on the second machine; it signs in through the front with the signed-in Windows user, reads back the identity and address
@@ -92,6 +95,9 @@ to a file of its own; `results.md` lists them for a person.
 | S23 | S19 to S21 repeated under Docker on Linux (`linux-check.sh`) | yes | no |
 | S24 | The soak: the containers' health every minute, the clock difference between the container and Windows, and the session's memory, for as long as the owner leaves it | no | no |
 
+S17's gRPC stream is gRPC's framing over HTTP/2 with `grpc-status` in the trailers, without generated code: it shows what gRPC needs of the path
+(HTTP/2 end to end, streaming, trailers). Flight SQL through the front is tried by CTRHOST-8 in its own tests.
+
 ## How CI runs it
 
 A job of `sandbox-wslc.yml` on Windows Server 2025 builds the spike package and runs `spike.ps1 run -NoDomain`, which runs every check marked "yes" above and
@@ -99,7 +105,8 @@ skips the rest naming why. The same job publishes the spike package's zip as an 
 
 The images are built by a job on Linux with Docker (`spike-images`), saved to one file, and loaded into the wslc session by the spike's service; the
 Windows job (`spike`) makes the package, runs `spike.ps1 install`, `run`, `collect` and `remove` with `-NoDomain`, and publishes the package
-(`dbdatakit-spike`) and the results (`dbdatakit-spike-results`).
+(`dbdatakit-spike`) and the results (`dbdatakit-spike-results`). Both jobs run whenever the Sandbox wslc check runs, for a change to the sandbox's
+files or the spike's.
 
 ## What CI found (no domain)
 
