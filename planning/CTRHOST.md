@@ -3,13 +3,16 @@
 ## Goal
 
 One small program, versioned apart from the image, runs outside the containers on Linux and on Windows. It starts, stops and upgrades the service
-containers, hands them the master key, writes their lifecycle to the system log and finds every other command through the console. The overall
+containers, hands them the master key, writes their lifecycle to the system log and finds every other command through the console. An end user
+sees it as DbDataKit: the program is `dbdatakit`, the Windows service and the systemd unit are named DbDataKit, and so is its event-log source. In
+the docs and planning it is "the host service". The overall
 design is the plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/CONTAINERS/DIRECTION.md).
 
 ## What exists today
 
 - The sandbox launcher `dbdatakit-sandbox` already runs as a service, holds the Docker or Podman socket on Linux and the wslc session on Windows,
   starts containers, has its own event-log source and installs with `install.sh` and Scoop. The host service grows from it.
+- The console's host is the program `dbdatakit` today; the host service takes that name (below).
 - The shared service code installs Windows services and systemd units (`ServiceProvisioner`, `DbDataKit.Hosting.Systemd`).
 - The secret store wraps its keys with `IKeyProtector`; `DbDataKit.Secrets.Windows` protects them with DPAPI in each service.
 
@@ -27,10 +30,6 @@ design is the plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/C
 
 ## Open designs
 
-### The host service's name
-
-The host service grows from the sandbox launcher. Whether it keeps the name `dbdatakit-sandbox` or takes a new one (its service account,
-`NT SERVICE\DbDataSandbox`, and its event-log source follow the name) is open.
 
 ## Needs from other subjects
 

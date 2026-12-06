@@ -11,12 +11,13 @@ The design behind the plan [CONTAINERS](../CONTAINERS.md), and the text that wai
 - **A host service.** One small program runs outside the containers: a systemd service with Docker or Podman on Linux, a Windows service with wslc on
   Windows. It starts, stops and upgrades the service containers and the sandboxed runs, hands the containers the secret store's master key, and
   writes their lifecycle events to the system log. Everything else it does, it finds by asking the console. It is versioned apart from the image and
-  is meant to change rarely.
+  is meant to change rarely. An end user sees it as DbDataKit: the program `dbdatakit`, the service or unit DbDataKit. The docs call it "the host
+  service".
 - **The same Linux on both platforms.** On Windows every container runs in one wslc session, so the services and the runs share one Linux VM and
   talk over container networking and Unix sockets, as they do under Docker on Linux.
 - **A Windows ODBC proxy.** Windows-only ODBC drivers (and every 32-bit driver) are read through a proxy that runs as a Windows service outside the
   containers. It is the Gateway's 32-bit worker made into a paired, read-only service, built for x64 and for x86. It moves data only: no end user
-  connects to it.
+  connects to it. The x64 and x86 builds run as two services of the same code, unless one service with a 32-bit child process proves simpler.
 - **Kerberos from a keytab.** A service account's password is turned into a keytab of AES keys inside the suite. The containers sign in to SQL
   Server, PostgreSQL, HTTP and SMB with it.
 
