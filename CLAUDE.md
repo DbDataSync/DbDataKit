@@ -58,7 +58,7 @@ Per product, from its folder: `dotnet build`, then the suites below. Run the sui
   run the built executable: `tests/<Name>/bin/Debug/net10.0/<Name>`; `-class` and `-method` select tests.
 - **DbDataSync**: `dotnet test --filter "Category!=Integration"` (add `DbDataSync.slnf`); `Category=Integration` needs the engines.
 - **DbDataBuild**: `scripts/fetch-native.sh` once, then `dotnet test tests/DbDataBuild.Tests.Unit`. The conformance suite needs engines.
-- A full development instance in a Claude Code session (the four services built and run from the checkout, the console in the preview, MCP tools through .mcp.json): docs/cloud-dev.md.
+- A full development instance in a Claude Code session (the four services built and run from the checkout, the console in the preview, MCP tools through .mcp.json): docs/cloud-dev.md; it keeps its state in PostgreSQL (`DBDATAKIT_TEST_POSTGRES`; docs/cloud-dev.md, "The state in PostgreSQL").
 
 Docker in a cloud (Claude Code on the web) session: Docker is installed but its daemon is not running at start, so `docker info` says it cannot
 connect. Start it yourself, as root: `(nohup dockerd > /tmp/dockerd.log 2>&1 &); sleep 8; docker info` (it listens on `/var/run/docker.sock`).
@@ -68,6 +68,11 @@ mirror and tag the result: `docker pull mirror.gcr.io/library/postgres:17 && doc
 `mirror.gcr.io/pgvector/pgvector:pg17` (and `:pg16` for `postgres16`; SQL Server 2022 pulls from `mcr.microsoft.com` directly), then `DBDATAKIT_TEST_PULL=false testenv/testenv.sh up ...`), and the proxy lets containers reach registries but not
 package repositories (`apt-get` inside a build fails with 403), so a testenv image must be pulled whole, never built with a package install.
 Then `eval "$(testenv/testenv.sh env dbdatakit)"` sets `DBDATAKIT_TEST_SQLSERVER` and `DBDATAKIT_TEST_POSTGRES` for the state suites.
+
+In a cloud session the session-start hook (`scripts/session-start.sh`) starts the machine's PostgreSQL 16 on localhost:5432, with pgvector from the
+environment's setup script. It sets `DBDATAKIT_TEST_POSTGRES` and its parts for the session's commands, so the state suites' PostgreSQL runs and the
+development instance need no testenv there. `eval "$(testenv/testenv.sh env ...)"` replaces those variables with testenv's (port 15432): start
+testenv's `postgres` only for PostgreSQL 17.
 
 Test engines (every variable of a test, harness or CI step is `DBDATAKIT_TEST_<NAME>`; `docs/testing-environment.md` has the old-to-new table):
 
@@ -81,6 +86,8 @@ Test engines (every variable of a test, harness or CI step is `DBDATAKIT_TEST_<N
   `eval "$(testenv/testenv.sh env dbdatasync)"`. `postgres-logical` is the one second engine of a kind (wal_level=logical and wal2json,
   built from `testenv/postgres-logical` on a fresh `postgres:17`), kept apart so the plain `postgres` stays what the other suites test.
   Run one stack at a time on a machine: the ports are fixed.
+- The test domain: the profile `samba-ad`, a Samba AD domain controller (realm `DBKIT.TEST`; Kerberos on 10088, LDAP on 10389), with
+  `eval "$(testenv/testenv.sh env ...)"` giving its `DBDATAKIT_TEST_SAMBA_AD_*` variables (`docs/testing-environment.md`, "The test domain (Samba AD)").
 - The DuckDB engine (`duckdb.pin`): `scripts/fetch-duckdb.sh` (or `.ps1`) downloads and hash-checks it. They read `DUCKDB_RELEASE_BASE` (a `file://` folder or an https address) before the pin's address and retry a failed download; CI fills a folder from the Actions cache with
   `.github/actions/duckdb-cache`, so a GitHub release outage does not fail runs (`scripts/check_duckdb_cache.py` makes a new job use it; `docs/ci-lessons.md`).
 - The Build native library (`DbDataBuild/scripts/polyglot.pin`, the polyglot-sql FFI release): `DbDataBuild/scripts/fetch-native.sh` downloads it and checks the archive against the hash in the repository. It reads `POLYGLOT_RELEASE_BASE` (a `file://` folder or an https address) before upstream's address and retries; CI fills the folder `.native-archives/` with `.github/actions/native-cache`, and `scripts/check_native_cache.py` makes every job or Dockerfile that fetches the library use it.

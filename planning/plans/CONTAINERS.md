@@ -31,10 +31,10 @@ its own (design: [CONTAINERS/DIRECTION.md](CONTAINERS/DIRECTION.md); phases and 
 25. CTRSANDBOX-4: phase 2, runs from the containers on Windows
 26. APPHOSTING-5: phase 2, trusted proxies on the public listener
 27. CTRHOST-8: phase 2, the Windows front
-28. KERBEROS-2: phase 2, a Kerberos account from a password
-29. KERBEROS-3: phase 2, SQL Server, PostgreSQL and HTTP sign in with it
-30. KERBEROS-5: phase 2, Windows sign-in for people on Linux
-31. CTRIMAGE-5: phase 2, the old install paths and Windows jobs removed
+28. CTRIMAGE-5: phase 2, the old install paths and Windows jobs removed
+29. KERBEROS-2: phase 2, after the core, a Kerberos account from a password
+30. KERBEROS-3: phase 2, after the core, SQL Server, PostgreSQL and HTTP sign in with it
+31. KERBEROS-5: phase 2, after the core, Windows sign-in for people on Linux
 32. ODBCPROXY-1: phase 3, the proxy's read-only protocol
 33. ODBCPROXY-2: phase 3, the proxy as a paired Windows service, x64 and x86
 34. ODBCPROXY-3: phase 3, the proxy's configuration published by the console
