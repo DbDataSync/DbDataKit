@@ -222,7 +222,6 @@ public sealed class SpikeSession : BackgroundService
             running = current;
             foreach (var container in containers.Values) container.Dispose();
             containers.Clear();
-            Generation++;
             LoadImages();
             EnsureNetworkAndVolumes();
             foreach (var name in new[] { ServiceA, ServiceB })
@@ -232,6 +231,8 @@ public sealed class SpikeSession : BackgroundService
             }
             LastStartMs = watch.ElapsedMilliseconds;
             LastStarted = DateTimeOffset.UtcNow;
+            // counted once the containers are back, so a caller that waits for a new generation finds them running
+            Generation++;
             log.LogInformation("The wslc session started (generation {Generation}) in {Ms} ms.", Generation, LastStartMs);
         }
     }

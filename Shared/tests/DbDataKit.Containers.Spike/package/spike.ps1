@@ -308,9 +308,9 @@ function Invoke-Run($s) {
         Stop-Process -Id $after.pid -Force
         $m = [ordered]@{ 'Restart-Service until the service was ready again, ms' = $restartMs }
         # A killed process's session can keep its name, and the new process cannot start a session until it is free: what frees it is
-        # measured in turn (time alone, then wsl --shutdown, then a restart of WSLService).
-        $again = Wait-Ready 90 { param($x) $x.pid -ne $after.pid }
-        $m['killed: ready within 90 s'] = [bool]($again -and $again.ready)
+        # measured in turn (a minute, then wsl --shutdown, then a restart of WSLService).
+        $again = Wait-Ready 60 { param($x) $x.pid -ne $after.pid }
+        $m['killed: ready within 60 s'] = [bool]($again -and $again.ready)
         foreach ($remedy in @(
                 @{ label = 'wsl --shutdown'; action = { & wsl.exe --shutdown } },
                 @{ label = 'Restart-Service WSLService'; action = { Restart-Service WSLService -Force } })) {
@@ -321,7 +321,7 @@ function Invoke-Run($s) {
             $ErrorActionPreference = 'Continue'
             try { & $remedy.action 2>&1 | Out-Host } catch { $m["$($remedy.label)"] = "failed: $($_.Exception.Message)" }
             $ErrorActionPreference = $previous
-            $again = Wait-Ready 120 { param($x) $x.pid -ne $after.pid }
+            $again = Wait-Ready 60 { param($x) $x.pid -ne $after.pid }
             $m["killed: ready after $($remedy.label)"] = [bool]($again -and $again.ready)
         }
         if (-not $again -or -not $again.ready) { Restart-Service $ServiceName -Force; $again = Wait-Ready 300 }
@@ -343,7 +343,7 @@ function Invoke-Run($s) {
             $ErrorActionPreference = 'Continue'
             try { & $step.action 2>&1 | Out-Host } catch { $m["$($step.label)"] = "failed: $($_.Exception.Message)" }
             $ErrorActionPreference = $previous
-            $back = Wait-Ready 180 { param($x) $x.generation -gt $start.generation -and $x.containers.'spike-svc-a' -eq 'Running' }
+            $back = Wait-Ready 60 { param($x) $x.generation -gt $start.generation -and $x.containers.'spike-svc-a' -eq 'Running' -and $x.containers.'spike-svc-b' -eq 'Running' }
             $m["$($step.label): generation before, after"] = "$($start.generation), $(if ($back) { $back.generation } else { 'no answer' })"
             $m["$($step.label): waited ms"] = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $at
             Check 'S05' @{ phase = $step.name; at = $at }

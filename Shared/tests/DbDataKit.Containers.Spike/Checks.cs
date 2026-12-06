@@ -405,10 +405,10 @@ public sealed class Checks(SpikeSettings settings, SpikeSession session, ILogger
             CapabilityDrops = new List<string> { "ALL" },
             InitProcess = new ProcessSettings { CommandLine = ["spike-probe", "hog", "--step-mb", "64"] },
         };
-        var run = await session.RunAsync(options, TimeSpan.FromMinutes(5));
+        var run = await session.RunAsync(options, TimeSpan.FromMinutes(2));
         var last = run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).LastOrDefault(l => l.StartsWith('{')) ?? "";
         r.Raw(settings.Results, "the memory hog", $"exit {run.ExitCode} in {run.Milliseconds} ms\n{string.Join('\n', run.Output.Split('\n').TakeLast(20))}");
-        r.Measure("the hog's end", run.TimedOut ? "still running after 5 minutes (stopped)" : $"exit {run.ExitCode} after {run.Milliseconds} ms")
+        r.Measure("the hog's end", run.TimedOut ? "still running after 2 minutes (stopped)" : $"exit {run.ExitCode} after {run.Milliseconds} ms")
             .Measure("the hog held before it ended", Parse(last) is { } json ? S(json, "heldMb") + " MiB" : "(no line)");
         var duringMb = Soak.VmMemoryMb();
         r.Measure("VM memory MB seen by the service after", duringMb?.ToString() ?? "not readable");
