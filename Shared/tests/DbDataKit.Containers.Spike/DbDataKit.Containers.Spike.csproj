@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- dbdatakit-spike: the Windows program of the container spike (README.md beside it). As a Windows service under a virtual account it keeps a
+       wslc session with two service containers and their volumes, serves a front on HTTP.sys (Windows sign-in, a reverse proxy to a container
+       with a signed header) and runs the spike's checks when spike.ps1 asks on its loopback control port; as a command line it is the client of
+       those checks, on this machine and from a second one. It is a spike: no service uses it. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <!-- wslc's C# projection was compiled against the Windows SDK projection 10.0.26100.79; an older one does not build. -->
+    <WindowsSdkPackageVersion>10.0.26100.80</WindowsSdkPackageVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>dbdatakit-spike</AssemblyName>
+    <RootNamespace>DbDataKit.Containers.Spike</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <UseMicrosoftTestingPlatformRunner>false</UseMicrosoftTestingPlatformRunner>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Remove="xunit.v3" />
+    <PackageReference Remove="Microsoft.Testing.Extensions.Retry" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.WSL.Containers" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+    <PackageReference Include="System.Data.Odbc" />
+    <PackageReference Include="Yarp.ReverseProxy" />
+    <!-- the header the front signs and the container checks: one source for both programs -->
+    <Compile Include="..\DbDataKit.Containers.Spike.Probe\FrontHeader.cs" Link="FrontHeader.cs" />
+  </ItemGroup>
+</Project>

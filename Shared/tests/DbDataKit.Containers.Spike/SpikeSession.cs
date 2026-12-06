@@ -1,0 +1,518 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.WSL.Containers;
+using Process = Microsoft.WSL.Containers.Process;
+
+namespace DbDataKit.Containers.Spike;
+
+/// <summary>
+/// The spike's wslc session, kept running the way a host service would keep it: started when the service starts, with the images loaded from the
+/// package's file when the session lacks them, a container network, a volume per service owned by that service's user, a volume the two services
+/// share, and the two service containers. When the session ends (its <c>Terminated</c> event, or a call that finds the VM gone), it records when
+/// and why, starts the session again and brings the containers back, and counts each start as a new generation.
+/// Every start of the service process is recorded in <c>results\starts.jsonl</c>: when the machine booted, whether anybody was signed in, how
+/// long the session took, and what it found of the containers an earlier process left.
+/// </summary>
+[SupportedOSPlatform("windows10.0.19041.0")]
+public sealed class SpikeSession : BackgroundService
+{
+    public const string NetworkName = "spike-net";
+    public const string ServiceA = "spike-svc-a";
+    public const string ServiceB = "spike-svc-b";
+    public const string VolumeA = "spike-vol-a";
+    public const string VolumeB = "spike-vol-b";
+    public const string SharedVolume = "spike-shared";
+
+    private readonly SpikeSettings settings;
+    private readonly ILogger log;
+    private readonly object gate = new();
+    private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly Dictionary<string, Container> containers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, StringBuilder> containerOutput = new(StringComparer.Ordinal);
+    private Running? running;
+
+    /// <summary>One start of the session: the session, and its end, which the watchdog waits for unless the service ended it on purpose.</summary>
+    private sealed class Running(Session session)
+    {
+        public Session Session { get; } = session;
+
+        public TaskCompletionSource Ended { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public volatile bool OnPurpose;
+    }
+
+    public SpikeSession(SpikeSettings settings, ILogger<SpikeSession> log)
+    {
+        this.settings = settings;
+        this.log = log;
+    }
+
+    /// <summary>How many times this process started the session.</summary>
+    public int Generation { get; private set; }
+
+    public DateTimeOffset ProcessStarted { get; } = DateTimeOffset.UtcNow;
+
+    public long LastStartMs { get; private set; }
+
+    public DateTimeOffset? LastStarted { get; private set; }
+
+    /// <summary>The last end of the session: when, why, and how it was seen.</summary>
+    public string? LastEnd { get; private set; }
+
+    public DateTimeOffset? LastEndAt { get; private set; }
+
+    /// <summary>What the service found of the containers when this process started its first session.</summary>
+    public Dictionary<string, string> FoundAtStart { get; } = new(StringComparer.Ordinal);
+
+    public Task Ready => ready.Task;
+
+    public Session Current => running?.Session ?? throw new InvalidOperationException("The wslc session is not running.");
+
+    protected override async Task ExecuteAsync(CancellationToken stop)
+    {
+        var start = new Dictionary<string, object?>
+        {
+            ["processStarted"] = ProcessStarted,
+            ["machineBooted"] = DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64),
+            ["account"] = System.Security.Principal.WindowsIdentity.GetCurrent().Name,
+            ["windowsSession"] = System.Diagnostics.Process.GetCurrentProcess().SessionId,
+            ["signedInUsers"] = System.Diagnostics.Process.GetProcessesByName("explorer").Length,
+            ["pid"] = Environment.ProcessId,
+        };
+        try
+        {
+            await Task.Run(() => StartSession(first: true), stop);
+            start["sessionStartMs"] = LastStartMs;
+            start["sessionStarted"] = LastStarted;
+            start["found"] = FoundAtStart;
+            ready.TrySetResult();
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogError(e, "The wslc session did not start.");
+            start["error"] = e.ToString();
+            ready.TrySetException(e);
+        }
+        finally
+        {
+            Directory.CreateDirectory(settings.Results);
+            await File.AppendAllTextAsync(Path.Combine(settings.Results, "starts.jsonl"), JsonSerializer.Serialize(start) + Environment.NewLine, CancellationToken.None);
+        }
+        if (!ready.Task.IsCompletedSuccessfully) return;
+
+        // The watchdog: the session's own event, or a call that fails because the VM is gone, starts it again.
+        while (!stop.IsCancellationRequested)
+        {
+            var current = running!;
+            await Task.WhenAny(current.Ended.Task, Task.Delay(TimeSpan.FromSeconds(10), stop));
+            if (stop.IsCancellationRequested) break;
+            // a session the service ended or replaced on purpose is not an end to recover from
+            if (current.OnPurpose || !ReferenceEquals(current, running)) continue;
+            if (!current.Ended.Task.IsCompleted)
+            {
+                if (Alive(current)) continue;
+                Ended(current, "seen by a call to the session that failed");
+            }
+            await RestartAsync(stop);
+        }
+    }
+
+    private async Task RestartAsync(CancellationToken stop)
+    {
+        for (var attempt = 1; !stop.IsCancellationRequested; attempt++)
+        {
+            try
+            {
+                StartSession(first: false);
+                log.LogInformation("The wslc session came back after {Attempts} attempts.", attempt);
+                return;
+            }
+            catch (Exception e) when (IsWslc(e))
+            {
+                log.LogWarning(e, "The wslc session did not start again (attempt {Attempt}).", attempt);
+                await Task.Delay(TimeSpan.FromSeconds(3), stop);
+            }
+        }
+    }
+
+    private bool Alive(Running current)
+    {
+        try
+        {
+            _ = current.Session.GetImages();
+            return true;
+        }
+        catch (Exception e) when (IsWslc(e))
+        {
+            log.LogWarning(e, "A call to the wslc session failed.");
+            return false;
+        }
+    }
+
+    // Called on wslc's thread by the Terminated event, so it takes no lock: the thread that ends a session on purpose holds it.
+    private void Ended(Running current, string how)
+    {
+        if (current.OnPurpose || !current.Ended.TrySetResult()) return;
+        LastEnd = $"{DateTimeOffset.UtcNow:O} {how}";
+        LastEndAt = DateTimeOffset.UtcNow;
+        log.LogWarning("The wslc session ended: {How}.", how);
+    }
+
+    /// <summary>Starts the session (again), loads the images it lacks, and brings the network, the volumes and the service containers up.</summary>
+    public void StartSession(bool first)
+    {
+        lock (gate)
+        {
+            Directory.CreateDirectory(settings.Storage);
+            var watch = Stopwatch.StartNew();
+            var options = new SessionSettings(settings.SessionName, settings.Storage)
+            {
+                MemorySizeInMB = (uint)settings.SessionMemoryMb,
+                CpuCount = (uint)settings.SessionCpus,
+                HostLoopback = settings.HostLoopbackName,
+            };
+            // the earlier session object is released first: a session of the same name cannot be made while it is held
+            if (running is { } old)
+            {
+                old.OnPurpose = true;
+                old.Session.Dispose();
+                running = null;
+            }
+            var started = new Session(options);
+            var current = new Running(started);
+            started.Terminated += reason => Ended(current, $"the session's Terminated event, reason {reason}");
+            started.Start();
+            running = current;
+            foreach (var container in containers.Values) container.Dispose();
+            containers.Clear();
+            Generation++;
+            LoadImages();
+            EnsureNetworkAndVolumes();
+            foreach (var name in new[] { ServiceA, ServiceB })
+            {
+                var state = OpenOrCreate(name);
+                if (first) FoundAtStart[name] = state;
+            }
+            LastStartMs = watch.ElapsedMilliseconds;
+            LastStarted = DateTimeOffset.UtcNow;
+            log.LogInformation("The wslc session started (generation {Generation}) in {Ms} ms.", Generation, LastStartMs);
+        }
+    }
+
+    /// <summary>Ends the session on purpose and starts it again, as a host service would after a WSL update; returns how long the start took.</summary>
+    public long Restart()
+    {
+        lock (gate)
+        {
+            var current = running ?? throw new InvalidOperationException("The wslc session is not running.");
+            current.OnPurpose = true;
+            LastEnd = $"{DateTimeOffset.UtcNow:O} ended on purpose";
+            LastEndAt = DateTimeOffset.UtcNow;
+            current.Session.Terminate();
+            StartSession(first: false);
+            return LastStartMs;
+        }
+    }
+
+    private void LoadImages()
+    {
+        var wanted = new[] { settings.Images.Base, settings.Images.ServiceA, settings.Images.ServiceB, settings.Images.Run };
+        if (wanted.All(HasImage)) return;
+        var file = Path.Combine(settings.Data, "images", settings.Images.File);
+        if (!File.Exists(file)) throw new FileNotFoundException($"The session lacks the spike's images and {file} is missing.", file);
+        var watch = Stopwatch.StartNew();
+        Current.LoadImageAsync(file).AsTask().GetAwaiter().GetResult();
+        log.LogInformation("Loaded the images from {File} in {Ms} ms.", file, watch.ElapsedMilliseconds);
+        var missing = wanted.Where(i => !HasImage(i)).ToList();
+        if (missing.Count > 0)
+            throw new InvalidOperationException($"{file} was loaded but the session still lacks {string.Join(", ", missing)}; it holds {string.Join(", ", Current.GetImages().Select(i => i.Name))}.");
+    }
+
+    /// <summary>Whether the session holds an image, by name; a loaded image may carry a registry prefix such as <c>docker.io/library/</c>.</summary>
+    public bool HasImage(string name) => Current.GetImages().Any(i => i.Name == name || i.Name.EndsWith("/" + name, StringComparison.Ordinal));
+
+    private void EnsureNetworkAndVolumes()
+    {
+        if (!Current.GetNetworks().Any(n => n.Name == NetworkName))
+            Current.CreateNetwork(new NetworkSettings(NetworkName));
+        var images = settings.Images;
+        CreateVolume(VolumeA, images.ServiceAUid, images.ServicesGid);
+        CreateVolume(VolumeB, images.ServiceBUid, images.ServicesGid);
+        CreateVolume(SharedVolume, images.ServiceAUid, images.ServicesGid);
+    }
+
+    /// <summary>Makes a VHD volume owned by a user and group, unless the session already has one of that name; returns the time it took, or -1.</summary>
+    public long CreateVolume(string name, int uid, int gid, ulong sizeBytes = 1UL << 30)
+    {
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            Current.CreateVhdVolume(new VhdOptions(name, sizeBytes, VhdType.Dynamic) { Owner = new VhdOwner { Uid = (uint)uid, Gid = (uint)gid } });
+            return watch.ElapsedMilliseconds;
+        }
+        catch (Exception e) when (IsWslc(e) && e.Message.Contains("exist", StringComparison.OrdinalIgnoreCase))
+        {
+            return -1;
+        }
+    }
+
+    public string OpenOrCreate(string name)
+    {
+        string found;
+        Container? container = null;
+        try
+        {
+            container = Current.OpenContainer(name, ProcessOutputMode.Event);
+            found = container.State.ToString();
+        }
+        catch (Exception e) when (IsWslc(e))
+        {
+            found = "not found";
+        }
+        if (container is not null && container.State != ContainerState.Running)
+        {
+            container.Delete(DeleteContainerOption.Force);
+            container.Dispose();
+            container = null;
+        }
+        if (container is null)
+        {
+            container = Current.CreateContainer(ServiceSettings(name));
+            Watch(name, container.InitProcess);
+            container.Start();
+        }
+        containers[name] = container;
+        return found;
+    }
+
+    /// <summary>
+    /// A service container's options: its image (whose USER is the service's user), every capability dropped, the container network under the
+    /// service's name, its ports published on the host, its volume at <c>/data</c>, the shared volume at <c>/shared</c>, its configuration folder
+    /// on the host at <c>/config</c>, and (the first service) the run folders on the host at <c>/runs</c>.
+    /// </summary>
+    private ContainerSettings ServiceSettings(string name)
+    {
+        var a = name == ServiceA;
+        var short_ = a ? "svc-a" : "svc-b";
+        var ports = settings.Ports;
+        var config = Path.Combine(settings.ConfigFolder, short_);
+        Directory.CreateDirectory(config);
+        Directory.CreateDirectory(settings.RunsFolder);
+        var command = new List<string> { "spike-probe", "serve", "--name", short_, "--http", "8080", "--key-file", "/config/front.key" };
+        if (a) command.AddRange(["--h2c", "8081", "--socket", "/shared/svc-a.sock"]);
+        var volumes = new List<ContainerVolume> { new(config, "/config", false) };
+        if (a) volumes.Add(new ContainerVolume(settings.RunsFolder, "/runs", false));
+        var mappings = a
+            ? new List<ContainerPortMapping>
+            {
+                new((ushort)ports.ServiceAHttp, 8080, PortProtocol.TCP),
+                new((ushort)ports.ServiceAH2c, 8081, PortProtocol.TCP),
+                new((ushort)ports.ServiceANegotiate, 8090, PortProtocol.TCP),
+            }
+            : new List<ContainerPortMapping> { new((ushort)ports.ServiceBHttp, 8080, PortProtocol.TCP) };
+        return new ContainerSettings(a ? settings.Images.ServiceA : settings.Images.ServiceB)
+        {
+            Name = name,
+            CapabilityDrops = new List<string> { "ALL" },
+            Networks = new List<ContainerNetwork> { new(NetworkName) { Aliases = new List<string> { short_ } } },
+            PortMappings = mappings,
+            Volumes = volumes,
+            NamedVolumes = new List<ContainerNamedVolume> { new(a ? VolumeA : VolumeB, "/data", false), new(SharedVolume, "/shared", false) },
+            InitProcess = new ProcessSettings { CommandLine = command, OutputMode = ProcessOutputMode.Event },
+        };
+    }
+
+    private void Watch(string name, Process process)
+    {
+        var output = containerOutput[name] = new StringBuilder();
+        void Add(byte[] data)
+        {
+            lock (output)
+            {
+                if (output.Length < 64_000) output.Append(Encoding.UTF8.GetString(data));
+            }
+        }
+        process.OutputReceived += Add;
+        process.ErrorReceived += Add;
+        process.Exited += code => { lock (output) output.Append($"[exited {code}]"); };
+    }
+
+    public Container Service(string name) => containers.TryGetValue(name, out var c) ? c : throw new InvalidOperationException($"The container {name} is not running.");
+
+    public string ServiceOutput(string name)
+    {
+        if (!containerOutput.TryGetValue(name, out var output)) return "";
+        lock (output) return output.ToString();
+    }
+
+    public sealed record Exec(int ExitCode, string Stdout, string Stderr, long Milliseconds, bool TimedOut)
+    {
+        public JsonDocument? Json()
+        {
+            try
+            {
+                return JsonDocument.Parse(Stdout);
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+        public override string ToString() => $"exit {ExitCode} in {Milliseconds} ms{(TimedOut ? " (timed out)" : "")}\n{Stdout}\n{Stderr}".Trim();
+    }
+
+    /// <summary>Runs a command in a running container and waits for it; with <paramref name="input"/>, writes it to the command's standard input.</summary>
+    public async Task<Exec> ExecAsync(Container container, IList<string> command, TimeSpan timeout, string? input = null, IDictionary<string, string>? environment = null)
+    {
+        var process = Start(container, command, input is not null, environment, out var stdout, out var stderr, out var exited);
+        var watch = Stopwatch.StartNew();
+        using (process)
+        {
+            if (input is not null)
+            {
+                using var stdin = process.GetInputStream().AsStreamForWrite(0);
+                await stdin.WriteAsync(Encoding.UTF8.GetBytes(input));
+                await stdin.FlushAsync();
+            }
+            var timedOut = await Task.WhenAny(exited.Task, Task.Delay(timeout)) != exited.Task;
+            if (timedOut)
+            {
+                try
+                {
+                    process.Signal(Signal.SIGKILL);
+                }
+                catch (Exception e) when (IsWslc(e))
+                {
+                    log.LogInformation(e, "The command had ended before it was stopped.");
+                }
+                await Task.WhenAny(exited.Task, Task.Delay(TimeSpan.FromSeconds(10)));
+            }
+            var code = exited.Task.IsCompleted ? exited.Task.Result : int.MinValue;
+            lock (stdout) lock (stderr) return new Exec(code, stdout.ToString(), stderr.ToString(), watch.ElapsedMilliseconds, timedOut);
+        }
+    }
+
+    /// <summary>Starts a command in a running container and leaves it running (a second server beside the container's own); the caller disposes it.</summary>
+    public Process StartBackground(Container container, IList<string> command, IDictionary<string, string>? environment = null) =>
+        Start(container, command, false, environment, out _, out _, out _);
+
+    private static Process Start(Container container, IList<string> command, bool input, IDictionary<string, string>? environment,
+        out StringBuilder stdout, out StringBuilder stderr, out TaskCompletionSource<int> exited)
+    {
+        var settings = new ProcessSettings { CommandLine = command.ToList(), OutputMode = ProcessOutputMode.Event, EnableStandardInput = input };
+        if (environment is not null) settings.EnvironmentVariables = new Dictionary<string, string>(environment);
+        var process = container.CreateProcess(settings);
+        var output = stdout = new StringBuilder();
+        var error = stderr = new StringBuilder();
+        var done = exited = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        process.OutputReceived += data => { lock (output) output.Append(Encoding.UTF8.GetString(data)); };
+        process.ErrorReceived += data => { lock (error) error.Append(Encoding.UTF8.GetString(data)); };
+        process.Exited += code => done.TrySetResult(code);
+        process.Start();
+        return process;
+    }
+
+    public sealed record RunResult(int ExitCode, string Output, long Milliseconds, bool TimedOut, string? Id);
+
+    /// <summary>Creates a container, starts it, waits for its first process to end (stopping it at <paramref name="timeout"/>), and removes it.</summary>
+    public async Task<RunResult> RunAsync(ContainerSettings options, TimeSpan timeout, Action<Container>? whileRunning = null)
+    {
+        var watch = Stopwatch.StartNew();
+        var output = new StringBuilder();
+        var exited = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        options.InitProcess.OutputMode = ProcessOutputMode.Event;
+        using var container = Current.CreateContainer(options);
+        container.InitProcess.OutputReceived += data => { lock (output) output.Append(Encoding.UTF8.GetString(data)); };
+        container.InitProcess.ErrorReceived += data => { lock (output) output.Append(Encoding.UTF8.GetString(data)); };
+        container.InitProcess.Exited += code => exited.TrySetResult(code);
+        container.Start();
+        whileRunning?.Invoke(container);
+        var timedOut = await Task.WhenAny(exited.Task, Task.Delay(timeout)) != exited.Task;
+        if (timedOut)
+        {
+            try
+            {
+                container.Stop(Signal.SIGKILL, TimeSpan.Zero);
+            }
+            catch (Exception e) when (IsWslc(e))
+            {
+                log.LogInformation(e, "The container had ended before it was stopped.");
+            }
+            await Task.WhenAny(exited.Task, Task.Delay(TimeSpan.FromSeconds(30)));
+        }
+        var id = container.Id;
+        try
+        {
+            container.Delete(DeleteContainerOption.Force);
+        }
+        catch (Exception e) when (IsWslc(e))
+        {
+            log.LogWarning(e, "The container {Id} was not removed.", id);
+        }
+        lock (output) return new RunResult(exited.Task.IsCompleted ? exited.Task.Result : int.MinValue, output.ToString(), watch.ElapsedMilliseconds, timedOut, id);
+    }
+
+    /// <summary>Removes the service containers, the volumes and the network, and ends the session: what <c>spike.ps1 remove</c> asks for.</summary>
+    public void RemoveEverything()
+    {
+        lock (gate)
+        {
+            foreach (var container in containers.Values)
+            {
+                try
+                {
+                    container.Delete(DeleteContainerOption.Force);
+                }
+                catch (Exception e) when (IsWslc(e))
+                {
+                    log.LogWarning(e, "A container was not removed.");
+                }
+            }
+            containers.Clear();
+            foreach (var volume in new[] { VolumeA, VolumeB, SharedVolume })
+            {
+                try
+                {
+                    Current.DeleteVhdVolume(volume);
+                }
+                catch (Exception e) when (IsWslc(e))
+                {
+                    log.LogWarning(e, "The volume {Volume} was not removed.", volume);
+                }
+            }
+            LastEnd = $"{DateTimeOffset.UtcNow:O} removed on purpose";
+            if (running is { } current)
+            {
+                current.OnPurpose = true;
+                current.Session.Terminate();
+            }
+        }
+    }
+
+    public override async Task StopAsync(CancellationToken cancel)
+    {
+        await base.StopAsync(cancel);
+        // The session is released, not ended: whether its containers outlive this process is what a restart of the service shows.
+        lock (gate)
+        {
+            foreach (var container in containers.Values) container.Dispose();
+            containers.Clear();
+            if (running is { } current)
+            {
+                current.OnPurpose = true;
+                current.Session.Dispose();
+            }
+            running = null;
+        }
+    }
+
+    /// <summary>wslc reports a failure as a COM error through the WinRT projection, or as one of these when the projection maps it.</summary>
+    public static bool IsWslc(Exception e) => e is COMException or UnauthorizedAccessException or ArgumentException or InvalidOperationException
+        or FileNotFoundException or SEHException or ObjectDisposedException;
+}
