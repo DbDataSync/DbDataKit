@@ -27,9 +27,9 @@ nothing in the spike and can start at once if the owner wants.
 | 0. Prove | The design's risks checked on Windows with wslc and in a test domain | CTRIMAGE-1 (L) | 8 |
 | 1. Linux base | The four services run from their images under the host service on Linux, each with its own user, volume, key and endpoint; runs from their own image, each with its own folder; SQLite gone | CLOUDDEV-8 (S), CTRIMAGE-2, CTRIMAGE-6, CTRIMAGE-3, CTRIMAGE-4, CTRHOST-1, CTRHOST-3, CTRSANDBOX-1, CTRSANDBOX-2 (M each); INSTALLER-21 rewritten (M, existing) | 25 |
 | 2. Windows and sign-in | The same on Windows with wslc; the front with Windows sign-in and client addresses; Kerberos to databases and HTTP; Windows sign-in on Linux; the old install paths removed | CTRHOST-2, CTRHOST-8, KERBEROS-2, KERBEROS-3, KERBEROS-5, CTRIMAGE-5 (M each); APPHOSTING-5 (S, existing, moved earlier) | 18 |
-| 3. Windows-only drivers | Windows-only and 32-bit ODBC drivers read through the proxy; SSAS through it if ODBCPROXY-P1 is accepted | ODBCPROXY-1 to ODBCPROXY-4 (M each); an SSAS task (M) after ODBCPROXY-P1 | 12 (15) |
+| 3. Windows-only drivers | Windows-only and 32-bit ODBC drivers, and SSAS with ADOMD.NET, read through the proxy | ODBCPROXY-1 to ODBCPROXY-5 (M each) | 15 |
 | 4. Operations | Upgrades by image with a way back, the host API frozen, the event log and commands, gVisor, the protected files | CTRHOST-4, CTRHOST-5 (M); CTRHOST-6, CTRSANDBOX-3, CTRHOST-7 (S) | 9 |
-| **Total** | | 25 new tasks (26 with SSAS) | **72 (75)** |
+| **Total** | | 26 new tasks | **75** |
 
 Phases 3 and 4 do not depend on each other and can run side by side. Within a phase, the order of the plan file is the order of the work.
 
@@ -89,11 +89,11 @@ These stay until SQLite and the Windows legs are gone, then go with them (noted 
 
 | | Points | Tasks |
 | --- | --- | --- |
-| New planned work (phases 0 to 4) | 72 (75 with SSAS) | 25 (26) |
+| New planned work (phases 0 to 4) | 75 | 26 |
 | Retired | 16 | 8 |
 | Deferred to open designs | 23 | 9 |
 | To retire as phases land (CI, and most of RUNNER-3) | about 15 | about 7 |
-| **Net added to planned work** | **about 18 (21)** | |
+| **Net added to planned work** | **about 21** | |
 
 **What the numbers leave out**, and what decides the plan more than they do: the work the suite stops carrying. That is:
 
@@ -109,11 +109,12 @@ These are ongoing costs, not tasks, and they shrink every later subject that tou
 
 ### Compared with the plan as first written
 
-Earlier today the plan had 24 tasks. It now has 25 and CLOUDDEV-8.
+Earlier today the plan had 24 tasks. It now has 26 and CLOUDDEV-8.
 
 - **Added:**
   - CTRHOST-8 (the Windows front, which keeps Windows sign-in and real client addresses on Windows);
   - KERBEROS-5 (Windows sign-in on Linux);
+  - ODBCPROXY-5 (SSAS through the proxy with ADOMD.NET);
   - CLOUDDEV-8 (the development instance on PostgreSQL).
 - **Changed:**
   - the spike grew from S to L, and takes in KERBEROS-1;
@@ -126,8 +127,8 @@ The full list, subject by subject, is [PLANNING-REVIEW.md](PLANNING-REVIEW.md). 
 
 ### Decisions the plan needs
 
-- **ODBCPROXY-P1:** SSAS through the proxy, by ODBC or ADOMD.NET.
-- **CTRSANDBOX-P1:** accept the shared VM on Windows for the first release.
+- **SSAS** (ODBCPROXY-P1): answered by the owner, 2026-12-06: ADOMD.NET in the proxy (ODBCPROXY-5).
+- **The shared VM on Windows** (CTRSANDBOX-P1): answered by the owner, 2026-12-06: accepted, with opt-outs for runs that start often.
 - **Sequencing:** DOCSREVIEW-8 and -9 run after CTRHOST-7, so the install, security and state docs are not approved just before they are
   rewritten.
 

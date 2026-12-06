@@ -50,7 +50,7 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 40 | [CTRIMAGE](CTRIMAGE.md) | A spike proves the design; the four services run from images on one Linux base, one per service with its own user; state on SQL Server or PostgreSQL; the old install paths gone | needs review | unassigned |
 | 41 | [CTRHOST](CTRHOST.md) | A small host service on Linux and Windows starts and upgrades the containers, gives each its own key and endpoint, and on Windows serves them through HTTP.sys with Windows sign-in | needs review | unassigned |
 | 42 | [CTRSANDBOX](CTRSANDBOX.md) | Sandboxed runs start beside the service containers from their own image, each with its own folder, and reach the Runner's socket directly | needs review | unassigned |
-| 43 | [ODBCPROXY](ODBCPROXY.md) | Windows-only and 32-bit ODBC drivers (and SSAS, proposed) are read through a paired, read-only Windows proxy the console configures | needs review | unassigned |
+| 43 | [ODBCPROXY](ODBCPROXY.md) | Windows-only and 32-bit ODBC drivers, and SSAS, are read through a paired, read-only Windows proxy the console configures | needs review | unassigned |
 | 44 | [KERBEROS](KERBEROS.md) | The containers sign in to SQL Server, PostgreSQL and HTTP with a keytab made from a service account's password, and accept Windows sign-in on Linux | needs review | unassigned |
 
 ## Plans
