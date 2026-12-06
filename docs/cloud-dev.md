@@ -31,6 +31,13 @@ session:
 
 - It starts `scripts/dev-instance.sh prepare` in the background and returns at once. Prepare's output goes to `.dev/prepare.log`, between a start
   line and an end line that gives its exit code. A first build of the four services takes about 12 minutes; a later one rebuilds only what changed.
+- It starts the machine's PostgreSQL in the background, where the development instance keeps its state ([below](#the-state-in-postgresql)), and
+  gives every command of the session its connection in `DBDATAKIT_TEST_POSTGRES`:
+
+  ```
+  PostgreSQL 16 starts on localhost:5432 in the background (its log: .dev/postgres.log): the development instance keeps its state there, and DBDATAKIT_TEST_POSTGRES points the state suites at it.
+  ```
+
 - It removes the IKVM packages from the NuGet cache (`~/.nuget/packages/ikvm*`, or under `NUGET_PACKAGES` when that is set) and says how much it
   freed:
 
@@ -46,7 +53,7 @@ What the variables change:
 
 - `DBDATAKIT_DEV_PREPARE_ON_START=1`: the hook also builds on a developer's machine. Without it, the hook does nothing outside a cloud session.
 - `DBDATAKIT_DEV_PREPARE_ON_START=0`: the hook never builds, for example in a cloud environment used only for planning. The IKVM packages are still
-  removed in a cloud session.
+  removed and PostgreSQL still starts in a cloud session.
 - `DBDATAKIT_KEEP_IKVM=true`: the IKVM packages stay.
 
 ## The development instance
@@ -70,7 +77,7 @@ The services and their addresses:
 | Runner | `https://127.0.0.1:7840` | `.dev/runner` |
 | Workspace | `https://127.0.0.1:7860` | `.dev/workspace` |
 
-Each service keeps its state in SQLite in its data folder, and pins its port in its settings file there on its first start. A service's output is in
+Each service keeps its state in PostgreSQL ([below](#the-state-in-postgresql)) and pins its port in its settings file on its first start. A service's output is in
 `.dev/run/<service>.log`, and its logs and startup-failure file are under `.dev/logs`.
 
 Every service runs in development mode (`server run --development`): a request without credentials is the development administrator, so neither a
@@ -88,6 +95,60 @@ describes it.
   (below). `start` makes it with the Gateway's own commands, and makes it again when it is missing or the Gateway refuses it.
 
 The three files are readable by their owner only.
+
+## The state in PostgreSQL
+
+The four services keep their state in one PostgreSQL database of the checkout, each with a login of its own, the way an install puts a suite in one
+database ([state-logins.md](state-logins.md)). `start` needs a PostgreSQL that answers, and the PostgreSQL client `psql`. It finds the server in
+`DBDATAKIT_TEST_POSTGRES`, the connection string the state test suites use, of a role that may create roles and databases:
+
+- In a cloud session, the session-start hook starts the machine's PostgreSQL and sets the variable for the session's commands. The role is
+  `postgres` on `localhost`, and its password is in `~/.config/dbdatakit/postgres-password`. A command whose shell lacks the variable, such as one
+  of a worker the session started, still finds the server: `start` reads the same file.
+- On your own machine, start testenv's PostgreSQL and set the variable in the shell that runs `start`:
+
+  ```
+  $ testenv/testenv.sh up postgres
+  $ eval "$(testenv/testenv.sh env dbdatakit)"
+  $ scripts/dev-instance.sh start
+  ```
+
+- Any other PostgreSQL works too: set `DBDATAKIT_TEST_POSTGRES` to an Npgsql connection string of a role that may create roles and databases.
+
+What `start` makes on that server:
+
+| What | Name | Example |
+| --- | --- | --- |
+| the checkout's database | `dbdatakit_dev_<checksum of the checkout's path>` | `dbdatakit_dev_935841298` |
+| a login per service | `<database>_<service>` | `dbdatakit_dev_935841298_runner` |
+| a service's schemas | the default login's name, then the module | `dbdatakit_runner_main_runs` |
+
+Two checkouts on one machine get two databases, so their instances never share state. The logins' password is in `.dev/state/password`, readable by
+its owner only. A service reads it from the variable `DBDATAKIT_DEV_STATE_PASSWORD`, which `start` sets for each service it runs. The settings file
+of each service holds the connection, with the password as a reference:
+
+```
+state:
+  engine: postgres
+  connection: "Host=localhost;Port=5432;Database=dbdatakit_dev_935841298;Username=dbdatakit_dev_935841298_runner;Password=env:DBDATAKIT_DEV_STATE_PASSWORD"
+```
+
+Before a service's first start, `start` runs that service's `state init --topology install --apply` as the administrator. It makes the service's
+schemas and tables, and grants the service's login only the rights to read and write them. It runs again after a build of the service,
+so the administrator applies the build's changes to the tables. The first time it says where the state is:
+
+```
+dev-instance: runner keeps its state in PostgreSQL: database dbdatakit_dev_935841298, login dbdatakit_dev_935841298_runner
+```
+
+A command you run by hand on a service's data folder needs the password too:
+
+```
+$ export DBDATAKIT_DEV_STATE_PASSWORD="$(cat .dev/state/password)"
+$ dotnet DbDataKit/src/DbDataKit.Server/bin/Debug/net10.0/dbdatakit.dll instance list --repo .dev/server
+```
+
+When a service's data folder is new, `start` drops the schemas an earlier folder of that service left in the database, so the service starts empty.
 
 ## The preview
 
@@ -221,6 +282,18 @@ dev-gateway-mcp: 24 tools written to scripts/dev-gateway-mcp-tools.json
 
 ## When a step fails
 
+- **No PostgreSQL answers.** `start` builds and starts nothing, and says how to start one:
+
+  ```
+  dev-instance: the development instance keeps its state in PostgreSQL, and DBDATAKIT_TEST_POSTGRES is not set. Nothing was started.
+    In a cloud session the session-start hook starts the machine's PostgreSQL (its log: .dev/postgres.log); start it again with
+    CLAUDE_CODE_REMOTE=true DBDATAKIT_DEV_PREPARE_ON_START=0 scripts/session-start.sh
+    On your own machine: testenv/testenv.sh up postgres, then eval "$(testenv/testenv.sh env dbdatakit)" in the shell that runs dev-instance.sh,
+    or set DBDATAKIT_TEST_POSTGRES to the connection string of a PostgreSQL role that may create roles and databases.
+  ```
+
+- **A data folder holds a SQLite state.** A folder made before the instance kept its state in PostgreSQL cannot be moved there by `start`, which
+  says so: `.dev/runner holds a state from before (SQLite); delete that folder and run start again`. Delete the folder and run `start`.
 - **The instance is not built yet.** A tool call answers "the development instance is not running; run `scripts/dev-instance.sh start`". In a cloud
   session the start hook may still be building: `.dev/prepare.log` has no end line yet. `start` waits for that prepare, then starts the services.
 - **Prepare failed.** `.dev/prepare.log` ends with a non-zero exit, and `prepare` names the services it could not build. Run
@@ -233,7 +306,17 @@ dev-gateway-mcp: 24 tools written to scripts/dev-gateway-mcp-tools.json
 - **A service runs an older build.** `start` says so and names the command: `scripts/dev-instance.sh restart runner`.
 - **A service waits for its join or its health check.** `start` waits up to 180 seconds for each service (`DBDATAKIT_DEV_START_SECONDS` changes
   it), then says which of the two it is still waiting for and leaves the process running. Its output is in `.dev/run/<service>.log`.
-- **You want a new console.** Stop the instance, delete `.dev/server` and run `start`: the other services join the new console.
+- **You want a new instance.** Stop it, delete the four data folders and run `start`:
+
+  ```
+  $ scripts/dev-instance.sh stop
+  $ rm -rf .dev/server .dev/gateway .dev/runner .dev/workspace
+  $ scripts/dev-instance.sh start
+  ```
+
+  Deleting only `.dev/server` makes a new console, but the Runner then refuses to join it: its state holds group secrets protected with the old
+  console's group key, and its start fails with "The group's secrets are protected with another key than the one in
+  dbdatakit:runner:state:group-key".
 - **A service was removed on the console's Servers page.** `start` does not join it again. Delete its `.dev/run/<service>.joined` file and run
   `start`.
 - **The Gateway refuses the development flag on `0.0.0.0`.** Its data folder was made before development mode pinned it on `127.0.0.1`. Delete

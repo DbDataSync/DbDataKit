@@ -21,6 +21,23 @@ exit "${FAKE_PREPARE_EXIT:-0}"
 """
 
 
+# The machine's PostgreSQL tools, faked: pg_lsclusters lists FAKE_CLUSTERS (none when unset, so the machine's own clusters are never touched), and
+# pg_ctlcluster and su record their arguments (su also its standard input) in the folder's `postgres` file. id says root, as in a cloud session.
+FAKE_PG_LSCLUSTERS = """#!/usr/bin/env bash
+[ -n "${FAKE_CLUSTERS:-}" ] && printf '%s\\n' "$FAKE_CLUSTERS"
+exit 0
+"""
+FAKE_PG_CTLCLUSTER = """#!/usr/bin/env bash
+echo "pg_ctlcluster $*" >> "$FAKE_POSTGRES_LOG"
+"""
+FAKE_SU = """#!/usr/bin/env bash
+{ echo "su $*"; [ -t 0 ] || cat; } >> "$FAKE_POSTGRES_LOG"
+"""
+FAKE_ID = """#!/usr/bin/env bash
+if [ "${1:-}" = -u ]; then echo 0; else exec /usr/bin/id "$@"; fi
+"""
+
+
 def write(path: Path, text: str, executable: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
@@ -37,6 +54,12 @@ class SessionStart(unittest.TestCase):
         write(self.repo / "scripts" / "dev-instance.sh", FAKE_PREPARE, executable=True)
         self.log = self.repo / ".dev" / "prepare.log"
         self.packages = self.repo / "nuget" / "packages"
+        self.bin = self.repo / "fakebin"
+        write(self.bin / "pg_lsclusters", FAKE_PG_LSCLUSTERS, executable=True)
+        write(self.bin / "pg_ctlcluster", FAKE_PG_CTLCLUSTER, executable=True)
+        write(self.bin / "su", FAKE_SU, executable=True)
+        write(self.bin / "id", FAKE_ID, executable=True)
+        self.postgres_log = self.repo / "postgres"
 
     def cleanup(self):
         # A background run may still hold its lock: wait for it before the folder goes.
@@ -46,9 +69,14 @@ class SessionStart(unittest.TestCase):
         shutil.rmtree(self.repo, True)
 
     def env(self, **extra):
-        env = {k: v for k, v in os.environ.items() if k not in ("CLAUDE_CODE_REMOTE", "DBDATAKIT_DEV_PREPARE_ON_START", "DBDATAKIT_KEEP_IKVM")}
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("CLAUDE_CODE_REMOTE", "DBDATAKIT_DEV_PREPARE_ON_START", "DBDATAKIT_KEEP_IKVM", "CLAUDE_ENV_FILE", "XDG_CONFIG_HOME")}
         # a NuGet cache of the test's own: the hook removes IKVM packages from the cache it is given, never the machine's
         env["NUGET_PACKAGES"] = str(self.packages)
+        # the fake PostgreSQL tools come first, and the password file goes to a home of the test's own
+        env["PATH"] = f"{self.bin}{os.pathsep}{os.environ['PATH']}"
+        env["HOME"] = str(self.repo / "home")
+        env["FAKE_POSTGRES_LOG"] = str(self.postgres_log)
         env.update(extra)
         return env
 
@@ -173,6 +201,63 @@ class SessionStart(unittest.TestCase):
     def test_with_no_ikvm_package_it_says_nothing_about_them(self):
         result, _ = self.hook(CLAUDE_CODE_REMOTE="true", DBDATAKIT_DEV_PREPARE_ON_START="0")
         self.assertEqual("", result.stdout)
+
+
+    def wait_for_postgres(self, timeout=15):
+        log = self.repo / ".dev" / "postgres.log"
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if log.exists() and ("answers on port" in log.read_text(encoding="utf-8") or "could not be set" in log.read_text(encoding="utf-8")):
+                return log.read_text(encoding="utf-8"), self.postgres_log.read_text(encoding="utf-8")
+            time.sleep(0.05)
+        self.fail("the background start of PostgreSQL did not end: " + (log.read_text(encoding="utf-8") if log.exists() else "no log"))
+
+    def test_in_a_cloud_session_it_starts_the_machines_postgresql_and_gives_the_session_its_connection(self):
+        env_file = self.repo / "claude-env"
+        result, seconds = self.hook(CLAUDE_CODE_REMOTE="true", DBDATAKIT_DEV_PREPARE_ON_START="0", CLAUDE_ENV_FILE=str(env_file),
+                                    FAKE_CLUSTERS="16  main    5432 down   postgres /var/lib/postgresql/16/main /var/log/postgresql/postgresql-16-main.log")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertLess(seconds, 1.5, "the hook waited for PostgreSQL")
+        self.assertIn("PostgreSQL 16 starts on localhost:5432 in the background (its log: .dev/postgres.log)", result.stdout)
+        self.assertIn("DBDATAKIT_TEST_POSTGRES points the state suites at it", result.stdout)
+
+        password_file = self.repo / "home" / ".config" / "dbdatakit" / "postgres-password"
+        password = password_file.read_text(encoding="utf-8")
+        self.assertRegex(password, r"^[0-9a-f]{32}$")
+        self.assertEqual(0o600, password_file.stat().st_mode & 0o777, "only its owner reads the password")
+        self.assertNotIn(password, env_file.read_text(encoding="utf-8"), "the session's environment file reads the password from its file")
+        self.assertNotIn(password, result.stdout)
+
+        log, calls = self.wait_for_postgres()
+        self.assertIn("pg_ctlcluster 16 main start", calls, "a cluster that is down is started")
+        self.assertIn(f"ALTER ROLE postgres PASSWORD '{password}';", calls)
+        self.assertNotIn(password, "".join(line for line in calls.splitlines() if line.startswith("su ")), "the password is never on a command line")
+        self.assertIn("answers on port 5432", log)
+
+        # what a command of the session sees once its shell has read the file
+        shown = subprocess.run(["bash", "-c", f"source {env_file}; echo \"$DBDATAKIT_TEST_POSTGRES|$DBDATAKIT_TEST_POSTGRES_PORT|$DBDATAKIT_TEST_POSTGRES_USER\""],
+                               capture_output=True, text=True, env={k: v for k, v in os.environ.items() if not k.startswith("DBDATAKIT_TEST_")}).stdout
+        self.assertEqual(f"Host=localhost;Port=5432;Username=postgres;Password={password};Database=postgres|5432|postgres\n", shown)
+
+        # a second start keeps the password and leaves a cluster that runs alone
+        self.postgres_log.unlink()
+        (self.repo / ".dev" / "postgres.log").unlink()
+        self.hook(CLAUDE_CODE_REMOTE="true", DBDATAKIT_DEV_PREPARE_ON_START="0", CLAUDE_ENV_FILE=str(env_file),
+                  FAKE_CLUSTERS="16  main    5432 online postgres /var/lib/postgresql/16/main /var/log/postgresql/postgresql-16-main.log")
+        _, calls = self.wait_for_postgres()
+        self.assertNotIn("pg_ctlcluster", calls)
+        self.assertEqual(password, password_file.read_text(encoding="utf-8"))
+
+    def test_a_machine_without_postgresql_or_outside_the_cloud_gets_no_connection(self):
+        env_file = self.repo / "claude-env"
+        result, _ = self.hook(CLAUDE_CODE_REMOTE="true", DBDATAKIT_DEV_PREPARE_ON_START="0", CLAUDE_ENV_FILE=str(env_file))
+        self.assertNotIn("PostgreSQL", result.stdout)
+        self.assertFalse(env_file.exists())
+        result, _ = self.hook(DBDATAKIT_DEV_PREPARE_ON_START="0", CLAUDE_ENV_FILE=str(env_file),
+                              FAKE_CLUSTERS="16  main    5432 down   postgres /var/lib/postgresql/16/main /var/log/postgresql/postgresql-16-main.log")
+        self.assertEqual("", result.stdout)
+        self.assertFalse(env_file.exists())
+        self.assertFalse(self.postgres_log.exists())
 
 
 class Settings(unittest.TestCase):
