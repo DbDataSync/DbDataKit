@@ -199,9 +199,13 @@ For the next session to pick up. `python3 -I scripts/plan_status.py CONTAINERS` 
   `main` with the daily promotion run.
 - **Ready for a batch:** `backup/ctrimage-11` (spike check S25, passed on wslc and Docker). It carries CTRIMAGE-P13 to P15 for the owner: one relay
   for both directions, how the host copies a run's files, and the relay on Linux too (which changes CTRHOST-P2's answer for Linux).
-- **In progress, with a wip file to resume from:** `backup/ctrimage-4` (every suite on PostgreSQL: the Runner, the Workspace and about 25 Shared
-  suites done; the Gateway, the console, the Servers suite, Build and one Sync project left; its five defaults approved by the owner) and
-  `backup/ctrimage-6` (the program rename).
+- **Ready for a batch, too:** `backup/ctrimage-6` (the program rename, head cbc095710; 312 files). It carries CTRIMAGE-P16 to P20 for the owner. It
+  and CTRIMAGE-4 change some of the same test files (its report lists them), so the reviewer combines them with care.
+- **In progress, with a wip file to resume from:** `backup/ctrimage-4` (every suite on PostgreSQL). Done: the Runner, the Workspace, about 25
+  Shared suites and the console's suite (810 tests pass on PostgreSQL and SQL Server, in 1,240 s against about 690 s on SQLite: watch the console
+  job's 20-minute limit). Left, in order: the Servers suite (`SingleServerSetupTests` to fix), one clean whole Gateway run (the last one was spoiled
+  by testenv's PostgreSQL crashing with Docker's default 64 MB of shared memory; `postgres` now asks for 256 MB, which a recreated container picks
+  up), Build's and Sync's tests by the owner's SQLite answer, then making the branch ready. Its five defaults are approved by the owner.
 - **Waiting for the owner's run:** `backup/ctrimage-7` (the test-domain lab); its run is CTRIMAGE-12, the check before a release not for testing.
 - **For a session after the promotion run:** carry CLOUDDEV-P21 to P24's outcomes (accepted by the owner, recorded under each proposal in
   `planning/CLOUDDEV.md`) into `docs/cloud-dev.md` and remove the proposals.
