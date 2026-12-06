@@ -137,8 +137,8 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     private async Task<(int Exit, string Out, string Error)> Pair(params string[] args)
     {
         var (output, error) = (new StringWriter(), new StringWriter());
-        var options = new PairCommandOptions("dbdatarunner", _ => _folder.FullName, _ => Task.FromResult(new ServiceRestartResult(false)));
-        var router = new NounRouter("dbdatarunner", [JoinPairCommand.Create(options)]);
+        var options = new PairCommandOptions("dbdatakit-runner", _ => _folder.FullName, _ => Task.FromResult(new ServiceRestartResult(false)));
+        var router = new NounRouter("dbdatakit-runner", [JoinPairCommand.Create(options)]);
         var exit = await router.RunAsync(["pair", .. args], new CliContext(output, error, new StringReader(""), Ct));
         return (exit, output.ToString(), error.ToString());
     }
@@ -287,7 +287,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
     {
         var token = Mint();
         var (output, error) = (new StringWriter(), new StringWriter());
-        var router = new NounRouter("dbdatarunner", [JoinPairCommand.Create(new PairCommandOptions("dbdatarunner", _ => _folder.FullName, _ => Task.FromResult(new ServiceRestartResult(false))))]);
+        var router = new NounRouter("dbdatakit-runner", [JoinPairCommand.Create(new PairCommandOptions("dbdatakit-runner", _ => _folder.FullName, _ => Task.FromResult(new ServiceRestartResult(false))))]);
         var exit = await router.RunAsync(["pair", "--host", _consoleHost.Url.ToString(), "--token", "-", "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint)],
             new CliContext(output, error, new StringReader(token + "\n"), Ct));
         Assert.True(exit == 0, error.ToString());
@@ -307,7 +307,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         async Task<(int, string)> With(ServiceRestartResult restart)
         {
             var error = new StringWriter();
-            var router = new NounRouter("dbdatarunner", [JoinPairCommand.Create(new PairCommandOptions("dbdatarunner", _ => _folder.FullName, _ => Task.FromResult(restart)) { JoinWait = TimeSpan.FromSeconds(1) })]);
+            var router = new NounRouter("dbdatakit-runner", [JoinPairCommand.Create(new PairCommandOptions("dbdatakit-runner", _ => _folder.FullName, _ => Task.FromResult(restart)) { JoinWait = TimeSpan.FromSeconds(1) })]);
             var exit = await router.RunAsync(["pair", "--host", _consoleHost.Url.ToString(), "--token", token, "--console-thumbprint", Thumbprints.Format(_consoleHost.Fingerprint)],
                 new CliContext(new StringWriter(), error, new StringReader(""), Ct));
             return (exit, error.ToString());
@@ -328,7 +328,7 @@ public sealed class ServerJoinStepTests : IAsyncLifetime
         var restarts = 0;
         var (output, error) = (new StringWriter(), new StringWriter());
         var context = new CliContext(output, error, new StringReader(""), Ct);
-        var router = new NounRouter("dbdatarunner", [JoinPairCommand.Create(new PairCommandOptions("dbdatarunner", _ => _folder.FullName, _ =>
+        var router = new NounRouter("dbdatakit-runner", [JoinPairCommand.Create(new PairCommandOptions("dbdatakit-runner", _ => _folder.FullName, _ =>
         {
             restarts++;
             return Task.FromResult(new ServiceRestartResult(true));

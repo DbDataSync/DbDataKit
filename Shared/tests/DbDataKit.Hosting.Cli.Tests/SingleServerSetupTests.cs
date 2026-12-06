@@ -37,7 +37,7 @@ public sealed class SingleServerSetupTests : IDisposable
             var path = Path.Combine(member.DataFolder, "join-request.yaml");
             Directory.CreateDirectory(member.DataFolder);
             File.WriteAllText(path, "token: " + Guid.NewGuid().ToString("N"));
-            Requests.Add(member.Service.Program);
+            Requests.Add(member.Service.Name);
             return path;
         }
 
@@ -58,38 +58,38 @@ public sealed class SingleServerSetupTests : IDisposable
         public bool IsElevated => Elevated;
 
         public RegistrationCheck Check(SuiteRegistration registration) =>
-            !Registered.TryGetValue(registration.Service.Program, out var had) ? new(RegistrationState.NotRegistered)
+            !Registered.TryGetValue(registration.Service.Name, out var had) ? new(RegistrationState.NotRegistered)
             : had.Spec.CommandLine == registration.Spec.CommandLine ? new(RegistrationState.Same, had.Spec.CommandLine)
             : new(RegistrationState.Different, had.Spec.CommandLine);
 
         public void Register(SuiteRegistration registration)
         {
-            Calls.Add("register " + registration.Service.Program);
-            Registered[registration.Service.Program] = registration;
-            States.TryAdd(registration.Service.Program, SuiteServiceState.Stopped);
+            Calls.Add("register " + registration.Service.Name);
+            Registered[registration.Service.Name] = registration;
+            States.TryAdd(registration.Service.Name, SuiteServiceState.Stopped);
         }
 
         public void PrepareFolders(SuiteRegistration registration)
         {
-            Calls.Add("folders " + registration.Service.Program);
+            Calls.Add("folders " + registration.Service.Name);
             Directory.CreateDirectory(registration.Member.DataFolder);
         }
 
-        public void GiveToService(SuiteRegistration registration, string file) => Calls.Add("give " + registration.Service.Program);
+        public void GiveToService(SuiteRegistration registration, string file) => Calls.Add("give " + registration.Service.Name);
 
-        public SuiteServiceState State(SuiteService service) => States.GetValueOrDefault(service.Program, SuiteServiceState.NotRegistered);
+        public SuiteServiceState State(SuiteService service) => States.GetValueOrDefault(service.Name, SuiteServiceState.NotRegistered);
 
         public void Start(SuiteService service)
         {
-            Calls.Add("start " + service.Program);
+            Calls.Add("start " + service.Name);
             var member = members.Single(m => m.Service == service);
             var logs = SuiteServices.LogsRootFor(service, member.DataFolder);
             var failure = service.FailureFileIn(logs);
-            if (Failing.Contains(service.Program))
+            if (Failing.Contains(service.Name))
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(failure)!);
                 File.WriteAllText(failure, $"The start failed at the ports step: Port {PortOf(service)} cannot be bound: another program holds it.\n");
-                States[service.Program] = SuiteServiceState.Stopped;
+                States[service.Name] = SuiteServiceState.Stopped;
                 return;
             }
             if (File.Exists(failure)) File.Delete(failure);
@@ -104,22 +104,22 @@ public sealed class SingleServerSetupTests : IDisposable
             if (File.Exists(request))
             {
                 File.Delete(request);
-                console.Joined.Add("fp-" + service.Program);
+                console.Joined.Add("fp-" + service.Name);
             }
-            States[service.Program] = SuiteServiceState.Running;
+            States[service.Name] = SuiteServiceState.Running;
         }
 
         public Task StopAsync(SuiteService service, TimeSpan timeout)
         {
-            Calls.Add("stop " + service.Program);
-            States[service.Program] = SuiteServiceState.Stopped;
+            Calls.Add("stop " + service.Name);
+            States[service.Name] = SuiteServiceState.Stopped;
             return Task.CompletedTask;
         }
 
         public Task<string?> ProbeAsync(Uri listen, CancellationToken ct)
         {
             var service = SuiteServices.All.Single(s => PortOf(s) == listen.Port);
-            return Task.FromResult(States.GetValueOrDefault(service.Program) == SuiteServiceState.Running ? "fp-" + service.Program : null);
+            return Task.FromResult(States.GetValueOrDefault(service.Name) == SuiteServiceState.Running ? "fp-" + service.Name : null);
         }
     }
 
@@ -299,7 +299,7 @@ public sealed class SingleServerSetupTests : IDisposable
         var exit = await setup.RunAsync([.. members.Where(m => m.Service != SuiteServices.Workspace)], Fast, output, missing: [(SuiteServices.Workspace, ["/opt/workspace/dbdataworkspace"])]);
 
         Assert.Equal(0, exit);
-        Assert.Contains("dbdataworkspace  not installed beside dbdatakit (looked for /opt/workspace/dbdataworkspace)", output.ToString());
+        Assert.Contains("dbdataworkspace  not installed beside dbdatakit-console (looked for /opt/workspace/dbdataworkspace)", output.ToString());
     }
 
     [Fact]
@@ -310,12 +310,12 @@ public sealed class SingleServerSetupTests : IDisposable
         var installed = new HashSet<string>
         {
             Path.Combine(_root, "suite", "gateway", file(SuiteServices.Gateway)),      // the zips and the Scoop package: a folder named for the service
-            Path.Combine(_root, "suite", "dbdatarunner", file(SuiteServices.Runner)),  // install.sh: a folder named for the program
+            Path.Combine(_root, "suite", "dbdatarunner", file(SuiteServices.Runner)),  // install.sh: a folder named for the service
         };
 
         var (found, missing) = SuiteDiscovery.Find(console, s => Path.Combine(_root, "data", s.DataFolder), installed.Contains);
 
-        Assert.Equal(["dbdatakit", "dbdatagateway", "dbdatarunner"], found.Select(m => m.Service.Program));
+        Assert.Equal(["dbdatakit", "dbdatagateway", "dbdatarunner"], found.Select(m => m.Service.Name));
         Assert.Equal(installed.Order(), found.Skip(1).Select(m => m.Binary).Order());
         Assert.Equal(Path.Combine(_root, "data", "runner"), found[2].DataFolder);
         var (service, lookedIn) = Assert.Single(missing);

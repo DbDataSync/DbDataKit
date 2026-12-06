@@ -4,7 +4,7 @@ The one command grammar and command contract of every command line in the suite.
 
 ## Grammar
 
-`<program> <noun> <verb> [options]`. Executables are lower case (`dbdatasync`, `dbdatagateway`, `dbdatabuild`, `dbdatakit`, `dbdatastore`, `dbdatarunner`). A product keeps its own command line; `dbdatakit` manages the console and does not forward to the others.
+`<program> <noun> <verb> [options]`. Executables are lower case (`dbdatasync`, `dbdatakit-gateway`, `dbdatabuild`, `dbdatakit-console`, `dbdatastore`, `dbdatakit-runner`). A product keeps its own command line; `dbdatakit` manages the console and does not forward to the others.
 Old command forms are removed, not aliased. `NounRouter` dispatches (`help` and `--help` work at every level; an unknown noun or verb is exit 2) and prints the help, the same way everywhere.
 
 A noun that exists in several command lines is built once and means the same thing in each; a product adds verbs of its own with `Noun.With`:
@@ -19,7 +19,7 @@ A noun that exists in several command lines is built once and means the same thi
 | `health` | `check` | is a running server answering (what container health checks run) |
 | `ui` | `mcp`, plus a product's own (Build's `terminal`) | the local interfaces |
 
-`user` (invitations, roles) exists in `dbdatakit` only: people live in the identity home (`DbDataKit.Identity`), not in a product server.
+`user` (invitations, roles) exists in `dbdatakit-console` only: people live in the identity home (`DbDataKit.Identity`), not in a product server.
 
 ## Command contract
 

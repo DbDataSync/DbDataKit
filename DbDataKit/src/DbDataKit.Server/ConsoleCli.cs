@@ -562,7 +562,7 @@ public static class ConsoleCli
         var binary = Environment.ProcessPath ?? "";
         if (Path.GetFileNameWithoutExtension(binary).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
         {
-            await context.Error.WriteLineAsync("Run setup single-server from the dbdatakit program (not 'dotnet dbdatakit-console.dll'): the services are registered to run the programs beside it.");
+            await context.Error.WriteLineAsync("Run setup single-server from the dbdatakit-console program (not 'dotnet dbdatakit-console.dll'): the services are registered to run the programs beside it.");
             return CliExit.Failure;
         }
         var (members, missing) = SuiteDiscovery.Find(binary, service => SuiteEnvironment.ResolveServiceFolder(service.DataFolder, environment));

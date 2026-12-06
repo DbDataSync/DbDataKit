@@ -123,7 +123,7 @@ Typical use: `dbdatabuild connection status` reports drift on `marts.fct`; the a
 
 Measured on local containers with generated projects (a Debug build; a release build is faster): `project compile` of 300 models about 9 s, of 1,500 views in a chain about 40 s; planning 300 models 12 s; applying a plan of 401 steps 9 s on PostgreSQL and 13 s on SQL Server; an incremental load by key of 2 million rows 4 to 10 s; `connection compare --against-connection` of 1 million rows 25 s and 5 million 110 s (SQL Server against PostgreSQL). Statements of an apply have no time limit; the reads that scan a table (resolvers, the bounds of a range) wait ten minutes; `connection compare` has no limit. A name longer than the engine keeps is refused before anything is planned (63 bytes on PostgreSQL, 128 characters on SQL Server, DDB-241). A refused login or a connection the server closed is DDB-242, with the driver's error number (18456, 28P01) and no driver message.
 
-## 9. The runtime package (running refresh plans on a dbdatarunner)
+## 9. The runtime package (running refresh plans on a dbdatakit-runner)
 
 A `dbdatakit-runner` runs a refresh plan as a task of a **definition package** (a project's committed files: `dbdatabuild.yml`, `rendered/`, the scripts they name) that names the engine by version range. The engine is a second package, the **runtime package** `dbdatabuild-runtime`, published once per platform and shared by every project. Upgrading the engine is one publish and one activation; no project is republished (plan 28c, decision ED1). Two platforms only: `win-x64` and `linux-x64` (decision QE8).
 

@@ -5,7 +5,7 @@ using Xunit;
 namespace DbDataBuild.Tests.Conformance;
 
 /// <summary>
-/// Plan 28c, E01 and E05: one refresh plan as a task of a real dbdatarunner (in process, its task process real): the engine is published as the runtime package `dbdatabuild-runtime` and the project's committed files as a package
+/// Plan 28c, E01 and E05: one refresh plan as a task of a real dbdatakit-runner (in process, its task process real): the engine is published as the runtime package `dbdatabuild-runtime` and the project's committed files as a package
 /// that names it by range (<see cref="BuildOnRunner"/>), run on the runner's schedule and by run now, beside the old path. The tracking rows of the target are what `connection refresh` writes, a failed load is a failed run that names it, a plan that does not exist is refused with
 /// DDB-450, and the layout of the tracking tables is the one a run without the runner leaves.
 /// </summary>

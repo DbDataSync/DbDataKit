@@ -5,7 +5,8 @@ public sealed class SuiteServicesTests
     [Fact]
     public void The_table_holds_the_four_services_in_start_order_with_their_names_accounts_and_files()
     {
-        Assert.Equal(["dbdatakit", "dbdatagateway", "dbdatarunner", "dbdataworkspace"], SuiteServices.All.Select(s => s.Program));
+        Assert.Equal(["dbdatakit", "dbdatagateway", "dbdatarunner", "dbdataworkspace"], SuiteServices.All.Select(s => s.Name));
+        Assert.Equal(["dbdatakit-console", "dbdatakit-gateway", "dbdatakit-runner", "dbdatakit-workspace"], SuiteServices.All.Select(s => s.Program));
         Assert.Equal(["DbDataKit", "DbDataGateway", "DbDataRunner", "DbDataWorkspace"], SuiteServices.All.Select(s => s.WindowsName));
         Assert.Equal(["server", "gateway", "runner", "workspace"], SuiteServices.All.Select(s => s.DataFolder));
         Assert.Equal([1, 2, 3, 4], SuiteServices.All.Select(s => s.StartOrder));
@@ -17,13 +18,14 @@ public sealed class SuiteServicesTests
         Assert.Equal(["DbDataKit", "DbDataGateway", "DbDataRunner", "DbDataWorkspace"], SuiteServices.All.Select(s => s.DisplayName));
         Assert.Same(SuiteServices.Workspace, SuiteServices.Find("DbDataWorkspace"));
         Assert.Same(SuiteServices.Runner, SuiteServices.Find("dbdatarunner"));
+        Assert.Same(SuiteServices.Runner, SuiteServices.Find("dbdatakit-runner"));
         Assert.Null(SuiteServices.Find("dbdatasync"));
     }
 
     [Fact]
     public void The_failure_file_is_in_the_shared_logs_folder_on_windows_and_in_the_services_own_folder_elsewhere()
     {
-        // systemd makes /var/log/dbdatakit/<program> for the service's user (LogsDirectory=); only root can create a file in /var/log/dbdatakit itself
+        // systemd makes /var/log/dbdatakit/<service> for the service's user (LogsDirectory=); only root can create a file in /var/log/dbdatakit itself
         var logs = Path.Combine(Path.GetTempPath(), "logs");
         Assert.Equal(OperatingSystem.IsWindows()
                 ? Path.Combine(logs, "startup-failure-dbdatagateway.txt")
