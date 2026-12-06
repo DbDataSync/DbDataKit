@@ -83,7 +83,8 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
   A running container cannot be given a new mount, so this is how a Runner in a container reaches a run that starts after it. On wslc a 256 MiB volume takes about 0.27 s to make and 0.1 s to remove, and a run
   with its own volume about 0.7 s; a socket in a per-run host folder cannot be reached from another container (the spike's CI run, 2026-12-06).
 - **The state database** is SQL Server or PostgreSQL: an external server, or a container the host starts, with a login per service
-  (`docs/state-logins.md`). SQLite is no longer a state engine. Development in Claude cloud sessions uses their installed PostgreSQL.
+  (`docs/state-logins.md`). SQLite is no longer a service's state engine; it stays for local, single-process uses (Sync's run state, an author's job
+  tests, Build's local results), which a production state never is (owner, 2026-12-06). Development in Claude cloud sessions uses their installed PostgreSQL.
 - **wslc's data folder:** `C:\ProgramData\DbDataKit\WslcData`, passed to the session, Full Control for the host service's account only, its `.vhdx`
   files excluded from antivirus scanning.
 
