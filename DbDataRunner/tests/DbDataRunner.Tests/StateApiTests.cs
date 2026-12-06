@@ -12,13 +12,13 @@ public sealed class StateApiTests
     [Fact]
     public async Task A_viewer_reads_the_runners_state_and_an_administrator_puts_it_into_maintenance_and_out_again()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         await h.StartAsync();
 
         var (status, state) = await h.GetAsync("/api/v1/state");
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal("dbdatarunner", (string?)state!["product"]);
-        Assert.Equal("sqlite", (string?)state["engine"], ignoreCase: true);
+        Assert.Equal("postgres", (string?)state["engine"], ignoreCase: true);
         Assert.Contains(state["modules"]!.AsArray(), m => (string?)m!["module"] == "runner");
 
         var (refused, _) = await h.PostAsync("/api/v1/state/maintenance", ServerRole.Operator, new { enabled = true, reason = "move" });
@@ -57,7 +57,7 @@ public sealed class StateApiTests
     [Fact]
     public async Task The_runner_offers_the_move_and_a_dry_run_to_a_sqlite_file_on_its_machine_answers_the_checks_of_its_own_modules()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         await h.StartAsync();
         await h.PostAsync("/api/v1/state/maintenance", ServerRole.Admin, new { enabled = true, reason = "moving" });
         var target = Path.Combine(h.Directory, "moved", "state.db");

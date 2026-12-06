@@ -16,7 +16,7 @@ public sealed class RunReadApiTests
     [Fact]
     public async Task A_runs_log_is_read_in_order_by_a_viewer_a_page_at_a_time_and_an_unknown_run_is_not_found()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
         var (queued, started) = await h.PostAsync("/api/v1/tasks/sample/dev/ok/run");
@@ -51,7 +51,7 @@ public sealed class RunReadApiTests
     [Fact]
     public async Task A_run_that_is_finished_has_all_its_lines_and_a_page_is_never_longer_than_its_limit()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
         var (_, started) = await h.PostAsync("/api/v1/tasks/sample/dev/ok/run");
@@ -85,7 +85,7 @@ public sealed class RunReadApiTests
     [Fact]
     public async Task The_lines_of_a_run_that_is_still_going_are_there_while_it_goes_and_a_client_that_follows_gets_each_once()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         h.Install(SamplePackage.Task("waits"));   // prints "ready" and waits for the stop request
         await h.StartAsync();
         var (_, started) = await h.PostAsync("/api/v1/tasks/sample/dev/waits/run");
@@ -109,7 +109,7 @@ public sealed class RunReadApiTests
     [Fact]
     public async Task The_paired_client_lists_runs_reads_a_run_and_its_log_and_the_steps()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
         var (_, started) = await h.PostAsync("/api/v1/tasks/sample/dev/ok/run");
@@ -149,7 +149,7 @@ public sealed class RunReadApiTests
     [Fact]
     public async Task The_steps_of_a_task_are_read_across_its_runs_newest_first_by_key_and_by_time_and_only_the_completed_ones()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
         var steps = new StepStore(h.State, new ProgressKey("sample", "dev", "ok"));
@@ -184,7 +184,7 @@ public sealed class RunReadApiTests
     [Fact]
     public async Task The_file_a_step_kept_as_its_result_is_served_to_a_viewer_only_for_that_task_and_that_step_and_a_missing_one_is_not_found()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
         var steps = new StepStore(h.State, new ProgressKey("sample", "dev", "ok"));

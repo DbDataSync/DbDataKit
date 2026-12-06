@@ -42,7 +42,7 @@ public sealed class RunnerMetadataTests
     [Fact]
     public async Task A_read_is_refused_for_a_slot_the_package_does_not_declare_a_call_that_names_no_person_and_the_generic_run_route()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         await Bind(h, "dev");
         await h.StartAsync();
 
@@ -71,7 +71,7 @@ public sealed class RunnerMetadataTests
     [Fact]
     public async Task The_built_in_package_is_installed_once_per_channel_and_again_only_when_its_files_change()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         await Bind(h, "dev");
         await h.StartAsync();
 
@@ -91,7 +91,7 @@ public sealed class RunnerMetadataTests
     [Fact]
     public async Task A_package_with_no_version_is_read_through_the_slot_its_channel_binds_and_its_channels_are_listed()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite, channels: ["dev", "prod"]);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres, channels: ["dev", "prod"]);
         await h.StartAsync();
         var draft = new { package = "sales-dw", slot = "warehouse", on_behalf_of = "Ada via Main console" };
 
@@ -124,7 +124,7 @@ public sealed class RunnerMetadataTests
     [Fact]
     public async Task A_channel_with_no_version_reads_any_slot_it_binds_while_another_channel_holds_a_version()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite, channels: ["dev", "prod"]);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres, channels: ["dev", "prod"]);
         // a version of sample in prod only, declaring the slot source
         new RunnerPublishing(h.State).Bind("sample", "prod", new Dictionary<string, string> { ["source"] = "erp_prod" }, null, RunnerActor.Local());
         RunnerPackageInstaller.Install(h.State, SamplePackage.WriteManifest(SamplePackage.Manifest(SamplePackage.Task("ok") with { Connections = [new ConnectionSlot("source", "database")] })), SamplePackage.Directory, "prod", "test");
@@ -162,7 +162,7 @@ public sealed class RunnerMetadataTests
         Environment.SetEnvironmentVariable(Variable, database.Password);
         try
         {
-            await using var h = new RunnerHarness(StateEngineIds.Sqlite, channels: ["dev", "prod"]);
+            await using var h = new RunnerHarness(StateEngineIds.Postgres, channels: ["dev", "prod"]);
             await Bind(h, "dev", "prod");
             Directory.CreateDirectory(Path.Combine(h.Directory, "connections"));
             foreach (var channel in new[] { "dev", "prod" })
@@ -205,7 +205,7 @@ public sealed class RunnerMetadataTests
             var started = h.Audit.Read(new AuditQuery(Verb: RunnerControl.RunVerb, Limit: 50)).Single(e => (e.Entry.Detail ?? "").Contains((string)production["id"]!));
             Assert.Equal($"{MetadataPackage.Name}/prod/discover", started.Entry.TargetId);
             Assert.Equal("bob", started.Entry.ActorId);
-            Assert.Contains("\"on_behalf_of\":\"Bob via Main console\"", started.Entry.Detail);
+            Assert.Equal("Bob via Main console", (string?)System.Text.Json.Nodes.JsonNode.Parse(started.Entry.Detail!)!["on_behalf_of"]);
             Assert.DoesNotContain(database.Password, string.Join('\n', h.Log));
         }
         finally { Environment.SetEnvironmentVariable(Variable, null); }
@@ -223,7 +223,7 @@ public sealed class RunnerMetadataTests
         Environment.SetEnvironmentVariable(Variable, database.Password);
         try
         {
-            await using var h = new RunnerHarness(StateEngineIds.Sqlite, channels: ["dev", "prod"]);
+            await using var h = new RunnerHarness(StateEngineIds.Postgres, channels: ["dev", "prod"]);
             Directory.CreateDirectory(Path.Combine(h.Directory, "connections"));
             File.WriteAllText(Path.Combine(h.Directory, "connections", "warehouse_dev.yaml"), database.ConnectionFile("warehouse_dev", Variable));
             new RunnerPublishing(h.State).Bind("sales-dw", "dev", new Dictionary<string, string> { ["warehouse"] = "warehouse_dev" }, null, RunnerActor.Local());

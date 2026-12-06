@@ -35,7 +35,7 @@ public sealed class DdlRunApprovalTests
     [Fact]
     public async Task A_run_without_the_control_services_approval_is_refused_and_audited_and_with_it_runs()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         h.Install(Ddl());
         await h.StartAsync();
 
@@ -58,7 +58,7 @@ public sealed class DdlRunApprovalTests
     [Fact]
     public async Task An_approval_holds_for_one_run_of_exactly_the_task_and_inputs_it_names()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         h.Install(Ddl(), Ddl("other"));
         await h.StartAsync();
 
@@ -82,7 +82,7 @@ public sealed class DdlRunApprovalTests
     [Fact]
     public async Task A_dry_run_of_a_ddl_task_that_declares_one_needs_no_approval_and_an_ordinary_task_never_does()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         h.Install(Ddl() with { Capabilities = [TaskCapabilities.Ddl, TaskCapabilities.DryRun] }, SamplePackage.Task("plain"));
         await h.StartAsync();
 
@@ -93,7 +93,7 @@ public sealed class DdlRunApprovalTests
     [Fact]
     public async Task A_ddl_task_that_declares_no_dry_run_cannot_be_started_with_one_and_still_asks_for_its_approval()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         h.Install(Ddl());
         await h.StartAsync();
 
@@ -114,7 +114,7 @@ public sealed class DdlRunApprovalTests
     [Fact]
     public async Task The_status_marks_the_ddl_tasks_so_a_screen_shows_no_run_button_for_them()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         h.Install(Ddl(), SamplePackage.Task("plain"));
         await h.StartAsync();
 

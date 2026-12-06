@@ -166,7 +166,7 @@ public sealed class StagingServerTests
     [Fact]
     public async Task A_staged_publish_alone_is_not_scheduled_and_the_default_mode_of_an_integration_is_stage()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         await h.StartAsync();
         using var publisher = await PublisherClient.PairAsync(h, "ci-1");
         var package = FakePackage.Make("fresh", "1", SamplePackage.Task("ok", TimeSpan.FromSeconds(1)));

@@ -33,7 +33,7 @@ public sealed class RunnerDataChangedTests : IDisposable
 
     private RunnerHarness Harness(out DataChangeNotifier notifier, bool paired)
     {
-        var h = new RunnerHarness(StateEngineIds.Sqlite);
+        var h = new RunnerHarness(StateEngineIds.Postgres);
         var pairings = RunnerDataChanges.PairingsIn(h.Directory);
         if (paired) pairings.Add(new GatewayPairing("edge", "https://127.0.0.1:1", "gw", "ab", DateTimeOffset.UnixEpoch));
         notifier = new DataChangeNotifier(RunnerDataChanges.Product, pairings, _ => Task.FromResult(new ConsoleIdentity("runner-1", ConsoleSigningKey.Generate())), handler: _ => new Gateway(bodies));

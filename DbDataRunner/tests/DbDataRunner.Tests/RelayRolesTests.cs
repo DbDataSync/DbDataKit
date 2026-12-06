@@ -61,7 +61,7 @@ public sealed class RelayRolesTests
     [MemberData(nameof(Rows))]
     public async Task The_runner_asks_the_role_the_relay_asks_for_the_route(string method, string path, ServerRole role)
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         await h.StartAsync();
         var call = Path(path, h);
         var body = BodyOf(method, path);

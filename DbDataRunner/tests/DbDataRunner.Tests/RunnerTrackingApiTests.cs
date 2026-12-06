@@ -14,7 +14,7 @@ public sealed class RunnerTrackingApiTests
 
     private static async Task<(RunnerHarness Harness, long Id)> WithDivergenceAsync()
     {
-        var h = new RunnerHarness(StateEngineIds.Sqlite);
+        var h = new RunnerHarness(StateEngineIds.Postgres);
         await h.StartAsync();
         var store = new BuildTrackingStore(h.State);
         var stream = BuildStreams.Get("run_log").Stream;

@@ -11,7 +11,7 @@ using DbDataRunner.Server;
 namespace DbDataRunner.Tests;
 
 /// <summary>
-/// Plan 28a R10 end to end: a real <c>dbdatarunner</c> server over a state on SQLite, PostgreSQL and SQL Server (the last two when the shared test engines are up), a package installed into it, its tasks run on their schedule in real task
+/// Plan 28a R10 end to end: a real <c>dbdatarunner</c> server over a state on PostgreSQL and SQL Server, a package installed into it, its tasks run on their schedule in real task
 /// host processes, and a paired console reading and acting through the management API.
 /// </summary>
 public sealed class RunnerServerTests
@@ -58,7 +58,7 @@ public sealed class RunnerServerTests
     [Fact]
     public async Task The_certificate_route_describes_the_certificate_the_server_presents_and_wants_a_token()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         await h.StartAsync();
 
         var (code, certificate) = await h.GetAsync("/api/v1/certificate");
@@ -102,7 +102,7 @@ public sealed class RunnerServerTests
     [Fact]
     public async Task Every_call_needs_a_token_but_health_does_not()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         await h.StartAsync();
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.CallAsync(HttpMethod.Get, "/api/v1/status", ServerRole.Viewer, token: false)).Status);
@@ -146,7 +146,7 @@ public sealed class RunnerServerTests
     [Fact]
     public async Task A_paused_task_is_not_started_on_its_schedule_until_it_is_resumed()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         h.Install(SamplePackage.Task("ok", TimeSpan.FromSeconds(1)));
         await h.StartAsync();
         await h.WaitAsync(async () => (await h.RunsAsync("?package=sample")).Count >= 1 ? "first" : null, "the first run");
@@ -164,7 +164,7 @@ public sealed class RunnerServerTests
     [Fact]
     public async Task A_viewer_can_read_but_not_run_pause_or_resume_and_the_refusals_are_audited()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
 
@@ -186,7 +186,7 @@ public sealed class RunnerServerTests
     [Fact]
     public async Task A_task_that_is_not_served_is_not_found_a_bad_name_is_refused_and_a_task_running_is_not_started_twice()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         h.Install(SamplePackage.Task("waits"));
         await h.StartAsync();
 
@@ -273,7 +273,7 @@ public sealed class RunnerServerTests
     [Fact]
     public async Task The_server_listens_on_https_only()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
 
         var refused = Assert.Throws<ArgumentException>(() => RunnerServer.Build(h.Settings with { Listen = new Uri("http://127.0.0.1:0") }, RunnerServer.Certificate(h.Directory), _ => { }, h.State));
 

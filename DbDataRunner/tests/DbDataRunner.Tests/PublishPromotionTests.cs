@@ -21,8 +21,8 @@ public sealed class PublishPromotionTests
     [Fact]
     public async Task A_version_moves_to_another_runner_group_sending_only_the_files_it_lacks_and_an_unbound_slot_or_an_untrusted_key_refuses()
     {
-        await using var test = new RunnerHarness(StateEngineIds.Sqlite);
-        await using var production = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var test = new RunnerHarness(StateEngineIds.Postgres);
+        await using var production = new RunnerHarness(StateEngineIds.Postgres);
         await test.StartAsync();
         await production.StartAsync();
         using var from = await PublisherClient.PairAsync(test, "builder");

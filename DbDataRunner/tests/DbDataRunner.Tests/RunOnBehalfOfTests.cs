@@ -14,7 +14,7 @@ public sealed class RunOnBehalfOfTests
     [Fact]
     public async Task A_run_started_for_a_person_is_audited_with_the_person_and_a_bad_name_is_refused()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
 
@@ -22,7 +22,7 @@ public sealed class RunOnBehalfOfTests
         Assert.Equal(HttpStatusCode.Accepted, accepted);
         Assert.NotNull(body!["run_id"]);
         var detail = Assert.Single(h.Audit.Read(new AuditQuery(Verb: RunnerControl.RunVerb, Limit: 20))).Entry.Detail;
-        Assert.Contains("\"on_behalf_of\":\"Ada via Main console\"", detail, StringComparison.Ordinal);
+        Assert.Equal("Ada via Main console", (string?)System.Text.Json.Nodes.JsonNode.Parse(detail!)!["on_behalf_of"]);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await h.PostAsync("/api/v1/tasks/sample/dev/ok/run", ServerRole.Operator, new { on_behalf_of = 7 })).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await h.PostAsync("/api/v1/tasks/sample/dev/ok/run", ServerRole.Operator, new { on_behalf_of = new string('x', RunnerControl.MaxOnBehalfOf + 1) })).Status);
@@ -32,14 +32,14 @@ public sealed class RunOnBehalfOfTests
     public async Task A_run_of_a_named_version_is_queued_for_a_version_the_runner_holds_and_refused_for_one_it_does_not()
     {
         // plan 28c E21, step e: the route takes `version` (a staged version's manual task); the scheduler's own test covers a version that is not served
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         var version = h.Install(SamplePackage.Task("ok")).Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
         await h.StartAsync();
 
         var (accepted, body) = await h.PostAsync("/api/v1/tasks/sample/dev/ok/run", ServerRole.Operator, new { version, on_behalf_of = "Ada via Workspace" });
         Assert.Equal(HttpStatusCode.Accepted, accepted);
         Assert.Equal(version, (string?)body!["version"]);
-        Assert.Contains($"\"version\":\"{version}\"", Assert.Single(h.Audit.Read(new AuditQuery(Verb: RunnerControl.RunVerb, Limit: 20))).Entry.Detail, StringComparison.Ordinal);
+        Assert.Equal(version, (string?)System.Text.Json.Nodes.JsonNode.Parse(Assert.Single(h.Audit.Read(new AuditQuery(Verb: RunnerControl.RunVerb, Limit: 20))).Entry.Detail!)!["version"]);
 
         Assert.Equal(HttpStatusCode.NotFound, (await h.PostAsync("/api/v1/tasks/sample/dev/ok/run", ServerRole.Operator, new { version = "999" })).Status);
         Assert.Equal(HttpStatusCode.BadRequest, (await h.PostAsync("/api/v1/tasks/sample/dev/ok/run", ServerRole.Operator, new { version = 3 })).Status);

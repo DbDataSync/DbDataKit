@@ -51,7 +51,8 @@ jobs:
       suite: runner
       paths: '^(DbDataRunner/|DbDataSandbox/|Shared/|DbDataBuild/scripts/(polyglot\.pin|fetch-native\.sh)$|Directory\.(Build|Packages)\.props|global\.json|\.github/(workflows/(dbdatarunner-|_)|actions/(setup-product|native-cache)))'
 
-  # The server, its management API, the scheduler and real task processes, on SQLite (the engines job adds PostgreSQL and SQL Server). The `windows` job below runs the same on Windows.
+  # The server, its management API, the scheduler and real task processes, on PostgreSQL (the engines job adds SQL Server). The `windows` job below runs the same on Windows,
+  # where the tests that need a state engine skip.
   test:
     needs: changes
     if: ${{ needs.changes.outputs.build == 'true' && needs.changes.outputs.dotnet == 'true' }}
@@ -64,6 +65,12 @@ jobs:
           product: DbDataRunner
           global-json: DbDataRunner/global.json
           duckdb: 'false'
+      # every test of a server keeps its state in a PostgreSQL database of its own (DbDataKit.Testing.State)
+      - name: Start PostgreSQL
+        working-directory: .
+        run: |
+          testenv/testenv.sh up postgres
+          testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
       # the polyglot-sql library, which the runner's read-only check of a hosted database connection parses with; the build copies it beside the program
       - uses: ./.github/actions/native-cache
       - name: Fetch the pinned polyglot library
@@ -151,7 +158,7 @@ jobs:
         run: scripts/fetch-native.sh
       - name: Build the runner
         run: dotnet build DbDataRunner.slnf -c Release
-      - name: Server tests (real servers and task processes, SQLite)
+      - name: Server tests (real servers and task processes; those that need a state engine skip)
         if: ${{ matrix.part != 'host' }}
         run: dotnet test --project tests/DbDataRunner.Tests -c Release --no-build --minimum-expected-tests 12 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" ${{ matrix.classes }}
       # The shared libraries have their own global.json (the Microsoft Testing Platform runner), so these run from their folder, one project per step so a failure names its suite.

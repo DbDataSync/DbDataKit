@@ -64,6 +64,14 @@ public sealed class RunnerHarness : IAsyncDisposable
 
     public string Directory { get; }
 
+    /// <summary>An environment for a command on this runner's directory: the state variables name the runner's state, every other name is unset.</summary>
+    public Func<string, string?> StateVariables => name => name switch
+    {
+        SuiteEnvironment.StateEngineVariable => Settings.State.Engine,
+        SuiteEnvironment.StateConnectionVariable => Settings.State.ConnectionString,
+        _ => null,
+    };
+
     /// <summary>The console the harness pairs as: what signs its tokens and, in a test of a DDL run, the control service's approval.</summary>
     public ConsoleIdentity Console => _console;
 

@@ -17,7 +17,7 @@ public sealed class RunAnswerApiTests
     [Fact]
     public async Task An_answer_goes_once_to_the_person_who_started_the_run_and_to_nobody_else_and_is_kept_nowhere()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Sqlite);
+        await using var h = new RunnerHarness(StateEngineIds.Postgres);
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
 
