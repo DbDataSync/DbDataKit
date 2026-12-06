@@ -274,7 +274,7 @@ function Invoke-Run($s) {
     }
 
     if (Test-Selected 'S01') { if (-not (Invoke-MachineCheck)) { $failed.Add('S01') } }
-    foreach ($id in 'S02', 'S06', 'S07', 'S08', 'S09', 'S10', 'S11', 'S13', 'S25') { Check $id }
+    foreach ($id in 'S02', 'S06', 'S07', 'S08', 'S09', 'S10', 'S11', 'S13') { Check $id }
 
     if (Test-Selected 'S14') {
         Check 'S14'
@@ -364,6 +364,9 @@ function Invoke-Run($s) {
                 'VM memory a minute later' = "$($later.vmmemMB), $($later.freeMB) ($($later.processes))"
             })
     }
+
+    # last of the checks that need no domain: it starts and ends a second wslc session
+    Check 'S25'
 
     if (-not $NoDomain) {
         if ((Test-Selected 'S19') -or (Test-Selected 'S20')) {

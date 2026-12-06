@@ -191,8 +191,11 @@ internal sealed class WslcHostContainers : IHostContainers, IAsyncDisposable
         return Task.CompletedTask;
     }
 
-    /// <summary>Removes what is left and ends the session.</summary>
-    public ValueTask DisposeAsync()
+    /// <summary>
+    /// Removes what is left and ends the session, on a thread of its own: a session whose end does not come back within <paramref name="limit"/>
+    /// is left (the first CI run of this check saw <c>Terminate</c> not return). Returns how long the end took, or null when it did not end in time.
+    /// </summary>
+    public async Task<long?> EndAsync(TimeSpan limit)
     {
         foreach (var (name, container) in containers)
         {
@@ -207,17 +210,34 @@ internal sealed class WslcHostContainers : IHostContainers, IAsyncDisposable
             container.Dispose();
         }
         containers.Clear();
-        try
+        var watch = Stopwatch.StartNew();
+        var ending = Task.Run(() =>
         {
-            session.Terminate();
-        }
-        catch (Exception e) when (SpikeSession.IsWslc(e))
+            try
+            {
+                session.Terminate();
+            }
+            catch (Exception e) when (SpikeSession.IsWslc(e))
+            {
+                log.LogWarning(e, "The host channel session did not end cleanly.");
+            }
+            session.Dispose();
+        });
+        if (await Task.WhenAny(ending, Task.Delay(limit)) != ending)
         {
-            log.LogWarning(e, "The host channel session did not end cleanly.");
+            log.LogWarning("The host channel session did not end within {Seconds} seconds; it is left.", limit.TotalSeconds);
+            return null;
         }
-        session.Dispose();
-        return ValueTask.CompletedTask;
+        return watch.ElapsedMilliseconds;
     }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (!ended) await EndAsync(TimeSpan.FromSeconds(60));
+        ended = true;
+    }
+
+    private bool ended;
 
     /// <summary>A wslc process's standard streams; its end is read from its state, since a process with streams raises no events.</summary>
     private sealed class WslcProcess : IHostProcess
@@ -225,6 +245,7 @@ internal sealed class WslcHostContainers : IHostContainers, IAsyncDisposable
         private readonly Process process;
         private readonly bool owns;
         private readonly StringBuilder errors = new();
+        private readonly Stream errorStream;
 
         public WslcProcess(Process process, bool owns)
         {
@@ -233,7 +254,8 @@ internal sealed class WslcHostContainers : IHostContainers, IAsyncDisposable
             Input = process.GetInputStream().AsStreamForWrite(0);
             // a relay's frames are read at their exact sizes, at most a frame's payload at a time; the error text a byte at a time
             Output = new WslcReadStream(process.GetOutputStream(ProcessOutputHandle.StandardOutput), 64 * 1024);
-            _ = CopyErrorsAsync(new WslcReadStream(process.GetOutputStream(ProcessOutputHandle.StandardError), 1));
+            errorStream = new WslcReadStream(process.GetOutputStream(ProcessOutputHandle.StandardError), 1);
+            _ = CopyErrorsAsync(errorStream);
         }
 
         public Stream Input { get; }
@@ -300,7 +322,8 @@ internal sealed class WslcHostContainers : IHostContainers, IAsyncDisposable
 
         public async ValueTask DisposeAsync()
         {
-            foreach (var stream in new[] { Input, Output })
+            // every stream of the process is closed, its standard error too, so no read of it stays open in the session
+            foreach (var stream in new[] { Input, Output, errorStream })
             {
                 try
                 {

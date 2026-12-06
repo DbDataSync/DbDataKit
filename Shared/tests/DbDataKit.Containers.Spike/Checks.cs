@@ -478,7 +478,7 @@ public sealed class Checks(SpikeSettings settings, SpikeSession session, ILogger
         report.Progress("a second wslc session, with no host loopback");
         var (host, startMs, loadMs) = await WslcHostContainers.StartAsync(settings, session.SessionName + "-s25", settings.Storage + "-s25", log);
         r.Measure("0. a second wslc session (no host loopback) started ms", startMs).Measure("0. the spike's images loaded into it ms", loadMs);
-        await using (host)
+        try
         {
             var images = settings.Images;
             var check = new HostChannelCheck(host, report, new HostChannelImages(images.Base, images.ServiceA, images.ServiceB, images.Run, images.RunUid));
@@ -494,6 +494,13 @@ public sealed class Checks(SpikeSettings settings, SpikeSession session, ILogger
                         answer.Length > 0 ? "answered: " + answer : "not reached: " + HostChannelCheck.S(tcp, "results.0.error"));
                 r.Require(!answer.StartsWith("PONG", StringComparison.Ordinal), "with host loopback off, a container does not reach the host's loopback");
             });
+        }
+        finally
+        {
+            report.Progress("end the second session");
+            var ended = await host.EndAsync(TimeSpan.FromSeconds(60));
+            r.Measure("0. end the second session ms", ended?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "it did not end within 60 s");
+            report.Progress("the second session " + (ended is null ? "did not end" : "ended"));
         }
     }
 
