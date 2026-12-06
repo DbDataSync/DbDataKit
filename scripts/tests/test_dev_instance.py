@@ -16,6 +16,9 @@ from gitenv import clean_env, run_git
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "dev-instance.sh"
 
+# The administrator's connection the tests give the script: a PostgreSQL that the fake psql stands for.
+ADMIN = "Host=db.test;Port=5999;Username=admin;Password=admin-secret;Database=postgres"
+
 SERVICES = {
     "console": ("DbDataKit/src/DbDataKit.Server", "dbdatakit"),
     "workspace": ("DbDataWorkspace/src/DbDataWorkspace.Server", "dbdataworkspace"),
@@ -60,6 +63,21 @@ if os.environ.get("FAKE_FAIL_GATEWAY_MCP"):
     print("dev-gateway-mcp: `identity service-account-list` of the Gateway failed (1): no state", file=sys.stderr)
     sys.exit(1)
 """
+# psql: records the libpq variables it was given and the SQL on its standard input in a log of its own; fails like a server that does not answer
+# when FAKE_FAIL_PSQL is set.
+FAKE_PSQL = """#!/usr/bin/env bash
+db=""
+prev=""
+for a in "$@"; do
+  [ "$prev" = -d ] && db="$a"
+  prev="$a"
+done
+{ echo "psql db=$db host=${PGHOST:-} port=${PGPORT:-} user=${PGUSER:-} password=${PGPASSWORD:-}"; cat; } >> "$FAKE_LOG.psql"
+if [ -n "${FAKE_FAIL_PSQL:-}" ]; then
+  echo 'psql: error: connection to server at "db.test" (10.0.0.9), port 5999 failed: Connection refused' >&2
+  exit 2
+fi
+"""
 FAKE_DOTNET = """#!/usr/bin/env bash
 set -e
 project="$2"
@@ -96,6 +114,7 @@ class Checkout(unittest.TestCase):
         write(self.repo / "scripts" / "dev-gateway-mcp.py", FAKE_DEV_GATEWAY_MCP)
         write(bin_dir / "npm", FAKE_NPM, executable=True)
         write(bin_dir / "dotnet", self.FAKE_DOTNET, executable=True)
+        write(bin_dir / "psql", FAKE_PSQL, executable=True)
         write(self.repo / ".gitignore", "bin/\nobj/\nnode_modules/\ndist/\n.dev/\n.duckdb/\n")
         for name in ("Directory.Build.props", "Directory.Packages.props", "global.json", "chromium.pin", "duckdb.pin"):
             write(self.repo / name, name + "\n")
@@ -111,7 +130,11 @@ class Checkout(unittest.TestCase):
             write(self.repo / project / "Program.cs", "class Program {}\n")
         run_git(self.repo, "init", "-q")
         run_git(self.repo, "add", "-A")
-        self.env = clean_env({"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_LOG": str(self.log)})
+        self.env = clean_env({"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}", "FAKE_LOG": str(self.log), "HOME": str(self.work / "home"),
+                              "DBDATAKIT_TEST_POSTGRES": ADMIN})
+        # neither the machine's cloud session nor its state variables reach the script under test
+        for name in ("CLAUDE_CODE_REMOTE", "XDG_CONFIG_HOME", "DBDATAKIT_DEV_STATE_PASSWORD", "DBDATAKIT_STATE_ENGINE", "DBDATAKIT_STATE_CONNECTION"):
+            self.env.pop(name, None)
 
 
 @unittest.skipUnless(shutil.which("bash") and shutil.which("git") and shutil.which("flock"), "bash, git and flock are needed")
@@ -217,7 +240,8 @@ class Prepare(Checkout):
 
     def test_named_services_build_only_those_and_the_console_brings_its_web_app(self):
         _, ran = self.prepare("workspace")
-        self.assertEqual(["slot pool= dotnet", "dotnet build dbdataworkspace"], [" ".join(line.split()[:3]) for line in ran])
+        self.assertEqual(["fetch-duckdb", "slot pool= dotnet", "dotnet build dbdataworkspace"], [" ".join(line.split()[:3]) for line in ran],
+                         "the Workspace's build copies the DuckDB engine too")
         _, ran = self.prepare("console")
         self.assertIn("web-install", ran)
         self.assertEqual(["dbdatakit"], self.built(ran))
@@ -267,8 +291,15 @@ case "$program" in
   dbdataworkspace) settings="$repo/server.yaml"; port=7860 ;;
 esac
 case "$1 $2" in
+  "state init")
+    echo "state-init $program $* password=${DBDATAKIT_DEV_STATE_PASSWORD:-}" >> "$FAKE_LOG"
+    [ "${FAKE_FAIL_STATE_INIT:-}" = "$program" ] && { echo "FAILED  current     The state this server has now (1 module(s) registered in $repo/state.db) already holds data" >&2; exit 19; }
+    mkdir -p "$(dirname "$settings")"
+    printf 'state:\n  engine: postgres\n' >> "$settings"
+    ;;
   "server run")
     echo "run $program $*" >> "$FAKE_LOG"
+    echo "password $program ${DBDATAKIT_DEV_STATE_PASSWORD:-}" >> "$FAKE_LOG"
     if [ "${FAKE_FAIL_START:-}" = "$program" ]; then
       mkdir -p "$repo/../logs/$program"
       echo "The start failed at the ports step: port $port is held by another program." > "$repo/../logs/$program/startup-failure-$program.txt"
@@ -568,6 +599,103 @@ class Lifecycle(Checkout):
         result, ran = self.run_script("start")
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(["invite gateway", "invite runner", "invite workspace"], [line for line in ran if line.startswith("invite ")])
+
+    def psql_calls(self):
+        path = Path(str(self.log) + ".psql")
+        text = path.read_text(encoding="utf-8") if path.exists() else ""
+        path.unlink(missing_ok=True)
+        return text
+
+    def database(self):
+        return "dbdatakit_dev_" + subprocess.run(["cksum"], input=str(self.repo), capture_output=True, text=True).stdout.split()[0]
+
+    def test_each_service_keeps_its_state_in_postgresql_with_a_login_of_its_own(self):
+        result, ran = self.run_script("start")
+        self.assertEqual(0, result.returncode, result.stderr)
+        database = self.database()
+        password = (self.repo / ".dev" / "state" / "password").read_text()
+        self.assertRegex(password, r"^[0-9a-f]{32}$")
+        self.assertEqual(0o600, (self.repo / ".dev" / "state" / "password").stat().st_mode & 0o777, "only its owner reads the password")
+
+        sql = self.psql_calls()
+        self.assertIn("host=db.test port=5999 user=admin password=admin-secret", sql, "psql signs in with the administrator's connection")
+        self.assertIn(f"SELECT 'CREATE DATABASE {database}' WHERE NOT EXISTS", sql)
+        inits = {line.split()[1]: line for line in ran if line.startswith("state-init ")}
+        self.assertEqual({"dbdatakit", "dbdatagateway", "dbdatarunner", "dbdataworkspace"}, set(inits))
+        for service, (_, program) in SERVICES.items():
+            with self.subTest(service):
+                login = f"{database}_{service}"
+                self.assertIn(f"ALTER ROLE {login} LOGIN PASSWORD '{password}';", sql)
+                self.assertIn(f"GRANT CONNECT ON DATABASE {database} TO {login};", sql)
+                folder = {"console": "server"}.get(service, service)
+                self.assertIn(f"state init --topology install --engine postgres --connection Host=db.test;Port=5999;Database={database};Username={login};"
+                              f"Password=env:DBDATAKIT_DEV_STATE_PASSWORD --login {login} --admin-connection env:DBDATAKIT_TEST_POSTGRES --apply "
+                              f"--repo {self.repo / '.dev' / folder} password={password}", inits[program])
+                self.assertIn(f"password {program} {password}", ran, "the service reads its login's password from DBDATAKIT_DEV_STATE_PASSWORD")
+                self.assertNotIn("admin-secret", inits[program], "the administrator's password is never on a command line")
+        for program in ("dbdatagateway", "dbdatarunner", "dbdataworkspace"):
+            with self.subTest(program):
+                self.assertLess(ran.index(inits[program]), next(i for i, line in enumerate(ran) if line.startswith(f"pair {program} ")),
+                                "the state is in place before the service pairs")
+        self.assertIn(f"dev-instance: runner keeps its state in PostgreSQL: database {database}, login {database}_runner", result.stdout)
+
+        self.run_script("stop")
+        result, ran = self.run_script("start")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([], [line for line in ran if line.startswith("state-init ")], "the state is in place: no state init")
+        self.assertNotIn("keeps its state", result.stdout)
+
+    def test_a_newer_build_runs_state_init_again_and_a_new_folder_drops_the_old_schemas(self):
+        self.run_script("start")
+        self.psql_calls()
+        time.sleep(0.01)
+        os.utime(self.repo / "DbDataRunner/src/DbDataRunner.Server/Program.cs", None)
+        result, ran = self.run_script("restart", "runner")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(["dbdatarunner"], [line.split()[1] for line in ran if line.startswith("state-init ")],
+                         "the administrator applies the migrations of the runner's new build")
+        self.assertNotIn("DROP SCHEMA", self.psql_calls())
+
+        self.run_script("stop", "workspace")
+        shutil.rmtree(self.repo / ".dev" / "workspace")
+        result, ran = self.run_script("start", "workspace")
+        self.assertEqual(0, result.returncode, result.stderr)
+        sql = self.psql_calls()
+        self.assertIn(f"psql db={self.database()} ", sql)
+        self.assertIn("starts_with(nspname, 'dbdatakit_workspace_main_')", sql, "a new folder is a new Workspace: its old schemas go")
+        self.assertEqual(["dbdataworkspace"], [line.split()[1] for line in ran if line.startswith("state-init ")])
+
+    def test_with_no_postgresql_start_builds_and_starts_nothing_and_says_how_to_start_one(self):
+        env = {k: v for k, v in self.env.items() if k != "DBDATAKIT_TEST_POSTGRES"}
+        result, ran = self.run_script("start", env=env)
+        self.assertEqual(1, result.returncode)
+        self.assertIn("the development instance keeps its state in PostgreSQL, and DBDATAKIT_TEST_POSTGRES is not set. Nothing was started.", result.stderr)
+        self.assertIn("testenv/testenv.sh up postgres, then eval \"$(testenv/testenv.sh env dbdatakit)\"", result.stderr)
+        self.assertIn("CLAUDE_CODE_REMOTE=true DBDATAKIT_DEV_PREPARE_ON_START=0 scripts/session-start.sh", result.stderr)
+        self.assertEqual([], ran, "nothing was built or started")
+
+        result, ran = self.run_script("start", env={**self.env, "FAKE_FAIL_PSQL": "1"})
+        self.assertEqual(1, result.returncode)
+        self.assertIn("the PostgreSQL of DBDATAKIT_TEST_POSTGRES (db.test:5999) does not answer: psql: error: connection to server", result.stderr)
+        self.assertNotIn("admin-secret", result.stdout + result.stderr)
+        self.assertEqual([], ran)
+
+    def test_in_a_cloud_session_without_the_variable_it_uses_the_session_start_hooks_postgresql(self):
+        hook_password = self.work / "home" / ".config" / "dbdatakit" / "postgres-password"
+        write(hook_password, "hook-secret")
+        env = {k: v for k, v in self.env.items() if k != "DBDATAKIT_TEST_POSTGRES"}
+        result, ran = self.run_script("start", "console", env={**env, "CLAUDE_CODE_REMOTE": "true"})
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("host=localhost port=5432 user=postgres password=hook-secret", self.psql_calls())
+        init = next(line for line in ran if line.startswith("state-init "))
+        self.assertIn("--connection Host=localhost;Port=5432;", init)
+
+    def test_a_folder_with_state_from_before_says_to_delete_it(self):
+        result, ran = self.run_script("start", env={**self.env, "FAKE_FAIL_STATE_INIT": "dbdatakit"})
+        self.assertEqual(1, result.returncode)
+        self.assertIn("console's state could not be put in PostgreSQL (state init):", result.stderr)
+        self.assertIn(f"{self.repo / '.dev' / 'server'} holds a state from before (SQLite); delete that folder and run start again", result.stderr)
+        self.assertEqual([], [line for line in ran if line.startswith("run ")])
 
     def test_an_unknown_service_or_a_restart_of_nothing_prints_the_usage(self):
         for args in (["start", "store"], ["stop", "build"], ["status", "x"], ["restart"], ["restart", "store"]):
