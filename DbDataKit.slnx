@@ -114,6 +114,7 @@
     <Project Path="Shared/src/DbDataKit.Lineage/DbDataKit.Lineage.csproj" />
     <Project Path="Shared/src/DbDataKit.Lineage.Cli/DbDataKit.Lineage.Cli.csproj" />
     <Project Path="Shared/src/DbDataKit.Testing.Ports/DbDataKit.Testing.Ports.csproj" />
+    <Project Path="Shared/src/DbDataKit.Testing.State/DbDataKit.Testing.State.csproj" />
     <Project Path="Shared/src/DbDataKit.Tracking.Build/DbDataKit.Tracking.Build.csproj" />
     <Project Path="Shared/src/DbDataKit.Monitoring/DbDataKit.Monitoring.csproj" />
     <Project Path="Shared/src/DbDataKit.Outbound/DbDataKit.Outbound.csproj" />
@@ -203,6 +204,7 @@
     <Project Path="Shared/tests/DbDataKit.Quality.Evaluation.Tests/DbDataKit.Quality.Evaluation.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Quality.Runner.Tests/DbDataKit.Quality.Runner.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Testing.Ports.Tests/DbDataKit.Testing.Ports.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Testing.State.Tests/DbDataKit.Testing.State.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Tools.XmlaForwarder.Tests/DbDataKit.Tools.XmlaForwarder.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Config.Git.Tests/DbDataKit.Config.Git.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Config.Hosting.Tests/DbDataKit.Config.Hosting.Tests.csproj" />
