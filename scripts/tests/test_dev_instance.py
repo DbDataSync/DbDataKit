@@ -293,6 +293,7 @@ esac
 case "$1 $2" in
   "state init")
     echo "state-init $program $* password=${DBDATAKIT_DEV_STATE_PASSWORD:-}" >> "$FAKE_LOG"
+    echo "state-admin $program ${DBDATAKIT_DEV_STATE_ADMIN:-}" >> "$FAKE_LOG"
     [ "${FAKE_FAIL_STATE_INIT:-}" = "$program" ] && { echo "FAILED  current     The state this server has now (1 module(s) registered in $repo/state.db) already holds data" >&2; exit 19; }
     mkdir -p "$(dirname "$settings")"
     printf 'state:\n  engine: postgres\n' >> "$settings"
@@ -629,10 +630,12 @@ class Lifecycle(Checkout):
                 self.assertIn(f"GRANT CONNECT ON DATABASE {database} TO {login};", sql)
                 folder = {"console": "server"}.get(service, service)
                 self.assertIn(f"state init --topology install --engine postgres --connection Host=db.test;Port=5999;Database={database};Username={login};"
-                              f"Password=env:DBDATAKIT_DEV_STATE_PASSWORD --login {login} --admin-connection env:DBDATAKIT_TEST_POSTGRES --apply "
+                              f"Password=env:DBDATAKIT_DEV_STATE_PASSWORD --login {login} --admin-connection env:DBDATAKIT_DEV_STATE_ADMIN --apply "
                               f"--repo {self.repo / '.dev' / folder} password={password}", inits[program])
                 self.assertIn(f"password {program} {password}", ran, "the service reads its login's password from DBDATAKIT_DEV_STATE_PASSWORD")
                 self.assertNotIn("admin-secret", inits[program], "the administrator's password is never on a command line")
+                self.assertIn(f"state-admin {program} Host=db.test;Port=5999;Username=admin;Password=admin-secret;Database={database}", ran,
+                              "the administrator makes the schemas in this checkout's database, not in the one of DBDATAKIT_TEST_POSTGRES")
         for program in ("dbdatagateway", "dbdatarunner", "dbdataworkspace"):
             with self.subTest(program):
                 self.assertLess(ran.index(inits[program]), next(i for i, line in enumerate(ran) if line.startswith(f"pair {program} ")),
@@ -664,6 +667,7 @@ class Lifecycle(Checkout):
         self.assertIn(f"psql db={self.database()} ", sql)
         self.assertIn("starts_with(nspname, 'dbdatakit_workspace_main_')", sql, "a new folder is a new Workspace: its old schemas go")
         self.assertEqual(["dbdataworkspace"], [line.split()[1] for line in ran if line.startswith("state-init ")])
+        self.assertIn("dev-instance: workspace keeps its state in PostgreSQL", result.stdout)
 
     def test_with_no_postgresql_start_builds_and_starts_nothing_and_says_how_to_start_one(self):
         env = {k: v for k, v in self.env.items() if k != "DBDATAKIT_TEST_POSTGRES"}

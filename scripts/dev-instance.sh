@@ -362,7 +362,7 @@ gateway_mcp() {
 #
 # Each service keeps its state in one PostgreSQL database of this checkout, dbdatakit_dev_<checksum of the checkout's path> (two checkouts on one
 # machine never share one), with a login of its own, <database>_<service>, the way an install puts a suite in one database (docs/state-logins.md):
-# the service's own `state init --topology install --login <login> --admin-connection env:DBDATAKIT_TEST_POSTGRES --apply` makes its schemas
+# the service's own `state init --topology install --login <login> --admin-connection env:DBDATAKIT_DEV_STATE_ADMIN --apply` makes its schemas
 # (dbdatakit_console_<module>, dbdatakit_gateway_main_<module>, ...) as the administrator, applies its modules and grants the login its rights. It
 # runs again when the service's build is newer than its last run, so the administrator, who owns the tables, applies a new build's migrations.
 #
@@ -445,6 +445,7 @@ use_password() { # makes the logins' password when there is none, and sets it fo
 prepare_database() { # makes the database and the four logins (again with the password of .dev/state/password)
   local s out
   use_password || return 1
+  use_admin_connection
   if ! out="$( {
       echo "SELECT 'CREATE DATABASE $DATABASE' WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = '$DATABASE') \\gexec"
       for s in $ALL; do
@@ -459,6 +460,14 @@ prepare_database() { # makes the database and the four logins (again with the pa
   fi
 }
 
+# The administrator's connection to this checkout's database, for `state init --apply`: it makes the schemas and applies the modules where it
+# connects, so DBDATAKIT_TEST_POSTGRES with its Database replaced.
+use_admin_connection() {
+  DBDATAKIT_DEV_STATE_ADMIN="$(printf '%s' "$DBDATAKIT_TEST_POSTGRES" | awk 'BEGIN { RS = ";"; ORS = "" }
+    { key = tolower(substr($0, 1, index($0, "=") - 1)); gsub(/[[:space:]]/, "", key); if (key != "database" && key != "db" && $0 != "") print $0 ";" }')Database=$DATABASE"
+  export DBDATAKIT_DEV_STATE_ADMIN
+}
+
 connection_of() { # service -> its state connection string
   local mode host port; mode="$(ssl_mode)"
   host="$(admin_part host server)"; port="$(admin_part port)"
@@ -470,7 +479,7 @@ state_init() { # service: puts its state in the database, when its folder is new
   connection="$(connection_of "$s")"
   marker="$RUN/$s.state"
   if [ -f "$(settings_of "$s")" ] && [ "$(cat "$marker" 2>/dev/null)" = "$connection" ] && ! [ "$(dll_of "$s")" -nt "$marker" ]; then return 0; fi
-  [ -f "$marker" ] || first=yes
+  [ -f "$marker" ] && [ -f "$(settings_of "$s")" ] || first=yes   # a new data folder, or the first run of this script
   if [ ! -f "$(settings_of "$s")" ]; then
     # a new data folder is a new service: the schemas an earlier folder left in the database go
     if ! out="$(echo "DO \$\$ DECLARE s text; BEGIN FOR s IN SELECT nspname FROM pg_namespace WHERE starts_with(nspname, '$(schemas_of "$s")') LOOP EXECUTE format('DROP SCHEMA %I CASCADE', s); END LOOP; END \$\$;" \
@@ -482,7 +491,7 @@ state_init() { # service: puts its state in the database, when its folder is new
   fi
   mkdir -p -m 700 "$(folder_of "$s")"
   if ! out="$(run_program "$s" state init --topology install --engine postgres --connection "$connection" --login "$(login_of "$s")" \
-      --admin-connection env:DBDATAKIT_TEST_POSTGRES --apply --repo "$(folder_of "$s")" 2>&1)"; then
+      --admin-connection env:DBDATAKIT_DEV_STATE_ADMIN --apply --repo "$(folder_of "$s")" 2>&1)"; then
     echo "dev-instance: $s's state could not be put in PostgreSQL (state init):" >&2
     echo "$out" >&2
     if printf '%s' "$out" | grep -q "already holds data"; then
