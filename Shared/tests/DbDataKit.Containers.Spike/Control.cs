@@ -107,6 +107,8 @@ public sealed class Control(SpikeSettings settings, SpikeSession session, Checks
             ["pid"] = Environment.ProcessId,
             ["processStarted"] = session.ProcessStarted.ToString("O"),
             ["generation"] = session.Generation,
+            ["session"] = session.SessionName,
+            ["starting"] = session.StartError,
             ["lastStarted"] = session.LastStarted?.ToString("O"),
             ["lastStartMs"] = session.LastStartMs,
             ["lastEnd"] = session.LastEnd,

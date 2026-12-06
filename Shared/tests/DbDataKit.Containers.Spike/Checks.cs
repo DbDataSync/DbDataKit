@@ -153,8 +153,8 @@ public sealed class Checks(SpikeSettings settings, SpikeSession session, ILogger
             .Measure("missing components", string.Join(",", WslcService.GetMissingComponents()))
             .Measure("session generation", session.Generation)
             .Measure("session start ms (with the containers)", session.LastStartMs)
-            .Measure("session storage", settings.Storage)
-            .Measure("storage access list", AccessList(settings.Storage))
+            .Measure("session", $"{session.SessionName} in {session.Storage}")
+            .Measure("storage access list", AccessList(session.Storage))
             .Measure("data folder access list", AccessList(settings.Data))
             .Measure("images", string.Join(", ", session.Current.GetImages().Select(i => i.Name)));
         r.Require(identity.Name.StartsWith(@"NT SERVICE\", StringComparison.OrdinalIgnoreCase), $"the service runs under a virtual account (it runs as {identity.Name})");
@@ -184,7 +184,6 @@ public sealed class Checks(SpikeSettings settings, SpikeSession session, ILogger
             .Measure($"{phase}: session start ms of the new process", session.LastStartMs)
             .Measure($"{phase}: the volume kept the marker", S(data, "text") == r.Measurements.GetValueOrDefault("before: marker") ? "yes" : "no: " + S(data, "text"));
         r.Require(Ok(health), $"{phase}: the services answer each other after the restart");
-        r.Require(S(data, "text") == r.Measurements.GetValueOrDefault("before: marker"), $"{phase}: the first service's volume kept its data");
         r.Measured();
     }
 

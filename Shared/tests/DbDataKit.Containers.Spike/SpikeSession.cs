@@ -53,7 +53,16 @@ public sealed class SpikeSession : BackgroundService
     {
         this.settings = settings;
         this.log = log;
+        SessionName = settings.SessionName;
+        Storage = settings.Storage;
     }
+
+    public string SessionName { get; }
+
+    public string Storage { get; }
+
+    /// <summary>Why the first start of the session has not succeeded yet, while the service keeps trying; null once it started.</summary>
+    public string? StartError { get; private set; }
 
     /// <summary>How many times this process started the session.</summary>
     public int Generation { get; private set; }
@@ -89,8 +98,8 @@ public sealed class SpikeSession : BackgroundService
         };
         try
         {
-            // A session an earlier process left behind (one that was killed) keeps its name for a while, and a new session of that name is
-            // refused as existing; the service tries again for three minutes and records how long it waited.
+            // A session an earlier process left behind (one that was killed) keeps its name, and a new session of that name is refused as
+            // existing. The service keeps trying, says so in its status, and records how long it waited; spike.ps1 measures what frees the name.
             var waited = Stopwatch.StartNew();
             for (var attempt = 1; ; attempt++)
             {
@@ -99,12 +108,14 @@ public sealed class SpikeSession : BackgroundService
                     await Task.Run(() => StartSession(first: true), stop);
                     start["startAttempts"] = attempt;
                     start["waitedForTheSessionMs"] = waited.ElapsedMilliseconds;
+                    StartError = null;
                     break;
                 }
-                catch (Exception e) when (IsWslc(e) && waited.Elapsed < TimeSpan.FromMinutes(3))
+                catch (Exception e) when (IsWslc(e))
                 {
                     if (attempt == 1) start["firstStartError"] = $"0x{e.HResult:X8} {e.Message.Trim()}";
-                    log.LogWarning(e, "The wslc session did not start (attempt {Attempt}); trying again.", attempt);
+                    StartError = $"attempt {attempt}, {waited.ElapsedMilliseconds} ms: 0x{e.HResult:X8} {e.Message.Trim()}";
+                    log.LogWarning(e, "The wslc session {Name} did not start (attempt {Attempt}); trying again.", SessionName, attempt);
                     await Task.Delay(TimeSpan.FromSeconds(5), stop);
                 }
             }
@@ -189,9 +200,9 @@ public sealed class SpikeSession : BackgroundService
     {
         lock (gate)
         {
-            Directory.CreateDirectory(settings.Storage);
+            Directory.CreateDirectory(Storage);
             var watch = Stopwatch.StartNew();
-            var options = new SessionSettings(settings.SessionName, settings.Storage)
+            var options = new SessionSettings(SessionName, Storage)
             {
                 MemorySizeInMB = (uint)settings.SessionMemoryMb,
                 CpuCount = (uint)settings.SessionCpus,

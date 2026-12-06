@@ -136,7 +136,7 @@ function Get-VmMemory {
     $processes = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like 'vmmem*' })
     $os = Get-CimInstance Win32_OperatingSystem
     return [ordered]@{
-        vmmemMB = [math]::Round((($processes | Measure-Object WorkingSet64 -Sum).Sum) / 1MB)
+        vmmemMB = $(if ($processes.Count) { [math]::Round((($processes | Measure-Object WorkingSet64 -Sum).Sum) / 1MB) } else { 0 })
         processes = ($processes | ForEach-Object { "$($_.ProcessName) $([math]::Round($_.WorkingSet64 / 1MB)) MB" }) -join ', '
         freeMB = [math]::Round($os.FreePhysicalMemory / 1KB)
     }
@@ -306,11 +306,28 @@ function Invoke-Run($s) {
         Say '-- stop the service process at once (Stop-Process -Force); the service manager starts it again after 5 seconds'
         $watch.Restart()
         Stop-Process -Id $after.pid -Force
-        $again = Wait-Ready 120 { param($x) $x.pid -ne $after.pid }
-        if (-not $again -or -not $again.ready) { Start-Service $ServiceName; $again = Wait-Ready 600 { param($x) $x.pid -ne $after.pid } }
-        $killMs = $watch.ElapsedMilliseconds
+        $m = [ordered]@{ 'Restart-Service until the service was ready again, ms' = $restartMs }
+        # A killed process's session can keep its name, and the new process cannot start a session until it is free: what frees it is
+        # measured in turn (time alone, then wsl --shutdown, then a restart of WSLService).
+        $again = Wait-Ready 90 { param($x) $x.pid -ne $after.pid }
+        $m['killed: ready within 90 s'] = [bool]($again -and $again.ready)
+        foreach ($remedy in @(
+                @{ label = 'wsl --shutdown'; action = { & wsl.exe --shutdown } },
+                @{ label = 'Restart-Service WSLService'; action = { Restart-Service WSLService -Force } })) {
+            if ($again -and $again.ready) { break }
+            if ($again -and $again.starting) { $m["killed: the new process's session, before $($remedy.label)"] = $again.starting }
+            Say "-- the service is not back; $($remedy.label)"
+            $previous = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try { & $remedy.action 2>&1 | Out-Host } catch { $m["$($remedy.label)"] = "failed: $($_.Exception.Message)" }
+            $ErrorActionPreference = $previous
+            $again = Wait-Ready 120 { param($x) $x.pid -ne $after.pid }
+            $m["killed: ready after $($remedy.label)"] = [bool]($again -and $again.ready)
+        }
+        if (-not $again -or -not $again.ready) { Restart-Service $ServiceName -Force; $again = Wait-Ready 300 }
+        $m['killed until the service was ready again, ms'] = $watch.ElapsedMilliseconds
         Check 'S04' @{ phase = 'after-kill' }
-        Save-Record 'S04' 'measured' ([ordered]@{ 'Restart-Service until the service was ready again, ms' = $restartMs; 'killed until the service was ready again, ms' = $killMs })
+        Save-Record 'S04' 'measured' $m
     }
 
     if (Test-Selected 'S05') {
