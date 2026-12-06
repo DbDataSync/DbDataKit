@@ -109,8 +109,8 @@ Windows job (`spike`) makes the package, runs `spike.ps1 install`, `run`, `colle
 (`dbdatakit-spike`) and the results (`dbdatakit-spike-results`).
 
 The Linux job also runs the Kerberos checks S19 to S21 in the first service image against a domain: testenv's profile `samba-ad`, Samba 4 as an
-Active Directory domain controller (realm `DBKIT.TEST`, `docs/testing-environment.md`). It starts the DC and a PostgreSQL beside it that signs in
-with GSSAPI only (`testenv/samba-ad/postgres-gss.sh`), then runs `linux-check.sh` against them, as the owner runs it against the test domain. A
+Active Directory domain controller built from Ubuntu's own Samba packages (realm `DBKIT.TEST`, `docs/testing-environment.md`). It starts the DC and a PostgreSQL beside it that signs in
+with GSSAPI only (`testenv/samba-ad/postgres-gss.sh`, a container of its own, so the `postgres` profile stays as other suites test it), then runs `linux-check.sh` against them, as the owner runs it against the test domain. A
 person, `ana`, signs in from the container to the Negotiate endpoint with her own ticket. Its records are the artifact `spike-linux-results`. SQL
 Server is not tried there: SQL Server on Linux signs in with Active Directory only after a keytab and `mssql-conf` setup of its own, which this
 check does not need to prove the keytab and the ticket. Both jobs run whenever the Sandbox wslc check runs, for a change to the sandbox's

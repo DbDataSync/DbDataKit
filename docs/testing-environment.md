@@ -139,10 +139,12 @@ Variables, from `eval "$(testenv/testenv.sh env)"`: `DBDATAKIT_TEST_SAMBA_AD_REA
 `_SERVICE_ACCOUNT`, `_SPN_HOST`, `_USER`, `_GROUP` and `_PASSWORD`.
 
 `testenv/samba-ad/postgres-gss.sh` starts a PostgreSQL 17 beside it, `pg.dbkit.test` on the same network. It lets the role `svc-dbdatakit` in with
-GSSAPI only, from a keytab the DC exports for `postgres/pg.dbkit.test`. `postgres-gss.sh down` removes it. The `postgres` profile is not changed.
+GSSAPI only, from a keytab the DC exports for `postgres/pg.dbkit.test`. `postgres-gss.sh down` removes it. It is a container of its own rather than
+a profile, so the `postgres` profile every suite tests against stays as it is; it can become a profile when a second suite uses it.
 
-The image is built the first time the profile starts (`testenv/samba-ad/Dockerfile`). Samba AD DC images on Docker Hub are personal projects, so
-the image is Ubuntu's own image with Ubuntu's own Samba packages. It installs them from `.apt-archives/samba-ad` when that folder holds them (CI
+The image is built the first time the profile starts (`testenv/samba-ad/Dockerfile`), from Ubuntu's own image and Ubuntu's own Samba packages.
+Neither Samba nor a distribution publishes an image of an AD domain controller, and the ones on Docker Hub are personal projects whose contents
+change when their authors change them. It installs them from `.apt-archives/samba-ad` when that folder holds them (CI
 fills it from the Actions cache), and from Ubuntu's mirror otherwise. In a cloud session where apt is refused inside Docker builds, fill the folder
 with the machine's own apt first (the machine must run Ubuntu 24.04), then start the profile without pulling:
 
