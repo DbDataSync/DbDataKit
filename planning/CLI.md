@@ -279,37 +279,27 @@ the programs that run the services may become fewer.
 
 **Open questions.** Which programs remain; whether an install checks for the runtime and says what to install; the download sizes either way.
 
-### One program for every service, or one per service
+### One program for every service, or one per service: settled by the plan CONTAINERS
 
-**What.** `dbdatakit <role> run` starts one role: `console`, `workspace`, `runner` or `gateway`. The role is fixed in the install's settings and on the
-service's registration (the Windows service name, the systemd unit), so a wrong flag cannot start a different role. One process runs one role; the
-program refuses to start a second role in the same process, and refuses a role whose folder or account belongs to another role. Each role keeps its own
-process, OS account, keys, state database and listeners, as `docs/architecture.md` describes for the four services today. A developer install runs the
-four roles as four processes of the same build, which is what CLOUDDEV's development instance starts. The Runner's task host and the Gateway's 32-bit
-ODBC worker stay separate programs: one isolates each task, the other loads 32-bit drivers.
+The plan CONTAINERS settles this the other way (owner, 2026-12-06): one program per service, each in an image of its own built on one base image
+with its own user and entry point (`dbdatakit-console`, `dbdatakit-workspace`, `dbdatakit-runner`, `dbdatakit-gateway`, CTRIMAGE-6), and `dbdatakit`
+is the host service. Its open questions are answered there: one version per install comes from the images; install folders, firewall rules by
+program path and images per role give way to the images and the Windows front. What is left is the identity home's program, below.
 
-**Why.** One version to install and upgrade, for a developer and for a service install; one startup path to harden; one program in place of seven.
+### The identity home on its own
 
-**Open questions.**
+**What.** `dbdatakit identity run` starts the identity home as a service of its own, with its own state and pairing, and the Gateway can serve one
+too. Under the plan CONTAINERS the program name `dbdatakit` is the host service's, so the identity home on its own is either a fifth service image or
+a module of the console and the Gateway only.
 
-- The command layout: which commands stay on the one program besides `<role> run` and the role's configuration. "The commands" marks what is
-  kept at all: the same nouns on every service (`server`, `pair`, `service`, `state`, `health`, and `cert` and `secret` where a service has them),
-  and a few of a role's own (the console's `setup`, `bundle`, `instance` joins and `user invite`; the Workspace's `project add`; the Runner's
-  `gateway`; the Gateway's `export`, `config` and the first `identity` steps).
-- The identity home: `dbdatakit identity run` starts a service of its own, with its own state and pairing, and the Gateway can serve one too;
-  whether it is a fifth role (`dbdatakit identity run` as it is today) or a module of the console and the Gateway only.
-- Install folders: one folder per role, so the console can still upgrade one role at a time, or one shared folder that upgrades every role on a
-  machine together.
-- Rules keyed on the program file: Windows Firewall, AppLocker and EDR rules by program path can no longer tell the roles apart; whether the install
-  writes rules by service SID instead.
-- Container images: one image with the role in an environment variable, or one image per role with only that role's plugins.
-- The identity home's listeners, moved from ENDPOINTS: they wait for the answer above on how the identity home runs. Each keeps its task text and test.
+**Open questions.** A fifth image or a module only; and the identity home's listeners, moved from ENDPOINTS, which wait for that answer. Each keeps
+its task text and test.
 
   **The identity home behind the firewall.** The identity home behind the firewall: the public listener forwards the identity paths to a home that runs on its own (`identity.forward_to`)
   
   *Its test was:* the sign-in test passes with the home in another process reached only through the Gateway's public listener
   
-  *Why here:* It touches how the identity home runs, whose program is an open design in `planning/CLI.md` ("One program for every service, or one per service").
+  *Why here:* It touches how the identity home runs, which is the open question above.
 
   **The identity home on its own.** The identity home on its own (`dbdatakit identity run`) gets a settings file; with it `--listen` takes a list of addresses, and its issuer, pages and calls move under `/identity` like the Gateway's home
   
@@ -317,8 +307,7 @@ ODBC worker stay separate programs: one isolates each task, the other loads 32-b
   
   *Why here:* The identity home's own program is an open design in `planning/CLI.md` ("One program for every service, or one per service").
   
-  *Open questions:* the order against INSTALLER-18, INSTALLER-20, INSTALLER-26 and CLI's open design on the identity home's program; whether
-  each still applies once those land.
+  *Open questions:* the order against INSTALLER-18 and INSTALLER-20; whether each still applies once those land.
 
 ## Shared areas touched
 

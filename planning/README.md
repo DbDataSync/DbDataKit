@@ -8,9 +8,9 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 
 | # | Subject | Goal | Status | Assigned |
 | --- | --- | --- | --- | --- |
-| 1 | [INSTALLER](INSTALLER.md) | Services own their data, start one way, fail in words, join the console by a generated command; no pairing codes | active | unassigned |
+| 1 | [INSTALLER](INSTALLER.md) | Services start one way, fail in words, join the console by a generated command; no pairing codes (hosting moves to CONTAINERS) | active | unassigned |
 | 2 | [TRUSTZONES](TRUSTZONES.md) | The console links Gateway and Runner groups; Serving asks Work through an outbox; Work tells and reads Serving; logins per service | next | unassigned |
-| 3 | [CERTIFICATES](CERTIFICATES.md) | Enterprise certificates on the console's and the Gateway's user-facing endpoints; management certificates renew themselves without breaking a link (has open designs) | queued | unassigned |
+| 3 | [CERTIFICATES](CERTIFICATES.md) | Enterprise certificates on the console's and the Gateway's user-facing endpoints; management certificates renew themselves without breaking a link; open designs only, low priority, since the plan CONTAINERS (owner, 2026-12-06) | open design | unassigned |
 | 4 | [ALERTING](ALERTING.md) | Failed runs, checks, approvals, a silent console or a dead server reach a person, from the console and from each service | queued | unassigned |
 | 5 | [DATAQUALITY](DATAQUALITY.md) | The checks of replications, Store models, data sources and catalogs are evaluated; a blocked dataset keeps its last good version served | queued | unassigned |
 | 6 | [AUTHORING](AUTHORING.md) | Everything the deleted servers did is done from Workspace projects, with browser stories | queued | unassigned |
@@ -47,11 +47,11 @@ Subjects in priority order. The owner sets the order, the status and the assignm
 | 37 | [BUILD](BUILD.md) | Build's remaining work as a Workspace project and a Runner package, starting with its tracking | queued | unassigned |
 | 38 | [LINEAGE](LINEAGE.md) | Lineage the suite cannot see on its own: declared entries, OpenLineage export, tracing a value back | queued | unassigned |
 | 39 | [SEEDS](SEEDS.md) | Reference data (real rows such as country codes) kept in a project and deployed with its version, built the same way as sample data | queued | unassigned |
-| 40 | [CTRIMAGE](CTRIMAGE.md) | The four services run from one Linux image, configuration on a host folder, state on SQL Server or PostgreSQL, the old install paths gone | needs review | unassigned |
-| 41 | [CTRHOST](CTRHOST.md) | A small host service on Linux and Windows starts and upgrades the containers, hands them the master key and logs their lifecycle | needs review | unassigned |
-| 42 | [CTRSANDBOX](CTRSANDBOX.md) | Sandboxed runs start beside the service containers and reach the Runner's socket directly on both platforms | needs review | unassigned |
-| 43 | [ODBCPROXY](ODBCPROXY.md) | Windows-only and 32-bit ODBC drivers are read through a paired, read-only Windows proxy the console configures | needs review | unassigned |
-| 44 | [KERBEROS](KERBEROS.md) | The containers sign in to SQL Server, PostgreSQL, HTTP and SMB with a keytab made from a service account's password | needs review | unassigned |
+| 40 | [CTRIMAGE](CTRIMAGE.md) | A spike proves the design; the four services run from images on one Linux base, one per service with its own user; state on SQL Server or PostgreSQL; the old install paths gone | needs review | unassigned |
+| 41 | [CTRHOST](CTRHOST.md) | A small host service on Linux and Windows starts and upgrades the containers, gives each its own key and endpoint, and on Windows serves them through HTTP.sys with Windows sign-in | needs review | unassigned |
+| 42 | [CTRSANDBOX](CTRSANDBOX.md) | Sandboxed runs start beside the service containers from their own image, each with its own folder, and reach the Runner's socket directly | needs review | unassigned |
+| 43 | [ODBCPROXY](ODBCPROXY.md) | Windows-only and 32-bit ODBC drivers (and SSAS, proposed) are read through a paired, read-only Windows proxy the console configures | needs review | unassigned |
+| 44 | [KERBEROS](KERBEROS.md) | The containers sign in to SQL Server, PostgreSQL and HTTP with a keytab made from a service account's password, and accept Windows sign-in on Linux | needs review | unassigned |
 
 ## Plans
 
@@ -61,7 +61,7 @@ Plans in priority order. A plan groups the tasks that reach one outcome (`planni
 2. [AGENTDEV](plans/AGENTDEV.md): a development instance in a cloud session, and agents working on the suite over MCP as a person
 3. [SEEDSANDSAMPLES](plans/SEEDSANDSAMPLES.md): sample data and seeds in one table file format, edited in a grid, deployed with a version
 4. [SYNCDONE](plans/SYNCDONE.md): Sync's remaining work for long-term consistency (lower priority, not urgent)
-5. [CONTAINERS](plans/CONTAINERS.md): the four services in one Linux image under a host service, with a Windows ODBC proxy and Kerberos (needs review)
+5. [CONTAINERS](plans/CONTAINERS.md): the four services in images on one Linux base under a host service, with a Windows front, a Windows ODBC proxy and Kerberos, proved first by a spike (needs review)
 
 ## Parked
 

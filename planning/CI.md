@@ -113,6 +113,14 @@ reruns it once. A failure in the same test with `ArgumentOutOfRangeException` ma
   a message naming the run, or the missing run, when there's none. A snapshot or beta release doesn't need one.
 - **Getting the run:** the person cutting the release starts tier 3 on the commit by hand when no promotion run covered it.
 
+## The plan CONTAINERS
+
+The plan CONTAINERS (`planning/plans/CONTAINERS/DIRECTION.md`) removes SQLite as a state engine (CTRIMAGE-4) and the Windows runs of the four
+services' suites and the MSI jobs (CTRIMAGE-5). When those land, the work here that serves only them goes with them: CI-21, CI-22, CI-24, CI-27 and
+CI-44, the Windows and SQLite groups of CI-45, CI-P49 and the open design "Windows legs for projects with Windows-only code paths"; about 30 of the
+58 rows of `docs/ci-flakes.md` name Windows or SQLite. Until then they stay as they are. CI-28 (the wslc probe under a service account) matters more,
+since wslc becomes the production path on Windows; it belongs beside the spike (CTRIMAGE-1).
+
 ## Tasks
 
 | Task | What | Depends on | Size | Done when |

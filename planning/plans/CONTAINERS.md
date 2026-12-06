@@ -1,29 +1,32 @@
 # CONTAINERS
 
-The four services run from one Linux image under a small host service, the same way on Linux and on Windows; a Windows ODBC proxy and Kerberos
-sign-in cover what a Linux container cannot reach on its own (design: [CONTAINERS/DIRECTION.md](CONTAINERS/DIRECTION.md)).
+The four services run from images built on one Linux base image, one per service with its own user, under a small host service, the same way on
+Linux and on Windows; a Windows front keeps Windows sign-in, a Windows ODBC proxy and Kerberos sign-in cover what a Linux container cannot reach on
+its own (design: [CONTAINERS/DIRECTION.md](CONTAINERS/DIRECTION.md); phases: [CONTAINERS/PHASES.md](CONTAINERS/PHASES.md)).
 
-1. CTRIMAGE-1: check wslc for production use
-2. KERBEROS-1: check Kerberos from a keytab in a Linux container
-3. CTRIMAGE-2: one image for the four services
-4. CTRIMAGE-3: configuration on a host folder, data on volumes
-5. CTRIMAGE-4: SQLite removed as a state engine
-6. CTRIMAGE-5: the old install paths and Windows jobs removed
-7. CTRIMAGE-6: the programs renamed `dbdatakit-<service>`
-8. CTRHOST-1: the host service on Linux
-9. CTRHOST-2: the host service on Windows with wslc
-10. CTRHOST-3: the master key handed in by the host
-11. CTRSANDBOX-1: sandboxed runs started by the host service
-12. CTRSANDBOX-2: run folders on a shared volume, the relay for runs removed
-13. CTRHOST-4: upgrades by image, with a state backup
-14. CTRHOST-5: the host API versioned, other commands found through the console
-15. CTRHOST-6: the event log and the configuration, backup and log commands
-16. CTRSANDBOX-3: gVisor picked up on Linux when it is installed
-17. ODBCPROXY-1: the proxy's read-only protocol
-18. ODBCPROXY-2: the proxy as a paired Windows service, x64 and x86
-19. ODBCPROXY-3: the proxy's configuration published by the console
-20. ODBCPROXY-4: the Runner and the Gateway read through the proxy
-21. KERBEROS-2: a Kerberos account from a password
-22. KERBEROS-3: SQL Server, PostgreSQL and HTTP sign in with it
-23. KERBEROS-4: SMB file connections through libsmbclient
-24. CTRHOST-7: the waiting text copied into the protected files
+1. CTRIMAGE-1: phase 0, the proving spike
+2. CLOUDDEV-8: phase 1, the development instance on PostgreSQL
+3. CTRIMAGE-2: phase 1, the base image, the service images and the runtime image
+4. CTRIMAGE-6: phase 1, the programs renamed `dbdatakit-<service>`
+5. CTRIMAGE-3: phase 1, configuration on a host folder, a volume per service
+6. CTRIMAGE-4: phase 1, SQLite removed as a state engine
+7. CTRHOST-1: phase 1, the host service on Linux
+8. CTRHOST-3: phase 1, the endpoint per container and the key per service
+9. CTRSANDBOX-1: phase 1, sandboxed runs started by the host service
+10. CTRSANDBOX-2: phase 1, a folder per run, the relay for runs removed
+11. CTRHOST-2: phase 2, the host service on Windows with wslc
+12. APPHOSTING-5: phase 2, trusted proxies on the public listener
+13. CTRHOST-8: phase 2, the Windows front
+14. KERBEROS-2: phase 2, a Kerberos account from a password
+15. KERBEROS-3: phase 2, SQL Server, PostgreSQL and HTTP sign in with it
+16. KERBEROS-5: phase 2, Windows sign-in for people on Linux
+17. CTRIMAGE-5: phase 2, the old install paths and Windows jobs removed
+18. ODBCPROXY-1: phase 3, the proxy's read-only protocol
+19. ODBCPROXY-2: phase 3, the proxy as a paired Windows service, x64 and x86
+20. ODBCPROXY-3: phase 3, the proxy's configuration published by the console
+21. ODBCPROXY-4: phase 3, the Runner and the Gateway read through the proxy
+22. CTRHOST-4: phase 4, upgrades by image, with a way back
+23. CTRHOST-5: phase 4, the host API versioned, the call matrix, other commands through the console
+24. CTRHOST-6: phase 4, the event log and the configuration, backup and log commands
+25. CTRSANDBOX-3: phase 4, gVisor picked up on Linux when it is installed
+26. CTRHOST-7: phase 4, the waiting text copied into the protected files

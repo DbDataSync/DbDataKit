@@ -8,7 +8,9 @@ day folded in:
 - **Research on wslc as the production base on Windows**, made independently with web sources and the repository's own wslc code and CI.
 
 Each finding below is marked **settled** (the owner answered it), **change** (a change to a task or to the direction, to be written into the
-subjects once the owner agrees) or **open** (a question still to answer). Nothing here has been applied to the subjects yet.
+subjects once the owner agrees) or **open** (a question still to answer). The changes were applied to the subjects later the same day, with the
+owner's second set of answers (Windows sign-in kept, through an HTTP.sys front on Windows; SMB and ODBC writes reduced; certificates an open
+design); [PHASES.md](PHASES.md) lists what changed.
 
 ## Summary
 

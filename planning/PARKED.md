@@ -17,6 +17,8 @@ Excel PivotTables over semantic models, XMLA sign-in, Entra tokens for Power Que
 
 The protocols are low priority (owner, 2026-11-09), come in the order given below, and the Excel work needs the owner's Windows VM with Excel before
 any code that talks to Excel.
+Under the plan CONTAINERS, Windows (Negotiate) sign-in on these endpoints comes through the Windows front (CTRHOST-8) or a keytab on Linux
+(KERBEROS-5).
 
 ### MDX and XMLA for Excel PivotTables
 
@@ -228,10 +230,6 @@ decided when it is built, after scripts and compiled projects; first check that 
 
 rendering RDL files in the suite (Majorsilence Reporting, or FastReport if its spike fails); verifying the Flight SQL ODBC driver on a report server; published semantic views in semantic SQL. Known gaps: Majorsilence refuses matrices, gauges, sparklines, maps and `Lookup`, so a sample of real reports goes through its `rdl-doctor` and renders on Linux and Windows with pushed data before anything is promised; its own data providers stay off and code in a report (`<Code>`, `<Classes>`, `<CodeModules>`) is refused; the decompiled `ReportViewerCore` is not recommended (`docs/bi-tools-on-semantic-models.md` has the routes).
 
-## Upgrading an MSI-installed service from the console
-
-the console's upgrade applies to folder installs; an MSI install is swapped as a folder, which Windows Installer does not know about): MSI may come back; not near the list (owner, 2026-11-18).
-
 ## Console-started pairing
 
 For networks where a server cannot reach the console (low priority; the join by token works). Moved from INSTALLER's tasks.
@@ -243,6 +241,8 @@ For networks where a server cannot reach the console (low priority; the join by 
 ## Creating a service's login and database on request
 
 A convenience, parked: the administrator creates the login and database today, and `state grants` prints what is needed. Moved from TRUSTZONES' tasks.
+Under the plan CONTAINERS the host service can start a state container with a login per service (CTRHOST-1), which covers the case of a database
+server the suite runs itself; this item stays for an external server.
 
 **What.** Create the login and the database in one go on request: by default the suite creates nothing (the administrator does, `state grants`), but `state init --apply` of a service's command line and a screen of the console (a button on the service's state settings) create the login and its database when the person asks, through a temporary administrator connection string they give once; the string is used for that run only and never stored, and the generated password is stored as the service's secret and used by the service from then on. The screen is not a stored format, so it needs no row of `docs/ui-editors.md`. INSTALLER-21 writes the `state:` settings and keeps passing the password by secret reference
 

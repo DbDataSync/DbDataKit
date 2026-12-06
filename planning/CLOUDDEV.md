@@ -112,6 +112,7 @@ offers the running instance's MCP endpoints to the session through a development
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CLOUDDEV-4 | The preview, checked by hand: what is left of the task is the check in the Claude app. `start` prints the console's port for the preview and `DBDATAKIT_DEV_PUBLIC_URL` sets the console's public address (What exists today); the check finds out what the preview opens (a plain http or an https connection to the port, and its address), and CLOUDDEV-P15 decides what changes if it is plain http | none | S | by hand: the console's page in the preview of the Claude app, as the development administrator, with the development mode banner |
+| CLOUDDEV-8 | The development instance on PostgreSQL: `scripts/dev-instance.sh` gives each of the four services a database (or schema) and a login of its own on the cloud session's installed PostgreSQL, started automatically at session start (the work on another branch, merged or finished here), and on a developer's machine on `testenv`'s `postgres`; `docs/cloud-dev.md` says so in place of SQLite. It comes before SQLite leaves the state library (CTRIMAGE-4) | none | S | `scripts/tests/` start the development instance in a cloud session with PostgreSQL state for each service; `dev-instance.sh start` with no PostgreSQL reachable fails naming how to start it |
 
 ## Needs from other subjects
 

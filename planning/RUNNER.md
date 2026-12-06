@@ -47,7 +47,7 @@ way an unsandboxed version is allowed, labelled and audited.
 
 ## Needs from other subjects
 
-- INSTALLER-22: a Runner under the real Windows service in CI.
+- CTRSANDBOX-1: RUNNER-2 (limits) and RUNNER-3 (an account per task) are to be rewritten against runs the host service starts, whose limits and user are the container's; a `setuid` helper does not fit a service image with no root.
 
 ## Proposed decisions
 

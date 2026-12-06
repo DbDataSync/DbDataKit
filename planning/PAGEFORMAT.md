@@ -41,6 +41,10 @@ with a reused WYSIWYG editor, a server-side Store query, the portal home and cus
 
 ## Needs from other subjects
 
+- The plan CONTAINERS: every Gateway and Runner runs a Linux image built on one base image (CTRIMAGE-2), so PAGEFORMAT-12's export component
+  (release zips, the `-export` image, the Windows leg, the Windows fonts) becomes Chromium and fonts in the base image, with their licences, and
+  PAGEFORMAT-12 is to be rewritten that way.
+
 None.
 
 ## Proposed decisions
