@@ -39,6 +39,88 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
+### CTRIMAGE-P1: the test user may sign in at the domain controller, which is the spike's second machine (default, awaiting the owner)
+
+**Context.** The test-domain lab (`testenv/windows-domain/`) has two VMs, and `dc1`, the domain controller, is also the spike's second machine.
+`remote-check.ps1` runs there as an ordinary domain user. A domain controller lets only administrators and operators sign in at its screen.
+
+**Scenario.** The owner opens `dc1`'s screen and signs in as `LAB\spike-user`, then runs `C:\spike\remote-check.ps1 -Server spike.lab.test`.
+The sign-in works because the playbook added the group `spike-users` to "Allow log on locally" in the Default Domain Controllers Policy (it edits
+the policy's security template in SYSVOL and raises its version, since no cmdlet sets a user right in a policy).
+
+**Options.**
+
+1. As built (the default): the policy edit, only when a domain controller has the feature `spike_remote`.
+2. A third VM, `cli1` (Server Core member, 2 processors, 2 GB), as the second machine: a member lets domain users sign in, so no policy changes;
+   the lab takes 2 GB more and one more VM to start and snapshot. It is one line in `lab.conf` and no new code.
+3. Run `remote-check.ps1` on `dc1` as `LAB\Administrator`: no change, but S16 then reports an administrator's identity and groups, not an
+   ordinary user's.
+
+**Recommendation.** Option 1: it keeps the two-VM lab and an ordinary user's sign-in. Option 2 is the fallback if the edited policy misbehaves.
+
+### CTRIMAGE-P2: the lab installs SQL Server 2022 Developer (default, awaiting the owner)
+
+**Context.** The `sql_server` role downloads the Developer edition's installer from a fixed address. The address in `lab.conf`
+(`SQL_SERVER_INSTALLER_URL`) is SQL Server 2022's; the suite's current test engine in `testenv` is SQL Server 2025.
+
+**Scenario.** `lab.sh up` installs SQL Server 2022 Developer on `srv1`. To get 2025, the owner downloads the SQL Server 2025 Developer
+installer, sets `SQL_SERVER_INSTALLER` to its path and runs `lab.sh provision` on a fresh `srv1`; the role copies that installer instead.
+
+**Options.**
+
+1. As built (the default): 2022 by default, 2025 through `SQL_SERVER_INSTALLER`.
+2. 2025 by default: the default address changes to 2025's installer, once its address is known and checked on a run.
+
+**Recommendation.** Option 1 for the spike, which only needs a SQL Server with Windows authentication; option 2 when the lab's parts build CI
+runners, so they test the same engine as `testenv`.
+
+### CTRIMAGE-P3: the lab's image build installs Windows updates (default, awaiting the owner)
+
+**Context.** The evaluation ISO carries the Windows build it was released with. WSL 3.0.5 and wslc may need a newer cumulative update.
+
+**Scenario.** `lab.sh image` installs every pending Windows update in three rounds with a restart after each, which adds about an hour to each of
+the two images. With `WINDOWS_UPDATES=false` in `lab.conf`, the images take about 30 minutes each and run the ISO's build.
+
+**Options.**
+
+1. As built (the default): updates on.
+2. Updates off by default, on when the owner sets `WINDOWS_UPDATES=true`.
+
+**Recommendation.** Option 1: a patched server is what the spike's results are about, and the image is built rarely.
+
+### CTRIMAGE-P4: the lab's VMs boot with BIOS, without Secure Boot, a TPM or virtualization-based security (default, awaiting the owner)
+
+**Context.** Packer builds the images for BIOS boot, and the VMs have no virtual TPM. On UEFI with Secure Boot and a TPM, Windows Server 2025 turns
+on virtualization-based security, and Credential Guard on domain members, as many production servers have.
+
+**Scenario.** The spike runs on `srv1` with Credential Guard off. A difference that only appears with Credential Guard on (in how Windows holds a
+signed-in person's Kerberos keys, for S16) would not show in the lab.
+
+**Options.**
+
+1. As built (the default): BIOS, no TPM.
+2. UEFI with Secure Boot and a virtual TPM (OVMF and swtpm on the host, the Packer template's EFI settings, GPT partitions in
+   `autounattend.xml`). It adds two host packages and a boot step that is harder to automate, and it is a task of its own.
+
+**Recommendation.** Option 1 for the first run; option 2 as its own task if the spike's results from a production-like server differ from the
+lab's.
+
+### CTRIMAGE-P5: a change to the lab's files starts no product suite (default, awaiting the owner)
+
+**Context.** `scripts/affected.py` starts every product suite, with its engines, for a change under `testenv/`, and so do the product workflows'
+push filters. No suite reads `testenv/windows-domain/`; the repository checks read its README.
+
+**Scenario.** A pull request changes only `testenv/windows-domain/ansible/roles/wsl/tasks/main.yml`. Today the Pull request workflow runs every
+product's build, tests and engines for it. With option 2 it runs the repository checks only.
+
+**Options.**
+
+1. As built (the default): no change to CI; such a change runs every suite.
+2. `testenv/windows-domain/**` in `TIER1_ONLY` of `scripts/affected.py` and left out of the product workflows' `testenv/` path filters. It
+   changes CI's own files, so it is a task of the CI subject.
+
+**Recommendation.** Option 2, as a task of the CI subject.
+
 ## Shared areas touched
 
 - `dist/`, `testenv/`, `scripts/dev-instance.sh`, `DbDataKit.State*`, `DbDataKit.Hosting*`, `.github/workflows/`, `Shared/tests/DbDataKit.Sandbox.WslcProbe`.
