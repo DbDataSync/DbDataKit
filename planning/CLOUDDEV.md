@@ -124,6 +124,7 @@ offers the running instance's MCP endpoints to the session through a development
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
 | CLOUDDEV-4 | The preview, checked by hand: what is left of the task is the check in the Claude app. `start` prints the console's port for the preview and `DBDATAKIT_DEV_PUBLIC_URL` sets the console's public address (What exists today); the check finds out what the preview opens (a plain http or an https connection to the port, and its address), and CLOUDDEV-P15 decides what changes if it is plain http | none | S | by hand: the console's page in the preview of the Claude app, as the development administrator, with the development mode banner |
+| CLOUDDEV-9 | `docs/cloud-dev.md`: how a developer builds the images and starts them under the host service from a checkout, and what a cloud session cannot do (an `apt-get` in a build; Docker Hub pulls go through the mirror) | CTRHOST-1 | S | `check_docs_commands.py` passes, and the steps were run once and recorded in the task's report |
 
 ## Needs from other subjects
 
