@@ -9,7 +9,6 @@ namespace DbDataKit.Containers.Spike;
 /// <c>results.md</c>. A status is <c>pass</c>, <c>fail</c> (the check ran and what the plan needs did not hold), <c>measured</c> (the check
 /// records what it found and passes either way), <c>skipped</c> (with the reason) or <c>error</c> (the check could not run).
 /// </summary>
-[JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
 public sealed class CheckRecord
 {
     [JsonConstructor]
@@ -28,15 +27,15 @@ public sealed class CheckRecord
 
     public string Status { get; set; } = "pass";
 
-    public List<string> Reasons { get; } = [];
+    public List<string> Reasons { get; set; } = [];
 
-    public Dictionary<string, string> Measurements { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, string> Measurements { get; set; } = new(StringComparer.Ordinal);
 
-    public List<string> Details { get; } = [];
+    public List<string> Details { get; set; } = [];
 
     public DateTimeOffset At { get; set; } = DateTimeOffset.UtcNow;
 
-    public string Machine { get; } = Environment.MachineName;
+    public string Machine { get; set; } = Environment.MachineName;
 
     [JsonIgnore]
     public bool Passed => Status is "pass" or "measured" or "skipped";

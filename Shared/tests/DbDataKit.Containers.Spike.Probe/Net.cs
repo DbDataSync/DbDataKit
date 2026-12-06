@@ -15,10 +15,9 @@ internal static class Net
     {
         var timeout = TimeSpan.FromMilliseconds(options.Int("timeout-ms", 3000));
         var send = options.Get("send");
-        var results = new JsonArray();
-        foreach (var target in options.Words)
-            results.Add(await ConnectAsync(target, send, timeout));
-        return new JsonObject { ["results"] = results };
+        // all at once, so a scan of many ports takes one timeout rather than one per port; the answers keep the order of the words
+        var answers = await Task.WhenAll(options.Words.Select(target => ConnectAsync(target, send, timeout)));
+        return new JsonObject { ["results"] = new JsonArray(answers.Select(a => (JsonNode)a).ToArray()) };
     }
 
     private static async Task<JsonObject> ConnectAsync(string target, string? send, TimeSpan timeout)

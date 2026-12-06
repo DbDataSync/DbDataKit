@@ -201,7 +201,9 @@ function Install-Spike($s) {
         }
     }
     $settings | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 (Join-Path $Data 'spike.json')
-    $token = [Convert]::ToBase64String((New-Object byte[] 32 | ForEach-Object { [byte](Get-Random -Maximum 256) }))
+    $bytes = New-Object byte[] 32
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    $token = [Convert]::ToBase64String($bytes)
     Set-Content -NoNewline -Encoding ASCII (Join-Path $Data 'control.token') $token
 
     Say "== The service $ServiceName under $Account, started at boot"
@@ -215,10 +217,12 @@ function Install-Spike($s) {
     icacls (Join-Path $Data 'control.token') /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' "${Account}:R" | Out-Null
     icacls $Data | Out-Host
 
-    Say '== URL reservations for HTTP.sys'
+    Say '== URL reservations for HTTP.sys, for the service account by its SID'
+    $sid = (New-Object Security.Principal.NTAccount $Account).Translate([Security.Principal.SecurityIdentifier]).Value
     foreach ($url in "http://+:$($ports.FrontHttp)/", "https://+:$($ports.FrontHttps)/", "http://localhost:$($ports.Control)/") {
         netsh http delete urlacl url=$url 2>&1 | Out-Null
-        netsh http add urlacl url=$url user=$Account | Out-Host
+        netsh http add urlacl url=$url "sddl=D:(A;;GX;;;$sid)" | Out-Host
+        if ($LASTEXITCODE) { throw "netsh could not reserve $url for $Account ($LASTEXITCODE)" }
     }
 
     Say "== The front's certificate on port $($ports.FrontHttps)"

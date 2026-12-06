@@ -28,6 +28,9 @@ public sealed class SpikeSession : BackgroundService
     public const string VolumeB = "spike-vol-b";
     public const string SharedVolume = "spike-shared";
 
+    // HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS), which wslc answers for a network or a volume whose name the session has
+    private const int AlreadyExists = unchecked((int)0x800700B7);
+
     private readonly SpikeSettings settings;
     private readonly ILogger log;
     private readonly object gate = new();
@@ -86,7 +89,25 @@ public sealed class SpikeSession : BackgroundService
         };
         try
         {
-            await Task.Run(() => StartSession(first: true), stop);
+            // A session an earlier process left behind (one that was killed) keeps its name for a while, and a new session of that name is
+            // refused as existing; the service tries again for three minutes and records how long it waited.
+            var waited = Stopwatch.StartNew();
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    await Task.Run(() => StartSession(first: true), stop);
+                    start["startAttempts"] = attempt;
+                    start["waitedForTheSessionMs"] = waited.ElapsedMilliseconds;
+                    break;
+                }
+                catch (Exception e) when (IsWslc(e) && waited.Elapsed < TimeSpan.FromMinutes(3))
+                {
+                    if (attempt == 1) start["firstStartError"] = $"0x{e.HResult:X8} {e.Message.Trim()}";
+                    log.LogWarning(e, "The wslc session did not start (attempt {Attempt}); trying again.", attempt);
+                    await Task.Delay(TimeSpan.FromSeconds(5), stop);
+                }
+            }
             start["sessionStartMs"] = LastStartMs;
             start["sessionStarted"] = LastStarted;
             start["found"] = FoundAtStart;
@@ -241,9 +262,18 @@ public sealed class SpikeSession : BackgroundService
         if (!Current.GetNetworks().Any(n => n.Name == NetworkName))
             Current.CreateNetwork(new NetworkSettings(NetworkName));
         var images = settings.Images;
-        CreateVolume(VolumeA, images.ServiceAUid, images.ServicesGid);
-        CreateVolume(VolumeB, images.ServiceBUid, images.ServicesGid);
-        CreateVolume(SharedVolume, images.ServiceAUid, images.ServicesGid);
+        foreach (var (name, uid) in new[] { (VolumeA, images.ServiceAUid), (VolumeB, images.ServiceBUid), (SharedVolume, images.ServiceAUid) })
+        {
+            try
+            {
+                CreateVolume(name, uid, images.ServicesGid);
+            }
+            catch (Exception e) when (IsWslc(e))
+            {
+                // a container that mounts the volume fails with wslc's own words; the log keeps why the volume was not made
+                log.LogWarning(e, "The volume {Volume} was not made.", name);
+            }
+        }
     }
 
     /// <summary>Makes a VHD volume owned by a user and group, unless the session already has one of that name; returns the time it took, or -1.</summary>
@@ -255,7 +285,7 @@ public sealed class SpikeSession : BackgroundService
             Current.CreateVhdVolume(new VhdOptions(name, sizeBytes, VhdType.Dynamic) { Owner = new VhdOwner { Uid = (uint)uid, Gid = (uint)gid } });
             return watch.ElapsedMilliseconds;
         }
-        catch (Exception e) when (IsWslc(e) && e.Message.Contains("exist", StringComparison.OrdinalIgnoreCase))
+        catch (Exception e) when (IsWslc(e) && (e.HResult == AlreadyExists || e.Message.Contains("exist", StringComparison.OrdinalIgnoreCase)))
         {
             return -1;
         }

@@ -17,7 +17,7 @@ for image in dbdatakit-spike-base:1 dbdatakit-spike-service-a:1 dbdatakit-spike-
   echo "== $image (USER '$(docker image inspect -f '{{.Config.User}}' "$image")')"
   docker run --rm "$image" sh -c 'id; spike-probe time'
 done
-docker run --rm dbdatakit-spike-service-a:1 sh -c 'command -v kinit ktutil kvno klist ldapsearch'
+docker run --rm dbdatakit-spike-service-a:1 sh -c 'for tool in kinit ktutil kvno klist ldapsearch; do command -v $tool || echo "missing: $tool"; done'
 
 mkdir -p "$(dirname "$output")"
 docker save -o "$output" dbdatakit-spike-base:1 dbdatakit-spike-service-a:1 dbdatakit-spike-service-b:1 dbdatakit-spike-run:1
