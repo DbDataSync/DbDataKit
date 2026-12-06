@@ -33,7 +33,7 @@ The plan is proved when each of these holds, or its failure has a recorded way a
 - A **second domain-joined Windows machine** on the same network, with PowerShell and a browser, for the checks from another machine.
 - A **service account** with a known password and AES enabled (`msDS-SupportedEncryptionTypes` = 24), for the Kerberos checks.
 - Optional, each check is skipped when its setting is empty: a **SQL Server** with Windows authentication and a login for the service account; a
-  **PostgreSQL** with GSSAPI; an **IIS site** with Windows authentication; an **SSAS** instance with an ODBC driver for it (ODBCPROXY-P1).
+  **PostgreSQL** with GSSAPI; an **IIS site** with Windows authentication.
 - Optional: a **Linux machine** with Docker, to run the container checks (5) under Docker against the same domain.
 
 ## The spike package
@@ -88,15 +88,16 @@ to a file of its own; `results.md` lists them for a person.
 | S16 | The front with Windows sign-in, from the second machine: Kerberos with the signed-in user, the user principal name and group SIDs passed to the container; NTLM when the address is not in the intranet zone | yes | no |
 | S17 | The front's throughput from the second machine: a 1 GB download and an HTTP/2 gRPC stream, through the front and to a published port directly | no | in part (from the same machine) |
 | S18 | The client address a container sees on a port published directly by wslc, from the second machine | no | no |
-| S19 | A keytab made from the service account's password in a container (AES only), `kinit -k`, and the ticket's encryption type | yes | no |
-| S20 | With that ticket, from .NET in the container: SQL Server with integrated security, PostgreSQL with GSSAPI, `HttpClient` Negotiate to the IIS site, an LDAP GSSAPI bind reading a user's `tokenGroups` | yes | no |
-| S21 | A Negotiate endpoint in a container accepting a person's ticket for `HTTP/<name>` registered on the service account, from the keytab, with the groups read from LDAP | yes | no |
-| S22 | An ODBC driver for SSAS on the host, read from a container through the host loopback (MDX, DAX and a DMV query), when the owner names one | yes | no |
-| S23 | S19 to S21 repeated under Docker on Linux (`linux-check.sh`) | yes | no |
+| S19 | A keytab made from the service account's password in a container (AES only), `kinit -k`, and the ticket's encryption type | yes | under Docker, against Samba AD |
+| S20 | With that ticket, from .NET in the container: SQL Server with integrated security, PostgreSQL with GSSAPI, `HttpClient` Negotiate to the IIS site, an LDAP GSSAPI bind reading a user's `tokenGroups` | yes | in part: under Docker, against Samba AD, with PostgreSQL, HTTP Negotiate and LDAP (not SQL Server) |
+| S21 | A Negotiate endpoint in a container accepting a person's ticket for `HTTP/<name>` registered on the service account, from the keytab, with the groups read from LDAP | yes | under Docker, against Samba AD |
+| S23 | S19 to S21 repeated under Docker on Linux (`linux-check.sh`) | yes | against Samba AD |
 | S24 | The soak: the containers' health every minute, the clock difference between the container and Windows, and the session's memory, for as long as the owner leaves it | no | no |
 
 S17's gRPC stream is gRPC's framing over HTTP/2 with `grpc-status` in the trailers, without generated code: it shows what gRPC needs of the path
 (HTTP/2 end to end, streaming, trailers). Flight SQL through the front is tried by CTRHOST-8 in its own tests.
+
+SSAS is not a check of the spike: the ODBC proxy reads it with ADOMD.NET, and ODBCPROXY-5 tests that itself.
 
 ## How CI runs it
 
@@ -105,7 +106,14 @@ skips the rest naming why. The same job publishes the spike package's zip as an 
 
 The images are built by a job on Linux with Docker (`spike-images`), saved to one file, and loaded into the wslc session by the spike's service; the
 Windows job (`spike`) makes the package, runs `spike.ps1 install`, `run`, `collect` and `remove` with `-NoDomain`, and publishes the package
-(`dbdatakit-spike`) and the results (`dbdatakit-spike-results`). Both jobs run whenever the Sandbox wslc check runs, for a change to the sandbox's
+(`dbdatakit-spike`) and the results (`dbdatakit-spike-results`).
+
+The Linux job also runs the Kerberos checks S19 to S21 in the first service image against a domain: testenv's profile `samba-ad`, Samba 4 as an
+Active Directory domain controller (realm `DBKIT.TEST`, `docs/testing-environment.md`). It starts the DC and a PostgreSQL beside it that signs in
+with GSSAPI only (`testenv/samba-ad/postgres-gss.sh`), then runs `linux-check.sh` against them, as the owner runs it against the test domain. A
+person, `ana`, signs in from the container to the Negotiate endpoint with her own ticket. Its records are the artifact `spike-linux-results`. SQL
+Server is not tried there: SQL Server on Linux signs in with Active Directory only after a keytab and `mssql-conf` setup of its own, which this
+check does not need to prove the keytab and the ticket. Both jobs run whenever the Sandbox wslc check runs, for a change to the sandbox's
 files or the spike's.
 
 ## What CI found (no domain)
@@ -163,7 +171,6 @@ not against Active Directory.
 - Whether the front carries the Gateway's Flight SQL, or Flight SQL is published directly (CTRHOST-8).
 - Whether the session must be restarted or recreated by the host service after a WSL update, and how the host service learns of it (CTRHOST-2).
 - How much memory the session needs for the four services and the runs, and whether a container's memory has to be watched by the host service.
-- Whether SSAS goes through the proxy by ODBC or ADOMD.NET (ODBCPROXY-P1).
 - Kerberos and Windows sign-in on Linux (KERBEROS-2, KERBEROS-3, KERBEROS-5).
 
 The session that receives `results.zip` writes the results into [DIRECTION.md](DIRECTION.md) and changes the tasks they decide.

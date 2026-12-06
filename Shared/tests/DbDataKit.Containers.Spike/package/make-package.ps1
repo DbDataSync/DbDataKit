@@ -17,7 +17,7 @@ if (Test-Path $Out) { Remove-Item $Out -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $Out 'images') | Out-Null
 dotnet publish $project -c Release -r win-x64 --self-contained -o (Join-Path $Out 'bin')
 if ($LASTEXITCODE) { throw "dotnet publish failed ($LASTEXITCODE)" }
-foreach ($file in 'spike.ps1', 'spike.settings.psd1', 'remote-check.ps1', 'linux-check.sh', 'README.md') { Copy-Item (Join-Path $PSScriptRoot $file) $Out }
+foreach ($file in 'spike.ps1', 'spike.settings.psd1', 'remote-check.ps1', 'linux-check.sh', 'linux-results.py', 'README.md') { Copy-Item (Join-Path $PSScriptRoot $file) $Out }
 Copy-Item (Join-Path $PSScriptRoot 'images\*') (Join-Path $Out 'images')
 Copy-Item $Images (Join-Path $Out 'images\spike-images.tar')
 Get-ChildItem $Out | Format-Table Name, Length -AutoSize | Out-Host

@@ -158,11 +158,13 @@ jobs:
       - name: The spike's Kerberos checks against it (S19, S20, S21 in a container)
         run: |
           eval "$(testenv/testenv.sh env)"
+          # a PostgreSQL beside the DC that signs in with GSSAPI only, for S20
+          testenv/samba-ad/postgres-gss.sh
           printf '%s\n' "$DBDATAKIT_TEST_SAMBA_AD_PASSWORD" > "$RUNNER_TEMP/samba-ad-password"
           Shared/tests/DbDataKit.Containers.Spike/package/linux-check.sh --realm "$DBDATAKIT_TEST_SAMBA_AD_REALM" --domain "$DBDATAKIT_TEST_SAMBA_AD_DOMAIN" \
             --account "$DBDATAKIT_TEST_SAMBA_AD_SERVICE_ACCOUNT" --spn-host "$DBDATAKIT_TEST_SAMBA_AD_SPN_HOST" --network "$DBDATAKIT_TEST_SAMBA_AD_NETWORK" \
             --kdc "$DBDATAKIT_TEST_SAMBA_AD_DC_NAME" --ldap-server "$DBDATAKIT_TEST_SAMBA_AD_DC_NAME" --password-file "$RUNNER_TEMP/samba-ad-password" \
-            --user "$DBDATAKIT_TEST_SAMBA_AD_USER" --user-password-file "$RUNNER_TEMP/samba-ad-password"
+            --user "$DBDATAKIT_TEST_SAMBA_AD_USER" --user-password-file "$RUNNER_TEMP/samba-ad-password" --pg pg.dbkit.test --pg-user "$DBDATAKIT_TEST_SAMBA_AD_SERVICE_ACCOUNT"
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:
@@ -174,7 +176,9 @@ jobs:
         run: docker logs dbkit-test-samba-ad 2>&1 | tail -80
       - name: Stop the test domain controller
         if: ${{ always() }}
-        run: testenv/testenv.sh down
+        run: |
+          testenv/samba-ad/postgres-gss.sh down
+          testenv/testenv.sh down
 
   # The spike package, and its checks that need no domain: spike.ps1 install, run, collect and remove. The runner has no domain, no second machine
   # and no restart, so S03, S16, S18 to S24 do not run here (package/README.md).

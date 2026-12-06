@@ -28,7 +28,6 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.WSL.Containers" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
-    <PackageReference Include="System.Data.Odbc" />
     <PackageReference Include="Yarp.ReverseProxy" />
     <!-- the header the front signs and the container checks, and the options both programs read: one source for both -->
     <Compile Include="..\DbDataKit.Containers.Spike.Probe\FrontHeader.cs" Link="FrontHeader.cs" />

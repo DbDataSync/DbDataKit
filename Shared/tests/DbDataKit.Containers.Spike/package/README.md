@@ -14,7 +14,7 @@ The spike is a test: nothing in it is used by the suite's services. `.\spike.ps1
 - A service account in the test domain with a password you know and AES enabled (`msDS-SupportedEncryptionTypes` = 24), and an SPN for the front's
   host name registered on it: `setspn -S HTTP/spike.test.example.com svc-dbdatakit`. The name must resolve to the spike machine.
 - Optional, each check is skipped when its setting is empty: a SQL Server with a login for the service account, a PostgreSQL with GSSAPI, an IIS
-  site with Windows authentication, an SSAS instance with an ODBC driver for it on the spike machine, and a Linux machine with Docker.
+  site with Windows authentication, and a Linux machine with Docker.
 
 ## Steps
 
@@ -113,7 +113,6 @@ Each check writes a record with one of these results:
 | S19 | A keytab made from the service account's password in a container, `kinit -k`, and the ticket's encryption type | `run` |
 | S20 | With that ticket from .NET in the container: SQL Server, PostgreSQL, HTTP Negotiate, LDAP `tokenGroups` | `run` |
 | S21 | A Negotiate endpoint in a container accepting a person's ticket for `HTTP/<SpnHost>`, with groups from LDAP | `run`, `remote-check.ps1` |
-| S22 | An ODBC driver for SSAS on the host, read from a container through host loopback | `run` |
 | S23 | S19 to S21 under Docker on Linux | `linux-check.sh` |
 | S24 | The soak: health, clock difference and memory, every minute | `soak`, `collect` |
 
@@ -141,7 +140,9 @@ Each check writes a record with one of these results:
 The workflow "Sandbox wslc check" (`sandbox-wslc.yml`) runs the spike on GitHub's Windows Server 2025 runner. It builds the images on Linux, makes
 the package, and runs `spike.ps1 install -NoDomain`, `run -NoDomain`, `collect` and `remove`. The runner has no domain and no second machine, so
 S03, S16, S18 to S23 and the soak do not run there. The run's artifacts hold the package (`dbdatakit-spike`) and the results
-(`dbdatakit-spike-results`). The package to send to a test domain is that artifact.
+(`dbdatakit-spike-results`). The package to send to a test domain is that artifact. A Linux job of the same workflow runs `linux-check.sh` against
+a Samba AD domain controller (testenv's profile `samba-ad`), so S19, S20 (PostgreSQL, HTTP and LDAP) and S21 run on every run; its records are
+the artifact `spike-linux-results`.
 
 ## Building the package yourself
 

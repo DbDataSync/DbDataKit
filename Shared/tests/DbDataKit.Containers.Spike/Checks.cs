@@ -52,7 +52,6 @@ public sealed class Checks(SpikeSettings settings, SpikeSession session, ILogger
                 case "S14": await S14(record); break;
                 case "S19": await S19AndS20(record, arguments); break;
                 case "S21": await S21(record); break;
-                case "S22": await S22(record); break;
                 case "S24": S24(record); break;
                 default: record.Error($"The service runs no check {id}."); break;
             }
@@ -576,32 +575,6 @@ public sealed class Checks(SpikeSettings settings, SpikeSession session, ILogger
         r.Detail("The endpoint stays up until the service stops; remote-check.ps1 signs in to it from the second machine (S21.remote).");
         GC.KeepAlive(server);
         r.Measured();
-    }
-
-    private async Task S22(CheckRecord r)
-    {
-        var domain = settings.Domain;
-        if (domain.OdbcConnectionString.Length == 0)
-        {
-            r.Skip("no ODBC connection string for SSAS in the settings (OdbcConnectionString)");
-            return;
-        }
-        var any = false;
-        foreach (var kind in new[] { "mdx", "dax", "dmv" })
-        {
-            var query = kind switch { "mdx" => domain.SsasMdx, "dax" => domain.SsasDax, _ => domain.SsasDmv };
-            if (query.Length == 0)
-            {
-                r.Measure(kind, "no query in the settings");
-                continue;
-            }
-            var tcp = await Probe(r, A, TimeSpan.FromMinutes(2), "tcp", $"{settings.HostLoopbackName}:{settings.Ports.HostLoopback}", "--send", $"ODBC {kind}", "--timeout-ms", "90000");
-            var answer = Parse(S(tcp, "results.0.answer"));
-            r.Measure(kind, answer is null ? "no answer: " + S(tcp, "results.0.error") : answer.ToJsonString());
-            r.Require(Ok(answer), $"the {kind} query answers through the host's ODBC driver");
-            any = true;
-        }
-        if (!any) r.Skip("no SSAS query in the settings");
     }
 
     private void S24(CheckRecord r)

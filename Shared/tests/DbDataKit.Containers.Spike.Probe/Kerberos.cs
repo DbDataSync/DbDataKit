@@ -23,6 +23,7 @@ namespace DbDataKit.Containers.Spike.Probe;
 /// was given (SQL Server, PostgreSQL, HTTP, LDAP), each as a child process, since the GSSAPI library reads <c>KRB5_CONFIG</c> and
 /// <c>KRB5CCNAME</c> from the process environment and .NET does not change that environment for code already running.</item>
 /// <item><c>kerberos sql | pg | http | ldap</c>: one sign-in with the ticket cache the environment names.</item>
+/// <item><c>kerberos as-user</c>: a person signs in with their password and opens a URL with their ticket, as a browser on a domain machine does.</item>
 /// <item><c>kerberos negotiate-serve</c>: an HTTP endpoint that accepts a person's ticket for the SPN from the keytab (<c>KRB5_KTNAME</c>) and
 /// reads their groups from LDAP.</item>
 /// </list>

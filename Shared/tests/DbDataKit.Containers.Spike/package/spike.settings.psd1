@@ -27,10 +27,4 @@
     PostgresUser          = ''          # the PostgreSQL role the service account maps to; empty: the account name
     IisUrl                = ''          # an address on an IIS site with Windows authentication, such as 'http://web.test.example.com/'
     LdapUser              = ''          # the account whose groups LDAP is asked for; empty: the service account
-
-    # SSAS through an ODBC driver on this machine, read from a container through host loopback (S22); empty: skipped
-    OdbcConnectionString  = ''          # such as 'Driver={<the driver's name>};Server=ssas.test.example.com;...'
-    SsasMdx               = ''          # an MDX query, such as 'SELECT [Measures].DefaultMember ON 0 FROM [Model]'
-    SsasDax               = ''          # a DAX query, such as 'EVALUATE ROW("x", 1)'
-    SsasDmv               = 'SELECT * FROM $SYSTEM.DISCOVER_SESSIONS'
 }

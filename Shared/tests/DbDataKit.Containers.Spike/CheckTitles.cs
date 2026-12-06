@@ -26,7 +26,6 @@ public static class CheckTitles
         ["S19"] = "A keytab made from the service account's password in a container, kinit -k, and the ticket's encryption type",
         ["S20"] = "With that ticket from .NET in the container: SQL Server, PostgreSQL, HTTP Negotiate, LDAP tokenGroups",
         ["S21"] = "A Negotiate endpoint in a container accepting a person's ticket for HTTP/<name>, with groups from LDAP",
-        ["S22"] = "An ODBC driver for SSAS on the host, read from a container through host loopback",
         ["S23"] = "S19 to S21 under Docker on Linux",
         ["S24"] = "The soak: health, clock difference and memory, every minute",
     };

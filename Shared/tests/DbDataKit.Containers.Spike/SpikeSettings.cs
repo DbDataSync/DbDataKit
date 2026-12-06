@@ -135,13 +135,6 @@ public sealed record SpikeDomain
 
     public string LdapUser { get; init; } = "";
 
-    public string OdbcConnectionString { get; init; } = "";
-
-    public string SsasMdx { get; init; } = "";
-
-    public string SsasDax { get; init; } = "";
-
-    public string SsasDmv { get; init; } = "";
 
     [JsonIgnore]
     public string EffectiveRealm => Realm.Length > 0 ? Realm.ToUpperInvariant() : Domain.ToUpperInvariant();

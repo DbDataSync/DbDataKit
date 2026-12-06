@@ -55,7 +55,6 @@ $Titles = [ordered]@{
     S19 = "A keytab made from the service account's password in a container, kinit -k, and the ticket's encryption type"
     S20 = 'With that ticket from .NET in the container: SQL Server, PostgreSQL, HTTP Negotiate, LDAP tokenGroups'
     S21 = "A Negotiate endpoint in a container accepting a person's ticket for HTTP/<name>, with groups from LDAP"
-    S22 = 'An ODBC driver for SSAS on the host, read from a container through host loopback'
     S23 = 'S19 to S21 under Docker on Linux'
     S24 = 'The soak: health, clock difference and memory, every minute'
 }
@@ -197,7 +196,7 @@ function Install-Spike($s) {
         domain = [ordered]@{
             domain = $s.Domain; realm = $s.Realm; serviceAccount = $s.ServiceAccount; serviceAccountKvno = $s.ServiceAccountKvno; spnHost = $s.SpnHost
             salt = $s.Salt; sqlServer = $s.SqlServer; postgresHost = $s.PostgresHost; postgresDatabase = $s.PostgresDatabase; postgresUser = $s.PostgresUser
-            iisUrl = $s.IisUrl; ldapUser = $s.LdapUser; odbcConnectionString = $s.OdbcConnectionString; ssasMdx = $s.SsasMdx; ssasDax = $s.SsasDax; ssasDmv = $s.SsasDmv
+            iisUrl = $s.IisUrl; ldapUser = $s.LdapUser
         }
     }
     $settings | ConvertTo-Json -Depth 5 | Set-Content -Encoding UTF8 (Join-Path $Data 'spike.json')
@@ -372,7 +371,7 @@ function Invoke-Run($s) {
             Check 'S19' @{} $plain
             $plain = $null
         }
-        foreach ($id in 'S21', 'S22') { Check $id }
+        Check 'S21'
     }
 
     Say ''
