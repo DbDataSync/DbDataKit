@@ -1,0 +1,35 @@
+# The container spike's base image: ASP.NET Core's runtime, MIT Kerberos (kinit, klist, ktutil, kvno and the GSSAPI library), the SASL GSSAPI
+# module and the LDAP client, the probe (spike-probe) in /opt/spike-probe, and the users of the two service images (10101 and 10102, in the group
+# 10100). Built from the root of the repository (build-images.sh):
+#   docker build -f Shared/tests/DbDataKit.Containers.Spike/package/images/Dockerfile.base -t dbdatakit-spike-base:1 .
+# The packages (APT_PACKAGES) are installed by scripts/apt-install.sh from the build context's .apt-archives/spike-base when CI saved them there
+# (.github/actions/apt-cache fills it from the stage apt-archives below), and from the package mirror with retries otherwise.
+# docs/ci-lessons.md, "Package mirror outages".
+ARG RUNTIME_BASE=mcr.microsoft.com/dotnet/aspnet:10.0
+ARG APT_PACKAGES="krb5-user libsasl2-modules-gssapi-mit ldap-utils"
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS probe
+WORKDIR /src
+COPY Directory.Build.props Directory.Packages.props global.json ./
+COPY Shared/Directory.Build.props Shared/global.json Shared/
+COPY Shared/tests/Directory.Build.props Shared/tests/
+COPY Shared/tests/DbDataKit.Containers.Spike.Probe Shared/tests/DbDataKit.Containers.Spike.Probe
+RUN rm -rf Shared/tests/DbDataKit.Containers.Spike.Probe/bin Shared/tests/DbDataKit.Containers.Spike.Probe/obj \
+ && dotnet publish Shared/tests/DbDataKit.Containers.Spike.Probe -c Release -r linux-x64 --self-contained false -o /probe
+
+# The saved packages, as files: `docker build -f <this file> --target apt-archives --output type=local,dest=.apt-archives/spike-base .`
+FROM ${RUNTIME_BASE} AS apt-fill
+ARG APT_PACKAGES
+RUN --mount=type=bind,source=scripts/apt-install.sh,target=/tmp/apt-install.sh bash /tmp/apt-install.sh --fill /out $APT_PACKAGES
+FROM scratch AS apt-archives
+COPY --from=apt-fill /out /
+
+FROM ${RUNTIME_BASE}
+ARG APT_PACKAGES
+# the whole build context is mounted, not copied: the saved packages are no layer of the image, and a context without them is not an error
+RUN --mount=type=bind,target=/ctx bash /ctx/scripts/apt-install.sh --archives /ctx/.apt-archives/spike-base --clean $APT_PACKAGES \
+ && groupadd -g 10100 spike-services \
+ && useradd -u 10101 -g 10100 -M -d /nonexistent -s /usr/sbin/nologin spike-svc-a \
+ && useradd -u 10102 -g 10100 -M -d /nonexistent -s /usr/sbin/nologin spike-svc-b
+COPY --from=probe --chmod=0755 /probe/ /opt/spike-probe/
+ENV PATH="/opt/spike-probe:${PATH}" DOTNET_ROOT=/usr/share/dotnet HOME=/tmp

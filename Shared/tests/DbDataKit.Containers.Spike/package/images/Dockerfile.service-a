@@ -1,0 +1,4 @@
+# The first service image of the spike: the base with its own user, so its container runs as 10101 (wslc runs a container as its image's USER).
+ARG BASE=dbdatakit-spike-base:1
+FROM ${BASE}
+USER 10101:10100

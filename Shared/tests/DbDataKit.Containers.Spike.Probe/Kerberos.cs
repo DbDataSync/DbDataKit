@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.DirectoryServices.Protocols;
 using System.Net;
 using System.Security.Claims;
-using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authentication.Negotiate;
@@ -285,7 +284,7 @@ internal static class Kerberos
             if (found.Entries.Count == 0) return new JsonObject { ["ok"] = false, ["error"] = $"no entry with sAMAccountName {user} under {naming}" };
             var dn = found.Entries[0].DistinguishedName;
             var groups = (SearchResponse)ldap.SendRequest(new SearchRequest(dn, "(objectClass=*)", SearchScope.Base, "tokenGroups"));
-            var sids = groups.Entries[0].Attributes["tokenGroups"]?.GetValues(typeof(byte[])).Cast<byte[]>().Select(Sid).ToList() ?? [];
+            var sids = groups.Entries[0].Attributes["tokenGroups"]?.GetValues(typeof(byte[])).Cast<byte[]>().Select(Sids.ToText).ToList() ?? [];
             return new JsonObject
             {
                 ["ok"] = sids.Count > 0,
@@ -302,16 +301,6 @@ internal static class Kerberos
     }
 
     private static string Escape(string value) => Regex.Replace(value, @"[\\*()\0]", m => "\\" + ((int)m.Value[0]).ToString("x2", System.Globalization.CultureInfo.InvariantCulture));
-
-    /// <summary>A binary SID as text: revision, a 48-bit authority (big-endian), then 32-bit sub-authorities (little-endian).</summary>
-    internal static string Sid(byte[] value)
-    {
-        long authority = 0;
-        for (var i = 2; i < 8; i++) authority = (authority << 8) | value[i];
-        var text = new StringBuilder($"S-{value[0]}-{authority}");
-        for (var i = 0; i < value[1]; i++) text.Append('-').Append(BitConverter.ToUInt32(value, 8 + i * 4));
-        return text.ToString();
-    }
 
     /// <summary>
     /// <c>/whoami</c>, behind Negotiate: the person's name, how they signed in, and their groups as role claims, which the Negotiate handler reads
