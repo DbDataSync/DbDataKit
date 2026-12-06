@@ -8,7 +8,7 @@ import check_program_names as check  # noqa: E402
 
 # the old names, spelled so that this file is not a hit if its exemption is removed
 GATEWAY = "dbdata" + "gateway"
-CONSOLE = "dbdata" + "kit"
+CONSOLE = "dbdatakit-console".removesuffix("-console")
 RUNNER = "dbdata" + "runner"
 
 
