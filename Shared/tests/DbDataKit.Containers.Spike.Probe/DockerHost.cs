@@ -67,6 +67,8 @@ internal static class HostCheck
             Json["raw"] = raw.ToString();
         }
 
+        public void Progress(string step) => Console.Error.WriteLine($"{DateTimeOffset.UtcNow:HH:mm:ss.fff} S25: {step}");
+
         public void Error(Exception e)
         {
             Json["status"] = "error";
@@ -103,13 +105,35 @@ internal sealed class DockerHostContainers(string rootImage) : IHostContainers
     public Task<IHostProcess> StartProcessAsync(string container, IReadOnlyList<string> command) =>
         Task.FromResult<IHostProcess>(new DockerProcess(["exec", "-i", container, .. command]));
 
-    public Task<IHostProcess> StartContainerAsync(string name, string image, IReadOnlyList<HostVolume> volumes, IReadOnlyList<string> init)
+    public async Task<HostExec> ExecAsync(string container, IReadOnlyList<string> command, byte[]? input, TimeSpan timeout)
+    {
+        await using var process = new DockerProcess(["exec", "-i", container, .. command]);
+        return await HostExec.RunAsync(process, input, timeout);
+    }
+
+    public async Task<IHostProcess> StartContainerAsync(string name, string image, IReadOnlyList<HostVolume> volumes, IReadOnlyList<string> init)
     {
         var arguments = new List<string> { "run", "-i", "--name", name, "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "-w", "/tmp" };
         foreach (var volume in volumes) arguments.AddRange(["-v", $"{volume.Name}:{volume.Path}{(volume.ReadOnly ? ":ro" : "")}"]);
         arguments.Add(image);
         arguments.AddRange(init);
-        return Task.FromResult<IHostProcess>(new DockerProcess(arguments));
+        var process = new DockerProcess(arguments);
+        // docker run returns nothing when the container runs: the host waits for it, as wslc's start does
+        var watch = Stopwatch.StartNew();
+        while (watch.Elapsed < TimeSpan.FromSeconds(30))
+        {
+            try
+            {
+                if ((await Docker(["inspect", "-f", "{{.State.Running}}", name])).Trim() == "true") return process;
+            }
+            catch (InvalidOperationException)
+            {
+                // not made yet
+            }
+            await Task.Delay(50);
+        }
+        await process.DisposeAsync();
+        throw new InvalidOperationException($"The container {name} did not start within 30 seconds: {process.Errors}");
     }
 
     public Task RemoveContainerAsync(string name) => Docker(["rm", "-f", name]);

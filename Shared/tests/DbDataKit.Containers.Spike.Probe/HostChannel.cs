@@ -28,8 +28,11 @@ internal interface IHostContainers
     /// <summary>Makes a volume, owned by <paramref name="uid"/> and <paramref name="gid"/> when they are given (root otherwise); returns the time it took.</summary>
     Task<long> CreateVolumeAsync(string name, int sizeMb, int? uid, int? gid);
 
-    /// <summary>Starts a process in a running container, as the image's user, with its standard input and output as streams.</summary>
+    /// <summary>Starts a process in a running container, as the image's user, with its standard input and output as streams (a relay's).</summary>
     Task<IHostProcess> StartProcessAsync(string container, IReadOnlyList<string> command);
+
+    /// <summary>Runs a command in a running container to its end: <paramref name="input"/> on its standard input, its output as bytes.</summary>
+    Task<HostExec> ExecAsync(string container, IReadOnlyList<string> command, byte[]? input, TimeSpan timeout);
 
     /// <summary>Creates and starts a container with no network, every capability dropped and only <paramref name="volumes"/>; its first process is <paramref name="init"/>, whose standard input and output are the streams returned.</summary>
     Task<IHostProcess> StartContainerAsync(string name, string image, IReadOnlyList<HostVolume> volumes, IReadOnlyList<string> init);
@@ -67,6 +70,9 @@ internal interface IHostReport
     void Require(bool holds, string what);
 
     void Raw(string heading, string text);
+
+    /// <summary>The step the check starts now, so a check that hangs shows where.</summary>
+    void Progress(string step);
 }
 
 /// <summary>The spike's images the check uses, and the run image's user.</summary>
@@ -96,11 +102,10 @@ internal sealed record HostExec(int ExitCode, byte[] Output, string Errors, long
 
     public override string ToString() => $"exit {ExitCode} in {Milliseconds} ms\n{(Output.Length > 8000 ? $"({Output.Length} bytes)" : Text)}\n{Errors}".Trim();
 
-    /// <summary>Runs <paramref name="command"/> in <paramref name="container"/>, writes <paramref name="input"/> to its standard input and closes it, and reads its output to the end.</summary>
-    public static async Task<HostExec> RunAsync(IHostContainers containers, string container, IReadOnlyList<string> command, byte[]? input, TimeSpan timeout)
+    /// <summary>Runs a process the host started with streams to its end: writes <paramref name="input"/> to its standard input and closes it, and reads its output to the end.</summary>
+    public static async Task<HostExec> RunAsync(IHostProcess process, byte[]? input, TimeSpan timeout)
     {
         var watch = Stopwatch.StartNew();
-        await using var process = await containers.StartProcessAsync(container, command);
         var reading = ReadAllAsync(process.Output);
         if (input is not null)
         {
@@ -352,11 +357,17 @@ internal sealed class HostChannelCheck(IHostContainers containers, IHostReport r
             await NetworksAsync();
             await HostApiAsync();
             await RunAsync();
-            if (whileRunning is not null) await whileRunning(containers);
+            if (whileRunning is not null)
+            {
+                report.Progress("the platform's own checks");
+                await whileRunning(containers);
+            }
         }
         finally
         {
+            report.Progress("clean up");
             await CleanUpAsync();
+            report.Progress("done");
         }
     }
 
@@ -364,6 +375,7 @@ internal sealed class HostChannelCheck(IHostContainers containers, IHostReport r
 
     private async Task ServicesAsync()
     {
+        report.Progress("the networks and the three service containers");
         var a = await containers.CreateNetworkAsync(NetA);
         madeNetworks.Add(NetA);
         var b = await containers.CreateNetworkAsync(NetB);
@@ -382,7 +394,8 @@ internal sealed class HostChannelCheck(IHostContainers containers, IHostReport r
     private async Task WaitServingAsync(string container, string url)
     {
         JsonNode? answer = null;
-        for (var i = 0; i < 30 && !Ok(answer); i++)
+        var waited = Stopwatch.StartNew();
+        for (var i = 0; i < 30 && !Ok(answer) && waited.Elapsed < TimeSpan.FromSeconds(90); i++)
         {
             if (i > 0) await Task.Delay(1000);
             answer = (await Probe(container, "call", url.StartsWith("unix:", StringComparison.Ordinal)
@@ -394,6 +407,7 @@ internal sealed class HostChannelCheck(IHostContainers containers, IHostReport r
 
     private async Task NetworksAsync()
     {
+        report.Progress("2. the two networks");
         var ab = (await Probe(SvcA, "call", ["--url", "http://svc-b:8080/health", "--no-proxy"])).Json;
         var ac = (await Probe(SvcA, "call", ["--url", "http://svc-c:8080/health", "--no-proxy", "--timeout", "5"])).Json;
         var ca = (await Probe(SvcC, "call", ["--url", "http://svc-a:8080/health", "--no-proxy", "--timeout", "5"])).Json;
@@ -434,11 +448,13 @@ internal sealed class HostChannelCheck(IHostContainers containers, IHostReport r
 
     private async Task HostApiAsync()
     {
+        report.Progress("1. a relay for the host API in svc-a and svc-b");
         foreach (var name in new[] { SvcA, SvcB })
         {
             var caller = name;
             await StartRelayAsync(name, ["--socket", HostSocket], _ => Task.FromResult(api.Accept(caller)), $"1. {name}'s host API");
         }
+        report.Progress("1. calls to the host through the relays");
         var asked = 0;
         foreach (var (name, other) in new[] { (SvcA, SvcB), (SvcB, SvcA) })
         {
@@ -460,6 +476,7 @@ internal sealed class HostChannelCheck(IHostContainers containers, IHostReport r
 
     private async Task RunAsync()
     {
+        report.Progress("3. the Runner's socket and its inbound relay");
         // the Runner in svc-a listens on a socket inside its own container
         var runner = await containers.StartProcessAsync(SvcA, ["spike-probe", "serve", "--name", "runner", "--socket", RunnerSocket]);
         processes.Add(runner);
@@ -470,6 +487,7 @@ internal sealed class HostChannelCheck(IHostContainers containers, IHostReport r
         var inbound = await StartRelayAsync(SvcA, ["--connect", RunnerSocket], null, "3. the Runner's inbound relay");
         var total = Stopwatch.StartNew();
 
+        report.Progress("3. the package volume");
         // the package version's shared files: a volume the host makes and fills once, mounted read-only into its runs
         var watch = Stopwatch.StartNew();
         await containers.CreateVolumeAsync(Package, 256, null, null);
@@ -486,6 +504,7 @@ internal sealed class HostChannelCheck(IHostContainers containers, IHostReport r
         madeVolumes.Add(RunVolume);
         report.Measure("3. make the run's volume ms", watch.ElapsedMilliseconds);
 
+        report.Progress("3. the run's container and its relay");
         // the run's container: no network, its volume and the package read-only, the relay as its first process
         watch.Restart();
         var relay = await containers.StartContainerAsync(Run, images.Run, [new HostVolume(RunVolume, "/work", false), new HostVolume(Package, "/package", true)],
@@ -513,16 +532,18 @@ internal sealed class HostChannelCheck(IHostContainers containers, IHostReport r
         }
         report.Measure("3. start the run's container with the relay as its first process, until it listens ms", watch.ElapsedMilliseconds);
 
+        report.Progress("3. the inputs");
         // the inputs, copied into the run's volume by the host
         var inputs = Tar(("in/a.txt", Encoding.UTF8.GetBytes("the first input\n")), ("in/b.json", """{"rows":3}"""u8.ToArray()),
             ("in/large.bin", new byte[4 << 20]));
-        var copy = await HostExec.RunAsync(containers, Run, ["tar", "-x", "-C", "/work", "-f", "-"], inputs, Short);
+        var copy = await containers.ExecAsync(Run, ["tar", "-x", "-C", "/work", "-f", "-"], inputs, Short);
         report.Raw("copy the inputs in", copy.ToString());
         report.Require(copy.ExitCode == 0, "the host copies the inputs into the run's volume: " + copy.Errors);
         report.Measure("3. copy the inputs into the run's volume (3 files, 4 MiB) ms", copy.Milliseconds);
 
+        report.Progress("3. the run's command");
         // the run's command, beside its relay
-        var task = await HostExec.RunAsync(containers, Run, ["spike-probe", "run-task", "--socket", RunSocket, "--in", "/work/in", "--package", "/package",
+        var task = await containers.ExecAsync(Run, ["spike-probe", "run-task", "--socket", RunSocket, "--in", "/work/in", "--package", "/package",
             "--out", "/work/out", "--mb", "64"], null, TimeSpan.FromMinutes(3));
         report.Raw("the run's command", task.ToString());
         var t = task.Json;
@@ -545,8 +566,9 @@ internal sealed class HostChannelCheck(IHostContainers containers, IHostReport r
         report.Require(S(t, "packageWrite").StartsWith("refused", StringComparison.Ordinal), "the run cannot write the package volume");
         report.Require(S(t, "network.results.0.connected") != "true", "the run has no network");
 
+        report.Progress("3. the outputs");
         // the outputs, handed back by the host
-        var back = await HostExec.RunAsync(containers, Run, ["tar", "-c", "-C", "/work/out", "-f", "-", "."], null, Short);
+        var back = await containers.ExecAsync(Run, ["tar", "-c", "-C", "/work/out", "-f", "-", "."], null, Short);
         var outputs = Untar(back.Output);
         report.Raw("hand the outputs back", $"exit {back.ExitCode} in {back.Milliseconds} ms, {back.Output.Length} bytes: {string.Join(", ", outputs.Select(o => $"{o.Key} {o.Value.Length}"))}\n{back.Errors}");
         report.Measure("3. hand the outputs back to the host (2 files, 1 MiB) ms", back.Milliseconds)
@@ -554,6 +576,7 @@ internal sealed class HostChannelCheck(IHostContainers containers, IHostReport r
         report.Require(back.ExitCode == 0 && outputs.TryGetValue("result.json", out var result) && Encoding.UTF8.GetString(result).Contains("\"runner\"", StringComparison.Ordinal),
             "the host hands the run's outputs back");
 
+        report.Progress("3. the end of the run");
         // the run ends: its relay's input closes, the container and its volume go
         watch.Restart();
         await relay.Input.DisposeAsync();
@@ -566,23 +589,18 @@ internal sealed class HostChannelCheck(IHostContainers containers, IHostReport r
         report.Measure("3. the whole run, from the package volume to its removal ms", total.ElapsedMilliseconds);
     }
 
-    // a container of its own with its first process given input on its standard input, run to its end and removed
-    private async Task<HostExec> ContainerAsync(string name, string image, IReadOnlyList<HostVolume> volumes, IReadOnlyList<string> init, byte[] input)
+    // a container of its own, waiting, in which the host runs one command with input on its standard input; then it is removed
+    private async Task<HostExec> ContainerAsync(string name, string image, IReadOnlyList<HostVolume> volumes, IReadOnlyList<string> command, byte[] input)
     {
         var watch = Stopwatch.StartNew();
-        var process = await containers.StartContainerAsync(name, image, volumes, init);
+        var init = await containers.StartContainerAsync(name, image, volumes, ["sleep", "600"]);
         madeContainers.Add(name);
-        await using (process)
+        await using (init)
         {
-            var reading = HostExec.ReadAllAsync(process.Output);
-            await process.Input.WriteAsync(input);
-            await process.Input.FlushAsync();
-            await process.Input.DisposeAsync();
-            var code = await process.WaitAsync(Short);
-            var output = await Task.WhenAny(reading, Task.Delay(TimeSpan.FromSeconds(15))) == reading ? await reading : [];
+            var exec = await containers.ExecAsync(name, command, input, Short);
             await containers.RemoveContainerAsync(name);
             madeContainers.Remove(name);
-            return new HostExec(code, output, process.Errors, watch.ElapsedMilliseconds);
+            return exec with { Milliseconds = watch.ElapsedMilliseconds };
         }
     }
 
@@ -630,7 +648,7 @@ internal sealed class HostChannelCheck(IHostContainers containers, IHostReport r
 
     private async Task<HostExec> Probe(string container, string command, IReadOnlyList<string> arguments)
     {
-        var exec = await HostExec.RunAsync(containers, container, ["spike-probe", command, .. arguments], null, Short);
+        var exec = await containers.ExecAsync(container, ["spike-probe", command, .. arguments], null, Short);
         report.Raw($"{container}: spike-probe {command} {string.Join(' ', arguments)}", exec.ToString());
         return exec;
     }

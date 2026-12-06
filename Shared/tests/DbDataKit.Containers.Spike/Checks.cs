@@ -461,7 +461,21 @@ public sealed class Checks(SpikeSettings settings, SpikeSession session, ILogger
     /// </summary>
     private async Task S25(CheckRecord r)
     {
-        var report = new RecordReport(r, settings.Results);
+        // a wslc call that never returns would hold the check, and with it spike.ps1, until the job's own limit: the check gets ten minutes,
+        // and its raw file says which step it had reached
+        var work = S25Async(r);
+        if (await Task.WhenAny(work, Task.Delay(TimeSpan.FromMinutes(10))) != work)
+        {
+            r.Error("S25 did not finish within 10 minutes; the last step it reached is the last 'progress' entry of its raw file");
+            return;
+        }
+        await work;
+    }
+
+    private async Task S25Async(CheckRecord r)
+    {
+        var report = new RecordReport(r, settings.Results, log);
+        report.Progress("a second wslc session, with no host loopback");
         var (host, startMs, loadMs) = await WslcHostContainers.StartAsync(settings, session.SessionName + "-s25", settings.Storage + "-s25", log);
         r.Measure("0. a second wslc session (no host loopback) started ms", startMs).Measure("0. the spike's images loaded into it ms", loadMs);
         await using (host)
@@ -471,8 +485,8 @@ public sealed class Checks(SpikeSettings settings, SpikeSession session, ILogger
             await check.RunAsync(async containers =>
             {
                 var name = settings.HostLoopbackName;
-                var dns = (await HostExec.RunAsync(containers, HostChannelCheck.SvcA, ["spike-probe", "dns", "--name", name], null, Short)).Json;
-                var tcp = (await HostExec.RunAsync(containers, HostChannelCheck.SvcA, ["spike-probe", "tcp", $"169.254.73.254:{settings.Ports.HostLoopback}",
+                var dns = (await containers.ExecAsync(HostChannelCheck.SvcA, ["spike-probe", "dns", "--name", name], null, Short)).Json;
+                var tcp = (await containers.ExecAsync(HostChannelCheck.SvcA, ["spike-probe", "tcp", $"169.254.73.254:{settings.Ports.HostLoopback}",
                     "--send", "PING", "--timeout-ms", "3000"], null, Short)).Json;
                 var answer = HostChannelCheck.S(tcp, "results.0.answer");
                 r.Measure($"host loopback off: {name} resolves", HostChannelCheck.S(dns, "names.0.ok") == "true" ? HostChannelCheck.S(dns, "names.0.addresses") : "no: " + HostChannelCheck.S(dns, "names.0.error"))
@@ -484,8 +498,14 @@ public sealed class Checks(SpikeSettings settings, SpikeSession session, ILogger
     }
 
     /// <summary>The host channel check's report, written into a check record.</summary>
-    private sealed class RecordReport(CheckRecord record, string results) : IHostReport
+    private sealed class RecordReport(CheckRecord record, string results, ILogger log) : IHostReport
     {
+        public void Progress(string step)
+        {
+            log.LogInformation("S25: {Step}", step);
+            record.Raw(results, "progress", step);
+        }
+
         public IHostReport Measure(string name, object? value)
         {
             record.Measure(name, value);

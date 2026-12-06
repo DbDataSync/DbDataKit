@@ -230,7 +230,9 @@ jobs:
           # a smaller download than a test domain's run, to keep the job short
           (Get-Content spike.settings.psd1) -replace 'DownloadMB(\s*)= 1024', 'DownloadMB$1= 256' | Set-Content spike.settings.psd1
           ./spike.ps1 install -NoDomain
+      # a check that hangs ends this step, not the job, so the results are still collected
       - name: Run the spike's checks that need no domain
+        timeout-minutes: 25
         shell: pwsh
         working-directory: C:\spike\package
         run: ./spike.ps1 run -NoDomain
@@ -243,6 +245,8 @@ jobs:
           ./spike.ps1 remove -NoDomain
           Expand-Archive results.zip results -Force
           Get-Content results/results.md
+          # the host channel check's steps as they happened (S25)
+          Get-Content results/raw/S25.service.txt -ErrorAction SilentlyContinue | Select-Object -Last 150
       - uses: actions/upload-artifact@v7
         if: ${{ always() }}
         with:

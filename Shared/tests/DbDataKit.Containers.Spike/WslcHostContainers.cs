@@ -112,6 +112,49 @@ internal sealed class WslcHostContainers : IHostContainers, IAsyncDisposable
         return Task.FromResult<IHostProcess>(new WslcProcess(process, owns: true));
     }
 
+    /// <summary>
+    /// Runs a command to its end with its output as events, the way the spike's other checks run the probe (<see cref="SpikeSession.ExecAsync"/>):
+    /// standard input only when there is input, written and closed at once; the end is the process's <c>Exited</c> event, which comes after its
+    /// output.
+    /// </summary>
+    public async Task<HostExec> ExecAsync(string container, IReadOnlyList<string> command, byte[]? input, TimeSpan timeout)
+    {
+        var watch = Stopwatch.StartNew();
+        var output = new MemoryStream();
+        var errors = new StringBuilder();
+        var exited = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var process = containers[container].CreateProcess(new ProcessSettings
+        {
+            CommandLine = command.ToList(),
+            OutputMode = ProcessOutputMode.Event,
+            EnableStandardInput = input is not null,
+        });
+        process.OutputReceived += data => { lock (output) output.Write(data); };
+        process.ErrorReceived += data => { lock (errors) errors.Append(Encoding.UTF8.GetString(data)); };
+        process.Exited += code => exited.TrySetResult(code);
+        process.Start();
+        if (input is not null)
+        {
+            using var stdin = process.GetInputStream().AsStreamForWrite(0);
+            await stdin.WriteAsync(input);
+            await stdin.FlushAsync();
+        }
+        if (await Task.WhenAny(exited.Task, Task.Delay(timeout)) != exited.Task)
+        {
+            try
+            {
+                process.Signal(Signal.SIGKILL);
+            }
+            catch (Exception e) when (SpikeSession.IsWslc(e))
+            {
+                log.LogInformation(e, "The command had ended before it was stopped.");
+            }
+            await Task.WhenAny(exited.Task, Task.Delay(TimeSpan.FromSeconds(10)));
+        }
+        var code = exited.Task.IsCompleted ? exited.Task.Result : int.MinValue;
+        lock (output) lock (errors) return new HostExec(code, output.ToArray(), errors.ToString(), watch.ElapsedMilliseconds);
+    }
+
     public Task<IHostProcess> StartContainerAsync(string name, string image, IReadOnlyList<HostVolume> volumes, IReadOnlyList<string> init)
     {
         var container = session.CreateContainer(new ContainerSettings(image)
