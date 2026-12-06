@@ -1,0 +1,8 @@
+# The spike's image for sandboxed runs: ASP.NET Core's runtime and the probe only (no Kerberos, no LDAP client), running as nobody (65534). The probe
+# is taken from the base image, which build-images.sh builds first.
+ARG BASE=dbdatakit-spike-base:1
+FROM ${BASE} AS base
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+COPY --from=base /opt/spike-probe/ /opt/spike-probe/
+ENV PATH="/opt/spike-probe:${PATH}" DOTNET_ROOT=/usr/share/dotnet HOME=/tmp
+USER 65534:65534

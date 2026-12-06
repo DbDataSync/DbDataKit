@@ -13,7 +13,8 @@ account's password, and on Linux the console and the Gateway accept people's Win
   the console's Windows sign-in (Negotiate) maps roles from group SIDs (`docs/suite-listeners-and-auth.md`, "Windows sign-in").
 - The `smb` connection kind (`Shared/src/DbDataKit.Connections.Files/Smb.cs`) reaches a share by its UNC path as the Windows account the service runs
   as; it works only on Windows.
-- Whether Kerberos works inside a container, and inside wslc on a domain-joined host, is checked by the spike (CTRIMAGE-1).
+- Whether Kerberos works inside a container is checked by the spike in CI, against testenv's Samba AD domain (the job `spike-images` of
+  `sandbox-wslc.yml`); inside wslc on a domain-joined host, by the owner's run of the spike (CTRIMAGE-12).
 
 ## Tasks
 
@@ -39,9 +40,9 @@ containers land (2026-12-06). Its test would read, write and list a share of a S
 
 ## Needs from other subjects
 
-- CTRIMAGE-1: the spike's Kerberos checks (a keytab made from a password, `kinit -k`, SQL Server, PostgreSQL, HTTP and LDAP sign-in, a ticket
-  accepted for an SPN), on Linux and inside wslc on a domain-joined host.
-- `testenv`'s `samba-ad` profile (built by CTRIMAGE-1): the test domain for KERBEROS-3 and KERBEROS-5.
+- CTRIMAGE-12: the spike's Kerberos checks (a keytab made from a password, `kinit -k`, SQL Server, PostgreSQL, HTTP and LDAP sign-in, a ticket
+  accepted for an SPN) inside wslc on a domain-joined host; on Linux they run in CI against testenv's Samba AD domain.
+- `testenv`'s `samba-ad` profile (`docs/testing-environment.md`, "The test domain (Samba AD)"): the test domain for KERBEROS-3 and KERBEROS-5.
 
 ## Proposed decisions
 

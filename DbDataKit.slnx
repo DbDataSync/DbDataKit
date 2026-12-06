@@ -199,6 +199,9 @@
     <Project Path="Shared/tests/DbDataKit.Authoring.Tests/DbDataKit.Authoring.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Backlog.Tests/DbDataKit.Backlog.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Access.Tests/DbDataKit.Access.Tests.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Containers.Spike/DbDataKit.Containers.Spike.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Containers.Spike.Probe/DbDataKit.Containers.Spike.Probe.csproj" />
+    <Project Path="Shared/tests/DbDataKit.Containers.Spike.Tests/DbDataKit.Containers.Spike.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Quality.Tests/DbDataKit.Quality.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Quality.Evaluation.Tests/DbDataKit.Quality.Evaluation.Tests.csproj" />
     <Project Path="Shared/tests/DbDataKit.Quality.Runner.Tests/DbDataKit.Quality.Runner.Tests.csproj" />

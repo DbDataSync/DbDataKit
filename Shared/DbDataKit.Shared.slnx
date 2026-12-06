@@ -179,6 +179,9 @@
     <Project Path="tests/DbDataKit.Apps.Instances.Tests/DbDataKit.Apps.Instances.Tests.csproj" />
     <Project Path="tests/DbDataKit.Apps.Host.Tests/DbDataKit.Apps.Host.Tests.csproj" />
     <Project Path="tests/DbDataKit.Authoring.Tests/DbDataKit.Authoring.Tests.csproj" />
+    <Project Path="tests/DbDataKit.Containers.Spike/DbDataKit.Containers.Spike.csproj" />
+    <Project Path="tests/DbDataKit.Containers.Spike.Probe/DbDataKit.Containers.Spike.Probe.csproj" />
+    <Project Path="tests/DbDataKit.Containers.Spike.Tests/DbDataKit.Containers.Spike.Tests.csproj" />
     <Project Path="tests/DbDataKit.Testing.Ports.Tests/DbDataKit.Testing.Ports.Tests.csproj" />
     <Project Path="tests/DbDataKit.Tools.XmlaForwarder.Tests/DbDataKit.Tools.XmlaForwarder.Tests.csproj" />
     <Project Path="tests/DbDataKit.Config.Git.Tests/DbDataKit.Config.Git.Tests.csproj" />

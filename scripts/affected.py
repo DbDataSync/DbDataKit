@@ -135,6 +135,8 @@ SANDBOX_WSLC = [
     "Shared/src/DbDataKit.Sandbox/**", "Shared/src/DbDataKit.Sandbox.Wslc/**", "Shared/src/DbDataKit.Sandbox.Relay/**", "Shared/tests/DbDataKit.Sandbox.Tests/**",
     "Shared/tests/DbDataKit.Sandbox.WslcProbe/**", "DbDataSandbox/**", "Shared/src/DbDataKit.Runner/Execution/TaskExecutor.Sandbox.cs",
     "Shared/src/DbDataKit.Runner/Execution/SocketRelay.cs", "Shared/tests/DbDataKit.Runner.Execution.Tests/SandboxedTaskTests.cs",
+    # the container spike's Windows program and the probe inside its images (its scripts and Dockerfiles are in the program's folder)
+    "Shared/tests/DbDataKit.Containers.Spike/**", "Shared/tests/DbDataKit.Containers.Spike.Probe/**", "testenv/samba-ad/**",
 ]
 
 # Changed files that select named suites, with the legs given (every leg when none is given).

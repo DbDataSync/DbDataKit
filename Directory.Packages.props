@@ -77,6 +77,8 @@
     <PackageVersion Include="System.Data.Odbc" Version="10.0.13" />
     <PackageVersion Include="System.Diagnostics.EventLog" Version="10.0.13" />
     <PackageVersion Include="System.DirectoryServices" Version="9.0.0" />
+    <!-- LDAP from Linux (GSSAPI bind, a user's tokenGroups): the container spike's probe (Shared/tests/DbDataKit.Containers.Spike.Probe) -->
+    <PackageVersion Include="System.DirectoryServices.Protocols" Version="10.0.13" />
     <!-- transitive (restore of Apps.Build): 9.0.0 has a known vulnerability (NU1902, GHSA-vmv3-wvjp-wqpj); pinned to the patched 10.0 line -->
     <PackageVersion Include="System.Formats.Cbor" Version="10.0.15" />
     <PackageVersion Include="System.Reflection.MetadataLoadContext" Version="10.0.0" />
@@ -91,5 +93,7 @@
     <PackageVersion Include="xunit.v3.assert" Version="4.0.2" />
     <PackageVersion Include="xunit.v3.extensibility.core" Version="4.0.2" />
     <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <!-- the reverse proxy of the container spike's Windows front (HTTP.sys in front of containers; Shared/tests/DbDataKit.Containers.Spike) -->
+    <PackageVersion Include="Yarp.ReverseProxy" Version="2.3.0" />
   </ItemGroup>
 </Project>
