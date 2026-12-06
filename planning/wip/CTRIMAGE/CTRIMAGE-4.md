@@ -74,6 +74,13 @@ engine's removal is CTRIMAGE-8 (M, on its own branch `backup/ctrimage-8`, starte
 - The Servers suite: `RealProcess.Start` gives a program run on a directory (`--repo`, `--Gateway:DataDirectory=`) the state variables of that
   directory's database unless the test names a state; the hosts in the process go through `TestConsole`; `ProvisionAsync` is backed by the library.
 - CI: the console's `test` job and the Gateway's `linux` job start PostgreSQL always (SQL Server when the engines changed).
+- The Gateway's `ManagementTests` start eight tests on SQLite (`Alone`), each of what a gateway alone does: a published data source written
+  into its configuration folder stamped with its owner (`A_publishing_client_creates_data_sources...`, `..._cannot_touch_what_was_made_by_hand...`,
+  `An_administrator_can_hand_a_data_source...`, `An_administrator_hands_what_a_workspace_key_published...`,
+  `A_publishing_client_publishes_a_data_source_through_the_shared_api...`, `A_republish_with_another_grant_list...`,
+  `A_workspace_publishes_a_build_projects_data_source_and_model...`) and the secrets overview's `updated` date
+  (`The_secrets_overview_says...`). A group writes the published file to `group/connections/` and keeps the secret in its state. CTRIMAGE-8
+  rewrites them for a group or deletes them with the single-instance path.
 - The tests that stay on SQLite under default 1 in these suites (CTRIMAGE-8 deletes or changes them): the Gateway's
   `GroupStateTests.A_second_instance_against_a_sqlite_state_is_refused...` and `GatewayStateSettingsTests.Nothing_named_is_sqlite...` (built
   with `GatewayHost.Build` itself, so no test database is named); the console's `ConsoleStateEngineTests.Nothing_named_is_sqlite...`,
@@ -82,9 +89,52 @@ engine's removal is CTRIMAGE-8 (M, on its own branch `backup/ctrimage-8`, starte
   `ConsoleStateSnapshotVerbTests.On_sqlite_an_export_is_refused_while_another_process_holds_the_file...` (a file lock and a move to the same file).
   `ConfigHostTests` sets `DBDATAKIT_STATE_ENGINE=sqlite` among the suite's variables but only builds the host, which opens no state.
 
-## Left to do
+## Runs (this machine: 4 cores, load 6 to 10, shared with other workers)
 
-- Run the console's suite and the Servers suite on PostgreSQL and fix what fails (the Gateway's: see "Runs").
+- The Gateway's suite, the whole run on PostgreSQL and SQL Server (`DBDATAKIT_TEST_REQUIRE_POSTGRES=true`, `..._SQLSERVER=true`): 1252 tests,
+  first run 194 failed (pairing codes, commands on a host's folder, the machine's inotify limit of 128, no unixODBC), fixed; the failed classes
+  again: 310 run, the only failures the tests that stay on SQLite while a temporary guard (not committed) refused every SQLite open. The last
+  whole run: 76 failed, 70 of them `57P03` while testenv's PostgreSQL recovered from a backend crash (below); the run took 1240 s against 789 s
+  for the first (the server's 90 seconds of recovery and two suites at once). To do: one more whole run.
+- The console's suite: 810 tests; first run 146 failed, 118 of them `57P03` (the same crash); the failed classes again: 398 run, 1 failed
+  (fixed); the whole suite again at 66c895668 plus that fix: 810 passed, 0 failed, 1240 s (a run on SQLite took about 690 s on this machine,
+  with other load; the console's `test` job has `timeout-minutes: 20`, to watch).
+- The Servers suite (`DbDataKit.Server.Servers.Tests`), first run, stopped when the session ended: of the first results, three failed, all
+  `The console did not accept the join`: `GroupJoinByTokenTests.Gateways_of_one_group...` (both engines) made its join tokens with the
+  console's command line on the process's environment, so in another state than the console's; fixed (`TestConsole.Environment`), not run
+  since. `SingleServerSetupTests.One_run_registers_starts_and_joins...` fails the same way and is not fixed: the single-server setup makes the
+  tokens through `ConsoleSingleServer` (`ConsoleState.Resolve(Directory, environment)`), which should get the console's database the same way.
+- The guard: `GatewayState.Open` threw on a SQLite state while the whole Gateway suite ran; every test that still reached SQLite failed and
+  was moved, except the ones listed under default 1.
+
+## Findings
+
+- testenv's PostgreSQL crashed once under two suites at once (`server process ... was terminated by signal 11` during a `CREATE TABLE`, then
+  90 seconds of recovery); one test also hit `53100: could not resize shared memory segment ... No space left on device` (Docker's 64 MB
+  `/dev/shm`). `testenv/docker-compose.yml` now gives `postgres` and `postgres16` 256 MB; the running container keeps 64 MB until it is made
+  again (other workers use it). Whether the crash recurs with more shared memory is not known.
+- On a server engine the console's `state show` makes the console's folder (and its key ring): it opens the secret store to read the password.
+  On SQLite it made nothing. `ConsoleCliTests` now checks that no state is made, not that no folder is.
+- A gateway on a server engine is a group: published data sources go to `group/connections/` and the state, pairing codes to the state, the
+  certificate is the group's. Every test now sees the group's behaviour; the gateway alone is tested only by the tests listed under default 1.
+
+## Left to do, in this order
+
+1. The Servers suite: build the programs it starts (`dotnet build` of `DbDataGateway/src/DbDataGateway.Server`, `DbDataRunner/src/DbDataRunner.Server`,
+   `DbDataSync/src/DbDataSync.Cli`, as the `servers` job does), then `DbDataKit/tests/DbDataKit.Server.Servers.Tests`; fix
+   `SingleServerSetupTests` (above) and whatever else fails. The suite's real programs get their state from `RealProcess.Start` (the state
+   variables of the `--repo` or `--Gateway:DataDirectory=` folder); the hosts in the process from `TestConsole`.
+2. One more whole run of the Gateway's suite (its last whole run was spoiled by the PostgreSQL crash; every failed class passed when run again).
+   A temporary guard helps: make `GatewayState.Open` throw on a SQLite state (never commit it) and check that only the tests listed under
+   default 1 fail.
+3. Build's tests and Sync's TaskRunner tests, sorted by the owner's answer below: only what opens a service's state moves.
+4. Make the branch ready: resolve this file (the defaults become the subject's record with the owner's answer below), run
+   `python3 -I scripts/checks.py --tests`.
+
+The testenv state at the end of this session: `dbkit-test-postgres` and `dbkit-test-mssql` up (made before the `shm_size` change, so with 64 MB
+of `/dev/shm`; `testenv/testenv.sh down` and `up mssql postgres` gives the new size, when no other worker is using them); unixODBC and the SQL
+Server ODBC driver installed (`scripts/install-odbc.sh`); `fs.inotify.max_user_instances` raised to 1024 (the Gateway's suite needs more than
+128 instances, as CI's job does). `eval "$(testenv/testenv.sh env dbdatagateway)"` (or `dbdatakit`) sets the variables, both engines required.
 - `Support/PostgresEnv.cs` in the Gateway's suite is a data source's connection (the PostgreSQL tests of the Gateway's data sources), not state: it
   stays.
 - Owner's answer (2026-12-06, on `main` in CTRIMAGE-8's row): SQLite stays in `DbDataKit.State` for local, single-process uses (Sync's run
@@ -99,6 +149,9 @@ engine's removal is CTRIMAGE-8 (M, on its own branch `backup/ctrimage-8`, starte
 - The State suites (State, State.Engines, State.Cli, State.Api, Scheduling) keep their SQLite rows for CTRIMAGE-8 (default 2).
 
 ## Defaults taken
+
+Answer from the owner, 2026-12-06: the five defaults below are approved; keeping SQLite where it helps testing, during the transition or even
+long term, is fine.
 
 1. **Tests of what only SQLite does stay on SQLite until CTRIMAGE-8 removes the behaviour with the engine.** Example: the Runner's
    `GroupTests.SQLite_refuses_a_second_server_naming_the_first...` and `RunnerServerTests.A_restart_marks_the_runs_a_dead_process_left...`

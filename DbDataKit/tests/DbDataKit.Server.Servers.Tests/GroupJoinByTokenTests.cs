@@ -122,7 +122,8 @@ public sealed class GroupJoinByTokenTests
             console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), _ => { }, webRoot: Path.Combine(consoleDirectory, "none"));
             await console.StartAsync();
             var consoleUrl = new Uri(new Uri(console.Urls.First()).GetLeftPart(UriPartial.Authority).Replace("localhost", "127.0.0.1", StringComparison.Ordinal));
-            var cli = ConsoleCli.Router(name => Environment.GetEnvironmentVariable(name));
+            // the console's command line names the console's database, so the join tokens it makes are the ones the console checks
+            var cli = ConsoleCli.Router(TestConsole.Environment(consoleDirectory, Environment.GetEnvironmentVariable));
             var registry = console.Services.GetRequiredService<InstanceRegistry>();
             var consoleStore = console.Services.GetRequiredService<EncryptedFileSecretStore>();
             async Task<string?> ConsoleKeyAsync(string instanceId)
