@@ -35,6 +35,10 @@ check "build: SQL Server and PostgreSQL connection strings" '[[ "$out" == *"DBDA
 out="$(t postgres dbdatabuild --dotenv)"
 check "build: only PostgreSQL when only it runs" '[[ "$out" == *"DBDATAKIT_TEST_POSTGRES="* && "$out" != *DBDATAKIT_TEST_MSSQL* ]]'
 
+# The test domain
+out="$(t samba-ad --dotenv)"
+check "samba-ad: the realm, the KDC from the host, the accounts and the DC's name on the network" '[[ "$out" == *"DBDATAKIT_TEST_SAMBA_AD_REALM=DBKIT.TEST"* && "$out" == *"DBDATAKIT_TEST_SAMBA_AD_KDC=127.0.0.1:10088"* && "$out" == *"DBDATAKIT_TEST_SAMBA_AD_SERVICE_ACCOUNT=svc-dbdatakit"* && "$out" == *"DBDATAKIT_TEST_SAMBA_AD_DC_NAME=dc1.dbkit.test"* && "$out" != *MSSQL* ]]'
+
 # MySQL, MariaDB and Oracle
 out="$(t mysql --dotenv)"
 check "mysql: a MySqlConnector string and its parts" '[[ "$out" == *"DBDATAKIT_TEST_MYSQL=Server=127.0.0.1;Port=13306;User ID=root;Password=DbKit_Test_Pw1;"* && "$out" == *"DBDATAKIT_TEST_MYSQL_PORT=13306"* && "$out" != *MARIADB* ]]'

@@ -281,6 +281,13 @@ Open questions:
 - Where does the status page read planning from?
 - Planning on `main` would lag the branch by up to one promotion: is that acceptable?
 
+### The test domain's files and the engine jobs
+
+`scripts/affected.py` selects every suite's engine jobs for a change under `testenv/**`, and so for a change under `testenv/samba-ad/**` (testenv's
+Samba AD domain controller), which none of those jobs starts; the Sandbox wslc check, which does, is selected for it as well. A known follow-up:
+take `testenv/samba-ad/**` out of the engine jobs' `testenv/**` rule, so it selects only the jobs that start the test domain, once KERBEROS-3 uses
+the profile too (`scripts/tests/test_affected.py` covers the rule).
+
 ### Self-hosted runners from the test-domain lab
 
 **What.** Runners of the suite's own, built from the parts of the test-domain lab (CTRIMAGE-7) on a Linux machine with KVM:

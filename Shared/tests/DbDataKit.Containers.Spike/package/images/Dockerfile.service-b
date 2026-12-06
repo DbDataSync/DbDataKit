@@ -1,0 +1,4 @@
+# The second service image of the spike: the base with another user, 10102 in the same group.
+ARG BASE=dbdatakit-spike-base:1
+FROM ${BASE}
+USER 10102:10100

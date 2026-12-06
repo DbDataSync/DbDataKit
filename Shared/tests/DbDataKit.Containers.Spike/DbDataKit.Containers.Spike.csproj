@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- dbdatakit-spike: the Windows program of the container spike (README.md beside it). As a Windows service under a virtual account it keeps a
+       wslc session with two service containers and their volumes, serves a front on HTTP.sys (Windows sign-in, a reverse proxy to a container
+       with a signed header) and runs the spike's checks when spike.ps1 asks on its loopback control port; as a command line it is the client of
+       those checks, on this machine and from a second one. It is a spike: no service uses it. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <!-- wslc's C# projection was compiled against the Windows SDK projection 10.0.26100.79; an older one does not build. -->
+    <WindowsSdkPackageVersion>10.0.26100.80</WindowsSdkPackageVersion>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>dbdatakit-spike</AssemblyName>
+    <RootNamespace>DbDataKit.Containers.Spike</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <UseMicrosoftTestingPlatformRunner>false</UseMicrosoftTestingPlatformRunner>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- The targeting packs come from NuGet, not from the SDK's packs folder: a source-built SDK (Ubuntu's dotnet packages) ships the
+         ASP.NET Core reference assembly of HTTP.sys without its types, so the front would not compile there. -->
+    <NetCoreTargetingPackRoot>$(MSBuildThisFileDirectory)obj/no-targeting-packs</NetCoreTargetingPackRoot>
+    <AllowMissingPrunePackageData>true</AllowMissingPrunePackageData>
+    <!-- built on Linux (the solution's build), it needs no program host: it runs only on Windows, published for win-x64 -->
+    <UseAppHost Condition="'$(RuntimeIdentifier)' == '' and !$([MSBuild]::IsOSPlatform('Windows'))">false</UseAppHost>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Remove="xunit.v3" />
+    <PackageReference Remove="Microsoft.Testing.Extensions.Retry" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.WSL.Containers" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
+    <PackageReference Include="Yarp.ReverseProxy" />
+    <!-- the header the front signs and the container checks, and the options both programs read: one source for both -->
+    <Compile Include="..\DbDataKit.Containers.Spike.Probe\FrontHeader.cs" Link="FrontHeader.cs" />
+    <Compile Include="..\DbDataKit.Containers.Spike.Probe\Options.cs" Link="Options.cs" />
+  </ItemGroup>
+</Project>
