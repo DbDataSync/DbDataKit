@@ -103,6 +103,13 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
   serves the socket and carries its frames over the process's standard streams (the framing of `DbDataKit.Sandbox.Relay`) (owner, 2026-12-06).
   What each may ask is fixed: every service its own key; the Runner and the Workspace sandboxed runs; no container starts, stops, upgrades or reads
   the logs of another. The console's answers are data the host checks, never commands it runs.
+  The spike's CI run checked this transport in a wslc session with host loopback off, and the same code under Docker on Linux (S25, 2026-12-06,
+  [SPIKE.md](SPIKE.md)). The host told two containers apart by the relay that carried each call, whatever the call claimed. A relay started in
+  about 0.1 s, and a call through it took about 2 ms on wslc once its connection was open. 64 MiB passed at 85 MiB/s on wslc and at 270 MiB/s under
+  Docker. A run with no network, on its own volume, reached the Runner's socket inside the Runner's container. The host carried the run's
+  connections from the run's relay to a second relay in the Runner's container, because a relay channel carries connections opened from one end
+  only. On wslc the host's steps for one run (its volume, its container and relay, copying its inputs in, taking its outputs back, removing it)
+  took about 1.2 s beside the run's own command, and the run's calls to the Runner about 3 ms each.
 - **Service containers** start with every capability dropped, a read-only root and `no-new-privileges` where the platform sets them, no platform
   socket and only their own mounts. wslc sets none of the three: a container there has a seccomp filter, no AppArmor label and `no_new_privs` unset,
   so the images carry no setuid or setgid file (the spike's base image had 13). wslc limits memory and CPU only for the whole session, and a
