@@ -4,7 +4,7 @@
 # Usage: scripts/dev-instance.sh prepare|start|stop|status [console|workspace|runner|gateway ...]
 #        scripts/dev-instance.sh restart console|workspace|runner|gateway ...
 #   prepare   installs the web packages and builds what the instance runs: the four services, or the ones named. The console brings its web app
-#             (Shared/web/console/dist), the Gateway the DuckDB engine its build copies (scripts/fetch-duckdb.sh). Each build runs through
+#             (Shared/web/console/dist), the Gateway and the Workspace the DuckDB engine their builds copy (scripts/fetch-duckdb.sh). Each build runs through
 #             scripts/build-slot.sh, so it waits for a free slot when other builds run. A step is skipped when it finished after the last change to its
 #             inputs, and a prepare with nothing to do prints nothing. A failed step ends its service's steps; the other services are still built,
 #             and the exit code is 1.
@@ -126,9 +126,9 @@ EOF
     step web-console Shared/web/console/dist/index.html "Shared/web" -- \
       in_web env DBDATAKIT_BUILD_POOL=node "$SLOT" npm run build -w @dbdatakit/console || return
   fi
-  if [ "$1" = gateway ]; then
-    # The Gateway's build copies the DuckDB engine of duckdb.pin into its output and stops when it is missing. A download, not a build: it does not
-    # take a build slot.
+  if [ "$1" = gateway ] || [ "$1" = workspace ]; then
+    # The Gateway's and the Workspace's builds copy the DuckDB engine of duckdb.pin into their output and stop when it is missing. A download, not a
+    # build: it does not take a build slot.
     step duckdb .duckdb "duckdb.pin" -- "$ROOT/scripts/fetch-duckdb.sh" || return
   fi
   # A service's project references reach only its own product's src and Shared/src; the root files are the build settings and the pins that
@@ -358,6 +358,151 @@ gateway_mcp() {
   fi
 }
 
+# ---- The state: PostgreSQL
+#
+# Each service keeps its state in one PostgreSQL database of this checkout, dbdatakit_dev_<checksum of the checkout's path> (two checkouts on one
+# machine never share one), with a login of its own, <database>_<service>, the way an install puts a suite in one database (docs/state-logins.md):
+# the service's own `state init --topology install --login <login> --admin-connection env:DBDATAKIT_DEV_STATE_ADMIN --apply` makes its schemas
+# (dbdatakit_console_<module>, dbdatakit_gateway_main_<module>, ...) as the administrator, applies its modules and grants the login its rights. It
+# runs again when the service's build is newer than its last run, so the administrator, who owns the tables, applies a new build's migrations.
+#
+# The administrator's connection is DBDATAKIT_TEST_POSTGRES, the PostgreSQL of the state suites: testenv's (`testenv/testenv.sh up postgres`, then
+# `eval "$(testenv/testenv.sh env dbdatakit)"`), or in a cloud session the machine's, which the session-start hook starts. A cloud session whose
+# shell did not get the variable uses the hook's: the postgres role on localhost, its password in ~/.config/dbdatakit/postgres-password. The
+# logins' password is .dev/state/password; the services read it from DBDATAKIT_DEV_STATE_PASSWORD (Password=env:DBDATAKIT_DEV_STATE_PASSWORD in
+# their connection strings), which this script sets for everything it runs. psql, the PostgreSQL client, makes the database and the logins.
+
+STATE="$ROOT/.dev/state"
+DATABASE="dbdatakit_dev_$(printf '%s' "$ROOT" | cksum | cut -d ' ' -f 1)"
+HOOK_PASSWORD="${XDG_CONFIG_HOME:-$HOME/.config}/dbdatakit/postgres-password"
+# The settings files say where each service's state is; an install-wide or service variable would win over them.
+unset DBDATAKIT_STATE_ENGINE DBDATAKIT_STATE_CONNECTION
+for v in SERVER GATEWAY RUNNER WORKSPACE IDENTITY; do unset "DBDATAKIT_STATE_${v}_ENGINE" "DBDATAKIT_STATE_${v}_CONNECTION"; done
+
+login_of() { echo "${DATABASE}_$1"; }
+
+# The start of the names of a service's schemas (the default login's name, docs/state-logins.md): what a new data folder of the service drops.
+schemas_of() {
+  case "$1" in
+    console) echo dbdatakit_console_ ;;
+    *) echo "dbdatakit_$1_main_" ;;
+  esac
+}
+
+admin_part() { # key... -> the value of the first of these keys (lower case, no spaces) in the administrator's connection string
+  printf '%s' "${DBDATAKIT_TEST_POSTGRES:-}" | awk -v keys="$*" 'BEGIN { RS = ";"; n = split(keys, k, " ") }
+    { i = index($0, "="); if (!i) next; key = tolower(substr($0, 1, i - 1)); gsub(/[[:space:]]/, "", key)
+      v = substr($0, i + 1); sub(/^[[:space:]]+/, "", v); sub(/[[:space:]]+$/, "", v); gsub(/^"|"$/, "", v)
+      for (j = 1; j <= n; j++) if (key == k[j] && !(j in found)) found[j] = v }
+    END { for (j = 1; j <= n; j++) if (j in found) { print found[j]; exit } }'
+}
+
+ssl_mode() { # the administrator's SSL Mode in libpq's words (verify-full), or nothing
+  admin_part sslmode | tr 'A-Z' 'a-z' | sed 's/^verify\(ca\|full\)$/verify-\1/'
+}
+
+admin_psql() { # database: runs the SQL on standard input as the administrator
+  local vars=() value
+  value="$(admin_part host server)" && [ -z "$value" ] || vars+=("PGHOST=$value")
+  value="$(admin_part port)" && [ -z "$value" ] || vars+=("PGPORT=$value")
+  value="$(admin_part username userid user uid)" && [ -z "$value" ] || vars+=("PGUSER=$value")
+  value="$(admin_part password pwd)" && [ -z "$value" ] || vars+=("PGPASSWORD=$value")
+  value="$(ssl_mode)" && [ -z "$value" ] || vars+=("PGSSLMODE=$value")
+  env "${vars[@]}" PGCONNECT_TIMEOUT=5 psql -X -q -At -w -v ON_ERROR_STOP=1 -d "${1:-postgres}"
+}
+
+no_postgres() { # reason: why the instance has no PostgreSQL, and how to start one
+  echo "dev-instance: the development instance keeps its state in PostgreSQL, and $1. Nothing was started." >&2
+  echo "  In a cloud session the session-start hook starts the machine's PostgreSQL (its log: .dev/postgres.log); start it again with" >&2
+  echo "  CLAUDE_CODE_REMOTE=true DBDATAKIT_DEV_PREPARE_ON_START=0 scripts/session-start.sh" >&2
+  echo "  On your own machine: testenv/testenv.sh up postgres, then eval \"\$(testenv/testenv.sh env dbdatakit)\" in the shell that runs $(basename "$0")," >&2
+  echo "  or set DBDATAKIT_TEST_POSTGRES to the connection string of a PostgreSQL role that may create roles and databases." >&2
+  return 1
+}
+
+postgres_ready() { # the administrator's connection answers; fails saying how to start a PostgreSQL
+  local out port
+  if [ -z "${DBDATAKIT_TEST_POSTGRES:-}" ] && [ "${CLAUDE_CODE_REMOTE:-}" = true ] && [ -s "$HOOK_PASSWORD" ]; then
+    port="$(pg_lsclusters --no-header 2>/dev/null | awk 'NR == 1 { print $3 }')"
+    export DBDATAKIT_TEST_POSTGRES="Host=localhost;Port=${port:-5432};Username=postgres;Password=$(cat "$HOOK_PASSWORD");Database=postgres"
+  fi
+  [ -n "${DBDATAKIT_TEST_POSTGRES:-}" ] || { no_postgres "DBDATAKIT_TEST_POSTGRES is not set"; return 1; }
+  command -v psql >/dev/null 2>&1 || { no_postgres "psql, the PostgreSQL client, is not on the PATH (on Debian and Ubuntu: apt-get install postgresql-client)"; return 1; }
+  if ! out="$(echo 'select 1;' | admin_psql "$(admin_part database db)" 2>&1)"; then
+    no_postgres "the PostgreSQL of DBDATAKIT_TEST_POSTGRES ($(admin_part host server):$(admin_part port)) does not answer: $(printf '%s' "$out" | head -n 1)"
+    return 1
+  fi
+}
+
+use_password() { # makes the logins' password when there is none, and sets it for everything this script runs
+  if [ ! -s "$STATE/password" ]; then
+    (umask 077 && mkdir -p "$STATE" && od -An -tx1 -N16 /dev/urandom | tr -d ' \n' > "$STATE/password") || return 1
+  fi
+  DBDATAKIT_DEV_STATE_PASSWORD="$(cat "$STATE/password")"
+  export DBDATAKIT_DEV_STATE_PASSWORD
+}
+
+prepare_database() { # makes the database and the four logins (again with the password of .dev/state/password)
+  local s out
+  use_password || return 1
+  use_admin_connection
+  if ! out="$( {
+      echo "SELECT 'CREATE DATABASE $DATABASE' WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = '$DATABASE') \\gexec"
+      for s in $ALL; do
+        echo "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$(login_of "$s")') THEN CREATE ROLE $(login_of "$s") LOGIN; END IF; END \$\$;"
+        echo "ALTER ROLE $(login_of "$s") LOGIN PASSWORD '$DBDATAKIT_DEV_STATE_PASSWORD';"
+        echo "GRANT CONNECT ON DATABASE $DATABASE TO $(login_of "$s");"
+      done
+    } | admin_psql "$(admin_part database db)" 2>&1)"; then
+    echo "dev-instance: the database $DATABASE and its logins could not be made on the PostgreSQL of DBDATAKIT_TEST_POSTGRES:" >&2
+    echo "$out" >&2
+    return 1
+  fi
+}
+
+# The administrator's connection to this checkout's database, for `state init --apply`: it makes the schemas and applies the modules where it
+# connects, so DBDATAKIT_TEST_POSTGRES with its Database replaced.
+use_admin_connection() {
+  DBDATAKIT_DEV_STATE_ADMIN="$(printf '%s' "$DBDATAKIT_TEST_POSTGRES" | awk 'BEGIN { RS = ";"; ORS = "" }
+    { key = tolower(substr($0, 1, index($0, "=") - 1)); gsub(/[[:space:]]/, "", key); if (key != "database" && key != "db" && $0 != "") print $0 ";" }')Database=$DATABASE"
+  export DBDATAKIT_DEV_STATE_ADMIN
+}
+
+connection_of() { # service -> its state connection string
+  local mode host port; mode="$(ssl_mode)"
+  host="$(admin_part host server)"; port="$(admin_part port)"
+  echo "Host=${host:-localhost};Port=${port:-5432};Database=$DATABASE;Username=$(login_of "$1")${mode:+;SSL Mode=$mode};Password=env:DBDATAKIT_DEV_STATE_PASSWORD"
+}
+
+state_init() { # service: puts its state in the database, when its folder is new, its connection changed or its build is newer than the last run
+  local s=$1 connection marker out first=""
+  connection="$(connection_of "$s")"
+  marker="$RUN/$s.state"
+  if [ -f "$(settings_of "$s")" ] && [ "$(cat "$marker" 2>/dev/null)" = "$connection" ] && ! [ "$(dll_of "$s")" -nt "$marker" ]; then return 0; fi
+  [ -f "$marker" ] && [ -f "$(settings_of "$s")" ] || first=yes   # a new data folder, or the first run of this script
+  if [ ! -f "$(settings_of "$s")" ]; then
+    # a new data folder is a new service: the schemas an earlier folder left in the database go
+    if ! out="$(echo "DO \$\$ DECLARE s text; BEGIN FOR s IN SELECT nspname FROM pg_namespace WHERE starts_with(nspname, '$(schemas_of "$s")') LOOP EXECUTE format('DROP SCHEMA %I CASCADE', s); END LOOP; END \$\$;" \
+        | admin_psql "$DATABASE" 2>&1)"; then
+      echo "dev-instance: the earlier schemas of $s could not be dropped from $DATABASE:" >&2
+      echo "$out" >&2
+      return 1
+    fi
+  fi
+  mkdir -p -m 700 "$(folder_of "$s")"
+  if ! out="$(run_program "$s" state init --topology install --engine postgres --connection "$connection" --login "$(login_of "$s")" \
+      --admin-connection env:DBDATAKIT_DEV_STATE_ADMIN --apply --repo "$(folder_of "$s")" 2>&1)"; then
+    echo "dev-instance: $s's state could not be put in PostgreSQL (state init):" >&2
+    echo "$out" >&2
+    if printf '%s' "$out" | grep -q "already holds data"; then
+      echo "dev-instance: $(folder_of "$s") holds a state from before (SQLite); delete that folder and run start again to make $s anew on PostgreSQL" >&2
+    fi
+    return 1
+  fi
+  echo "$connection" > "$marker"
+  [ -z "$first" ] || echo "dev-instance: $s keeps its state in PostgreSQL: database $DATABASE, login $(login_of "$s")"
+}
+
 start_service() { # service: starts it unless it runs, and waits until it answers
   local s=$1 pid mark="" args
   if pid="$(pid_of "$s")"; then
@@ -369,6 +514,7 @@ start_service() { # service: starts it unless it runs, and waits until it answer
     fi
     return 0
   fi
+  state_init "$s" || return 1
   if ! joined "$s"; then
     mark="$(console_mark)"
     pair "$s" || return 1
@@ -434,7 +580,7 @@ named() { # service... -> the services named, or all four, in start order
 }
 
 start() {
-  local services s failed=""
+  local services s failed="" to_start
   check_names "$@"
   services="$(named "$@")"
   # a service that has to join needs the console running
@@ -445,12 +591,21 @@ start() {
       break
     fi
   done
+  # a service to start needs its state database: without a PostgreSQL that answers, nothing is built or started
+  to_start=""
+  for s in $services; do pid_of "$s" >/dev/null || to_start="$to_start $s"; done
+  if [ -n "$to_start" ]; then postgres_ready || exit 1; fi
   # shellcheck disable=SC2086
   if ! (prepare $services); then
     echo "dev-instance: nothing was started, since prepare failed" >&2
     exit 1
   fi
   mkdir -p "$RUN"
+  if [ -n "$to_start" ]; then
+    prepare_database || exit 1
+  elif [ -s "$STATE/password" ]; then
+    use_password   # the Gateway's own commands below open its state
+  fi
   for s in $services; do
     if ! start_service "$s"; then
       failed="$failed $s"
