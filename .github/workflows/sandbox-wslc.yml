@@ -16,12 +16,13 @@ name: Sandbox wslc check (Windows Server 2025)
 # changed (scripts/affected.py).
 on:
   push:
-    branches: [main, next]
+    branches: [main, next, backup/ctrimage-1]
     paths:
       - ".github/workflows/sandbox-wslc.yml"
       - "Shared/tests/DbDataKit.Sandbox.WslcProbe/**"
       - "Shared/tests/DbDataKit.Containers.Spike/**"
       - "Shared/tests/DbDataKit.Containers.Spike.Probe/**"
+      - "testenv/samba-ad/**"
       - "Shared/src/DbDataKit.Sandbox/**"
       - "Shared/src/DbDataKit.Sandbox.Wslc/**"
       - "Shared/src/DbDataKit.Sandbox.Relay/**"
@@ -127,9 +128,10 @@ jobs:
           wslc ps -a 2>&1
 
   # The container spike's four images (a base with Kerberos and the probe, two service images with users of their own, a run image as nobody),
-  # built with Docker and saved to one file for the Windows job, which has no Docker.
+  # built with Docker and saved to one file for the Windows job, which has no Docker. Then the spike's Kerberos checks (S19 to S21, as
+  # linux-check.sh runs them for S23) in the first service image against testenv's Samba AD domain controller.
   spike-images:
-    name: The container spike's images
+    name: The container spike's images, and its Kerberos checks against Samba AD
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -146,6 +148,33 @@ jobs:
           path: ${{ runner.temp }}/spike-images/spike-images.tar
           retention-days: 3
           compression-level: 1
+      # the domain controller installs Samba from .apt-archives/samba-ad (its build context), not from Ubuntu's servers
+      - uses: ./.github/actions/apt-cache
+        with:
+          name: samba-ad
+          dockerfile: testenv/samba-ad/Dockerfile
+      - name: Start the test domain controller (testenv profile samba-ad)
+        run: testenv/testenv.sh up samba-ad
+      - name: The spike's Kerberos checks against it (S19, S20, S21 in a container)
+        run: |
+          eval "$(testenv/testenv.sh env)"
+          printf '%s\n' "$DBDATAKIT_TEST_SAMBA_AD_PASSWORD" > "$RUNNER_TEMP/samba-ad-password"
+          Shared/tests/DbDataKit.Containers.Spike/package/linux-check.sh --realm "$DBDATAKIT_TEST_SAMBA_AD_REALM" --domain "$DBDATAKIT_TEST_SAMBA_AD_DOMAIN" \
+            --account "$DBDATAKIT_TEST_SAMBA_AD_SERVICE_ACCOUNT" --spn-host "$DBDATAKIT_TEST_SAMBA_AD_SPN_HOST" --network "$DBDATAKIT_TEST_SAMBA_AD_NETWORK" \
+            --kdc "$DBDATAKIT_TEST_SAMBA_AD_DC_NAME" --ldap-server "$DBDATAKIT_TEST_SAMBA_AD_DC_NAME" --password-file "$RUNNER_TEMP/samba-ad-password" \
+            --user "$DBDATAKIT_TEST_SAMBA_AD_USER" --user-password-file "$RUNNER_TEMP/samba-ad-password"
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: spike-linux-results
+          path: Shared/tests/DbDataKit.Containers.Spike/package/linux-results.tar.gz
+          if-no-files-found: ignore
+      - name: The domain controller's log, when a check failed
+        if: ${{ failure() }}
+        run: docker logs dbkit-test-samba-ad 2>&1 | tail -80
+      - name: Stop the test domain controller
+        if: ${{ always() }}
+        run: testenv/testenv.sh down
 
   # The spike package, and its checks that need no domain: spike.ps1 install, run, collect and remove. The runner has no domain, no second machine
   # and no restart, so S03, S16, S18 to S24 do not run here (package/README.md).

@@ -54,6 +54,9 @@ internal static class Kerberos
             case "ldap":
                 result = Ldap(options);
                 break;
+            case "as-user":
+                result = await AsUserAsync(options);
+                break;
             case "negotiate-serve":
                 await NegotiateServeAsync(options);
                 return 0;
@@ -81,26 +84,14 @@ internal static class Kerberos
             ["KRB5_CONFIG"] = config,
             ["KRB5CCNAME"] = "FILE:" + Path.Combine(dir, "ccache"),
             ["KRB5_KTNAME"] = "FILE:" + keytab,
+            // OpenLDAP otherwise asks reverse DNS for the server's name before its GSSAPI bind, and a container's reverse name is not the DC's
+            ["LDAPSASL_NOCANON"] = "on",
         };
         var steps = new JsonObject();
         var result = new JsonObject { ["dir"] = dir, ["realm"] = realm, ["account"] = account, ["steps"] = steps };
 
         var domain = (options.Get("domain") ?? realm).ToLowerInvariant();
-        // --kdc names the KDC when the domain's SRV records should not be used to find it
-        var realms = options.Get("kdc") is { } kdc ? $"[realms]\n    {realm} = {{\n        kdc = {kdc}\n    }}\n" : "";
-        File.WriteAllText(config, $"""
-            [libdefaults]
-                default_realm = {realm}
-                dns_lookup_kdc = true
-                dns_lookup_realm = false
-                rdns = false
-                default_tkt_enctypes = aes256-cts-hmac-sha1-96 aes128-cts-hmac-sha1-96
-                default_tgs_enctypes = aes256-cts-hmac-sha1-96 aes128-cts-hmac-sha1-96
-                permitted_enctypes = aes256-cts-hmac-sha1-96 aes128-cts-hmac-sha1-96
-            [domain_realm]
-                .{domain} = {realm}
-                {domain} = {realm}
-            """ + "\n" + realms);
+        WriteConfig(config, realm, domain, options.Get("kdc"));
         steps["krb5.conf"] = File.ReadAllText(config);
 
         // The password signs in once, which proves it and gives a ticket to ask the account's key version with.
@@ -188,6 +179,65 @@ internal static class Kerberos
         return result;
     }
 
+    /// <summary>
+    /// krb5.conf for the realm: AES only, the domain's names in the realm, and the KDC found through the domain's SRV records, or <paramref name="kdc"/>
+    /// when it is given (a test domain whose SRV records the container's resolver does not have).
+    /// </summary>
+    private static void WriteConfig(string config, string realm, string domain, string? kdc)
+    {
+        var realms = kdc is null ? "" : $"[realms]\n    {realm} = {{\n        kdc = {kdc}\n    }}\n";
+        File.WriteAllText(config, $"""
+            [libdefaults]
+                default_realm = {realm}
+                dns_lookup_kdc = true
+                dns_lookup_realm = false
+                rdns = false
+                default_tkt_enctypes = aes256-cts-hmac-sha1-96 aes128-cts-hmac-sha1-96
+                default_tgs_enctypes = aes256-cts-hmac-sha1-96 aes128-cts-hmac-sha1-96
+                permitted_enctypes = aes256-cts-hmac-sha1-96 aes128-cts-hmac-sha1-96
+            [domain_realm]
+                .{domain} = {realm}
+                {domain} = {realm}
+            """ + "\n" + realms);
+    }
+
+    /// <summary>
+    /// A person's sign-in: <c>kinit</c> with the person's password (from standard input) into a ticket cache of their own, then a GET of
+    /// <c>--url</c> with that ticket (HTTP Negotiate), as a browser on a domain machine does. It answers what the server said.
+    /// </summary>
+    private static async Task<JsonObject> AsUserAsync(Options options)
+    {
+        var realm = options.Require("realm").ToUpperInvariant();
+        var user = options.Require("user");
+        var url = options.Require("url");
+        var dir = options.Get("dir") ?? DefaultDir + "-" + user;
+        var password = Console.In.ReadLine() ?? throw new ArgumentException("The password is read from standard input, and none was given.");
+        Directory.CreateDirectory(dir);
+        File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var config = Path.Combine(dir, "krb5.conf");
+        WriteConfig(config, realm, (options.Get("domain") ?? realm).ToLowerInvariant(), options.Get("kdc"));
+        var environment = new Dictionary<string, string> { ["KRB5_CONFIG"] = config, ["KRB5CCNAME"] = "FILE:" + Path.Combine(dir, "ccache") };
+        var kinit = await RunAsync("kinit", [$"{user}@{realm}"], password + "\n", environment);
+        var result = new JsonObject { ["user"] = $"{user}@{realm}", ["kinit"] = kinit.Describe() };
+        if (kinit.Exit != 0)
+        {
+            result["ok"] = false;
+            return result;
+        }
+        var child = await RunAsync(Environment.ProcessPath!, ["kerberos", "http", "--url", url], null, environment, TimeSpan.FromSeconds(60));
+        try
+        {
+            result["http"] = JsonNode.Parse(child.Stdout);
+            result["ok"] = result["http"]?["ok"]?.GetValue<bool>() == true;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            result["ok"] = false;
+            result["error"] = child.Describe();
+        }
+        return result;
+    }
+
     private static async Task<JsonObject> SqlAsync(Options options)
     {
         var builder = new SqlConnectionStringBuilder
@@ -261,6 +311,7 @@ internal static class Kerberos
                 ["status"] = (int)response.StatusCode,
                 ["authenticate"] = response.Headers.WwwAuthenticate.ToString(),
                 ["bodyLength"] = body.Length,
+                ["body"] = body.Length > 2000 ? body[..2000] : body,
             };
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
@@ -317,7 +368,22 @@ internal static class Kerberos
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.ListenAnyIP(port));
         builder.Services.AddAuthentication(NegotiateDefaults.AuthenticationScheme).AddNegotiate(negotiate =>
         {
-            if (domain is not null) negotiate.EnableLdap(domain);
+            if (domain is null) return;
+            // --ldap-server names the domain controller to read the groups from, when the domain's own name does not reach one with an SPN
+            if (options.Get("ldap-server") is not { } server)
+            {
+                negotiate.EnableLdap(domain);
+                return;
+            }
+            negotiate.EnableLdap(ldap =>
+            {
+                ldap.Domain = domain;
+                var connection = new LdapConnection(new LdapDirectoryIdentifier(server, 389), null, AuthType.Negotiate);
+                connection.SessionOptions.ProtocolVersion = 3;
+                connection.SessionOptions.ReferralChasing = ReferralChasingOptions.None;
+                // the Negotiate handler binds it, with the ticket cache of KRB5CCNAME
+                ldap.LdapConnection = connection;
+            });
         });
         builder.Services.AddAuthorization();
         var app = builder.Build();

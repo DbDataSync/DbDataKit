@@ -19,7 +19,7 @@ using DbDataKit.Containers.Spike.Probe;
 //   marker --dir D (--write TEXT | --read)    a file that shows whether a volume kept its data
 //   hog [--step-mb N]                         takes memory until it is stopped
 //   time                                      the container's clock
-//   kerberos (check | keytab | sql | pg | http | ldap | negotiate-serve) ...   Kerberos.cs
+//   kerberos (check | sql | pg | http | ldap | as-user | negotiate-serve) ...   Kerberos.cs
 if (args.Length == 0)
 {
     Console.Error.WriteLine("usage: spike-probe <command> [options]; see Program.cs");

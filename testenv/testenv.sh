@@ -3,7 +3,7 @@
 #
 #   testenv/testenv.sh up mssql postgres         start the engines and wait until they are healthy (`up` alone: the seven everyday ones;
 #                                                `up all`: also the slow ones, mssql2025 spark bigquery flight flight-tls, the file servers sftp ssh ftps, the object stores s3 azurite, and the
-#                                                previous releases mssql2022 postgres16)
+#                                                previous releases mssql2022 postgres16, and the test domain samba-ad)
 #   testenv/testenv.sh down                      stop and remove them (and their data)
 #   testenv/testenv.sh status                    list the engines that are running
 #   testenv/testenv.sh env [product] [--dotenv]  print the variables for what is running
@@ -43,6 +43,13 @@
 #   flight    DBDATAKIT_TEST_FLIGHT           grpc://127.0.0.1:31337;user=sqlflite_username;password=...
 #   flight-tls DBDATAKIT_TEST_FLIGHT_TLS      grpc+tls://localhost:31338;user=...;password=...
 #             DBDATAKIT_TEST_FLIGHT_TLS_CA    the server's CA certificate, copied out of the container into $DBDATAKIT_TEST_CACHE (default ~/.cache/dbdatakit-testenv)
+# A test Active Directory domain (`up samba-ad`; `up` with no engine named leaves it out):
+#   samba-ad  DBDATAKIT_TEST_SAMBA_AD_REALM   DBKIT.TEST      DBDATAKIT_TEST_SAMBA_AD_DOMAIN   dbkit.test
+#             DBDATAKIT_TEST_SAMBA_AD_KDC     127.0.0.1:10088 (from the host, TCP only: udp_preference_limit = 1 in krb5.conf)    DBDATAKIT_TEST_SAMBA_AD_LDAP   ldap://127.0.0.1:10389
+#             DBDATAKIT_TEST_SAMBA_AD_DC_NAME dc1.dbkit.test, its name for a container on DBDATAKIT_TEST_SAMBA_AD_NETWORK (dbkit-test_default)
+#             DBDATAKIT_TEST_SAMBA_AD_SERVICE_ACCOUNT svc-dbdatakit, AES only, with the SPN HTTP/<DBDATAKIT_TEST_SAMBA_AD_SPN_HOST> (app.dbkit.test)
+#             DBDATAKIT_TEST_SAMBA_AD_USER ana, in the group DBDATAKIT_TEST_SAMBA_AD_GROUP (dbkit-readers)
+#             DBDATAKIT_TEST_SAMBA_AD_PASSWORD every account's password (the testenv password; the administrator's too)
 #
 # Set TESTENV_ASSUME_RUNNING="mssql postgres mysql" to print variables without Docker (testenv/selftest.sh does).
 set -euo pipefail
@@ -51,7 +58,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 compose=(docker compose -f "$here/docker-compose.yml")
 password="${DBDATAKIT_TEST_PASSWORD:-DbKit_Test_Pw1}"
 host=127.0.0.1
-engines_all=(mssql mssql-target postgres postgres-logical mysql mariadb oracle mssql2025 spark bigquery flight flight-tls mssql2022 postgres16 sftp ssh ftps s3 azurite)
+engines_all=(mssql mssql-target postgres postgres-logical mysql mariadb oracle mssql2025 spark bigquery flight flight-tls mssql2022 postgres16 sftp ssh ftps s3 azurite samba-ad)
 engines_default=(mssql mssql-target postgres postgres-logical mysql mariadb oracle)   # what `up` with no engine named starts
 cache="${DBDATAKIT_TEST_CACHE:-$HOME/.cache/dbdatakit-testenv}"
 
@@ -190,6 +197,19 @@ canonical() {
       fp="$(docker exec dbkit-test-ftps openssl x509 -in /etc/ssl/private/pure-ftpd.pem -noout -fingerprint -sha256 2>/dev/null | sed 's/.*=//; s/://g')"
       [ -n "$fp" ] && echo "DBDATAKIT_TEST_FTPS_CERT_SHA256=$fp"
     fi
+  fi
+  if grep -qx samba-ad <<<"$up"; then
+    echo "DBDATAKIT_TEST_SAMBA_AD_REALM=DBKIT.TEST"
+    echo "DBDATAKIT_TEST_SAMBA_AD_DOMAIN=dbkit.test"
+    echo "DBDATAKIT_TEST_SAMBA_AD_KDC=$host:10088"
+    echo "DBDATAKIT_TEST_SAMBA_AD_LDAP=ldap://$host:10389"
+    echo "DBDATAKIT_TEST_SAMBA_AD_DC_NAME=dc1.dbkit.test"
+    echo "DBDATAKIT_TEST_SAMBA_AD_NETWORK=dbkit-test_default"
+    echo "DBDATAKIT_TEST_SAMBA_AD_SERVICE_ACCOUNT=svc-dbdatakit"
+    echo "DBDATAKIT_TEST_SAMBA_AD_SPN_HOST=app.dbkit.test"
+    echo "DBDATAKIT_TEST_SAMBA_AD_USER=ana"
+    echo "DBDATAKIT_TEST_SAMBA_AD_GROUP=dbkit-readers"
+    echo "DBDATAKIT_TEST_SAMBA_AD_PASSWORD=$password"
   fi
   if grep -qx spark <<<"$up"; then echo "DBDATAKIT_TEST_SPARK=Host=$host;Port=10000"; fi
   if grep -qx bigquery <<<"$up"; then echo "DBDATAKIT_TEST_BIGQUERY=Host=$host;Port=9050"; fi
