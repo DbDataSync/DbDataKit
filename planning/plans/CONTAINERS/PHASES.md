@@ -22,7 +22,10 @@ Kerberos on Linux is in the spike (S23).
 
 **The gate:** phase 1 is Linux work and starts now (owner, 2026-12-06): the spike's CI run already answered what phase 1 needed from Windows
 (a volume per run, no host loopback, users per image), and phase 1's images and Linux host service are needed whichever way the Windows run goes
-(the fallback, a Linux VM the host service manages, runs the same images). Phase 2 waits for the owner's run in the test-domain lab.
+(the fallback, a Linux VM the host service manages, runs the same images). Phase 2 does not wait for the owner's run in the test-domain lab either (owner, 2026-12-06): the owner's installs are for testing, and the lab can
+change only CTRHOST-2's start at boot and CTRHOST-8's path from another machine, as small follow-ups. The lab run (CTRIMAGE-12) is the check before
+a release that is not for testing. KERBEROS-2, -3 and -5 come after phase 2's core, since test installs need neither SQL Server nor Kerberos sign-in
+to other services; people's Windows sign-in on Windows is the front's (CTRHOST-8).
 
 ## Phases
 
@@ -187,3 +190,20 @@ Split these:
 - KNOWLEDGE-2 and -10;
 - PAGEFORMAT-1, -2, -4, -7 and -16;
 - TRUSTZONES-12 and -17.
+
+## Where the work stands (end of the planning session, 2026-12-06)
+
+For the next session to pick up. `python3 -I scripts/plan_status.py CONTAINERS` shows the same from the branches.
+
+- **Merged into `next`:** CTRIMAGE-1 (the spike's CI half, PR #596) and CLOUDDEV-8 (the development instance on PostgreSQL, PR #597). Both reach
+  `main` with the daily promotion run.
+- **Ready for a batch:** `backup/ctrimage-11` (spike check S25, passed on wslc and Docker). It carries CTRIMAGE-P13 to P15 for the owner: one relay
+  for both directions, how the host copies a run's files, and the relay on Linux too (which changes CTRHOST-P2's answer for Linux).
+- **In progress, with a wip file to resume from:** `backup/ctrimage-4` (every suite on PostgreSQL: the Runner, the Workspace and about 25 Shared
+  suites done; the Gateway, the console, the Servers suite, Build and one Sync project left; its five defaults approved by the owner) and
+  `backup/ctrimage-6` (the program rename).
+- **Waiting for the owner's run:** `backup/ctrimage-7` (the test-domain lab); its run is CTRIMAGE-12, the check before a release not for testing.
+- **For a session after the promotion run:** carry CLOUDDEV-P21 to P24's outcomes (accepted by the owner, recorded under each proposal in
+  `planning/CLOUDDEV.md`) into `docs/cloud-dev.md` and remove the proposals.
+- **Next in each lane:** A: CTRIMAGE-4, then CTRIMAGE-8. B: CTRIMAGE-6, then INSTALLER-18, CTRIMAGE-2, CTRIMAGE-9, CTRIMAGE-3. C: after CTRIMAGE-3,
+  CTRHOST-1 and the rest of lane C; then phase 2 (CTRHOST-2, CTRSANDBOX-4, APPHOSTING-5, CTRHOST-8, CTRIMAGE-5), which no longer waits for the lab.
