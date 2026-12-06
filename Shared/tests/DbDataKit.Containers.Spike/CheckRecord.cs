@@ -9,8 +9,10 @@ namespace DbDataKit.Containers.Spike;
 /// <c>results.md</c>. A status is <c>pass</c>, <c>fail</c> (the check ran and what the plan needs did not hold), <c>measured</c> (the check
 /// records what it found and passes either way), <c>skipped</c> (with the reason) or <c>error</c> (the check could not run).
 /// </summary>
+[JsonObjectCreationHandling(JsonObjectCreationHandling.Populate)]
 public sealed class CheckRecord
 {
+    [JsonConstructor]
     public CheckRecord(string id, string source, string title)
     {
         Id = id;
@@ -80,6 +82,13 @@ public sealed class CheckRecord
     {
         if (Status == "pass") Status = "measured";
         return this;
+    }
+
+    /// <summary>The record a check saved earlier, for a check that runs in phases (before and after a restart), or null.</summary>
+    public static CheckRecord? Load(string results, string id, string source)
+    {
+        var file = Path.Combine(results, $"{id}.{source}.json");
+        return File.Exists(file) ? JsonSerializer.Deserialize<CheckRecord>(File.ReadAllText(file), SpikeSettings.Json) : null;
     }
 
     public string Save(string results)

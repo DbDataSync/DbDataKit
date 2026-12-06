@@ -1,5 +1,9 @@
 using System.Text.Json.Nodes;
+using DbDataKit.Containers.Spike;
 using DbDataKit.Containers.Spike.Probe;
+
+// The probe runs only inside Linux containers.
+[assembly: System.Runtime.Versioning.SupportedOSPlatform("linux")]
 
 // spike-probe <command> [options]: one check from inside a container, printed as JSON on standard output. README.md beside dbdatakit-spike lists
 // the checks; each command here is one step of them.

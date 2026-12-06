@@ -1,10 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-// The probe runs only inside Linux containers.
-[assembly: System.Runtime.Versioning.SupportedOSPlatform("linux")]
-
-namespace DbDataKit.Containers.Spike.Probe;
+namespace DbDataKit.Containers.Spike;
 
 /// <summary>A command's options: <c>--name value</c> pairs (a name may repeat), <c>--flag</c> alone, and the words that are neither.</summary>
 internal sealed class Options

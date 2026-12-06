@@ -15,6 +15,12 @@
     <IsPackable>false</IsPackable>
     <UseMicrosoftTestingPlatformRunner>false</UseMicrosoftTestingPlatformRunner>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- The targeting packs come from NuGet, not from the SDK's packs folder: a source-built SDK (Ubuntu's dotnet packages) ships the
+         ASP.NET Core reference assembly of HTTP.sys without its types, so the front would not compile there. -->
+    <NetCoreTargetingPackRoot>$(MSBuildThisFileDirectory)obj/no-targeting-packs</NetCoreTargetingPackRoot>
+    <AllowMissingPrunePackageData>true</AllowMissingPrunePackageData>
+    <!-- built on Linux (the solution's build), it needs no program host: it runs only on Windows, published for win-x64 -->
+    <UseAppHost Condition="'$(RuntimeIdentifier)' == '' and !$([MSBuild]::IsOSPlatform('Windows'))">false</UseAppHost>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Remove="xunit.v3" />
@@ -24,7 +30,8 @@
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
     <PackageReference Include="System.Data.Odbc" />
     <PackageReference Include="Yarp.ReverseProxy" />
-    <!-- the header the front signs and the container checks: one source for both programs -->
+    <!-- the header the front signs and the container checks, and the options both programs read: one source for both -->
     <Compile Include="..\DbDataKit.Containers.Spike.Probe\FrontHeader.cs" Link="FrontHeader.cs" />
+    <Compile Include="..\DbDataKit.Containers.Spike.Probe\Options.cs" Link="Options.cs" />
   </ItemGroup>
 </Project>
