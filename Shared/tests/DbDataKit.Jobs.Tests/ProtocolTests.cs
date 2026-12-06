@@ -594,7 +594,7 @@ public sealed class ProtocolTests
     public async Task The_jobs_run_over_a_named_pipe_on_Windows()
     {
         Assert.SkipUnless(OperatingSystem.IsWindows(), "Named pipes are Windows only; on Windows every test of SampleJobsOverTheProtocolTests runs over the pipe, and this one names it.");
-        using var h = new Harness(StateEngineIds.Sqlite, remote: true);
+        using var h = new Harness(StateEngineIds.Postgres, remote: true);
         Assert.Equal(RunnerEndpointKind.NamedPipe, h.Host.Endpoint.Kind);
         h.World.OrderPages.Add(new Page([new Row("1", 1)], DateTimeOffset.Parse("2026-11-01T00:00:00Z")));
 
@@ -615,7 +615,7 @@ public sealed class ProtocolTests
     [Fact]
     public void A_run_is_granted_only_when_its_start_message_and_environment_agree()
     {
-        using var h = new Harness(StateEngineIds.Sqlite, remote: true);
+        using var h = new Harness(StateEngineIds.Postgres, remote: true);
         var start = new TaskStart(new TaskRef("another-package", Harness.Channel, "orders"), Guid.NewGuid(), 1, "1.0", new Dictionary<string, string>(), new Dictionary<string, string>(), null, TimeSpan.FromSeconds(5));
 
         var ex = Assert.Throws<ArgumentException>(() => h.Host.Register(new RunGrant(start, Chain(), h.Environment())));

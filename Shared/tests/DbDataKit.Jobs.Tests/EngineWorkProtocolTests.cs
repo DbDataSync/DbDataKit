@@ -238,7 +238,7 @@ public sealed class EngineWorkProtocolTests
     [Fact]
     public async Task A_run_in_this_process_has_no_queue_and_says_so()
     {
-        using var h = new Harness(DbDataKit.State.StateEngineIds.Sqlite, remote: false);
+        using var h = new Harness(DbDataKit.State.StateEngineIds.Postgres, remote: false);
 
         var result = await h.Run<QueueWorker>();
 

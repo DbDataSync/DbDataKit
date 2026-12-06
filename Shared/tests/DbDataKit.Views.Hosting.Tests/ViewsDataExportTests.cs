@@ -20,7 +20,7 @@ public sealed class ViewsDataExportTests : IDisposable
 
     private async Task<ViewsHarness> StartAsync(long? maxExportRows = null)
     {
-        var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite, maxExportRows: maxExportRows);
+        var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres, maxExportRows: maxExportRows);
         h.PublishDataBoard();
         // the table about the category alone cannot be answered: the host refuses it, so the widget is an error entry and the others render
         h.Host.Before = (_, request) => request.Text.Contains("category", StringComparison.Ordinal) && !request.Text.Contains("region", StringComparison.Ordinal)

@@ -194,7 +194,7 @@ public sealed class EmailChannelTests : IDisposable
         var (server, trust) = TlsServer();
         server.AcceptedLogin = ("robot", "s3cr3t-pw");
         server.RecipientReplies["bo@example.com"] = "550 5.1.1 User unknown";
-        using var h = new DeliveryHarness(StateEngineIds.Sqlite);
+        using var h = new DeliveryHarness(StateEngineIds.Postgres);
         var channel = Channel(server, trusted: trust);
         var service = h.Service(new ChannelSet(channel), "a");
         var id = await service.SendAsync(new DeliveryRequest("mail", "Hello", ["ana@example.com", "bo@example.com"], Text: "hi"));

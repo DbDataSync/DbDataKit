@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Security.Cryptography;
 using DbDataKit.State;
 
@@ -6,11 +7,16 @@ namespace DbDataKit.Runner.Tests;
 /// <summary>Plan 28a R05: the artifact cache and the read-only view of a version.</summary>
 public sealed class ArtifactCacheTests : IDisposable
 {
+    private readonly TestStateDatabases states = new();
     private readonly string _root = Path.Combine(Path.GetTempPath(), "dbdatakit-r05-" + Guid.NewGuid().ToString("N"));
 
     public ArtifactCacheTests() => Directory.CreateDirectory(_root);
 
-    public void Dispose() => ArtifactTestSupport.DeleteTree(_root);
+    public void Dispose()
+    {
+        states.Dispose();
+        ArtifactTestSupport.DeleteTree(_root);
+    }
 
     private string CacheDirectory => Path.Combine(_root, "cache");
 
@@ -319,7 +325,7 @@ public sealed class ArtifactCacheTests : IDisposable
     [Fact]
     public async Task A_version_is_materialized_from_the_payload_store()
     {
-        var database = new StateDatabase(Path.Combine(_root, "state.db"), StateLayout.Create(StateEngineIds.Sqlite, [PayloadStore.Module]));
+        var database = states.Open("state.db", [PayloadStore.Module]);
         var source = new PayloadArtifactSource(new PayloadStore(database, chunkSize: 4096));
         var bytes = new byte[10_000];
         new Random(7).NextBytes(bytes);

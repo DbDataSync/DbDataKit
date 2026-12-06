@@ -24,7 +24,16 @@ public sealed class StateEngines : IDisposable
     private static bool Required(string engine) => string.Equals(
         Environment.GetEnvironmentVariable(engine == StateEngineIds.MsSql ? "DBDATAKIT_TEST_REQUIRE_SQLSERVER" : "DBDATAKIT_TEST_REQUIRE_POSTGRES"), "true", StringComparison.OrdinalIgnoreCase);
 
-    public static TheoryData<string> Engines => [StateEngineIds.Sqlite, StateEngineIds.MsSql, StateEngineIds.Postgres];
+    /// <summary>
+    /// The engines every theory of a store runs on. The state library's own suites (this one and the scheduling suite, which set <c>SQLITE_STATE_ROWS</c>) test the
+    /// SQLite engine as long as the library has it; every other suite that links this file keeps its state on SQL Server and PostgreSQL.
+    /// </summary>
+    public static TheoryData<string> Engines =>
+#if SQLITE_STATE_ROWS
+        [StateEngineIds.Sqlite, StateEngineIds.MsSql, StateEngineIds.Postgres];
+#else
+        [StateEngineIds.MsSql, StateEngineIds.Postgres];
+#endif
 
     /// <summary>The provider factories the server dialects ask for, by library id: here the packages are referenced directly.</summary>
     private static DbProviderFactory Factory(string libraryId) => libraryId switch

@@ -323,7 +323,7 @@ public sealed class BacklogServiceTests : IDisposable
     [Fact]
     public void Without_a_payload_store_an_attachment_is_refused_in_words()
     {
-        var database = _engines.Provision(StateEngineIds.Sqlite).Open([BacklogModule.Module], time: new StateTestClock(Start));
+        var database = _engines.Provision(StateEngineIds.Postgres).Open([BacklogModule.Module], time: new StateTestClock(Start));
         var service = new BacklogService(new BacklogStore(database));
         service.CreateProject(Ada, "DATA", "Data platform");
         var item = Story(service);

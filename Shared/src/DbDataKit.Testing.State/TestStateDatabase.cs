@@ -130,6 +130,13 @@ public sealed class TestStateDatabase : IDisposable
         return new StateDatabase(EngineId, RealConnection, StateLayout.Create(EngineId, modules, scope ?? StateScope.Standalone, namespaces), appliedBy, time);
     }
 
+    /// <summary>The state over this database with the older structure of one schema version for the whole database.</summary>
+    public StateDatabase Open(StateSchema schema)
+    {
+        Register();
+        return new StateDatabase(EngineId, RealConnection, schema);
+    }
+
     /// <summary>Runs a statement outside the state layer and returns the first value: to look at or damage what a test wrote.</summary>
     public object? Scalar(string sql)
     {

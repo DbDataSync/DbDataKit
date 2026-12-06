@@ -59,7 +59,7 @@ public sealed class RegistryTests : IDisposable
     [Fact]
     public void The_kind_refuses_a_document_that_is_not_a_snapshot_of_its_own_name_or_of_another_number()
     {
-        var (sink, _, publisher) = Open(StateEngineIds.Sqlite);
+        var (sink, _, publisher) = Open(StateEngineIds.Postgres);
         var good = ReportCatalogSnapshot.Parse(new ReportCatalogSnapshot("fake", []).ToJson()).ToJson();
         Assert.Contains("named 'other'", Assert.Throws<PublishRefusedException>(() => publisher.Publish(new PublishRequest("report-catalog", "other", good, "x"))).Message);
         Assert.Throws<PublishRefusedException>(() => publisher.Publish(new PublishRequest("report-catalog", "fake", "{ \"schema_version\": 2, \"provider\": \"fake\", \"items\": [] }", "x")));

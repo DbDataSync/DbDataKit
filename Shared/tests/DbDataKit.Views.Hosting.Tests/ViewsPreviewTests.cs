@@ -60,7 +60,7 @@ public sealed class ViewsPreviewTests : IDisposable
     [Fact]
     public async Task One_widget_is_previewed_alone_with_the_parameters_of_its_document_and_a_layout_and_only_are_honoured_for_a_document()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
         var widget = JsonNode.Parse("""
             {"type": "metric", "label": "Revenue", "encodings": {"value": "orders.net_revenue"},
              "query": {"model": "sales_catalog", "filters": [{"attribute": "customers.region", "operator": "equals", "values": {"param": "region"}}]}}
@@ -91,7 +91,7 @@ public sealed class ViewsPreviewTests : IDisposable
     [Fact]
     public async Task An_empty_only_checks_the_draft_as_a_publish_would_and_asks_the_core_for_nothing()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
         var ok = await Preview(h, "all", new JsonObject { ["document"] = Draft(), ["only"] = new JsonArray() });
         Assert.Equal(200, ok.Status);
         Assert.Empty(ok.Object["widgets"]!.AsObject());
@@ -104,7 +104,7 @@ public sealed class ViewsPreviewTests : IDisposable
     [Fact]
     public async Task A_report_is_previewed_from_its_text_and_a_report_widget_on_a_flow_layout()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
         var reply = await Preview(h, "all", new JsonObject { ["kind"] = "report", ["text"] = ViewsHarness.Report() });
         Assert.Equal((200, "print"), (reply.Status, reply.Object["layout"]!.GetValue<string>()));
         Assert.Contains("1,600", Text(reply.Object["widgets"]!["revenue"]));
@@ -120,7 +120,7 @@ public sealed class ViewsPreviewTests : IDisposable
     [Fact]
     public async Task A_widget_the_caller_cannot_read_is_an_error_entry_and_the_others_render()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
         h.Host.Before = (context, request) => context.Caller.Id == "u-west" && request.Text.Contains("fact_sales", StringComparison.Ordinal) && !request.Text.Contains("GROUP BY", StringComparison.Ordinal)
             ? throw new ServingDeniedException("Source 'warehouse' is not available to wendy.") : Task.CompletedTask;
         var west = await Preview(h, "west", new JsonObject { ["document"] = Draft() });
@@ -157,7 +157,7 @@ public sealed class ViewsPreviewTests : IDisposable
     [Fact]
     public async Task What_a_publish_would_refuse_is_refused_in_the_same_words_with_the_loaders_positions()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
 
         // an unknown measure: the catalog check of a publish
         var unknown = Draft();
@@ -193,7 +193,7 @@ public sealed class ViewsPreviewTests : IDisposable
     [Fact]
     public async Task A_body_over_the_limit_is_refused_before_it_is_read_and_a_request_that_is_not_one_is_refused_in_words()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
         var big = await Preview(h, "all", new JsonObject { ["text"] = new string('x', 300_000) });
         Assert.Equal((413, "too_large"), (big.Status, big.Object["code"]!.GetValue<string>()));
         Assert.Contains("262144", big.Object["message"]!.GetValue<string>());
@@ -227,7 +227,7 @@ public sealed class ViewsPreviewTests : IDisposable
     [Fact]
     public async Task An_apps_token_is_held_to_its_manifests_models_and_the_call_is_audited_without_the_text_or_a_value()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
         Assert.Equal(200, (await Preview(h, "app-sales", new JsonObject { ["document"] = Draft() })).Status);
         Assert.All(h.Host.Received, r => Assert.Equal("portal", r.Context.Caller.Claims["app"]));
         h.Host.Received.Clear();
@@ -249,7 +249,7 @@ public sealed class ViewsPreviewTests : IDisposable
     [Fact]
     public async Task An_answer_whose_audit_entry_cannot_be_written_is_not_given()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite, audit: new ThrowingAudit());
+        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres, audit: new ThrowingAudit());
         var reply = await Preview(h, "all", new JsonObject { ["document"] = Draft() });
         Assert.Equal((500, "audit_unavailable"), (reply.Status, reply.Object["code"]!.GetValue<string>()));
         Assert.DoesNotContain("1,600", reply.Text);

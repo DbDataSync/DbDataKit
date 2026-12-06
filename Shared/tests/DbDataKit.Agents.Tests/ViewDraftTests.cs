@@ -56,7 +56,7 @@ public sealed class ViewDraftTests : IDisposable
 
     private (UserViewStore Store, IReadOnlyList<AgentTool> Tools) Open(bool allowSql = false)
     {
-        var database = engines.Provision(StateEngineIds.Sqlite).Open([UserViewsModule.Module], new StateScope(Group: "main"));
+        var database = engines.Provision(StateEngineIds.Postgres).Open([UserViewsModule.Module], new StateScope(Group: "main"));
         var store = new UserViewStore(database);
         var service = new UserViewDraftService(store, "alice", "Alice", "alice (agent dashboard-helper)", new DraftOptions(allowSql, Catalogs));
         return (store, ViewDraftTools.Create(new Host(service)));

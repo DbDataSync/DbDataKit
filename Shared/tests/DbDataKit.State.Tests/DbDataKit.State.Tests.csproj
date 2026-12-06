@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <!-- the state library's own suites run their store theories on SQLite too (StateEngines.Engines) -->
+    <DefineConstants>$(DefineConstants);SQLITE_STATE_ROWS</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>

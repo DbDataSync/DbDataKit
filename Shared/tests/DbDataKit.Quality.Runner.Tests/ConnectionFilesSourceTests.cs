@@ -30,7 +30,7 @@ public sealed class ConnectionFilesSourceTests : IDisposable
             new CheckDefinition("ref", CheckKind.Referential, new CheckAttachment("orders", ["customer_id"]), new ReferentialParameters("main.orders", ["id"])),
         ];
         var source = new ConnectionFilesQualitySource([definition], new ProviderRegistry([new DuckDbProvider()]), (_, _) => ValueTask.FromResult<ResolvedLogin?>(null));
-        var store = new QualityStore(_engines.Provision(StateEngineIds.Sqlite).Open([QualityModule.Module], time: new StateTestClock(DateTimeOffset.Parse("2026-11-08T12:00:00Z"))));
+        var store = new QualityStore(_engines.Provision(StateEngineIds.Postgres).Open([QualityModule.Module], time: new StateTestClock(DateTimeOffset.Parse("2026-11-08T12:00:00Z"))));
 
         var report = await new QualityRunService(source, store).RunAsync("orders");
 

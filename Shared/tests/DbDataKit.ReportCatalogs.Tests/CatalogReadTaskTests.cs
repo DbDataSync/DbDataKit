@@ -91,7 +91,7 @@ public sealed class CatalogReadTaskTests : IDisposable
     [Fact]
     public async Task The_input_reads_one_catalog_and_an_unknown_one_fails_the_run()
     {
-        using var rig = new Rig(StateEngineIds.Sqlite);
+        using var rig = new Rig(StateEngineIds.Postgres);
         var tasks = new CatalogReadTasks(() => [new("fake", Fake("fake"), rig.Sink), new("other", Fake("other"), rig.Sink)], rig.Database);
         Assert.Equal(1, (await tasks.RunAsync(Request(new() { ["catalog"] = "other" }), default)).End.Processed);
         Assert.Null(rig.Store.Current(ReportCatalogDefinitions.Kind, "fake"));

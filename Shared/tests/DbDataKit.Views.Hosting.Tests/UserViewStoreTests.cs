@@ -129,7 +129,7 @@ public sealed class UserViewStoreTests : IDisposable
     [Fact]
     public void A_person_is_shared_with_by_id_or_by_their_name_as_a_handle_and_the_owner_is_the_id_never_the_name()
     {
-        var (store, _, _) = Open(StateEngineIds.Sqlite);
+        var (store, _, _) = Open(StateEngineIds.Postgres);
         var ada = new UserViewViewer("U-9F", "Ada Lovelace", []);
         var other = new UserViewViewer("u-77", "Ada Lovelace", []);   // two people may have one display name; they are two people
         Assert.Equal("ada-lovelace", UserViewViewer.Handle("  Ada   Lovelace "));
@@ -202,7 +202,7 @@ public sealed class UserViewStoreTests : IDisposable
     [Fact]
     public void Names_kinds_and_grantees_are_checked()
     {
-        var (store, _, _) = Open(StateEngineIds.Sqlite);
+        var (store, _, _) = Open(StateEngineIds.Postgres);
         Assert.Throws<ArgumentException>(() => store.Save("alice", "dashboard", "Sales", "t", "x", "alice"));
         Assert.Throws<ArgumentException>(() => store.Save("alice", "dashboard", "1sales", "t", "x", "alice"));
         Assert.Throws<ArgumentException>(() => store.Save("alice", "dashboard", new string('a', 65), "t", "x", "alice"));
@@ -215,7 +215,7 @@ public sealed class UserViewStoreTests : IDisposable
     [Fact]
     public void A_promoted_document_is_a_file_the_views_loader_reads_and_one_that_does_not_load_is_refused()
     {
-        var (store, _, _) = Open(StateEngineIds.Sqlite);
+        var (store, _, _) = Open(StateEngineIds.Postgres);
         store.Save("alice", "dashboard", "sales", "Sales", ViewsHarness.Dashboard("Promoted"), "alice");
         store.Save("alice", "report", "summary", "Summary", ViewsHarness.Report(), "alice");
         store.Save("alice", "dashboard", "broken", "Broken", "schemaVersion: 1\nkind: report\ntitle: wrong kind\n", "alice");

@@ -14,7 +14,7 @@ public sealed class JobsEngines : IDisposable
     private static readonly object Registration = new();
     private readonly List<Action> _cleanups = [];
 
-    public static TheoryData<string> Engines => [StateEngineIds.Sqlite, StateEngineIds.MsSql, StateEngineIds.Postgres];
+    public static TheoryData<string> Engines => [StateEngineIds.MsSql, StateEngineIds.Postgres];
 
     private static string? Server(string engine) => engine switch
     {

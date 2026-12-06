@@ -20,7 +20,7 @@ public sealed class ViewsCatalogRoutesTests : IDisposable
     [Fact]
     public async Task Without_catalogs_the_routes_say_so_with_404()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite);
+        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
         var reply = await h.GetAsync("/api/v1/catalog", "all");
         Assert.Equal(404, reply.Status);
         Assert.Contains("catalogs", reply.Object["message"]!.GetValue<string>());
@@ -30,7 +30,7 @@ public sealed class ViewsCatalogRoutesTests : IDisposable
     [Fact]
     public async Task One_browse_lists_our_folders_and_the_external_catalog_and_an_item_gives_its_parameters_and_exports()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite, externalCatalogs: [Report()]);
+        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres, externalCatalogs: [Report()]);
         var search = await h.GetAsync("/api/v1/catalog?search=sales", "all");
         Assert.Equal(200, search.Status);
         Assert.Equal(["views:dashboard/sales", "ssrs:r1"], search.Object["items"]!.AsArray().Select(i => i!["key"]!.GetValue<string>()));
@@ -47,7 +47,7 @@ public sealed class ViewsCatalogRoutesTests : IDisposable
     [Fact]
     public async Task An_external_item_opens_as_a_link_unless_its_origin_is_approved_and_the_open_is_audited_without_values()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite, externalCatalogs: [Report()]);
+        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres, externalCatalogs: [Report()]);
         var link = await h.SendAsync(HttpMethod.Post, "/api/v1/catalog/open", "all", new JsonObject { ["key"] = "ssrs:r1", ["parameters"] = new JsonObject { ["Region"] = "West" } });
         Assert.Equal(200, link.Status);
         Assert.Equal(("link", "https://reports.example.com/ReportServer?/Sales/Quarterly&Region=West"), (link.Object["mode"]!.GetValue<string>(), link.Object["url"]!.GetValue<string>()));
@@ -55,7 +55,7 @@ public sealed class ViewsCatalogRoutesTests : IDisposable
         Assert.Equal("ssrs:r1", audited.TargetId);
         Assert.DoesNotContain("West", audited.Detail ?? "");
 
-        await using var framed = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite, externalCatalogs: [Report()], frameOrigins: ["https://reports.example.com"]);
+        await using var framed = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres, externalCatalogs: [Report()], frameOrigins: ["https://reports.example.com"]);
         var frame = await framed.SendAsync(HttpMethod.Post, "/api/v1/catalog/open", "all", new JsonObject { ["key"] = "ssrs:r1" });
         Assert.Equal("frame", frame.Object["mode"]!.GetValue<string>());
 
@@ -70,7 +70,7 @@ public sealed class ViewsCatalogRoutesTests : IDisposable
     {
         var down = Report();
         down.Fails = new ReportCatalogException("unavailable", "The report server at https://reports.example.com/Reports could not be reached.");
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite, externalCatalogs: [down]);
+        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres, externalCatalogs: [down]);
         var reply = await h.GetAsync("/api/v1/catalog?folder=" + Uri.EscapeDataString("/Dashboards"), "all");
         Assert.Equal(200, reply.Status);
         Assert.Equal(["views:dashboard/sales"], reply.Object["items"]!.AsArray().Select(i => i!["key"]!.GetValue<string>()));
@@ -81,7 +81,7 @@ public sealed class ViewsCatalogRoutesTests : IDisposable
     public async Task Create_by_kind_is_an_optional_capability_a_provider_without_it_says_unsupported()
     {
         var maker = new FakeCatalogProvider("maker") { CreatableKinds = ["dashboard"] };
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Sqlite, externalCatalogs: [Report(), maker]);
+        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres, externalCatalogs: [Report(), maker]);
         var listing = await h.GetAsync("/api/v1/catalog?folder=" + Uri.EscapeDataString("/Dashboards"), "all");
         Assert.Equal(["dashboard"], listing.Object["creatable"]!["maker"]!.AsArray().Select(k => k!.GetValue<string>()));
         Assert.Null(listing.Object["creatable"]!["ssrs"]);

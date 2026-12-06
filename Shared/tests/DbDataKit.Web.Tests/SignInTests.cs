@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using Xunit;
 using System.Net;
 using System.Security.Claims;
@@ -15,17 +16,18 @@ namespace DbDataKit.Web.Tests;
 /// <summary>The session sign-in is shared (plan 13, U05): nothing in it may be one product's. Every test runs for a product that is not Sync, and checks that its names, section and cookie are its own.</summary>
 public sealed class SignInTests : IDisposable
 {
+    private readonly TestStateDatabases states = new();
     private static readonly AuthProduct Console = new("DbDataKit");
     private readonly string _dir = Directory.CreateTempSubdirectory("signin-").FullName;
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        states.Dispose();
         Directory.Delete(_dir, recursive: true);
     }
 
     private StateDatabase Open() =>
-        new(Path.Combine(_dir, "state.db"), new StateSchema([IdentitySchema.Accounts, IdentitySchema.Invites, IdentitySchema.AccountKeys]));
+        states.Open("state.db", new StateSchema([IdentitySchema.Accounts, IdentitySchema.Invites, IdentitySchema.AccountKeys]));
 
     private static IConfiguration Config(params (string Key, string Value)[] values) =>
         new ConfigurationBuilder().AddInMemoryCollection(values.Select(v => new KeyValuePair<string, string?>(v.Key, v.Value))).Build();
