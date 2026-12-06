@@ -21,6 +21,12 @@ The design behind the plan [CONTAINERS](../CONTAINERS.md), and the text that wai
 - **Kerberos from a keytab.** A service account's password is turned into a keytab of AES keys inside the suite. The containers sign in to SQL
   Server, PostgreSQL, HTTP and SMB with it.
 
+## Program names
+
+- `dbdatakit`: the host service. The Windows service, the systemd unit and the event-log source are named DbDataKit.
+- `dbdatakit-console`, `dbdatakit-workspace`, `dbdatakit-runner`, `dbdatakit-gateway`: the four services, inside the image.
+- `dbdatakit-proxy-x64` and `dbdatakit-proxy-x32`: the ODBC proxy on Windows.
+
 ## Installs
 
 - **First target: one machine.** The host service and the four service containers on one Linux or Windows machine. Installs over several machines
@@ -85,6 +91,8 @@ tasks and documents it voids. The subjects this touches, left unchanged until th
 - SANDBOX: the launcher becomes part of the host service; SANDBOX-23 (a runtime image for wslc) becomes the one image; the relay for runs goes.
 - The Gateway: the 32-bit worker becomes the proxy; the Gateway in the container keeps ODBC for Linux drivers.
 - The state library: the SQLite engine and its tests.
+- CLI: its open design "One program for every service, or one per service" proposed `dbdatakit <role> run`; it conflicts with the host service
+  taking `dbdatakit` and with one program name per service, and is settled when the owner reviews this plan.
 - CI: the Windows runs of the suites, the MSI jobs and the SQLite engine runs.
 
 ## Later

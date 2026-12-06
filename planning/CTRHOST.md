@@ -12,7 +12,7 @@ design is the plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/C
 
 - The sandbox launcher `dbdatakit-sandbox` already runs as a service, holds the Docker or Podman socket on Linux and the wslc session on Windows,
   starts containers, has its own event-log source and installs with `install.sh` and Scoop. The host service grows from it.
-- The console's host is the program `dbdatakit` today; the host service takes that name (below).
+- The console's host is the program `dbdatakit` today; CTRIMAGE-6 renames it `dbdatakit-console` so the host service can take `dbdatakit`.
 - The shared service code installs Windows services and systemd units (`ServiceProvisioner`, `DbDataKit.Hosting.Systemd`).
 - The secret store wraps its keys with `IKeyProtector`; `DbDataKit.Secrets.Windows` protects them with DPAPI in each service.
 
@@ -20,7 +20,7 @@ design is the plan [CONTAINERS](plans/CONTAINERS.md) and its [direction](plans/C
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CTRHOST-1 | The host service on Linux: it starts the service containers this machine runs (Docker or Podman), checks their health, restarts a container that stops, and can start a PostgreSQL or SQL Server container for state; `install.sh` installs it as one systemd unit | CTRIMAGE-2 | M | an install test on Linux installs with `install.sh`, and the four services answer their health checks and join the console |
+| CTRHOST-1 | The host service on Linux, as the program `dbdatakit`: it starts the service containers this machine runs (Docker or Podman), checks their health, restarts a container that stops, and can start a PostgreSQL or SQL Server container for state; `install.sh` installs it as one systemd unit | CTRIMAGE-2, CTRIMAGE-6 | M | an install test on Linux installs with `install.sh`, and the four services answer their health checks and join the console |
 | CTRHOST-2 | The host service on Windows with wslc: the session on `C:\ProgramData\DbDataKit\WslcData` with Full Control for the service's account only, the antivirus exclusion for its `.vhdx` files where Defender is used, volumes prepared through `CopyTo`; Scoop calls the program's service-install command. A SQL Server or PostgreSQL container in wslc is offered for development and test only | CTRHOST-1, CTRIMAGE-1 | M | a job of `sandbox-wslc.yml` installs with Scoop and the four services answer their health checks |
 | CTRHOST-3 | The master key: the host keeps one master key (DPAPI on Windows; a root-only file, or `systemd-creds` with a TPM, on Linux) and hands it to each container at its start; a new `IKeyProtector` in the services asks for it | CTRHOST-1 | M | a test starts a service container that opens its secret store with the handed key, and the key is on no file inside the container |
 | CTRHOST-4 | Upgrades by image: the host pulls a new image pinned by digest, backs up the state before its first start, and a rollback restores the backup with the old image | CTRHOST-1 | M | a test upgrades a service to a newer image that migrates its state, then rolls back, and the old image starts on the restored state |

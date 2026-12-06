@@ -9,20 +9,21 @@ sign-in cover what a Linux container cannot reach on its own (design: [CONTAINER
 4. CTRIMAGE-3: configuration on a host folder, data on volumes
 5. CTRIMAGE-4: SQLite removed as a state engine
 6. CTRIMAGE-5: the old install paths and Windows jobs removed
-7. CTRHOST-1: the host service on Linux
-8. CTRHOST-2: the host service on Windows with wslc
-9. CTRHOST-3: the master key handed in by the host
-10. CTRSANDBOX-1: sandboxed runs started by the host service
-11. CTRSANDBOX-2: run folders on a shared volume, the relay for runs removed
-12. CTRHOST-4: upgrades by image, with a state backup
-13. CTRHOST-5: the host API versioned, other commands found through the console
-14. CTRHOST-6: the event log and the configuration, backup and log commands
-15. CTRSANDBOX-3: gVisor picked up on Linux when it is installed
-16. ODBCPROXY-1: the proxy's read-only protocol
-17. ODBCPROXY-2: the proxy as a paired Windows service, x64 and x86
-18. ODBCPROXY-3: the proxy's configuration published by the console
-19. ODBCPROXY-4: the Runner and the Gateway read through the proxy
-20. KERBEROS-2: a Kerberos account from a password
-21. KERBEROS-3: SQL Server, PostgreSQL and HTTP sign in with it
-22. KERBEROS-4: SMB file connections through libsmbclient
-23. CTRHOST-7: the waiting text copied into the protected files
+7. CTRIMAGE-6: the programs renamed `dbdatakit-<service>`
+8. CTRHOST-1: the host service on Linux
+9. CTRHOST-2: the host service on Windows with wslc
+10. CTRHOST-3: the master key handed in by the host
+11. CTRSANDBOX-1: sandboxed runs started by the host service
+12. CTRSANDBOX-2: run folders on a shared volume, the relay for runs removed
+13. CTRHOST-4: upgrades by image, with a state backup
+14. CTRHOST-5: the host API versioned, other commands found through the console
+15. CTRHOST-6: the event log and the configuration, backup and log commands
+16. CTRSANDBOX-3: gVisor picked up on Linux when it is installed
+17. ODBCPROXY-1: the proxy's read-only protocol
+18. ODBCPROXY-2: the proxy as a paired Windows service, x64 and x86
+19. ODBCPROXY-3: the proxy's configuration published by the console
+20. ODBCPROXY-4: the Runner and the Gateway read through the proxy
+21. KERBEROS-2: a Kerberos account from a password
+22. KERBEROS-3: SQL Server, PostgreSQL and HTTP sign in with it
+23. KERBEROS-4: SMB file connections through libsmbclient
+24. CTRHOST-7: the waiting text copied into the protected files
