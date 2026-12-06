@@ -282,7 +282,7 @@ the programs that run the services may become fewer.
 ### One program for every service, or one per service: settled by the plan CONTAINERS
 
 The plan CONTAINERS settles this the other way (owner, 2026-12-06): one program per service, each in an image of its own built on one base image
-with its own user and entry point (`dbdatakit-console`, `dbdatakit-workspace`, `dbdatakit-runner`, `dbdatakit-gateway`, CTRIMAGE-6), and `dbdatakit`
+with its own user and entry point (`dbdatakit-console`, `dbdatakit-workspace`, `dbdatakit-runner`, `dbdatakit-gateway`, the programs' names today), and `dbdatakit`
 is the host service. Its open questions are answered there: one version per install comes from the images; install folders, firewall rules by
 program path and images per role give way to the images and the Windows front. What is left is the identity home's program, below.
 

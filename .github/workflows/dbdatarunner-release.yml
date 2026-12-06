@@ -199,7 +199,7 @@ jobs:
           unzip -q "artifacts/release/dbdatarunner-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
           test -f "$RUNNER_TEMP/zip-smoke/taskhost/dbdatakit-taskhost.dll"
           test -f "$RUNNER_TEMP/zip-smoke/runtimes/linux-x64/native/libpolyglot_sql_ffi.so"
-          "$RUNNER_TEMP/zip-smoke/dbdatarunner" help | grep -q 'dbdatarunner'
+          "$RUNNER_TEMP/zip-smoke/dbdatakit-runner" help | grep -q 'dbdatakit-runner'
 
       - uses: actions/upload-artifact@v7
         with:

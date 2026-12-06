@@ -205,7 +205,7 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/zip-smoke"
           unzip -q "artifacts/release/dbdataworkspace-v$VERSION-linux-x64.zip" -d "$RUNNER_TEMP/zip-smoke"
-          "$RUNNER_TEMP/zip-smoke/dbdataworkspace" help | grep -q 'dbdataworkspace'
+          "$RUNNER_TEMP/zip-smoke/dbdatakit-workspace" help | grep -q 'dbdatakit-workspace'
           test -f "$RUNNER_TEMP/zip-smoke/libduckdb.so"
           test -f "$RUNNER_TEMP/zip-smoke/runtimes/linux-x64/native/libpolyglot_sql_ffi.so"
           # the package carries the pinned Bun, which runs, and the pin it was checked against
