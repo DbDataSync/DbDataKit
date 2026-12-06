@@ -77,7 +77,10 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
 - **On a volume per service (ext4 in the VM):** state engines' files, the Workspace's git workspaces, the Runner's packages, DuckDB files, caches and
   the service's own sockets. A folder shared from Windows is slow for many small files, and a socket in it does not reach Windows. On wslc a volume is
   made with `WslcCreateSessionVhdVolume`, owned by the service image's user; Docker on Linux uses a named volume per service.
-- **Run folders:** each sandboxed run gets a volume of its own. On wslc a 256 MiB volume takes about 0.27 s to make and 0.1 s to remove, and a run
+- **Run folders:** each sandboxed run gets a volume of its own, and the host brokers it, the same way on both platforms (owner, 2026-12-06): the
+  caller sends the run's inputs through its endpoint and the host copies them in; each package version's shared files are a read-only volume the
+  host made and sealed once; the run's first process is the relay, whose frames the host carries to the caller; the host hands the outputs back.
+  A running container cannot be given a new mount, so this is how a Runner in a container reaches a run that starts after it. On wslc a 256 MiB volume takes about 0.27 s to make and 0.1 s to remove, and a run
   with its own volume about 0.7 s; a socket in a per-run host folder cannot be reached from another container (the spike's CI run, 2026-12-06).
 - **The state database** is SQL Server or PostgreSQL: an external server, or a container the host starts, with a login per service
   (`docs/state-logins.md`). SQLite is no longer a state engine. Development in Claude cloud sessions uses their installed PostgreSQL.
@@ -93,7 +96,10 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
   derives a key for each service from it, and gives each container only its own, through that container's endpoint and never in an environment
   variable. The secret store already wraps its keys with a protector (`IKeyProtector`); the new protector asks the host. The master key has a backup
   and a rotation, through the console's key backup (BACKUPRESTORE).
-- **The host API.** Each container reaches the host through an endpoint of its own (a socket mounted only into it), so the endpoint names the caller.
+- **The host API.** Each container reaches the host through an endpoint of its own, so the endpoint names the caller: a Unix socket inside the
+  container on both platforms. On Linux it is the host's socket, mounted only into that container. On Windows, where a Windows program cannot connect
+  to a socket in the VM and host loopback stays off, the host starts a relay process in each container through wslc's process calls; the relay
+  serves the socket and carries its frames over the process's standard streams (the framing of `DbDataKit.Sandbox.Relay`) (owner, 2026-12-06).
   What each may ask is fixed: every service its own key; the Runner and the Workspace sandboxed runs; no container starts, stops, upgrades or reads
   the logs of another. The console's answers are data the host checks, never commands it runs.
 - **Service containers** start with every capability dropped, a read-only root and `no-new-privileges` where the platform sets them, no platform
