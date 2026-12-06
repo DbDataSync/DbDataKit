@@ -41,7 +41,9 @@ public sealed class TestStateDatabase : IDisposable
         }
         else
         {
-            var builder = new NpgsqlConnectionStringBuilder(admin) { Database = Name };
+            // idle connections close within seconds: a suite that keeps many test databases until its run ends stays far below the server's
+            // connection limit (100 in the test environment)
+            var builder = new NpgsqlConnectionStringBuilder(admin) { Database = Name, ConnectionIdleLifetime = 2, ConnectionPruningInterval = 1 };
             _password = builder.Password ?? "";
             RealConnection = builder.ConnectionString;
             builder.Password = "env:" + PasswordVariable;
@@ -122,6 +124,12 @@ public sealed class TestStateDatabase : IDisposable
         _ when name == PasswordVariable => _password,
         _ => others?.Invoke(name),
     };
+
+    /// <summary>
+    /// An environment reader that answers the password variable alone and leaves every other name unset: for a test of which layer (a file, the
+    /// environment, a flag) names the state, where the state variables must stay unset.
+    /// </summary>
+    public string? PasswordOnly(string name) => name == PasswordVariable ? _password : null;
 
     /// <summary>The state over this database with <paramref name="modules"/>, migrated; the scope is <see cref="StateScope.Standalone"/> unless one is given.</summary>
     public StateDatabase Open(IEnumerable<StateModule> modules, StateScope? scope = null, StateNamespaceSettings? namespaces = null, TimeProvider? time = null, string? appliedBy = null)

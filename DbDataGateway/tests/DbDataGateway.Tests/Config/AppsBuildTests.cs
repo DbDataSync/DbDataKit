@@ -27,7 +27,6 @@ public sealed class AppsBuildTests : IDisposable
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(root);
     }
 

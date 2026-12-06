@@ -1,0 +1,60 @@
+using System.Security.Cryptography.X509Certificates;
+using DbDataKit.State;
+using DbDataKit.Testing.State;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+
+[assembly: AssemblyFixture(typeof(TestRunStates))]
+
+namespace DbDataKit.Server.Tests;
+
+/// <summary>
+/// The console and the identity host as the tests build them: on a PostgreSQL state of the test's own (<see cref="TestRunStates"/>, one database
+/// per directory for the whole run) when the test's settings name none, so a console started again on its directory, and a command run on it, find
+/// what it wrote. A test that names a state keeps it.
+/// </summary>
+public static class TestConsole
+{
+    public static WebApplication Build(ConsoleSettings settings, X509Certificate2 certificate, Action<string> log, string? webRoot = null, Action<IServiceCollection>? configure = null) =>
+        ConsoleHost.Build(settings.State is null ? settings with { State = TestRunStates.For(settings.Directory).Settings } : settings, certificate, log, webRoot, configure);
+
+    public static WebApplication Build(IdentityHostSettings settings, X509Certificate2 certificate, Action<string> log, Action<IServiceCollection>? configure = null) =>
+        IdentityHost.Build(settings.State is null ? settings with { State = TestRunStates.For(settings.Directory).Settings } : settings, certificate, log, configure);
+
+    /// <summary>The console's state in <paramref name="directory"/>, opened by <see cref="ConsoleState.Open"/> on the database <see cref="Build(ConsoleSettings, X509Certificate2, Action{string}, string?, Action{IServiceCollection}?)"/> names for it.</summary>
+    public static StateDatabase StateOf(string directory) => ConsoleState.Open(directory, TestRunStates.For(directory).ResolvedSettings);
+
+    /// <summary>The identity host's state in <paramref name="directory"/>, on the database the identity host there uses.</summary>
+    public static StateDatabase IdentityStateOf(string directory) => IdentityHostState.Open(directory, TestRunStates.For(directory).ResolvedSettings);
+
+    /// <summary>The settings of the state of the console in <paramref name="directory"/> (the password as an <c>env:</c> reference).</summary>
+    public static StateSettings SettingsOf(string directory) => TestRunStates.For(directory).Settings;
+
+    /// <summary>
+    /// An environment for the console's command line on <paramref name="directory"/>: the state variables name the database a console there uses,
+    /// every other name is read from <paramref name="others"/> (unset when none).
+    /// </summary>
+    public static Func<string, string?> Environment(string directory, Func<string, string?>? others = null) =>
+        name => TestRunStates.For(directory).Environment(name, others);
+
+    /// <summary>
+    /// Runs the console's command line as <c>ConsoleCli.RunAsync</c> does, with the state variables of the directory <c>--repo</c> names
+    /// (<see cref="Environment"/>), every other variable the process's; a command with no <c>--repo</c> reads the process's alone.
+    /// </summary>
+    public static Task<int> RunAsync(string[] args, DbDataKit.Cli.CliContext context)
+    {
+        var at = Array.IndexOf(args, "--repo");
+        var directory = at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+        return ConsoleCli.Router(directory is null ? null : Environment(directory, System.Environment.GetEnvironmentVariable)).RunAsync(args, context);
+    }
+
+    /// <summary>Writes the <c>state:</c> section that names the console's database into <c>settings.yaml</c> in <paramref name="directory"/>, for a command or a start that reads the file.</summary>
+    public static void WriteState(string directory)
+    {
+        System.IO.Directory.CreateDirectory(directory);
+        var file = ConsoleState.SettingsFileIn(directory);
+        var text = File.Exists(file) ? File.ReadAllText(file) : "";
+        if (text.Length > 0 && !text.EndsWith('\n')) text += "\n";
+        File.WriteAllText(file, text + TestRunStates.For(directory).Yaml);
+    }
+}

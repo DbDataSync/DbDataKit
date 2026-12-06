@@ -10,7 +10,9 @@
     <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
     <Using Include="Xunit" />
     <Using Include="DbDataKit.Testing" />
+    <Using Include="DbDataKit.Testing.State" />
     <DbDataKitReference Include="Testing.Ports" />
+    <DbDataKitReference Include="Testing.State" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\..\src\DbDataKit.Server\DbDataKit.Server.csproj" />
     <ProjectReference Include="..\..\..\DbDataWorkspace\src\DbDataWorkspace.Server\DbDataWorkspace.Server.csproj" />   <!-- a real Workspace server in this process: the build the console deploys -->

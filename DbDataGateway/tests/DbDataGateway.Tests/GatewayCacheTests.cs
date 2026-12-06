@@ -6,6 +6,7 @@ using DbDataKit.Semantic;
 using DbDataKit.Serving;
 using DbDataKit.Serving.Semantic;
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 using DbDataKit.Web.Trust;
 using DbDataGateway.Server.Auth;
 using DbDataGateway.Server.Configuration;
@@ -20,29 +21,26 @@ namespace DbDataGateway.Tests;
 
 /// <summary>
 /// Plan 24a UC13, UC14 and UC16 on the Gateway: the policy that reads a definition's <c>cache</c> section (off unless it says <c>enabled: true</c>; a pass-through source, a writable one, a caller without the grant and a preview are never cached), the
-/// <c>data.changed</c> call that clears what reads a dataset (and everything when the Gateway cannot say), the console's counts and the clear call, the <c>serving_cache_epoch</c> module that keeps the instances of a group in step on SQLite, SQL Server
+/// <c>data.changed</c> call that clears what reads a dataset (and everything when the Gateway cannot say), the console's counts and the clear call, the <c>serving_cache_epoch</c> module that keeps the instances of a group in step on SQL Server
 /// and PostgreSQL, and the data source file's <c>cache</c> section becoming the settings the Gateway runs on.
 /// </summary>
 public sealed class GatewayCacheTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("dbgateway-cache-").FullName;
-    private ScratchStateDatabase? _scratch;
+    private TestStateDatabase? _scratch;
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         _scratch?.Dispose();
         Directory.Delete(_dir, recursive: true);
     }
 
-    public static IEnumerable<object[]> Engines => [["sqlite"], ["mssql"], ["postgres"]];
+    public static IEnumerable<object[]> Engines => [["mssql"], ["postgres"]];
 
     private StateDatabase Open(string engine)
     {
-        if (engine == "sqlite") return GatewayState.Open(_dir);
-        _scratch = ScratchStateDatabase.For(engine);
-        var scratch = _scratch;
-        return GatewayState.Open(_dir, new StateSettings(engine == "mssql" ? StateEngineIds.MsSql : "postgres", scratch.Connection), text => text.Replace("env:" + scratch.PasswordVariable, scratch.Environment(scratch.PasswordVariable)));
+        _scratch = TestStateDatabase.Create(engine);
+        return _scratch.Open(GatewayState.Modules, GatewayState.ScopeOf());
     }
 
     private sealed class Monitor(GatewayOptions value) : IOptionsMonitor<GatewayOptions>

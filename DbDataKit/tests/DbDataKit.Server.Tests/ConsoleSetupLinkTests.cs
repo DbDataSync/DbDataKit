@@ -22,13 +22,13 @@ public sealed class ConsoleSetupLinkTests : IDisposable
         var o = new StringWriter();
         var e = new StringWriter();
         var context = new CliContext(o, e, TextReader.Null);
-        var exit = await ConsoleCli.RunAsync(args, context);
+        var exit = await TestConsole.RunAsync(args, context);
         return (exit, o.ToString(), e.ToString(), context.Data);
     }
 
     private static string CodeOf(string url) => url.Split("/invite#")[1];
 
-    private StateDatabase Open() => ConsoleState.Open(directory, ConsoleState.Resolve(directory).Settings);
+    private StateDatabase Open() => TestConsole.StateOf(directory);
 
     [Fact]
     public async Task The_command_prints_a_link_that_ends_and_writes_it_to_first_run_and_the_audit_says_who_made_it()

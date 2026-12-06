@@ -60,7 +60,6 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         if (app is not null) { await app.StopAsync(); await app.DisposeAsync(); }
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(dataDirectory);
     }
 
@@ -78,7 +77,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}", "--Gateway:DefinitionPollSeconds=1"];
             if (views) args.AddRange(["--Gateway:Modules:1=views", $"--Gateway:Views:Listen=https://127.0.0.1:{viewsPort}"]);
             args.AddRange(more);
-            app = GatewayHost.Build([.. args], overrideServices: overrides);
+            app = TestGateway.Build([.. args], overrideServices: overrides);
             try
             {
                 await app.StartAsync();
@@ -463,10 +462,9 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
     [Fact]
     public async Task The_command_line_publishes_and_lists_with_the_server_stopped()
     {
-        var state = DbDataGateway.Server.State.GatewayState.Open(dataDirectory);
+        var state = TestGateway.StateOf(dataDirectory);
         new PublishedSemanticModels(new DefinitionStore(state), new DbDataKit.Serving.Semantic.SemanticModels())
             .Publish(Model, CatalogText, null, "test", new Dictionary<string, string> { ["sqlserver_sales"] = Source }, [], DateTimeOffset.UtcNow);
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         var file = Path.Combine(dataDirectory, "sales.yaml");
         File.WriteAllText(file, Dashboard());
 
@@ -556,7 +554,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
         await app!.StopAsync();
         await app.DisposeAsync();
         app = null;
-        var ex = Record.Exception(() => GatewayHost.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Modules:0=flightsql", "--Gateway:Modules:1=views", "--Gateway:Views:MaxExportRows=0"]));
+        var ex = Record.Exception(() => TestGateway.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Modules:0=flightsql", "--Gateway:Modules:1=views", "--Gateway:Views:MaxExportRows=0"]));
         Assert.NotNull(ex);
         Assert.Contains("MaxExportRows", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -566,7 +564,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
     {
         await StartAsync();
         Assert.Contains("views.export", ((string)(await ModuleAsync(HttpMethod.Get, "/health", null)).Body!["export"]!["reason"]!));
-        var ex = await Record.ExceptionAsync(() => GatewayHost.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Modules:0=flightsql", "--Gateway:Modules:1=views", "--Gateway:Views:Export:Mode=edge"]).StartAsync());
+        var ex = await Record.ExceptionAsync(() => TestGateway.Build([$"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Modules:0=flightsql", "--Gateway:Modules:1=views", "--Gateway:Views:Export:Mode=edge"]).StartAsync());
         Assert.NotNull(ex);
         Assert.Contains("`Mode` is `edge`", ex.Message);
     }

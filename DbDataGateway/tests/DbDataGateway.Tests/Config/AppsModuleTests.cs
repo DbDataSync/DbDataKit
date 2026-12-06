@@ -36,7 +36,6 @@ public sealed class AppsModuleTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         if (app is not null) { await app.StopAsync(); await app.DisposeAsync(); }
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(dataDirectory);
     }
 
@@ -48,7 +47,7 @@ public sealed class AppsModuleTests : IAsyncLifetime
     /// <summary>The state is made before the host is (as an operator's commands would): a person with a role on one app, an app published, and the client the apps host signs in with, registered at the home.</summary>
     private (string ClientId, string Ada, string Bob, StateDatabase Database) Prepare(string? manifest = null)
     {
-        var database = GatewayState.Open(dataDirectory);
+        var database = TestGateway.StateOf(dataDirectory);
         var users = new IdentityUserStore(database);
         var ada = users.CreateUser("Ada Lovelace", "ada@example.invalid", UserRole.Viewer).Id;
         var bob = users.CreateUser("Bob Babbage", "bob@example.invalid", UserRole.Viewer).Id;
@@ -73,11 +72,11 @@ public sealed class AppsModuleTests : IAsyncLifetime
             {
                 // the apps port was taken before the host bound it: the host takes another, and the client's callback names that one
                 appsPort = FreePort();
-                new OidcClients(GatewayState.Open(dataDirectory)).SetRedirectUris(clientId, [$"https://localhost:{appsPort}{AppsEndpoints.CallbackPath}"]);
+                new OidcClients(TestGateway.StateOf(dataDirectory)).SetRedirectUris(clientId, [$"https://localhost:{appsPort}{AppsEndpoints.CallbackPath}"]);
             }
             first = false;
             identityPort = FreePort();
-            return GatewayHost.Build([
+            return TestGateway.Build([
                 $"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Management:Enabled=false", "--Gateway:Modules:0=apps", "--Gateway:Modules:1=identity",
                 "--Gateway:Apps:RolesRefreshSeconds=1", $"--Gateway:Apps:Listen=https://127.0.0.1:{appsPort}", $"--Gateway:Apps:Home:ClientId={clientId}",
                 $"--Gateway:Identity:Listen=https://127.0.0.1:{identityPort}",
@@ -608,14 +607,13 @@ public sealed class AppsModuleTests : IAsyncLifetime
     /// <summary>People of the home made before the commands run: an approver (the Approver role on this server) and one who is not.</summary>
     private void MakeApprovers()
     {
-        var database = GatewayState.Open(dataDirectory);
+        var database = TestGateway.StateOf(dataDirectory);
         var users = new IdentityUserStore(database);
         var options = GatewayConfiguration.LoadOptions(dataDirectory);
         options.DataDirectory = dataDirectory;
         var server = GatewayStoreModule.ServerIdOf(options, database);
         new HomeDirectory(database).Assign(AssignmentSubject.User(users.CreateUser("Grace Hopper", "grace@example.invalid", UserRole.Viewer).Id), server, ServerRole.Approver);
         new HomeDirectory(database).Assign(AssignmentSubject.User(users.CreateUser("Bob Babbage", "bob@example.invalid", UserRole.Viewer).Id), server, ServerRole.Viewer | ServerRole.Author);
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
     }
 
     [Fact]

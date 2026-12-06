@@ -66,7 +66,7 @@ public sealed partial class ManagementTests : IAsyncLifetime
         {
             managementPort = FreePort();
             var arguments = args.Select(a => a.StartsWith("--Gateway:Management:Listen=https://127.0.0.1:", StringComparison.Ordinal) ? $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}" : a).ToArray();
-            app = GatewayHost.Build(arguments);
+            app = TestGateway.Build(arguments);
             try
             {
                 await app.StartAsync();

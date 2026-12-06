@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Globalization;
 using Apache.Arrow;
 using DbDataKit.Semantic;
@@ -26,12 +27,11 @@ namespace DbDataGateway.Tests;
 public sealed class AccessRowRulesTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("dbgateway-access-").FullName;
-    private ScratchStateDatabase? _scratch;
+    private TestStateDatabase? _scratch;
     private StateDatabase? _state;
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         _scratch?.Dispose();
         Directory.Delete(_dir, recursive: true);
     }
@@ -188,14 +188,14 @@ public sealed class AccessRowRulesTests : IDisposable
 
     private Fixture Make(string engine, string? catalog = null)
     {
-        _scratch = ScratchStateDatabase.For(engine);
-        var connection = _scratch.Connection.Replace("env:" + _scratch.PasswordVariable, _scratch.Environment(_scratch.PasswordVariable));
+        _scratch = TestStateDatabase.Create(engine);
+        var connection = _scratch.RealConnection;
         var options = new GatewayOptions();
         options.DataSources["warehouse"] = new DataSourceOptions { Provider = engine == "mssql" ? "sqlserver" : "postgres", ConnectionString = engine == "mssql" ? connection : connection + ";SSL Mode=Disable", Everyone = true };
         var clock = new Clock(DateTimeOffset.Parse("2026-11-12T10:00:00Z"));
         var monitor = new Monitor(options);
         var sources = new DataSourceCatalog(monitor, GatewaySources.Providers());
-        _state = GatewayState.Open(_dir);
+        _state = TestGateway.StateOf(_dir);
         var models = new SemanticModels();
         models.Add(CatalogLoader.LoadText(catalog ?? Catalog, "orders.catalog.yaml"));
         var alerts = new List<string>();

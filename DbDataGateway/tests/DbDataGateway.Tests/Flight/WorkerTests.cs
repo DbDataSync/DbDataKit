@@ -46,7 +46,7 @@ public sealed class WorkerTests : IAsyncLifetime
             ["Gateway:DataSources:text64:ConnectionString"] = connection,
         };
         HomeSeed.Open(settings, ["text32", "text64"]);
-        _app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings));
+        _app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings));
         await _app.StartAsync();
         _aliceToken = HomeSeed.ServiceAccount(_app.Services.GetRequiredService<DbDataKit.State.StateDatabase>(), "alice");
         _address = _app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First()

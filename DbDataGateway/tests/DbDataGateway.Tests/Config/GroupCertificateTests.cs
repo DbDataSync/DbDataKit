@@ -17,7 +17,6 @@ public sealed class GroupCertificateTests : IDisposable
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(_directory);
     }
 
@@ -35,7 +34,7 @@ public sealed class GroupCertificateTests : IDisposable
     public void The_first_certificate_is_the_groups_until_it_is_due_and_the_first_renewal_is_the_one_every_instance_takes()
     {
         Directory.CreateDirectory(_directory);
-        var state = GatewayState.Open(_directory);
+        var state = TestGateway.StateOf(_directory);
         var options = new StaticOptions(new GatewayOptions { DataDirectory = _directory });
         var (a, b) = (new GroupCertificate(state, new GroupSessionKey(state, options)), new GroupCertificate(state, new GroupSessionKey(state, options)));
 

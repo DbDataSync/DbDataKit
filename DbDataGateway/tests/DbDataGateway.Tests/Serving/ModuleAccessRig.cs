@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Data.Common;
 using System.Net;
 using System.Net.Sockets;
@@ -57,7 +58,7 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
     public const string DataGroup = "analysts";
 
     private readonly string _dir = Directory.CreateTempSubdirectory("dbgateway-conformance-").FullName;
-    private ScratchStateDatabase? _scratch;
+    private TestStateDatabase? _scratch;
     private WebApplication? _app;
 
     public string Engine { get; private set; } = "";
@@ -251,8 +252,8 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
 
     private async Task BeginAsync(string cache)
     {
-        _scratch = ScratchStateDatabase.For(Engine);
-        _connection = _scratch.Connection.Replace("env:" + _scratch.PasswordVariable, _scratch.Environment(_scratch.PasswordVariable));
+        _scratch = TestStateDatabase.Create(Engine);
+        _connection = _scratch.RealConnection;
         if (Engine == "postgres") _connection += ";SSL Mode=Disable";
         foreach (var statement in Seed) Execute(statement);
 
@@ -283,7 +284,7 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
             File.WriteAllText(Path.Combine(assets, "print.css"), "body { }");
             File.WriteAllText(Path.Combine(assets, "print.js"), "window.__reportReady = true;");
             settings["Gateway:Views:Export:PageAssets"] = assets;
-            _app = GatewayHost.Build([], b => b.Configuration.AddInMemoryCollection(settings), services => services.AddSingleton<DbDataKit.Views.Export.IReportExporter>(new PageAsPdfExporter()));
+            _app = TestGateway.Build([], b => b.Configuration.AddInMemoryCollection(settings), services => services.AddSingleton<DbDataKit.Views.Export.IReportExporter>(new PageAsPdfExporter()));
             try
             {
                 await _app.StartAsync();
@@ -413,7 +414,6 @@ internal sealed class ModuleAccessRig : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         if (_app is not null) { await _app.StopAsync(); await _app.DisposeAsync(); }
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         NpgsqlConnection.ClearAllPools();
         SqlConnection.ClearAllPools();
         _scratch?.Dispose();

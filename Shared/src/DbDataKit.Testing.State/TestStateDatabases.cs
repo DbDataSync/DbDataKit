@@ -13,6 +13,13 @@ public sealed class TestStateDatabases : IDisposable
     /// <summary>The database of <paramref name="name"/>, made the first time.</summary>
     public TestStateDatabase this[string name] => _databases.TryGetValue(name, out var database) ? database : _databases[name] = TestStateDatabase.Create();
 
+    /// <summary>A new database of <paramref name="name"/> on <paramref name="engine"/> (<c>postgres</c> or <c>mssql</c>), for a test that runs on each engine.</summary>
+    public TestStateDatabase Add(string name, string engine)
+    {
+        if (_databases.ContainsKey(name)) throw new ArgumentException($"The test database '{name}' was made already.", nameof(name));
+        return _databases[name] = TestStateDatabase.Create(engine);
+    }
+
     /// <summary>The state over the database of <paramref name="name"/> with <paramref name="modules"/>, migrated.</summary>
     public StateDatabase Open(string name, IEnumerable<StateModule> modules, StateScope? scope = null) => this[name].Open(modules, scope);
 

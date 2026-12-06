@@ -37,7 +37,7 @@ public sealed class ConfigStartupTests
             ("DBDATAKIT_UPGRADE_CHANNEL", "stable"),
             ("DBDATAKIT_STATE_ENGINE", "sqlite"),
             ("DBDATAKIT_Gateway__Auth__AllowPassThrough", "False"));   // capitalised boolean, as the stock binder accepted
-        await using var app = GatewayHost.Build([]);
+        await using var app = TestGateway.Build([]);
         var o = app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue;
         Assert.Equal(0, DbDataGateway.Server.Hosting.GatewayListeners.Parsed(o.FlightSql.Listen).First().Port);
         Assert.Equal("127.0.0.1", DbDataGateway.Server.Hosting.GatewayListeners.Parsed(o.FlightSql.Listen).First().Address.ToString());
@@ -64,7 +64,7 @@ public sealed class ConfigStartupTests
     public async Task The_data_directory_file_supplies_settings_and_the_command_line_overrides_it()
     {
         string dir = NewDataDirectory(FileSettings);
-        await using var app = GatewayHost.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0"]);
+        await using var app = TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0"]);
         var o = app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue;
         Assert.Equal(2, o.SchemaVersion);               // file
         Assert.Equal("127.0.0.1", DbDataGateway.Server.Hosting.GatewayListeners.Parsed(o.FlightSql.Listen).First().Address.ToString());    // file
@@ -78,13 +78,13 @@ public sealed class ConfigStartupTests
         string dir = NewDataDirectory(FileSettings);
         using (new EnvScope(("DBDATAKIT_DATA_GATEWAY", dir), ("Gateway__FlightSql__Listen", "http://127.0.0.1:0")))
         {
-            await using var app = GatewayHost.Build([]);
+            await using var app = TestGateway.Build([]);
             Assert.Equal(0, DbDataGateway.Server.Hosting.GatewayListeners.Parsed(app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue.FlightSql.Listen).First().Port);
         }
 
         using (new EnvScope(("DBDATAKIT_DATA_GATEWAY", dir), ("DBDATAKIT_Gateway__FlightSql__Listen", "http://127.0.0.1:0")))
         {
-            await using var app = GatewayHost.Build([]);
+            await using var app = TestGateway.Build([]);
             Assert.Equal(0, DbDataGateway.Server.Hosting.GatewayListeners.Parsed(app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue.FlightSql.Listen).First().Port);
         }
     }
@@ -95,7 +95,7 @@ public sealed class ConfigStartupTests
         foreach (string? settings in new string?[] { null, "# no settings\n" })
         {
             string dir = NewDataDirectory(settings);
-            await using var app = GatewayHost.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"]);
+            await using var app = TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"]);
             var o = app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue;
             Assert.Equal(1, o.SchemaVersion);
             Assert.Empty(o.FlightSql.Listen);   // no code default: the first start chooses a port of the Gateway's block
@@ -106,7 +106,7 @@ public sealed class ConfigStartupTests
     public void A_settings_file_that_is_not_valid_YAML_stops_startup_naming_the_file_and_line()
     {
         string dir = NewDataDirectory("listen:\n  port: [1\n");
-        var ex = Assert.Throws<GatewayConfigException>(() => GatewayHost.Build([$"--Gateway:DataDirectory={dir}"]));
+        var ex = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={dir}"]));
         Assert.Contains("server.yaml", ex.Message);
     }
 
@@ -121,7 +121,7 @@ public sealed class ConfigStartupTests
         string old = Path.Combine(folder, "appsettings.json");
         File.WriteAllText(old, """{ "Gateway": { "Listen": { "Port": 1234 } } }""");
 
-        var ex = Assert.Throws<GatewayConfigException>(() => GatewayHost.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"]));
+        var ex = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"]));
         Assert.Contains(old, ex.Message);
         Assert.Contains("server.yaml", ex.Message);
         Assert.Contains("no longer read", ex.Message);
@@ -131,7 +131,7 @@ public sealed class ConfigStartupTests
     public async Task Startup_without_an_appsettings_json_is_unaffected_and_the_file_beside_the_executable_is_not_read()
     {
         string dir = NewDataDirectory(FileSettings);
-        await using var app = GatewayHost.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0"]);
+        await using var app = TestGateway.Build([$"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0"]);
         Assert.Equal(TlsMode.None, app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue.Tls.Mode);
         Assert.Null(GatewayConfigFile.LegacyFileMessage(dir, baseDirectory: dir));
     }
@@ -177,7 +177,7 @@ public sealed class ConfigStartupTests
     public async Task Command_line_overrides_use_the_colon_syntax()
     {
         using var env = new EnvScope(("DBDATAKIT_DATA_GATEWAY", DataDir));
-        await using var app = GatewayHost.Build(["--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"]);
+        await using var app = TestGateway.Build(["--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"]);
         Assert.Equal(0, DbDataGateway.Server.Hosting.GatewayListeners.Parsed(app.Services.GetRequiredService<IOptionsMonitor<GatewayOptions>>().CurrentValue.FlightSql.Listen).First().Port);
     }
 
@@ -185,7 +185,7 @@ public sealed class ConfigStartupTests
     public void A_misspelt_environment_override_stops_startup_naming_the_variable()
     {
         using var env = new EnvScope(("DBDATAKIT_Gateway__Managment__Enabled", "false"));
-        var ex = Assert.Throws<GatewayConfigException>(() => GatewayHost.Build([]));
+        var ex = Assert.Throws<GatewayConfigException>(() => TestGateway.Build([]));
         Assert.Contains("Gateway:Managment", ex.Message);
         Assert.Contains("Did you mean `Management`?", ex.Message);
         Assert.Contains("env:DBDATAKIT_Gateway__Managment__Enabled", ex.Message);
@@ -287,7 +287,7 @@ public sealed class ConfigStartupTests
         var dir = NewDataDirectory(null);
         File.WriteAllText(Path.Combine(dir, "start-failure.txt"), "dbdatagateway did not start (an earlier release)");
         using var stop = new CancellationTokenSource();
-        var run = Cli.RunAsync(["server", "run", $"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Public:Listen=https://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"],
+        var run = Cli.RunAsync(["server", "run", $"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Public:Listen=https://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false", .. TestGateway.StateArguments(dir)],
             new DbDataKit.Cli.CliContext(TextWriter.Null, TextWriter.Null, TextReader.Null, stop.Token));
         var logs = Path.Combine(SuiteServices.LogsRootFor(SuiteServices.Gateway, dir), SuiteServices.Gateway.LogFolder);
         var file = SuiteServices.Gateway.FailureFileIn(SuiteServices.LogsRootFor(SuiteServices.Gateway, dir));
@@ -307,22 +307,22 @@ public sealed class ConfigStartupTests
     }
 
     [Fact]
-    public async Task Server_run_with_repo_keeps_its_state_and_logs_in_that_folder()
+    public async Task Server_run_with_repo_keeps_its_logs_in_that_folder_and_its_state_on_the_database_it_names()
     {
         var dir = NewDataDirectory(null);
         using var stop = new CancellationTokenSource();
-        var run = Cli.RunAsync(["server", "run", "--repo", dir, "--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Public:Listen=https://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"],
+        var run = Cli.RunAsync(["server", "run", "--repo", dir, "--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Public:Listen=https://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false", .. TestGateway.StateArguments(dir)],
             new DbDataKit.Cli.CliContext(TextWriter.Null, TextWriter.Null, TextReader.Null, stop.Token));
         var logs = Path.Combine(SuiteServices.LogsRootFor(SuiteServices.Gateway, dir), SuiteServices.Gateway.LogFolder);
-        var state = DbDataGateway.Server.State.GatewayState.PathIn(dir);
+        var state = TestRunStates.For(dir);
         var file = SuiteServices.Gateway.FailureFileIn(SuiteServices.LogsRootFor(SuiteServices.Gateway, dir));
 
         var deadline = DateTime.UtcNow.AddSeconds(90);
-        while (!run.IsCompleted && !(Directory.Exists(logs) && File.Exists(state) && !File.Exists(file)) && DateTime.UtcNow < deadline)
+        while (!run.IsCompleted && !(Directory.Exists(logs) && state.Tables("%") > 0 && !File.Exists(file)) && DateTime.UtcNow < deadline)
             await Task.Delay(100);
         Assert.False(run.IsCompleted, "the gateway stopped instead of serving: " + (File.Exists(file) ? File.ReadAllText(file) : ""));
         Assert.True(Directory.Exists(logs), $"no logs folder in {dir}");
-        Assert.True(File.Exists(state), $"no state in {dir}");
+        Assert.True(state.Tables("%") > 0, $"no state on the database the gateway in {dir} names");
         Assert.True(File.Exists(GatewayConfigFile.PathIn(dir)), "the starter settings were not written in the folder --repo names");
         stop.Cancel();
         Assert.Equal(0, await run);
@@ -368,7 +368,7 @@ public sealed class ConfigStartupTests
         {
             File.SetUnixFileMode(dir, (UnixFileMode)0x1FF);
         }
-        string[] run = ["server", "run", $"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Public:Listen=https://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"];
+        string[] run = ["server", "run", $"--Gateway:DataDirectory={dir}", "--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Public:Listen=https://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false", .. TestGateway.StateArguments(dir)];
         var file = SuiteServices.Gateway.FailureFileIn(SuiteServices.LogsRootFor(SuiteServices.Gateway, dir));
 
         var error = new StringWriter();

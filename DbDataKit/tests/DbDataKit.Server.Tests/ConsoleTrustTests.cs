@@ -27,7 +27,7 @@ public sealed class ConsoleTrustTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
     }
 
@@ -160,9 +160,8 @@ public sealed class ConsoleTrustTests : IAsyncLifetime
     [Fact]
     public async Task A_gateway_trusts_the_key_for_every_kind_it_lists_and_a_console_without_the_admin_role_there_is_told_why()
     {
-        var file = Path.Combine(directory, "gateway-state.db");
-        Directory.CreateDirectory(directory);
-        var state = new StateDatabase(file, StateLayout.Create(StateEngineIds.Sqlite, [DefinitionsModule.Module, PayloadStore.Module, TrustModule.Module], new StateScope(Group: "main")));
+        using var databases = new TestStateDatabases();
+        var state = databases["gateway"].Open([DefinitionsModule.Module, PayloadStore.Module, TrustModule.Module], new StateScope(Group: "main"));
         await using var gateway = await PairableServer.StartAsync(product: ServerProducts.Gateway, instanceId: "gateway-1", map: GatewayTrust(state));
         await Get<ConsoleInstances>().PairAsync(gateway.Url, gateway.NewCodeWith(ServerRole.Admin), "Gateway one", default);
         var instance = Get<InstanceRegistry>().All().Single();
@@ -174,7 +173,7 @@ public sealed class ConsoleTrustTests : IAsyncLifetime
         Assert.All(new[] { "dashboard", "semantic-model" }, kind => Assert.NotNull(new DefinitionTrustStore(state).Find(kind, key.Fingerprint)));
 
         // a console paired for reading only with another group cannot trust its key there: the pass says why, and the console's audit has the refusal
-        var otherState = new StateDatabase(Path.Combine(directory, "gateway-2-state.db"), StateLayout.Create(StateEngineIds.Sqlite, [DefinitionsModule.Module, PayloadStore.Module, TrustModule.Module], new StateScope(Group: "other")));
+        var otherState = databases["gateway-2"].Open([DefinitionsModule.Module, PayloadStore.Module, TrustModule.Module], new StateScope(Group: "other"));
         await using var readOnly = await PairableServer.StartAsync(product: ServerProducts.Gateway, instanceId: "gateway-2", map: GatewayTrust(otherState));
         await Get<ConsoleInstances>().PairAsync(readOnly.Url, readOnly.NewCode(), "Gateway two", default);
         var second = Get<InstanceRegistry>().All().Single(i => i.InstanceId == "gateway-2");

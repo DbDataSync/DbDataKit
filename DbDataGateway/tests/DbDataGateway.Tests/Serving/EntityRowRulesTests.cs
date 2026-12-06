@@ -1,4 +1,5 @@
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Serving;
 
@@ -7,12 +8,13 @@ namespace DbDataGateway.Tests.Serving;
 /// <summary>Plan 22a GP11 (D2): an entity of a published model that has row rules is not read through the group's store API, never served unfiltered; an entity without rules is read as before.</summary>
 public sealed class EntityRowRulesTests : IDisposable
 {
-    private readonly string file = Path.Combine(Path.GetTempPath(), "dbdata-entity-rules-" + Guid.NewGuid().ToString("N") + ".db");
+    private TestStateDatabase? _database;
+
+    private TestStateDatabase Database => _database ??= TestStateDatabase.Create();
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        foreach (var path in new[] { file, file + "-wal", file + "-shm" }.Where(File.Exists)) File.Delete(path);
+        _database?.Dispose();
     }
 
     private const string Model = """
@@ -41,8 +43,7 @@ public sealed class EntityRowRulesTests : IDisposable
     [Fact]
     public async Task A_server_with_no_resolver_refuses_an_entity_with_row_rules_and_never_serves_it_unfiltered()
     {
-        var layout = StateLayout.Create(StateEngineIds.Sqlite, [DefinitionsModule.Module], new StateScope(Group: "main"));
-        var models = new PublishedEntityModels(new DefinitionStore(new StateDatabase(file, layout)));
+        var models = new PublishedEntityModels(new DefinitionStore(Database.Open([DefinitionsModule.Module], new StateScope(Group: "main"))));
         models.Publish("sales", Model, "mdm_sql", null, "ada", format: 2);
         Assert.NotNull(models.Find("sales"));
         var api = new GroupStoreApi(() => new GatewayOptions(), null!, models, null!);

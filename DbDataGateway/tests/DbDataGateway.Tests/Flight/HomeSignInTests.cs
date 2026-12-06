@@ -44,7 +44,7 @@ public sealed class HomeSignInTests : IAsyncLifetime
             ["Gateway:DataSources:closed:Provider"] = "duckdb",
             ["Gateway:DataSources:closed:ConnectionString"] = "Data Source=:memory:",
         };
-        _app = GatewayHost.Build([], b =>
+        _app = TestGateway.Build([], b =>
         {
             b.Configuration.AddInMemoryCollection(settings);
             b.Logging.SetMinimumLevel(LogLevel.Trace);
@@ -58,7 +58,6 @@ public sealed class HomeSignInTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         if (_app is not null) await _app.DisposeAsync();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try { Directory.Delete(_dir, true); } catch (IOException) { }
     }
 

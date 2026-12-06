@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using DbDataKit.Operations;
 using DbDataKit.State;
+using DbDataKit.Testing.State;
 using DbDataKit.Web.Trust;
 using DbDataGateway.Server.Configuration;
 using DbDataGateway.Server.Management;
@@ -16,12 +17,13 @@ namespace DbDataGateway.Tests.Serving;
 /// </summary>
 public sealed class GatewayStoreManagementTests : IDisposable
 {
-    private readonly string file = Path.Combine(Path.GetTempPath(), "dbdata-store-management-" + Guid.NewGuid().ToString("N") + ".db");
+    private TestStateDatabase? _database;
+
+    private TestStateDatabase Database => _database ??= TestStateDatabase.Create();
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
-        foreach (var path in new[] { file, file + "-wal", file + "-shm" }.Where(File.Exists)) File.Delete(path);
+        _database?.Dispose();
     }
 
     private const string Model = """
@@ -44,8 +46,7 @@ public sealed class GatewayStoreManagementTests : IDisposable
 
     private GroupStoreApi Api(bool requests = false, string model = Model)
     {
-        var layout = StateLayout.Create(StateEngineIds.Sqlite, requests ? [DefinitionsModule.Module, ServingModule.Module] : [DefinitionsModule.Module], new StateScope(Group: "main"));
-        var state = new StateDatabase(file, layout);
+        var state = Database.Open(requests ? [DefinitionsModule.Module, ServingModule.Module] : [DefinitionsModule.Module], new StateScope(Group: "main"));
         var models = new PublishedEntityModels(new DefinitionStore(state));
         models.Publish("sales", model, "mdm_sql", null, "ada", format: 2);
         return new GroupStoreApi(() => new GatewayOptions(), null!, models, requests ? new GroupChangeRequests(state) : null!);

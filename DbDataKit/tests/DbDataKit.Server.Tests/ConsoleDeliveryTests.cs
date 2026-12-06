@@ -80,7 +80,7 @@ public sealed class ConsoleDeliveryTests : IAsyncLifetime
     private async Task StartAsync(bool renderer = false)
     {
         rendererOn = renderer;
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services =>
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services =>
         {
             if (rendererOn) services.AddSingleton<ISubscriptionRenderer>(new FakeRenderer());
         });

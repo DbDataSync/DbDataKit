@@ -23,13 +23,12 @@ public sealed class McpApprovalTests : IDisposable
 
     public McpApprovalTests()
     {
-        _state = GatewayState.Open(_dir, time: _clock);
+        _state = TestGateway.StateOf(_dir, _clock);
         _callers = new StoreCallers(_state, "srv", null);
     }
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(_dir);
     }
 

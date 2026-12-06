@@ -13,7 +13,7 @@ namespace DbDataKit.Server.Tests;
 public sealed class ConsoleScaleOutTests : IDisposable
 {
     private readonly string root = Directory.CreateTempSubdirectory("ddk-console-scale").FullName;
-    private readonly StateVerbDatabases databases = new();
+    private readonly TestStateDatabases databases = new();
 
     public void Dispose()
     {
@@ -31,12 +31,14 @@ public sealed class ConsoleScaleOutTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(StateVerbDatabases.ServerEngines), MemberType = typeof(StateVerbDatabases))]
+    [MemberData(nameof(StateVerbDatabases.Engines), MemberType = typeof(StateVerbDatabases))]
     public async Task A_bundle_on_sqlite_moves_to_a_server_engine_and_the_restarted_console_has_its_people_its_checklist_and_its_check_results(string engine)
     {
         var directory = Path.Combine(root, "console");
-        var connection = databases.Provision(engine);
-        var environment = databases.EnvFor(null, null);
+        // the move's source is SQLite, the default where nothing names a state: the step this test is about until SQLite is gone
+        var target = databases.Add("target", engine);
+        var connection = target.Connection;
+        Func<string, string?> environment = target.PasswordOnly;
         Assert.Equal(0, (await Run(environment, "bundle", "init", "--members", "dbdatarunner,dbdataworkspace", "--repo", directory)).Exit);
 
         // a console that has been in use: a person, a skipped step, a failing block check and the alert it sent

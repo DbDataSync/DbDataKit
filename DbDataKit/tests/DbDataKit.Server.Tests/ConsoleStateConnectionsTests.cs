@@ -22,8 +22,8 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
     private WebApplication app = null!;
     private HttpClient http = null!;
     private PairableServer store = null!;
-    private ScratchStateDatabase? scratch;
-    private ScratchStateDatabase? own;
+    private TestStateDatabase? scratch;
+    private TestStateDatabase? own;
 
     // what the stand-in server says about itself and its move call
     private string serverEngine = "Sqlite";
@@ -52,7 +52,7 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
             });
             server.MapGet("/api/v1/state/move", () => Results.Json(new { state = "succeeded", step = "done", restart = "Restart the service now." }));
         });
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"));
         await app.StartAsync();
         http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(app.Urls.First()) };
         await app.Services.GetRequiredService<ConsoleInstances>().PairAsync(store.Url, store.NewCodeWith(ServerRole.Admin | ServerRole.Operator | ServerRole.Author | ServerRole.Approver), "Store one", default);
@@ -66,9 +66,6 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
         await store.DisposeAsync();
         scratch?.Dispose();
         own?.Dispose();
-        Npgsql.NpgsqlConnection.ClearAllPools();
-        Microsoft.Data.SqlClient.SqlConnection.ClearAllPools();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolders.Delete(directory);
     }
 
@@ -86,7 +83,7 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
     }
 
     /// <summary>The scratch database as a connection string without its password, and the password: what a person types in the form.</summary>
-    private (string Connection, string Password) Parts(ScratchStateDatabase db)
+    private (string Connection, string Password) Parts(TestStateDatabase db)
     {
         var password = db.Environment(db.PasswordVariable)!;
         var connection = db.Connection.Replace("env:" + db.PasswordVariable, "x");
@@ -96,7 +93,7 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
         return (builder.ConnectionString, password);
     }
 
-    private async Task Add(string name, ScratchStateDatabase db)
+    private async Task Add(string name, TestStateDatabase db)
     {
         var (connection, password) = Parts(db);
         var (status, _, text) = await Call(HttpMethod.Put, $"/api/state-connections/{name}", new { engine = db.Engine, connection, password, note = "for the move" });
@@ -108,7 +105,7 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
     [InlineData("mssql")]
     public async Task A_state_connection_is_added_listed_tested_edited_and_removed_with_the_password_in_the_secret_store(string engine)
     {
-        scratch = ScratchStateDatabase.For(engine);
+        scratch = TestStateDatabase.Create(engine);
         await Add("new-state", scratch);
         var password = scratch.Environment(scratch.PasswordVariable)!;
 
@@ -152,7 +149,7 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
     [Fact]
     public async Task A_wrong_password_is_one_sentence_naming_the_fix_and_a_password_in_the_connection_string_is_refused()
     {
-        scratch = ScratchStateDatabase.For("postgres");
+        scratch = TestStateDatabase.Create("postgres");
         var (connection, _) = Parts(scratch);
         var (_, _, _) = await Call(HttpMethod.Put, "/api/state-connections/wrong", new { engine = "postgres", connection, password = "not-the-password" });
         var (_, test, text) = await Call(HttpMethod.Post, "/api/state-connections/wrong/test");
@@ -182,7 +179,7 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
     [Fact]
     public async Task The_list_says_which_servers_use_a_state_database_and_a_used_one_cannot_be_removed()
     {
-        scratch = ScratchStateDatabase.For("postgres");
+        scratch = TestStateDatabase.Create("postgres");
         await Add("shared", scratch);
         serverEngine = "Postgres";
         serverConnection = scratch.Connection;   // as the server reports it: references as written
@@ -200,7 +197,7 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
     [InlineData("mssql")]
     public async Task The_move_preflight_checks_the_server_the_target_and_the_servers_own_view(string engine)
     {
-        scratch = ScratchStateDatabase.For(engine);
+        scratch = TestStateDatabase.Create(engine);
         await Add("target", scratch);
         var (status, body, text) = await Call(HttpMethod.Post, "/api/state-moves/preflight", new { server = "Store one", connection = "target" });
         Assert.Equal(HttpStatusCode.OK, status);
@@ -229,7 +226,7 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
     [Fact]
     public async Task The_preflight_refuses_the_servers_own_database_and_a_target_that_is_not_empty()
     {
-        scratch = ScratchStateDatabase.For("postgres");
+        scratch = TestStateDatabase.Create("postgres");
         await Add("target", scratch);
         serverEngine = "Postgres";
         serverConnection = scratch.Connection;
@@ -238,7 +235,7 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
         Assert.Contains(same["checks"]!.AsArray(), c => (string?)c!["name"] == "not the same database" && !(bool)c["ok"]!);
 
         // a database that already holds the console's modules is not empty
-        own = ScratchStateDatabase.For("postgres");
+        own = TestStateDatabase.Create("postgres");
         _ = ConsoleState.Open(Path.Combine(directory, "other"), new StateSettings(own.Engine, own.Connection));
         await Add("used", own);
         serverEngine = "Sqlite";
@@ -250,7 +247,7 @@ public sealed class ConsoleStateConnectionsTests : IAsyncLifetime
     [Fact]
     public async Task Starting_the_move_sends_the_engine_and_the_secret_reference_never_the_password()
     {
-        scratch = ScratchStateDatabase.For("postgres");
+        scratch = TestStateDatabase.Create("postgres");
         await Add("target", scratch);
         var (status, body, text) = await Call(HttpMethod.Post, "/api/state-moves/start", new { server = "Store one", connection = "target" });
         Assert.Equal(HttpStatusCode.Accepted, status);

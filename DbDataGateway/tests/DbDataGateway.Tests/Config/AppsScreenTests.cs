@@ -41,7 +41,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
         for (var attempt = 1; ; attempt++)
         {
             managementPort = FreePort();
-            app = GatewayHost.Build([
+            app = TestGateway.Build([
                 $"--Gateway:DataDirectory={DataDirectory}", "--Gateway:FlightSql:Listen=https://127.0.0.1:0",
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}", "--Gateway:Management:LocalChannel=false",
             ]);
@@ -55,7 +55,6 @@ public sealed class AppsScreenTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         if (app is not null) { await app.StopAsync(); await app.DisposeAsync(); }
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(root);
     }
 

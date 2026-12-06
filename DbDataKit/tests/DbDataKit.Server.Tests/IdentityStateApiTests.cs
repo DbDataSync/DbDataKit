@@ -27,7 +27,7 @@ public sealed class IdentityStateApiTests : IAsyncLifetime
         app = await TestPorts.StartAsync(() =>
         {
             port = TestPorts.Free();
-            return IdentityHost.Build(new IdentityHostSettings(directory, new Uri($"https://localhost:{port}")), ConsoleHost.Certificate(directory), _ => { });
+            return TestConsole.Build(new IdentityHostSettings(directory, new Uri($"https://localhost:{port}")), ConsoleHost.Certificate(directory), _ => { });
         });
         var url = new Uri($"https://127.0.0.1:{port}");
         var code = new PairingFiles(Path.Combine(directory, "server.yaml")).Codes().Create(ServerRoles.Close(ServerRole.Admin));
@@ -41,7 +41,6 @@ public sealed class IdentityStateApiTests : IAsyncLifetime
         http.Dispose();
         await app.StopAsync();
         await app.DisposeAsync();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolders.Delete(directory);
     }
 
@@ -63,7 +62,7 @@ public sealed class IdentityStateApiTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal("dbdatakit-identity", (string)state!["product"]!);
-        Assert.Equal("sqlite", ((string)state["engine"]!).ToLowerInvariant());
+        Assert.Equal("postgres", ((string)state["engine"]!).ToLowerInvariant());
         Assert.Contains("identity", state["modules"]!.AsArray().Select(m => (string)m!["module"]!));
         Assert.Equal("default", (string)state["sources"]!["engine"]!["kind"]!);
         Assert.False((bool)state["maintenance"]!["enabled"]!);

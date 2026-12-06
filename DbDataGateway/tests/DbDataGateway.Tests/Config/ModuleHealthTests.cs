@@ -24,7 +24,6 @@ public sealed class ModuleHealthTests : IAsyncLifetime
     public async ValueTask DisposeAsync()
     {
         if (app is not null) { await app.StopAsync(); await app.DisposeAsync(); }
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         TestFolder.Delete(dataDirectory);
     }
 
@@ -37,7 +36,7 @@ public sealed class ModuleHealthTests : IAsyncLifetime
             var ports = new HashSet<int>();
             while (ports.Count < 4) ports.Add(FreePort());
             var p = ports.ToArray();
-            app = GatewayHost.Build([
+            app = TestGateway.Build([
                 $"--Gateway:DataDirectory={dataDirectory}", "--Gateway:Management:Enabled=false", "--Gateway:FlightSql:Listen=https://127.0.0.1:0",
                 "--Gateway:Modules:0=flightsql", "--Gateway:Modules:1=identity", "--Gateway:Modules:2=apps", "--Gateway:Modules:3=store", "--Gateway:Modules:4=views",
                 $"--Gateway:Identity:Listen=https://127.0.0.1:{p[0]}",
@@ -79,7 +78,6 @@ public sealed class ModuleHealthTests : IAsyncLifetime
     public async Task A_state_database_that_does_not_answer_turns_the_modules_that_read_it()
     {
         await StartAsync();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         Directory.Delete(dataDirectory, recursive: true);   // the state file is gone with its folder: the back-end every module reads does not answer
         var after = await ReportAsync();
         foreach (var module in new[] { "identity", "apps", "store" })

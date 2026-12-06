@@ -93,7 +93,7 @@ public sealed class HostNameCertificatesTests : IAsyncDisposable
         await store.SetAsync(SecretName.Parse("dbdatakit:gateway:test:named-cert"), SecretValue.From(Convert.ToBase64String(named.Export(X509ContentType.Pkcs12, "pw"))), TestContext.Current.CancellationToken);
         await store.SetAsync(SecretName.Parse("dbdatakit:gateway:test:named-pw"), SecretValue.From("pw"), TestContext.Current.CancellationToken);
         await store.SetAsync(SecretName.Parse("dbdatakit:gateway:test:apps-cert"), SecretValue.From(Convert.ToBase64String(wildcard.Export(X509ContentType.Pkcs12))), TestContext.Current.CancellationToken);
-        HostNames.Save(new GroupSettings(GatewayState.Open(_dir)), new HostNameList(
+        HostNames.Save(new GroupSettings(TestGateway.StateOf(_dir)), new HostNameList(
         [
             new HostNameEntry("data.test"),
             new HostNameEntry("named.test", "secret:dbdatakit:gateway:test:named-cert", "secret:dbdatakit:gateway:test:named-pw"),
@@ -104,7 +104,7 @@ public sealed class HostNameCertificatesTests : IAsyncDisposable
         _app = await TestPorts.StartAsync(() =>
         {
             (publicPort, flightPort, managementPort) = (TestPorts.Free(), TestPorts.Free(), TestPorts.Free());
-            return GatewayHost.Build([
+            return TestGateway.Build([
                 $"--Gateway:DataDirectory={_dir}", "--Gateway:Tls:Mode=SelfSigned",
                 $"--Gateway:Public:Listen=https://127.0.0.1:{publicPort}", $"--Gateway:FlightSql:Listen=https://127.0.0.1:{flightPort}",
                 "--Gateway:Management:Enabled=true", $"--Gateway:Management:Listen=https://127.0.0.1:{managementPort}",

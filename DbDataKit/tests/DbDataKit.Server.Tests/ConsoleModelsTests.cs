@@ -56,7 +56,7 @@ public sealed class ConsoleModelsTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(agent, "instructions"));
         File.WriteAllText(Path.Combine(agent, "agent.yml"), "agent: 1\nname: helper\ntitle: Helper\naudience: back-end\nmodel: { slot: default }\ninstructions: [instructions/role.md]\ntools:\n  - command: thing show\n    prompting: ask\n");
         File.WriteAllText(Path.Combine(agent, "instructions", "role.md"), "You help with things. Be brief.\n");
-        app = ConsoleHost.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services =>
+        app = TestConsole.Build(new ConsoleSettings(directory, new Uri("https://localhost:0")), ConsoleHost.Certificate(directory), _ => { }, webRoot: Path.Combine(directory, "none"), configure: services =>
         {
             services.AddSingleton<IAgentOperations, DemoAgentOperations>();
             services.AddSingleton(new ModelHttp(answers));

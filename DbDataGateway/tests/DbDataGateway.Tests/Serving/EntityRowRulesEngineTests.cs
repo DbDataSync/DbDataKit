@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Access;
 using DbDataKit.Apps;
 using DbDataKit.DataModel;
@@ -31,12 +32,11 @@ namespace DbDataGateway.Tests.Serving;
 public sealed class EntityRowRulesEngineTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("dbgateway-entity-access-").FullName;
-    private ScratchStateDatabase? _scratch;
+    private TestStateDatabase? _scratch;
     private StateDatabase? _state;
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         NpgsqlConnection.ClearAllPools();
         SqlConnection.ClearAllPools();
         _scratch?.Dispose();
@@ -135,13 +135,13 @@ public sealed class EntityRowRulesEngineTests : IDisposable
 
     private Fixture Make(string engine)
     {
-        _scratch = ScratchStateDatabase.For(engine);
-        var connection = _scratch.Connection.Replace("env:" + _scratch.PasswordVariable, _scratch.Environment(_scratch.PasswordVariable));
+        _scratch = TestStateDatabase.Create(engine);
+        var connection = _scratch.RealConnection;
         var options = new GatewayOptions { DataDirectory = _dir };   // the key ring of the secrets runtime opens its folder under it: never the default /var/lib/dbdatakit
         options.DataSources["mdm_sql"] = new DataSourceOptions { Provider = engine == "mssql" ? "sqlserver" : "postgres", ConnectionString = engine == "mssql" ? connection : connection + ";SSL Mode=Disable", Everyone = true };
         var clock = new Clock(DateTimeOffset.Parse("2026-11-12T10:00:00Z"));
         var monitor = new Monitor(options);
-        _state = GatewayState.Open(_dir);
+        _state = TestGateway.StateOf(_dir);
         var models = new PublishedEntityModels(ServingKinds.StoreOf(_state));
         models.Publish("sales", Model, "mdm_sql", null, "ada", format: 2);
         var served = models.Find("sales") ?? throw new InvalidOperationException("The model was not served.");
