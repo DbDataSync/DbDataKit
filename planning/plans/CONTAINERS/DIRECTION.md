@@ -72,12 +72,13 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
 - **On a host folder, mounted into the container:** configuration (`server.yaml` and the like) and backups. People edit and copy them with ordinary
   tools: `C:\ProgramData\DbDataKit\<service>\` on Windows, `/etc/dbdatakit/<service>/` on Linux. The host service checks each folder's owner and
   access list before it mounts it, since a service inside its container cannot judge a Windows access list, and reports the result on the console's
-  posture page.
+  posture page. On wslc a host folder is a `virtiofs` mount that the container sees as root with mode 777, about ten times slower than a volume for
+  small files: it holds configuration and backups only, never a secret or state.
 - **On a volume per service (ext4 in the VM):** state engines' files, the Workspace's git workspaces, the Runner's packages, DuckDB files, caches and
   the service's own sockets. A folder shared from Windows is slow for many small files, and a socket in it does not reach Windows. On wslc a volume is
   made with `WslcCreateSessionVhdVolume`, owned by the service image's user; Docker on Linux uses a named volume per service.
-- **Run folders:** each sandboxed run sees only its own folder. wslc has no volume subpaths, so a run gets a volume of its own or a host folder; the
-  spike measures both and the choice is written here.
+- **Run folders:** each sandboxed run gets a volume of its own. On wslc a 256 MiB volume takes about 0.27 s to make and 0.1 s to remove, and a run
+  with its own volume about 0.7 s; a socket in a per-run host folder cannot be reached from another container (the spike's CI run, 2026-12-06).
 - **The state database** is SQL Server or PostgreSQL: an external server, or a container the host starts, with a login per service
   (`docs/state-logins.md`). SQLite is no longer a state engine. Development in Claude cloud sessions uses their installed PostgreSQL.
 - **wslc's data folder:** `C:\ProgramData\DbDataKit\WslcData`, passed to the session, Full Control for the host service's account only, its `.vhdx`
@@ -96,7 +97,10 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
   What each may ask is fixed: every service its own key; the Runner and the Workspace sandboxed runs; no container starts, stops, upgrades or reads
   the logs of another. The console's answers are data the host checks, never commands it runs.
 - **Service containers** start with every capability dropped, a read-only root and `no-new-privileges` where the platform sets them, no platform
-  socket and only their own mounts. wslc sets none of the three, and limits memory and CPU only for the whole session.
+  socket and only their own mounts. wslc sets none of the three: a container there has a seccomp filter, no AppArmor label and `no_new_privs` unset,
+  so the images carry no setuid or setgid file (the spike's base image had 13). wslc limits memory and CPU only for the whole session, and a
+  container that took more than the session's memory was not stopped, so the host service watches each container's memory and restarts one over its
+  budget.
 - **Sandboxed runs share the VM with the services on Windows.** An escape from a run reaches the VM that holds the services, where today it reaches a
   VM that holds only runs. The first release accepts this (CTRSANDBOX-P1) and contains it: a key per service, a run image with its own user, a folder
   per run, and no keytab, ticket cache or `KRB5*` variable in a run. A separate wslc session for runs is later hardening. On Linux gVisor is used when
@@ -110,8 +114,10 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
   use itself. It runs one parsed `SELECT` with ODBC's read-only access mode, and the source's login is the real limit. Each read is audited with the
   calling service and the run or person.
 - **The wslc VM's limits:** no sysctl, no kernel modules, no raw devices (so no TPM inside), and no connection from Windows to a Unix socket in the
-  VM. The host reaches the containers over loopback TCP or through wslc's own process and file calls. A container reaches a service on the Windows
-  host (the ODBC proxy) through wslc's host loopback setting and its host name.
+  VM. The host reaches the containers over loopback TCP or through wslc's own process and file calls.
+- **No host loopback.** wslc's host loopback setting lets a container reach every TCP listener on the Windows host, including those bound to
+  127.0.0.1 only (the spike reached 29 of 29: RDP, SMB, WinRM among them). The session does not turn it on. A container reaches the ODBC proxy on the
+  machine's own address over TLS, as a container on another machine would.
 
 ## wslc on Windows
 
@@ -122,9 +128,18 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
   need Windows firewall rules made by hand; DNS resolves through the Windows host and reaches the domain's names; all outside traffic goes through
   wslc's user-space network stack (Consommé), whose limits fit these uses. The front makes the client address and LAN-facing ports a matter of HTTP.sys,
   not of wslc's port publishing.
-- **Still to prove**, by the spike: a session that starts at boot with nobody signed in and survives a restart of the host service and of WSL;
-  volumes owned by a service's user; the cost of a volume per run; one container exhausting the session's memory; which seccomp or AppArmor profile a
-  container gets; Kerberos inside a container on a domain-joined host; and several days running.
+- **What the spike's CI run found (2026-12-06, no domain):** the session runs from a Windows service under a virtual account in session 0; each
+  container runs as its image's user; a volume made with an owner belongs to that user, is closed to the other service's user and keeps its data
+  across a session restart. The containers do **not** survive a restart of the host service's process, so an upgrade of the host service restarts
+  the services: the host service is kept small and upgraded rarely. After the process is killed, the session's name can stay taken for two minutes or
+  more (`0x800700B7`); `wsl --shutdown` does not free it and does not end the session, a restart of `WSLService` does (the session's end is seen
+  within a second). The host service recovers by waiting, then restarting `WSLService`. A port published by wslc shows the container wslc's gateway
+  (169.254.73.254), not the client, which the front's signed header answers. The front worked: Negotiate passed the user and their groups, forged
+  headers were refused, HTTP/2 and gRPC passed, at 170 to 350 MiB/s on the same machine. The details are in [SPIKE.md](SPIKE.md) on the spike's
+  branch.
+- **Still to prove**, by the owner's run in the test domain: a session that starts at boot with nobody signed in; Kerberos, LDAP, SQL Server and
+  PostgreSQL inside a container on a domain-joined host; Windows sign-in through the front from another machine and its throughput; and several days
+  running.
 
 ## Upgrades
 
