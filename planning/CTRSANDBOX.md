@@ -20,9 +20,10 @@ its own user; each run sees only its own folder and reaches the Runner's socket 
 
 | Task | What | Depends on | Size | Done when |
 | --- | --- | --- | --- | --- |
-| CTRSANDBOX-1 | The Runner's and the Workspace's containers ask the host service for a sandboxed run through their own endpoint of the host API (CTRHOST-3); the host checks the request with the launcher's checks, unchanged (`SandboxRequestCheck`), and starts the run from the runtime image in the same daemon or session as the services, with no network, its own user and only the run's folder; a run gets no keytab, ticket cache or `KRB5*` variable | CTRHOST-3, CTRIMAGE-2 | M | a task declaring `hosted-connections` runs sandboxed from a Runner container on Linux and in a job of `sandbox-wslc.yml`; a Workspace app build runs the same way; a test checks that a run sees no Kerberos file or variable |
-| CTRSANDBOX-2 | A volume per run that reaches `runner.sock` directly: the spike found a volume per run cheap on wslc (about 0.7 s for a run with its own volume) and a socket in a per-run host folder unreachable from another container; on Linux, a Docker volume per run the same way. The launcher's rules for sealed shared folders and no listing are restated for the choice. The relay for runs is removed (its framing stays only if the host API uses it) | CTRSANDBOX-1, CTRIMAGE-1 | M | the Windows job passes with no relay; a test checks that run A sees neither run B's folder nor any service's socket; the relay's run path is gone |
+| CTRSANDBOX-1 | The Runner's and the Workspace's containers ask the host service for a sandboxed run through their own endpoint of the host API (CTRHOST-3); the host checks the request with the launcher's checks (`SandboxRequestCheck`), its paths and the run's channel as CTRSANDBOX-P2 decides how a caller in a container hands over the run's inputs and gets its outputs; the run starts from the runtime image in the same daemon as the services, with no network, its own user and only its own files; a run gets no keytab, ticket cache or `KRB5*` variable | CTRHOST-3, CTRIMAGE-9 | M | on Linux, a task declaring `hosted-connections` runs sandboxed from a Runner container, and a Workspace app build runs the same way; a test checks that a run sees no Kerberos file or variable |
+| CTRSANDBOX-2 | A volume per run on Linux, with the run's channel to the Runner as CTRSANDBOX-P2 decides, and the launcher's rules for sealed shared folders and no listing restated for volumes | CTRSANDBOX-1, CTRIMAGE-11 | M | a test checks that run A sees neither run B's files nor any service's socket |
 | CTRSANDBOX-3 | gVisor on Linux: when `runsc` is registered with Docker, the host uses it for runs (with `--host-uds=open`, SANDBOX-29's registration); when it is not, the host warns once at start | CTRSANDBOX-1, SANDBOX-29 | S | tests of both cases |
+| CTRSANDBOX-4 | Runs from the containers on Windows with wslc: the Runner's container asks the host for a run in the wslc session, with a volume per run and the run's channel as on Linux; the relay for runs as it is today goes (its framing stays if CTRSANDBOX-P2 keeps it for the run's channel) | CTRHOST-2, CTRSANDBOX-2 | M | a task declaring `hosted-connections` runs sandboxed from a Runner container in a job of `sandbox-wslc.yml`; the relay's old run path is gone |
 
 ## Open designs
 
@@ -52,6 +53,30 @@ shared volume to cross, so the run would need a channel such as the relay again.
   user are the container's.
 
 ## Proposed decisions
+
+### CTRSANDBOX-P2: how a Runner in a container hands a run its files and talks to it (default, awaiting the owner)
+
+**Context.** Today the Runner and the Workspace write a run's inputs into its folder on the host by path, stage a package's shared folders the same
+way, read the outputs back, and listen on `runner.sock` in that folder (`docs/sandbox.md`, "A run and its folder", "Sharing files with runs").
+A Runner in a container has no path on the host, a running container cannot be given a new mount, and on wslc a socket in a folder shared from
+Windows does not reach another container (the spike's CI run). A volume per run is cheap on wslc (about 0.7 s).
+
+**Scenario.** Ben's integration runs on a Runner in a container. Its run needs the package's files, a run folder of its own and the Runner's socket.
+The run's container starts after the Runner's, so the Runner cannot see the run's volume, and the run cannot see the Runner's.
+
+**Options.**
+
+1. The host brokers both, the same way on both platforms. The host makes the run's volume, copies in the inputs the Runner sends through its
+   endpoint, mounts each package version's shared files as a read-only volume it made and sealed once, starts the run with the relay as its first
+   process, carries the relay's frames to the Runner's endpoint, and hands the outputs back when the Runner asks. The relay stays as the run's channel.
+2. On Linux the Runner's runs folder is a host folder mounted into the Runner, a run mounts its own subfolder and reaches `runner.sock` there, as
+   today; on Windows the host brokers as in option 1. Two paths to build and test.
+3. Docker's volume subpaths on Linux (the Runner's volume holds `runs/<id>`, and the run mounts that subpath), and option 1 on Windows. Podman's
+   support is unchecked, and SANDBOX chose against subpaths earlier.
+
+**Recommendation.** Option 1: one way for both platforms, it works with containers already running, and package versions become sealed read-only
+volumes (SANDBOX-13 then removes a volume). It keeps the relay, which the plan meant to remove, as the run's channel on both platforms; CTRSANDBOX-4
+changes accordingly. CTRIMAGE-11 checks it on wslc.
 
 ## Shared areas touched
 
