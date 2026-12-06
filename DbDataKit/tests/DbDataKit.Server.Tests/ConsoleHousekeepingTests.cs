@@ -94,7 +94,7 @@ public sealed class ConsoleHousekeepingTests : IDisposable
         var exit = await ConsoleCli.RunAsync(["runner", "accept-production", "--yes"], new DbDataKit.Cli.CliContext(output, error, TextReader.Null));
 
         Assert.Equal(DbDataKit.Cli.CliExit.Usage, exit);
-        Assert.Contains("dbdatakit: 'runner' is not a command.", error.ToString(), StringComparison.Ordinal);
+        Assert.Contains("dbdatakit-console: 'runner' is not a command.", error.ToString(), StringComparison.Ordinal);
         Assert.Empty(output.ToString());
     }
 }

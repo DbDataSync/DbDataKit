@@ -41,6 +41,6 @@ public sealed partial class ManagementTests
         Assert.Equal(CliExit.Usage, exit);
         Assert.Equal(args[0] == "apps"
             ? $"dbdatakit-gateway apps: '{args[1]}' is not a verb. Run 'dbdatakit-gateway apps help' for the list."
-            : $"dbdatagateway: '{args[0]}' is not a command. Run 'dbdatakit-gateway help' for the list.", error.ToString().Trim());
+            : $"dbdatakit-gateway: '{args[0]}' is not a command. Run 'dbdatakit-gateway help' for the list.", error.ToString().Trim());
     }
 }

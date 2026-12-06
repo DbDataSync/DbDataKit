@@ -18,11 +18,11 @@ internal static class FakeIntegrationTools
         return path;
     }
 
-    /// <summary>The stand-in <c>dbdatarunner</c>, or null where there is no shell (Windows). It writes the arguments it was given to <c>arguments.txt</c> beside itself.</summary>
+    /// <summary>The stand-in <c>dbdatakit-runner</c>, or null where there is no shell (Windows). It writes the arguments it was given to <c>arguments.txt</c> beside itself.</summary>
     public static string? Runner()
     {
         if (OperatingSystem.IsWindows()) return null;
-        return Write("dbdatarunner", """
+        return Write("dbdatakit-runner", """
             #!/bin/bash
             echo "$@" >> "$(dirname "$0")/arguments.txt"
             verb="$2"; root="$3"; out=""

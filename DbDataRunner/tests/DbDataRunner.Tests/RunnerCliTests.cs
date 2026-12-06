@@ -36,7 +36,7 @@ public sealed class RunnerCliTests : IDisposable
         {
             var output = new StringWriter();
             router.RunAsync(words, new CliContext(output, TextWriter.Null, TextReader.Null)).GetAwaiter().GetResult();
-            text.WriteLine($"$ dbdatarunner {string.Join(' ', words)}");
+            text.WriteLine($"$ {RunnerCli.Program} {string.Join(' ', words)}");
             text.WriteLine(output.ToString().ReplaceLineEndings("\n").TrimEnd());
             text.WriteLine();
         }

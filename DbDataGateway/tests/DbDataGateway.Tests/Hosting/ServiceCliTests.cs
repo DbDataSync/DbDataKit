@@ -317,7 +317,7 @@ public sealed class ServiceCliTests
     public void Systemd_unit_matches_the_golden_file()
     {
         var rig = new Rig { Windows = false };
-        Assert.Equal(0, rig.Run("--systemd", "--exec", "/opt/dbdatagateway/dbdatagateway"));
+        Assert.Equal(0, rig.Run("--systemd", "--exec", "/opt/dbdatagateway/dbdatakit-gateway"));
         string actual = rig.Out.Replace("\r\n", "\n");
 
         string golden = Path.Combine(AppContext.BaseDirectory, "Hosting", "Golden", "dbdatagateway.service");
