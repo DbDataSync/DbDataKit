@@ -281,6 +281,33 @@ Open questions:
 - Where does the status page read planning from?
 - Planning on `main` would lag the branch by up to one promotion: is that acceptable?
 
+### Self-hosted runners from the test-domain lab
+
+**What.** Runners of the suite's own, built from the parts of the test-domain lab (CTRIMAGE-7) on a Linux machine with KVM:
+
+- **Windows runners in a test domain**, rebuilt on a schedule from the lab's Packer image with the runner's role of the playbook added, joined to
+  the lab's domain controller. They run what GitHub's hosted runners cannot: Kerberos and Windows sign-in against a real domain controller,
+  SQL Server and IIS with Windows authentication, wslc on a domain member, and the host service's install with a restart.
+- **Linux runners** on the same machine, with Docker, KVM and `testenv`'s images already pulled, for the suites that spend most of their time
+  starting engines, and for the CONTAINERS images and the host service's install tests.
+
+Each runner is ephemeral: a fresh VM (or a VM reverted to its snapshot) per job, registered with a just-in-time configuration and removed after the
+job, so no job sees what another left behind.
+
+**Why.** The owner accepts a process that rebuilds the Windows runners periodically (2026-12-06), and wants testing quality and speed: real domain
+checks in CI rather than by hand, and engines that do not have to be pulled and started from nothing on each run.
+
+**Open questions.**
+
+- **The repository is public.** A self-hosted runner that takes jobs from pull requests of forks would run anyone's code inside the lab's network.
+  Options: the self-hosted jobs run only on pushes to the suite's own branches, on schedules and on `workflow_dispatch`, never on `pull_request`
+  from a fork; a runner group limited to named workflows; the lab's network kept apart from the owner's other machines; GitHub's approval for
+  outside contributors' workflows.
+- How often the Windows image is rebuilt (the evaluation licence lasts 180 days; Windows updates monthly), and what job checks a rebuilt image
+  before runners use it.
+- Which suites move to the Linux runners first, and what stays on GitHub's hosted runners so a lab outage does not stop CI.
+- The machine's capacity: how many Windows and Linux runners at once, with nested virtualization for wslc.
+
 ## Shared areas touched
 
 - `.github/workflows/` (every CI workflow's triggers), `scripts/` (the affected-project script and its tests), `docs/ci-lessons.md`,

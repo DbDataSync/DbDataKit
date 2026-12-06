@@ -221,3 +221,5 @@ file's name, instead of editing it. CTRHOST-7 copies it into those files in one 
 - The folder table: the four products' rows name their programs `dbdatakit-<service>`, and a row for the host service and the ODBC proxy is added
   where their code lands.
 - "Build and test": the state suites run on SQL Server and PostgreSQL only.
+- The test engines' list of `testenv` profiles gains `samba-ad` (the test domain: a Samba AD domain controller, realm `DBKIT.TEST`; Kerberos on
+  10088, LDAP on 10389), with `eval "$(testenv/testenv.sh env ...)"` giving its `DBDATAKIT_TEST_SAMBA_AD_*` variables (added by CTRIMAGE-1).

@@ -7,12 +7,15 @@ Sizes are counted as points: S = 1, M = 3, L = 8. They compare amounts of planne
 
 ## Proving the plan
 
-Proving it takes one task and one run by the owner:
+Proving it takes two tasks and one run by the owner:
 
-1. **The spike, CTRIMAGE-1 (L)**: a spike package built by a worker and run in CI for every check that needs no domain ([SPIKE.md](SPIKE.md)).
-2. **The owner's run in a test domain**: `spike.ps1` in phases on a domain-joined Windows Server with wslc, a second machine for the checks from
+1. **The spike, CTRIMAGE-1 (L)**: a spike package built by a worker and run in CI for every check that needs no domain ([SPIKE.md](SPIKE.md)),
+   with its Kerberos checks against a Samba AD domain controller in CI.
+2. **The test-domain lab, CTRIMAGE-7 (M)**: a domain controller and a domain member as VMs on the owner's Ubuntu machine, built by Packer, a script
+   and Ansible.
+3. **The owner's run in the test domain**: `spike.ps1` in phases on a domain-joined Windows Server with wslc, a second machine for the checks from
    outside, a restart, and a soak of a few days; `results.zip` sent back.
-3. **A session writes the results into DIRECTION** and changes the tasks they decide.
+4. **A session writes the results into DIRECTION** and changes the tasks they decide.
 
 The Linux half needs no separate proof: Docker on Linux is what the sandbox already runs on. CTRIMAGE-2 and CTRHOST-1 prove it as they are built.
 Kerberos on Linux is in the spike (S23).
@@ -24,12 +27,12 @@ nothing in the spike and can start at once if the owner wants.
 
 | Phase | Outcome | Tasks | New points |
 | --- | --- | --- | --- |
-| 0. Prove | The design's risks checked on Windows with wslc and in a test domain | CTRIMAGE-1 (L) | 8 |
+| 0. Prove | The design's risks checked on Windows with wslc and in a test domain | CTRIMAGE-1 (L); CTRIMAGE-7, the test-domain lab (M) | 11 |
 | 1. Linux base | The four services run from their images under the host service on Linux, each with its own user, volume, key and endpoint; runs from their own image, each with its own folder; SQLite gone | CLOUDDEV-8 (S), CTRIMAGE-2, CTRIMAGE-6, CTRIMAGE-3, CTRIMAGE-4, CTRHOST-1, CTRHOST-3, CTRSANDBOX-1, CTRSANDBOX-2 (M each); INSTALLER-21 rewritten (M, existing) | 25 |
 | 2. Windows and sign-in | The same on Windows with wslc; the front with Windows sign-in and client addresses; Kerberos to databases and HTTP; Windows sign-in on Linux; the old install paths removed | CTRHOST-2, CTRHOST-8, KERBEROS-2, KERBEROS-3, KERBEROS-5, CTRIMAGE-5 (M each); APPHOSTING-5 (S, existing, moved earlier) | 18 |
 | 3. Windows-only drivers | Windows-only and 32-bit ODBC drivers, and SSAS with ADOMD.NET, read through the proxy | ODBCPROXY-1 to ODBCPROXY-5 (M each) | 15 |
 | 4. Operations | Upgrades by image with a way back, the host API frozen, the event log and commands, gVisor, the protected files | CTRHOST-4, CTRHOST-5 (M); CTRHOST-6, CTRSANDBOX-3, CTRHOST-7 (S) | 9 |
-| **Total** | | 26 new tasks | **75** |
+| **Total** | | 27 new tasks | **78** |
 
 Phases 3 and 4 do not depend on each other and can run side by side. Within a phase, the order of the plan file is the order of the work.
 
@@ -89,11 +92,11 @@ These stay until SQLite and the Windows legs are gone, then go with them (noted 
 
 | | Points | Tasks |
 | --- | --- | --- |
-| New planned work (phases 0 to 4) | 75 | 26 |
+| New planned work (phases 0 to 4) | 78 | 27 |
 | Retired | 16 | 8 |
 | Deferred to open designs | 23 | 9 |
 | To retire as phases land (CI, and most of RUNNER-3) | about 15 | about 7 |
-| **Net added to planned work** | **about 21** | |
+| **Net added to planned work** | **about 24** | |
 
 **What the numbers leave out**, and what decides the plan more than they do: the work the suite stops carrying. That is:
 
@@ -109,12 +112,14 @@ These are ongoing costs, not tasks, and they shrink every later subject that tou
 
 ### Compared with the plan as first written
 
-Earlier today the plan had 24 tasks. It now has 26 and CLOUDDEV-8.
+Earlier today the plan had 24 tasks. It now has 27 and CLOUDDEV-8.
 
 - **Added:**
   - CTRHOST-8 (the Windows front, which keeps Windows sign-in and real client addresses on Windows);
   - KERBEROS-5 (Windows sign-in on Linux);
   - ODBCPROXY-5 (SSAS through the proxy with ADOMD.NET);
+  - CTRIMAGE-7 (the test-domain lab, built from parts that self-hosted CI runners can reuse later: CI's open design "Self-hosted runners from
+    the test-domain lab");
   - CLOUDDEV-8 (the development instance on PostgreSQL).
 - **Changed:**
   - the spike grew from S to L, and takes in KERBEROS-1;
