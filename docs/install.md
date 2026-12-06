@@ -128,7 +128,7 @@ Windows and `dbdatakit-gateway` on Linux. Example: `dbdatakit-gateway server pai
 dbdatagateway` shows the service that runs `/opt/dbdatagateway/dbdatakit-gateway server run`.
 
 `SuiteServices` (`Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs`) holds each service's name and program. `scripts/check_program_names.py`
-fails when a document, a script or the code still types an old program name, such as `dbdatagateway server run` or `dbdatakit.dll`.
+fails when a document, a script or the code still types an old program name with one of its commands, or names an old program's file.
 
 ## Service names, accounts and descriptions
 

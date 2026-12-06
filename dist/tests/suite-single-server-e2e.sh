@@ -16,7 +16,8 @@ set -euo pipefail
 
 WORK="${RUNNER_TEMP:-/tmp}/suite-single-server"
 DBDATAKIT=/opt/dbdatakit/dbdatakit-console
-# service (its unit, its user and its folder under /opt), data folder under /var/lib/dbdatakit; in start order (SuiteServices)
+# service (its unit, its user and its folder under /opt), data folder under /var/lib/dbdatakit; in start order (SuiteServices). The services keep
+# their names when their programs are renamed (the console's program is $DBDATAKIT): retired-name-ok
 SERVICES=("dbdatakit server" "dbdatagateway gateway" "dbdatarunner runner" "dbdataworkspace workspace")
 MEMBERS=(dbdatagateway dbdatarunner dbdataworkspace)
 

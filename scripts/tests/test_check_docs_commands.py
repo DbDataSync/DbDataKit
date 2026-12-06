@@ -30,12 +30,12 @@ class CheckDocsCommands(unittest.TestCase):
         self.assertIn("dbdatasync server run", problems[0])
 
     def test_each_retired_gateway_form_is_found(self):
-        for text in ["dbdatagateway hash-password", "dbdatakit-gateway secret hash", "dbdatagateway install", "dbdatakit-gateway query select 1", "dbdatagateway --healthcheck", "DbDataGateway.exe"]:
+        for text in ["dbdatakit-gateway hash-password", "dbdatakit-gateway secret hash", "dbdatakit-gateway install", "dbdatakit-gateway query select 1", "dbdatakit-gateway --healthcheck", "DbDataGateway.exe"]:
             with self.subTest(text=text):
                 self.assertEqual(1, len(check.check(tree({"DbDataGateway/README.md": text + "\n"}))))
 
     def test_the_new_gateway_forms_pass(self):
-        root = tree({"DbDataGateway/README.md": "dbdatakit-gateway query run \"select 1\"\ndbdatagateway secret protect\ndbdatagateway.exe server run\n"})
+        root = tree({"DbDataGateway/README.md": "dbdatakit-gateway query run \"select 1\"\ndbdatakit-gateway secret protect\ndbdatakit-gateway.exe server run\n"})
         self.assertEqual([], check.check(root))
 
     def test_history_is_not_checked(self):
@@ -51,7 +51,7 @@ class CheckDocsCommands(unittest.TestCase):
         # docs/needs-review.md: they predate the monorepo, wait for review and cleanup, and are skipped by the scripts
         for rel in ["DbDataSync/architecture/review.md", "DbDataGateway/docs/review.md"]:
             with self.subTest(rel=rel):
-                self.assertEqual([], check.check(tree({rel: "Run dbdatasync serve --repo x and dbdatagateway install\n"})))
+                self.assertEqual([], check.check(tree({rel: "Run dbdatasync serve --repo x and dbdatakit-gateway install\n"})))
 
     def test_a_line_can_name_the_old_form_on_purpose(self):
         root = tree({"x/README.md": "# retired-name-ok\nmv DbDataGateway.exe dbdatakit-gateway.exe\n"})
@@ -103,7 +103,7 @@ public static class PairingVerbs {
 """,
     "DbDataKit/src/DbDataKit.Server/ConsoleCli.cs": """
 public static class ConsoleCli {
-    static NounRouter Router() => new("dbdatakit", [ ServerNoun.Create(Run).With([.. PairingVerbs.Create(f)]), InstanceNoun(), UserNoun() ]);
+    static NounRouter Router() => new("dbdatakit-console", [ ServerNoun.Create(Run).With([.. PairingVerbs.Create(f)]), InstanceNoun(), UserNoun() ]);
     private static Noun InstanceNoun() => new("instance", "The servers this console manages",
     [
         new Verb("add", "Pair", EffectClass.RepoFilesOnly, "", null),
@@ -130,7 +130,7 @@ class CommandsThatExist(unittest.TestCase):
     def test_the_commands_are_read_from_the_sources(self):
         root = self.tree({})
         self.assertEqual({("server", "run"), ("server", "pair"), ("server", "unpair"), ("instance", "add"), ("instance", "rotate-key"), ("user", "invite")},
-                         check.commands_of(root, "dbdatakit"))
+                         check.commands_of(root, "dbdatakit-console"))
         self.assertIn(("project", "show", "graph"), check.commands_of(root, "dbdatabuild"))
 
     def test_shared_verbs_join_the_noun_a_product_lists_them_under(self):
@@ -150,7 +150,7 @@ public static class IdentityCommand {
 }
 """,
         })
-        self.assertEqual({("identity", "invite"), ("identity", "assign")}, check.commands_of(root, "dbdatagateway"))
+        self.assertEqual({("identity", "invite"), ("identity", "assign")}, check.commands_of(root, "dbdatakit-gateway"))
 
     def test_a_command_of_one_word_is_read_from_a_shared_factory_and_from_a_product(self):
         root = self.tree({
@@ -161,14 +161,14 @@ public static class JoinPairCommand {
 """,
             "DbDataRunner/src/DbDataRunner.Server/RunnerCli.cs": """
 public static class RunnerCli {
-    static NounRouter Router() => new("dbdatarunner", [ ServerNoun.Create(Run), JoinPairCommand.Create(options), Noun.Command("hello", new Verb("hello", "Say hello", EffectClass.OfflineOnly, "", null)) ]);
+    static NounRouter Router() => new("dbdatakit-runner", [ ServerNoun.Create(Run), JoinPairCommand.Create(options), Noun.Command("hello", new Verb("hello", "Say hello", EffectClass.OfflineOnly, "", null)) ]);
 }
 """,
         })
-        self.assertEqual({("server", "run"), ("pair",), ("hello",)}, check.commands_of(root, "dbdatarunner"))
+        self.assertEqual({("server", "run"), ("pair",), ("hello",)}, check.commands_of(root, "dbdatakit-runner"))
 
     def test_a_command_that_exists_passes(self):
-        text = "```\ndbdatakit server run --listen https://x\ndbdatakit instance add https://b --code c\n```\nOr `dbdatakit-console user invite`, `dbdatakit-console instance` and `dbdatakit-console.exe server pair`.\n"
+        text = "```\ndbdatakit-console server run --listen https://x\ndbdatakit-console instance add https://b --code c\n```\nOr `dbdatakit-console user invite`, `dbdatakit-console instance` and `dbdatakit-console.exe server pair`.\n"
         self.assertEqual([], self.problems(text))
 
     def test_a_build_command_of_three_words_passes(self):
@@ -182,23 +182,23 @@ public static class RunnerCli {
         self.assertIn("invite", problems[0])
 
     def test_a_noun_that_does_not_exist_fails(self):
-        self.assertEqual(1, len(self.problems("```\ndbdatakit console start\n```\n")))
+        self.assertEqual(1, len(self.problems("```\ndbdatakit-console console start\n```\n")))
         self.assertEqual(1, len(self.problems("`dbdatabuild ui web`\n", "DbDataBuild/README.md")))
 
     def test_prose_outside_code_is_not_a_command(self):
-        self.assertEqual([], self.problems("dbdatakit manages the servers, and dbdatakit console is a phrase in a sentence.\n"))
-        self.assertEqual([], self.problems("```\nRun dbdatakit with the options you like.\n```\n"))
+        self.assertEqual([], self.problems("dbdatakit-console manages the servers, and dbdatakit-console console is a phrase in a sentence.\n"))
+        self.assertEqual([], self.problems("```\nRun dbdatakit-console with the options you like.\n```\n"))
 
     def test_the_marker_lets_a_line_name_a_command_that_is_gone(self):
-        self.assertEqual([], self.problems("`dbdatakit console start` <!-- retired-name-ok -->\n"))
-        self.assertEqual([], self.problems("<!-- retired-name-ok -->\n`dbdatakit console start`\n"))
+        self.assertEqual([], self.problems("`dbdatakit-console console start` <!-- retired-name-ok -->\n"))
+        self.assertEqual([], self.problems("<!-- retired-name-ok -->\n`dbdatakit-console console start`\n"))
 
     def test_history_and_fixtures_are_skipped(self):
-        files = {"docs/plans/13-x.md": "`dbdatakit console start`\n", "DbDataKit/tests/Fixture/a.md": "`dbdatakit nope`\n", "DbDataKit/architecture/p.md": "`dbdatakit nope`\n"}
+        files = {"docs/plans/13-x.md": "`dbdatakit-console console start`\n", "DbDataKit/tests/Fixture/a.md": "`dbdatakit-console nope`\n", "DbDataKit/architecture/p.md": "`dbdatakit-console nope`\n"}
         self.assertEqual([], check.check_exist(self.tree(files)))
 
     def test_a_product_without_sources_is_not_audited(self):
-        self.assertEqual([], check.check_exist(tree({"DbDataGateway/README.md": "`dbdatagateway nothing here`\n"})))
+        self.assertEqual([], check.check_exist(tree({"DbDataGateway/README.md": "`dbdatakit-gateway nothing here`\n"})))
 
     def test_a_product_whose_commands_cannot_be_read_is_reported(self):
         problems = check.check_exist(tree({"DbDataStore/src/x.cs": "class X {}\n"}))
@@ -208,7 +208,7 @@ public static class RunnerCli {
     def test_the_consoles_readme_must_show_every_noun(self):
         problems = check.check_readmes(self.tree({"DbDataKit/README.md": "`dbdatakit-console server run`\n`dbdatakit-console user invite`\n"}))
         self.assertEqual(["DbDataKit/README.md: the command line has `dbdatakit-console instance` and the README does not show it"], problems)
-        self.assertEqual([], check.check_readmes(self.tree({"DbDataKit/README.md": "dbdatakit-console server run\ndbdatakit user invite\ndbdatakit instance add\n"})))
+        self.assertEqual([], check.check_readmes(self.tree({"DbDataKit/README.md": "dbdatakit-console server run\ndbdatakit-console user invite\ndbdatakit-console instance add\n"})))
 
     def test_the_repository_itself_passes(self):
         self.assertEqual([], check.check(os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))))
