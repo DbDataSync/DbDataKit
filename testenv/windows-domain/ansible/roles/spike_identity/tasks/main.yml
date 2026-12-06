@@ -56,6 +56,25 @@
     state: present
   when: spike_identity_front_host | length > 0
 
+- name: Point each extra front name at the machine spike.ps1 runs on
+  ansible.windows.win_dns_record:
+    zone: "{{ lab_domain }}"
+    name: "{{ item }}"
+    type: A
+    value:
+      - "{{ hostvars[spike_identity_front_host].ansible_host }}"
+    state: present
+  loop: "{{ spike_identity_front_names }}"
+  when: spike_identity_front_host | length > 0
+
+- name: Register each extra front name's HTTP SPN on that machine's computer account
+  microsoft.ad.computer:
+    identity: "{{ spike_identity_front_host }}$"
+    spn:
+      add: "{{ spike_identity_front_names | map('regex_replace', '^', 'HTTP/') | map('regex_replace', '$', '.' ~ lab_domain) | list }}"
+    state: present
+  when: spike_identity_front_host | length > 0 and spike_identity_front_names | length > 0
+
 - name: Let the test group sign in at the domain controllers' screens
   ansible.windows.win_powershell:
     error_action: stop

@@ -20,8 +20,11 @@ with the steps below.
 - The domain is `lab.test` (NetBIOS name `LAB`). `dc1` takes its time from this machine, and every other VM takes it from `dc1`.
 - The spike's names in the domain:
   - `svc-dbdatakit` is the spike's service account. It has AES keys only (`msDS-SupportedEncryptionTypes` = 24) and the SPN
-    `HTTP/spike.lab.test`.
-  - `spike.lab.test` is a DNS name for `srv1`, the name the spike's front answers on.
+    `HTTP/spike.lab.test`. A container on `srv1` signs people in for that name with a keytab made from the account's password (check S21).
+  - `spike.lab.test` is a DNS name for `srv1`, used for that container's sign-in.
+  - The spike's front on `srv1` signs people in with HTTP.sys, which reads Kerberos tickets with `srv1`'s own computer account. Reach the front
+    as `srv1.lab.test`: Windows covers `HTTP/srv1.lab.test` with the computer's `HOST/srv1.lab.test` SPN. A ticket for `spike.lab.test` is
+    for the service account, so the front cannot read it.
   - `spike-user` is an ordinary domain user in the group `spike-users`. That group may sign in at a domain controller's screen, so the user
     can sign in at `dc1`.
   - SQL Server on `srv1` has a login for `LAB\svc-dbdatakit`. Its sysadmins are the local Administrators and `LAB\Domain Admins`.
@@ -136,7 +139,8 @@ with the steps below.
 
 4. Go on with the steps in `C:\spike\README.md`. `spike.ps1 run` asks for the service account's password, `spike_service_account_password`.
    For the checks from the second machine, open `dc1`'s screen (`lab.sh console dc1`), sign in as `LAB\spike-user` and run
-   `C:\spike\remote-check.ps1 -Server spike.lab.test`. Then copy `remote-results.zip` from `dc1` to `srv1` through this machine:
+   `C:\spike\remote-check.ps1 -Server srv1.lab.test`. The front answers on `srv1.lab.test`; the check of the container's own sign-in
+   (S21) still goes to `spike.lab.test`, the name in `SpnHost`. Then copy `remote-results.zip` from `dc1` to `srv1` through this machine:
 
    ```
    testenv/windows-domain/lab.sh ansible dc1 -m ansible.builtin.fetch -a 'src=C:/spike/remote-results.zip dest=./ flat=true'
@@ -211,7 +215,7 @@ Each role of the playbook works on its own, so another playbook can use it on VM
 | `base` | Turns off WinRM's Basic authentication and unencrypted traffic, names the computer after its inventory name, gives drive C the whole disk |
 | `domain_controller` | Makes the forest on the first domain controller, or joins another one to the domain; sets DNS forwarding to the lab's network and the time source |
 | `domain_member` | Points DNS at the domain controllers and joins the domain |
-| `spike_identity` | Makes the spike's service account with AES keys and its SPN, the test user and group, the DNS name `spike`, and lets the test group sign in at the domain controllers |
+| `spike_identity` | Makes the spike's service account with AES keys and its SPN, the test user and group, the DNS name `spike`, and lets the test group sign in at the domain controllers. Each name in `spike_identity_front_names` gets a DNS name for the spike's machine and an `HTTP/` SPN on that machine's computer account, for a front reached by a name of its own |
 | `wsl` | Installs WSL with `wsl --install --no-distribution` (or an MSI named in `wsl_msi`), restarts, and checks for WSL 3.0.5 or later and wslc |
 | `sql_server` | Installs SQL Server Developer, opens port 1433, makes the Windows logins, and registers SQL Server's SPNs when the service did not |
 | `iis_windows_auth` | Installs IIS and makes the default site sign people in with Windows authentication only |

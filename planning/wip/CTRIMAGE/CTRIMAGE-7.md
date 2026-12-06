@@ -24,12 +24,12 @@
 
 ## Defaults taken (proposed decisions in planning/CTRIMAGE.md)
 
-- CTRIMAGE-P1: the test group may sign in at the domain controllers. Example: the owner signs in at `dc1` as `LAB\spike-user` and runs
+- CTRIMAGE-P8: the test group may sign in at the domain controllers. Example: the owner signs in at `dc1` as `LAB\spike-user` and runs
   `remote-check.ps1`; without the policy edit Windows refuses the sign-in.
-- CTRIMAGE-P2: SQL Server 2022 Developer. Example: `lab.sh up` installs 2022; the owner sets `SQL_SERVER_INSTALLER` to get 2025.
-- CTRIMAGE-P3: Windows updates in the image build. Example: `lab.sh image` takes about an hour longer per image.
-- CTRIMAGE-P4: BIOS boot, no TPM. Example: Credential Guard is off on `srv1`.
-- CTRIMAGE-P5: CI unchanged. Example: a pull request that changes a lab role runs every product suite.
+- CTRIMAGE-P9: SQL Server 2022 Developer. Example: `lab.sh up` installs 2022; the owner sets `SQL_SERVER_INSTALLER` to get 2025.
+- CTRIMAGE-P10: Windows updates in the image build. Example: `lab.sh image` takes about an hour longer per image.
+- CTRIMAGE-P11: BIOS boot, no TPM. Example: Credential Guard is off on `srv1`.
+- CTRIMAGE-P12: CI unchanged. Example: a pull request that changes a lab role runs every product suite.
 
 ## Settings chosen, not proposals (each is a line in lab.conf)
 

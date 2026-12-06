@@ -5,3 +5,6 @@ spike_identity_path: "CN=Users,{{ lab_domain.split('.') | map('regex_replace', '
 spike_identity_front_host: "{{ (groups['spike'] | default([]) | first) | default('') }}"
 # Grant the test group "Allow log on locally" on the domain controllers when one of them is the spike's second machine.
 spike_identity_dc_sign_in: "{{ groups['spike_remote'] | default([]) | intersect(groups['domain_controller'] | default([])) | length > 0 }}"
+# More names for the spike's front, such as [front]: each gets a DNS name for the machine spike.ps1 runs on and the SPN HTTP/<name>.<domain>
+# on that machine's computer account, since HTTP.sys reads Kerberos tickets with the computer account. The machine's own name needs neither.
+spike_identity_front_names: []

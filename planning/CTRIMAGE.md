@@ -39,7 +39,7 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
-### CTRIMAGE-P1: the test user may sign in at the domain controller, which is the spike's second machine (default, awaiting the owner)
+### CTRIMAGE-P8: the test user may sign in at the domain controller, which is the spike's second machine (default, awaiting the owner)
 
 **Context.** The test-domain lab (`testenv/windows-domain/`) has two VMs, and `dc1`, the domain controller, is also the spike's second machine.
 `remote-check.ps1` runs there as an ordinary domain user. A domain controller lets only administrators and operators sign in at its screen.
@@ -58,7 +58,7 @@ the policy's security template in SYSVOL and raises its version, since no cmdlet
 
 **Recommendation.** Option 1: it keeps the two-VM lab and an ordinary user's sign-in. Option 2 is the fallback if the edited policy misbehaves.
 
-### CTRIMAGE-P2: the lab installs SQL Server 2022 Developer (default, awaiting the owner)
+### CTRIMAGE-P9: the lab installs SQL Server 2022 Developer (default, awaiting the owner)
 
 **Context.** The `sql_server` role downloads the Developer edition's installer from a fixed address. The address in `lab.conf`
 (`SQL_SERVER_INSTALLER_URL`) is SQL Server 2022's; the suite's current test engine in `testenv` is SQL Server 2025.
@@ -74,7 +74,7 @@ installer, sets `SQL_SERVER_INSTALLER` to its path and runs `lab.sh provision` o
 **Recommendation.** Option 1 for the spike, which only needs a SQL Server with Windows authentication; option 2 when the lab's parts build CI
 runners, so they test the same engine as `testenv`.
 
-### CTRIMAGE-P3: the lab's image build installs Windows updates (default, awaiting the owner)
+### CTRIMAGE-P10: the lab's image build installs Windows updates (default, awaiting the owner)
 
 **Context.** The evaluation ISO carries the Windows build it was released with. WSL 3.0.5 and wslc may need a newer cumulative update.
 
@@ -88,7 +88,7 @@ the two images. With `WINDOWS_UPDATES=false` in `lab.conf`, the images take abou
 
 **Recommendation.** Option 1: a patched server is what the spike's results are about, and the image is built rarely.
 
-### CTRIMAGE-P4: the lab's VMs boot with BIOS, without Secure Boot, a TPM or virtualization-based security (default, awaiting the owner)
+### CTRIMAGE-P11: the lab's VMs boot with BIOS, without Secure Boot, a TPM or virtualization-based security (default, awaiting the owner)
 
 **Context.** Packer builds the images for BIOS boot, and the VMs have no virtual TPM. On UEFI with Secure Boot and a TPM, Windows Server 2025 turns
 on virtualization-based security, and Credential Guard on domain members, as many production servers have.
@@ -105,7 +105,7 @@ signed-in person's Kerberos keys, for S16) would not show in the lab.
 **Recommendation.** Option 1 for the first run; option 2 as its own task if the spike's results from a production-like server differ from the
 lab's.
 
-### CTRIMAGE-P5: a change to the lab's files starts no product suite (default, awaiting the owner)
+### CTRIMAGE-P12: a change to the lab's files starts no product suite (default, awaiting the owner)
 
 **Context.** `scripts/affected.py` starts every product suite, with its engines, for a change under `testenv/`, and so do the product workflows'
 push filters. No suite reads `testenv/windows-domain/`; the repository checks read its README.
