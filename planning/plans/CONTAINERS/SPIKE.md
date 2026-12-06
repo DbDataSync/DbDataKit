@@ -161,9 +161,17 @@ held in every run, and what it measured:
   (169.254.73.254), not from the client. Through the front, a 256 MiB download ran at 170 to 350 MiB/s (HTTP/1.1 and HTTP/2) and a gRPC-framed HTTP/2
   stream with its trailers at about 80 MiB/s.
 
-Not run in CI: S03 (a restart of the machine), S16, S18 (a second machine), S19 to S23 (a domain), S24 (the soak). The Kerberos path of S19 to S21 (a
-keytab from a password, `kinit -k`, HTTP Negotiate with the ticket, a Negotiate endpoint from `KRB5_KTNAME`) was run against an MIT KDC on Linux,
-not against Active Directory.
+- **Kerberos in a container against Samba AD (S19 to S21 under Docker, S23).** In run
+  [47690602165](https://github.com/DbDataSync/DbDataKit/actions/runs/47690602165), artifact `spike-linux-results`: the keytab made from the service
+  account's password with Active Directory's salt (`DBKIT.TESTsvc-dbdatakit`) and its key version (2, read with `kvno` of the SPN) gives an
+  AES-256 ticket with `kinit -k`; with it the container signs in to PostgreSQL with GSSAPI, to the Negotiate endpoint over HTTP, and binds to
+  LDAP with GSSAPI, reading a person's `tokenGroups`. The Negotiate endpoint accepts the person `ana`'s ticket for `HTTP/app.dbkit.test` from the
+  keytab and reads her group from LDAP. ASP.NET Core's Negotiate handler fails with a server error (`NullReferenceException` in
+  `LdapAdapter.RetrieveClaimsAsync`) for an account that is in no group but its primary one; the test domain puts the service account in a group,
+  and KERBEROS-5 has to handle such an account.
+
+Not run in CI: S03 (a restart of the machine), S16, S18 (a second machine), S19 to S21 inside wslc and against Active Directory itself, S24 (the
+soak).
 
 ## What the results decide
 

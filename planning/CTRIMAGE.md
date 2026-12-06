@@ -38,6 +38,55 @@ Before any of it is built, a spike proves the parts the design rests on, on Wind
 
 ## Proposed decisions
 
+### CTRIMAGE-P5: the test domain controller is built from Ubuntu's Samba packages (default, awaiting the owner)
+
+**Context.** testenv's profile `samba-ad` needs a Samba AD domain controller. Samba and the distributions publish no image of one; the images on
+Docker Hub that run one are personal projects.
+
+**Scenario.** The first `testenv/testenv.sh up samba-ad` builds `dbkit-test-samba-ad:4` from `ubuntu:24.04` with Ubuntu's own `samba-ad-dc`
+packages, installed through `scripts/apt-install.sh` (CI's apt cache), and the container makes the realm `DBKIT.TEST` and its accounts at its first
+start, in about half a minute. A cloud session where apt is refused inside Docker builds fills the saved packages with the machine's own apt first
+(`testenv/samba-ad/fill-on-host.sh`).
+
+**Options.**
+
+1. As built (the default): Ubuntu's image and packages, built in CI with the apt cache.
+2. A public image from Docker Hub that runs a Samba AD DC, pulled whole. Nothing to build, but the image is one person's project, and what it runs
+   changes when they change it.
+
+**Recommendation.** Option 1: everything in it comes from Ubuntu.
+
+### CTRIMAGE-P6: PostgreSQL with GSSAPI is a container of its own beside the test domain (default, awaiting the owner)
+
+**Context.** S20 signs in to PostgreSQL with the service account's ticket. testenv's `postgres` profile is the server every suite tests against.
+
+**Scenario.** `testenv/samba-ad/postgres-gss.sh` starts a PostgreSQL 17, `pg.dbkit.test`, on the DC's network, with a keytab the DC exports for
+`postgres/pg.dbkit.test` and a `pg_hba.conf` that lets `svc-dbdatakit` in with GSSAPI only. CI's spike job starts it after the DC.
+
+**Options.**
+
+1. As built (the default): a container of its own, started by a script beside the profile; the `postgres` profile is unchanged.
+2. A testenv profile of its own (`samba-ad-postgres`), started with `up`. It would be listed with the other engines, for a server only Kerberos
+   tests use.
+
+**Recommendation.** Option 1, until a second user of it (KERBEROS-3) shows it should be a profile.
+
+### CTRIMAGE-P7: a change to the test domain's files starts every suite's engine jobs (default, awaiting the owner)
+
+**Context.** `scripts/affected.py` selects every suite's engine jobs for a change under `testenv/`, and the Sandbox wslc check for a change under
+`testenv/samba-ad/`.
+
+**Scenario.** A pull request that changes `testenv/samba-ad/start.sh` runs the engine jobs of every product, though none of them starts the test
+domain, beside the spike's jobs that do.
+
+**Options.**
+
+1. As built (the default): `testenv/**` stays one rule.
+2. `testenv/samba-ad/**` is taken out of the rule for `testenv/**`, so it selects only the Sandbox wslc check. A change to the rule is CI's work
+   (`scripts/tests/test_affected.py` covers it).
+
+**Recommendation.** Option 2 once KERBEROS-3 uses the profile too, as a task of CI.
+
 ## Shared areas touched
 
 - `dist/`, `testenv/`, `scripts/dev-instance.sh`, `DbDataKit.State*`, `DbDataKit.Hosting*`, `.github/workflows/`, `Shared/tests/DbDataKit.Sandbox.WslcProbe`.
