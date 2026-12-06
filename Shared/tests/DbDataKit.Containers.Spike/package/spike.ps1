@@ -312,8 +312,8 @@ function Invoke-Run($s) {
         $again = Wait-Ready 60 { param($x) $x.pid -ne $after.pid }
         $m['killed: ready within 60 s'] = [bool]($again -and $again.ready)
         foreach ($remedy in @(
-                @{ label = 'wsl --shutdown'; action = { & wsl.exe --shutdown } },
-                @{ label = 'Restart-Service WSLService'; action = { Restart-Service WSLService -Force } })) {
+                @{ label = 'wsl --shutdown'; wait = 60; action = { & wsl.exe --shutdown } },
+                @{ label = 'Restart-Service WSLService'; wait = 180; action = { Restart-Service WSLService -Force } })) {
             if ($again -and $again.ready) { break }
             if ($again -and $again.starting) { $m["killed: the new process's session, before $($remedy.label)"] = $again.starting }
             Say "-- the service is not back; $($remedy.label)"
@@ -321,7 +321,7 @@ function Invoke-Run($s) {
             $ErrorActionPreference = 'Continue'
             try { & $remedy.action 2>&1 | Out-Host } catch { $m["$($remedy.label)"] = "failed: $($_.Exception.Message)" }
             $ErrorActionPreference = $previous
-            $again = Wait-Ready 60 { param($x) $x.pid -ne $after.pid }
+            $again = Wait-Ready $remedy.wait { param($x) $x.pid -ne $after.pid }
             $m["killed: ready after $($remedy.label)"] = [bool]($again -and $again.ready)
         }
         if (-not $again -or -not $again.ready) { Restart-Service $ServiceName -Force; $again = Wait-Ready 300 }
@@ -334,8 +334,8 @@ function Invoke-Run($s) {
         Check 'S05' @{ phase = 'before' }
         $m = [ordered]@{}
         foreach ($step in @(
-                @{ name = 'after-wsl-shutdown'; label = 'wsl --shutdown'; action = { & wsl.exe --shutdown } },
-                @{ name = 'after-wslservice-restart'; label = 'Restart-Service WSLService'; action = { Restart-Service WSLService -Force } })) {
+                @{ name = 'after-wsl-shutdown'; label = 'wsl --shutdown'; wait = 60; action = { & wsl.exe --shutdown } },
+                @{ name = 'after-wslservice-restart'; label = 'Restart-Service WSLService'; wait = 180; action = { Restart-Service WSLService -Force } })) {
             $start = Get-Status
             $at = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
             Say "-- $($step.label)"
@@ -343,7 +343,7 @@ function Invoke-Run($s) {
             $ErrorActionPreference = 'Continue'
             try { & $step.action 2>&1 | Out-Host } catch { $m["$($step.label)"] = "failed: $($_.Exception.Message)" }
             $ErrorActionPreference = $previous
-            $back = Wait-Ready 60 { param($x) $x.generation -gt $start.generation -and $x.containers.'spike-svc-a' -eq 'Running' -and $x.containers.'spike-svc-b' -eq 'Running' }
+            $back = Wait-Ready $step.wait { param($x) $x.generation -gt $start.generation -and $x.containers.'spike-svc-a' -eq 'Running' -and $x.containers.'spike-svc-b' -eq 'Running' }
             $m["$($step.label): generation before, after"] = "$($start.generation), $(if ($back) { $back.generation } else { 'no answer' })"
             $m["$($step.label): waited ms"] = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $at
             Check 'S05' @{ phase = $step.name; at = $at }
