@@ -118,7 +118,7 @@ harness no longer refuses them: the password is `DBDATAKIT_TEST_PASSWORD`). GitH
 
 `testenv/windows-domain/` builds an Active Directory domain of Windows Server 2025 VMs on a Linux machine with KVM: a domain controller and a
 member server with WSL, SQL Server and IIS with Windows authentication. The container spike's checks that need a real domain run there. No CI
-runner can run it, because the hosted runners have no nested virtualization. Its README has the steps, from a bare Ubuntu machine to
+runner can run it, because the hosted runners do not offer nested virtualization. Its README has the steps, from a bare Ubuntu machine to
 `spike.ps1 check` on the member server, and how to reset and remove the lab.
 
 ## Building without JDBC (`SkipJdbc`)

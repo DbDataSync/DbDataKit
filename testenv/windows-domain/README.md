@@ -5,8 +5,8 @@ The lab is an Active Directory domain of Windows Server 2025 virtual machines on
 member. Packer builds the Windows image, `lab.sh` makes the libvirt network and the VMs, and an Ansible playbook sets up the domain. A snapshot
 of every VM is taken once the lab is built, so each run can start from the same clean state.
 
-No CI runner can build or run the lab, because GitHub's hosted runners have no nested virtualization. You build it on your own machine with the
-steps below.
+No CI runner can build or run the lab, because GitHub's hosted runners do not offer nested virtualization. You build it on your own machine
+with the steps below.
 
 ## What the lab has
 
@@ -53,7 +53,7 @@ steps below.
    sudo apt update && sudo apt install packer
    ```
 
-   If `apt update` says the HashiCorp repository has no release for your Ubuntu version, put `noble` in place of the version's name in
+   If `apt update` says the HashiCorp repository does not have a release for your Ubuntu version, put `noble` in place of the version's name in
    `/etc/apt/sources.list.d/hashicorp.list` and run `apt update` again.
 
 2. Check that nested virtualization is on. WSL inside `srv1` needs it.
@@ -114,7 +114,8 @@ steps below.
 
    It unpacks the package to `C:\spike` on `srv1` and `dc1`, and fills in `spike.settings.psd1` with the lab's names: the domain, the
    service account, `SpnHost` = `spike.lab.test`, the second machine, `SqlServer` = `srv1.lab.test`, `IisUrl` = `http://srv1.lab.test/`
-   and `LdapUser` = `spike-user`. The PostgreSQL settings stay empty, because the lab has no PostgreSQL; those checks say they were skipped.
+   and `LdapUser` = `spike-user`. The lab does not run PostgreSQL, so the PostgreSQL settings stay empty and those checks say they were
+   skipped.
 
 2. Open `srv1`'s screen and sign in as `LAB\Administrator` (the password is `lab_admin_password`, see "Passwords"):
 

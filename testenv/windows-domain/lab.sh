@@ -519,7 +519,8 @@ shut_down() {
     local name="$1" waited=0
     [[ "$(vm_state "$name")" == "shut off" ]] && return 0
     say "Shutting $name down"
-    virsh_ shutdown "$name" > /dev/null
+    # The QEMU guest agent first; the power button when the agent does not answer.
+    virsh_ shutdown "$name" --mode agent,acpi > /dev/null
     until [[ "$(vm_state "$name")" == "shut off" ]]; do
         (( waited >= 600 )) && die "$name did not shut down in 10 minutes; look at its screen (lab.sh console $name), or force it off: virsh -c $LIBVIRT_URI destroy $name"
         sleep 5; waited=$((waited + 5))

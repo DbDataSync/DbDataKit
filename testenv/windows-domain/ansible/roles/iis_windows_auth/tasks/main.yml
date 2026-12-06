@@ -21,8 +21,8 @@
       param([string] $Site)
       Import-Module WebAdministration
       $sections = @{
-          'system.webServer/security/authentication/windowsAuthentication' = $true
-          'system.webServer/security/authentication/anonymousAuthentication' = $false
+          '/system.webServer/security/authentication/windowsAuthentication' = $true
+          '/system.webServer/security/authentication/anonymousAuthentication' = $false
       }
       $changed = $false
       foreach ($section in $sections.Keys) {

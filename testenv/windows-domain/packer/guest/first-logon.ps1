@@ -6,11 +6,13 @@ Start-Transcript -Path C:\lab\first-logon.log -Append | Out-Null
 
 Get-ChildItem C:\lab\drivers -Recurse -Filter *.inf | ForEach-Object { & pnputil.exe /add-driver $_.FullName /install | Out-Host }
 
-# A network that Windows has not seen is Public, and WinRM's quick configuration refuses Public networks.
-Start-Sleep -Seconds 10
+# The network comes up once its driver is in. Windows puts a network it has not seen in the Public category; Private keeps the firewall's
+# defaults for a trusted network.
+$deadline = (Get-Date).AddMinutes(2)
+while (-not (Get-NetConnectionProfile -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 5 }
 Get-NetConnectionProfile | Set-NetConnectionProfile -NetworkCategory Private
 
-& winrm.cmd quickconfig -quiet -force | Out-Host
+Enable-PSRemoting -Force -SkipNetworkProfileCheck | Out-Host
 Set-Item WSMan:\localhost\Service\AllowUnencrypted -Value $true
 Set-Item WSMan:\localhost\Service\Auth\Basic -Value $true
 Set-Item WSMan:\localhost\MaxTimeoutms -Value 7200000
