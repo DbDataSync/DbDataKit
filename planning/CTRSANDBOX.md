@@ -26,10 +26,25 @@ its own user; each run sees only its own folder and reaches the Runner's socket 
 
 ## Open designs
 
+### Runs that start often
+
+**What.** Ways around the fixed cost of a fresh volume per run (about 0.7 s on wslc) for work that runs often or all the time, such as a Sync
+replication every few seconds, each an administrator's choice and never the default:
+
+- a volume kept per task and reused by its runs, emptied between runs (the run sees only its task's earlier files, not another task's);
+- the existing Unsandboxed (allowed) choice for a version an administrator trusts (`planning/SANDBOX.md`, "Moving to the rule, and the escape hatches").
+
+**Why.** Security by default with reasonable opt-outs an administrator decides (owner, 2026-12-06): the volume per run must not add a fixed latency
+with no alternative when it causes a problem. Sync and Build run as provided by the suite today, not sandboxed, so this matters once their author code
+(scripts, drivers) moves into the sandbox.
+
+**Open questions.** Whether a reused volume is emptied by the host service or by the run's start; how the console and the audit label a task whose
+runs share a volume; whether a warm container per task (started once, given runs) is a third option.
+
 ### A separate session for runs on Windows
 
 A second wslc session (a second VM) for sandboxed runs would keep a container escape from a run away from the services. The run's socket then has no
-shared volume to cross, so the run would need a channel such as the relay again. Later hardening, after CTRSANDBOX-P1.
+shared volume to cross, so the run would need a channel such as the relay again. Later hardening (`planning/plans/CONTAINERS/DIRECTION.md`, "Security").
 
 ## Needs from other subjects
 
@@ -37,28 +52,6 @@ shared volume to cross, so the run would need a channel such as the relay again.
   user are the container's.
 
 ## Proposed decisions
-
-### CTRSANDBOX-P1: sandboxed runs share the wslc VM with the services in the first release (default, awaiting the owner)
-
-**Context.** On Windows every container runs in one wslc session, so the services and the sandboxed runs share one Linux VM. Today the services run
-on Windows and the VM holds only runs. wslc cannot set a container's user, a read-only root or `no-new-privileges`, so a run has its image's user
-and a writable root.
-
-**Scenario.** A package's dependency, compromised upstream, runs in a sandboxed task on a Windows install and uses a kernel bug to leave its
-container. Today it lands in a VM that holds other runs' folders and nothing else. Under the plan it lands in the VM that also holds the four
-services, their volumes and their keys in memory.
-
-**Options.**
-
-1. Accept the shared VM for the first release, and contain it: a key per service (CTRHOST-3), a runtime image with its own user and none of the
-   services' programs (CTRIMAGE-2), a folder per run (CTRSANDBOX-2), no Kerberos material in a run (CTRSANDBOX-1). A second session for runs stays
-   later hardening.
-2. Make a second session for runs part of the first release, with a channel for the run's socket (the relay, kept).
-3. Treat Windows as development and test only until a second session exists.
-
-**Recommendation.** Option 1. A container with every capability dropped, no network and its own folder is the boundary the suite already relies on
-on Linux; what changes is how much an escape reaches, which the measures above limit. Option 2 keeps the relay the plan removes and adds a second VM's
-memory; it can follow when an install needs it.
 
 ## Shared areas touched
 

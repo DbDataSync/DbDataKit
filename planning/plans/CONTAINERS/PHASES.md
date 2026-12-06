@@ -127,7 +127,7 @@ The full list, subject by subject, is [PLANNING-REVIEW.md](PLANNING-REVIEW.md). 
 ### Decisions the plan needs
 
 - **ODBCPROXY-P1:** SSAS through the proxy, by ODBC or ADOMD.NET.
-- **CTRSANDBOX-P1:** accept the shared VM on Windows for the first release.
+- **The shared VM on Windows** (CTRSANDBOX-P1): answered by the owner, 2026-12-06: accepted, with opt-outs for runs that start often.
 - **Sequencing:** DOCSREVIEW-8 and -9 run after CTRHOST-7, so the install, security and state docs are not approved just before they are
   rewritten.
 

@@ -102,8 +102,10 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
   container that took more than the session's memory was not stopped, so the host service watches each container's memory and restarts one over its
   budget.
 - **Sandboxed runs share the VM with the services on Windows.** An escape from a run reaches the VM that holds the services, where today it reaches a
-  VM that holds only runs. The first release accepts this (CTRSANDBOX-P1) and contains it: a key per service, a run image with its own user, a folder
-  per run, and no keytab, ticket cache or `KRB5*` variable in a run. A separate wslc session for runs is later hardening. On Linux gVisor is used when
+  VM that holds only runs. The first release accepts this (owner, 2026-12-06) and contains it: a key per service, a run image with its own user, a folder
+  per run, and no keytab, ticket cache or `KRB5*` variable in a run. A separate wslc session for runs is later hardening. The stance is security by default with reasonable opt-outs an administrator decides: where a
+  default such as a fresh volume per run costs too much for work that runs often, an administrator can choose another way (CTRSANDBOX, "Runs that
+  start often"). On Linux gVisor is used when
   the administrator installed it, and is optional; wslc cannot run it.
 - **ACLs and the event log** stay for the two Windows programs, the host service and the proxy. The host service runs under a virtual account,
   not LocalSystem, and writes the containers' starts, stops, crashes and image changes to its event-log source.
