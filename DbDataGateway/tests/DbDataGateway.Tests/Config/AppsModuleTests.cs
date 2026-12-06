@@ -350,6 +350,7 @@ public sealed class AppsModuleTests : IAsyncLifetime
     {
         var output = new StringWriter();
         var error = new StringWriter();
+        TestGateway.WriteState(dataDirectory);   // the command reads the state the server uses
         var exit = await DbDataGateway.Server.Hosting.Cli.Router().RunAsync([.. args, "--repo", dataDirectory], new DbDataKit.Cli.CliContext(output, error, TextReader.Null));
         return (exit, output.ToString(), error.ToString());
     }

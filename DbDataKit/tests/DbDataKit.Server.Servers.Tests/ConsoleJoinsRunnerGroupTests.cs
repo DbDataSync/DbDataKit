@@ -5,9 +5,7 @@ using DbDataKit.Secrets;
 using DbDataKit.Secrets.Store;
 using DbDataKit.State;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
-using Npgsql;
 
 namespace DbDataKit.Server.Servers.Tests;
 
@@ -23,31 +21,10 @@ public sealed class ConsoleJoinsRunnerGroupTests
     public static TheoryData<string> Engines => ["mssql", "postgres"];
 
     /// <summary>A new, empty database on the engine (<c>mssql</c> or <c>postgres</c>, from <c>DBDATAKIT_TEST_SQLSERVER</c> / <c>DBDATAKIT_TEST_POSTGRES</c>), its connection string and how to drop it; skipped when the engine is not set.</summary>
-    internal static async Task<(string Connection, Func<Task> Drop)> ProvisionAsync(string engine)
+    internal static Task<(string Connection, Func<Task> Drop)> ProvisionAsync(string engine)
     {
-        var name = $"ddk_join_{Guid.NewGuid():N}"[..24];
-        if (engine == "mssql")
-        {
-            var server = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_SQLSERVER");
-            if (string.IsNullOrEmpty(server)) Assert.Skip("set DBDATAKIT_TEST_SQLSERVER to run on SQL Server");
-            await using (var c = new SqlConnection(server)) { await c.OpenAsync(); await using var cmd = c.CreateCommand(); cmd.CommandText = $"CREATE DATABASE [{name}]"; await cmd.ExecuteNonQueryAsync(); }
-            return (new SqlConnectionStringBuilder(server) { InitialCatalog = name }.ConnectionString, async () =>
-            {
-                SqlConnection.ClearAllPools();
-                await using var c = new SqlConnection(server); await c.OpenAsync(); await using var cmd = c.CreateCommand();
-                cmd.CommandText = $"ALTER DATABASE [{name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{name}];"; await cmd.ExecuteNonQueryAsync();
-            });
-        }
-
-        var pg = Environment.GetEnvironmentVariable("DBDATAKIT_TEST_POSTGRES");
-        if (string.IsNullOrEmpty(pg)) Assert.Skip("set DBDATAKIT_TEST_POSTGRES to run on PostgreSQL");
-        await using (var c = new NpgsqlConnection(pg)) { await c.OpenAsync(); await using var cmd = c.CreateCommand(); cmd.CommandText = $"CREATE DATABASE {name}"; await cmd.ExecuteNonQueryAsync(); }
-        return (new NpgsqlConnectionStringBuilder(pg) { Database = name }.ConnectionString, async () =>
-        {
-            NpgsqlConnection.ClearAllPools();
-            await using var c = new NpgsqlConnection(pg); await c.OpenAsync(); await using var cmd = c.CreateCommand();
-            cmd.CommandText = $"DROP DATABASE IF EXISTS {name} WITH (FORCE)"; await cmd.ExecuteNonQueryAsync();
-        });
+        var database = TestStateDatabase.Create(engine);
+        return Task.FromResult<(string, Func<Task>)>((database.RealConnection, () => { database.Dispose(); return Task.CompletedTask; }));
     }
 
     /// <summary>The group's key as an instance keeps it in its own store (the runner's <c>secrets/</c>, with no DPAPI on Linux).</summary>
@@ -82,7 +59,7 @@ public sealed class ConsoleJoinsRunnerGroupTests
 
             var consoleDirectory = Path.Combine(root, "console");
             var lines = new List<string>();
-            console = ConsoleHost.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), line => { lock (lines) lines.Add(line); }, webRoot: Path.Combine(consoleDirectory, "none"));
+            console = TestConsole.Build(new ConsoleSettings(consoleDirectory, new Uri("https://localhost:0")), ConsoleHost.Certificate(consoleDirectory), line => { lock (lines) lines.Add(line); }, webRoot: Path.Combine(consoleDirectory, "none"));
             await console.StartAsync();
             using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = (_, _, _, _) => true, UseCookies = false }) { BaseAddress = new Uri(console.Urls.First()) };
             var personId = console.Services.GetRequiredService<IUserAccounts>().CreateUser("Ada Admin", null, UserRole.Admin).Id;

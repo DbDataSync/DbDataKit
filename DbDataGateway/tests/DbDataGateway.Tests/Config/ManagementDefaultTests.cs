@@ -89,6 +89,7 @@ public sealed class ManagementDefaultTests : IDisposable
     {
         Directory.CreateDirectory(GatewayConfigFile.DirectoryIn(dataDirectory));
         File.WriteAllText(GatewayConfigFile.PathIn(dataDirectory), serverYaml);
+        TestGateway.WriteState(dataDirectory);   // the command reads the state a server there would use
         var output = new StringWriter();
         var error = new StringWriter();
         var exit = await Cli.RunAsync(["server", "pair", "--repo", dataDirectory], new CliContext(output, error, TextReader.Null));

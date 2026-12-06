@@ -48,13 +48,15 @@ public static class TestGateway
 
     /// <summary>
     /// Adds the <c>state:</c> section naming the state of the gateway on <paramref name="dataDirectory"/> to its <c>server.yaml</c> (made when there
-    /// is none), so the command line's verbs on that directory (<c>identity</c>, <c>state</c>, <c>server run</c>) find the database a host there uses.
+    /// is none, left alone when it has one), so the command line's verbs on that directory (<c>identity</c>, <c>state</c>, <c>server run</c>) find
+    /// the database a host there uses.
     /// </summary>
     public static void WriteState(string dataDirectory)
     {
         var file = GatewayConfigFile.PathIn(dataDirectory);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         var text = File.Exists(file) ? File.ReadAllText(file) : "";
+        if (text.StartsWith("state:", StringComparison.Ordinal) || text.Contains("\nstate:", StringComparison.Ordinal)) return;   // written already
         if (text.Length > 0 && !text.EndsWith('\n')) text += "\n";
         File.WriteAllText(file, text + TestRunStates.For(dataDirectory).Yaml);
     }

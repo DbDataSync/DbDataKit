@@ -39,7 +39,7 @@ public sealed class ConsoleCatalogGatewayReadTests : IAsyncLifetime
         gateway = await PairableServer.StartAsync(product: ServerProducts.Gateway, instanceId: GatewayId, map: MapGateway);
         var workspaceDirectory = Path.Combine(directory, "workspace");
         Directory.CreateDirectory(workspaceDirectory);
-        workspace = WorkspaceServer.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0")), WorkspaceServer.Certificate(workspaceDirectory), _ => { });
+        workspace = TestConsole.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0")), WorkspaceServer.Certificate(workspaceDirectory), _ => { });
         await workspace.StartAsync();
 
         var consoleDirectory = Path.Combine(directory, "console");

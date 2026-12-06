@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 [assembly: AssemblyFixture(typeof(TestRunStates))]
 
-namespace DbDataKit.Server.Tests;
+namespace DbDataKit.Server;   // the parent namespace of both console test projects, which compile this one file
 
 /// <summary>
 /// The console and the identity host as the tests build them: on a PostgreSQL state of the test's own (<see cref="TestRunStates"/>, one database
@@ -20,6 +20,10 @@ public static class TestConsole
 
     public static WebApplication Build(IdentityHostSettings settings, X509Certificate2 certificate, Action<string> log, Action<IServiceCollection>? configure = null) =>
         IdentityHost.Build(settings.State is null ? settings with { State = TestRunStates.For(settings.Directory).Settings } : settings, certificate, log, configure);
+
+    /// <summary>A Workspace server in this process, on the database of its directory when its settings name no state.</summary>
+    public static WebApplication Build(DbDataWorkspace.Server.WorkspaceSettings settings, X509Certificate2 certificate, Action<string> log) =>
+        DbDataWorkspace.Server.WorkspaceServer.Build(settings.State is null ? settings with { State = TestRunStates.For(settings.Directory).Settings } : settings, certificate, log);
 
     /// <summary>The console's state in <paramref name="directory"/>, opened by <see cref="ConsoleState.Open"/> on the database <see cref="Build(ConsoleSettings, X509Certificate2, Action{string}, string?, Action{IServiceCollection}?)"/> names for it.</summary>
     public static StateDatabase StateOf(string directory) => ConsoleState.Open(directory, TestRunStates.For(directory).ResolvedSettings);

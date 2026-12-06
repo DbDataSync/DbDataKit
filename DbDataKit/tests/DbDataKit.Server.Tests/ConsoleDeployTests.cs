@@ -68,7 +68,7 @@ public sealed class ConsoleDeployTests : IAsyncLifetime
         runner = await PairedRunner.StartAsync(tasks: state => tasks = new InProcessTasks(state, StepsOf, Answer));
         var workspaceDirectory = Path.Combine(directory, "workspace");
         Directory.CreateDirectory(workspaceDirectory);
-        workspace = WorkspaceServer.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0"))
+        workspace = TestConsole.Build(new WorkspaceSettings(workspaceDirectory, new Uri("https://127.0.0.1:0"))
         {
             SyncKind = new StandInSyncKind(),
             BuildEngine = DbDataWorkspace.Tests.ScriptBuildEngine.Of(tools is null ? null : Path.Combine(tools, "dbdatabuild")),

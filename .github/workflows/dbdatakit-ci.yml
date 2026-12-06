@@ -71,13 +71,13 @@ jobs:
           product: DbDataKit
           global-json: DbDataKit/global.json
       - run: dotnet build DbDataKit.slnf -c Release
-      # The host's state tests (ConsoleStateEngineTests, ConsoleActivityTests, the state verbs) run on SQL Server and PostgreSQL; without the engines they skip, 31 of them (docs/ci-lessons.md).
-      # Docker is on the Linux runner only.
-      - name: Start the test SQL Server and PostgreSQL
-        if: ${{ runner.os == 'Linux' && needs.changes.outputs.engines == 'true' }}
+      # Every test of a host keeps its state in a PostgreSQL database of its own (DbDataKit.Testing.State), so PostgreSQL is always up; the state tests' SQL Server rows
+      # (ConsoleStateEngineTests, the state verbs) join it when the engines changed. Docker is on the Linux runner only: on Windows the tests that need a state engine skip.
+      - name: Start the test PostgreSQL (and SQL Server)
+        if: ${{ runner.os == 'Linux' }}
         working-directory: .
         run: |
-          testenv/testenv.sh up mssql postgres
+          testenv/testenv.sh up postgres ${{ needs.changes.outputs.engines == 'true' && 'mssql' || '' }}
           testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
       # On Windows a pull request leaves out the tests marked FullRunOnWindows (docs/ci-lessons.md, "How long a pull request's jobs may take").
       - run: dotnet test --project tests/DbDataKit.Server.Tests -c Release --no-build --minimum-expected-tests 10 --retry-failed-tests 1 --retry-failed-tests-max-tests 20 --report-xunit-trx --results-directory "${{ runner.temp }}/retry-results" ${{ matrix.os == 'windows-latest' && github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci:full') && '--filter-not-trait "Category=FullRunOnWindows"' || '' }}

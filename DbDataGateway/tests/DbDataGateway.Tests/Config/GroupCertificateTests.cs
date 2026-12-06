@@ -51,7 +51,7 @@ public sealed class GroupCertificateTests : IDisposable
         var forced = Certificate("forced", 365);
         b.Replace(forced);
         Assert.Equal(forced.Thumbprint, a.Choose(() => Certificate("never", 365), Due).Thumbprint);
-        Assert.False(a.Enabled);   // a SQLite state is one instance's: the host does not ask
+        Assert.True(a.Enabled);   // a server engine's state is a group's: the host asks it for the certificate
     }
 
     private sealed class StaticOptions(GatewayOptions value) : IOptionsMonitor<GatewayOptions>

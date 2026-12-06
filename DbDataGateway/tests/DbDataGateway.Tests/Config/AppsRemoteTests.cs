@@ -33,7 +33,8 @@ public sealed class AppsRemoteTests : IAsyncLifetime
 
     private string Address => ManagementUrl.ToString();
 
-    private PairingFiles Files => new(GatewayConfigFile.PathIn(DataDirectory), Path.Combine(DataDirectory, "pairing-codes.json"));
+    // a gateway on a server engine is a group, which keeps its pairing codes in its state
+    private PairingFiles Files => new(GatewayConfigFile.PathIn(DataDirectory), Path.Combine(DataDirectory, "pairing-codes.json"), TestGateway.StateOf(DataDirectory));
 
     private static int FreePort() => TestPorts.Free();
 
@@ -250,6 +251,7 @@ public sealed class AppsRemoteTests : IAsyncLifetime
     {
         var folder = MakeApp("localapp");
         var output = new StringWriter();
+        TestGateway.WriteState(DataDirectory);   // the command reads the state the server uses
         var exit = await Cli.Router().RunAsync(["apps", "publish", "--dir", folder, "--repo", DataDirectory], new CliContext(output, new StringWriter(), TextReader.Null));
         Assert.Equal(0, exit);
         Assert.Equal(Environment.UserName, Instances.AppVersions("localapp").Single().PublishedBy);

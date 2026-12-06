@@ -33,7 +33,8 @@ public sealed class GatewayDataChangedProducersTests : IAsyncLifetime
 
     private Uri ManagementUrl => new($"https://127.0.0.1:{managementPort}");
 
-    private PairingFiles Files => new(GatewayConfigFile.PathIn(DataDirectory), Path.Combine(DataDirectory, "pairing-codes.json"));
+    // a gateway on a server engine is a group, which keeps its pairing codes in its state
+    private PairingFiles Files => new(GatewayConfigFile.PathIn(DataDirectory), Path.Combine(DataDirectory, "pairing-codes.json"), TestGateway.StateOf(DataDirectory));
 
     private StateDatabase State => app!.Services.GetRequiredService<StateDatabase>();
 

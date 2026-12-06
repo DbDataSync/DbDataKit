@@ -112,12 +112,12 @@ jobs:
       - name: Test the test-environment scripts
         working-directory: .
         run: testenv/selftest.sh
-      - name: Start SQL Server and PostgreSQL (shared test engines)
-        if: ${{ needs.changes.outputs.engines == 'true' }}
+      # every test of a gateway keeps its state in a PostgreSQL database of its own (DbDataKit.Testing.State), so PostgreSQL is always up; SQL Server joins it
+      # for the ODBC and SqlClient paths when the engines changed
+      - name: Start PostgreSQL (and SQL Server) (shared test engines)
         working-directory: .
-        run: testenv/testenv.sh up mssql postgres
+        run: testenv/testenv.sh up postgres ${{ needs.changes.outputs.engines == 'true' && 'mssql' || '' }}
       - name: Point the suite at them
-        if: ${{ needs.changes.outputs.engines == 'true' }}
         working-directory: .
         run: testenv/testenv.sh env dbdatagateway --dotenv >> "$GITHUB_ENV"
       # the suite starts many hosts in one process, each with file watchers: the runner's 128 inotify instances ran out once (ConfigWatchTests)

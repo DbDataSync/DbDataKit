@@ -45,6 +45,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
     {
         Directory.CreateDirectory(Path.Combine(ConfigDirectory, "connections"));
         File.WriteAllText(Path.Combine(ConfigDirectory, "server.yaml"), "schemaVersion: 2\ntls: { mode: selfSigned }\n");
+        TestGateway.WriteState(dataDirectory);   // the command line's verbs on the folder find the state the server uses
         var file = Path.Combine(dataDirectory, "sales.duckdb");
         using (var connection = new DuckDB.NET.Data.DuckDBConnection("Data Source=" + file))
         {
@@ -165,7 +166,7 @@ public sealed partial class ViewsModuleTests : IAsyncLifetime
 
     private async Task<(HttpStatusCode Status, JsonNode? Body)> ManagementAsync(HttpMethod method, string path, string userId, ServerRole roles, JsonNode? body = null)
     {
-        var files = new PairingFiles(GatewayConfigFile.PathIn(dataDirectory), Path.Combine(dataDirectory, "pairing-codes.json"));
+        var files = new PairingFiles(GatewayConfigFile.PathIn(dataDirectory), Path.Combine(dataDirectory, "pairing-codes.json"), TestGateway.StateOf(dataDirectory));   // a group keeps its codes in its state
         var url = new Uri($"https://127.0.0.1:{managementPort}");
         paired ??= await PairingClient.PairAsync(url, files.Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Author)).Code, console);
         using var http = new HttpClient(PairingClient.Pinned(paired.CertificateFingerprint));

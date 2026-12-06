@@ -55,14 +55,38 @@ engine's removal is CTRIMAGE-8 (M, on its own branch `backup/ctrimage-8`, starte
 - Measured on this machine (4 cores, load 7 to 10, main at d29022705): the State suite's PostgreSQL rows take 0.79 s a test on average, SQLite's
   0.20 s, SQL Server's 2.08 s.
 
+## Built in the second session (the Gateway, the console, the Servers suite)
+
+- `DbDataKit.Testing.State` gained `TestRunStates` (a PostgreSQL database per service directory for the whole run, dropped by an xunit assembly
+  fixture, so a restart and a command on the same directory find the same state), `TestStateDatabases.Add(name, engine)` and
+  `TestStateDatabase.PasswordOnly` (an environment that answers the password alone, for the tests of which layer names the state). PostgreSQL
+  connection strings of the library close idle connections after 2 seconds, so a suite that keeps hundreds of databases stays below the server's
+  100 connections.
+- The Gateway's suite: `Support/TestGateway.cs` builds every host through `GatewayHost.Build` and names the directory's database when nothing in the
+  test's settings names a state; `StateOf`, `WriteState` and `StateArguments` give store tests, the command line's verbs and `server run` the same
+  database. `Config/ScratchStateDatabase.cs` is gone; `Hosting/StateVerbDatabases.cs` keeps only the engine list and the file search; the
+  housekeeping, group and MCP tests' own copies of a scratch database are replaced by the library. Engine theories lost their SQLite rows.
+- The console's suite: `TestConsole.cs` (namespace `DbDataKit.Server`, linked into the Servers suite as `TestFolders.cs` is) does the same for the
+  console, the identity host and a Workspace in the process; `TestConsole.RunAsync` gives the command line the state variables of the directory
+  `--repo` names; `PairedRunner` and the relay's runner open their state there too. `ScratchStateDatabase.cs` is gone; `StateVerbDatabases.cs`
+  keeps only the engine list and the file search. The snapshot verb tests and the settings-precedence tests were rewritten so every verb runs on
+  PostgreSQL or SQL Server (the precedence is shown with the connection, on three databases of one engine).
+- The Servers suite: `RealProcess.Start` gives a program run on a directory (`--repo`, `--Gateway:DataDirectory=`) the state variables of that
+  directory's database unless the test names a state; the hosts in the process go through `TestConsole`; `ProvisionAsync` is backed by the library.
+- CI: the console's `test` job and the Gateway's `linux` job start PostgreSQL always (SQL Server when the engines changed).
+- The tests that stay on SQLite under default 1 in these suites (CTRIMAGE-8 deletes or changes them): the Gateway's
+  `GroupStateTests.A_second_instance_against_a_sqlite_state_is_refused...` and `GatewayStateSettingsTests.Nothing_named_is_sqlite...` (built
+  with `GatewayHost.Build` itself, so no test database is named); the console's `ConsoleStateEngineTests.Nothing_named_is_sqlite...`,
+  `ConsoleStateSettingsFileTests.Nothing_named_is_sqlite...` and `State_init_for_a_service...`, `ConsoleActivityTests.On_its_own_sqlite_file...`,
+  `ConsoleScaleOutTests` (the scale-out from SQLite that `DbDataKit/docs/scale-out.md` describes) and
+  `ConsoleStateSnapshotVerbTests.On_sqlite_an_export_is_refused_while_another_process_holds_the_file...` (a file lock and a move to the same file).
+  `ConfigHostTests` sets `DBDATAKIT_STATE_ENGINE=sqlite` among the suite's variables but only builds the host, which opens no state.
+
 ## Left to do
 
-- The Gateway's suite: 57 files (868 tests) start a host on the default state, call `GatewayState.Open(directory)` or name `sqlite`; its
-  `Config/ScratchStateDatabase.cs`, `Hosting/StateVerbDatabases.cs` and `Support/PostgresEnv.cs` overlap `DbDataKit.Testing.State`. Its Linux
-  CI job (`dbdatagateway-ci.yml`, `linux`) already starts PostgreSQL.
-- The console's suites: `DbDataKit.Server.Tests` (66 files build `ConsoleSettings` with no state or open `ConsoleState.Open(directory)`; its
-  `ScratchStateDatabase` and `StateVerbDatabases` overlap the library) and `DbDataKit.Server.Servers.Tests` (19 files; the Servers suite joins
-  real servers on each engine). The console's `test` and `servers` jobs start PostgreSQL already when engines run; the `test` job needs it always.
+- Run the console's suite and the Servers suite on PostgreSQL and fix what fails (the Gateway's: see "Runs").
+- `Support/PostgresEnv.cs` in the Gateway's suite is a data source's connection (the PostgreSQL tests of the Gateway's data sources), not state: it
+  stays.
 - Build: 6 files in `DbDataBuild/tests` (`ScratchStateDatabase`, `BuildState` on SQLite in a results directory); Build tests on xunit v2, so
   `DbDataKit.Testing.State` (xunit v3 skips) does not fit them as it is.
 - Sync's `DbDataSync.TaskRunner.Tests`: 12 files mention SQLite; to sort which open the suite's state (moved) and which open Sync's own run

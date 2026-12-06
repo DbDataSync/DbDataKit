@@ -36,6 +36,7 @@ public sealed partial class ManagementTests
     public async Task Adopting_from_the_command_line_and_pairing_the_apps_host_with_a_store_are_unknown_commands(params string[] args)
     {
         var error = new StringWriter();
+        TestGateway.WriteState(dataDirectory);   // the command reads the state the server uses
         var exit = await Cli.RunAsync([.. args, "--repo", dataDirectory], new CliContext(TextWriter.Null, error, TextReader.Null));
 
         Assert.Equal(CliExit.Usage, exit);

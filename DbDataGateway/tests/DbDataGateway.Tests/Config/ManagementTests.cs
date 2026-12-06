@@ -88,7 +88,21 @@ public sealed partial class ManagementTests : IAsyncLifetime
 
     private Uri ManagementUrl => new($"https://127.0.0.1:{managementPort}");
 
-    private PairingFiles Files => new(GatewayConfigFile.PathIn(dataDirectory), Path.Combine(dataDirectory, "pairing-codes.json"));
+    // a gateway on a server engine is a group, which keeps its pairing codes in its state; one alone (SQLite) keeps them in the file
+    private PairingFiles Files
+    {
+        get
+        {
+            var state = app.Services.GetRequiredService<DbDataKit.State.StateDatabase>();
+            return new(GatewayConfigFile.PathIn(dataDirectory), Path.Combine(dataDirectory, "pairing-codes.json"), DbDataGateway.Server.State.GatewayState.IsGroup(state) ? state : null);
+        }
+    }
+
+    /// <summary>
+    /// The state of a gateway alone, in a SQLite file in its data directory: the tests of what such a gateway does with a published data source
+    /// (the file in its configuration folder, stamped with its owner) and with its secrets, which a group keeps in its state instead.
+    /// </summary>
+    private static readonly string[] Alone = ["--Gateway:State:Engine=sqlite"];
 
     private async Task<PairedServer> PairAsync(ServerRole ceiling = ServerRole.Admin)
     {

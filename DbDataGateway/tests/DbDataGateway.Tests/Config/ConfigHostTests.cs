@@ -263,7 +263,7 @@ public sealed class ConfigStartupTests
         var port = ((IPEndPoint)held.LocalEndpoint).Port;
         var (output, error) = (new StringWriter(), new StringWriter());
 
-        var exit = await Cli.RunAsync(["server", "run", $"--Gateway:DataDirectory={dir}", $"--Gateway:FlightSql:Listen=http://127.0.0.1:{port}", "--Gateway:Public:Listen=https://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false"],
+        var exit = await Cli.RunAsync(["server", "run", $"--Gateway:DataDirectory={dir}", $"--Gateway:FlightSql:Listen=http://127.0.0.1:{port}", "--Gateway:Public:Listen=https://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false", .. TestGateway.StateArguments(dir)],
             new DbDataKit.Cli.CliContext(output, error, TextReader.Null));
 
         Assert.NotEqual(0, exit);

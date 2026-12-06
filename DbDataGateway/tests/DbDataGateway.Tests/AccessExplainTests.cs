@@ -406,6 +406,7 @@ public sealed class AccessExplainTests : IDisposable
         {
             var output = new StringWriter();
             var error = new StringWriter();
+            TestGateway.WriteState(_dir);   // the command reads the state the store tests use
             var exit = await DbDataGateway.Server.Hosting.Cli.RunAsync([.. args, "--repo", _dir], new DbDataKit.Cli.CliContext(output, error, TextReader.Null));
             return (exit, output.ToString(), error.ToString());
         }

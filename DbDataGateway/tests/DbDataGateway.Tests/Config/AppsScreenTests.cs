@@ -48,7 +48,7 @@ public sealed class AppsScreenTests : IAsyncLifetime
             try { await app.StartAsync(); break; }
             catch (IOException ex) when (attempt < 5 && ex.Message.Contains("address already in use", StringComparison.OrdinalIgnoreCase)) { await app.DisposeAsync(); }
         }
-        var files = new PairingFiles(GatewayConfigFile.PathIn(DataDirectory), Path.Combine(DataDirectory, "pairing-codes.json"));
+        var files = new PairingFiles(GatewayConfigFile.PathIn(DataDirectory), Path.Combine(DataDirectory, "pairing-codes.json"), TestGateway.StateOf(DataDirectory));   // a group keeps its codes in its state
         server = await PairingClient.PairAsync(ManagementUrl, files.Codes().Create(ServerRoles.Close(ServerRole.Admin | ServerRole.Approver | ServerRole.Publisher)).Code, console);
     }
 
