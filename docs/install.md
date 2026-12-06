@@ -121,11 +121,16 @@ Each of the four services has a program of its own. The program's name is what a
 | Runner | `dbdatakit-runner` | `dbdatarunner` |
 | Workspace | `dbdatakit-workspace` | `dbdataworkspace` |
 
-The name `dbdatakit` on its own is kept for the program of the host service, which starts the four services' containers. The product names stay
-as they are: a release is tagged `dbdatagateway/v<version>`, its zip is `dbdatagateway-v<version>-win-x64.zip`, the systemd unit and the Linux user
-are `dbdatagateway`, and a failed start writes `startup-failure-dbdatagateway.txt`. Inside the zip the program is `dbdatakit-gateway.exe` on
-Windows and `dbdatakit-gateway` on Linux. Example: `dbdatakit-gateway server pair --max-role admin` prints a pairing code, and `systemctl status
-dbdatagateway` shows the service that runs `/opt/dbdatagateway/dbdatakit-gateway server run`.
+No program is named `dbdatakit` on its own: the name is kept for the planned host service ([architecture.md](architecture.md), "Planned
+architecture changes"). The product names stay as they are:
+
+- A release is tagged `dbdatagateway/v<version>`, and its zip is `dbdatagateway-v<version>-win-x64.zip`.
+- The Windows service is `DbDataGateway`; the systemd unit and the Linux user are `dbdatagateway`.
+- A failed start writes `startup-failure-dbdatagateway.txt`.
+
+Inside the zip the program is `dbdatakit-gateway.exe` on Windows and `dbdatakit-gateway` on Linux. Example:
+`dbdatakit-gateway server pair --max-role admin` prints a pairing code, and `systemctl status dbdatagateway` shows the service that runs
+`/opt/dbdatagateway/dbdatakit-gateway server run`.
 
 `SuiteServices` (`Shared/src/DbDataKit.Hosting.Startup/SuiteServices.cs`) holds each service's name and program. `scripts/check_program_names.py`
 fails when a document, a script or the code still types an old program name with one of its commands, or names an old program's file.
