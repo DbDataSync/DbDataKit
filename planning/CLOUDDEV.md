@@ -179,6 +179,8 @@ apart: the Gateway's login is refused the Runner's schemas whatever its password
 
 Recommendation: option 1.
 
+Answer from the owner, 2026-12-06: "the 4 new proposals seem fine"
+
 ### CLOUDDEV-P22: where the development instance finds its PostgreSQL (default, awaiting the owner)
 
 A developer runs `scripts/dev-instance.sh start`. The script signs in as the administrator with `DBDATAKIT_TEST_POSTGRES`, the variable the state
@@ -194,6 +196,8 @@ password in `~/.config/dbdatakit/postgres-password`.
 
 Recommendation: option 1.
 
+Answer from the owner, 2026-12-06: "the 4 new proposals seem fine"
+
 ### CLOUDDEV-P23: pgvector in the cloud environment (question, awaiting the owner)
 
 The cloud environment's PostgreSQL 16 has no pgvector (`postgresql-16-pgvector` 0.6.0 is available from apt but not installed). The console's
@@ -208,6 +212,8 @@ feature). testenv's `postgres` image has pgvector.
 
 Recommendation: option 1.
 
+Answer from the owner, 2026-12-06: "the 4 new proposals seem fine"
+
 ### CLOUDDEV-P24: a new data folder empties that service's schemas (default, awaiting the owner)
 
 A developer deletes `.dev/workspace` and runs `start`. Before the new Workspace's `state init`, `start` drops every schema of the checkout's
@@ -219,6 +225,8 @@ confirmation: it is the checkout's own database.
   and a new console's certificate meets services that remember the old console.
 
 Recommendation: option 1.
+
+Answer from the owner, 2026-12-06: "the 4 new proposals seem fine"
 
 ## Shared areas touched
 
