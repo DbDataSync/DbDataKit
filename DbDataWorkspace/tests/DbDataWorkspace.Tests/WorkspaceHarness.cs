@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Authoring.Server;
 using System.Net;
 using System.Text;
@@ -11,7 +12,7 @@ using Microsoft.AspNetCore.Builder;
 namespace DbDataWorkspace.Tests;
 
 /// <summary>
-/// A real Workspace server in a directory of its own, on SQLite or on a scratch database of the shared SQL Server or PostgreSQL, paired the way a console pairs. A call asks for its own token (a token is good for one call).
+/// A real Workspace server in a directory of its own, on a test database of the shared PostgreSQL or SQL Server (<see cref="TestStateDatabase"/>), paired the way a console pairs. A call asks for its own token (a token is good for one call).
 /// </summary>
 internal sealed class WorkspaceHarness : IAsyncDisposable
 {
@@ -21,15 +22,15 @@ internal sealed class WorkspaceHarness : IAsyncDisposable
     public WorkspaceSettings Settings { get; private set; } = null!;
     public HttpClient Http { get; private set; } = null!;
     public PairedServer Paired { get; private set; } = null!;
-    public ScratchStateDatabase? Scratch { get; }
+    public TestStateDatabase? Scratch { get; }
     private WebApplication app = null!;
 
-    private WorkspaceHarness(ScratchStateDatabase? scratch) => Scratch = scratch;
+    private WorkspaceHarness(TestStateDatabase? scratch) => Scratch = scratch;
 
-    /// <summary>Starts the server on <paramref name="engine"/> (<c>sqlite</c>, <c>postgres</c> or <c>mssql</c>; the test is skipped when that engine is not set up).</summary>
-    public static async Task<WorkspaceHarness> StartAsync(string engine = "sqlite", ServerRole ceiling = ServerRole.Admin | ServerRole.Author | ServerRole.Approver, WorkspaceAppSettings? apps = null, string? buildExecutable = null, string? runnerExecutable = null, string? dotnetExecutable = null, IReadOnlyList<string>? integrationSources = null, StateHousekeepingSettings? housekeeping = null, IReadOnlyList<string>? outbound = null, bool development = false, SandboxServiceSettings? sandbox = null)
+    /// <summary>Starts the server on <paramref name="engine"/> (<c>postgres</c> or <c>mssql</c>; the test is skipped when that engine is not set up).</summary>
+    public static async Task<WorkspaceHarness> StartAsync(string engine = "postgres", ServerRole ceiling = ServerRole.Admin | ServerRole.Author | ServerRole.Approver, WorkspaceAppSettings? apps = null, string? buildExecutable = null, string? runnerExecutable = null, string? dotnetExecutable = null, IReadOnlyList<string>? integrationSources = null, StateHousekeepingSettings? housekeeping = null, IReadOnlyList<string>? outbound = null, bool development = false, SandboxServiceSettings? sandbox = null)
     {
-        var harness = new WorkspaceHarness(engine == "sqlite" ? null : ScratchStateDatabase.For(engine));
+        var harness = new WorkspaceHarness(TestStateDatabase.Create(engine));
         await harness.StartAsync(ceiling, apps, buildExecutable, runnerExecutable, dotnetExecutable, integrationSources, housekeeping, outbound, development, sandbox);
         return harness;
     }
@@ -89,7 +90,6 @@ internal sealed class WorkspaceHarness : IAsyncDisposable
         await app.StopAsync();
         await app.DisposeAsync();
         Scratch?.Dispose();
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         try
         {
             foreach (var file in System.IO.Directory.EnumerateFiles(Directory, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);

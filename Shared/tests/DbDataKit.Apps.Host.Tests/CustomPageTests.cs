@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -8,6 +9,7 @@ namespace DbDataKit.Apps.Tests;
 /// <summary>A custom page on the apps host (plan 32 DBR33): found by its manifest entry, its parameters read from the address against the declaration, listed, and drawn as the shell's page around the app's own document.</summary>
 public sealed class CustomPageTests : IDisposable
 {
+    private readonly TestStateDatabase state = TestStateDatabase.Create();
     private readonly string folder = Path.Combine(Path.GetTempPath(), "custom-page-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly AppInstanceStore store;
 
@@ -48,14 +50,14 @@ public sealed class CustomPageTests : IDisposable
     public CustomPageTests()
     {
         Directory.CreateDirectory(folder);
-        store = new AppInstanceStore(new DefinitionStore(StateDatabase.OpenModules(Path.Combine(folder, "state.db"), [DefinitionsModule.Module])));
+        store = new AppInstanceStore(new DefinitionStore(state.Open([DefinitionsModule.Module])));
         store.PublishApp(new AppPackage(Manifest, new Dictionary<string, byte[]> { ["index.html"] = Encoding.UTF8.GetBytes("<!doctype html><html><head></head><body></body></html>") }), "ada");
         store.Save(new AppInstance("acme", "sales-portal"), "ada");
     }
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        state.Dispose();
         try { Directory.Delete(folder, true); } catch (IOException) { }
     }
 

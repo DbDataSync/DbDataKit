@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.State;
 
 namespace DbDataKit.Apps.Tests;
@@ -5,6 +6,7 @@ namespace DbDataKit.Apps.Tests;
 /// <summary>Plan 26 AP19: what the identity home is told an instance's approved manifest allows: its scope, and nothing for an instance that runs no approved version.</summary>
 public sealed class AppInstanceGrantsTests : IDisposable
 {
+    private readonly TestStateDatabase state = TestStateDatabase.Create();
     private readonly string folder = Path.Combine(Path.GetTempPath(), "app-grants-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly AppInstanceStore instances;
     private readonly AppApprovalStore approvals;
@@ -12,14 +14,14 @@ public sealed class AppInstanceGrantsTests : IDisposable
     public AppInstanceGrantsTests()
     {
         Directory.CreateDirectory(folder);
-        var definitions = new DefinitionStore(StateDatabase.OpenModules(Path.Combine(folder, "state.db"), [DefinitionsModule.Module]));
+        var definitions = new DefinitionStore(state.Open([DefinitionsModule.Module]));
         instances = new AppInstanceStore(definitions);
         approvals = new AppApprovalStore(definitions);
     }
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        state.Dispose();
         try { Directory.Delete(folder, true); } catch (IOException) { }
     }
 

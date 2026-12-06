@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Text;
 using DbDataKit.Identity;
 using DbDataKit.State;
@@ -8,6 +9,7 @@ namespace DbDataKit.Apps.Tests;
 /// <summary>App storage (plan 26, AP09): per person and per instance, isolated by instance, with the manifest's limits.</summary>
 public sealed class AppStorageTests : IDisposable
 {
+    private readonly TestStateDatabase state = TestStateDatabase.Create();
     private readonly string folder = Path.Combine(Path.GetTempPath(), "app-storage-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly StateDatabase database;
     private readonly AppStorage storage;
@@ -17,14 +19,14 @@ public sealed class AppStorageTests : IDisposable
     public AppStorageTests()
     {
         Directory.CreateDirectory(folder);
-        database = StateDatabase.OpenModules(Path.Combine(folder, "state.db"), [DefinitionsModule.Module, AppStorageModule.Module]);
+        database = state.Open([DefinitionsModule.Module, AppStorageModule.Module]);
         storage = new AppStorage(database);
         instances = new AppInstanceStore(new DefinitionStore(database));
     }
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        state.Dispose();
         try { Directory.Delete(folder, true); } catch (IOException) { }
     }
 

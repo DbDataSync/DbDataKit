@@ -123,11 +123,11 @@ public sealed class TestStateDatabase : IDisposable
         _ => others?.Invoke(name),
     };
 
-    /// <summary>The state over this database with <paramref name="modules"/>, migrated.</summary>
+    /// <summary>The state over this database with <paramref name="modules"/>, migrated; the scope is <see cref="StateScope.Standalone"/> unless one is given.</summary>
     public StateDatabase Open(IEnumerable<StateModule> modules, StateScope? scope = null, StateNamespaceSettings? namespaces = null, TimeProvider? time = null, string? appliedBy = null)
     {
         Register();
-        return new StateDatabase(EngineId, RealConnection, StateLayout.Create(EngineId, modules, scope, namespaces), appliedBy, time);
+        return new StateDatabase(EngineId, RealConnection, StateLayout.Create(EngineId, modules, scope ?? StateScope.Standalone, namespaces), appliedBy, time);
     }
 
     /// <summary>Runs a statement outside the state layer and returns the first value: to look at or damage what a test wrote.</summary>

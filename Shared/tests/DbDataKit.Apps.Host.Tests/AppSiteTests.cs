@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using System.Text;
 using DbDataKit.State;
 
@@ -6,18 +7,19 @@ namespace DbDataKit.Apps.Tests;
 /// <summary>Serving an instance by subpath (plan 26, AP05a): files, routes, the base path, the sandbox and egress policy, and what is refused.</summary>
 public sealed class AppSiteTests : IDisposable
 {
+    private readonly TestStateDatabase state = TestStateDatabase.Create();
     private readonly string folder = Path.Combine(Path.GetTempPath(), "app-site-" + Guid.NewGuid().ToString("N")[..8]);
     private readonly AppInstanceStore store;
 
     public AppSiteTests()
     {
         Directory.CreateDirectory(folder);
-        store = new AppInstanceStore(new DefinitionStore(StateDatabase.OpenModules(Path.Combine(folder, "state.db"), [DefinitionsModule.Module])));
+        store = new AppInstanceStore(new DefinitionStore(state.Open([DefinitionsModule.Module])));
     }
 
     public void Dispose()
     {
-        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        state.Dispose();
         try { Directory.Delete(folder, true); } catch (IOException) { }
     }
 

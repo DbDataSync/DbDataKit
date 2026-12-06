@@ -119,6 +119,11 @@ jobs:
         if: runner.os == 'Linux' && inputs.engines
         working-directory: .
         run: testenv/testenv.sh up mssql postgres
+      # the suites' tests keep their state in a PostgreSQL database of their own (DbDataKit.Testing.State), so PostgreSQL runs on every Linux leg
+      - name: Start PostgreSQL
+        if: runner.os == 'Linux' && !inputs.engines
+        working-directory: .
+        run: testenv/testenv.sh up postgres
       - name: Add Microsoft's package source
         if: runner.os == 'Linux' && inputs.engines
         run: |
@@ -133,7 +138,7 @@ jobs:
           name: shared-msodbcsql18
           packages: msodbcsql18
       - name: Point the suite at the engines
-        if: runner.os == 'Linux' && inputs.engines
+        if: runner.os == 'Linux'
         working-directory: .
         run: testenv/testenv.sh env dbdatakit --dotenv >> "$GITHUB_ENV"
 

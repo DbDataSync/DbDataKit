@@ -34,7 +34,7 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
         var first = WorkspaceServer.InstanceId(server.Directory);
         Assert.Equal(first, WorkspaceServer.InstanceId(server.Directory));
         Assert.Equal(server.Paired.InstanceId, first);
-        Assert.True(File.Exists(Path.Combine(server.Directory, WorkspaceState.FileName)));
+        Assert.False(File.Exists(Path.Combine(server.Directory, WorkspaceState.FileName)), "a server engine keeps nothing in the directory");
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
     [Fact]
     public void A_server_listens_on_https_only()
     {
-        var plain = new WorkspaceSettings(server.Directory, new Uri("http://127.0.0.1:0"));
+        var plain = new WorkspaceSettings(server.Directory, new Uri("http://127.0.0.1:0")) { State = server.Scratch!.ResolvedSettings };
         var refused = Assert.Throws<ArgumentException>(() => WorkspaceServer.Build(plain, WorkspaceServer.Certificate(server.Directory), _ => { }));
         Assert.Contains("HTTPS", refused.Message);
     }
@@ -92,7 +92,7 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
     private string Run(params string[] args)
     {
         var (output, error) = (new StringWriter(), new StringWriter());
-        var exit = WorkspaceCli.RunAsync([.. args, "--repo", server.Directory], new CliContext(output, error, TextReader.Null)).GetAwaiter().GetResult();
+        var exit = WorkspaceCli.Router(server.Scratch!.Environment).RunAsync([.. args, "--repo", server.Directory], new CliContext(output, error, TextReader.Null)).GetAwaiter().GetResult();
         Assert.True(exit == 0, error.ToString());
         return output.ToString();
     }
@@ -159,7 +159,7 @@ public sealed class WorkspaceServerTests : IAsyncLifetime
         string Fails(params string[] args)
         {
             var (output, error) = (new StringWriter(), new StringWriter());
-            var exit = WorkspaceCli.RunAsync([.. args, "--repo", server.Directory], new CliContext(output, error, TextReader.Null)).GetAwaiter().GetResult();
+            var exit = WorkspaceCli.Router(server.Scratch!.Environment).RunAsync([.. args, "--repo", server.Directory], new CliContext(output, error, TextReader.Null)).GetAwaiter().GetResult();
             Assert.NotEqual(0, exit);
             return error.ToString();
         }
