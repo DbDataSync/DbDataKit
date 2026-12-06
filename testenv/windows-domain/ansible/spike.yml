@@ -1,0 +1,9 @@
+---
+# Copies the spike package to the machine spike.ps1 runs on and to the spike's second machine, and fills in spike.settings.psd1 with the lab's
+# names. lab.sh spike <zip> runs it.
+
+- name: The spike package
+  hosts: spike:spike_remote
+  gather_facts: false
+  roles:
+    - spike_package

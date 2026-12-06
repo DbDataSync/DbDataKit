@@ -1,0 +1,65 @@
+---
+- name: Make the spike's service account, with AES keys only and the front's SPN
+  microsoft.ad.user:
+    identity: "{{ spike_service_account }}"
+    name: "{{ spike_service_account }}"
+    sam_account_name: "{{ spike_service_account }}"
+    upn: "{{ spike_service_account }}@{{ lab_domain }}"
+    path: "{{ spike_identity_path }}"
+    description: The DbDataKit container spike's service account (testenv/windows-domain)
+    password: "{{ spike_service_account_password }}"
+    update_password: when_changed
+    password_never_expires: true
+    enabled: true
+    attributes:
+      set:
+        msDS-SupportedEncryptionTypes: 24
+    spn:
+      add:
+        - "HTTP/{{ spike_spn_host }}.{{ lab_domain }}"
+    state: present
+
+- name: Make the spike's test user
+  microsoft.ad.user:
+    identity: "{{ spike_test_user }}"
+    name: "{{ spike_test_user }}"
+    sam_account_name: "{{ spike_test_user }}"
+    upn: "{{ spike_test_user }}@{{ lab_domain }}"
+    path: "{{ spike_identity_path }}"
+    description: An ordinary domain user for the DbDataKit container spike's checks (testenv/windows-domain)
+    password: "{{ spike_user_password }}"
+    update_password: when_changed
+    password_never_expires: true
+    enabled: true
+    state: present
+
+- name: Make the spike's test group, with the test user in it
+  microsoft.ad.group:
+    identity: "{{ spike_test_group }}"
+    name: "{{ spike_test_group }}"
+    sam_account_name: "{{ spike_test_group }}"
+    path: "{{ spike_identity_path }}"
+    scope: global
+    category: security
+    members:
+      add:
+        - "{{ spike_test_user }}"
+    state: present
+
+- name: Point the spike's front name at the machine spike.ps1 runs on
+  ansible.windows.win_dns_record:
+    zone: "{{ lab_domain }}"
+    name: "{{ spike_spn_host }}"
+    type: A
+    value:
+      - "{{ hostvars[spike_identity_front_host].ansible_host }}"
+    state: present
+  when: spike_identity_front_host | length > 0
+
+- name: Let the test group sign in at the domain controllers' screens
+  ansible.windows.win_powershell:
+    error_action: stop
+    parameters:
+      Group: "{{ spike_test_group }}"
+    script: "{{ lookup('ansible.builtin.file', 'Grant-DcInteractiveLogon.ps1') }}"
+  when: spike_identity_dc_sign_in | bool

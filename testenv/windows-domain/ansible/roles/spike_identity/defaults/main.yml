@@ -1,0 +1,7 @@
+---
+# Where the spike's accounts are made: the domain's Users container.
+spike_identity_path: "CN=Users,{{ lab_domain.split('.') | map('regex_replace', '^', 'DC=') | join(',') }}"
+# The machine the spike's front name (spike_spn_host) points at: the first VM with the feature spike.
+spike_identity_front_host: "{{ (groups['spike'] | default([]) | first) | default('') }}"
+# Grant the test group "Allow log on locally" on the domain controllers when one of them is the spike's second machine.
+spike_identity_dc_sign_in: "{{ groups['spike_remote'] | default([]) | intersect(groups['domain_controller'] | default([])) | length > 0 }}"
