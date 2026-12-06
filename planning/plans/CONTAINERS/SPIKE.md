@@ -101,6 +101,55 @@ The images are built by a job on Linux with Docker (`spike-images`), saved to on
 Windows job (`spike`) makes the package, runs `spike.ps1 install`, `run`, `collect` and `remove` with `-NoDomain`, and publishes the package
 (`dbdatakit-spike`) and the results (`dbdatakit-spike-results`).
 
+## What CI found (no domain)
+
+The spike's job ran on GitHub's Windows Server 2025 runner (WSL 3.0.5, 16 GB, 4 processors, not joined to a domain); the last run is
+[47647828276](https://github.com/DbDataSync/DbDataKit/actions/runs/47647828276), whose artifact `dbdatakit-spike-results` holds the records. What
+held in every run, and what it measured:
+
+- **The service and its session (S02).** The service under `NT SERVICE\DbDataKitSpike`, in Windows session 0, starts its wslc session with storage
+  in its own data folder; loading the four images from the package's file takes 8 seconds, the first start with both containers 16 to 20 seconds,
+  later starts 4 to 7 seconds.
+- **Users and volumes (S06, S07).** Each container runs as its image's `USER` (10101, 10102). `WslcCreateSessionVhdVolume` with an owner makes an
+  ext4 volume owned by that user and group (mode 755); the other service's user cannot write it when it is mounted into its container by mistake;
+  the data is kept across a session restart.
+- **A restart of the service's process (S04).** The containers do not survive it: the new process finds them `Exited` and makes them again; the
+  volumes keep their data. After a graceful restart the service is ready again in about 8 seconds. After the process is killed, the old session can
+  keep its name: in three of four runs a new session of that name was refused (`0x800700B7`, already exists) for two minutes or more.
+  `wsl --shutdown` did not free it; in the two runs that went on to restart WSLService, that freed it. In the fourth run the name was free within
+  11 seconds.
+- **WSL's own restarts (S05).** `wsl --shutdown` does not end the service's wslc session. A restart of WSLService does: the session's `Terminated`
+  event arrives within about a second (reason `Shutdown`), or, in one run, the end was only seen by a call that failed, and the first start after it
+  blocked for two minutes on COM activation (`0x80080005`). The session and its containers were back after 8 to 130 seconds.
+- **A host folder (S08).** A host folder appears inside as `virtiofs`, every file owned by root with mode 777; what the container writes is owned on
+  Windows by the service's account. 500 files of 1 KiB take about 1 second to write in a host folder and 0.1 second on a volume; reading them, 0.35
+  against 0.007 seconds.
+- **Containers together (S09).** Two containers on a session network reach each other by name, and over a Unix socket on a volume they share
+  (mode 0770, group 10100).
+- **Per-run folders (S10).** A 256 MiB volume takes about 0.27 seconds to make and 0.1 second to remove, and a run with its own volume about 0.7
+  seconds. A run reaches no socket in its host folder: connecting to the Runner's socket there is refused (permission denied), though the Runner's
+  container listens on it. A run sees no Windows folder but its own.
+- **The container's profile (S11).** With every capability dropped a service has none, its root is not writable by its user, seccomp is in filter
+  mode, `no_new_privs` is not set, no AppArmor label can be read, and the cgroup sets no memory or process limit. wslc's default for a container that
+  drops nothing is Docker's usual set of 14 capabilities. The base image holds 13 setuid or setgid files (`su`, `mount`, `chfn` and others).
+- **Memory (S12).** In a 4 GiB session a container took 5 GiB and was not stopped within two minutes; both services kept answering. Windows shows
+  the session's memory as the process `vmmemdbdatakit-spike`, which grew to about 3.4 GB and fell back under 0.8 GB a minute after the container
+  was removed.
+- **Host loopback (S13).** A container reaches the host's loopback by the name given to the session (`spike-host`, 169.254.73.254), already on the
+  session's first start. It reaches every TCP listener of the host, those bound to 127.0.0.1 only among them (29 of 29 tried, RDP, SMB, WinRM and
+  the spike's control port included).
+- **Outbound (S14).** DNS resolves through a resolver inside the session (127.0.0.11); a container connects to an outside address over HTTPS; the
+  runner's machine has no proxy.
+- **The front (S15, S17 on the same machine).** HTTP.sys forwards to the container with the signed header naming the client; a request straight to
+  the published port is unsigned, and a forged header is refused; a header a client sends through the front is replaced. Signed in with Windows on
+  the same machine, the container is told the user and 13 SIDs. A container sees every request on a published port as coming from wslc's gateway
+  (169.254.73.254), not from the client. Through the front, a 256 MiB download ran at 170 to 350 MiB/s (HTTP/1.1 and HTTP/2) and a gRPC-framed HTTP/2
+  stream with its trailers at about 80 MiB/s.
+
+Not run in CI: S03 (a restart of the machine), S16, S18 (a second machine), S19 to S23 (a domain), S24 (the soak). The Kerberos path of S19 to S21 (a
+keytab from a password, `kinit -k`, HTTP Negotiate with the ticket, a Negotiate endpoint from `KRB5_KTNAME`) was run against an MIT KDC on Linux,
+not against Active Directory.
+
 ## What the results decide
 
 - The choice between a volume and a host folder per run (CTRSANDBOX-2).
