@@ -227,7 +227,7 @@ public sealed class SingleServerSetupTests : IDisposable
         var (host, console, members, setup) = Machine();
         Assert.Equal(0, (await RunAsync(setup, members)).Exit);
         host.States["dbdatakit-runner"] = SuiteServiceState.Stopped;
-        console.Joined.Remove("fp-dbdataworkspace");
+        console.Joined.Remove("fp-dbdatakit-workspace");
         console.Requests.Clear();
         host.Calls.Clear();
 

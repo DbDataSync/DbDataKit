@@ -33,7 +33,7 @@ public sealed class ServerStartupTests : IDisposable
 
         Assert.NotEqual(0, exit);
         var text = File.ReadAllText(FailureFile);
-        Assert.Contains("Startup of dbdataworkspace", text);
+        Assert.Contains("Startup of dbdatakit-workspace", text);
         Assert.Contains("failed at the ports step", text);
         Assert.Contains($"Port {port} cannot be bound", text);
         Assert.Contains($"Port: {port}", text);
@@ -61,7 +61,7 @@ public sealed class ServerStartupTests : IDisposable
 
         // the same folder with the flag: the server starts, says so on standard error, and leaves no failure file
         var warning = await StartWarnedAndStop(["--skip-folder-permissions-check"]);
-        Assert.Contains("Warning: dbdataworkspace skips the folder permissions check (--skip-folder-permissions-check)", warning);
+        Assert.Contains("Warning: dbdatakit-workspace skips the folder permissions check (--skip-folder-permissions-check)", warning);
         Assert.Contains("The check would refuse it: ", warning);
     }
 
@@ -158,7 +158,7 @@ public sealed class ServerStartupTests : IDisposable
 
         await Until(() => Text(output, written).Contains("Serving on", StringComparison.Ordinal) || run.IsCompleted);
         Assert.False(run.IsCompleted, "the server stopped instead of serving " + (File.Exists(FailureFile) ? File.ReadAllText(FailureFile) : ""));
-        Assert.True(Directory.Exists(Path.Combine(SuiteServices.LogsRootFor(SuiteServices.Workspace, _directory), "dbdataworkspace")));
+        Assert.True(Directory.Exists(Path.Combine(SuiteServices.LogsRootFor(SuiteServices.Workspace, _directory), "dbdatakit-workspace")));
         Assert.False(File.Exists(FailureFile));
         Assert.False(File.Exists(Path.Combine(_directory, "start-failure.txt")));
         stop.Cancel();
