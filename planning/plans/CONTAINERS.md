@@ -45,3 +45,4 @@ its own (design: [CONTAINERS/DIRECTION.md](CONTAINERS/DIRECTION.md); phases and 
 39. CTRHOST-6: phase 4, the event log and the configuration, backup and log commands
 40. CTRSANDBOX-3: phase 4, gVisor picked up on Linux when it is installed
 41. CTRHOST-7: phase 4, the waiting text copied into the protected files
+42. CTRIMAGE-14: phase 4, the rest of the tests' state engine move
