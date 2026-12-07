@@ -57,6 +57,7 @@ $Titles = [ordered]@{
     S21 = "A Negotiate endpoint in a container accepting a person's ticket for HTTP/<name>, with groups from LDAP"
     S23 = 'S19 to S21 under Docker on Linux'
     S24 = 'The soak: health, clock difference and memory, every minute'
+    S25 = 'The host channel with host loopback off: a relay per container, two networks, and a run reaching the Runner through the host'
 }
 
 function Say([string] $text) { Write-Host $text }
@@ -363,6 +364,9 @@ function Invoke-Run($s) {
                 'VM memory a minute later' = "$($later.vmmemMB), $($later.freeMB) ($($later.processes))"
             })
     }
+
+    # last of the checks that need no domain: it starts and ends a second wslc session
+    Check 'S25'
 
     if (-not $NoDomain) {
         if ((Test-Selected 'S19') -or (Test-Selected 'S20')) {

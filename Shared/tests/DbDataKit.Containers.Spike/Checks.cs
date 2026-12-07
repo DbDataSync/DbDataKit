@@ -50,6 +50,7 @@ public sealed class Checks(SpikeSettings settings, SpikeSession session, ILogger
                 case "S12": await S12(record); break;
                 case "S13": await S13(record); break;
                 case "S14": await S14(record); break;
+                case "S25": await S25(record); break;
                 case "S19": await S19AndS20(record, arguments); break;
                 case "S21": await S21(record); break;
                 case "S24": S24(record); break;
@@ -451,6 +452,76 @@ public sealed class Checks(SpikeSettings settings, SpikeSession session, ILogger
             .Measure("reached, listening on the host's loopback only", string.Join(" ", listeners.Where(l => l.LoopbackOnly && reached.Contains(l.Port.ToString())).Select(l => l.Port)))
             .Measure("reached, listening on every address", string.Join(" ", listeners.Where(l => !l.LoopbackOnly && reached.Contains(l.Port.ToString())).Select(l => l.Port)))
             .Measure("not reached", string.Join(" ", listeners.Where(l => !reached.Contains(l.Port.ToString())).Select(l => l.Port)));
+    }
+
+    /// <summary>
+    /// The host channel (S25), in a wslc session of its own with host loopback off: a relay the host starts in each service container, two
+    /// container networks, and a run on its own volume reaching the Runner's container through relays the host carries (<see cref="HostChannelCheck"/>).
+    /// While the services run, it also checks that a container of that session cannot reach the host's loopback.
+    /// </summary>
+    private async Task S25(CheckRecord r)
+    {
+        // a wslc call that never returns would hold the check, and with it spike.ps1, until the job's own limit: the check gets ten minutes,
+        // and its raw file says which step it had reached
+        var work = S25Async(r);
+        if (await Task.WhenAny(work, Task.Delay(TimeSpan.FromMinutes(10))) != work)
+        {
+            r.Error("S25 did not finish within 10 minutes; the last step it reached is the last 'progress' entry of its raw file");
+            return;
+        }
+        await work;
+    }
+
+    private async Task S25Async(CheckRecord r)
+    {
+        var report = new RecordReport(r, settings.Results, log);
+        report.Progress("a second wslc session, with no host loopback");
+        var (host, startMs, loadMs) = await WslcHostContainers.StartAsync(settings, session.SessionName + "-s25", settings.Storage + "-s25", log);
+        r.Measure("0. a second wslc session (no host loopback) started ms", startMs).Measure("0. the spike's images loaded into it ms", loadMs);
+        try
+        {
+            var images = settings.Images;
+            var check = new HostChannelCheck(host, report, new HostChannelImages(images.Base, images.ServiceA, images.ServiceB, images.Run, images.RunUid));
+            await check.RunAsync(async containers =>
+            {
+                var name = settings.HostLoopbackName;
+                var dns = (await containers.ExecAsync(HostChannelCheck.SvcA, ["spike-probe", "dns", "--name", name], null, Short)).Json;
+                var tcp = (await containers.ExecAsync(HostChannelCheck.SvcA, ["spike-probe", "tcp", $"169.254.73.254:{settings.Ports.HostLoopback}",
+                    "--send", "PING", "--timeout-ms", "3000"], null, Short)).Json;
+                var answer = HostChannelCheck.S(tcp, "results.0.answer");
+                r.Measure($"host loopback off: {name} resolves", HostChannelCheck.S(dns, "names.0.ok") == "true" ? HostChannelCheck.S(dns, "names.0.addresses") : "no: " + HostChannelCheck.S(dns, "names.0.error"))
+                    .Measure("host loopback off: the host's listener on 127.0.0.1, at the address host loopback uses (169.254.73.254)",
+                        answer.Length > 0 ? "answered: " + answer : "not reached: " + HostChannelCheck.S(tcp, "results.0.error"));
+                r.Require(!answer.StartsWith("PONG", StringComparison.Ordinal), "with host loopback off, a container does not reach the host's loopback");
+            });
+        }
+        finally
+        {
+            report.Progress("end the second session");
+            var ended = await host.EndAsync(TimeSpan.FromSeconds(60));
+            r.Measure("0. end the second session ms", ended?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "it did not end within 60 s");
+            report.Progress("the second session " + (ended is null ? "did not end" : "ended"));
+        }
+    }
+
+    /// <summary>The host channel check's report, written into a check record.</summary>
+    private sealed class RecordReport(CheckRecord record, string results, ILogger log) : IHostReport
+    {
+        public void Progress(string step)
+        {
+            log.LogInformation("S25: {Step}", step);
+            record.Raw(results, "progress", step);
+        }
+
+        public IHostReport Measure(string name, object? value)
+        {
+            record.Measure(name, value);
+            return this;
+        }
+
+        public void Require(bool holds, string what) => record.Require(holds, what);
+
+        public void Raw(string heading, string text) => record.Raw(results, heading, text);
     }
 
     private async Task S14(CheckRecord r)

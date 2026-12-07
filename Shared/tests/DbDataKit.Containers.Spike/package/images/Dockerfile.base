@@ -13,8 +13,10 @@ WORKDIR /src
 COPY Directory.Build.props Directory.Packages.props global.json bun.pin ./
 COPY Shared/Directory.Build.props Shared/global.json Shared/
 COPY Shared/tests/Directory.Build.props Shared/tests/
+COPY Shared/src/DbDataKit.Sandbox.Relay Shared/src/DbDataKit.Sandbox.Relay
 COPY Shared/tests/DbDataKit.Containers.Spike.Probe Shared/tests/DbDataKit.Containers.Spike.Probe
 RUN rm -rf Shared/tests/DbDataKit.Containers.Spike.Probe/bin Shared/tests/DbDataKit.Containers.Spike.Probe/obj \
+    Shared/src/DbDataKit.Sandbox.Relay/bin Shared/src/DbDataKit.Sandbox.Relay/obj \
  && dotnet publish Shared/tests/DbDataKit.Containers.Spike.Probe -c Release -r linux-x64 --self-contained false -o /probe
 
 # The saved packages, as files: `docker build -f <this file> --target apt-archives --output type=local,dest=.apt-archives/spike-base .`

@@ -93,6 +93,7 @@ to a file of its own; `results.md` lists them for a person.
 | S21 | A Negotiate endpoint in a container accepting a person's ticket for `HTTP/<name>` registered on the service account, from the keytab, with the groups read from LDAP | yes | under Docker, against Samba AD |
 | S23 | S19 to S21 repeated under Docker on Linux (`linux-check.sh`) | yes | against Samba AD |
 | S24 | The soak: the containers' health every minute, the clock difference between the container and Windows, and the session's memory, for as long as the owner leaves it | no | no |
+| S25 | The host channel, in a second wslc session with host loopback off: the host starts a relay process in each of two service containers, serving a Unix socket there, and serves their calls, telling them apart by the relay that carried each call; two container networks in the session, each reaching only its own containers; a run on its own volume, with no network, reaching the Runner's socket inside the Runner's container through relays the host carries, with inputs the host copied into its volume, the package's files on a read-only volume the host made, and its outputs handed back; each step timed | no | yes, and under Docker on Linux (`spike-probe host-check`) |
 
 S17's gRPC stream is gRPC's framing over HTTP/2 with `grpc-status` in the trailers, without generated code: it shows what gRPC needs of the path
 (HTTP/2 end to end, streaming, trailers). Flight SQL through the front is tried by CTRHOST-8 in its own tests.
@@ -113,7 +114,7 @@ Active Directory domain controller built from Ubuntu's own Samba packages (realm
 with GSSAPI only (`testenv/samba-ad/postgres-gss.sh`, a container of its own, so the `postgres` profile stays as other suites test it), then runs `linux-check.sh` against them, as the owner runs it against the test domain. A
 person, `ana`, signs in from the container to the Negotiate endpoint with her own ticket. Its records are the artifact `spike-linux-results`. SQL
 Server is not tried there: SQL Server on Linux signs in with Active Directory only after a keytab and `mssql-conf` setup of its own, which this
-check does not need to prove the keytab and the ticket. Both jobs run whenever the Sandbox wslc check runs, for a change to the sandbox's
+check does not need to prove the keytab and the ticket. The Linux job also runs S25 under Docker: `spike-probe host-check`, run on the runner itself, plays the host with Docker's command line (its record is the artifact `spike-s25-linux`). Both jobs run whenever the Sandbox wslc check runs, for a change to the sandbox's
 files or the spike's.
 
 ## What CI found (no domain)
@@ -170,6 +171,54 @@ held in every run, and what it measured:
   `LdapAdapter.RetrieveClaimsAsync`) for an account that is in no group but its primary one; the test domain puts the service account in a group,
   and KERBEROS-5 has to handle such an account.
 
+- **The host channel (S25), on wslc and under Docker.** In run
+  [47711784303](https://github.com/DbDataSync/DbDataKit/actions/runs/47711784303) the check passed on the Windows runner, in a second wslc session
+  started with host loopback off (record `S25.service.json` in `dbdatakit-spike-results`), and under Docker on the Linux runner (artifact
+  `spike-s25-linux`). The same code ran on both: `HostChannel.cs` in the probe's folder, with wslc's API on Windows and Docker's command line
+  on Linux. What held on both:
+  - **A relay per container names the caller.** The service starts `spike-probe relay --socket /tmp/dbdatakit-host/host.sock` in each of two
+    running service containers, through wslc's process calls (`docker exec -i` on Linux), and carries its frames over the process's standard
+    input and output. A call from svc-a that claims to be svc-b in a header is answered as svc-a, and the other way round. 101 calls were asked and
+    101 answered.
+  - **Two networks in one session.** svc-a and svc-b on one network reach each other by name. svc-c on the second network does not resolve svc-a's
+    name, and svc-a neither resolves svc-c's name nor connects to its address.
+  - **A run reaches the Runner through the host.** The service makes a 256 MiB volume for the run, owned by the run image's user, and a volume for
+    the package, which a container of the base image fills once. The run's container has no network and mounts its own volume and the package's
+    volume read-only. Its first process is the relay. The service copies three input files (4 MiB) into the run's volume with `tar -x`, run as a
+    process in the run's container. The run's command finds them and reads the package. Its write to the package is refused (read-only file
+    system), and it reaches no address. Its calls to `/tmp/dbdatakit-relay/runner.sock` reach the Runner's socket inside svc-a, as svc-a's user
+    10101. The service carries each connection into svc-a through a second relay there, `spike-probe relay --connect /tmp/runner/runner.sock`.
+    The service then takes the outputs back with `tar -c` and receives both files.
+  - **With host loopback off, a container does not reach the host.** The session's host name does not resolve, and 169.254.73.254 refuses the
+    port of the host's loopback listener, which S13's session reaches.
+
+  What each step took, on wslc and under Docker on Linux (milliseconds unless marked):
+
+  | Step | wslc | Docker |
+  | --- | --- | --- |
+  | Start a relay process in a running container until it listens | 104 to 129 | 86 to 92 |
+  | A call to the host through a container's relay: first, then the mean of 49 more on one connection | 62 to 67, then 1.5 to 2.1 | 39 to 103, then 0.4 |
+  | 64 MiB from the host to a container through its relay | 85 MiB/s | 273 MiB/s |
+  | 64 MiB over a Unix socket inside the container, with no relay | 533 MiB/s | 679 MiB/s |
+  | Make and fill the package volume (a container of its own) | 937 | 304 |
+  | Make the run's 256 MiB volume | 241 | 270 |
+  | Start the run's container with the relay first, until it listens | 425 | 177 |
+  | Copy the inputs in (3 files, 4 MiB) | 114 | 60 |
+  | The run's command (a `dotnet` process start included) | 1981 | 701 |
+  | A call from the run to the Runner: first, then the mean of 49 more | 94, then 2.8 | 69, then 1.1 |
+  | 64 MiB from the Runner to the run through two relays and the host | 42 MiB/s | 154 MiB/s |
+  | Hand the outputs back (2 files, 1 MiB) | 80 | 57 |
+  | End the run: close the relay, remove its container and volume | 329 | 160 |
+  | The whole run, from the package volume to its removal | 4134 | 1749 |
+  | Start the second wslc session, load the images, end the session | 29, 9631, 417 | |
+
+  Two runs before this one failed and showed limits of the code, not of wslc. In the first, the stand-in for the host's API threw an unexpected
+  exception when a connection was read after it closed. `RelayChannel` then ended every connection of that container, and the next call hung. In
+  the second, every step passed in 47 seconds, but ending the second session did not return and the next restart of WSLService (S05) hung. The
+  stand-in now answers such a read with the end of the stream. The check now closes every stream of its processes, standard error included, and
+  ends the session on a thread of its own with a time limit. The session then ended in 0.4 seconds. The run does not prove which of the two
+  changes made the difference.
+
 Not run in CI: S03 (a restart of the machine), S16, S18 (a second machine), S19 to S21 inside wslc and against Active Directory itself, S24 (the
 soak).
 
@@ -180,6 +229,7 @@ soak).
 - Whether the session must be restarted or recreated by the host service after a WSL update, and how the host service learns of it (CTRHOST-2).
 - How much memory the session needs for the four services and the runs, and whether a container's memory has to be watched by the host service.
 - Kerberos and Windows sign-in on Linux (KERBEROS-2, KERBEROS-3, KERBEROS-5).
+- The host API's transport, and how the host carries a run's channel and its files (CTRHOST-3, CTRSANDBOX-1, CTRSANDBOX-2).
 
 The session that receives `results.zip` writes the results into [DIRECTION.md](DIRECTION.md) and changes the tasks they decide.
 
@@ -190,3 +240,11 @@ The session that receives `results.zip` writes the results into [DIRECTION.md](D
 - The probe's Kerberos and Negotiate code is the start of KERBEROS-3 and KERBEROS-5; its keytab writer (AES keys from a password, MIT's keytab
   format, checked against RFC 3961 and 3962 and MIT's ktutil in `DbDataKit.Containers.Spike.Tests`) is the start of KERBEROS-2.
 - The Dockerfiles are the start of CTRIMAGE-2.
+- The host channel (S25) is the start of CTRHOST-3 and CTRSANDBOX-1: the relay in a service container
+  (`spike-probe relay --socket`, which is `ContainerRelay` of `DbDataKit.Sandbox.Relay`), the host's side of it (`HostChannelCheck.StartRelayAsync`
+  with `RelayChannel`, and `WslcHostContainers.StartProcessAsync` for wslc's process streams), and how the host joins a run's connection to a
+  connection it opens into the Runner's container (`HostChannelCheck.RunAsync`). Two things the tasks have to change. First, `RelayChannel`
+  numbers connections from 1 on both sides, so one channel carries connections opened from one end only. The spike starts a second relay in the
+  Runner's container for the connections the host carries in. Second, a connection that fails with an exception `RelayChannel` does not expect ends
+  every connection of the channel, so the host's own connections must end with the end of the stream. The broker of a run's files
+  (`tar` through processes in the run's container, a container that fills the package volume once) is the start of CTRSANDBOX-1 and CTRSANDBOX-2.

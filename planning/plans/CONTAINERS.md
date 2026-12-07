@@ -18,30 +18,31 @@ its own (design: [CONTAINERS/DIRECTION.md](CONTAINERS/DIRECTION.md); phases and 
 12. CTRIMAGE-3: phase 1, lane B, configuration on a host folder, a volume per service
 13. CTRHOST-1: phase 1, lane C, the host service's program and library on Linux
 14. CTRHOST-9: phase 1, lane C, the host joins the services it starts
-15. CTRHOST-3: phase 1, lane C, the endpoint per container and the key per service
-16. INSTALLER-21: phase 1, lane C, a service writes its own state settings from the host's
-17. CTRHOST-10: phase 1, lane C, state through the host
-18. CTRIMAGE-10: phase 1, lane C, the release builds the images and the host service
-19. CTRHOST-11: phase 1, lane C, the install on Linux
-20. CLOUDDEV-9: phase 1, lane C, the images from a checkout in the development docs
-21. CTRSANDBOX-1: phase 1, lane C, sandboxed runs started by the host service
-22. CTRSANDBOX-2: phase 1, lane C, a volume per run on Linux
-23. CTRHOST-12: phase 1, the protected files' text for phase 1
-24. CTRHOST-2: phase 2, the host service on Windows with wslc
-25. CTRSANDBOX-4: phase 2, runs from the containers on Windows
-26. APPHOSTING-5: phase 2, trusted proxies on the public listener
-27. CTRHOST-8: phase 2, the Windows front
-28. KERBEROS-2: phase 2, a Kerberos account from a password
-29. KERBEROS-3: phase 2, SQL Server, PostgreSQL and HTTP sign in with it
-30. KERBEROS-5: phase 2, Windows sign-in for people on Linux
-31. CTRIMAGE-5: phase 2, the old install paths and Windows jobs removed
-32. ODBCPROXY-1: phase 3, the proxy's read-only protocol
-33. ODBCPROXY-2: phase 3, the proxy as a paired Windows service, x64 and x86
-34. ODBCPROXY-3: phase 3, the proxy's configuration published by the console
-35. ODBCPROXY-4: phase 3, the Runner and the Gateway read through the proxy
-36. ODBCPROXY-5: phase 3, SSAS through the proxy with ADOMD.NET
-37. CTRHOST-4: phase 4, upgrades by image, with a way back
-38. CTRHOST-5: phase 4, the host API versioned, the call matrix, other commands through the console
-39. CTRHOST-6: phase 4, the event log and the configuration, backup and log commands
-40. CTRSANDBOX-3: phase 4, gVisor picked up on Linux when it is installed
-41. CTRHOST-7: phase 4, the waiting text copied into the protected files
+15. CTRHOST-13: phase 1, lane C, the relay carries connections opened from either end
+16. CTRHOST-3: phase 1, lane C, the endpoint per container and the key per service
+17. INSTALLER-21: phase 1, lane C, a service writes its own state settings from the host's
+18. CTRHOST-10: phase 1, lane C, state through the host
+19. CTRIMAGE-10: phase 1, lane C, the release builds the images and the host service
+20. CTRHOST-11: phase 1, lane C, the install on Linux
+21. CLOUDDEV-9: phase 1, lane C, the images from a checkout in the development docs
+22. CTRSANDBOX-1: phase 1, lane C, sandboxed runs started by the host service
+23. CTRSANDBOX-2: phase 1, lane C, a volume per run on Linux
+24. CTRHOST-12: phase 1, the protected files' text for phase 1
+25. CTRHOST-2: phase 2, the host service on Windows with wslc
+26. CTRSANDBOX-4: phase 2, runs from the containers on Windows
+27. APPHOSTING-5: phase 2, trusted proxies on the public listener
+28. CTRHOST-8: phase 2, the Windows front
+29. CTRIMAGE-5: phase 2, the old install paths and Windows jobs removed
+30. KERBEROS-2: phase 2, after the core, a Kerberos account from a password
+31. KERBEROS-3: phase 2, after the core, SQL Server, PostgreSQL and HTTP sign in with it
+32. KERBEROS-5: phase 2, after the core, Windows sign-in for people on Linux
+33. ODBCPROXY-1: phase 3, the proxy's read-only protocol
+34. ODBCPROXY-2: phase 3, the proxy as a paired Windows service, x64 and x86
+35. ODBCPROXY-3: phase 3, the proxy's configuration published by the console
+36. ODBCPROXY-4: phase 3, the Runner and the Gateway read through the proxy
+37. ODBCPROXY-5: phase 3, SSAS through the proxy with ADOMD.NET
+38. CTRHOST-4: phase 4, upgrades by image, with a way back
+39. CTRHOST-5: phase 4, the host API versioned, the call matrix, other commands through the console
+40. CTRHOST-6: phase 4, the event log and the configuration, backup and log commands
+41. CTRSANDBOX-3: phase 4, gVisor picked up on Linux when it is installed
+42. CTRHOST-7: phase 4, the waiting text copied into the protected files
