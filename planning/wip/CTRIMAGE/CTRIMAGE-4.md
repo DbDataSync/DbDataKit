@@ -152,7 +152,7 @@ engine's removal is CTRIMAGE-8 (M, on its own branch `backup/ctrimage-8`, starte
   Runner.Execution 86 (2 skip), Knowledge.Cli 72, Delivery 170, Views.Hosting 132 (9 skip), Identity 123 (1 skip), ReportCatalogs 50, Agents 250,
   Backlog 61, Quality.Runner 45, Lineage 72, Web 380, Scheduling 168, Views 837, Knowledge.Onnx 8 (4 skip), Runner 284 (2 skip), Apps.Host 148,
   Authoring 29, Apps.Instances 31, Runner.Connectors 21; State 1280 with 2 failures (the migrator's message named the old helper's database
-  prefix; fixed, not run again).
+  prefix; fixed: `StateMigratorTests` 24 passed). The Workspace's suite on PostgreSQL: 249, 12 skipped (no Bun), none failed, 150 s.
 - The console's suite on PostgreSQL, alone on the machine: 810 passed in 1326 s. Its slowest class, `ConsoleRunnerTests` (250 tests, a console on a
   new database per test), took 1105 s of it in the full run and 271 s alone. With the relay table's 240 tests on one console per class
   (`ConsoleRunnerRouteTests`): 15 s for the two classes, and the whole suite 810 passed in 734 s (about what SQLite took). The console's `test`
