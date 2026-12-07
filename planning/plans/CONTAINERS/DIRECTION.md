@@ -80,6 +80,8 @@ Windows sign-in for people is kept on both platforms; it is not removed without 
 - **Run folders:** each sandboxed run gets a volume of its own, and the host brokers it, the same way on both platforms (owner, 2026-12-06): the
   caller sends the run's inputs through its endpoint and the host copies them in; each package version's shared files are a read-only volume the
   host made and sealed once; the run's first process is the relay, whose frames the host carries to the caller; the host hands the outputs back.
+  The host copies a run's files with `tar` run in the run's container as the run's user, before its command starts and after it ends, and fills a
+  package version's volume once with a container of its own (owner, 2026-12-07).
   A running container cannot be given a new mount, so this is how a Runner in a container reaches a run that starts after it. On wslc a 256 MiB volume takes about 0.27 s to make and 0.1 s to remove, and a run
   with its own volume about 0.7 s; a socket in a per-run host folder cannot be reached from another container (the spike's CI run, 2026-12-06).
 - **The state database** is SQL Server or PostgreSQL: an external server, or a container the host starts, with a login per service
