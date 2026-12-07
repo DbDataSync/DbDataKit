@@ -1,20 +1,28 @@
 #!/usr/bin/env python3
 r"""The four services' programs are `dbdatakit-console`, `dbdatakit-gateway`, `dbdatakit-runner` and `dbdatakit-workspace`; `dbdatakit` is the host
-service's. This check fails, naming the file and the line, for any tracked text file that still uses an old program name:
+service's. Their releases carry the same names: the release tags, the zips and MSIs, the images and the install folders. This check fails, naming the
+file and the line, for any tracked text file that still uses an old program name:
 
   * an old program's file: `dbdatagateway.exe`, `dbdatakit.dll`, `dbdatarunner.deps.json` and the like;
   * an old program typed with one of its commands: `dbdatagateway server run`, `dbdatakit instance add`, `dbdataworkspace --version` (the nouns
     are read from each product's sources by scripts/check_docs_commands.py, with the ones every program has);
-  * an old program in a `dist.json` (`"exe": "dbdatarunner"`), an `<AssemblyName>` or a command line's `Program` constant.
+  * an old program in a `dist.json` (`"exe": "dbdatarunner"`), an `<AssemblyName>` or a command line's `Program` constant;
+  * an old release name: a release tag (`dbdatagateway/v2026.12.1.100`, `dbdatakit/v<version>`, `"$product/v"` is not a hit), a zip or MSI
+    (`dbdatarunner-v<version>-win-x64.zip`, `dbdatagateway-export-v...`), a dry run's artifact (`release-dbdataworkspace`), an image
+    (`ghcr.io/<owner>/dbdatagateway`), the `product` of a `dist.json` or of `dist/suite.json`;
+  * an old install folder: `/opt/dbdatagateway`, `/opt/dbdatakit` and `/opt/dbdatakit/dbdatakit-console` (the console's), `/etc/dbdatarunner`,
+    `/var/lib/dbdataworkspace`, `%ProgramFiles%\DbDataGateway`, `C:\Program Files\DbDataKit\dbdatakit-console`.
 
-The old names stay where they name something that is not the program: the product's id (`dbdatagateway` in `dist/suite.json`, in a join, in a
-release tag `dbdatagateway/v...`, the install folder `/opt/dbdatagateway`), the image names and the Windows service names. Those are never
-followed by a command, so they are not hits.
+The old names stay where they name something that is not the program or a release: the product id a server reports on `/version` and joins the
+console with (`dbdatagateway` in a join, in `ServerProducts`, in `SuiteServices`), the Windows service names (`DbDataGateway`), the suite's folders
+(`/var/lib/dbdatakit/<service>`, `%ProgramData%\DbDataKit`, `/opt/dbdatakit/export` in the Gateway's export image) and the test environment's
+profiles (`testenv.sh env dbdatagateway`). Those are never followed by a command or written in one of the forms above, so they are not hits.
 
 Exempt:
   * for good (`EXEMPT_FILES`, `EXEMPT_PREFIXES`): the history (planning/, the release notes, CHANGELOG.md, docs/ci-lessons.md and
     docs/ci-flakes.md, which quote the failures of their day), the scripts of earlier renames and their tests, this check and its test;
-  * a line with the marker `retired-name-ok` on itself or the line above (a test that shows the old name is refused, a release note);
+  * a line with the marker `retired-name-ok` on itself or the line above (a test that shows the old name is refused, a release note, a name kept
+    on purpose such as the earlier tags a check reads);
   * the files in `scripts/program_names_baseline.txt`, one `path: count` per line, up to that many hits: files that change only with the
     owner's approval. The baseline only shrinks: a count higher than the file's hits, or a line for a file with none, fails, so lower or delete it.
 
@@ -53,6 +61,14 @@ EXEMPT_NAMES = {"CHANGELOG.md"}
 
 FILE = r"\.(?:exe|dll|pdb|deps\.json|runtimeconfig\.json)\b"
 BEFORE = r"(?<![\w@.$-])"
+# a release tag or a zip may follow a slash (`releases/download/dbdatagateway/v...`, `assets/dbdatarunner-v...`)
+RELEASE_BEFORE = r"(?<![\w@.$-])"
+# what follows `<old>/v` in a tag, and `<old>-v` in a zip: a version, a placeholder or a variable, or the end of the name
+VERSION_NEXT = r"(?:[0-9<$\{*]|(?=[\"'`\s)\]]|$))"
+# the four servers' old ids as a folder (the console's `dbdatakit` is also the suite's folder name, so it has a pattern of its own)
+SERVERS = ("dbdatagateway", "dbdatarunner", "dbdataworkspace")
+WINDOWS_NAMES = ("DbDataGateway", "DbDataRunner", "DbDataWorkspace")
+PROGRAM_FILES = r"(?i:%ProgramFiles%|\$env:ProgramFiles|ProgramFiles|Program Files|Programs)\)?['\"\s,]*[\\/]*['\"]?"
 
 
 def tracked_files(root):
@@ -87,15 +103,30 @@ def words_of(root, old):
 
 
 def patterns(root):
-    """[(compiled pattern, old program)] of every way an old program is used."""
+    """[(compiled pattern, old program, the file names it applies to or None for every file)] of every way an old program or an old release
+    name is used."""
     found = []
     for old in RENAMED:
+        name = re.escape(old)
         words = "|".join(re.escape(w) for w in sorted(words_of(root, old), key=len, reverse=True))
-        found.append((re.compile(BEFORE + re.escape(old) + FILE), old))
-        found.append((re.compile(BEFORE + re.escape(old) + r"(?:\.exe)?[ \t]+(?:" + words + r")(?![\w-])"), old))
-        found.append((re.compile(r'"exe"\s*:\s*"' + re.escape(old) + r'(?:\.exe)?"'), old))
-        found.append((re.compile(r"<AssemblyName>" + re.escape(old) + r"</AssemblyName>"), old))
-        found.append((re.compile(r'\bconst\s+string\s+Program\s*=\s*"' + re.escape(old) + '"'), old))
+        found.append((re.compile(BEFORE + name + FILE), old, None))
+        found.append((re.compile(BEFORE + name + r"(?:\.exe)?[ \t]+(?:" + words + r")(?![\w-])"), old, None))
+        found.append((re.compile(r'"exe"\s*:\s*"' + name + r'(?:\.exe)?"'), old, None))
+        found.append((re.compile(r"<AssemblyName>" + name + r"</AssemblyName>"), old, None))
+        found.append((re.compile(r'\bconst\s+string\s+Program\s*=\s*"' + name + '"'), old, None))
+        # the release names: the tag, the zips and MSIs, a dry run's artifact, the image, the product of a dist.json or dist/suite.json
+        found.append((re.compile(RELEASE_BEFORE + name + r"/v" + VERSION_NEXT), old, None))
+        found.append((re.compile(RELEASE_BEFORE + name + r"(?:-export)?-v" + VERSION_NEXT), old, None))
+        found.append((re.compile(r"\brelease-" + name + r"(?![\w-])"), old, None))
+        found.append((re.compile(r"\bghcr\.io/[^/\s]+/" + name + r"(?![\w-])"), old, None))
+        found.append((re.compile(r'"product"\s*:\s*"' + name + '"'), old, ("dist.json", "suite.json")))
+    # the install folders
+    for old in SERVERS:
+        found.append((re.compile(r"/(?:opt|etc|var/lib|var/log)/" + old + r"(?![\w-])"), old, None))
+    found.append((re.compile(r"/opt/dbdatakit(?:/dbdatakit-console\b|(?![\w/.-]))"), "dbdatakit", None))
+    for old, windows in zip(SERVERS, WINDOWS_NAMES):
+        found.append((re.compile(PROGRAM_FILES + r"(?i:" + windows + r")(?![\w-])"), old, None))
+    found.append((re.compile(PROGRAM_FILES + r"(?i:DbDataKit)[\\/]+dbdatakit-console\b"), "dbdatakit", None))
     return found
 
 
@@ -133,13 +164,15 @@ def hits(root):
                 data = f.read()
         except OSError:
             continue
-        if b"\0" in data or b"dbdata" not in data:
+        if b"\0" in data or b"dbdata" not in data.lower():
             continue
         lines = data.decode("utf-8", "replace").splitlines()
         for number, line in enumerate(lines, 1):
             if OK_MARK in line or (number > 1 and OK_MARK in lines[number - 2]):
                 continue
-            for pattern, old in compiled:
+            for pattern, old, names in compiled:
+                if names and os.path.basename(rel) not in names:
+                    continue
                 if pattern.search(line):
                     found.setdefault(rel, []).append((number, old, line.strip()[:160]))
                     break
@@ -155,7 +188,7 @@ def check(root):
         allowed = baseline.get(rel, 0)
         if allowed == 0:
             for number, old, text in lines:
-                problems.append(f"{rel}:{number}: the program `{old}` is now `{RENAMED[old][0]}`: {text}")
+                problems.append(f"{rel}:{number}: the program `{old}` is now `{RENAMED[old][0]}`, and so are its release tags, packages and install folders: {text}")
         elif len(lines) > allowed:
             problems.append(f"{rel}: {len(lines)} lines name an old program, the baseline allows {allowed}")
         elif len(lines) < allowed:
