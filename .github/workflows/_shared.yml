@@ -69,11 +69,6 @@ jobs:
         with:
           # the pull request's history, for scripts/affected.py
           fetch-depth: ${{ inputs.affected-only && '0' || '1' }}
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: "10.0.x"
-          cache: true
-          cache-dependency-path: "Shared/**/*.csproj"
       # The solution filter of the affected projects (only on a pull request), then this job's part of it (or of the whole solution) in
       # part.slnf; `count` is 0 when the part holds no project (the change affects only DbDataSandbox/, say), and nothing is built here.
       - name: Choose the affected projects
@@ -97,6 +92,12 @@ jobs:
           out=$("$py" -I scripts/solution_part.py "$SOURCE" Shared/part.slnf "$WHICH" "$STATE_TESTS")
           echo "$out"
           echo "count=$(echo "$out" | sed -E 's/.*: ([0-9]+) project.*/\1/')" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+          # a part with no project builds nothing, so no NuGet folder is made and the post step would fail saving it
+          cache: ${{ steps.pick.outputs.count != '0' }}
+          cache-dependency-path: "Shared/**/*.csproj"
       - name: Install unixODBC
         if: runner.os == 'Linux'
         uses: ./.github/actions/apt-cache
