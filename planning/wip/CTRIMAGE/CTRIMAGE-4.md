@@ -157,15 +157,20 @@ engine's removal is CTRIMAGE-8 (M, on its own branch `backup/ctrimage-8`, starte
   new database per test), took 1105 s of it in the full run and 271 s alone. With the relay table's 240 tests on one console per class
   (`ConsoleRunnerRouteTests`): 15 s for the two classes, and the whole suite 810 passed in 734 s (about what SQLite took). The console's `test`
   job keeps `timeout-minutes: 20`.
+- The Gateway's suite, one whole run on PostgreSQL (with SQL Server up): 1252 tests in 822 s, 3 failed, 30 skipped (Windows-only, the 32-bit
+  ODBC worker, no app store). The three were publishing tests that start alone on SQLite and read the audit from the folder's test database;
+  `TestGateway.StateOf` now reads a folder's `state.db` when the gateway made one, and `ManagementTests` and `StateTests` passed again (130).
+- The Servers suite, with the programs built: 34 tests in 743 s, 1 skipped (no app store), 2 failed: `GroupJoinByTokenTests` on both engines,
+  `The console could not confirm this server at https://127.0.0.2:...`, the cloud session's proxy (`docs/ci-lessons.md` has the row); both
+  passed with the proxy unset. `SingleServerSetupTests` passed.
 - A finding: a built test executable that runs while the library it loads is rebuilt fails with `BadImageFormatException: Bad binary signature`
   (the build slots hard-link `bin` files, so a rebuild changes the running copy). The runs above were made from a copy of `bin`, or with no build
   at the same time.
 
 ## Left to do, proposed as a task of its own (CTRIMAGE-4 stops here at a clean point)
 
-1. The Servers suite (`DbDataKit.Server.Servers.Tests`): build the programs it starts and run it; `SingleServerSetupTests` now gives
-   `ConsoleSingleServer` the console folder's state variables (not run yet). Its own provider-type uses on the state database
-   (`StoreDeployOnRunnerTests`, `CatalogReadFromRunnerTests`, `DraftReadBeforePublishTests`, `GroupJoinByTokenTests`) move to the library.
+1. The Servers suite's provider-type uses on a test database (`StoreDeployOnRunnerTests`, `CatalogReadFromRunnerTests`,
+   `DraftReadBeforePublishTests`, `GroupJoinByTokenTests`) move to the library.
 2. The other older helpers fold into the library: `StateCliHarness` (State.Cli), `StateApiHarness` (State.Api), `StateVerbDatabases` (Gateway and
    console, identical: its `EverythingUnder` goes to the library), the State suites' own engine lists; the console's
    `ConsoleStateConnectionsTests` take `TestEngines.AnyServer` and the database's engine in place of `"postgres"`.
@@ -173,8 +178,8 @@ engine's removal is CTRIMAGE-8 (M, on its own branch `backup/ctrimage-8`, starte
    `ClearAllPools`.
 4. Build's and Sync's tests (xunit v2): an xunit-free core of the library first, then only what opens a service's state moves (the owner's answer
    of 2026-12-06): Build's `ScratchStateDatabase`, Sync's `RunnerRig` and `StateEngineFixture`.
-5. CI: the Gateway's whole suite in CI on the new library (one clean whole run here is below, under the Gateway's run), and the console's job
-   time on a CI runner after the shared relay fixture.
+5. CI: the console's job time on a CI runner after the shared relay fixture, and the Runner's new `state-engines` job, seen green on a pull
+   request.
 6. Make the branch ready: resolve this file (the defaults become the subject's record with the owner's answer below), run
    `python3 -I scripts/checks.py --tests`.
 
