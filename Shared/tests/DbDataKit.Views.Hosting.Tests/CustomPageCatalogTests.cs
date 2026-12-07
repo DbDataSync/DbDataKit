@@ -69,7 +69,7 @@ public sealed class CustomPageCatalogTests : IDisposable
     [Fact]
     public async Task The_catalog_lists_the_pages_of_the_apps_in_a_folder_of_their_own_for_the_people_who_may_open_the_instance()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
+        await using var h = await ViewsHarness.StartAsync(engines);
         var catalog = Catalog(h, new ViewsOptions { CustomApps = new Apps(), Exporter = new FakeExporter() });
 
         var root = await catalog.BrowseAsync(Viewer(h, "all"), new ReportCatalogQuery());
@@ -96,7 +96,7 @@ public sealed class CustomPageCatalogTests : IDisposable
     [Fact]
     public async Task A_page_has_its_parameters_from_the_manifest_opens_as_a_link_to_the_apps_host_and_offers_the_formats_it_names()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
+        await using var h = await ViewsHarness.StartAsync(engines);
         var catalog = Catalog(h, new ViewsOptions { CustomApps = new Apps(), Exporter = new FakeExporter() });
         var all = Viewer(h, "all");
 
@@ -132,7 +132,7 @@ public sealed class CustomPageCatalogTests : IDisposable
     public async Task The_export_route_takes_a_page_with_its_parameters_read_against_the_manifest_and_refuses_in_words()
     {
         var exporter = new FakeExporter();
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres, exporter: exporter, customApps: new Apps());
+        await using var h = await ViewsHarness.StartAsync(engines, exporter: exporter, customApps: new Apps());
         const string path = "/api/v1/apps/acme/pages/regional-detail/export";
 
         var (status, bytes, response) = await h.GetBytesAsync(path + "?format=pdf&p.region=West&p.top=7", "all");

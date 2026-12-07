@@ -37,7 +37,7 @@ public sealed class RunnerBindingTestTests
         Environment.SetEnvironmentVariable(Variable, null);
         try
         {
-            await using var h = new RunnerHarness(StateEngineIds.Postgres);
+            await using var h = new RunnerHarness();
             await Bind(h, "erp");
             await h.StartAsync();
             const string path = "/api/v1/bindings/dev/integration/sample/test";
@@ -73,7 +73,7 @@ public sealed class RunnerBindingTestTests
     [Fact]
     public async Task A_slot_that_is_not_bound_and_a_body_without_a_slot_are_answered_in_words_and_only_an_administrator_tries()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         await Bind(h, "erp");
         await h.StartAsync();
         const string path = "/api/v1/bindings/dev/integration/sample/test";
@@ -96,7 +96,7 @@ public sealed class RunnerBindingTestTests
         Environment.SetEnvironmentVariable(Variable, Password);
         try
         {
-            await using var h = new RunnerHarness(StateEngineIds.Postgres);
+            await using var h = new RunnerHarness();
             await Bind(h, "erp");
             await h.StartAsync();
             Directory.CreateDirectory(Path.Combine(h.Directory, "connections"));
@@ -122,7 +122,7 @@ public sealed class RunnerBindingTestTests
         const string wrong = "not-the-password-8841";
         try
         {
-            await using var h = new RunnerHarness(StateEngineIds.Postgres);
+            await using var h = new RunnerHarness();
             await Bind(h, "erp");
             await h.StartAsync();
             Directory.CreateDirectory(Path.Combine(h.Directory, "connections"));

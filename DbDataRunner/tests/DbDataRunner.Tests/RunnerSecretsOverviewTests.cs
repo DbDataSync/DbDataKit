@@ -28,7 +28,7 @@ public sealed class RunnerSecretsOverviewTests
     [Fact]
     public async Task A_reference_no_secret_answers_is_missing_a_secret_nothing_names_is_unused_and_a_value_is_in_no_answer()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         await Bind(h, "secret:" + Bound);
         await h.StartAsync();
         await h.CallAsync(HttpMethod.Put, $"/api/v1/secrets/{Uri.EscapeDataString(Spare)}", ServerRole.Admin, new { value = Value });
@@ -57,7 +57,7 @@ public sealed class RunnerSecretsOverviewTests
     [Fact]
     public async Task A_reference_to_the_environment_is_outside_and_only_an_administrator_reads_the_overview()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         await Bind(h, "env:DBDATAKIT_TEST_UI06_PASSWORD");
         await h.StartAsync();
 

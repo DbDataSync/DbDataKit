@@ -3,18 +3,18 @@ using DbDataKit.State;
 namespace DbDataKit.Testing.State;
 
 /// <summary>
-/// The test databases of one test, each made on PostgreSQL the first time its name is asked for, for a test that keeps more than one state (two
-/// instances, a second home) or opens the same one again. <see cref="Dispose"/> drops them all.
+/// The test databases of one test, each made on the run's engine the first time its name is asked for, for a test that keeps more than one state
+/// (two instances, a second home) or opens the same one again. <see cref="Dispose"/> drops them all.
 /// </summary>
 public sealed class TestStateDatabases : IDisposable
 {
     private readonly Dictionary<string, TestStateDatabase> _databases = new(StringComparer.Ordinal);
 
-    /// <summary>The database of <paramref name="name"/>, made the first time.</summary>
+    /// <summary>The database of <paramref name="name"/>, made on the run's engine the first time.</summary>
     public TestStateDatabase this[string name] => _databases.TryGetValue(name, out var database) ? database : _databases[name] = TestStateDatabase.Create();
 
-    /// <summary>A new database of <paramref name="name"/> on <paramref name="engine"/> (<c>postgres</c> or <c>mssql</c>), for a test that runs on each engine.</summary>
-    public TestStateDatabase Add(string name, string engine)
+    /// <summary>A new database of <paramref name="name"/> on <paramref name="engine"/> (as <see cref="TestEngines.For"/> takes it), for a test that runs on each engine.</summary>
+    public TestStateDatabase Add(string name, string? engine)
     {
         if (_databases.ContainsKey(name)) throw new ArgumentException($"The test database '{name}' was made already.", nameof(name));
         return _databases[name] = TestStateDatabase.Create(engine);

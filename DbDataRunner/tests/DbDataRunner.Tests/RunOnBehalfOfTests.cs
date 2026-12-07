@@ -14,7 +14,7 @@ public sealed class RunOnBehalfOfTests
     [Fact]
     public async Task A_run_started_for_a_person_is_audited_with_the_person_and_a_bad_name_is_refused()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
 
@@ -32,7 +32,7 @@ public sealed class RunOnBehalfOfTests
     public async Task A_run_of_a_named_version_is_queued_for_a_version_the_runner_holds_and_refused_for_one_it_does_not()
     {
         // plan 28c E21, step e: the route takes `version` (a staged version's manual task); the scheduler's own test covers a version that is not served
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         var version = h.Install(SamplePackage.Task("ok")).Version.ToString(System.Globalization.CultureInfo.InvariantCulture);
         await h.StartAsync();
 

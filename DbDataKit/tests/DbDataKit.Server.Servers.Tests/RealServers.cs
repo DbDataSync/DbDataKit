@@ -56,7 +56,7 @@ internal sealed class RealProcess : IAsyncDisposable
     /// <remarks>
     /// A program run on a directory (<c>--repo</c>, or the Gateway's <c>--Gateway:DataDirectory=</c>) whose test names no state for it (no
     /// <c>DBDATAKIT_STATE_*</c> variable in <paramref name="environment"/>, no <c>--Gateway:State:</c> argument) is given the state variables of that
-    /// directory's PostgreSQL database (<see cref="TestRunStates"/>); the password is the process's variable, which the program inherits.
+    /// directory's PostgreSQL database (<see cref="TestFolderStates"/>); the password is the process's variable, which the program inherits.
     /// </remarks>
     public static RealProcess Start(string dll, IEnumerable<string> arguments, string? input = null, IReadOnlyDictionary<string, string>? environment = null)
     {
@@ -68,7 +68,7 @@ internal sealed class RealProcess : IAsyncDisposable
         var variables = new Dictionary<string, string>(environment ?? new Dictionary<string, string>(), StringComparer.Ordinal);
         if (DirectoryOf(listed) is { } directory && !variables.Keys.Any(k => k.StartsWith("DBDATAKIT_STATE_", StringComparison.Ordinal)) && !listed.Any(a => a.StartsWith("--Gateway:State:", StringComparison.Ordinal)))
         {
-            var state = TestRunStates.For(directory);
+            var state = TestFolderStates.For(directory);
             variables[DbDataKit.State.SuiteEnvironment.StateEngineVariable] = state.Engine;
             variables[DbDataKit.State.SuiteEnvironment.StateConnectionVariable] = state.Connection;
         }

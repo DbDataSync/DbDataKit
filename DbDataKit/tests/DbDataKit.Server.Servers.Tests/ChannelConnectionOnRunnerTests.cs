@@ -52,7 +52,7 @@ public sealed class ChannelConnectionOnRunnerTests
             var runnerDirectory = Path.Combine(root, "runner");
             Directory.CreateDirectory(runnerDirectory);
             // a version that declares a write slot is installed only where the slot is bound: test binds target to a connection the runner has no copy of yet
-            var state = TestRunStates.For(runnerDirectory).Open(RunnerNames.EngineModules, new StateScope(Group: "main", Service: RunnerNames.ServiceId));
+            var state = TestFolderStates.For(runnerDirectory).Open(RunnerNames.EngineModules, new StateScope(Group: "main", Service: RunnerNames.ServiceId));
             new RunnerPublishing(state).Bind(Package, Channel, new Dictionary<string, string> { ["target"] = "not-set-up" }, null, RunnerActor.Local());
             var package = WritePackage(Path.Combine(root, "package"));
             await RealProcess.RunAsync(runner, "package", "install", Path.Combine(package, "package.yaml"), Path.Combine(package, "files"), "--channel", Channel, "--repo", runnerDirectory);

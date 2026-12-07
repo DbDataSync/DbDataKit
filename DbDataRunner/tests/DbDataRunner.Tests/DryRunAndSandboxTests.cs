@@ -46,7 +46,7 @@ public sealed class DryRunAndSandboxTests
     [Fact]
     public async Task A_dry_run_reaches_the_task_changes_nothing_it_keeps_and_says_so_in_its_log()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         h.Install(TallyTask());
         await h.StartAsync();
 
@@ -70,7 +70,7 @@ public sealed class DryRunAndSandboxTests
     [Fact]
     public async Task A_dry_run_asked_for_with_a_bad_value_is_refused()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         h.Install(TallyTask());
         await h.StartAsync();
         var (status, _) = await h.PostAsync("/api/v1/tasks/sample/dev/tally/run", ServerRole.Operator, new { dry_run = "yes" });
@@ -80,7 +80,7 @@ public sealed class DryRunAndSandboxTests
     [Fact]
     public async Task A_version_reaches_production_only_after_a_trial_run_when_the_administrator_requires_one_and_a_dry_run_is_not_one()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         var installed = h.Install(SamplePackage.Task("ok") with { Capabilities = [TaskCapabilities.DryRun] });
         await h.StartAsync();
         Assert.False((bool)(await h.GetAsync("/api/v1/settings")).Body!["require_trial_run"]!);
@@ -111,7 +111,7 @@ public sealed class DryRunAndSandboxTests
     [Fact]
     public async Task Only_an_administrator_sets_the_requirement()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         Assert.Equal(HttpStatusCode.Forbidden, (await h.CallAsync(HttpMethod.Put, "/api/v1/settings/require_trial_run", ServerRole.Operator, new { value = true })).Status);
     }

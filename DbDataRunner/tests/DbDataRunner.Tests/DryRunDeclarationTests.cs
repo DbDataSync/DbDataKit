@@ -19,7 +19,7 @@ public sealed class DryRunDeclarationTests
     [Fact]
     public async Task The_api_refuses_a_dry_run_of_a_task_that_does_not_declare_one_and_queues_one_of_a_task_that_does()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("plain"), Declared("checked"));
         await h.StartAsync();
 
@@ -41,7 +41,7 @@ public sealed class DryRunDeclarationTests
     [Fact]
     public async Task The_command_line_refuses_a_dry_run_of_a_task_that_does_not_declare_one()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("plain"), Declared("checked"));
 
         async Task<(int Exit, string Out, string Error)> Run(params string[] args)
@@ -65,7 +65,7 @@ public sealed class DryRunDeclarationTests
     [Fact]
     public async Task The_command_line_does_not_offer_a_dry_run_of_a_ddl_task_that_does_not_declare_one()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ddl") with { Capabilities = [TaskCapabilities.Ddl] });
 
         var (output, error) = (new StringWriter(), new StringWriter());

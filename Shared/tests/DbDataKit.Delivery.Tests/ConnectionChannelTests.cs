@@ -107,7 +107,7 @@ public sealed class ConnectionChannelTests : IDisposable
     [Fact]
     public async Task A_release_channel_with_no_binding_is_refused_to_the_caller_and_nothing_is_sent_anywhere()
     {
-        using var h = new DeliveryHarness(StateEngineIds.Postgres);
+        using var h = new DeliveryHarness();
         var prod = Listener();
         var connections = new FixedDeliveryConnections([Slack("slack-ops", $"http://127.0.0.1:{prod.Port}")]);
         var channels = TestConnections.Channels(TestConnections.Settings("""{"alerts": "slack-ops"}"""), connections, Secrets(), time: h.Clock);
@@ -125,7 +125,7 @@ public sealed class ConnectionChannelTests : IDisposable
     [Fact]
     public async Task A_star_binding_is_explicit_and_covers_the_release_channels_that_have_none_of_their_own()
     {
-        using var h = new DeliveryHarness(StateEngineIds.Postgres);
+        using var h = new DeliveryHarness();
         var prod = Listener();
         var sandbox = Listener();
         var connections = new FixedDeliveryConnections([Slack("slack-ops", $"http://127.0.0.1:{prod.Port}"), Slack("slack-sandbox", $"http://127.0.0.1:{sandbox.Port}")]);
@@ -140,7 +140,7 @@ public sealed class ConnectionChannelTests : IDisposable
     [Fact]
     public async Task An_edited_connection_is_used_by_the_next_message_and_a_missing_one_is_a_problem_the_message_reports_then_recovers()
     {
-        using var h = new DeliveryHarness(StateEngineIds.Postgres);
+        using var h = new DeliveryHarness();
         var first = Listener();
         var second = Listener();
         var connections = new FixedDeliveryConnections([Slack("slack-ops", $"http://127.0.0.1:{first.Port}")]);
@@ -172,7 +172,7 @@ public sealed class ConnectionChannelTests : IDisposable
     [Fact]
     public async Task A_connection_that_is_not_a_delivery_kind_is_a_problem_naming_what_it_needs()
     {
-        using var h = new DeliveryHarness(StateEngineIds.Postgres);
+        using var h = new DeliveryHarness();
         var api = TestConnections.Load("schema: connection/2\nkind: http\nname: crm\nendpoint: https://api.example.com/v1\n");
         var channels = TestConnections.Channels(TestConnections.Settings("""{"alerts": "crm"}"""), new FixedDeliveryConnections([api]), Secrets(), time: h.Clock);
         var resolution = channels.Resolve("alerts", null);
@@ -187,7 +187,7 @@ public sealed class ConnectionChannelTests : IDisposable
     [Fact]
     public async Task A_limit_per_minute_is_kept_per_connection_so_a_test_never_uses_up_prods()
     {
-        using var h = new DeliveryHarness(StateEngineIds.Postgres);
+        using var h = new DeliveryHarness();
         var prod = Listener();
         var sandbox = Listener();
         var connections = new FixedDeliveryConnections([Slack("slack-ops", $"http://127.0.0.1:{prod.Port}"), Slack("slack-sandbox", $"http://127.0.0.1:{sandbox.Port}")]);
@@ -208,7 +208,7 @@ public sealed class ConnectionChannelTests : IDisposable
     [Fact]
     public async Task Mail_is_sent_through_a_smtp_connection_with_both_bodies()
     {
-        using var h = new DeliveryHarness(StateEngineIds.Postgres);
+        using var h = new DeliveryHarness();
         using var server = new FakeSmtpServer();
         var connection = TestConnections.Load($"schema: connection/2\nkind: smtp\nname: smtp-main\nsmtp:\n  host: 127.0.0.1\n  port: {server.Port}\n  tls: none\n  sender: \"DbData <noreply@example.com>\"\n");
         var channels = TestConnections.Channels(TestConnections.Settings("""{"mail": "smtp-main"}"""), new FixedDeliveryConnections([connection]), new MapResolver(new() { ["secret:mail/password"] = "s3cr3t-pw" }), time: h.Clock);
@@ -225,7 +225,7 @@ public sealed class ConnectionChannelTests : IDisposable
     [Fact]
     public async Task A_signed_webhook_connection_signs_with_its_shared_secret_and_the_header_it_names()
     {
-        using var h = new DeliveryHarness(StateEngineIds.Postgres);
+        using var h = new DeliveryHarness();
         var http = Listener();
         var connection = TestConnections.Load($"schema: connection/2\nkind: http\nname: erp-hook\nendpoint: \"http://127.0.0.1:{http.Port}/in/{{id}}\"\nendpoint_secrets: {{ id: \"secret:hooks/u\" }}\nwebhook: {{ format: signed, allow_private: [ 127.0.0.1 ] }}\nsign_in: {{ method: signed_webhook, key_secret: \"secret:hooks/signing\", name: X-Erp-Signature }}\n");
         var channels = TestConnections.Channels(TestConnections.Settings("""{"erp": "erp-hook"}"""), new FixedDeliveryConnections([connection]), new MapResolver(new() { ["secret:hooks/u"] = "abc", ["secret:hooks/signing"] = "shared-secret" }), time: h.Clock);
@@ -253,7 +253,7 @@ public sealed class ConnectionChannelTests : IDisposable
     [InlineData("body-echo-5xx")]
     public async Task No_secret_part_of_the_address_is_in_the_failure_the_row_or_the_log(string failure)
     {
-        using var h = new DeliveryHarness(StateEngineIds.Postgres);
+        using var h = new DeliveryHarness();
         using var unanswered = DbDataKit.Testing.TestPorts.Unanswered(out var closedPort);
         var http = failure switch
         {
@@ -312,7 +312,7 @@ public sealed class ConnectionChannelTests : IDisposable
     [Fact]
     public async Task The_sent_words_name_the_host_never_the_address_and_the_composed_address_is_used_only_in_the_call()
     {
-        using var h = new DeliveryHarness(StateEngineIds.Postgres);
+        using var h = new DeliveryHarness();
         var http = Listener(seen => (200, "ok " + seen.Path, null));
         var scrubber = new SecretScrubber();
         var channels = TestConnections.Channels(TestConnections.Settings("""{"alerts": "slack-ops"}"""), new FixedDeliveryConnections([Slack("slack-ops", $"http://127.0.0.1:{http.Port}")]), Secrets(), scrubber, h.Clock);

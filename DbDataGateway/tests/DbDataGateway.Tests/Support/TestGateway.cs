@@ -5,14 +5,14 @@ using DbDataKit.State;
 using DbDataKit.Testing.State;
 using Microsoft.AspNetCore.Builder;
 
-[assembly: AssemblyFixture(typeof(TestRunStates))]
+[assembly: AssemblyFixture(typeof(TestFolderStates))]
 
 namespace DbDataGateway.Tests.Support;
 
 /// <summary>
 /// Builds the gateway host the way <see cref="GatewayHost.Build"/> does, on a PostgreSQL state of the test's own when nothing in the test's
 /// settings (arguments, configuration files, environment, the test's own configuration) names a state engine. The database belongs to the
-/// gateway's data directory for the whole run (<see cref="TestRunStates"/>), so an instance started again on the same directory finds what the first
+/// gateway's data directory for the whole run (<see cref="TestFolderStates"/>), so an instance started again on the same directory finds what the first
 /// one wrote, and two instances on one directory share it as a group's state. A test that names an engine keeps it.
 /// </summary>
 public static class TestGateway
@@ -23,7 +23,7 @@ public static class TestGateway
         {
             configure?.Invoke(builder);
             if (!string.IsNullOrWhiteSpace(builder.Configuration[$"{GatewayOptions.SectionName}:State:Engine"])) return;
-            var database = TestRunStates.For(builder.Configuration[$"{GatewayOptions.SectionName}:DataDirectory"]);
+            var database = TestFolderStates.For(builder.Configuration[$"{GatewayOptions.SectionName}:DataDirectory"]);
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 [$"{GatewayOptions.SectionName}:State:Engine"] = database.Engine,
@@ -37,12 +37,12 @@ public static class TestGateway
     /// apart from a host: to read what a host wrote, or to test a store over the gateway's state.
     /// </summary>
     public static StateDatabase StateOf(string dataDirectory, TimeProvider? time = null) =>
-        GatewayState.Open(dataDirectory, TestRunStates.For(dataDirectory).ResolvedSettings, time: time);
+        GatewayState.Open(dataDirectory, TestFolderStates.For(dataDirectory).ResolvedSettings, time: time);
 
     /// <summary>The arguments that name the state of the gateway on <paramref name="dataDirectory"/>, for <c>server run</c> on the command line.</summary>
     public static string[] StateArguments(string dataDirectory)
     {
-        var database = TestRunStates.For(dataDirectory);
+        var database = TestFolderStates.For(dataDirectory);
         return [$"--{GatewayOptions.SectionName}:State:Engine={database.Engine}", $"--{GatewayOptions.SectionName}:State:Connection={database.Connection}"];
     }
 
@@ -58,9 +58,9 @@ public static class TestGateway
         var text = File.Exists(file) ? File.ReadAllText(file) : "";
         if (text.StartsWith("state:", StringComparison.Ordinal) || text.Contains("\nstate:", StringComparison.Ordinal)) return;   // written already
         if (text.Length > 0 && !text.EndsWith('\n')) text += "\n";
-        File.WriteAllText(file, text + TestRunStates.For(dataDirectory).Yaml);
+        File.WriteAllText(file, text + TestFolderStates.For(dataDirectory).Yaml);
     }
 
     /// <summary>The settings of the state of the gateway on <paramref name="dataDirectory"/> (the password as an <c>env:</c> reference), for a command or a host given them.</summary>
-    public static StateSettings SettingsOf(string dataDirectory) => TestRunStates.For(dataDirectory).Settings;
+    public static StateSettings SettingsOf(string dataDirectory) => TestFolderStates.For(dataDirectory).Settings;
 }

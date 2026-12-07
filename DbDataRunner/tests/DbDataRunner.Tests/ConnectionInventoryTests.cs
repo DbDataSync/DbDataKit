@@ -33,7 +33,7 @@ public sealed class ConnectionInventoryTests
         Environment.SetEnvironmentVariable("DBDATAKIT_TEST_E23_ERP_PASSWORD", secretValue);
         try
         {
-            await using var h = new RunnerHarness(StateEngineIds.Postgres);
+            await using var h = new RunnerHarness();
             await Activate(h, bind: true);
             await h.StartAsync();
 
@@ -64,7 +64,7 @@ public sealed class ConnectionInventoryTests
     [Fact]
     public async Task A_package_without_bindings_reports_no_connection_and_a_caller_without_a_token_is_refused()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         await Activate(h, bind: false);
         await h.StartAsync();
 
@@ -88,7 +88,7 @@ public sealed class ConnectionInventoryTests
         Environment.SetEnvironmentVariable(Variable, Value);
         try
         {
-            await using var h = new RunnerHarness(StateEngineIds.Postgres);
+            await using var h = new RunnerHarness();
             await Activate(h, bind: false);
             var yaml = Db("erp", "sql01", "Erp");
             var copies = new ConnectionCopies(h.State);
@@ -129,7 +129,7 @@ public sealed class ConnectionInventoryTests
     [Fact]
     public async Task A_file_of_the_runners_own_answers_before_a_copy_is_listed_even_when_nothing_is_bound_and_a_name_with_nothing_behind_it_is_unknown()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         await Activate(h, bind: false);
         new ConnectionCopies(h.State).Put("erp", "database", Db("erp", "console-host", "Erp"), "console:admin");
         System.IO.Directory.CreateDirectory(Path.Combine(h.Directory, "connections"));

@@ -3,6 +3,7 @@
     <Using Include="Xunit" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Npgsql" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.State\DbDataKit.Testing.State.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.ReportCatalogs\DbDataKit.ReportCatalogs.csproj" />
     <!-- the registry sink is tested on the state database of every engine, as the views kinds are -->
     <ProjectReference Include="..\..\src\DbDataKit.ReportCatalogs.Runner\DbDataKit.ReportCatalogs.Runner.csproj" />

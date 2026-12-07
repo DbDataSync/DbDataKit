@@ -77,7 +77,7 @@ public sealed class CliGrammarTests
             Assert.Equal(0, before.Exit);
             Assert.Contains("not created yet", before.Out);
             Assert.Contains("serving", before.Out);   // the gateway's own module
-            Assert.Equal(0L, TestRunStates.For(directory).Tables("%"));
+            Assert.Equal(0L, TestFolderStates.For(directory).Tables("%"));
 
             TestGateway.StateOf(directory).OpenConnection().Dispose();
             var tested = await Run("state", "test", "--repo", directory);

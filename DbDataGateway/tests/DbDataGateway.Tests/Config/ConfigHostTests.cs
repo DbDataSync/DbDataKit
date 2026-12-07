@@ -314,7 +314,7 @@ public sealed class ConfigStartupTests
         var run = Cli.RunAsync(["server", "run", "--repo", dir, "--Gateway:FlightSql:Listen=http://127.0.0.1:0", "--Gateway:Public:Listen=https://127.0.0.1:0", "--Gateway:Tls:Mode=None", "--Gateway:Management:Enabled=false", .. TestGateway.StateArguments(dir)],
             new DbDataKit.Cli.CliContext(TextWriter.Null, TextWriter.Null, TextReader.Null, stop.Token));
         var logs = Path.Combine(SuiteServices.LogsRootFor(SuiteServices.Gateway, dir), SuiteServices.Gateway.LogFolder);
-        var state = TestRunStates.For(dir);
+        var state = TestFolderStates.For(dir);
         var file = SuiteServices.Gateway.FailureFileIn(SuiteServices.LogsRootFor(SuiteServices.Gateway, dir));
 
         var deadline = DateTime.UtcNow.AddSeconds(90);

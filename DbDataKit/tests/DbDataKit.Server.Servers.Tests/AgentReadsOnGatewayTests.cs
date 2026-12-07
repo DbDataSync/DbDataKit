@@ -86,7 +86,7 @@ public sealed class AgentReadsOnGatewayTests : IAsyncLifetime
     /// <summary>The Gateway's record of an operation's calls, oldest first, read from its state as the management audit wrote it.</summary>
     private List<AuditEntry> GatewayRecord(string command)
     {
-        var state = TestRunStates.For(gatewayDirectory).Open([AuditModule.Module], new StateScope(Group: "main", Service: "dbdatagateway"));
+        var state = TestFolderStates.For(gatewayDirectory).Open([AuditModule.Module], new StateScope(Group: "main", Service: "dbdatagateway"));
         var json = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
         var entries = new AuditLog(state, "dbdatagateway").Read(new AuditQuery(ServiceId: "dbdatagateway", VerbPrefix: "management.", Limit: 1000))
             .Select(r => System.Text.Json.JsonSerializer.Deserialize<AuditEntry>(r.Entry.Detail!, json)!).Where(e => e.Command == command).ToList();

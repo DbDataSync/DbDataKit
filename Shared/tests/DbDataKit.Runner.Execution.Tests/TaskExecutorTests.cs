@@ -440,7 +440,7 @@ public sealed class TaskExecutorTests
     public async Task An_executable_that_exits_nonzero_is_process_exited_and_gets_its_arguments_and_the_task_name()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the sample executables are shell scripts");
-        using var h = new ExecutorHarness(Engine.Default);
+        using var h = new ExecutorHarness();
         var failing = await h.ScriptRequest("exit3.sh");
         var failed = await h.Executor.RunAsync(failing);
         Assert.Equal(TaskFailureKind.ProcessExited, failed.End.Failure!.Kind);
@@ -458,7 +458,7 @@ public sealed class TaskExecutorTests
     public async Task A_run_asked_for_by_hand_gives_the_task_who_asked_in_its_environment_and_a_run_nobody_asked_for_gives_it_nothing()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the sample executables are shell scripts");
-        using var h = new ExecutorHarness(Engine.Default);
+        using var h = new ExecutorHarness();
         var request = await h.ScriptRequest("args.sh", "second");
         request = request with { Launch = request.Launch with { Args = ["{package}/args.sh", "first"] }, Entry = new TaskEntry(Args: ["second"]) };
 
@@ -476,7 +476,7 @@ public sealed class TaskExecutorTests
     public async Task A_definition_run_by_a_runtime_starts_the_runtimes_command_in_the_definitions_directory_with_both_directories_in_the_environment()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the sample executables are shell scripts");
-        using var h = new ExecutorHarness(Engine.Default);
+        using var h = new ExecutorHarness();
         var runtime = await PackageFixture.ScriptPackage();
         var definition = await h.SampleRequest("anything");
         var request = definition with
@@ -500,7 +500,7 @@ public sealed class TaskExecutorTests
     public async Task A_runtime_gets_an_extraction_directory_of_its_version_outside_every_view_and_a_package_that_runs_itself_gets_none()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the sample executables are shell scripts");
-        using var h = new ExecutorHarness(Engine.Default);
+        using var h = new ExecutorHarness();
         var runtime = await PackageFixture.ScriptPackage();
         var definition = await h.SampleRequest("anything");
         var request = definition with
@@ -529,7 +529,7 @@ public sealed class TaskExecutorTests
     [Fact]
     public async Task A_task_the_package_does_not_have_is_a_host_failure_with_the_reason_in_the_log()
     {
-        using var h = new ExecutorHarness(Engine.Default);
+        using var h = new ExecutorHarness();
         var request = await h.SampleRequest("no-such-task");
 
         var result = await h.Executor.RunAsync(request);
@@ -542,7 +542,7 @@ public sealed class TaskExecutorTests
     [Fact]
     public async Task A_task_host_that_cannot_be_found_is_a_failed_run_not_a_crash_and_the_record_is_finished()
     {
-        using var h = new ExecutorHarness(Engine.Default);
+        using var h = new ExecutorHarness();
         var executor = new TaskExecutor(h.Database, h.Host, new TaskExecutorOptions { DataDirectory = h.DataDirectory, TaskHostPath = Path.Combine(h.DataDirectory, "missing.dll") });
         var request = await h.SampleRequest("ok");
 
@@ -559,7 +559,7 @@ public sealed class TaskExecutorTests
     [Fact]
     public async Task A_request_that_is_wrong_is_refused_before_any_run_is_recorded()
     {
-        using var h = new ExecutorHarness(Engine.Default);
+        using var h = new ExecutorHarness();
         var request = (await h.SampleRequest("ok")) with { PackageDirectory = Path.Combine(h.DataDirectory, "nowhere"), Attempt = 0 };
 
         var thrown = await Assert.ThrowsAsync<ArgumentException>(() => h.Executor.RunAsync(request));
@@ -594,7 +594,7 @@ public sealed class TaskExecutorTests
     [Fact]
     public void Runs_left_running_by_a_dead_runner_are_marked_interrupted_and_their_scratch_is_removed()
     {
-        using var h = new ExecutorHarness(Engine.Default);
+        using var h = new ExecutorHarness();
         var dead = h.Runs.Start("sample/prod/ok", package: "sample", packageVersion: "0.9", channel: "prod", attempt: 1);
         var leftover = Path.Combine(h.ScratchRoot, "left-behind");
         Directory.CreateDirectory(leftover);
@@ -682,11 +682,6 @@ public sealed class TaskExecutorTests
             File.SetUnixFileMode(probe, UnixFileMode.UserRead | UnixFileMode.UserWrite);
             File.Delete(probe);
         }
-    }
-
-    private static class Engine
-    {
-        public const string Default = StateEngineIds.Postgres;
     }
 
     private sealed class ThrowingLogger : ILogger

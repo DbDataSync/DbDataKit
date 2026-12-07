@@ -4,22 +4,22 @@ using DbDataKit.Testing.State;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
-[assembly: AssemblyFixture(typeof(TestRunStates))]
+[assembly: AssemblyFixture(typeof(TestFolderStates))]
 
 namespace DbDataKit.Server;   // the parent namespace of both console test projects, which compile this one file
 
 /// <summary>
-/// The console and the identity host as the tests build them: on a PostgreSQL state of the test's own (<see cref="TestRunStates"/>, one database
+/// The console and the identity host as the tests build them: on a PostgreSQL state of the test's own (<see cref="TestFolderStates"/>, one database
 /// per directory for the whole run) when the test's settings name none, so a console started again on its directory, and a command run on it, find
 /// what it wrote. A test that names a state keeps it.
 /// </summary>
 public static class TestConsole
 {
     public static WebApplication Build(ConsoleSettings settings, X509Certificate2 certificate, Action<string> log, string? webRoot = null, Action<IServiceCollection>? configure = null) =>
-        ConsoleHost.Build(settings.State is null ? settings with { State = TestRunStates.For(settings.Directory).Settings } : settings, certificate, log, webRoot, configure);
+        ConsoleHost.Build(settings.State is null ? settings with { State = TestFolderStates.For(settings.Directory).Settings } : settings, certificate, log, webRoot, configure);
 
     public static WebApplication Build(IdentityHostSettings settings, X509Certificate2 certificate, Action<string> log, Action<IServiceCollection>? configure = null) =>
-        IdentityHost.Build(settings.State is null ? settings with { State = TestRunStates.For(settings.Directory).Settings } : settings, certificate, log, configure);
+        IdentityHost.Build(settings.State is null ? settings with { State = TestFolderStates.For(settings.Directory).Settings } : settings, certificate, log, configure);
 
     /// <summary>
     /// A Workspace server in this process, on the database of its directory when neither its settings nor its <c>server.yaml</c> name a state: the
@@ -33,7 +33,7 @@ public static class TestConsole
         if (named is null || named.IsSqlite)
         {
             System.IO.Directory.CreateDirectory(settings.Directory);
-            named = TestRunStates.For(settings.Directory).Settings;
+            named = TestFolderStates.For(settings.Directory).Settings;
             new StateSettingsWriter().Write(file, named);
         }
 
@@ -41,20 +41,20 @@ public static class TestConsole
     }
 
     /// <summary>The console's state in <paramref name="directory"/>, opened by <see cref="ConsoleState.Open"/> on the database <see cref="Build(ConsoleSettings, X509Certificate2, Action{string}, string?, Action{IServiceCollection}?)"/> names for it.</summary>
-    public static StateDatabase StateOf(string directory) => ConsoleState.Open(directory, TestRunStates.For(directory).ResolvedSettings);
+    public static StateDatabase StateOf(string directory) => ConsoleState.Open(directory, TestFolderStates.For(directory).ResolvedSettings);
 
     /// <summary>The identity host's state in <paramref name="directory"/>, on the database the identity host there uses.</summary>
-    public static StateDatabase IdentityStateOf(string directory) => IdentityHostState.Open(directory, TestRunStates.For(directory).ResolvedSettings);
+    public static StateDatabase IdentityStateOf(string directory) => IdentityHostState.Open(directory, TestFolderStates.For(directory).ResolvedSettings);
 
     /// <summary>The settings of the state of the console in <paramref name="directory"/> (the password as an <c>env:</c> reference).</summary>
-    public static StateSettings SettingsOf(string directory) => TestRunStates.For(directory).Settings;
+    public static StateSettings SettingsOf(string directory) => TestFolderStates.For(directory).Settings;
 
     /// <summary>
     /// An environment for the console's command line on <paramref name="directory"/>: the state variables name the database a console there uses,
     /// every other name is read from <paramref name="others"/> (unset when none).
     /// </summary>
     public static Func<string, string?> Environment(string directory, Func<string, string?>? others = null) =>
-        name => TestRunStates.For(directory).Environment(name, others);
+        name => TestFolderStates.For(directory).Environment(name, others);
 
     /// <summary>
     /// Runs the console's command line as <c>ConsoleCli.RunAsync</c> does, with the state variables of the directory <c>--repo</c> names
@@ -74,6 +74,6 @@ public static class TestConsole
         var file = ConsoleState.SettingsFileIn(directory);
         var text = File.Exists(file) ? File.ReadAllText(file) : "";
         if (text.Length > 0 && !text.EndsWith('\n')) text += "\n";
-        File.WriteAllText(file, text + TestRunStates.For(directory).Yaml);
+        File.WriteAllText(file, text + TestFolderStates.For(directory).Yaml);
     }
 }

@@ -13,7 +13,7 @@ public sealed class RunnerTelemetryTests
     public async Task A_task_start_and_its_run_are_counted_and_the_request_has_a_span()
     {
         using var capture = TelemetryCapture.Start();
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         File.WriteAllText(Path.Combine(h.Directory, "server.yaml"), "telemetry:\n  enabled: true\n  endpoint: http://127.0.0.1:1\n");
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();

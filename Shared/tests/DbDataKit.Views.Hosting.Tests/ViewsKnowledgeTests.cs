@@ -50,7 +50,7 @@ public sealed class ViewsKnowledgeTests : IDisposable
     [Fact]
     public async Task Our_published_dashboards_and_reports_render_as_generated_items_marked_with_the_catalog_views()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
+        await using var h = await ViewsHarness.StartAsync(engines);
         var views = new ViewsCatalog(h.Published, new ViewsOptions(), new StateViewsAudit(h.Audit));
         var items = await ReportCatalogKnowledge.RenderProviderAsync(views, "1", "prod");
         Assert.Equal(["generated:report-catalog:views/dashboard/sales", "generated:report-catalog:views/report/summary"], items.Select(i => i.Id).Order());
@@ -61,7 +61,7 @@ public sealed class ViewsKnowledgeTests : IDisposable
     [Fact]
     public async Task A_person_finds_only_the_documents_the_catalog_lists_for_them_and_an_unknown_person_none()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
+        await using var h = await ViewsHarness.StartAsync(engines);
         var (index, embeddings, catalog, views) = await IndexedAsync(h);
         var caller = new NothingCaller();
 
@@ -80,7 +80,7 @@ public sealed class ViewsKnowledgeTests : IDisposable
     [Fact]
     public async Task The_access_asks_the_catalog_for_a_document_and_never_for_a_folder_the_whole_catalog_or_another_catalog()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
+        await using var h = await ViewsHarness.StartAsync(engines);
         var views = new ViewsCatalog(h.Published, new ViewsOptions(), new StateViewsAudit(h.Audit));
         var access = Access(views, h, "all");
         Assert.True(await access.MayReadAsync(new KnowledgeSubject("report-catalog", ["views"], "item", "dashboard/sales")));

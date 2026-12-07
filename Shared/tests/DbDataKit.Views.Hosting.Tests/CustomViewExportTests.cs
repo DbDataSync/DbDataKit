@@ -112,7 +112,7 @@ public sealed class CustomViewExportTests : IDisposable
         var (print, files) = Bundles();
         var apps = new Apps(files);
         var exporter = new ChromiumExporter(TestBrowser.Settings());
-        var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres, exporter: exporter, pageAssets: print, customApps: apps);
+        var h = await ViewsHarness.StartAsync(engines, exporter: exporter, pageAssets: print, customApps: apps);
         h.Publisher.Publish(new PublishRequest("dashboard", "custom-board", board, "ada", "prod", PublishMode.Serve, [$"semantic-model:{ViewsHarness.Model}@1"]));
         h.Module.Refresh();
         return (h, exporter, apps);

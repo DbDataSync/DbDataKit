@@ -16,7 +16,7 @@ public sealed partial class ExecutorHarness : IDisposable
 
     private readonly ExecutionEngines _engines = new();
 
-    public ExecutorHarness(string engine, Action<ExecutorSettings>? configure = null)
+    public ExecutorHarness(string? engine = null, Action<ExecutorSettings>? configure = null)
     {
         Database = _engines.Open(engine);
         DataDirectory = Directory.CreateTempSubdirectory("dbdatakit-exec-data-").FullName;

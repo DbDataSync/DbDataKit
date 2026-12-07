@@ -67,7 +67,7 @@ public sealed class ConsoleCliTests : IDisposable
         Assert.Contains("not created yet", empty.Out);
         Assert.Contains("identity", empty.Out);
         // on a server engine the password is read through the console's secret store, which makes its folder; the state itself is not made
-        Assert.Equal(0L, TestRunStates.For(directory).Tables("%"));
+        Assert.Equal(0L, TestFolderStates.For(directory).Tables("%"));
         Assert.False(File.Exists(Path.Combine(directory, "state.db")));
 
         // after it: every module of the console at its version

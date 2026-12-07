@@ -19,7 +19,7 @@ public sealed class CheckpointSetApiTests
     [Fact]
     public async Task Parts_are_set_and_removed_from_the_version_read_the_rest_stay_and_the_change_is_audited_with_before_and_after()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
         var progress = new ProgressStore(h.State, new ProgressKey("sample", "dev", "ok"));
@@ -45,7 +45,7 @@ public sealed class CheckpointSetApiTests
     [Fact]
     public async Task A_stale_version_is_a_409_that_changes_nothing_an_item_that_does_not_exist_is_made_from_version_0_and_a_viewer_is_refused()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
         var progress = new ProgressStore(h.State, new ProgressKey("sample", "dev", "ok"));
@@ -67,7 +67,7 @@ public sealed class CheckpointSetApiTests
     [Fact]
     public async Task A_body_that_is_not_the_shape_is_refused_in_words()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
 
@@ -81,7 +81,7 @@ public sealed class CheckpointSetApiTests
     [Fact]
     public async Task The_paired_client_changes_parts_and_is_told_null_when_the_item_moved()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
         new ProgressStore(h.State, new ProgressKey("sample", "dev", "ok")).Advance("watermark", new Dictionary<string, ProgressValue> { ["position"] = ProgressValue.OfText("17") }, 0, itemKey: "k1");

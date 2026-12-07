@@ -42,7 +42,7 @@ public sealed class ConsoleOneAccountTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         Directory.CreateDirectory(root);
-        var db = TestRunStates.For(Path.Combine(root, "home")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
+        var db = TestFolderStates.For(Path.Combine(root, "home")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
         homeUsers = new IdentityUserStore(db);
         directory = new HomeDirectory(db);
         var clients = new OidcClients(db);
@@ -191,7 +191,7 @@ public sealed class ConsoleOneAccountTests : IAsyncLifetime
         Assert.Single(users.List());
 
         // the home gives the same address to a second person (its own unique key is bypassed here by writing the row as a stale one would be)
-        var homeState = TestRunStates.For(Path.Combine(root, "home")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
+        var homeState = TestFolderStates.For(Path.Combine(root, "home")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
         using (var connection = homeState.OpenConnection())
         {
             using var cmd = homeState.Command("identity", connection, "UPDATE {table:account} SET email_key = NULL WHERE id = $id;");

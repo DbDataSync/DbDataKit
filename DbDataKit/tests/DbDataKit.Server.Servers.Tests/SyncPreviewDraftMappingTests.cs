@@ -160,7 +160,7 @@ public sealed class SyncPreviewDraftMappingTests : IAsyncLifetime
 
         // the run's record keeps the mapping's text as an input
         var run = Guid.Parse((string)body["run_id"]!);
-        var state = TestRunStates.For(h.RunnerDirectory).Open(DbDataKit.Runner.RunnerNames.EngineModules, new StateScope(Group: "main", Service: DbDataKit.Runner.RunnerNames.ServiceId));
+        var state = TestFolderStates.For(h.RunnerDirectory).Open(DbDataKit.Runner.RunnerNames.EngineModules, new StateScope(Group: "main", Service: DbDataKit.Runner.RunnerNames.ServiceId));
         var item = new ModuleWorkQueueStore(state, DbDataKit.Runner.RunnerNames.EngineService).FindByRun(run);
         Assert.NotNull(item);
         var inputs = JsonNode.Parse(item.PayloadJson!)!["inputs"]!;

@@ -171,7 +171,7 @@ public sealed class RunnerCliTests : IDisposable
     [Fact]
     public async Task A_task_queued_from_the_command_line_is_run_by_a_server_on_the_same_state_and_listed_with_its_runs()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         h.Install(SamplePackage.Task("ok"));
         await h.StartAsync();
 

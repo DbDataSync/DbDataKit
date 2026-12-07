@@ -510,7 +510,7 @@ internal sealed class SyncOnRunner : IAsyncDisposable
     {
         try
         {
-            var state = TestRunStates.For(RunnerDirectory).Open(DbDataKit.Runner.RunnerNames.EngineModules, new StateScope(Group: "main", Service: DbDataKit.Runner.RunnerNames.ServiceId));
+            var state = TestFolderStates.For(RunnerDirectory).Open(DbDataKit.Runner.RunnerNames.EngineModules, new StateScope(Group: "main", Service: DbDataKit.Runner.RunnerNames.ServiceId));
             var runs = new RunStore(state, DbDataKit.Runner.RunnerNames.EngineService);
             var text = new System.Text.StringBuilder();
             foreach (var run in runs.Read(new RunQuery(Service: DbDataKit.Runner.RunnerNames.EngineService, JobId: $"{Package}/{Channel}/{task}", Limit: 3)))

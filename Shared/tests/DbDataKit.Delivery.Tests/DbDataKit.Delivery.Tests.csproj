@@ -4,6 +4,7 @@
     <PackageReference Include="Npgsql" />
     <PackageReference Include="JsonSchema.Net" />
     <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\DbDataKit.Testing.State\DbDataKit.Testing.State.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Delivery\DbDataKit.Delivery.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Testing.Ports\DbDataKit.Testing.Ports.csproj" />
     <ProjectReference Include="..\..\src\DbDataKit.Delivery.Runner\DbDataKit.Delivery.Runner.csproj" />

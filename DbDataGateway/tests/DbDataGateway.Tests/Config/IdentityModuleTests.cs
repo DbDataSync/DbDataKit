@@ -311,7 +311,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     public async Task The_management_api_administers_the_home_this_gateway_serves_and_says_so_when_it_serves_none()
     {
         // the same admin API as identity run's (13a U21), under the management API's prefix; the local channel's caller holds every role
-        var database = TestRunStates.For(Path.Combine(dataDirectory, "admin-test")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
+        var database = TestFolderStates.For(Path.Combine(dataDirectory, "admin-test")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
         Directory.CreateDirectory(dataDirectory);
         var configuration = new ConfigurationBuilder().Build();
         var served = new DbDataGateway.Server.Management.GatewayManagement(configuration, dataDirectory, "gateway-1", "test", identityAdmin: new IdentityAdminApi(database, "https://identity.example.invalid/"));
@@ -348,7 +348,7 @@ public sealed class IdentityModuleTests : IAsyncLifetime
     public async Task Attribute_mappings_are_made_listed_and_removed_through_the_management_api_by_an_administrator_only_and_every_change_is_audited()
     {
         // plan 33 UE15: a directory group gives its members an attribute value (plan 22a GP04); the admin API of the identity home, behind the management API's roles and audit
-        var database = TestRunStates.For(Path.Combine(dataDirectory, "attributes-test")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
+        var database = TestFolderStates.For(Path.Combine(dataDirectory, "attributes-test")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
         Directory.CreateDirectory(dataDirectory);
         var audit = new ListAudit();
         var served = new DbDataGateway.Server.Management.GatewayManagement(new ConfigurationBuilder().Build(), dataDirectory, "gateway-1", "test",

@@ -127,7 +127,7 @@ public sealed class ViewsUserDocumentsTests : IDisposable
     [Fact]
     public async Task Only_the_owner_changes_shares_restores_promotes_or_deletes_and_a_save_never_reaches_another_persons_document()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
+        await using var h = await ViewsHarness.StartAsync(engines);
         await h.SendAsync(HttpMethod.Put, Mine + "sales", "all", Save(Doc("Alice's")));
         await h.SendAsync(HttpMethod.Put, Mine + "sales/shares", "all", new JsonObject { ["grantees"] = new JsonArray("*") });
 
@@ -185,7 +185,7 @@ public sealed class ViewsUserDocumentsTests : IDisposable
     [Fact]
     public async Task A_document_the_checks_refuse_is_not_saved_and_the_words_are_a_publishes()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
+        await using var h = await ViewsHarness.StartAsync(engines);
         var bad = Doc();
         bad["widgets"]!["revenue"]!["encodings"]!["value"] = "orders.no_such_measure";
         var refused = await h.SendAsync(HttpMethod.Put, Mine + "sales", "all", Save(bad));
@@ -214,7 +214,7 @@ public sealed class ViewsUserDocumentsTests : IDisposable
     [Fact]
     public async Task A_report_is_a_document_of_its_own_and_promote_gives_a_file_the_loader_reads()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
+        await using var h = await ViewsHarness.StartAsync(engines);
         var report = await h.SendAsync(HttpMethod.Put, "/api/v1/my/reports/summary", "all", new JsonObject { ["text"] = ViewsHarness.Report() });
         Assert.Equal(200, report.Status);
         await h.SendAsync(HttpMethod.Put, Mine + "summary", "all", new JsonObject { ["text"] = ViewsHarness.Dashboard("Board") });
@@ -235,7 +235,7 @@ public sealed class ViewsUserDocumentsTests : IDisposable
     [Fact]
     public async Task Delete_removes_the_document_its_history_and_its_shares()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
+        await using var h = await ViewsHarness.StartAsync(engines);
         await h.SendAsync(HttpMethod.Put, Mine + "sales", "all", Save(Doc("one")));
         await h.SendAsync(HttpMethod.Put, Mine + "sales", "all", Save(Doc("two"), expected: 1));
         await h.SendAsync(HttpMethod.Put, Mine + "sales/shares", "all", new JsonObject { ["grantees"] = new JsonArray("*") });
@@ -253,7 +253,7 @@ public sealed class ViewsUserDocumentsTests : IDisposable
     [Fact]
     public async Task A_document_whose_model_went_away_is_still_opened_so_its_owner_can_mend_it_and_is_refused_in_words_when_drawn()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
+        await using var h = await ViewsHarness.StartAsync(engines);
         // stored behind the module's back: a text that passed when it was saved and does not now (the model it names is no longer served)
         h.UserViews.Save("u-all", "dashboard", "old", "Old", Doc("Old").ToJsonString().Replace("sales_catalog", "gone_model", StringComparison.Ordinal), "alice");
         var opened = await h.GetAsync(Mine + "old", "all");
@@ -269,7 +269,7 @@ public sealed class ViewsUserDocumentsTests : IDisposable
     [Fact]
     public async Task Every_call_is_audited_as_the_caller_with_the_owner_and_name_and_never_the_text()
     {
-        await using var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres);
+        await using var h = await ViewsHarness.StartAsync(engines);
         await h.SendAsync(HttpMethod.Put, Mine + "sales", "all", Save(Doc("A very particular title")));
         await h.SendAsync(HttpMethod.Put, Mine + "sales/shares", "all", new JsonObject { ["grantees"] = new JsonArray("group:analyst") });
         await h.SendAsync(HttpMethod.Post, Mine + "sales/render?owner=u-all", "west", new JsonObject());
@@ -295,7 +295,7 @@ public sealed class ViewsUserDocumentsTests : IDisposable
     [Fact]
     public async Task A_missing_token_is_401_an_apps_token_has_no_personal_documents_and_a_module_with_no_store_says_so()
     {
-        await using (var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres))
+        await using (var h = await ViewsHarness.StartAsync(engines))
         {
             Assert.Equal(401, (await h.GetAsync("/api/v1/my/views", null)).Status);
             Assert.Equal(401, (await h.GetAsync("/api/v1/my/views", "nobody")).Status);
@@ -306,7 +306,7 @@ public sealed class ViewsUserDocumentsTests : IDisposable
             Assert.Equal(403, (await h.GetAsync("/api/v1/my/views", "app-sales")).Status);
             Assert.Equal(["u-west/sales"], Names(await h.GetAsync("/api/v1/my/views", "west")));   // the app is wendy's, and still did not touch her documents
         }
-        await using (var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres, personalDocuments: false))
+        await using (var h = await ViewsHarness.StartAsync(engines, personalDocuments: false))
         {
             var none = await h.GetAsync("/api/v1/my/views", "all");
             Assert.Equal((404, "not_found"), (none.Status, Code(none)));

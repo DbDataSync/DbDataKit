@@ -54,7 +54,7 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
     {
         Directory.CreateDirectory(root);
         // the identity home
-        var db = TestRunStates.For(Path.Combine(root, "home")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
+        var db = TestFolderStates.For(Path.Combine(root, "home")).Open(DbDataKit.Identity.IdentityHomeState.Modules);
         var users = new IdentityUserStore(db);
         directory = new HomeDirectory(db);
         clients = new OidcClients(db);
@@ -393,7 +393,7 @@ public sealed class ConsoleFederationTests : IAsyncLifetime
         var (sessionA, _) = await SignIn(consoleA, ada.Id);
         // another account on this console holds an address the home now gives Ada, verified (plan 13a U16)
         appA.Services.GetRequiredService<IUserAccounts>().CreateUser("Local Lovelace", "ada.work@example.invalid", UserRole.Viewer, emailVerified: true);
-        new IdentityUserStore(TestRunStates.For(Path.Combine(root, "home")).Open(DbDataKit.Identity.IdentityHomeState.Modules)).SetVerifiedEmail(ada.Id, "ada.work@example.invalid");
+        new IdentityUserStore(TestFolderStates.For(Path.Combine(root, "home")).Open(DbDataKit.Identity.IdentityHomeState.Modules)).SetVerifiedEmail(ada.Id, "ada.work@example.invalid");
         Assert.Equal(HttpStatusCode.OK, await EchoStatus(consoleA, sessionA!, ServerAId));       // not before the interval
         clockA.Offset = PastTheInterval;
         Assert.Equal(HttpStatusCode.Unauthorized, await EchoStatus(consoleA, sessionA!, ServerAId));

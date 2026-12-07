@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Runner.Api;
 using DbDataKit.Runner.Client;
 using System.Net;
@@ -96,7 +97,7 @@ internal sealed class FakePackage(string name, Dictionary<string, byte[]> files,
 /// <summary>Plan 28a R16: the publish API of a real runner (HTTPS, a paired publisher, a console), on PostgreSQL and SQL Server.</summary>
 public sealed class PublishApiTests
 {
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => TestEngines.Servers;
 
     private static string Text(JsonNode? node, string key) => (string)node![key]!;
 
@@ -183,7 +184,7 @@ public sealed class PublishApiTests
     [Fact]
     public async Task A_file_past_the_size_cap_is_refused_and_not_kept()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres, maxArtifactBytes: 100);
+        await using var h = new RunnerHarness(maxArtifactBytes: 100);
         await h.StartAsync();
         using var publisher = await PublisherClient.PairAsync(h, "builder-a");
         var big = new byte[1000];
@@ -405,7 +406,7 @@ public sealed class PublishApiTests
     [Fact]
     public async Task Bindings_are_set_per_channel_by_the_publisher_who_owns_the_package_and_read_back()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         using var publisher = await PublisherClient.PairAsync(h, "builder-a");
         var package = FakePackage.Make("orders");
@@ -431,7 +432,7 @@ public sealed class PublishApiTests
     [Fact]
     public async Task A_read_slot_a_channel_leaves_unbound_reads_prods_binding_and_a_write_slot_is_refused_naming_slot_and_channel()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         using var publisher = await PublisherClient.PairAsync(h, "builder-a");
         var task = SamplePackage.Task("load") with { Connections = [new ConnectionSlot("source", "sqlserver", Access: SlotAccess.Read), new ConnectionSlot("target", "postgres")] };
@@ -462,7 +463,7 @@ public sealed class PublishApiTests
     [Fact]
     public async Task The_publishing_client_refuses_with_the_servers_reason_and_an_unpaired_server_needs_a_code()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         var manifest = SamplePackage.WriteManifest(SamplePackage.Manifest(SamplePackage.Task("ok")));
         var clientDir = Directory.CreateTempSubdirectory("dbdr-client-").FullName;
@@ -483,7 +484,7 @@ public sealed class PublishApiTests
     [Fact]
     public async Task Package_install_is_the_same_code_path_in_process_and_is_audited_as_an_install()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         var installed = h.Install(SamplePackage.Task("ok"));
         Assert.Equal(("sample", 1, true), (installed.Package, installed.Version, installed.Changed));
         Assert.Equal("1", TaskVersions(h, "sample"));
@@ -500,7 +501,7 @@ public sealed class PublishApiTests
     [Fact]
     public async Task One_runtime_installs_once_per_platform_side_by_side_without_a_version_clash_and_one_with_no_platform_is_refused_naming_what_to_do()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         var work = Directory.CreateTempSubdirectory("dbdr-runtime-").FullName;
         try
         {

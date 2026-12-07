@@ -1,3 +1,4 @@
+using DbDataKit.Testing.State;
 using DbDataKit.Runner.Api;
 using System.Net;
 using System.Text.Json;
@@ -17,9 +18,9 @@ namespace DbDataRunner.Tests;
 /// </summary>
 public sealed class StagingServerTests
 {
-    public static TheoryData<string> Engines => StateEngines.Engines;
+    public static TheoryData<string> Engines => TestEngines.Servers;
 
-    public static TheoryData<string> ServerEngines => [StateEngineIds.MsSql, StateEngineIds.Postgres];
+    public static TheoryData<string> ServerEngines => TestEngines.Servers;
 
     private const string Dev = "dev";
 
@@ -166,7 +167,7 @@ public sealed class StagingServerTests
     [Fact]
     public async Task A_staged_publish_alone_is_not_scheduled_and_the_default_mode_of_an_integration_is_stage()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         await h.StartAsync();
         using var publisher = await PublisherClient.PairAsync(h, "ci-1");
         var package = FakePackage.Make("fresh", "1", SamplePackage.Task("ok", TimeSpan.FromSeconds(1)));

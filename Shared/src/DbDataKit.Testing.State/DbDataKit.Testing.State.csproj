@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageId>DbDataKit.Testing.State</PackageId>
-    <Description>A state database of its own for each test, on the shared PostgreSQL or SQL Server the test environment names (DBDATAKIT_TEST_POSTGRES, DBDATAKIT_TEST_SQLSERVER), dropped when the test ends; the test is skipped when the engine is not named, or fails when DBDATAKIT_TEST_REQUIRE_* says it is required.</Description>
+    <Description>A state database of its own for each test, on the run's engine (DBDATAKIT_TEST_STATE_ENGINE: postgres, mssql or sqlite) or the one a test about engines asks for, named in settings and variables, reachable without a provider type, and dropped when the test ends.</Description>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3.extensibility.core" />

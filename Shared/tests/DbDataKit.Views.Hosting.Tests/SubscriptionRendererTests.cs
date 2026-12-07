@@ -69,7 +69,7 @@ public sealed class SubscriptionRendererTests : IDisposable
 
     private async Task<(ViewsHarness H, SubscriptionRenderer Renderer)> StartAsync(bool exporter = true, bool pictures = false)
     {
-        var h = await ViewsHarness.StartAsync(engines, StateEngineIds.Postgres, exporter: exporter ? new PageAsPdfExporter { MakesPictures = pictures } : null, pageAssets: exporter ? PageAssets() : null);
+        var h = await ViewsHarness.StartAsync(engines, exporter: exporter ? new PageAsPdfExporter { MakesPictures = pictures } : null, pageAssets: exporter ? PageAssets() : null);
         h.PublishDataBoard();
         // the table about the category alone cannot be answered: the host refuses it, so the widget is an error entry and the others render
         h.Host.Before = (_, request) => request.Text.Contains("category", StringComparison.Ordinal) && !request.Text.Contains("region", StringComparison.Ordinal)
@@ -222,7 +222,7 @@ public sealed class SubscriptionRendererTests : IDisposable
     {
         var (h, renderer) = await StartAsync();
         await using var _ = h;
-        var database = engines.Provision(StateEngineIds.Postgres).Open([DeliveryModule.Module], time: h.Clock);
+        var database = engines.Provision().Open([DeliveryModule.Module], time: h.Clock);
         var payloads = new PayloadStore(database);
         var channel = new Channel();
         var delivery = new DeliveryService(new DeliveryStore(database), payloads, new Channels(channel), DeliveryPolicy.Default, new SecretScrubber(), h.Clock, null, "sender");

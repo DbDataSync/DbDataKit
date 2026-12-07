@@ -68,7 +68,7 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
     public async Task A_listed_Gateway_is_told_and_the_same_Gateway_at_an_unlisted_address_is_refused_and_audited()
     {
         var (port, fingerprint) = await StartGatewayAsync();
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         ListOf(h).Save([$"https://127.0.0.1:{port}"]);
         var pairings = RunnerDataChanges.PairingsIn(h.Directory);
         pairings.Add(new GatewayPairing("listed", $"https://127.0.0.1:{port}", "gw", fingerprint, DateTimeOffset.UnixEpoch));
@@ -90,7 +90,7 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
     [Fact]
     public async Task The_groups_list_is_read_by_a_viewer_and_changed_by_an_administrator_who_confirms_a_list_that_cuts_off_a_connection()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         ListOf(h).Save(["https://api.nuget.org", "tcp://sql01.internal:5432"]);
         WriteConnection(h, "erp", "sql01.internal", 5432);
         await h.StartAsync();
@@ -143,7 +143,7 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
     [Fact]
     public async Task The_command_sets_the_groups_list_and_a_running_server_applies_it()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         h.Settings = h.Settings with { OutboundRefresh = TimeSpan.FromMilliseconds(200) };
         WriteConnection(h, "erp", "sql01.internal", 5432);
         await h.StartAsync();
@@ -197,20 +197,20 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
     [Fact]
     public async Task The_refresh_interval_comes_from_server_yaml()
     {
-        await using (var h = new RunnerHarness(StateEngineIds.Postgres))
+        await using (var h = new RunnerHarness())
         {
             await h.StartAsync();
             Assert.Equal(TimeSpan.FromSeconds(10), h.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<GroupOutboundRefresh>().Single().Interval);
         }
 
-        await using (var h = new RunnerHarness(StateEngineIds.Postgres))
+        await using (var h = new RunnerHarness())
         {
             File.WriteAllText(h.Settings.ServerYaml, "outbound_refresh_seconds: 45\n");
             await h.StartAsync();
             Assert.Equal(TimeSpan.FromSeconds(45), h.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<GroupOutboundRefresh>().Single().Interval);
         }
 
-        await using (var h = new RunnerHarness(StateEngineIds.Postgres))
+        await using (var h = new RunnerHarness())
         {
             File.WriteAllText(h.Settings.ServerYaml, "outbound_refresh_seconds: 0\n");
             var refused = Assert.Throws<OutboundSettingsException>(() => RunnerServer.Build(h.Settings, RunnerServer.Certificate(h.Directory), _ => { }, h.State));
@@ -223,13 +223,13 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
     [Fact]
     public async Task The_hosted_audit_and_handle_limits_come_from_server_yaml()
     {
-        await using (var h = new RunnerHarness(StateEngineIds.Postgres))
+        await using (var h = new RunnerHarness())
         {
             await h.StartAsync();
             Assert.Equal(DbDataKit.Runner.Connectors.HostedConnectionSettings.Default, h.Services.GetRequiredService<DbDataKit.Runner.Connectors.HostedConnectionSettings>());
         }
 
-        await using (var h = new RunnerHarness(StateEngineIds.Postgres))
+        await using (var h = new RunnerHarness())
         {
             File.WriteAllText(h.Settings.ServerYaml, "connections:\n  audit: refusals\n  max_connections: 4\n  max_data_handles: 128\n");
             await h.StartAsync();
@@ -239,7 +239,7 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
             Assert.Equal(128, hosted.Limits.Data);
         }
 
-        await using (var h = new RunnerHarness(StateEngineIds.Postgres))
+        await using (var h = new RunnerHarness())
         {
             File.WriteAllText(h.Settings.ServerYaml, "connections:\n  audit: some\n");
             var refused = Assert.Throws<DbDataKit.Runner.Connectors.HostedConnectionSettingsException>(() => RunnerServer.Build(h.Settings, RunnerServer.Certificate(h.Directory), _ => { }, h.State));
@@ -251,7 +251,7 @@ public sealed class RunnerOutboundTests : IAsyncDisposable
     [Fact]
     public async Task A_copy_of_a_connection_on_an_unlisted_host_is_refused_naming_it()
     {
-        await using var h = new RunnerHarness(StateEngineIds.Postgres);
+        await using var h = new RunnerHarness();
         ListOf(h).Save(["tcp://sql01.internal:5432"]);
         await h.StartAsync();
         var (refused, why) = await h.CallAsync(HttpMethod.Put, "/api/v1/connection-copies/dwh", ServerRole.Admin,

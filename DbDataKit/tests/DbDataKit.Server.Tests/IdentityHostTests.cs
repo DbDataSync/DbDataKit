@@ -177,7 +177,7 @@ public sealed class IdentityHostTests : IAsyncLifetime
     private static void Copy(string from, string to)
     {
         CopyFolder(from, to);
-        TestRunStates.Move(from, to);
+        TestFolderStates.Move(from, to);
     }
 
     private static void CopyFolder(string from, string to)
