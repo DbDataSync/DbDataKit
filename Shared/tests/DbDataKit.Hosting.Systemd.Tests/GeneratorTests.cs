@@ -22,12 +22,12 @@ public class GeneratorTests
     {
         Name = "dbdatagateway",
         Description = "DbDataGateway",
-        ExecStart = "/opt/dbdatagateway/current/DbDataGateway.Server --urls https://0.0.0.0:8443",
-        WorkingDirectory = "/opt/dbdatagateway/current",
+        ExecStart = "/opt/dbdatakit-gateway/current/DbDataGateway.Server --urls https://0.0.0.0:8443",
+        WorkingDirectory = "/opt/dbdatakit-gateway/current",
         StateDirectories = ["dbdatagateway"],
         ConfigurationDirectories = ["dbdatagateway"],
         LogsDirectories = ["dbdatagateway"],
-        LoadCredentials = new Dictionary<string, string> { ["pfx-password"] = "/etc/dbdatagateway/secrets/pfx-password", ["api-key"] = "/etc/dbdatagateway/secrets/api-key" },
+        LoadCredentials = new Dictionary<string, string> { ["pfx-password"] = "/etc/dbdatakit-gateway/secrets/pfx-password", ["api-key"] = "/etc/dbdatakit-gateway/secrets/api-key" },
         Environment = new Dictionary<string, string> { ["DOTNET_ENVIRONMENT"] = "Production" },
         WatchdogSec = TimeSpan.FromSeconds(30),
     };
@@ -101,7 +101,7 @@ public class GeneratorTests
     public void Unit_always_carries_the_hardening_baseline()
     {
         var text = SystemdUnitGenerator.Generate(Dynamic());
-        foreach (var line in new[] { "NoNewPrivileges=yes", "ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes", "Restart=on-failure", "DynamicUser=yes", "WatchdogSec=30", "LoadCredential=api-key:/etc/dbdatagateway/secrets/api-key" })
+        foreach (var line in new[] { "NoNewPrivileges=yes", "ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes", "Restart=on-failure", "DynamicUser=yes", "WatchdogSec=30", "LoadCredential=api-key:/etc/dbdatakit-gateway/secrets/api-key" })
         {
             Assert.Contains(line + "\n", text);
         }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The gateway's Linux release package: dbdatagateway-v<version>-linux-x64.zip, the program files at the zip root (dist/README.md).
+# The gateway's Linux release package: dbdatakit-gateway-v<version>-linux-x64.zip, the program files at the zip root (dist/README.md).
 #   DbDataGateway/scripts/package.sh <rid> <version> [outdir]      rid: linux-x64; outdir defaults to DbDataGateway/artifacts/dist
 # Framework-dependent, like the Runner's (it needs the .NET 10 runtime, `requiresDotnet` in dist.json). The Windows zip stays build/package.ps1 (self-contained, with the
 # 32-bit ODBC worker); this one carries no worker: `Bitness: x86` sources, Analysis Services and Windows password sign-in are Windows-only and a Linux server refuses
@@ -30,7 +30,7 @@ fi
 rm -f "$STAGE/web.config"
 cp LICENSE README.md "$STAGE/"
 
-zip="$OUT/dbdatagateway-v$VERSION-$RID.zip"
+zip="$OUT/dbdatakit-gateway-v$VERSION-$RID.zip"
 rm -f "$zip"
 (cd "$STAGE" && zip -qr "$zip" .)
 ls -l "$zip"

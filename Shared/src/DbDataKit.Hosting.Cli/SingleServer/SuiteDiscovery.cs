@@ -8,7 +8,7 @@ namespace DbDataKit.Hosting.Cli;
 /// <summary>
 /// The suite's programs installed beside <c>dbdatakit-console</c>. Every package puts each program in a folder of its own next to the console's: the zips and
 /// the Scoop package in a folder named for the service (<c>...\gateway\dbdatakit-gateway.exe</c> beside <c>...\console\dbdatakit-console.exe</c>), <c>install.sh</c>
-/// in a folder named for the product (<c>/opt/dbdatagateway/dbdatakit-gateway</c> beside <c>/opt/dbdatakit/dbdatakit-console</c>). A program in the console's own
+/// in a folder named for the release (<c>/opt/dbdatakit-gateway/dbdatakit-gateway</c> beside <c>/opt/dbdatakit-console/dbdatakit-console</c>). A program in the console's own
 /// folder is found too.
 /// Design: docs/install.md#setting-up-one-machine-or-inviting-another
 /// </summary>
@@ -27,7 +27,7 @@ public static class SuiteDiscovery
         if (parent is not null)
         {
             found.Add(Path.Combine(parent, service.DataFolder, file));
-            found.Add(Path.Combine(parent, service.Product, file));
+            found.Add(Path.Combine(parent, service.ReleaseName, file));
         }
         found.Add(Path.Combine(consoleFolder, file));
         return [.. found.Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)];

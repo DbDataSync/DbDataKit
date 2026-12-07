@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The console's release package for one platform: dbdatakit-v<version>-<rid>.zip, the program files at the zip root (dist/README.md).
+# The console's release package for one platform: dbdatakit-console-v<version>-<rid>.zip, the program files at the zip root (dist/README.md).
 #   DbDataKit/scripts/package.sh <rid> <version> [outdir]      rid: win-x64 or linux-x64; outdir defaults to DbDataKit/artifacts/dist
 # Framework-dependent (it needs the .NET 10 runtime, `requiresDotnet` in dist.json), so every platform builds on one Linux machine. The web app is built
 # into wwwroot by the publish unless SKIP_WEB=1 says Shared/web/console/dist is already built.
@@ -21,7 +21,7 @@ fi
 rm -f "$STAGE/web.config"
 cp ../LICENSE README.md "$STAGE/"
 
-zip="$OUT/dbdatakit-v$VERSION-$RID.zip"
+zip="$OUT/dbdatakit-console-v$VERSION-$RID.zip"
 rm -f "$zip"
 (cd "$STAGE" && zip -qr "$zip" .)
 ls -l "$zip"

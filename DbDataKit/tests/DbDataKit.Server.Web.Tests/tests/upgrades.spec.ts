@@ -17,9 +17,9 @@ const mirror = upgradeRunner.mirror
 const newest = '2099.1.1.1200'
 
 function release(version: string) {
-  const folder = path.join(mirror, 'dbdatarunner', `v${version}`)
+  const folder = path.join(mirror, 'dbdatakit-runner', `v${version}`)
   fs.mkdirSync(folder, { recursive: true })
-  const zip = path.join(folder, `dbdatarunner-v${version}-linux-x64.zip`)
+  const zip = path.join(folder, `dbdatakit-runner-v${version}-linux-x64.zip`)
   fs.writeFileSync(zip, `zip ${version}`)
   fs.writeFileSync(path.join(folder, 'SHA256SUMS'), `${crypto.createHash('sha256').update(fs.readFileSync(zip)).digest('hex')} *${path.basename(zip)}\n`)
 }

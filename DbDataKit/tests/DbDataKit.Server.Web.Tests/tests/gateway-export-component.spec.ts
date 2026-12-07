@@ -20,9 +20,9 @@ test('the PDF export component card says it is missing, shows a refused install,
   await page.route(`**/relay/${SERVER}/api/v1/views/export/install`, (route) => {
     installs.push(route.request().postDataJSON())
     if (next === 'refuse') {
-      state = { ...missing, install: { ...idle, state: 'failed', message: 'dbdatagateway-export-v1-linux-x64.zip does not match SHA256SUMS: its SHA-256 is aa and the release says bb. Nothing was installed.' } }
+      state = { ...missing, install: { ...idle, state: 'failed', message: 'dbdatakit-gateway-export-v1-linux-x64.zip does not match SHA256SUMS: its SHA-256 is aa and the release says bb. Nothing was installed.' } }
     } else if (next === 'run') {
-      state = { ...missing, install: { ...idle, state: 'running', step: 'downloading dbdatagateway-export-v1-linux-x64.zip', bytes: 100 * 1024 * 1024, total: 400 * 1024 * 1024 } }
+      state = { ...missing, install: { ...idle, state: 'running', step: 'downloading dbdatakit-gateway-export-v1-linux-x64.zip', bytes: 100 * 1024 * 1024, total: 400 * 1024 * 1024 } }
     } else {
       state = { ...missing, installed: true, whole: true, configured: true, release: '1', chromium: '156.0', fonts: '2', mode: 'pinned', summary: 'PDF export is installed.', install: { ...idle, state: 'done', message: 'Release 1 is installed. Restart the gateway to use it.', restart_needed: true } }
     }
@@ -47,7 +47,7 @@ test('the PDF export component card says it is missing, shows a refused install,
   next = 'run'
   await card.getByTestId('export-install').click()
   await expect(card).toHaveAttribute('data-state', 'running')
-  await expect(card.getByTestId('export-progress')).toContainText('downloading dbdatagateway-export-v1-linux-x64.zip')
+  await expect(card.getByTestId('export-progress')).toContainText('downloading dbdatakit-gateway-export-v1-linux-x64.zip')
   await expect(card.getByTestId('export-progress')).toContainText('100 MB of 400 MB')
   await expect(card.getByTestId('export-install')).toHaveCount(0)
   state = { ...state, install: { ...state.install, bytes: 300 * 1024 * 1024 } }

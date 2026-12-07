@@ -8,7 +8,7 @@ namespace DbDataKit.Hosting.Cli;
 /// A service of the suite found on this machine: its program and the data folder it runs on.
 /// </summary>
 /// <param name="Service">The service, as the suite's table names it.</param>
-/// <param name="Binary">The program the service runs (<c>C:\Program Files\DbDataKit\runner\dbdatakit-runner.exe</c>, <c>/opt/dbdatarunner/dbdatakit-runner</c>).</param>
+/// <param name="Binary">The program the service runs (<c>C:\Program Files\DbDataKit\runner\dbdatakit-runner.exe</c>, <c>/opt/dbdatakit-runner/dbdatakit-runner</c>).</param>
 /// <param name="DataFolder">The service's data folder (<c>C:\ProgramData\DbDataKit\runner</c>).</param>
 /// <param name="NamedDataFolder">The folder is not the one the service finds by itself, so the Gateway's command line names it too.</param>
 public sealed record SetupMember(SuiteService Service, string Binary, string DataFolder, bool NamedDataFolder = false)
@@ -27,7 +27,7 @@ public sealed record SuiteRegistration(SetupMember Member, ServiceCommandContext
             namedDataFolder: member.NamedDataFolder);
         var spec = ServiceCommand.InstallSpec(context, skipFolderPermissionsCheck: skipFolderPermissionsCheck);
         // a unit is only written on Linux; elsewhere it names the program where install.sh puts it
-        var executable = member.Binary.StartsWith('/') ? member.Binary : $"/opt/{member.Service.Product}/{member.Service.Program}";
+        var executable = member.Binary.StartsWith('/') ? member.Binary : $"/opt/{member.Service.ReleaseName}/{member.Service.Program}";
         var unit = SuiteServiceRegistration.UnitOptions(member.Service, executable, extraArguments: skipFolderPermissionsCheck ? [FolderPermissions.Flag] : null);
         return new SuiteRegistration(member, context, spec, unit, skipFolderPermissionsCheck);
     }

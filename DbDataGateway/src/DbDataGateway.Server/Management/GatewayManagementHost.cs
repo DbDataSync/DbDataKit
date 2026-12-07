@@ -292,7 +292,7 @@ public static class GatewayManagementHost
         (joinTarget.State, joinTarget.Clients, joinTarget.InstanceId) = (state, clients, instanceId);
 
         // the server upgrades itself when the console says so (plan 24a UC09); its own route wins over the catch-all below
-        DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, "dbdatagateway", GatewayHost.Version, GatewayHost.RegistrationName, GatewayListeners.Parsed(options.Management.Listen).FirstOrDefault()?.Port ?? 0, audit, () => [.. clients.All().Select(c => new DbDataKit.Upgrade.PeerGeneration(c.Name, c.Generation))]);
+        DbDataKit.Upgrade.UpgradeSetup.MapUpgrade(app, DbDataKit.Hosting.Startup.SuiteServices.Gateway.ReleaseName, GatewayHost.Version, GatewayHost.RegistrationName, GatewayListeners.Parsed(options.Management.Listen).FirstOrDefault()?.Port ?? 0, audit, () => [.. clients.All().Select(c => new DbDataKit.Upgrade.PeerGeneration(c.Name, c.Generation))]);
         // the shared publish API's uploads (plan 30 PB02): streamed, so they are not the JSON calls below
         var definitionsApi = new DbDataGateway.Server.Management.GatewayDefinitionsManagement(state, audit);
         app.MapMethods($"{GatewayManagement.Prefix}/artifacts/{{sha256}}", ["HEAD", "GET", "PUT"], async (string sha256, HttpContext context) =>

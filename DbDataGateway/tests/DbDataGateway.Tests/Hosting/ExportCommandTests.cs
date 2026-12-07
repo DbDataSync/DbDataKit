@@ -94,7 +94,7 @@ public sealed class ExportCommandTests : IDisposable
         File.WriteAllText(GatewayConfigFile.PathIn(data), "schemaVersion: 2\n");
         var run = await Run("export", "install", "--source", release.Folder, "--version", FakeExportRelease.Version, "--repo", data);
         Assert.Equal(1, run.Exit);
-        Assert.Contains($"dbdatagateway-export-v{FakeExportRelease.Version}-{release.Rid}.zip", run.Json!["errors"]!.ToJsonString());
+        Assert.Contains($"dbdatakit-gateway-export-v{FakeExportRelease.Version}-{release.Rid}.zip", run.Json!["errors"]!.ToJsonString());
         Assert.Equal("schemaVersion: 2\n", File.ReadAllText(GatewayConfigFile.PathIn(data)));
         Assert.False(Directory.Exists(Path.Combine(data, "export-component")));
     }

@@ -102,7 +102,7 @@ public sealed partial class ManagementTests
             Assert.Equal(HttpStatusCode.Accepted, (await ExportAsync(admin, HttpMethod.Post, "/install", new { version = FakeExportRelease.Version })).Status);
             var done = await WaitForInstallAsync(admin);
             Assert.Equal("failed", (string)done["install"]!["state"]!);
-            Assert.Contains($"dbdatagateway-export-v{FakeExportRelease.Version}-{release.Rid}.zip", (string)done["install"]!["message"]!);
+            Assert.Contains($"dbdatakit-gateway-export-v{FakeExportRelease.Version}-{release.Rid}.zip", (string)done["install"]!["message"]!);
             Assert.False((bool)done["installed"]!);
             Assert.Equal(before, File.ReadAllText(ServerFile));
             Assert.Contains(ConfigTestSupport.AuditEntries(dataDirectory).Select(e => e.ToJsonString()), e => e.Contains("export.install", StringComparison.Ordinal) && e.Contains("failed", StringComparison.Ordinal));

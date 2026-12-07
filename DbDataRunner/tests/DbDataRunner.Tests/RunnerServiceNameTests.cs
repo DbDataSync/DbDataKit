@@ -29,9 +29,9 @@ public sealed class RunnerServiceNameTests
         Assert.Equal("DbDataRunner", context.DisplayName);
         Assert.Equal(SuiteServices.Runner.Description, context.Description);
         Assert.Same(SuiteServices.Runner, context.StartupService);
-        Assert.Equal(SuiteServices.Runner.Description, RunnerService.UnitOptions("dbdatakit-runner", "/opt/dbdatarunner/dbdatakit-runner").Description);
+        Assert.Equal(SuiteServices.Runner.Description, RunnerService.UnitOptions("dbdatakit-runner", "/opt/dbdatakit-runner/dbdatakit-runner").Description);
         // the unit runs as the system user install.sh --system makes, and systemd makes its data and logs folders for it, closed to other users
-        var unit = DbDataKit.Hosting.Systemd.SystemdUnitGenerator.Generate(RunnerService.UnitOptions("dbdatakit-runner", "/opt/dbdatarunner/dbdatakit-runner"));
+        var unit = DbDataKit.Hosting.Systemd.SystemdUnitGenerator.Generate(RunnerService.UnitOptions("dbdatakit-runner", "/opt/dbdatakit-runner/dbdatakit-runner"));
         foreach (var line in new[] { "User=dbdatakit-runner", "Group=dbdatakit", "StateDirectory=dbdatakit/runner", "StateDirectoryMode=0700", "LogsDirectory=dbdatakit/dbdatakit-runner", "LogsDirectoryMode=0700" })
             Assert.Contains("\n" + line + "\n", unit);
         Assert.DoesNotContain("DynamicUser", unit);

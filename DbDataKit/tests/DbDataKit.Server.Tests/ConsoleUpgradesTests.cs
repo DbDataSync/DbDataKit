@@ -66,6 +66,16 @@ public sealed class ConsoleUpgradesTests : IAsyncLifetime
             File.WriteAllText(Path.Combine(folder, "release.json"), $"{{\"schema\":\"release/1\",\"product\":\"{product}\",\"version\":\"{version}\",\"channel\":\"stable\",\"schemaVersions\":{{\"generation\":{g}}}}}");
     }
 
+    [Theory]
+    [InlineData("dbdatakit", "dbdatakit-console")]
+    [InlineData("dbdatagateway", "dbdatakit-gateway")]
+    [InlineData("dbdatarunner", "dbdatakit-runner")]
+    [InlineData("dbdataworkspace", "dbdatakit-workspace")]
+    [InlineData("dbdatabuild", "dbdatabuild")]
+    [InlineData("fake-server", "fake-server")]
+    public void A_suite_service_is_looked_up_in_the_feed_under_its_programs_name_and_any_other_product_under_its_own(string product, string release) =>
+        Assert.Equal(release, ConsoleUpgrades.ReleaseName(product));
+
     [Fact]
     public async Task A_mirror_folder_works_offline_and_the_server_is_shown_with_its_current_and_newest_version()
     {

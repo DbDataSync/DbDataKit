@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-  Publishes the gateway and zips it as dbdatagateway-v<version>-win-x64.zip (the standard release package name, dist/README.md) with a SHA256SUMS file beside it.
+  Publishes the gateway and zips it as dbdatakit-gateway-v<version>-win-x64.zip (the standard release package name, dist/README.md) with a SHA256SUMS file beside it.
 .EXAMPLE
-  ./build/package.ps1 -Version 1.2.3     # -> artifacts/release/dbdatagateway-v1.2.3-win-x64.zip
+  ./build/package.ps1 -Version 1.2.3     # -> artifacts/release/dbdatakit-gateway-v1.2.3-win-x64.zip
 #>
 param(
   [Parameter(Mandatory)][string]$Version,
@@ -25,7 +25,7 @@ Copy-Item (Join-Path $root 'README.md'), (Join-Path $root 'LICENSE') $stage
 if (-not (Test-Path (Join-Path $stage 'duckdb.dll'))) { throw 'duckdb.dll is not in the published folder: the DuckDB engine would be missing from the package.' }
 
 New-Item -ItemType Directory -Force -Path $Output | Out-Null
-$zip = Join-Path $Output "dbdatagateway-v$Version-win-x64.zip"
+$zip = Join-Path $Output "dbdatakit-gateway-v$Version-win-x64.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 # Zip the folder's contents (not the folder itself) so the installers extract straight into the install directory.
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip

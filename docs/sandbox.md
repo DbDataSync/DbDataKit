@@ -209,7 +209,7 @@ A service on the host leaves out `socket` and `root`. A service in a container n
 stops the start, naming the file:
 
 ```
-/etc/dbdatarunner/server.yaml: 'sandbox.missing: yes' is not a value of the setting; it takes 'refuse' or 'allow'.
+/var/lib/dbdatakit/runner/server.yaml: 'sandbox.missing: yes' is not a value of the setting; it takes 'refuse' or 'allow'.
 ```
 
 ## When no sandbox answers

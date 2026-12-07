@@ -25,7 +25,7 @@ public class WindowsServiceAccountsTests
     [InlineData("\"C:\\ProgramData\\DbDataKit\\bin\\1\\gateway\\dbdatakit-gateway.exe\" server run", "C:\\ProgramData\\DbDataKit\\gateway", true)]
     [InlineData("\"C:\\ProgramData\\DbDataKit\\bin\\1\\gateway\\dbdatakit-gateway.exe\" server run", "c:\\programdata\\dbdatakit\\gateway\\", true)]
     [InlineData("\"C:\\ProgramData\\DbDataKit\\bin\\1\\gateway\\dbdatakit-gateway.exe\" server run", "C:\\ProgramData\\DbDataKit\\server", false)]
-    [InlineData("C:\\Program Files\\DbDataGateway\\dbdatakit-gateway.exe server run", "C:\\ProgramData\\DbDataKit\\gateway", true)]
+    [InlineData("C:\\Program Files\\dbdatakit-gateway\\dbdatakit-gateway.exe server run", "C:\\ProgramData\\DbDataKit\\gateway", true)]
     // a folder on the command line decides alone
     [InlineData("\"C:\\x\\dbdatakit-gateway.exe\" server run --Gateway:DataDirectory=D:\\gw", "C:\\ProgramData\\DbDataKit\\gateway", false)]
     [InlineData("\"C:\\x\\dbdatakit-gateway.exe\" server run --Gateway:DataDirectory=D:\\gw", "D:\\gw", true)]

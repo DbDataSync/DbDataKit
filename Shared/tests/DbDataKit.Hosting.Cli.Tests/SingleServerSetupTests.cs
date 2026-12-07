@@ -296,10 +296,10 @@ public sealed class SingleServerSetupTests : IDisposable
         var (_, _, members, setup) = Machine();
         var output = new StringWriter();
 
-        var exit = await setup.RunAsync([.. members.Where(m => m.Service != SuiteServices.Workspace)], Fast, output, missing: [(SuiteServices.Workspace, ["/opt/workspace/dbdataworkspace"])]);
+        var exit = await setup.RunAsync([.. members.Where(m => m.Service != SuiteServices.Workspace)], Fast, output, missing: [(SuiteServices.Workspace, ["/opt/dbdatakit-workspace/dbdatakit-workspace"])]);
 
         Assert.Equal(0, exit);
-        Assert.Contains("dbdatakit-workspace  not installed beside dbdatakit-console (looked for /opt/workspace/dbdataworkspace)", output.ToString());
+        Assert.Contains("dbdatakit-workspace  not installed beside dbdatakit-console (looked for /opt/dbdatakit-workspace/dbdatakit-workspace)", output.ToString());
     }
 
     [Fact]
@@ -310,7 +310,7 @@ public sealed class SingleServerSetupTests : IDisposable
         var installed = new HashSet<string>
         {
             Path.Combine(_root, "suite", "gateway", file(SuiteServices.Gateway)),      // the zips and the Scoop package: a folder named for the service
-            Path.Combine(_root, "suite", "dbdatarunner", file(SuiteServices.Runner)),  // install.sh: a folder named for the product
+            Path.Combine(_root, "suite", "dbdatakit-runner", file(SuiteServices.Runner)),  // install.sh: a folder named for the release
         };
 
         var (found, missing) = SuiteDiscovery.Find(console, s => Path.Combine(_root, "data", s.DataFolder), installed.Contains);
@@ -320,7 +320,7 @@ public sealed class SingleServerSetupTests : IDisposable
         Assert.Equal(Path.Combine(_root, "data", "runner"), found[2].DataFolder);
         var (service, lookedIn) = Assert.Single(missing);
         Assert.Equal(SuiteServices.Workspace, service);
-        Assert.Equal([Path.Combine(_root, "suite", "workspace", file(service)), Path.Combine(_root, "suite", "dbdataworkspace", file(service)), Path.Combine(_root, "suite", "console", file(service))], lookedIn);
+        Assert.Equal([Path.Combine(_root, "suite", "workspace", file(service)), Path.Combine(_root, "suite", "dbdatakit-workspace", file(service)), Path.Combine(_root, "suite", "console", file(service))], lookedIn);
     }
 
     [Fact]
@@ -412,7 +412,7 @@ public sealed class SingleServerSetupTests : IDisposable
         }
         CommandResult Added(string user) { users.Add(user); return new(0, ""); }
         var host = new SystemdSuiteServiceHost(Run, units, () => true);
-        var member = new SetupMember(SuiteServices.Gateway, "/opt/dbdatagateway/dbdatagateway", Path.Combine(_root, "var", "gateway"));
+        var member = new SetupMember(SuiteServices.Gateway, "/opt/dbdatakit-gateway/dbdatakit-gateway", Path.Combine(_root, "var", "gateway"));
         var registration = SuiteRegistration.For(member, skipFolderPermissionsCheck: false);
 
         Assert.Equal(RegistrationState.NotRegistered, host.Check(registration).State);
@@ -420,14 +420,14 @@ public sealed class SingleServerSetupTests : IDisposable
         host.PrepareFolders(registration);
 
         // the unit the Gateway's own `service unit` prints, which install.sh --system writes
-        Assert.Equal(SystemdUnitGenerator.Generate(SuiteServiceRegistration.UnitOptions(SuiteServices.Gateway, "/opt/dbdatagateway/dbdatagateway")), File.ReadAllText(host.UnitPath(SuiteServices.Gateway)));
+        Assert.Equal(SystemdUnitGenerator.Generate(SuiteServiceRegistration.UnitOptions(SuiteServices.Gateway, "/opt/dbdatakit-gateway/dbdatakit-gateway")), File.ReadAllText(host.UnitPath(SuiteServices.Gateway)));
         Assert.Contains("groupadd --system dbdatakit", calls);
         Assert.Contains(calls, c => c.StartsWith("useradd --system --gid dbdatakit --no-create-home --home-dir /nonexistent --shell ", StringComparison.Ordinal) && c.EndsWith(" dbdatakit-gateway", StringComparison.Ordinal));
         Assert.Contains("systemctl daemon-reload", calls);
         Assert.Contains("systemctl enable --quiet dbdatakit-gateway", calls);
         Assert.Contains($"chown dbdatakit-gateway:dbdatakit {member.DataFolder}", calls);
-        Assert.Contains("chown -R root:root /opt/dbdatagateway", calls);
-        Assert.Contains("chmod -R go-w /opt/dbdatagateway", calls);
+        Assert.Contains("chown -R root:root /opt/dbdatakit-gateway", calls);
+        Assert.Contains("chmod -R go-w /opt/dbdatakit-gateway", calls);
         if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(member.DataFolder));
         Assert.Equal(RegistrationState.Same, host.Check(registration).State);
         Assert.Equal(SuiteServiceState.Starting, host.State(SuiteServices.Gateway));

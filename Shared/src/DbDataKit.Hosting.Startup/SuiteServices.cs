@@ -23,6 +23,12 @@ public sealed record SuiteService(string Product, string Program, string Windows
     /// <summary>The Linux system user the service runs as, in the group <see cref="SuiteServices.LinuxGroup"/>.</summary>
     public string LinuxUser => Program;
 
+    /// <summary>
+    /// The name its releases carry: the tag <c>dbdatakit-gateway/v&lt;version&gt;</c>, the zips (<c>dbdatakit-gateway-v&lt;version&gt;-&lt;rid&gt;.zip</c>), the
+    /// image and the install folder. It is the program's name, so a person meets one name for the program they type and the package they install.
+    /// </summary>
+    public string ReleaseName => Program;
+
     /// <summary>The account the service runs as on this operating system.</summary>
     public string Account => OperatingSystem.IsWindows() ? WindowsAccount : LinuxUser;
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The server's release package for one platform: dbdataworkspace-v<version>-<rid>.zip, the program files at the zip root (dist/README.md).
+# The server's release package for one platform: dbdatakit-workspace-v<version>-<rid>.zip, the program files at the zip root (dist/README.md).
 #   DbDataWorkspace/scripts/package.sh <rid> <version> [outdir]      rid: win-x64 or linux-x64; outdir defaults to DbDataWorkspace/artifacts/dist
 # Framework-dependent (it needs the .NET 10 runtime, `requiresDotnet` in dist.json), so every platform builds on one Linux machine. Plan 33 SC17.
 # It carries the pinned Bun for the platform in bun/ (scripts/fetch-bun.sh: curl and unzip; it reads BUN_RELEASE_BASE first), and the DuckDB engine of
@@ -49,7 +49,7 @@ mkdir -p "$STAGE/bun"
 install -m 755 "$BUN_FETCHED/$RID/$BUN_EXE" "$STAGE/bun/$BUN_EXE"
 cp ../bun.pin "$STAGE/bun/bun.pin"
 
-zip="$OUT/dbdataworkspace-v$VERSION-$RID.zip"
+zip="$OUT/dbdatakit-workspace-v$VERSION-$RID.zip"
 rm -f "$zip"
 (cd "$STAGE" && zip -qr "$zip" .)
 ls -l "$zip"

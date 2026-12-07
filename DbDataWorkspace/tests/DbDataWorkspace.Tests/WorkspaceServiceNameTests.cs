@@ -29,9 +29,9 @@ public sealed class WorkspaceServiceNameTests
         Assert.Equal("DbDataWorkspace", context.DisplayName);
         Assert.Equal(SuiteServices.Workspace.Description, context.Description);
         Assert.Same(SuiteServices.Workspace, context.StartupService);
-        Assert.Equal(SuiteServices.Workspace.Description, WorkspaceService.UnitOptions("dbdatakit-workspace", "/opt/dbdataworkspace/dbdatakit-workspace").Description);
+        Assert.Equal(SuiteServices.Workspace.Description, WorkspaceService.UnitOptions("dbdatakit-workspace", "/opt/dbdatakit-workspace/dbdatakit-workspace").Description);
         // the unit runs as the system user install.sh --system makes, and systemd makes its data and logs folders for it, closed to other users
-        var unit = DbDataKit.Hosting.Systemd.SystemdUnitGenerator.Generate(WorkspaceService.UnitOptions("dbdatakit-workspace", "/opt/dbdataworkspace/dbdatakit-workspace"));
+        var unit = DbDataKit.Hosting.Systemd.SystemdUnitGenerator.Generate(WorkspaceService.UnitOptions("dbdatakit-workspace", "/opt/dbdatakit-workspace/dbdatakit-workspace"));
         foreach (var line in new[] { "User=dbdatakit-workspace", "Group=dbdatakit", "StateDirectory=dbdatakit/workspace", "StateDirectoryMode=0700", "LogsDirectory=dbdatakit/dbdatakit-workspace", "LogsDirectoryMode=0700" })
             Assert.Contains("\n" + line + "\n", unit);
         Assert.DoesNotContain("DynamicUser", unit);
