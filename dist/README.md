@@ -218,7 +218,7 @@ If a `<product>/dist` release is deleted or loses its files, run the `dist-repub
 ## The Windows installer (MSI)
 
 A single file to copy to a machine and double-click (or `msiexec /i <file>.msi /qn` for a silent install). It copies the package to
-`%ProgramFiles%\<Name>`, and for a product with a Windows service it runs the product's own service install (the service is registered
+`%ProgramFiles%\<product>` (`%ProgramFiles%\dbdatakit-gateway`), the folder `install.ps1` uses, and for a product with a Windows service it runs the product's own service install (the service is registered
 stopped, so it can be configured first). Stable releases also keep the newest one at
 `https://github.com/DbDataSync/DbDataKit/releases/download/<product>/dist/<product>.msi`.
 
